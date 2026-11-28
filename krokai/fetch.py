@@ -67,7 +67,7 @@ from .corpus import looks_like_placeholder
 from .readers import MIN_TEXT_LAYER
 
 __all__ = ["fetch_url", "intake", "trust_of", "INBOX", "REGISTRY", "sha256_of",
-           "superseded_paths", "edition_date", "register_chains"]
+           "superseded_paths", "edition_date", "register_chains", "RegistryError"]
 
 INBOX = os.path.join(".krokai", "inbox")
 REGISTRY = os.path.join(".krokai", "law_registry.json")
@@ -285,23 +285,158 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
 # =================================================================================================
 #  Intake: from the inbox into the library, with revisions
 # =================================================================================================
+# 🔴 K107 - THE REGISTER IS READ STRICTLY, AND ITS PATHS BELONG TO THE MATTER, NOT TO THE MACHINE.
+# The register is the only record of which law files are OLDER editions: `superseded_paths` turns it
+# into the set that grades a quotation of repealed text SUPERSEDED_EDITION instead of VERIFIED. It read
+# as empty in two silent ways, both measured on the real intake path (private records K105, K107):
+#   * ANY exception -> `{}`. A git merge-conflict marker, or a UTF-8 BOM (Windows PowerShell 5.1 writes
+#     one with every Unicode encoding), and the old edition read VERIFIED; the next ordinary `intake`
+#     then rewrote the register from nothing - one entry, revision 1, no chain - and its re-fetch
+#     replaced the first edition's file, so the damage was permanent. Nothing was printed at any step.
+#   * Absolute paths. Moving the matter folder, or copying it, left every recorded path pointing at
+#     the old place: nothing matched, and the old edition read VERIFIED in the moved folder and in the
+#     copy alike.
+# Now: no file -> `{}` (a matter that never took anything in); a file that cannot be used ->
+# `RegistryError`, which no `except Exception` swallows and `cli.main` turns into exit 2; a BOM is read
+# past (RFC 8259 §8.1 lets a parser ignore one, and the text behind it is intact); paths are written
+# relative to the matter root, and an absolute path an older krokai wrote is found again under this
+# root by its longest tail that exists here.
+_CONFLICT_RX = re.compile(r"^(?:<{7}|={7}|>{7}|[|]{7})(?: |$)", re.M)
+
+
+class RegistryError(SystemExit):
+    """The law register exists and cannot be used. A SystemExit on purpose - this codebase's fatal
+    user message (E-1011): an `except Exception` on the way cannot turn it into an empty register."""
+
+    def __init__(self, path, why, conflict=False):
+        self.path, self.why = path, why
+        fix = ("resolve it like any merge conflict: keep the entries of BOTH sides (each top-level key "
+               "is one provision) and delete the marker lines" if conflict else
+               "restore it from version control or a backup, or repair the JSON by hand")
+        super().__init__(
+            "🔴 the law register cannot be read: %s\n"
+            "   %s.\n"
+            "   It is the only record of which law files are OLDER editions. Read as empty, a quotation "
+            "of a repealed edition would come back VERIFIED, and the next `krokai intake` would start "
+            "the history from nothing - so krokai stops here: nothing was checked, nothing was "
+            "changed.\n"
+            "   To go on, %s. Do not delete the file: without it every older edition reads as current "
+            "law." % (path, why, fix))
+
+
+def _inside(root, p):
+    r = os.path.normcase(os.path.abspath(root)).rstrip(os.sep)
+    q = os.path.normcase(os.path.abspath(p))
+    return q == r or q.startswith(r + os.sep)
+
+
+def _same_file(a, b):
+    return bool(a) and bool(b) and (os.path.normcase(os.path.abspath(a))
+                                    == os.path.normcase(os.path.abspath(b)))
+
+
+def _resolve(root, p):
+    """A path as the register stores it -> that file's absolute path in THIS matter."""
+    if not isinstance(p, str) or not p:
+        return p
+    q = p.replace(chr(92), "/")                 # chr(92) is the backslash: a path either system wrote
+    if not (os.path.isabs(p) or q.startswith("/") or re.match(r"[A-Za-z]:/", q)):
+        return os.path.normpath(os.path.join(root, q))          # relative: written since K107
+    if os.path.isabs(p) and _inside(root, p):
+        return os.path.normpath(p)                              # absolute, and this matter's own
+    parts = [s for s in q.split("/") if s]
+    for k in range(len(parts) - 1, 0, -1):                      # the longest tail that exists here
+        cand = os.path.normpath(os.path.join(root, *parts[-k:]))
+        if os.path.exists(cand):
+            return cand
+    return p                                                    # outside this matter, or gone
+
+
+def _store(root, p):
+    """This matter's absolute path -> the form the register keeps: relative to the matter root, with
+    "/", so the matter reads its history wherever it is moved or copied. A file outside the matter (a
+    library shared by several matters) keeps its absolute path."""
+    if not isinstance(p, str) or not p or not os.path.isabs(p) or not _inside(root, p):
+        return p
+    return os.path.relpath(p, root).replace(os.sep, "/")
+
+
+def _map_paths(e, fn):
+    """`fn` applied to every file path an entry holds: path, supersedes, superseded_paths, and the keys
+    of editions."""
+    e = dict(e)
+    for k in ("path", "supersedes"):
+        if isinstance(e.get(k), str):
+            e[k] = fn(e[k])
+    if isinstance(e.get("superseded_paths"), list):
+        e["superseded_paths"] = [fn(p) if isinstance(p, str) else p for p in e["superseded_paths"]]
+    if isinstance(e.get("editions"), dict):
+        e["editions"] = {fn(k): v for k, v in e["editions"].items()}
+    return e
+
+
+def _shape_problem(reg):
+    """Why a parsed register cannot be used, or None. Each test is a field a reader walks: a string
+    where a list belongs would be walked letter by letter, and the chain lost without a word."""
+    if not isinstance(reg, dict):
+        return "it is JSON, but a %s - not an object with one entry per provision" % type(reg).__name__
+    for kid, e in reg.items():
+        if not isinstance(e, dict):
+            return "the entry %s is a %s, not an object" % (json.dumps(kid), type(e).__name__)
+        for k in ("path", "supersedes"):
+            if e.get(k) is not None and not isinstance(e[k], str):
+                return "the entry %s: «%s» is not a file path" % (json.dumps(kid), k)
+        sp = e.get("superseded_paths")
+        if sp is not None and not (isinstance(sp, list)
+                                   and all(x is None or isinstance(x, str) for x in sp)):
+            return "the entry %s: «superseded_paths» is not a list of file paths" % json.dumps(kid)
+        if e.get("editions") is not None and not isinstance(e["editions"], dict):
+            return "the entry %s: «editions» is not an object" % json.dumps(kid)
+    return None
+
+
 def _registry(root):
+    """The register, every path resolved for THIS matter; `{}` when the matter has none yet. Raises
+    `RegistryError` when the file is there and cannot be used (K107, above)."""
     p = os.path.join(root, REGISTRY)
     try:
-        return json.load(io.open(p, encoding="utf-8"))
-    except Exception:
+        with open(p, "rb") as fh:
+            raw = fh.read()
+    except FileNotFoundError:
         return {}
+    except OSError as exc:
+        raise RegistryError(p, "it cannot be opened (%s)" % exc)
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RegistryError(p, "it is not UTF-8 text (byte %d) - something saved it in another "
+                               "encoding" % exc.start)
+    m = _CONFLICT_RX.search(text)
+    if m:
+        raise RegistryError(p, "it holds git merge-conflict markers (line %d)"
+                            % (text.count("\n", 0, m.start()) + 1), conflict=True)
+    try:
+        reg = json.loads(text)
+    except ValueError as exc:
+        raise RegistryError(p, "it is not valid JSON (%s)" % exc)
+    why = _shape_problem(reg)
+    if why:
+        raise RegistryError(p, why)
+    return {kid: _map_paths(e, lambda q: _resolve(root, q)) for kid, e in reg.items()}
 
 
 def _write_registry(root, reg):
     """Atomic. 🔴 `open(path, "w")` truncates BEFORE anything is written, so an interruption - or an
     exception while building the new content - leaves an empty register where the record of every
-    downloaded source used to be. Found in the sister project's index writer by a reviewer."""
+    downloaded source used to be. Found in the sister project's index writer by a reviewer.
+    K107: every path is written relative to the matter root (`_store`); a register an older krokai
+    wrote with absolute paths is rewritten that way on its first write."""
     p = os.path.join(root, REGISTRY)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     tmp = p + ".tmp"
-    io.open(tmp, "w", encoding="utf-8", newline="\n").write(
-        json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True))
+    out = {kid: _map_paths(e, lambda q: _store(root, q)) for kid, e in reg.items()}
+    with io.open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(out, ensure_ascii=False, indent=2, sort_keys=True))
     os.replace(tmp, p)
 
 
@@ -650,11 +785,28 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
 
     for fn in files:
         src = os.path.join(inbox, fn)
+        with open(src, "rb") as fh:
+            sha = sha256_of(fh.read())
         try:
             meta = json.load(io.open(src + ".meta.json", encoding="utf-8"))
         except Exception:
-            meta = {"sha256": sha256_of(open(src, "rb").read()), "trust": "unknown",
+            meta = {"sha256": sha, "trust": "unknown",
                     "trust_label": "UNKNOWN", "url": "", "model_in_path": None}
+
+        # 🔴 K107 (audit F-02): THE DIGEST IS COMPUTED FROM THE BYTES, NEVER READ OUT OF THE FILE BESIDE
+        # THEM - the trust label's rule below, for the same reason. A downloaded file replaced by hand
+        # while its fetch record stayed beside it was taken for the edition already on disk and DELETED
+        # from the inbox as «ALREADY HAVE … identical bytes» (private record K105, case B).
+        if meta.get("sha256") and meta["sha256"] != sha:
+            out.append(("REFUSED", fn,
+                        "the bytes in the inbox are not the bytes `krokai fetch` saved (sha256 %s… now, "
+                        "%s… recorded beside it): the file was changed after the download, so the "
+                        "address and trust recorded with it describe another file. Nothing was filed and "
+                        "the inbox is as it was. Fetch it again - or, to take it in as a file of unknown "
+                        "origin, delete %s.meta.json" % (sha[:12], str(meta["sha256"])[:12], fn)))
+            continue
+        meta["sha256"] = sha
+        kept = False
 
         if meta.get("model_in_path"):
             # There is no flag for this. A file whose text passed through a model is not a source.
@@ -723,11 +875,33 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
             out.append(("ALREADY HAVE", fn, "same address, identical bytes - removed from inbox"))
             continue
 
+        if prev and not os.path.exists(prev.get("path") or ""):
+            # 🔴 K107 (case D): the register's current edition is not on disk, and this used to fall
+            # through to «a first edition»: a fresh entry - revision 1, no chain - replaced the record of
+            # every older edition, and a re-fetch under the plain name wrote over the oldest one's file.
+            out.append(("REFUSED", fn,
+                        "the register's current edition of %s is %s, and that file is not in the "
+                        "library (moved, renamed or deleted?). Filing this as a first edition would drop "
+                        "the register's record of every older edition, so nothing was filed. Put the file "
+                        "back under that name, then run intake again"
+                        % (addr, _store(root, prev.get("path") or "(none recorded)"))))
+            continue
+
         if prev and os.path.exists(prev.get("path", "")):
             # ---- A REVISION -------------------------------------------------------------------
             n = int(prev.get("revision", 1)) + 1
             stem, ext = os.path.splitext(fn)
             dest = os.path.join(library, "%s__rev%d%s" % (stem, n, ext))
+            if os.path.exists(dest):
+                # 🔴 K107: never write over a law file. The register counts this provision's editions;
+                # a file already under the next edition's name means it no longer describes the library.
+                out.append(("REFUSED", fn,
+                            "the register counts %d edition(s) of %s, but %s is already in the library - "
+                            "the register no longer describes this library (it lost entries, or a file "
+                            "was put there by hand). Nothing was filed and nothing was overwritten: find "
+                            "out which edition that file holds, and restore the register from version "
+                            "control or a backup if it lost entries" % (n - 1, addr, _store(root, dest))))
+                continue
             old_text = read_any(prev["path"])
             share = edition_overlap(old_text, text)[0]                            # K026
             doubt = revision_doubt(old_text, text, os.path.basename(prev["path"]), addr)
@@ -793,28 +967,60 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
                                + (" (--allow-low-overlap)" if doubt else ""),
                                os.path.relpath(report, root))))
         else:
-            os.replace(src, dest)
+            # 🔴 K107: NEVER WRITE OVER A LAW FILE. `os.replace` replaces an existing file silently, and
+            # the name comes from the URL - so a re-fetch whose register entry was gone (a corrupt
+            # register read as empty, a renamed current file) or a file put in the library by hand under
+            # that name was overwritten with nothing printed (private records K105 cases A and C, K107
+            # case D). `fetch` never overwrites in the inbox (its «-1» names); the library is held to the
+            # same rule. The same bytes already there are kept and registered, never copied over.
+            if os.path.exists(dest):
+                with open(dest, "rb") as fh:
+                    kept = sha256_of(fh.read()) == sha
+                if not kept:
+                    owner = next((e.get("address") or k for k, e in reg.items()
+                                  if _same_file(e.get("path"), dest)), None)
+                    out.append(("REFUSED", fn, (
+                        "%s is already in the library as the register's file for %s - two provisions "
+                        "arrived under one file name (a download is named after its URL). intake never "
+                        "writes over a law file, so nothing was filed: rename this download in %s and "
+                        "run intake again" % (_store(root, dest), owner, INBOX)) if owner else (
+                        "%s is already in the library, with different bytes, and the register has no "
+                        "entry for it (put there by hand, or the register lost it). intake never writes "
+                        "over a law file, so nothing was filed. If that file is an earlier edition of "
+                        "%s, let the register know it first: move this download out of %s, move that "
+                        "file in, run intake for it, then bring the download back and run intake again - "
+                        "it becomes the new edition. Otherwise rename one of the two"
+                        % (_store(root, dest), addr, INBOX))))
+                    continue
+                os.remove(src)
+            else:
+                os.replace(src, dest)
             reg[kid] = {"path": dest, "sha256": meta.get("sha256"), "address": addr,
                         "revision": 1, "url": meta.get("url", ""), "trust": meta.get("trust"),
                         "fetched_at": meta.get("fetched_at"),
                         "edition_date": ed, "edition_source": ed_how}
-            out.append(("added", os.path.basename(dest), "%s · %s" % (addr, meta.get("trust_label"))))
+            out.append(("registered" if kept else "added", os.path.basename(dest),
+                        "%s · %s%s" % (addr, meta.get("trust_label"),
+                                       " - these exact bytes were already in the library under this "
+                                       "name; the register now knows them" if kept else "")))
 
         try:
             os.remove(src + ".meta.json")
         except OSError:
             pass
 
-        from .library import add_entry, mark_superseded
+        from .library import add_entry, mark_superseded, index_entries
         idx = cfg.abs(cfg["library_index"])
         # K028: «Retrieved» is the day the bytes were fetched; «Edition / as of» is the PUBLISHER's
         # date for the text, or a dash - it used to repeat the fetch date under the edition's name.
-        add_entry(idx, citation=addr,
-                  what=meta.get("trust_label", "UNKNOWN"),
-                  filename=os.path.basename(dest),
-                  edition=_edition_cell(ed, ed_how),
-                  notes=("from %s" % meta.get("url", ""))[:120],
-                  when=(meta.get("fetched_at") or "")[:10] or None)
+        # K107: a file kept in place may already have its row; a second one would say it twice.
+        if not (kept and os.path.normcase(os.path.basename(dest)) in index_entries(idx)):
+            add_entry(idx, citation=addr,
+                      what=meta.get("trust_label", "UNKNOWN"),
+                      filename=os.path.basename(dest),
+                      edition=_edition_cell(ed, ed_how),
+                      notes=("from %s" % meta.get("url", ""))[:120],
+                      when=(meta.get("fetched_at") or "")[:10] or None)
         if older_paths:
             mark_superseded(idx, [os.path.basename(p) for p in older_paths],
                             os.path.basename(cur_path))

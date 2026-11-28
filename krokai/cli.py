@@ -1265,11 +1265,18 @@ def cmd_close(a):
                     print("      `krokai library --bank` prints the whole inventory. Not "
                           "gated: a")
                     print("      fresh matter has holes both ways by construction.")
-    except (SystemExit, Exception):                                   # noqa: BLE001
+    except (SystemExit, Exception) as exc:                            # noqa: BLE001
         # A malformed bank must not kill `close` - this is one check of six and the round-end
         # decisions depend on the other five. `SystemExit` handled the same as any Exception
         # because it is this codebase's fatal-user-message idiom (`_configured_surnames`).
-        pass
+        # K107: but the law register is read here too (`corpus_for`), and one that cannot be read is
+        # not a pass - every verdict in the matter depends on it.
+        from .fetch import RegistryError
+        if isinstance(exc, RegistryError):
+            print("\n[6] corpus <-> bank: not checked - the law register cannot be read (%s): %s  🔴"
+                  % (exc.path, exc.why))
+            print("      `krokai check` prints the repair.")
+            ok = False
 
     # [7] K027: gap and conflict markers. A filed document must not carry one - that is a fact about
     # the text, not a guess, so it gates. Measured before it was allowed to (audit rule: no new exit-code
@@ -1949,7 +1956,15 @@ def main(argv=None):
     if not getattr(a, "fn", None):
         ap.print_help()
         return 0
-    return a.fn(a)
+    from .fetch import RegistryError
+    try:
+        return a.fn(a)
+    except RegistryError as exc:
+        # K107: the law register exists and cannot be used - every command that grades a quotation
+        # or files a law stops before it does. 2 = could not run, as `check` returns when it cannot
+        # scan; the message names the file, the reason and the repair.
+        print(str(exc), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

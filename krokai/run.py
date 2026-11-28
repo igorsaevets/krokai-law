@@ -585,7 +585,14 @@ def editions(cfg, packs, recs):
     from .fetch import register_chains
     from .library import mark_superseded
     idx = cfg.abs(cfg["library_index"])
-    rel = lambda p: os.path.relpath(p, cfg.root) if os.path.isabs(p) else p   # noqa: E731
+
+    def rel(p):
+        # K107: the register now resolves paths for this matter, but one it cannot find here (a library
+        # on another drive, a file gone) stays absolute - and relpath raises across drives (E-1098).
+        try:
+            return os.path.relpath(p, cfg.root) if os.path.isabs(p) else p
+        except ValueError:
+            return p
     provs, unmarked = [], []
     for kid, addr, cur, chain, e in register_chains(cfg.root):
         eds = e.get("editions") or {}

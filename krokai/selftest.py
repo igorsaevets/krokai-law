@@ -2634,15 +2634,17 @@ def suite_review_r21(tmp):
     inbox = os.path.join(root, F.INBOX)
     os.makedirs(inbox)
 
-    def drop(name, body, sha):
+    def drop(name, body):
+        # K107: a fetch record carries the digest of ITS bytes - intake refuses one that does not, so
+        # the placeholder digests this fixture used («a» * 64 …) became the digests of the bodies.
         io.open(os.path.join(inbox, name), "w", encoding="utf-8", newline="\n").write(body)
         io.open(os.path.join(inbox, name + ".meta.json"), "w", encoding="utf-8").write(json.dumps(
-            {"url": "https://www.ecfr.gov/x", "sha256": sha, "trust": "primary",
-             "trust_label": "OFFICIAL", "model_in_path": False}))
+            {"url": "https://www.ecfr.gov/x", "sha256": F.sha256_of(body.encode("utf-8")),
+             "trust": "primary", "trust_label": "OFFICIAL", "model_in_path": False}))
 
-    drop("8CFR-245.txt", OLD, "a" * 64)
+    drop("8CFR-245.txt", OLD)
     F.intake(root, cfg, packs, address="8 CFR 245.23", printer=lambda *a: None)
-    drop("8CFR-245.txt", NEW, "b" * 64)
+    drop("8CFR-245.txt", NEW)
     rows = F.intake(root, cfg, packs, address="8 CFR 245.23", printer=lambda *a: None)
     ok("r21: a second edition is detected as a revision",
        any(s.startswith("\U0001f534") for s, _n, _x in rows), str(rows[:1]))
@@ -2681,17 +2683,17 @@ def suite_review_r21(tmp):
                                   "itself a violation of due process under the Fifth Amendment."))
 
     # 🔴 An extraction failure is not a change in the law.
-    drop("8CFR-245.txt", "   ", "c" * 64)
+    drop("8CFR-245.txt", "   ")
     rows = F.intake(root, cfg, packs, address="8 CFR 245.23", printer=lambda *a: None)
     ok("r21: an unreadable new edition is REFUSED, not reported as a change in the law",
        any(s == "UNREADABLE" for s, _n, _x in rows), str(rows[:1]))
 
     # 🔴 The trust label is re-derived, never read out of the writable file beside the download.
-    io.open(os.path.join(inbox, "evil.txt"), "w", encoding="utf-8").write(
-        "Text pretending to be law, long enough to be indexed without tripping any floor at all.")
+    evil = "Text pretending to be law, long enough to be indexed without tripping any floor at all."
+    io.open(os.path.join(inbox, "evil.txt"), "w", encoding="utf-8").write(evil)
     io.open(os.path.join(inbox, "evil.txt.meta.json"), "w", encoding="utf-8").write(json.dumps(
-        {"url": "https://pastebin.com/raw/x", "sha256": "d" * 64, "trust": "primary",
-         "trust_label": "OFFICIAL", "model_in_path": False}))
+        {"url": "https://pastebin.com/raw/x", "sha256": F.sha256_of(evil.encode("utf-8")),
+         "trust": "primary", "trust_label": "OFFICIAL", "model_in_path": False}))
     F.intake(root, cfg, packs, address="8 CFR 245.1", printer=lambda *a: None)
     idx = io.open(cfg.abs(cfg["library_index"]), encoding="utf-8").read()
     ok("r21: a hand-written OFFICIAL claim does not survive intake",
@@ -3149,8 +3151,11 @@ def suite_r76(tmp):
         _json.dumps({"usc|8|1255": {"path": "law/r3.xml", "supersedes": "law/r2.xml",
                                     "superseded_paths": ["law/r2.xml", "law/r1.xml"]}}))
     got = superseded_paths(root8)
+    # K107: a relative path in the register is the MATTER's (it used to resolve against the process's
+    # working folder, inside Corpus) - so the answer is the two files in this matter's law folder.
     ok("r76: all three editions' predecessors are superseded, not just the last (probe P8)",
-       got == {"law/r2.xml", "law/r1.xml"}, str(sorted(got)))
+       got == {os.path.normpath(os.path.join(root8, "law", f)) for f in ("r2.xml", "r1.xml")},
+       str(sorted(got)))
 
     # --- N42: a tail-ellipsis banked quote present in the new edition is not «lost» ---------
     from krokai.fetch import _bank_impact  # noqa: F401  (import proves the surface exists)
@@ -9414,6 +9419,317 @@ def suite_k049_pairing(tmp):
        and "(1 mark) The decision reads:" in rep, "")
 
 
+def suite_k107_registry(tmp):
+    """K107: the law register is read strictly, its paths belong to the matter, and intake never
+    writes over a law file.
+
+    The register is the only record of which law files are OLDER editions. Measured on the real intake
+    path (private records K105, K107): a git merge-conflict marker or a UTF-8 BOM read it as EMPTY - the
+    old edition VERIFIED - and the next ordinary intake rewrote it from nothing and replaced the first
+    edition's file; a renamed current file did the same; a moved or copied matter read every older
+    edition as current (absolute paths); a download changed by hand beside its fetch record was deleted
+    from the inbox as ALREADY HAVE."""
+    import contextlib
+    import json as _json
+    import shutil as _sh
+    import subprocess as _sp
+    from krokai import fetch as F
+    from krokai._datadir import data_dir
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+    from krokai.run import corpus_for
+    from krokai.verify import check
+
+    nl, SUP, BOM = chr(10), "SUPERSEDED_EDITION", bytes([0xEF, 0xBB, 0xBF])
+    ADDR, NAME, REV2 = "8 CFR 245.1", "title-8-part-245.txt", "title-8-part-245__rev2.txt"
+    ED = {n: ("An applicant under this fixture provision must submit the %s-edition evidence before "
+              "the %s deadline." % (w, w)) for n, w in ((1, "first"), (2, "second"), (3, "third"))}
+    COMMON = " ".join("Paragraph %d of this fixture section states a rule that every edition keeps "
+                      "unchanged." % n for n in range(14))
+    base = os.path.join(tmp, "k107")
+
+    def body(n):
+        return (ED[n] + " " + COMMON + nl).encode("utf-8")
+
+    def matter(name):
+        root = os.path.join(base, name)
+        os.makedirs(os.path.join(root, "law"))
+        os.makedirs(os.path.join(root, "case"))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+            "citation_packs": ["us-federal"], "library_index": "law/INDEX.md"}))
+        return root
+
+    def take(root, n, sidecar=None):
+        inbox = os.path.join(root, F.INBOX)
+        os.makedirs(inbox, exist_ok=True)
+        with open(os.path.join(inbox, NAME), "wb") as fh:
+            fh.write(body(n))
+        if sidecar is not None:
+            io.open(os.path.join(inbox, NAME + ".meta.json"), "w", encoding="utf-8").write(
+                _json.dumps(sidecar))
+        cfg = load(root)
+        try:                                    # a stop is an answer a pin reads, never a crash (E-1064)
+            rows = F.intake(root, cfg, load_packs(cfg["citation_packs"]), address=ADDR,
+                            printer=lambda *a: None)
+        except F.RegistryError as exc:
+            return ("STOPPED", "", str(exc))
+        return rows[-1] if rows else ("", "", "")
+
+    def verdicts(root):
+        try:
+            corp = corpus_for(load(root), quiet=True)
+        except F.RegistryError:
+            return ("STOPPED",) * 3
+        return tuple(check(ED[n], corp)[0] for n in (1, 2, 3))
+
+    def reg_bytes(root):
+        with open(os.path.join(root, F.REGISTRY), "rb") as fh:
+            return fh.read()
+
+    def law(root):
+        d, out = os.path.join(root, "law"), {}
+        for f in sorted(os.listdir(d)):
+            if f.endswith(".txt"):
+                with open(os.path.join(d, f), "rb") as fh:
+                    out[f] = fh.read()
+        return out
+
+    def chain(name):
+        root = matter(name)
+        take(root, 1)
+        take(root, 2)
+        return root
+
+    def raw_entry(root):
+        vals = list(_json.loads(reg_bytes(root).decode("utf-8")).values())
+        return vals[0] if vals else {}
+
+    def stopped(fn):
+        try:
+            fn()
+        except F.RegistryError as exc:
+            return str(exc)
+        except Exception as exc:                # noqa: BLE001 - a crash reads red here, not caught
+            return "ERROR %s" % type(exc).__name__
+        return ""
+
+    def legacy(root, fn):
+        """Write the register back the way krokai 0.26.0 and older wrote it: absolute paths."""
+        raw = _json.loads(reg_bytes(root).decode("utf-8"))
+        io.open(os.path.join(root, F.REGISTRY), "w", encoding="utf-8").write(
+            _json.dumps({k: F._map_paths(e, fn) for k, e in raw.items()}))
+
+    def cli(*argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = cli_main(list(argv))
+            except SystemExit as exc:
+                rc = "SystemExit(%s)" % str(exc)[:60]
+        return rc, out.getvalue(), err.getvalue()
+
+    # --- green path: a valid register, a third edition, every path written relative --------------
+    g = chain("green")
+    ok("k107: green path - a valid register grades the first edition SUPERSEDED_EDITION",
+       verdicts(g)[:2] == (SUP, "VERIFIED"), str(verdicts(g)))
+    r = take(g, 3)
+    ok("k107: green path - the third edition is a REVISION and the whole chain stays superseded",
+       "REVISION" in r[0] and verdicts(g) == (SUP, SUP, "VERIFIED"), "%s %s" % (r[:2], verdicts(g)))
+    e = raw_entry(g)
+    paths = [e.get("path")] + list(e.get("superseded_paths") or []) + list(e.get("editions") or {})
+    ok("k107: every path the register writes is relative to the matter root, with «/»",
+       len(paths) == 6 and all(isinstance(p, str) and p.startswith("law/") and chr(92) not in p
+                               for p in paths), str(paths))
+    try:
+        fresh = F.superseded_paths(matter("fresh"))
+    except (SystemExit, Exception) as exc:      # noqa: BLE001
+        fresh = "raised %s" % type(exc).__name__
+    ok("k107: no register at all (a matter that never took anything in) reads as empty, no error",
+       fresh == set(), str(fresh))
+
+    # --- a register that cannot be used stops every reader; nothing is rewritten -----------------
+    def spoil(name, how):
+        root = chain(name)
+        raw = reg_bytes(root)
+        with open(os.path.join(root, F.REGISTRY), "wb") as fh:
+            fh.write(how(raw))
+        return root
+
+    mc = spoil("conflict", lambda b: ("<<<<<<< HEAD" + nl).encode() + b
+               + ("=======" + nl + "{}" + nl + ">>>>>>> theirs" + nl).encode())
+    msg = stopped(lambda: F.superseded_paths(mc))
+    ok("k107: a merge-conflict marker - RegistryError naming the file, the markers and the repair, "
+       "never an empty register",
+       "the law register cannot be read" in msg and "merge-conflict markers (line 1)" in msg
+       and "BOTH sides" in msg and "Do not delete the file" in msg, msg[:300])
+    before_reg, before_law = reg_bytes(mc), law(mc)
+    r = take(mc, 3)
+    ok("k107: ... intake stops before touching anything - the register and every law file "
+       "byte-identical, the download still in the inbox",
+       r[0] == "STOPPED" and "cannot be read" in r[2] and reg_bytes(mc) == before_reg
+       and law(mc) == before_law and os.path.exists(os.path.join(mc, F.INBOX, NAME)), str(r)[:200])
+    for label, how, why in (
+            ("a truncated", lambda b: b[:len(b) // 2], "it is not valid JSON"),
+            ("an empty", lambda b: b"", "it is not valid JSON"),
+            ("a list-shaped", lambda b: b"[" + b + b"]", "not an object with one entry per provision"),
+            ("a string-chain", lambda b: b.replace(b'"superseded_paths": [',
+                                                   b'"superseded_paths": "law/x.txt", "was": ['),
+             "is not a list of file paths"),
+            ("a non-UTF-8", lambda b: bytes([0xFF]) + b, "it is not UTF-8 text")):
+        root = spoil(label.split(" ", 1)[1], how)
+        msg = stopped(lambda: F.superseded_paths(root))
+        ok("k107: %s register stops the reader (%s) - never read as empty" % (label, why),
+           why in msg, msg[:200])
+    bom = spoil("bom", lambda b: BOM + b)
+    ok("k107: a UTF-8 BOM (Windows PowerShell 5.1 writes one) is read past - RFC 8259 §8.1 - and the "
+       "first edition stays SUPERSEDED_EDITION", verdicts(bom)[:2] == (SUP, "VERIFIED"), str(verdicts(bom)))
+    r = take(bom, 3)
+    ok("k107: ... the next intake keeps the whole chain and writes the register back without the BOM",
+       "REVISION" in r[0] and verdicts(bom) == (SUP, SUP, "VERIFIED")
+       and not reg_bytes(bom).startswith(BOM), str(r[:2]))
+
+    # --- the register's paths belong to the matter: moved, copied, written by an older krokai ----
+    mv = chain("to-move")
+    moved = os.path.join(base, "moved")
+    os.rename(mv, moved)
+    ok("k107: a MOVED matter folder still grades the first edition SUPERSEDED_EDITION",
+       verdicts(moved)[:2] == (SUP, "VERIFIED"), str(verdicts(moved)))
+    leg = chain("legacy")
+    legacy(leg, lambda q: os.path.normpath(os.path.join(leg, q)))
+    ok("k107: a register an older krokai wrote (absolute paths) still reads in place",
+       verdicts(leg)[:2] == (SUP, "VERIFIED"), str(verdicts(leg)))
+    cp = os.path.join(base, "legacy-copy")
+    _sh.copytree(leg, cp)
+    ok("k107: ... and in a COPY of the matter, the original kept - the copy's own files count",
+       verdicts(cp)[:2] == (SUP, "VERIFIED"), str(verdicts(cp)))
+    lm = chain("legacy-to-move")
+    legacy(lm, lambda q: os.path.normpath(os.path.join(lm, q)))
+    lmoved = os.path.join(base, "legacy-moved")
+    os.rename(lm, lmoved)
+    ok("k107: ... and after the matter folder MOVED",
+       verdicts(lmoved)[:2] == (SUP, "VERIFIED"), str(verdicts(lmoved)))
+    r = take(lmoved, 3)
+    e = raw_entry(lmoved)
+    ok("k107: ... where the next intake is a REVISION and rewrites the register relative, chain whole",
+       "REVISION" in r[0] and e.get("path") == "law/title-8-part-245__rev3.txt"
+       and e.get("superseded_paths") == ["law/" + REV2, "law/" + NAME]
+       and verdicts(lmoved) == (SUP, SUP, "VERIFIED"), "%s %s" % (r[:2], e.get("superseded_paths")))
+    fo = chain("foreign")
+    if os.name == "nt":
+        legacy(fo, lambda q: "/home/someone/matter/" + q)
+    else:
+        legacy(fo, lambda q: chr(92).join(["C:", "Users", "someone", "matter"] + q.split("/")))
+    ok("k107: ... and an absolute path the OTHER operating system wrote",
+       verdicts(fo)[:2] == (SUP, "VERIFIED"), str(verdicts(fo)))
+    ex = chain("other-drive")
+    far = (chr(92).join(["Q:", "elsewhere", "old.txt"]) if os.name == "nt"
+           else "/k107-elsewhere/old.txt")
+    try:
+        raw = _json.loads(reg_bytes(ex).decode("utf-8"))
+        raw[list(raw)[0]].setdefault("superseded_paths", []).append(far)
+        io.open(os.path.join(ex, F.REGISTRY), "w", encoding="utf-8").write(_json.dumps(raw))
+        from krokai.run import editions
+        cfg = load(ex)
+        res = editions(cfg, load_packs(cfg["citation_packs"]), [])
+        got = [o["file"] for pv in res["provisions"] for o in pv["older"]]
+    except (SystemExit, Exception) as exc:      # noqa: BLE001
+        got = "raised %s" % type(exc).__name__
+    ok("k107: a register path this matter cannot find (another drive) is listed as it is - never a "
+       "crash in check's editions section (E-1098)",
+       isinstance(got, list) and any(g.endswith("old.txt") for g in got), str(got))
+
+    # --- intake never writes over a law file --------------------------------------------------
+    hc = matter("hand")
+    with open(os.path.join(hc, "law", NAME), "wb") as fh:
+        fh.write(body(1))
+    r = take(hc, 2)
+    ok("k107: a law file put there by hand under the download's name is never overwritten - REFUSED, "
+       "both kept", r[0] == "REFUSED" and "intake never writes over a law file" in r[2]
+       and law(hc) == {NAME: body(1)} and os.path.exists(os.path.join(hc, F.INBOX, NAME)), str(r)[:300])
+    sm = matter("same")
+    with open(os.path.join(sm, "law", NAME), "wb") as fh:
+        fh.write(body(1))
+    r = take(sm, 1)
+    ok("k107: the same bytes already there under that name are kept and registered, the download "
+       "dropped", r[0] == "registered" and law(sm) == {NAME: body(1)}
+       and not os.path.exists(os.path.join(sm, F.INBOX, NAME))
+       and raw_entry(sm).get("path") == "law/" + NAME, str(r)[:300])
+    dd = chain("renamed")
+    if os.path.exists(os.path.join(dd, "law", REV2)):          # absent only when the chain itself broke
+        os.rename(os.path.join(dd, "law", REV2), os.path.join(dd, "law", "8-CFR-245-current.txt"))
+    before_reg, before_law = reg_bytes(dd), law(dd)
+    r = take(dd, 3)
+    ok("k107: the register's current file renamed by hand - REFUSED; the chain and every law file kept",
+       r[0] == "REFUSED" and "is not in the library" in r[2] and reg_bytes(dd) == before_reg
+       and law(dd) == before_law, str(r)[:300])
+    rx = chain("lost-chain")
+    raw = _json.loads(reg_bytes(rx).decode("utf-8"))
+    raw[(list(raw) or ["cfr|8|245"])[0]] = {"path": "law/" + NAME, "sha256": F.sha256_of(body(1)),
+                                            "address": ADDR, "revision": 1}
+    io.open(os.path.join(rx, F.REGISTRY), "w", encoding="utf-8").write(_json.dumps(raw))
+    before_law = law(rx)
+    r = take(rx, 3)
+    ok("k107: a register that lost its chain meets the next edition's name already taken - REFUSED, "
+       "nothing overwritten", r[0] == "REFUSED" and "no longer describes this library" in r[2]
+       and law(rx) == before_law, str(r)[:300])
+    sc = matter("sidecar")
+    take(sc, 1)
+    side = {"url": "https://www.ecfr.gov/current/title-8/part-245", "sha256": F.sha256_of(body(1)),
+            "trust": "primary", "trust_label": "OFFICIAL", "model_in_path": False,
+            "fetched_at": "2026-11-28T00:00:00"}
+    before_law = law(sc)
+    r = take(sc, 2, sidecar=side)
+    ok("k107: a download changed by hand beside its fetch record is REFUSED - never deleted as "
+       "ALREADY HAVE", r[0] == "REFUSED" and "changed after the download" in r[2]
+       and os.path.exists(os.path.join(sc, F.INBOX, NAME))
+       and os.path.exists(os.path.join(sc, F.INBOX, NAME + ".meta.json")) and law(sc) == before_law,
+       str(r)[:300])
+    if os.path.exists(os.path.join(sc, F.INBOX, NAME + ".meta.json")):
+        os.remove(os.path.join(sc, F.INBOX, NAME + ".meta.json"))
+    r = take(sc, 2, sidecar=dict(side, sha256=F.sha256_of(body(2))))
+    ok("k107: green path - a fetch record that matches its bytes is taken in as before (a revision)",
+       "REVISION" in r[0], str(r)[:200])
+
+    # --- through the CLI, `close` and the Stop hook, on the merge-conflict register -------------
+    out = os.path.join(tmp, "k107out")
+    rc, so, se = cli("check", "--dir", mc, "--out", out)
+    ok("k107: `check` exits 2 and says why on stderr; no report is written",
+       rc == 2 and "the law register cannot be read" in se
+       and not os.path.exists(os.path.join(out, "REPORT.md")), "rc=%s %s" % (rc, (se or so)[-300:]))
+    rc, so, se = cli("quote", "--dir", mc, ED[1])
+    ok("k107: `quote` stops the same way - it never answers VERIFIED for the old edition",
+       rc == 2 and "the law register cannot be read" in se and "VERIFIED" not in so,
+       "rc=%s %s" % (rc, so[-200:]))
+    rc, so, se = cli("intake", "--dir", mc, "--address", ADDR)
+    ok("k107: `intake` exits 2 the same way", rc == 2 and "cannot be read" in se, "rc=%s" % rc)
+    io.open(os.path.join(mc, "case", "QUOTE-BANK.md"), "w", encoding="utf-8").write(nl.join([
+        "# Quote bank", "", "## For us", "", "### §P-1 Second-edition evidence", "> " + ED[2], "",
+        "| | |", "|---|---|", "| **Address** | 8 CFR 245.1 |", "| **On disk** | `" + REV2 + "` |",
+        "| **How to re-check** | krokai quote ... |", "| **Verified** | reviewer, 2026-11-28 |",
+        "| **Used in** | fixture |", "| **Neighbours** | before - ... · after - ... |",
+        "| **What this does NOT prove** | A fixture entry, nothing more. |", ""]))
+    rc, so, se = cli("close", "--dir", mc)
+    ok("k107: `close` does not pass over it - [6] says the law register cannot be read, not ALL CLEAR",
+       rc == 1 and "[6] corpus <-> bank: not checked - the law register cannot be read" in so
+       and "ALL CLEAR" not in so, so[-400:])
+    hook = os.path.join(data_dir("hooks"), "bank_queue.py")
+    tr = os.path.join(tmp, "k107-transcript.jsonl")
+    io.open(tr, "w", encoding="utf-8").write(_json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "> " + ED[1] + " " + COMMON[:60]}]}}) + nl)
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    p = _sp.run([sys.executable, hook], input=_json.dumps({"transcript_path": tr}).encode("utf-8"),
+                cwd=mc, env=env, stdout=_sp.PIPE, stderr=_sp.PIPE, timeout=120)
+    qp = os.path.join(mc, "case", "QUOTE-QUEUE.md")
+    qt = io.open(qp, encoding="utf-8").read() if os.path.exists(qp) else ""
+    ok("k107: the bank_queue Stop hook still exits 0 and queues the quotation NOT CHECKED - never "
+       "graded against a register it cannot read",
+       p.returncode == 0 and "NOT CHECKED" in qt,
+       "rc=%s queue=%r err=%r" % (p.returncode, qt[-160:], p.stderr.decode("utf-8", "replace")[-200:]))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -9463,6 +9779,7 @@ def main():
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)
+        suite_k107_registry(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

@@ -164,7 +164,9 @@ def main():
             except Exception:
                 verdict, where, detail = "ERROR", None, ""
             rows.append((q, verdict, os.path.basename(where) if where else "—", detail))
-    except Exception as exc:
+    except (SystemExit, Exception) as exc:
+        # K107: SystemExit too - an unreadable law register raises `fetch.RegistryError`, and this
+        # hook still writes its queue, unchecked, and exits 0; `krokai check` is where it stops.
         log(cfg, "corpus unavailable (%s) - queue written without verdicts" % type(exc).__name__)
         rows = [(q, "NOT CHECKED", "—", "") for q in fresh]
 
