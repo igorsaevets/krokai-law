@@ -30,7 +30,69 @@ class MissingReader(RuntimeError):
     """
 
 
-__all__ = ["MissingReader", "read_any", "read_pdf", "read_docx", "no_text_layer", "engines_available",
+class UnreadableDocument(MissingReader):
+    """K109: a file in a format this package reads whose text could not be read - damaged, not what its name says,
+    password-protected, empty, or not openable. Raised only when the caller asks (`read_any(..., strict=True)`: the
+    drafts `check` examines); a law file keeps its old path. A subclass, so every `except MissingReader` stays loud -
+    exhibit_check has raised MissingReader for a corrupt .docx since R77 F-D."""
+
+
+# 🔴 K109 (2026-11-28; the outside audit's F-05, measured on a scratch matter): `read_docx` swallowed both of its
+# passes and returned «», so a damaged .docx, a text file named .docx and a password-protected one all read «0
+# quotations examined · nothing skipped» in `check`, and `check --strict` exited 0 - nothing had been read. A
+# password-protected Word file is not a ZIP package at all: [MS-OFFCRYPTO] 1.3.3.4 keeps an encrypted ECMA-376
+# document «as a single stream in an OLE compound file», whose header ([MS-CFB] 2.2) opens with these eight bytes -
+# «damaged, re-save it» would be the wrong advice for it.
+_CFB_SIGNATURE = bytes.fromhex("D0CF11E0A1B11AE1")
+
+
+def _looks_like_text(head):
+    """True when the first bytes read as UTF-8 text: no NUL byte and almost every character printable."""
+    if 0 in head:
+        return False
+    s = head.decode("utf-8", "ignore")
+    return bool(s) and sum(1 for ch in s if ch.isprintable() or ch.isspace()) >= 0.95 * len(s)
+
+
+def _docx_shape_problem(path):
+    """Why `path` cannot be a readable .docx package, or «». Stdlib only, so the answer does not wait for an engine:
+    a damaged file is named as damaged on a bare install too."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(4096)            # never under 2000: the R77b F-C pin greps every short `.read(N)`
+    except OSError as exc:
+        return "it could not be opened (%s)" % (exc.strerror or type(exc).__name__)
+    if not head:
+        return "an empty file (0 bytes)"
+    if head.startswith(_CFB_SIGNATURE):
+        return ("an OLE compound file, not a .docx package - a password-protected Word document, or a .doc renamed "
+                ".docx: open it in Word, remove the password (or Save As .docx) and run again")
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+    except Exception as exc:                                # noqa: BLE001 - every failure here is the file's own
+        if head.startswith(b"PK"):
+            return "a damaged ZIP package (%s): re-save it from Word as .docx and run again" % type(exc).__name__
+        if _looks_like_text(head):
+            return "plain text, not a .docx package - a text file named .docx? Give it a .md or .txt name"
+        return "not a .docx package (%s): re-save it from Word as .docx and run again" % type(exc).__name__
+    if not any(n.endswith(".xml") and "document" in n for n in names):
+        return "a ZIP package with no Word document part - not a Word file (a renamed .xlsx, .pptx or .zip?)"
+    return ""
+
+
+def unread_reason(exc):
+    """K109: one line saying why a draft was not read, from what its reader raised - the reader's own first line, and
+    the line that says what to do («Install it», «Convert it») when the message carries one."""
+    lines = [" ".join(ln.split()) for ln in str(exc).splitlines() if ln.strip()]
+    if not isinstance(exc, MissingReader) or not lines:
+        return "the reader failed (%s%s)" % (type(exc).__name__, (": " + lines[0][:160]) if lines else "")
+    fix = [ln for ln in lines[1:] if ln.lower().startswith(("install", "convert"))]
+    return lines[0] + ((" " + fix[0]) if fix else "")
+
+
+__all__ = ["MissingReader", "UnreadableDocument", "unread_reason", "read_any", "read_pdf", "read_docx", "no_text_layer", "engines_available",
            "_choose_extraction", "_form_values", "EXTRACTOR_VERSION", "MIN_CHARS_PER_PAGE",
            "is_broken_type3", "text_layer", "ocr_label", "ocr_pages_cell", "OCR_PAGE_SHARE",
            "OCR_CHECK", "LAYER_VERSION", "page_table", "page_check", "PAGES_VERSION",
@@ -938,8 +1000,11 @@ def read_pdf(path, cache_dir=None):
     return text
 
 
-def read_docx(path):
+def read_docx(path, strict=False):
     """Body text **plus** a raw-XML pass over the package.
+
+    `strict` (K109, the drafts `check` examines): a file that is no readable .docx package, or one that holds no
+    text, raises `UnreadableDocument` naming why instead of returning «» - «0 quotations examined» must mean examined.
 
     The popular one-liner drops **tables silently** - measured at -10 % of the text on a real set of
     case files - and also headers, footers, footnotes and unaccepted revisions. Those are precisely
@@ -953,6 +1018,10 @@ def read_docx(path):
     unconditional, because they are what the mammoth pass genuinely lacks and a pincite lives
     there.
     """
+    if strict:
+        why = _docx_shape_problem(path)
+        if why:
+            raise UnreadableDocument(why)
     out = []
     # Same distinction as read_pdf: a missing engine is not an empty document. See MissingReader.
     try:
@@ -978,16 +1047,21 @@ def read_docx(path):
                     out.append(re.sub(r"<[^>]+>", " ", z.read(n).decode("utf-8", "replace")))
     except Exception:
         pass
-    return "\n".join(out)
+    text = "\n".join(out)
+    if strict and not text.strip():
+        raise UnreadableDocument("the document holds no text - an empty document, or its pages are pictures: "
+                                 "nothing in it was examined")
+    return text
 
 
-def read_any(path, cache_dir=None):
-    """One entry point. Format-specific damage is repaired here and nowhere else."""
+def read_any(path, cache_dir=None, strict=False):
+    """One entry point. Format-specific damage is repaired here and nowhere else. `strict` (K109, the drafts `check`
+    examines): a reader's failure raises - `UnreadableDocument` - instead of reading as an empty document."""
     low = path.lower()
     if low.endswith(".pdf"):
         return read_pdf(path, cache_dir)
     if low.endswith(".docx"):
-        return read_docx(path)
+        return read_docx(path, strict=strict)
     if low.endswith(".doc"):
         # 🔴 R77 (#350, grokbuild): pre-2007 binary Word fell through to the plain-text reader,
         # which decoded the OLE container with errors="replace" - probe-measured 3 798 characters
@@ -1001,7 +1075,9 @@ def read_any(path, cache_dir=None):
             "and save as .docx (or export to PDF)." % os.path.basename(path))
     try:
         raw = _text_body(path, low)
-    except OSError:
+    except OSError as exc:
+        if strict:
+            raise UnreadableDocument("it could not be opened (%s)" % (exc.strerror or type(exc).__name__))
         return ""
     return _text_finish(raw, low)
 

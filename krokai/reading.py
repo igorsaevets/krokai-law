@@ -490,7 +490,7 @@ def _source_lines(e, lang="en"):
     return [head, "> " + line.strip()]
 
 
-def write(entries, out_dir, lang="en", sentinel="", judge=None):
+def write(entries, out_dir, lang="en", sentinel="", judge=None, unread=None):
     """READING-LIST.md in `out_dir`; returns its path. It carries the tool-output sentinel at its head, so a
     later check never counts its quotations as the matter's own writing. `judge` (K061b, `check --judge`): the
     entries arrive with the model's doubts first in part 2; the file says how part 2 was ordered and by which
@@ -517,6 +517,16 @@ def write(entries, out_dir, lang="en", sentinel="", judge=None):
           "Part 1 holds the quotations the check flagged, in REPORT.md's order (REPORT.md says what is wrong with "
           "each). %s This file keeps no marks: every `krokai check` writes it anew." % part2, "",
           summary(c) + ".", ""]
+    # K109: «every quotation in the filed documents» is read as complete - name the filed files whose text was never
+    # read (`unread`: run.scan_matter's records for tier A), so nobody takes this list for all of them.
+    hard = [u for u in unread or [] if u.get("kind") != "format"]
+    soft = [u for u in unread or [] if u.get("kind") == "format"]
+    if hard:
+        md += ["🔴 NOT READ - %d filed document(s) could not be read, so none of their quotations is in this list: %s."
+               % (len(hard), "; ".join("`%s` (%s)" % (u["file"], u["why"]) for u in hard)), ""]
+    if soft:
+        md += ["🟡 NOT READ - %d file(s) in the filed folder are in a format `check` does not read, so their quotations "
+               "are not in this list: %s." % (len(soft), ", ".join("`%s`" % u["file"] for u in soft)), ""]
     if not entries:
         md += ["No quotation was found in a document of the filed tier (A). REPORT.md covers every tier.", ""]
     n = 0

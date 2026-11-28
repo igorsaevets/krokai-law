@@ -9730,6 +9730,244 @@ def suite_k107_registry(tmp):
        "rc=%s queue=%r err=%r" % (p.returncode, qt[-160:], p.stderr.decode("utf-8", "replace")[-200:]))
 
 
+def suite_k109_unread(tmp):
+    """K109: a draft `check` could not read is NOT READ - named with its reason on every surface, never «0 quotations
+    examined · nothing skipped» - and in tiers A+B it makes `check --strict` exit 3.
+
+    Measured before the change on a scratch matter (private record K109): a damaged .docx, a text file named .docx, a
+    password-protected (OLE) .docx, an empty one and a 0-byte one all read «0 quotations examined · nothing skipped»;
+    on a bare install (no `mammoth`) EVERY .docx - the filed one with its quotation too - got one console line
+    «!! unreadable» and no report line; a .pdf, .rtf or .doc in the filed folder was named nowhere; `check --strict`
+    exited 0 each time, and `close` [7] said «0 open ... OK» about documents it had not read."""
+    import contextlib
+    import json as _json
+    import zipfile as _zf
+    from krokai import readers as R
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+    from krokai.run import scan_matter
+
+    try:
+        import mammoth as _mam                              # noqa: F401
+        have_mam = True
+    except ImportError:
+        have_mam = False
+    sep, base = os.sep, os.path.join(tmp, "k109")
+    law = ("Section 1.1 of this fixture part states that every applicant must file the fixture form with the "
+           "designated office before the deadline that the notice names. ") * 4
+    quote = "every applicant must file the fixture form with the designated office before the deadline"
+    good = ('The rule says "%s." Fixture Part 1.1.' % quote).encode("utf-8")
+    fake = ('The rule says "every applicant must deliver the fixture certificate to the regional office within '
+            'ninety days of the notice."').encode("utf-8")
+    ole = bytes.fromhex("D0CF11E0A1B11AE1") + bytes(range(256)) * 2
+    zipjunk = b"PK" + bytes([3, 4]) + bytes(range(256)) * 2
+    pdf = b"%PDF-1.4 " + bytes(range(256))
+    W = "http://schemas.openxmlformats.org/"
+
+    def docx(body):
+        def make(path):
+            with _zf.ZipFile(path, "w") as z:
+                z.writestr("[Content_Types].xml",
+                           '<?xml version="1.0"?><Types xmlns="%spackage/2006/content-types"><Default Extension="xml" '
+                           'ContentType="application/xml"/><Default Extension="rels" ContentType="application/'
+                           'vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" '
+                           'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.'
+                           'main+xml"/></Types>' % W)
+                z.writestr("_rels/.rels",
+                           '<?xml version="1.0"?><Relationships xmlns="%spackage/2006/relationships"><Relationship '
+                           'Id="rId1" Type="%sofficeDocument/2006/relationships/officeDocument" '
+                           'Target="word/document.xml"/></Relationships>' % (W, W))
+                z.writestr("word/document.xml",
+                           '<?xml version="1.0"?><w:document xmlns:w="%swordprocessingml/2006/main"><w:body>%s'
+                           '</w:body></w:document>' % (W, body))
+        return make
+
+    def put(root, files):
+        for rel, data in files.items():
+            p = os.path.join(root, *rel.split("/"))
+            if callable(data):
+                data(p)
+            else:
+                with open(p, "wb") as fh:
+                    fh.write(data)
+
+    def matter(name, files):
+        root = os.path.join(base, name)
+        for d in ("law", "case", "guides", "research"):
+            os.makedirs(os.path.join(root, d))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal"],
+            "drafts": [{"tier": "A", "label": "filed", "path": "case"},
+                       {"tier": "B", "label": "guides", "path": "guides"},
+                       {"tier": "C", "label": "research", "path": "research"}]}))
+        io.open(os.path.join(root, "law", "fixture-part-1.txt"), "w", encoding="utf-8").write(law)
+        put(root, files)
+        return root
+
+    def cli(args, hide=False):
+        buf, saved = io.StringIO(), sys.modules.get("mammoth", base)     # `base`: a sentinel no module can be
+        if hide:
+            sys.modules["mammoth"] = None                   # `import mammoth` raises ImportError: a bare install
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                code = cli_main(args)
+        finally:
+            if hide and saved is base:
+                sys.modules.pop("mammoth", None)
+            elif hide:
+                sys.modules["mammoth"] = saved
+        return code, buf.getvalue()
+
+    def check(root, hide=False):
+        out = os.path.join(root, "out")
+        code, text = cli(["check", "--dir", root, "--strict", "--out", out], hide)
+        got = {}
+        for fn in ("result.json", "REPORT.md", "READING-LIST.md"):
+            p = os.path.join(out, fn)
+            got[fn] = io.open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+        return code, text, _json.loads(got["result.json"] or "{}"), got["REPORT.md"], got["READING-LIST.md"]
+
+    # --- the reader: what each shape of a broken .docx is, named before any engine is imported --------------------
+    rdir = os.path.join(base, "readers")
+    os.makedirs(rdir)
+    shapes = {"zip.docx": (zipjunk, "a damaged ZIP package"), "ole.docx": (ole, "password-protected"),
+              "text.docx": (good * 3, "plain text, not a .docx package"), "zero.docx": (b"", "an empty file (0 bytes)")}
+    put(rdir, {k: v[0] for k, v in shapes.items()})
+    with _zf.ZipFile(os.path.join(rdir, "sheet.docx"), "w") as z:
+        z.writestr("xl/workbook.xml", "<workbook/>")
+    shapes["sheet.docx"] = (None, "not a Word file")
+    put(rdir, {"empty.docx": docx(""), "body.docx": docx("<w:p><w:r><w:t>%s</w:t></w:r></w:p>" % quote),
+               "locked.md": good})
+
+    def strict_why(name, reader=R.read_docx):
+        try:
+            reader(os.path.join(rdir, name), strict=True)
+            return None, "returned text"
+        except R.UnreadableDocument as exc:
+            return "unreadable", str(exc)
+        except R.MissingReader as exc:
+            return "missing", str(exc)
+
+    for name, (_d, want) in sorted(shapes.items()):
+        kind, why = strict_why(name)
+        ok("k109: %s read strictly is NOT READ and named for what it is, with or without an engine (%s)"
+           % (name, want), kind == "unreadable" and want in why, "%s: %s" % (kind, why[:160]))
+    ok("k109: UnreadableDocument is a MissingReader - every `except MissingReader` caller stays loud",
+       issubclass(R.UnreadableDocument, R.MissingReader), "")
+    try:
+        lax = "text:%r" % R.read_any(os.path.join(rdir, "zip.docx"))[:20]
+    except R.UnreadableDocument:
+        lax = "UnreadableDocument"
+    except R.MissingReader:
+        lax = "MissingReader"
+    ok("k109 control: without `strict` (the law corpus, intake) a damaged .docx keeps its old answer",
+       lax in ("text:''", "MissingReader"), lax)
+    kind_e, why_e = strict_why("empty.docx")
+    kind_b, why_b = strict_why("body.docx")
+    if have_mam:
+        ok("k109: a valid .docx holding no text is NOT READ - nothing in it was examined, never «0 examined»",
+           kind_e == "unreadable" and "holds no text" in why_e, "%s: %s" % (kind_e, why_e[:160]))
+        ok("k109 green path: a valid .docx with text reads strictly", kind_b is None, "%s: %s" % (kind_b, why_b[:160]))
+    else:
+        ok("k109 (no mammoth): a valid .docx names the missing engine, never «damaged»",
+           kind_e == kind_b == "missing" and "not installed" in why_b, "%s / %s: %s" % (kind_e, kind_b, why_b[:160]))
+    real_tb = R._text_body
+
+    def denied(path, low):
+        if path.endswith("locked.md"):
+            raise PermissionError(13, "Permission denied")
+        return real_tb(path, low)
+
+    R._text_body = denied
+    try:
+        kind_l, why_l = strict_why("locked.md", R.read_any)
+        lax_l = R.read_any(os.path.join(rdir, "locked.md"))
+    finally:
+        R._text_body = real_tb
+    ok("k109: a .md that cannot be opened is NOT READ when read strictly, «» without `strict` (the old path)",
+       kind_l == "unreadable" and "could not be opened (Permission denied)" in why_l and lax_l == "",
+       "%s: %s | lax %r" % (kind_l, why_l[:120], lax_l[:40]))
+
+    # --- check, end to end ---------------------------------------------------------------------------------------
+    m1 = matter("mix", {"case/good.md": good, "case/broken.docx": zipjunk, "case/legacy.doc": ole,
+                        "case/filed.pdf": pdf, "case/~$good.docx": bytes(range(162)), "guides/guide.pdf": pdf,
+                        "research/broken-note.docx": zipjunk})
+    code, text, res, rep, rdl = check(m1)
+    ok("k109: `check --strict` exits 3 when a filed document could not be read and nothing else is wrong",
+       code == 3, "code=%s tail=%r" % (code, text[-300:]))
+    ok("k109: the per-file line says NOT READ and why - never «0 quotations examined · nothing skipped»",
+       ("A case%sbroken.docx: NOT READ - a damaged ZIP package" % sep) in text and "broken.docx: 0 quotation" not in text,
+       text[:500])
+    ok("k109: the summary counts the documents of tiers A+B not read - a .doc is refused by name, tier C is not counted",
+       "🔴 NOT READ in tiers A+B: 2 document(s)" in text and ("case%slegacy.doc" % sep) in text, text[-700:])
+    ok("k109: a .pdf beside the drafts (tiers A and B) is named, 🟡, and kept out of the exit code",
+       "🟡 NOT READ in tiers A+B: 2 file(s)" in text and "filed.pdf" in text and "guide.pdf" in text, text[-500:])
+    ok("k109: Word's lock file (~$name.docx, present while the document is open) is never named",
+       "~$good" not in text and "~$good" not in _json.dumps(res), "")
+    got = sorted((u["tier"], u["file"].replace(sep, "/"), u["kind"]) for u in res.get("unread") or [])
+    want = sorted([("A", "case/broken.docx", "not read"), ("A", "case/legacy.doc", "not read"),
+                   ("A", "case/filed.pdf", "format"), ("B", "guides/guide.pdf", "format"),
+                   ("C", "research/broken-note.docx", "not read")])
+    ok("k109: result.json `unread` names each file with its tier and kind", got == want, repr(got))
+    ok("k109: result.json `per_file` lists only what was examined",
+       not any("broken" in f[1] for f in res.get("per_file") or []), repr(res.get("per_file")))
+    i_nr, i_grid = rep.find("## 🔴 NOT READ - 3 document(s)"), rep.find("| verdict | A filed")
+    ok("k109: REPORT.md names what was not read ABOVE the verdict table, with the reason",
+       0 <= i_nr < i_grid and "broken.docx` | a damaged ZIP package" in rep, "nr=%d grid=%d" % (i_nr, i_grid))
+    ok("k109: REPORT.md's per-file table marks the file NOT READ, not 0", "broken.docx` | NOT READ |" in rep, "")
+    ok("k109: READING-LIST.md says which filed documents are not in it, and why",
+       "🔴 NOT READ - 2 filed document(s)" in rdl and "broken.docx" in rdl and "🟡 NOT READ - 1 file(s)" in rdl
+       and "filed.pdf" in rdl, rdl[:600])
+    cc, ct = cli(["close", "--dir", m1])
+    ok("k109: `close` [7] says a filed document was not read - never «0 open ... OK» - and does not clear",
+       "not checked in every file" in ct and ("NOT READ case%sbroken.docx" % sep) in ct and cc != 0,
+       "rc=%s %r" % (cc, [ln for ln in ct.splitlines() if "[7]" in ln or "NOT READ" in ln][:3]))
+    m2 = matter("pdf-only", {"case/good.md": good, "case/filed.pdf": pdf})
+    code2, text2, _r2, _p2, _l2 = check(m2)
+    ok("k109: a file in a format `check` does not read never reaches the exit code", code2 == 0 and "🟡 NOT READ" in text2,
+       "code=%s" % code2)
+    m3 = matter("tier-c", {"case/good.md": good, "research/broken-note.docx": zipjunk})
+    code3, _t3, res3, _p3, _l3 = check(m3)
+    ok("k109: a tier C document not read is named but never gates `--strict` (it covers tiers A+B)",
+       code3 == 0 and [u["tier"] for u in res3.get("unread") or []] == ["C"], "code=%s %r" % (code3, res3.get("unread")))
+    lines = []
+    scan_matter(load(m3), quiet=True, printer=lines.append)
+    ok("k109: a quiet scan (`mutate`) still names a draft it could not read",
+       any("!! NOT READ" in ln and "broken-note.docx" in ln for ln in lines), repr(lines[:4]))
+    m4 = matter("green", {"case/good.md": good})
+    code4, text4, res4, rep4, rdl4 = check(m4)
+    ok("k109 green path: everything read - exit 0, NOT READ on no surface, `unread` empty",
+       code4 == 0 and "🔴 NOT READ" not in text4 and ": NOT READ -" not in text4 and "## 🔴 NOT READ" not in rep4
+       and "| NOT READ |" not in rep4 and res4.get("unread") == [] and "NOT READ" not in rdl4,
+       "code=%s unread=%r" % (code4, res4.get("unread")))
+    _cg, cgt = cli(["close", "--dir", m4])
+    line7 = [ln.strip() for ln in cgt.splitlines() if ln.strip().startswith("[7]")]
+    ok("k109 green path: `close` [7] says OK when every filed document was read",
+       bool(line7) and line7[0].endswith("OK"), repr(line7))
+    m5 = matter("findings", {"case/fake.md": fake, "case/broken.docx": zipjunk})
+    code5, _t5, res5, _p5, _l5 = check(m5)
+    ok("k109: findings in tiers A+B still exit 1 first - an unread document never hides them", code5 == 1,
+       "code=%s verdicts=%s" % (code5, [r.get("verdict") for r in res5.get("rows") or []]))
+    m6 = matter("bare", {"case/petition.docx": docx('<w:p><w:r><w:t>The petition says "%s." Fixture Part 1.1.'
+                                                    '</w:t></w:r></w:p>' % quote)})
+    code6, text6, _r6, _p6, _l6 = check(m6, hide=True)
+    ok("k109: on a bare install (no mammoth) a filed .docx is NOT READ with the install line; --strict exits 3",
+       code6 == 3 and 'pip install "krokai[docx]"' in text6 and ("case%spetition.docx: NOT READ" % sep) in text6,
+       "code=%s %r" % (code6, [ln for ln in text6.splitlines() if "petition" in ln][:2]))
+    if have_mam:
+        code6b, text6b, _r, _p, _l = check(m6)
+        ok("k109 control: with mammoth the same filed .docx is read - 1 quotation examined, exit 0",
+           code6b == 0 and ("case%spetition.docx: 1 quotation examined" % sep) in text6b, "code=%s" % code6b)
+    m7 = matter("locked", {"case/good.md": good, "case/locked.md": good})
+    R._text_body = denied
+    try:
+        code7, text7, _r7, _p7, _l7 = check(m7)
+    finally:
+        R._text_body = real_tb
+    ok("k109: a filed .md that cannot be opened is NOT READ, and --strict exits 3",
+       code7 == 3 and ("case%slocked.md: NOT READ - it could not be opened" % sep) in text7, "code=%s" % code7)
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -9780,6 +10018,7 @@ def main():
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)
         suite_k107_registry(tmp)
+        suite_k109_unread(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

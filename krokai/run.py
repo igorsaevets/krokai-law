@@ -32,7 +32,7 @@ from . import facts as facts_mod
 from .citations import load_packs
 from .corpus import Corpus, walk
 from .extract import extract_quotes, citation_window, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
-from .readers import read_any, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell
+from .readers import read_any, unread_reason, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, page_of, split_join, zone_of
 
@@ -59,8 +59,27 @@ SENTINEL_HEAD = 2000
 # still carries it, which for a document a lawyer keeps for the life of a matter is a long time.
 SENTINELS = (SENTINEL, "LAWVERBATIM-TOOL-OUTPUT")
 TARGET_EXT = (".md", ".txt", ".docx")
+# 🔴 K109 (2026-11-28; the outside audit's F-05): a draft `check` could not read was either «0 quotations examined ·
+# nothing skipped» (a damaged .docx: its reader returned «») or one console line «!! unreadable» and no report line
+# (a reader that raised - on a bare `pip install krokai`, which has no `mammoth`, EVERY .docx), and a .pdf beside the
+# drafts was named nowhere; `check --strict` exited 0 in each case. Now a draft is read strictly and what could not be
+# read is NOT READ, with its reason, on every surface. A .doc is walked too, so read_any's refusal (R77 #350) names
+# it; OTHER_DOC_EXT are documents a drafter may file that `check` does not read at all (scan_matter says why they
+# stay out of the exit code).
+WALK_EXT = TARGET_EXT + (".doc",)
+OTHER_DOC_EXT = (".pdf", ".rtf", ".odt", ".wpd", ".pages", ".htm", ".html", ".markdown")
+FORMAT_WHY = ("`check` does not read %s files - if you file this one, its quotations were never checked: keep the "
+              "text you file as .docx, .md or .txt in the drafts folder")
 
 TIER_D = ("D", "tool output and reviewers' answers")
+
+
+def _read_draft(p, cache):
+    """(text, None), or (None, why) when the draft's text could not be read (K109)."""
+    try:
+        return read_any(p, cache, strict=True), None
+    except Exception as exc:                               # noqa: BLE001 - a reader's failure is a fact about the file
+        return None, unread_reason(exc)
 
 
 def corpus_for(cfg, quiet=True):
@@ -116,10 +135,11 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     uniq = {}
     per_file = []
     unexamined = []
+    unread = []                                 # K109: what could not be read, each with its reason
     docs = []                                   # K027: every draft as read, for the marker pass
     fbank = os.path.normcase(os.path.abspath(cfg.abs(cfg["fact_bank"])))
     for tier, tlabel, root in cfg.draft_tiers:
-        for p in walk([root], TARGET_EXT, set(cfg["skip_dirs"])):
+        for p in walk([root], WALK_EXT, set(cfg["skip_dirs"])):
             if only and only.lower() not in p.lower():
                 continue
             if os.path.normcase(os.path.abspath(p)) == fbank:
@@ -127,13 +147,14 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             t = TIER_D[0] if _is_tool_output(p) else tier
             if t not in tiers:
                 continue
-            try:
-                body = read_any(p, cfg.cache)
-            except Exception as exc:
-                printer("  !! unreadable %s (%s)" % (p, type(exc).__name__))
+            rel = os.path.relpath(p, cfg.root)
+            body, why = _read_draft(p, cfg.cache)
+            if why is not None:
+                unread.append({"tier": t, "file": rel, "kind": "not read", "why": why})
+                if quiet:                       # a caller that prints no list below (`mutate`) still names it
+                    printer("  !! NOT READ %s - %s" % (rel, why))
                 continue
             qs = extract_quotes(body, cfg["min_quote_length"], cfg["drop_cyrillic_quotes"])
-            rel = os.path.relpath(p, cfg.root)
             per_file.append((t, rel, len(qs)))
             docs.append((t, rel, body, _mtime(p)))
             # K023: what the extractor left out of THIS file - counted beside the verdicts, never
@@ -149,9 +170,25 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                 near, far = citation_window(body, q, packs)
                 rec["sites"].append({"tier": t, "file": rel, "near": near, "far": far})
 
+    # 🔴 K109: a document a drafter may file in a format `check` does not read (a .pdf beside the drafts) was named
+    # nowhere. Named now for tiers A and B (what `--strict` covers) and kept OUT of the exit code: the tool cannot tell
+    # the copy that was filed from a record kept beside its checked .docx, and with no escape flag (R77 F-E) the only
+    # way back to a green run would be moving the file away - hiding it. The matter this package was built on holds
+    # 0 such files in its drafting folders, so the line costs nothing there.
+    for tier, _l, root in cfg.draft_tiers:
+        if tier not in ("A", "B") or tier not in tiers:
+            continue
+        for p in walk([root], OTHER_DOC_EXT, set(cfg["skip_dirs"])):
+            if only and only.lower() not in p.lower():
+                continue
+            unread.append({"tier": tier, "file": os.path.relpath(p, cfg.root), "kind": "format",
+                           "why": FORMAT_WHY % os.path.splitext(p)[1].lower()})
+
     if not quiet:
-        printer("\ntargets: %d files, %d distinct quotations of %d+ characters"
-                % (len(per_file), len(uniq), cfg["min_quote_length"]))
+        nr = sum(1 for u in unread if u["kind"] != "format")
+        printer("\ntargets: %d files, %d distinct quotations of %d+ characters%s"
+                % (len(per_file), len(uniq), cfg["min_quote_length"],
+                   " · NOT READ: %d (named below)" % nr if nr else ""))
 
     # --- check each one ------------------------------------------------------------------------
     keymap = addr_mod.KeyMap(corpus, packs)
@@ -239,7 +276,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
 
     return {"rows": rows, "grid": grid, "per_file": per_file, "corpus": corpus, "splits": splits, "facts": fres,
             "docs": docs,                                         # K047: the drafts as read, for the reading list
-            "not_examined": unexamined, "min_len": cfg["min_quote_length"], "markers": marks,
+            "not_examined": unexamined, "unread": unread, "min_len": cfg["min_quote_length"], "markers": marks,
             "editions": eds,
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
@@ -464,9 +501,11 @@ def print_not_examined(res, printer=print, limit=20):
     Printed BEFORE the verdict table, so the verdicts and the «needs a human» count stay the last
     lines on screen. Tiers A and B file by file - what gets filed is where a silent gap costs -
     and tiers C and D as one line; REPORT.md carries every file. Returns nothing: these counts
-    never reach the exit code (extract.not_examined says why)."""
+    never reach the exit code (extract.not_examined says why). K109: a file that was NOT READ comes first, with its
+    reason - it is not «0 examined», and in tiers A+B it does reach `--strict` (cli.cmd_check)."""
     recs = res.get("not_examined") or []
-    if not recs:
+    nr = res.get("unread") or []
+    if not recs and not nr:
         return
     n = res.get("min_len") or 0
     ab = sorted((r for r in recs if r["tier"] in ("A", "B")),
@@ -476,6 +515,15 @@ def print_not_examined(res, printer=print, limit=20):
     cd = [r for r in recs if r["tier"] not in ("A", "B")]
     printer("\nNOT examined - a clean verdict below says nothing about these "
             "(per file; the phrases and paragraphs are listed in REPORT.md):")
+    nab = [u for u in nr if u["tier"] in ("A", "B")]
+    for u in nab[:limit]:
+        printer("  %s %s: NOT READ - %s" % (u["tier"], u["file"], u["why"]))
+    if len(nab) > limit:
+        printer("  ... and %s NOT READ in tiers A+B (REPORT.md names them)" % _pl(len(nab) - limit, "more file",
+                                                                                  "more files"))
+    ncd = len(nr) - len(nab)
+    if ncd:
+        printer("  tiers C+D: %s NOT READ (REPORT.md names them)" % _pl(ncd, "file", "files"))
     for r in ab[:limit]:
         printer("  %s %s: %s" % (r["tier"], r["file"], _ne_line(r, n)))
     if len(ab) > limit:
@@ -500,18 +548,21 @@ def _mtime(p):
         return None
 
 
-def draft_docs(cfg):
+def draft_docs(cfg, unread=None):
     """(tier, relative path, text, mtime) for every draft `check` reads, tool output as tier D.
-    `close` reads the drafts through this to judge markers without running the whole check."""
+    `close` reads the drafts through this to judge markers without running the whole check. K109: a draft whose text
+    could not be read goes into `unread` (when given) as {tier, file, kind, why} - it used to vanish here silently,
+    and `close` judged the markers of the documents it could read as if they were all."""
     out = []
     for tier, _l, root in cfg.draft_tiers:
-        for p in walk([root], TARGET_EXT, set(cfg["skip_dirs"])):
-            try:
-                body = read_any(p, cfg.cache)
-            except Exception:                                      # noqa: BLE001
+        for p in walk([root], WALK_EXT, set(cfg["skip_dirs"])):
+            t = TIER_D[0] if _is_tool_output(p) else tier
+            body, why = _read_draft(p, cfg.cache)
+            if why is not None:
+                if unread is not None:
+                    unread.append({"tier": t, "file": os.path.relpath(p, cfg.root), "kind": "not read", "why": why})
                 continue
-            out.append((TIER_D[0] if _is_tool_output(p) else tier, os.path.relpath(p, cfg.root),
-                        body, _mtime(p)))
+            out.append((t, os.path.relpath(p, cfg.root), body, _mtime(p)))
     return out
 
 
@@ -676,6 +727,28 @@ def _editions_md(res):
     return md + [""]
 
 
+def _unread_md(res):
+    """K109: what `check` could not read, ABOVE the verdict table - a table read without it covers documents that
+    were never examined."""
+    nr = sorted(res.get("unread") or [], key=lambda u: (u["tier"], u["file"]))
+    hard = [u for u in nr if u["kind"] != "format"]
+    soft = [u for u in nr if u["kind"] == "format"]
+    md = []
+    if hard:
+        md += ["## 🔴 NOT READ - %d document(s) whose text could not be read" % len(hard), "",
+               "Nothing in these was examined, and no verdict in this report covers them. In tiers A and B they make "
+               "`krokai check --strict` exit 3. Fix each one and run again.", "",
+               "| tier | file | why |", "|---|---|---|"]
+        md += ["| %s | `%s` | %s |" % (u["tier"], u["file"], u["why"].replace("|", "/")) for u in hard] + [""]
+    if soft:
+        md += ["## 🟡 NOT READ - %d file(s) in a format `check` does not read (tiers A and B)" % len(soft), "",
+               "If you file one of these, its quotations were never checked: keep the text you file as .docx, .md or "
+               ".txt in the drafts folder. Named here, never in the exit code.", "",
+               "| tier | file |", "|---|---|"]
+        md += ["| %s | `%s` |" % (u["tier"], u["file"]) for u in soft] + [""]
+    return md
+
+
 def _not_examined_md(res):
     recs = res.get("not_examined") or []
     if not recs:
@@ -689,7 +762,8 @@ def _not_examined_md(res):
           "as carrying it), and a paragraph with a quotation mark that pairs with nothing in the "
           "paragraph (a quotation running over a paragraph break, a typo), were NOT examined: a "
           "clean verdict says nothing about them. These counts are "
-          "a reading list, not a finding - they never change the exit code. A quoted single word "
+          "a reading list, not a finding - they never change the exit code (a NOT READ row is not a count: "
+          "nothing in that file was examined - see the top of this report). A quoted single word "
           "is not counted." % (n, ", a Cyrillic phrase (drop_cyrillic_quotes is on)"
                                if res.get("drop_cyrillic") else ""), "",
           "| tier | file | examined | short phrases (beside a citation) | Cyrillic phrases | "
@@ -700,6 +774,8 @@ def _not_examined_md(res):
         s, sb, c, p, u = _ne_counts(r)
         md.append("| %s | `%s` | %d | %d (%d) | %d | %d | %d |"
                   % (r["tier"], r["file"], r["examined"], s, sb, c, p, u))
+    for u in sorted(res.get("unread") or [], key=lambda u: (u["tier"], u["file"])):      # K109
+        md.append("| %s | `%s` | NOT READ | - | - | - | - |" % (u["tier"], u["file"]))
     md.append("")
 
     def capped(items, cap):
@@ -878,6 +954,19 @@ def print_summary(res, lang="en", printer=print):
         printer("? NOT CHECKED in tiers A+B: %d - the address beside them names sources you have "
                 "not downloaded. This is neither a pass nor an accusation; get the sources and "
                 "run again. `krokai library` lists what is missing." % ab_unknown)
+    # 🔴 K109: its own line, like the one above and for the same reason - folded into «needs a human» it would read
+    # as a finding, left out it reads as a pass, and it is neither: nothing in these documents was examined.
+    nr = [u for u in res.get("unread") or [] if u["tier"] in ("A", "B")]
+    hard = [u["file"] for u in nr if u["kind"] != "format"]
+    soft = [u["file"] for u in nr if u["kind"] == "format"]
+    if hard:
+        printer("🔴 NOT READ in tiers A+B: %d document(s) - nothing in them was checked, so no count above covers "
+                "them: %s. The reason for each is listed above; fix it and run again (`--strict` exits 3)."
+                % (len(hard), ", ".join(hard[:5]) + (" and %d more" % (len(hard) - 5) if len(hard) > 5 else "")))
+    if soft:
+        printer("🟡 NOT READ in tiers A+B: %d file(s) in a format `check` does not read: %s - if you file one, its "
+                "quotations were never checked; keep the text you file as .docx, .md or .txt."
+                % (len(soft), ", ".join(soft[:5]) + (" and %d more" % (len(soft) - 5) if len(soft) > 5 else "")))
 
     # K024: advisory, never in the returned counts (the exit code): which verdicts were read from
     # an OCR layer - a clean one may rest on a misread digit, a flagged one may BE the misread.
@@ -957,6 +1046,7 @@ def write_report(res, cfg, out_dir, lang="en"):
         "🔴 Tier **D** is this tool's own output and outside reviewers' answers. It is checked but "
         "never mixed with what you file: in one measured run a single archived report produced "
         "1 443 of 1 606 misses.", "",
+    ] + _unread_md(res) + [                                       # K109: above the verdicts, never below them
         "| verdict | A filed | B guides | C research | D tool | what it means |",
         "|---|---|---|---|---|---|",
     ]
@@ -1071,6 +1161,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                         for r in res["rows"]],
                "grid": grid, "per_file": res["per_file"],
                "not_examined": res.get("not_examined") or [],
+               "unread": res.get("unread") or [],                                          # K109
                "markers": {k: (res.get("markers") or {}).get(k) or [] for k in ("open", "gone")},
                "editions": res.get("editions") or {},
                "corpus_files": len(c.paths),
@@ -1096,7 +1187,8 @@ def write_report(res, cfg, out_dir, lang="en"):
     # a clean one included: the clean quotations are the ones nobody opens again.
     from . import reading as reading_mod
     entries = reading_mod.build(res)
-    rpath, rcounts = reading_mod.write(entries, out_dir, lang, SENTINEL)
+    rpath, rcounts = reading_mod.write(entries, out_dir, lang, SENTINEL,
+                                       unread=[u for u in res.get("unread") or [] if u["tier"] == "A"])   # K109
     res["reading"] = dict(rcounts, file=rpath)
     res["reading_entries"] = entries            # K061b: `check --judge` reorders these; in memory only, never saved
     return report_md

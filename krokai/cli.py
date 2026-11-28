@@ -256,6 +256,14 @@ def cmd_check(a):
     # cannot is half a signal.
     if a.strict and bad:
         return 1
+    # 🔴 K109: 3 = a document in tiers A+B whose text could not be read - nothing in it was checked. Not K023's
+    # «never in the exit code»: that rule covers what a drafter CHOSE (a short quoted term, a paraphrase), where a gate
+    # would reward deleting citations; no drafting choice makes a filed document unreadable, and nothing is gained by
+    # gaming it. check-exhibits has gated an unread petition since R77 F-E (exit 1, no escape flag), and linters draw
+    # the same line: ShellCheck exits 2 when «some files could not be processed», ruff reports an unreadable file as
+    # error E902. A file in a format `check` does not read is named, never gated (scan_matter says why).
+    if a.strict and any(u["tier"] in ("A", "B") and u["kind"] != "format" for u in res.get("unread") or []):
+        return 3
     if a.strict and unknown:
         return 4
     # 🔴 R77 (#340, orglm53/lunapro): the address layer's own doctrine - "NO_NEARBY_CITATION on
@@ -305,7 +313,8 @@ def _judge_pass(a, cfg, res, out):
         info = J.ask(entries, a.judge, ch, surnames=surnames, lang=cfg["language"], printer=print)
         print(J.summary(info))
         if info["doubted"]:
-            R.write(J.reorder(entries, info["doubted"]), out, cfg["language"], SENTINEL, judge=info)
+            R.write(J.reorder(entries, info["doubted"]), out, cfg["language"], SENTINEL, judge=info,
+                    unread=[u for u in res.get("unread") or [] if u["tier"] == "A"])       # K109: kept on rewrite
     except (SystemExit, Exception) as exc:                          # noqa: BLE001 - E-1011: SystemExit too
         from .redact import scrub
         print("judge: not run - %s: %s. The reading list keeps its plain order."
@@ -1289,12 +1298,20 @@ def cmd_close(a):
         from .markers import analyse, load_state, gone_line
         from .run import draft_docs
         prev, perr = load_state(cfg.root)
-        mk = analyse(draft_docs(cfg), prev)
+        unread = []                                 # K109: a filed document it cannot read is not «0 open»
+        mk = analyse(draft_docs(cfg, unread=unread), prev)
         a_open = [o for o in mk["open"] if o["tier"] == "A"]
         rest = [o for o in mk["open"] if o["tier"] != "A"]
         n_a = sum(o["gap"] + o["conflict"] for o in a_open)
+        a_unread = [u for u in unread if u["tier"] == "A"]
         print("\n[7] markers in filed documents (tier A): %d open in %d file(s)  %s"
-              % (n_a, len(a_open), "OK" if not n_a else "🔴 a filed document must not carry them"))
+              % (n_a, len(a_open), "🔴 a filed document must not carry them" if n_a
+                 else "🔴 not checked in every file - see below" if a_unread else "OK"))
+        for u in a_unread[:8]:
+            print("      🔴 NOT READ %s - %s" % (u["file"], u["why"]))
+        if a_unread:
+            print("      Its markers were never checked: fix the file and run again.")
+            ok = False
         for o in a_open[:8]:
             for t in o["markers"][:3]:
                 print("      • %s: %s  (open since %s)" % (o["file"], t, o["since"]))
@@ -1638,7 +1655,9 @@ def build_parser():
     p.add_argument("--only", help="substring of a path, to check one file")
     p.add_argument("--tiers", default="ABCD")
     p.add_argument("--out", help="report directory")
-    p.add_argument("--strict", action="store_true", help="exit non-zero if tiers A+B have findings")
+    p.add_argument("--strict", action="store_true",
+                   help="exit non-zero if tiers A+B have findings (1), a document whose text could not be read (3) "
+                        "or quotations citing sources not on disk (4)")
     p.add_argument("--strict-address", action="store_true",
                    help="also exit non-zero (5) when a filed-tier quotation has no checkable "
                         "address beside it - 'found somewhere' is not 'found where you said'")
