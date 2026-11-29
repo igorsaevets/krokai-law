@@ -992,7 +992,7 @@ def suite_upgrade(tmp):
     # 1. detect_layout returns a well-formed pair.
     layout, root = upgrade.detect_layout()
     ok("upgrade: detect_layout returns a (layout, root) tuple",
-       isinstance(layout, str) and layout in ("pip", "git", "copy") and os.path.isabs(root),
+       isinstance(layout, str) and layout in ("pip", "pipx", "uv", "git", "copy") and os.path.isabs(root),
        "layout=%r root=%r" % (layout, root))
 
     # 2. _editable_source_dir returns None for a non-editable install (the selftest environment).
@@ -10072,12 +10072,326 @@ def suite_k049c_typography(tmp):
        r.returncode == 0, "rc=%s %s" % (r.returncode, (r.stdout or "")[-300:]))
 
 
+_UPDATE_ENV = ("KROKAI_UPDATE_CHECK", "KROKAI_STATE_DIR", "NO_UPDATE_NOTIFIER", "DO_NOT_TRACK",
+               "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS")
+
+
+def _quiet_update_check(tmp):
+    """K114: the self-test «contacts nothing» - the daily version check is off for the whole run, its
+    children included (they inherit the environment), and any cache lands in the run's TEMP folder,
+    never the user's (E-202). Returns the values it replaced, for `_restore_env`."""
+    saved = {k: os.environ.get(k) for k in _UPDATE_ENV}
+    os.environ["KROKAI_UPDATE_CHECK"] = "0"
+    os.environ["KROKAI_STATE_DIR"] = os.path.join(tmp, "update-state")
+    return saved
+
+
+def _restore_env(saved):
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+
+class _ChildOutputToFile(object):
+    """Send file descriptor 1 (what a CHILD process prints) to a temp file for a block, so a suite that
+    starts real subprocesses (install-hooks) keeps the self-test's own output readable."""
+
+    def __enter__(self):
+        sys.stdout.flush()
+        self._saved = os.dup(1)
+        self._tf = tempfile.TemporaryFile()
+        os.dup2(self._tf.fileno(), 1)
+        return self
+
+    def __exit__(self, *exc):
+        sys.stdout.flush()
+        os.dup2(self._saved, 1)
+        os.close(self._saved)
+        self._tf.close()
+        return False
+
+
+def suite_k114_update(tmp):
+    """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
+    import argparse
+    import contextlib
+    import json as _j
+    import subprocess as _sp
+    import time as _t
+    from krokai import update_check as U, upgrade as UP, cli as C, __version__ as V
+
+    saved = _quiet_update_check(tmp)
+    try:
+        ok("K114: selftest turns the daily check off for its whole run (main calls the switch first)",
+           U.switched_off().startswith("KROKAI_UPDATE_CHECK") and "_quiet_update_check" in main.__code__.co_names,
+           U.switched_off())
+        # -- switches; the green path first (E-1072): on by default
+        ok("K114: the check is ON by default (no switch set)", U.switched_off({}) == "", U.switched_off({}))
+        for env, name in (({"KROKAI_UPDATE_CHECK": "0"}, "KROKAI_UPDATE_CHECK"),
+                          ({"KROKAI_UPDATE_CHECK": "off"}, "KROKAI_UPDATE_CHECK"),
+                          ({"NO_UPDATE_NOTIFIER": "1"}, "NO_UPDATE_NOTIFIER"),
+                          ({"DO_NOT_TRACK": "1"}, "DO_NOT_TRACK"),
+                          ({"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"),
+                          ({"CI": "true"}, "CI"), ({"GITHUB_ACTIONS": "true"}, "GITHUB_ACTIONS")):
+            ok("K114: %s=%s turns it off" % list(env.items())[0], U.switched_off(env).startswith(name),
+               U.switched_off(env))
+        ok("K114: DO_NOT_TRACK=0 and CI=false leave it on",
+           U.switched_off({"DO_NOT_TRACK": "0", "CI": "false"}) == "")
+        ok("K114: KROKAI_STATE_DIR moves the cache (tests), never into the matter",
+           U.state_path({"KROKAI_STATE_DIR": tmp}) == os.path.join(tmp, "update-check.json"))
+
+        # -- reading one Index API response
+        def f(name, up, y=False):
+            return {"filename": name, "upload-time": up, "yanked": y}
+        doc = {"project-status": {"status": "active"}, "files": [
+            f("krokai-0.9.3-py3-none-any.whl", "2026-08-01T00:00:00Z"),
+            f("krokai-0.26.0-py3-none-any.whl", "2026-11-26T04:33:25Z"), f("krokai-0.26.0.tar.gz", "2026-11-26T04:33:26Z"),
+            f("krokai-0.27.0-py3-none-any.whl", "2026-11-29T11:24:14Z", True),
+            f("krokai-0.27.0.tar.gz", "2026-11-29T11:24:15Z", "a reason sent by the network"),
+            f("krokai-0.27.1-py3-none-any.whl", "2026-12-01T10:00:05Z"), f("krokai-0.27.1.tar.gz", "2026-12-01T10:00:00Z"),
+            f("krokai-0.27.2-py3-none-any.whl", "2026-12-01T11:00:00Z", True),
+            f("krokai-0.28.0rc1-py3-none-any.whl", "2026-12-02T00:00:00Z")]}
+        fx = U.facts_from_index(doc)
+        up = U._epoch("2026-12-01T10:00:00Z")
+        ok("K114: latest = the highest plain release still on PyPI (0.10 > 0.9 by number, not text)",
+           fx["latest"] == "0.27.1", str(fx))
+        ok("K114: latest skips a withdrawn version and a pre-release; withdrawn = every file yanked",
+           fx["yanked"] == ["0.27.0", "0.27.2"] and fx["latest"] not in ("0.27.2", "0.28.0rc1"), str(fx))
+        ok("K114: the soak counts from the FIRST upload of the latest version", fx["latest_uploaded"] == up, str(fx))
+        ok("K114: no network text leaves the reading (a yank reason is never kept)",
+           "reason" not in _j.dumps(fx) and fx["status"] == "active", _j.dumps(fx))
+        ok("K114: a status outside PEP 792's words reads «unknown»",
+           U.facts_from_index({"project-status": {"status": "<b>new</b>"}, "files": []})["status"] == "unknown")
+
+        # -- the notice: facts, after 24 h on PyPI; a withdrawn installed version at once
+        st = dict(fx, checked_at=up)
+        h = 3600
+        ok("K114: a release younger than 24 h is not announced", U.notice(st, "0.26.0", up + 23 * h) == [],
+           str(U.notice(st, "0.26.0", up + 23 * h)))
+        n = U.notice(st, "0.26.0", up + 25 * h)
+        ok("K114: after 24 h the newer version is stated with the installed one and the command",
+           len(n) == 1 and n[0][0] == "newer" and "0.27.1" in n[0][2] and "0.26.0" in n[0][2]
+           and "krokai upgrade" in n[0][2], str(n))
+        n = U.notice(st, "0.27.0", up + 1 * h)
+        ok("K114: a withdrawn INSTALLED version is stated at once, with no network text",
+           len(n) == 1 and n[0][0] == "yanked" and "withdrawn" in n[0][2] and "reason" not in n[0][2], str(n))
+        ok("K114: an install newer than PyPI, or a dev build, gets no notice",
+           U.notice(st, "0.28.0", up + 99 * h) == [] and U.notice(st, "0.28.0.dev1", up + 99 * h) == [])
+        ok("K114: a quarantined project is not announced",
+           U.notice(dict(st, status="quarantined"), "0.26.0", up + 99 * h) == [])
+        ok("K114: with no upload time the soak counts from the first sighting",
+           U.notice(dict(st, latest_uploaded=None, first_seen={"0.27.1": up}), "0.26.0", up + 23 * h) == []
+           and len(U.notice(dict(st, latest_uploaded=None, first_seen={"0.27.1": up}), "0.26.0", up + 25 * h)) == 1)
+
+        # -- refresh: the attempt is recorded BEFORE the request; a failure keeps its class only
+        p = os.path.join(tmp, "k114-state", "update-check.json")
+        seen = {}
+
+        def stub():
+            seen["attempt_on_disk"] = U.read_state(p).get("attempted_at")
+            return doc
+        st1 = U.refresh(path=p, now=up, fetch=stub)
+        ok("K114: the attempt is on disk before the request (an offline machine waits once a day)",
+           seen.get("attempt_on_disk") == up and st1.get("checked_at") == up and st1.get("latest") == "0.27.1",
+           str(seen))
+
+        def boom():
+            raise OSError("text from the network that must not be kept")
+        st2 = U.refresh(path=p, now=up + 25 * h, fetch=boom)
+        raw = io.open(p, encoding="utf-8").read()
+        ok("K114: a failed request is recorded as its class only, the last answer kept",
+           st2.get("error") == "OSError" and "must not be kept" not in raw and st2.get("latest") == "0.27.1", raw[:300])
+        ok("K114: one attempt a day - not due 1 h after an attempt, due after 24 h",
+           not U.due(st2, up + 26 * h) and U.due(st2, up + 50 * h))
+
+        # -- start / finish: no thread when off or quiet; stderr only; once a day per version
+        calls = []
+
+        def stub2():
+            calls.append(1)
+            return doc
+        q = os.path.join(tmp, "k114-state2", "update-check.json")
+        A = argparse.Namespace
+        ok("K114: start() is None for selftest, upgrade, doctor and --json, and with a switch",
+           U.start(A(cmd="selftest"), env={}, path=q, fetch=stub2) is None
+           and U.start(A(cmd="upgrade"), env={}, path=q, fetch=stub2) is None
+           and U.start(A(cmd="doctor"), env={}, path=q, fetch=stub2) is None
+           and U.start(A(cmd="check", json=True), env={}, path=q, fetch=stub2) is None
+           and U.start(A(cmd="check"), env={"KROKAI_UPDATE_CHECK": "0"}, path=q, fetch=stub2) is None
+           and not calls, str(calls))
+        hd = U.start(A(cmd="quote"), env={}, now=up + 30 * h, path=q, fetch=stub2)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            U.finish(hd, stream=err, now=up + 30 * h, installed="0.26.0")
+        ok("K114: a due check asks PyPI once and prints ONE line to stderr, nothing to stdout",
+           len(calls) == 1 and err.getvalue().count("\n") == 1 and "0.27.1" in err.getvalue() and out.getvalue() == "",
+           "calls %d err %r out %r" % (len(calls), err.getvalue()[:200], out.getvalue()[:100]))
+        hd = U.start(A(cmd="quote"), env={}, now=up + 31 * h, path=q, fetch=stub2)
+        err2 = io.StringIO()
+        U.finish(hd, stream=err2, now=up + 31 * h, installed="0.26.0")
+        err3 = io.StringIO()
+        U.finish(U.start(A(cmd="quote"), env={}, now=up + 55 * h, path=q, fetch=stub2), stream=err3,
+                 now=up + 55 * h, installed="0.26.0")
+        ok("K114: the line is not repeated within 24 h, and no new request then; it returns after 24 h",
+           hd is not None and hd["thread"] is None and err2.getvalue() == "" and "0.27.1" in err3.getvalue(),
+           "thread %r err2 %r err3 %r" % (hd and hd["thread"], err2.getvalue()[:80], err3.getvalue()[:80]))
+
+        # -- the CLI end to end, in-process: a real command, the network replaced by a recorder
+        rec = []
+        real_fetch = U.fetch_index
+        U.fetch_index = lambda timeout=10: (rec.append(1), dict(doc, files=doc["files"] + [
+            f("krokai-999.0.0-py3-none-any.whl", "2026-01-01T00:00:00Z")]))[1]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                C.main(["packs"])
+            n_off = len(rec)
+            for k in _UPDATE_ENV:
+                os.environ.pop(k, None)
+            os.environ["KROKAI_STATE_DIR"] = os.path.join(tmp, "k114-state3")
+            o, e = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+                C.main(["packs"])
+        finally:
+            U.fetch_index = real_fetch
+            _restore_env(saved)
+            saved = _quiet_update_check(tmp)
+        ok("K114: under the selftest switch a command asks nothing; switched on it asks once",
+           n_off == 0 and len(rec) == 1, "off %d on %d" % (n_off, len(rec)))
+        ok("K114: the CLI line goes to stderr, never stdout",
+           "999.0.0" in e.getvalue() and "999.0.0" not in o.getvalue(), "err %r" % e.getvalue()[-200:])
+
+        # -- the hook: the cache only - a fact for the assistant, one line for the person
+        m = os.path.join(tmp, "k114-matter")
+        os.makedirs(os.path.join(m, "law"), exist_ok=True)
+        os.makedirs(os.path.join(m, "case"), exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            C.main(["init", m])
+        hook = os.path.join(data_dir("hooks"), "session_anchor.py")
+        sdir = os.path.join(tmp, "k114-hook-state")
+        now = _t.time()
+        U._write_state({"checked_at": now, "attempted_at": now, "latest": "999.0.0",
+                        "latest_uploaded": now - 3 * 86400, "yanked": [], "status": "active"},
+                       os.path.join(sdir, "update-check.json"))
+        env = {k: v for k, v in os.environ.items() if k not in _UPDATE_ENV}
+
+        def run_hook(extra):
+            r = _sp.run([sys.executable, hook], cwd=m, env=dict(env, PYTHONIOENCODING="utf-8", **extra),
+                        capture_output=True, timeout=120)
+            try:
+                return _j.loads((r.stdout or b"").decode("utf-8", "replace"))
+            except ValueError:
+                return {}
+        j1 = run_hook({"KROKAI_STATE_DIR": sdir})
+        ctx = (j1.get("hookSpecificOutput") or {}).get("additionalContext", "")
+        ok("K114: the hook states the newer version as a fact and one systemMessage line for the person",
+           "999.0.0" in j1.get("systemMessage", "") and "krokai versions" in ctx and "user's decision" in ctx,
+           "keys %s ctx tail %r" % (sorted(j1), ctx[-300:]))
+        j2 = run_hook({"KROKAI_STATE_DIR": sdir, "KROKAI_UPDATE_CHECK": "0"})
+        ok("K114: with the switch the hook says nothing about versions",
+           "systemMessage" not in j2 and "krokai versions" not in _j.dumps(j2) and j2.get("hookSpecificOutput"),
+           str(j2)[:200])
+        empty = os.path.join(tmp, "k114-hook-empty")
+        os.makedirs(empty, exist_ok=True)
+        j3 = run_hook({"KROKAI_STATE_DIR": empty})
+        ok("K114: the hook never asks PyPI - nothing written to the cache folder, no versions line",
+           os.listdir(empty) == [] and "systemMessage" not in j3 and j3.get("hookSpecificOutput"),
+           "%s %s" % (os.listdir(empty), str(j3)[:120]))
+
+        # -- upgrade: pipx and uv tool venvs are told apart by their markers
+        for name, marker, cmd in (("pipx", "pipx_metadata.json", "pipx upgrade krokai"),
+                                  ("uv", "uv-receipt.toml", "uv tool upgrade krokai")):
+            venv = os.path.join(tmp, "k114-venv-" + name)
+            pkg = os.path.join(venv, "Lib", "site-packages", "krokai")
+            os.makedirs(pkg, exist_ok=True)
+            io.open(os.path.join(venv, "pyvenv.cfg"), "w", encoding="utf-8").write("home = x\n")
+            io.open(os.path.join(venv, marker), "w", encoding="utf-8").write("{}\n")
+            lay = UP.detect_layout(pkg_dir=pkg)
+            ok("K114: a %s venv is detected as %s, and its manager's command is named" % (name, name),
+               lay == (name, venv) and UP._cmd_for(name, venv) == cmd, str(lay))
+        plain = os.path.join(tmp, "k114-venv-plain", "Lib", "site-packages", "krokai")
+        os.makedirs(plain, exist_ok=True)
+        io.open(os.path.join(tmp, "k114-venv-plain", "pyvenv.cfg"), "w", encoding="utf-8").write("home = x\n")
+        ok("K114: a venv with neither marker stays the pip layout",
+           UP.detect_layout(pkg_dir=plain)[0] == "pip", str(UP.detect_layout(pkg_dir=plain)))
+        # a RUNNING krokai.exe cannot be replaced by pip (measured: the install was left broken) - a real
+        # running program under that name, and the same file once it has stopped (the green path)
+        if os.name == "nt":
+            sd = os.path.join(tmp, "k114-scripts")
+            os.makedirs(sd, exist_ok=True)
+            exe = os.path.join(sd, "krokai.exe")
+            shutil.copy2(os.path.join(os.environ.get("SystemRoot", "C:/Windows"), "System32", "PING.EXE"), exe)
+            pr = _sp.Popen([exe, "-n", "30", "127.0.0.1"], stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+            try:
+                _t.sleep(0.5)
+                held = UP._locked_launchers(dirs=[sd])
+            finally:
+                pr.kill()
+                pr.wait()
+            free = UP._locked_launchers(dirs=[sd])
+            ok("K114: a running krokai.exe is reported locked, the same file stopped is not",
+               held == [exe] and free == [], "held %s free %s" % (held, free))
+        else:
+            ok("K114: a running krokai.exe is reported locked, the same file stopped is not (Windows only; "
+               "elsewhere nothing is locked)", UP._locked_launchers() == [])
+
+        # -- the assistant block: `doctor` names an old one; `upgrade` refreshes it in a fresh process
+        cm = os.path.join(m, "CLAUDE.md")
+        body = io.open(cm, encoding="utf-8").read()
+        old = body.replace(C.CLAUDE_END, "an instruction an older krokai wrote\n" + C.CLAUDE_END)
+        io.open(cm, "w", encoding="utf-8", newline="").write(old)
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            C.main(["doctor", "--dir", m])
+        ok("K114: doctor names a block that differs from the one this version writes",
+           "differs from the block this version writes" in o.getvalue(), o.getvalue()[-400:])
+        ok("K114: doctor shows the update check and its switch",
+           "update check: OFF (KROKAI_UPDATE_CHECK=0)" in o.getvalue(), o.getvalue()[:400])
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o), _ChildOutputToFile():
+            UP._refresh_hooks(A(dir=m, scope="project"))
+        new = io.open(cm, encoding="utf-8").read()
+        ok("K114: upgrade refreshes the matter's assistant block (old text gone, current block in place)",
+           "an older krokai wrote" not in new and C._claude_block_body() in new.replace("\r\n", "\n"),
+           o.getvalue()[-300:])
+        nb = os.path.join(tmp, "k114-noblock")
+        os.makedirs(nb, exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            C.main(["init", nb, "--no-claude-md"])
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o), _ChildOutputToFile():
+            UP._refresh_hooks(A(dir=nb, scope="project"))
+        ok("K114: upgrade adds no block to a matter made without one",
+           not os.path.exists(os.path.join(nb, "CLAUDE.md")) and "none added" in o.getvalue(), o.getvalue()[-200:])
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            rc = C.main(["init", m, "--claude-md-only"])
+        ok("K114: `init . --claude-md-only` in an existing matter refreshes without «Nothing was touched»",
+           rc == 0 and "Nothing was touched" not in o.getvalue() and "assistant block" in o.getvalue(), o.getvalue())
+
+        # -- REPORT.md names its grader
+        io.open(os.path.join(m, "law", "rule-k114.md"), "w", encoding="utf-8").write(
+            "# Rule\n\nThe applicant shall file the request within thirty days after the notice is served.\n")
+        io.open(os.path.join(m, "case", "draft-k114.md"), "w", encoding="utf-8").write(
+            'The rule says "the applicant shall file the request within thirty days after the notice is served."\n')
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            C.main(["check", "--dir", m])
+        reps = [os.path.join(d, fn) for d, _s, fs in os.walk(m) for fn in fs if fn == "REPORT.md"]
+        txt = io.open(reps[0], encoding="utf-8").read() if reps else ""
+        ok("K114: REPORT.md names the krokai version that graded the round",
+           ("Graded by **krokai %s**" % V) in txt, "reports %s head %r" % (reps, txt[:300]))
+    finally:
+        _restore_env(saved)
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
         sys.path.insert(0, root)
 
     tmp = tempfile.mkdtemp(prefix="krokai-selftest-")
+    saved_env = _quiet_update_check(tmp)                          # K114: before the first suite
     try:
         corpus, law = build_corpus(tmp)
         suite_normalise()
@@ -10124,6 +10438,7 @@ def main():
         suite_k107_registry(tmp)
         suite_k109_unread(tmp)
         suite_k049c_typography(tmp)
+        suite_k114_update(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
@@ -10172,6 +10487,7 @@ def main():
                   "      To run them: git clone the repo and `python -m krokai selftest` there."
                   % (len(repo_suites), root))
     finally:
+        _restore_env(saved_env)
         shutil.rmtree(tmp, ignore_errors=True)
 
     total = len(PASS) + len(FAIL)

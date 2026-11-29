@@ -276,13 +276,23 @@ matter has moved). Otherwise:
 - **`git` layout** → `git pull --ff-only` in the clone root
 - **`copy` layout** → prints the ZIP URL and the exact re-copy steps, exits 1
 
-A pipx or uv tool install also reads as the `pip` layout, and its environment has no pip, so
-`upgrade` fails there: run `pipx upgrade krokai` or `uv tool upgrade krokai` instead (rungs 2-3
-above tell you which).
+- **`pipx` / `uv` layout** (the venv carries `pipx_metadata.json` / `uv-receipt.toml`; it has no
+  pip) → `pipx upgrade krokai` / `uv tool upgrade krokai`. uv keeps an install pinned with
+  `uv tool install krokai==X` - `upgrade` then says so and names `uv tool install krokai@latest`. On
+  Windows uv cannot replace the running `krokai.exe` (it exits 1 after updating the package): `upgrade`
+  says so; `uv tool upgrade krokai` once from a terminal finishes it.
+
+On Windows, in a `pip` layout, run `python -m krokai upgrade`, not `krokai upgrade`: pip cannot replace
+a running `krokai.exe` (measured: it left the install broken), so `upgrade` stops before pip and
+prints that command. Read `now installed:` - the version a fresh process reports - not the
+installer's exit code.
 
 After a successful update it re-runs `install-hooks` in the current matter so `settings.json`
-paths point at the freshly downloaded scripts, then prints the top CHANGELOG entry. It does not
-refresh the matter's assistant block: run `krokai init . --claude-md-only` in each matter.
+paths point at the freshly downloaded scripts, refreshes the matter's assistant block when the matter
+has one (between krokai's markers only; a matter without a block gets none), and prints the top
+CHANGELOG entry. Other matters: `krokai init . --claude-md-only` in each. Then re-run `krokai check`:
+verdicts can change between versions. A daily notice (stderr, and the SessionStart hook's context)
+tells you when PyPI has a newer release; `krokai doctor` shows the check and how to switch it off.
 
 ### `--dry-run` first is cheap
 

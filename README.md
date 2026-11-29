@@ -397,10 +397,14 @@ or in a copied folder (prints how to re-copy), runs the right tool, refreshes th
 current matter, and prints what changed. `--dry-run` reports the detected layout and the exact
 command it would run without touching anything.
 
-**Installed with pipx or uv tool?** Run `pipx upgrade krokai` or `uv tool upgrade krokai` instead:
-`upgrade` calls the environment's own pip, and those environments have none. After any update, run
-`krokai init . --claude-md-only` in each matter to refresh the assistant block - `upgrade` refreshes
-the hooks only.
+A pipx or uv tool install is updated through its own manager (`pipx upgrade krokai`, `uv tool upgrade
+krokai`); then `upgrade` refreshes the hooks AND the assistant block of the matter it runs in, reads the
+new version back from a fresh process, and asks you to re-run `krokai check` - verdicts can change
+between versions, and REPORT.md names the version that graded it. On Windows, run it as
+`python -m krokai upgrade` in a pip install: pip cannot replace a running `krokai.exe`, so `upgrade`
+stops before pip and prints that command.
+
+**What goes over the network.** Quotations are checked offline, against the files on your disk. The one request krokai makes by itself: at most once a day, an anonymous HTTPS GET of `https://pypi.org/simple/krokai/` (the page pip reads to install), to learn whether a newer krokai exists or whether PyPI withdrew yours. It sends nothing about you, the matter or the machine - only a User-Agent naming krokai and its version. It never runs from a hook, never prints to stdout, waits at most 3 s at the end of a command, and announces a release only after it has been on PyPI for 24 hours. Off with `KROKAI_UPDATE_CHECK=0` (or `NO_UPDATE_NOTIFIER`, `DO_NOT_TRACK=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`); off in CI and under `selftest`. `krokai doctor` shows its state. It never updates anything: `krokai upgrade` does, when you run it.
 
 **Or hand it to your AI.** Send it the repository link and say *"update this for me"* — the
 same [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) file has an "Updating"

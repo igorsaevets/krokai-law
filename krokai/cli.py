@@ -60,6 +60,15 @@ def _render_snippet():
     return tpl.strip().replace("{KROKAI}", _krokai_command())
 
 
+def _claude_block_body():
+    """The managed block exactly as `write_claude_block` writes it (markers included) - also what
+    `doctor` compares a matter's block with (K114)."""
+    return (CLAUDE_BEGIN + "\n"
+            + "<!-- Everything between these two marker lines is REWRITTEN by `krokai init`. "
+              "Put your own notes outside the markers, or they will not survive a refresh. -->\n"
+            + _render_snippet() + "\n" + CLAUDE_END)
+
+
 def write_claude_block(root, printer=print):
     """Append or refresh the krokai block in the matter's CLAUDE.md, between markers.
 
@@ -77,10 +86,7 @@ def write_claude_block(root, printer=print):
     function cannot edit safely - an orphaned or duplicated marker, a non-UTF-8 file - are
     refused with instructions, never repaired by guesswork.
     """
-    body = (CLAUDE_BEGIN + "\n"
-            + "<!-- Everything between these two marker lines is REWRITTEN by `krokai init`. "
-              "Put your own notes outside the markers, or they will not survive a refresh. -->\n"
-            + _render_snippet() + "\n" + CLAUDE_END)
+    body = _claude_block_body()
     target = os.path.join(root, "CLAUDE.md")
     if not os.path.exists(target) and os.path.exists(os.path.join(root, "AGENTS.md")):
         target = os.path.join(root, "AGENTS.md")
@@ -156,18 +162,16 @@ def cmd_init(a):
             "initialise a matter inside the toolkit's own tree - run this from the matter "
             "folder instead:  cd <matter> && krokai init ." % root)
     cfgp = os.path.join(root, CONFIG_NAME)
-    if os.path.exists(cfgp) and not a.force:
-        print("%s already exists. Nothing was touched. Use --force to overwrite." % cfgp)
-        print("(the assistant block can still be refreshed on its own: `krokai init . --claude-md-only`)")
-        if getattr(a, "claude_md_only", False):
-            target, action = write_claude_block(root)
-            print("assistant block %s %s" % (action, target))
-            return 0
-        return 1
     if getattr(a, "claude_md_only", False):
+        # K114: before the casefile test - it printed «already exists. Nothing was touched.» and then
+        # refreshed the block, the exact run 0.27.0's upgrade notes and `krokai upgrade` ask for.
         target, action = write_claude_block(root)
         print("assistant block %s %s" % (action, target))
         return 0
+    if os.path.exists(cfgp) and not a.force:
+        print("%s already exists. Nothing was touched. Use --force to overwrite." % cfgp)
+        print("(the assistant block can still be refreshed on its own: `krokai init . --claude-md-only`)")
+        return 1
 
     made = []
     for rel in ("law", "case", "guides", "research"):
@@ -1353,6 +1357,10 @@ def cmd_doctor(a):
     print("python  %s" % sys.version.split()[0])
     print("packs   %s" % ", ".join(available_packs()))
     print("gate    %d secret + %d personal detectors" % (len(SECRET_PATTERNS), len(PII_PATTERNS)))
+    from . import update_check                                     # K114: reads the cache, asks nothing
+    print()
+    for ln in update_check.doctor_lines():
+        print(ln)
 
     eng = engines_available()
     print("\noptional libraries - each one absent means a whole file type reads as empty:")
@@ -1436,6 +1444,15 @@ def cmd_doctor(a):
                 print("   🔴 block: the toolkit path inside the block no longer exists (%s) - "
                       "the clone was moved. Run `krokai init . --claude-md-only` to re-render it."
                       % m.group(1))
+            # K114 (G3): a block written by another version differs from this version's template,
+            # and nothing said so - the assistant kept the old instructions after an upgrade.
+            cur = block_text.replace("\r\n", "\n")
+            cur = cur[cur.find(CLAUDE_BEGIN):cur.find(CLAUDE_END) + len(CLAUDE_END)]
+            want = _claude_block_body()
+            if cur and cur != want:
+                print("   🟡 block: differs from the block this version writes (an older krokai wrote it, "
+                      "or it was edited) - `krokai init . --claude-md-only` re-renders it; `krokai "
+                      "upgrade` does it after an update.")
         else:
             print("   🔴 block: no assistant block in CLAUDE.md - run `krokai init . "
                   "--claude-md-only`. Without it, everything the assistant was told about this "
@@ -1976,6 +1993,11 @@ def main(argv=None):
         ap.print_help()
         return 0
     from .fetch import RegistryError
+    from . import update_check
+    # K114: the daily version check - off in CI, under selftest and with any of its switches; at most
+    # one request a day, waited for at most 3 s at the end, one stderr line, never stdout. See
+    # update_check.py for what goes over the network and why.
+    chk = update_check.start(a)
     try:
         return a.fn(a)
     except RegistryError as exc:
@@ -1984,6 +2006,8 @@ def main(argv=None):
         # scan; the message names the file, the reason and the repair.
         print(str(exc), file=sys.stderr)
         return 2
+    finally:
+        update_check.finish(chk)
 
 
 if __name__ == "__main__":

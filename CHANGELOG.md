@@ -10,6 +10,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Added
+
+- An installed krokai learns of a new release. At most once a day one anonymous GET of
+  `https://pypi.org/simple/krokai/`; a release is announced only after 24 hours on PyPI, a withdrawn
+  (yanked) installed version at once. Facts only: one stderr line after a command (once a day per
+  version, never stdout), a line in the SessionStart hook's context plus one `systemMessage` line (the
+  hook reads the cache, never the network), and `doctor`. Off with `KROKAI_UPDATE_CHECK=0`,
+  `NO_UPDATE_NOTIFIER`, `DO_NOT_TRACK=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`; off in CI and
+  under `selftest`. It never updates anything.
+- REPORT.md names the krokai version that graded the round.
+- `doctor` names an assistant block that differs from the one this version writes.
+
+### Changed
+
+- `krokai upgrade` updates a pipx or uv tool install through `pipx upgrade` / `uv tool upgrade`
+  (their venvs have no pip), refreshes the matter's assistant block beside its hooks, reads the new
+  version back from a fresh process (`now installed:`), names a uv version pin (`uv tool install
+  krokai@latest`) and a launcher uv could not replace, and asks to re-run `check`.
+
+### Fixed
+
+- On Windows, `krokai upgrade` run through a pip install's `krokai.exe` made pip fail on the running
+  launcher and left the install broken («No module named 'krokai'»). It now stops before pip and
+  prints `python -m krokai upgrade`.
+- `krokai init . --claude-md-only` in an existing matter no longer prints «Nothing was touched»
+  before refreshing the block.
+
 ## [0.27.0] - 2026-11-29
 
 Five changes fix answers 0.26.0 gets wrong on a real law shelf or a real draft: a model's summary

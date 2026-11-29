@@ -227,7 +227,9 @@ python -m krokai upgrade         # or:  python /path/to/krokai-law/krokai upgrad
 
 它会判断这份副本是在 `site-packages` 下（用 pip）、在 git 克隆里（用 git），还是在复制来的文件夹里（打印如何重新复制），运行对应的工具，刷新当前案件文件夹中的钩子，并打印改了什么。`--dry-run` 只报告检测到的布局和它将运行的确切命令，不做任何改动。
 
-**用 pipx 或 uv tool 安装的？** 请改用 `pipx upgrade krokai` 或 `uv tool upgrade krokai`：`upgrade` 调用的是该环境自己的 pip，而这类环境里没有 pip。每次更新之后，在每个案件文件夹里运行 `krokai init . --claude-md-only`，刷新写给助手的说明块——`upgrade` 只刷新钩子。
+用 pipx 或 uv tool 安装的，`upgrade` 会交给它们自己的管理器更新（`pipx upgrade krokai`、`uv tool upgrade krokai`），随后刷新所在案件的钩子和写给助手的说明块，从新进程读回新版本号，并提醒你重新运行 `krokai check`——不同版本的判定可能不同，REPORT.md 会写明是哪个版本检查的。在 Windows 上用 pip 安装的，请运行 `python -m krokai upgrade`：pip 无法替换正在运行的 `krokai.exe`，所以 `upgrade` 会在调用 pip 之前停下并打印这条命令。
+
+**会经过网络的内容。** 引文核对完全离线，只对照你磁盘上的文件。krokai 自己发出的唯一请求：每天最多一次，匿名 HTTPS GET `https://pypi.org/simple/krokai/` （pip 安装时读取的页面），用来得知是否有更新的版本、PyPI 是否撤回了你的版本。不发送任何关于你、案件或电脑的信息——只有写着 krokai 及其版本的 User-Agent。它从不在钩子里运行，从不写入 stdout，命令结束时最多等待 3 秒，新版本在 PyPI 上满 24 小时后才会提示。关闭方式：`KROKAI_UPDATE_CHECK=0`（或 `NO_UPDATE_NOTIFIER`、`DO_NOT_TRACK=1`、`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`）；在 CI 中和 `selftest` 运行时自动关闭。`krokai doctor` 显示其状态。它从不自行更新：只有你运行 `krokai upgrade` 时才会更新。
 
 **或者交给你的 AI。** 把仓库链接发给它，告诉它 *"update this for me"*——同一个 [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) 文件里有一个写给助手的“Updating”部分。
 

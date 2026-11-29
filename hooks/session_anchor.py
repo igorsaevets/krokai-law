@@ -90,12 +90,25 @@ def main():
         "apt. This hook reads local files only.",
     ]
 
-    print(json.dumps({
+    # K114: versions, from the cache of the daily PyPI check - this hook never touches the network
+    # (Claude's first answer waits for SessionStart hooks). Facts only: numbers, a date, yes / no.
+    human = ""
+    try:
+        from krokai import update_check
+        ctx, human = update_check.session_facts()
+        lines += ctx
+    except Exception:
+        pass
+
+    out = {
         "hookSpecificOutput": {
             "hookEventName": "SessionStart",
             "additionalContext": "\n".join(lines),
         }
-    }))
+    }
+    if human:
+        out["systemMessage"] = human          # one line for the person, shown by Claude Code
+    print(json.dumps(out))
     return 0
 
 

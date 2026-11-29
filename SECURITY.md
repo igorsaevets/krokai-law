@@ -21,9 +21,14 @@ This matters more than usual, because the intended users hold privileged materia
 **At rest, on your machine.** It reads the folders you configure and writes reports, a quote queue
 and PDF sidecars beside your sources. That is all.
 
-**On the network: nothing.** No command in this toolkit contacts a vendor, an API, or an update
-server. There is no telemetry. `krokai selftest` passes on a machine with no network at all, and
-that is asserted by the suite rather than promised in prose.
+**On the network: one version check, and nothing about you.** No command contacts a vendor or an
+API on its own, and there is no telemetry. The one automatic request: at most once a day, an
+anonymous HTTPS GET of `https://pypi.org/simple/krokai/` with a User-Agent naming krokai and its
+version - to tell you, as a fact, that a newer release exists or that PyPI withdrew yours. Never
+from a hook, never on stdout, off in CI, under `selftest` and with `KROKAI_UPDATE_CHECK=0` (or
+`NO_UPDATE_NOTIFIER`, `DO_NOT_TRACK=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`). It never
+installs anything. `krokai selftest` passes on a machine with no network at all, and that is
+asserted by the suite rather than promised in prose.
 
 The one exception is explicit and yours: `krokai review` can hand a brief to a **separate**,
 separately-installed review harness that does contact vendors. It is not bundled, it must be found on
@@ -45,7 +50,8 @@ usually one click.
 ## Threat model, stated honestly
 
 **In scope.** Reading only what you configure. Never printing a matched secret or identifier. Never
-writing outside your matter folder and the system temp directory. Not contacting a network. Not
+writing outside your matter folder, the system temp directory and krokai's own cache folder (the
+version check's answer). Not contacting a network beyond that one check. Not
 mangling another program's configuration file — the hook installer merges, backs up, and refuses to
 touch a settings file it cannot parse.
 

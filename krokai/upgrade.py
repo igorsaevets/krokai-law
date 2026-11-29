@@ -24,6 +24,13 @@ than paraphrasing "updated successfully".
 
 WHAT IT DOES
 ------------
+- **pipx / uv tool layouts** (K114): the venv that holds the package carries `pipx_metadata.json`
+  or `uv-receipt.toml` beside its `pyvenv.cfg`, and has NO pip (measured 2026-11-29) - so the
+  pip command failed there. The update is delegated to the manager that owns the venv:
+  `pipx upgrade krokai` / `uv tool upgrade krokai`. Measured on throwaway installs: uv keeps an
+  install pinned with `uv tool install krokai==X` («Nothing to upgrade», exit 0) and, on Windows,
+  cannot replace the `krokai.exe` launcher while it runs (exit 1, the package itself updated) -
+  so the version is read back from a fresh process and both cases are named with their command.
 - **pip layout** (non-editable install under `site-packages`/`dist-packages`): runs
   `pip install -U krokai`.
 - **editable pip layout** (`pip install -e .` — detected via PEP 610 `direct_url.json`):
@@ -35,7 +42,8 @@ WHAT IT DOES
   exits non-zero, because a copied folder is not an installer's problem to solve.
 
 Then, if a `casefile.json` is reachable from the current directory, refreshes the hooks in
-that matter — in a FRESH SUBPROCESS so the new post-upgrade code runs, not stale in-memory
+that matter, and its assistant block when the matter has one (K114: before, the block stayed
+as the version that wrote it) — in a FRESH SUBPROCESS so the new post-upgrade code runs, not stale in-memory
 0.x code. This is the T58 panel fix (Codex + Spark 11 + Spark 12 named it); the previous
 version re-imported `krokai.install.main` in-process and would have silently written a stale
 `settings.json` the first time a future release changed the hook shape.
@@ -54,6 +62,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.parse
@@ -63,7 +72,6 @@ from . import __version__
 
 __all__ = ["cmd_upgrade", "detect_layout", "pypi_latest"]
 
-PYPI = "https://pypi.org/pypi/krokai/json"
 CHANGELOG_URL = "https://raw.githubusercontent.com/igorsaevets/krokai-law/main/CHANGELOG.md"
 KROKAI_REMOTE_MARKER = "krokai-law"
 
@@ -122,8 +130,25 @@ def _has_git_meta(root):
     return os.path.isdir(p) or os.path.isfile(p)
 
 
-def detect_layout():
-    """Return `(layout, root)` where layout is one of "pip" | "git" | "copy".
+MANAGERS = (("pipx", "pipx_metadata.json", ["pipx", "upgrade", "krokai"]),
+            ("uv", "uv-receipt.toml", ["uv", "tool", "upgrade", "krokai"]))
+
+
+def _venv_root(start):
+    """The virtual environment folder holding `start` (the one with `pyvenv.cfg`), or None."""
+    cur = os.path.abspath(start)
+    for _ in range(5):
+        if os.path.isfile(os.path.join(cur, "pyvenv.cfg")):
+            return cur
+        up = os.path.dirname(cur)
+        if up == cur:
+            break
+        cur = up
+    return None
+
+
+def detect_layout(pkg_dir=None):
+    """Return `(layout, root)` where layout is one of "pip" | "pipx" | "uv" | "git" | "copy".
 
     Detection order matters. Editable-first stops the layout confusion Spark 11 named:
     an editable install whose source is a git checkout would otherwise `git pull` the
@@ -139,12 +164,17 @@ def detect_layout():
             return "git", src
         return "copy", src
 
-    here = os.path.dirname(os.path.abspath(__file__))     # .../krokai
+    here = pkg_dir or os.path.dirname(os.path.abspath(__file__))     # .../krokai
     root = os.path.dirname(here)                          # site-packages OR clone root
 
-    # 2. Non-editable pip install: path-COMPONENT check.
+    # 2. Non-editable install: path-COMPONENT check. K114: a pipx or uv tool venv is a
+    #    site-packages install too, but has no pip - its manager's marker decides first.
     parts = os.path.normpath(root).replace(os.sep, "/").lower().split("/")
     if "site-packages" in parts or "dist-packages" in parts:
+        venv = _venv_root(root)
+        for name, marker, _cmd in MANAGERS:
+            if venv and os.path.isfile(os.path.join(venv, marker)):
+                return name, venv
         return "pip", root
 
     # 3. Git clone whose remote actually names krokai-law.
@@ -160,11 +190,19 @@ def pypi_latest(timeout=15):
 
     None is not a failure — it is a plain fact that gets printed. The layout tool (pip/git)
     asks its own registry when it runs, so the update itself does not depend on this probe.
+
+    K114: the same request and the same reading as the daily notice (`update_check`), so `upgrade`
+    and the notice can never name two different «latest» versions; the answer is cached for the
+    notice unless a switch turned the check off. A cached answer is never passed off as fresh: a
+    failed request returns None.
     """
     try:
-        with urllib.request.urlopen(PYPI, timeout=timeout) as r:
-            data = json.loads(r.read().decode("utf-8"))
-        return data.get("info", {}).get("version") or None
+        from . import update_check as uc
+        fetch = lambda: uc.fetch_index(timeout=timeout)    # noqa: E731
+        if uc.switched_off():
+            return uc.facts_from_index(fetch())["latest"]
+        st = uc.remember_upgrade(fetch=fetch)
+        return None if st.get("error") else st.get("latest")
     except Exception:
         return None
 
@@ -231,17 +269,59 @@ def _git_preflight(root):
     return True, ""
 
 
+def _locked_launchers(dirs=None):
+    """Windows: the `krokai.exe` launchers pip would have to replace that a running process holds open.
+
+    🔴 Measured 2026-11-29 (K114, a throwaway venv): `krokai upgrade` run through the venv's own
+    krokai.exe made pip move the package aside (`~rokai`), fail on the locked krokai.exe (WinError 32)
+    and leave the install broken - «No module named 'krokai'», pip «Ignoring invalid distribution
+    ~rokai». pip protects itself the same way (it refuses `pip.exe install -U pip` and asks for
+    `python -m pip`). Opening the file for writing is the test: it fails exactly while it is running."""
+    if os.name != "nt":
+        return []
+    import sysconfig
+    given, dirs = dirs, []
+    for scheme in (() if given is not None else (None, "nt_user")):
+        try:
+            d = sysconfig.get_path("scripts", scheme) if scheme else sysconfig.get_path("scripts")
+        except KeyError:
+            continue
+        if d and d not in dirs:
+            dirs.append(d)
+    locked = []
+    for d in (given if given is not None else dirs):
+        p = os.path.join(d, "krokai.exe")
+        if os.path.isfile(p):
+            try:
+                with open(p, "r+b"):
+                    pass
+            except OSError:
+                locked.append(p)
+    return locked
+
+
 def _cmd_for(layout, root):
     if layout == "pip":
         return "%s -m pip install -U krokai" % sys.executable
     if layout == "git":
         return "git -C \"%s\" pull --ff-only" % root
+    for name, _marker, cmd in MANAGERS:
+        if layout == name:
+            return " ".join(cmd)
     return "manual re-copy (see the printed instructions)"
 
 
 def _run_update(layout, root):
     if layout == "pip":
         return subprocess.call([sys.executable, "-m", "pip", "install", "-U", "krokai"])
+    for name, _marker, cmd in MANAGERS:
+        if layout == name:
+            exe = shutil.which(cmd[0])
+            if not exe:
+                print("\n`%s` is not on PATH, so this %s install cannot be updated from here. Run it where "
+                      "%s is installed:\n  %s" % (cmd[0], name, cmd[0], " ".join(cmd)))
+                return 1
+            return subprocess.call([exe] + cmd[1:])
     if layout == "git":
         ok, msg = _git_preflight(root)
         if not ok:
@@ -276,12 +356,56 @@ def _refresh_hooks(a):
     # refresh died with ModuleNotFoundError on exactly the installs the upgrade had just
     # updated. `python <package-dir>` runs `__main__.py` in every layout; its own docstring
     # names both invocation paths, and the copy-layout advice below already used this form.
-    cmd = [sys.executable, os.path.dirname(os.path.abspath(__file__)), "install-hooks",
+    pkg = os.path.dirname(os.path.abspath(__file__))
+    cmd = [sys.executable, pkg, "install-hooks",
            "--scope", getattr(a, "scope", "project"), "--dir", matter]
     try:
-        subprocess.check_call(cmd)
+        subprocess.check_call(cmd, env=_fresh_env())
     except subprocess.CalledProcessError as exc:
         print("install-hooks exited %d. Run by hand:\n  %s" % (exc.returncode, " ".join(cmd)))
+    # K114 (G3): the assistant block is the matter's standing instruction and was left as the version
+    # that wrote it. Refreshed by the NEW code (fresh process), only between krokai's own markers -
+    # whose first line says everything between them is rewritten - and only where a block exists:
+    # a matter made with --no-claude-md does not get one here.
+    block = _block_file(matter)
+    if not block:
+        print("no krokai assistant block in this matter's CLAUDE.md / AGENTS.md - none added "
+              "(`krokai init . --claude-md-only` adds one).")
+        return
+    cmd = [sys.executable, pkg, "init", matter, "--claude-md-only"]
+    try:
+        subprocess.check_call(cmd, env=_fresh_env())
+    except subprocess.CalledProcessError as exc:
+        print("the assistant block refresh exited %d. Run by hand:\n  %s" % (exc.returncode, " ".join(cmd)))
+
+
+def _fresh_env():
+    """The processes `upgrade` starts are part of the upgrade: none of them prints the update notice."""
+    return dict(os.environ, KROKAI_UPDATE_CHECK="0")
+
+
+def _installed_version():
+    """The version a FRESH process reports - what the update left on disk, not this process's
+    in-memory `__version__` (the old modules stay loaded here). None when it cannot be read."""
+    try:
+        out = subprocess.run([sys.executable, os.path.dirname(os.path.abspath(__file__)), "--version"],
+                             capture_output=True, text=True, timeout=120, env=_fresh_env()).stdout
+    except Exception:
+        return None
+    m = re.search(r"krokai\s+(\S+)", out or "")
+    return m.group(1) if m else None
+
+
+def _block_file(matter):
+    """The matter's file holding krokai's assistant block, or None."""
+    from .cli import CLAUDE_BEGIN
+    for fn in ("CLAUDE.md", "AGENTS.md"):
+        try:
+            if CLAUDE_BEGIN in io.open(os.path.join(matter, fn), encoding="utf-8", errors="replace").read():
+                return os.path.join(matter, fn)
+        except OSError:
+            continue
+    return None
 
 
 def cmd_upgrade(a):
@@ -303,8 +427,12 @@ def cmd_upgrade(a):
     if getattr(a, "dry_run", False):
         print("\n--dry-run: nothing was executed. The command that WOULD run:")
         print("  " + _cmd_for(layout, root))
+        if layout == "pip" and _locked_launchers():
+            print("  (not through krokai.exe on Windows - a real run stops before pip and names "
+                  "`\"%s\" -m krokai upgrade`)" % sys.executable)
         if not getattr(a, "skip_hooks", False):
-            print("  (then krokai install-hooks in the current matter, out-of-process)")
+            print("  (then, out-of-process in the current matter: krokai install-hooks, and "
+                  "krokai init <matter> --claude-md-only where the matter has an assistant block)")
         return 0
 
     if layout == "copy":
@@ -318,13 +446,32 @@ def cmd_upgrade(a):
         print("     python \"%s\" install-hooks" % pkg_dir)
         return 1
 
+    locked = _locked_launchers() if layout == "pip" else []
+    if locked:
+        print("\n🔴 not started - nothing was changed. Windows keeps %s open while krokai runs through it, "
+              "and pip cannot replace an open file: measured, pip then left the install broken. Run the "
+              "same upgrade through Python instead, so no krokai.exe is running:\n  \"%s\" -m krokai upgrade"
+              % (locked[0], sys.executable))
+        return 1
+
     if latest and latest != __version__:
         print("\nupdating %s -> %s" % (__version__, latest))
     else:
         print("\nrefreshing the install")
 
     ret = _run_update(layout, root)
-    if ret != 0:
+    # K114: what the update left on disk, read by a fresh process - the installer's exit code alone
+    # misreports both uv cases measured on 2026-11-29 (a pin kept with exit 0; a launcher it could
+    # not replace with exit 1 after the package itself was updated).
+    now_v = _installed_version()
+    moved = bool(now_v) and now_v != __version__
+    print("\nnow installed: krokai %s" % (now_v or "unknown (a fresh `krokai --version` did not answer)"))
+    if ret != 0 and layout == "uv" and moved:
+        print("🟡 uv exited %d after installing %s. On Windows that is how uv reports a `krokai.exe` it "
+              "could not replace while krokai itself was running (measured 2026-11-29); the old launcher "
+              "runs the new version. To finish, run once from a terminal - not through krokai:\n"
+              "  uv tool upgrade krokai" % (ret, now_v))
+    elif ret != 0:
         # Handle PEP 668: pip refuses on system Python of Debian 12+/Ubuntu 23.04+.
         if layout == "pip":
             print("\n🔴 If pip printed 'error: externally-managed-environment', this is a system "
@@ -333,6 +480,13 @@ def cmd_upgrade(a):
             print("  b) install into a virtual environment: "
                   "`python -m venv .venv && .venv/bin/pip install -U krokai`")
         return ret
+    elif not moved and latest and latest != __version__:
+        if layout == "uv":
+            print("uv kept %s: `uv tool upgrade` keeps a version the install was pinned to (`uv tool install "
+                  "krokai==%s`; measured 2026-11-29). To take %s:\n  uv tool install krokai@latest"
+                  % (__version__, __version__, latest))
+        else:
+            print("the installer kept %s - its own output above says why." % __version__)
 
     v_top, body = _read_changelog(root)
     if v_top:
@@ -345,4 +499,7 @@ def cmd_upgrade(a):
         _refresh_hooks(a)
 
     print("\n🔴 hooks take effect at the NEXT session start, not this one.")
+    if moved:
+        print("🔴 re-run `krokai check` before anything is filed: verdicts can change between versions "
+              "(REPORT.md names the version that graded it).")
     return 0
