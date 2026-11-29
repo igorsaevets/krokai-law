@@ -78,41 +78,71 @@ def blocks(text):
 # count: on the same copy 54 paragraphs hold an odd number of straight marks - mostly a quotation
 # opened in one paragraph and closed in a later one - and a count shifts every pair after the first
 # unpaired mark. A mark that pairs with nothing is listed by `not_examined` (`unpaired`), never
-# guessed into a quotation; a quotation inside a quotation is examined as part of the outer one.
+# guessed into a quotation.
+#
+# 🔴 K049c (2026-11-29, K049's outside panel read by K103 pass 1). The flanking test alone lost
+# quotations that 0.26.0 had examined, on ordinary legal typography: a straight mark with
+# punctuation on BOTH sides is both left- and right-flanking, and K049 read every such mark as a
+# closer - a Bluebook parenthetical («("[T]he …")», «("§ …")»), an em dash or bold before «"§»;
+# a closing mark glued to a footnote number («."1») was read as an opener, so the quotation was
+# lost and, with a later mark, our prose was examined instead; a stray «„» was closed by the next
+# «“» of an English quotation; a long quotation inside another was dropped with the inner span. 6
+# of 10 reviewers found these by running the code; K049's own pins and the matter's copy never
+# held the shapes (`private\reports\K103\K049-panel-triage.md`). So a straight mark the
+# neighbours cannot decide is «either»: it CLOSES a quotation waiting for one, else it opens.
+# Decided by the neighbours: after «(» or «[» a mark opens (cmark `src/inlines.c` 478-482 - its
+# reference smart-quote rule; commonmark.js lacks it), and so after a dash; before «)» or «]» it
+# closes. «“» closes a waiting «„» only where it can close (no space before it). Every pair of
+# `min_len` or more is examined, an inner quotation too (0.26.0 examined it).
 def _punct(c):
     return unicodedata.category(c)[0] in "PS"
 
 
+_OPEN_AFTER = "([—–-"         # a straight mark right after these, before a non-space, opens
+_CLOSE_BEFORE = ")]"           # ... and right before these, after a non-space, closes
+_CLAUSE_END = ".,;:!?"         # «."1» - a closing mark glued to the footnote number after it
+
+
 def _straight_role(s, i):
-    """'open', 'close' or None for the straight quote at `s[i]`; the text's edges count as spaces."""
+    """'open', 'close' or 'either' for the straight quote at `s[i]`; the text's edges count as
+    spaces. 'either' closes a quotation that waits for a mark and otherwise opens one."""
     a = s[i - 1] if i > 0 else " "
     b = s[i + 1] if i + 1 < len(s) else " "
     left = not b.isspace() and (not _punct(b) or a.isspace() or _punct(a))
     right = not a.isspace() and (not _punct(a) or b.isspace() or _punct(b))
-    if left and not right:
+    if left and a in _OPEN_AFTER:
         return "open"
-    return "close" if right else None
+    if right and b in _CLOSE_BEFORE:
+        return "close"
+    if left and not right:
+        return "either" if a in _CLAUSE_END and not b.isalpha() else "open"
+    if right and not left:
+        return "close"
+    if right:
+        return "either"             # both-flanking: «**"§», «5"an», «term"shall"to»
+    return "either"                 # spaces on both sides: a padded quotation
 
 
 _CLOSER_OF = {"”": "“", "»": "«"}
 
 
-def _pairs(blk):
-    """`(spans, loose)`: the text of every OUTERMOST quoted span of `blk`, in reading order, and the
-    offsets of the quotation marks that pair with nothing. «„…“» (German / Russian) pairs too, so
-    its closing mark is not read as an opening one."""
+def _pairs(blk, nested=False):
+    """`(spans, loose)`: the text of every OUTERMOST quoted span of `blk` (with `nested`, every
+    span, an inner quotation too), in reading order, and the offsets of the quotation marks that
+    pair with nothing. «„…“» (German / Russian) pairs too, so its closing mark is not read as an
+    opening one."""
     waiting = {'"': [], "“": [], "«": [], "„": []}
     pairs, loose = [], []
     for i, ch in enumerate(blk):
         if ch == '"':
             role = _straight_role(blk, i)
-            if role == "open":
+            if role == "open" or (role == "either" and not waiting['"']):
                 waiting['"'].append(i)
-            elif role == "close" and waiting['"']:
+            elif waiting['"']:
                 pairs.append((waiting['"'].pop(), i))
             else:
                 loose.append(i)
-        elif ch == "“" and waiting["„"]:
+        elif ch == "“" and waiting["„"] and i > 0 and not blk[i - 1].isspace():
             pairs.append((waiting["„"].pop(), i))
         elif ch in waiting:
             waiting[ch].append(i)
@@ -125,9 +155,9 @@ def _pairs(blk):
     loose += [i for st in waiting.values() for i in st]
     spans, end = [], -1
     for a, b in sorted(pairs):
-        if b > end:                     # not inside the outer span before it
+        if nested or b > end:           # without `nested`: not inside the outer span before it
             spans.append(blk[a + 1:b])
-            end = b
+            end = max(end, b)
     return spans, sorted(loose)
 
 
@@ -168,7 +198,7 @@ def extract_quotes(text, min_len=DEFAULT_MIN_LEN, drop_cyrillic=True):
     """
     found = []
     for kind, blk in blocks(text):
-        found += [s for s in _pairs(blk)[0] if len(s) >= min_len]        # K049: pair, then filter
+        found += [s for s in _pairs(blk, nested=True)[0] if len(s) >= min_len]   # K049 / K049c
         if kind == "q" and len(blk) >= min_len and not _CALLOUT_RE.search(blk):
             found.extend(_split_blockquote(blk))
 
@@ -301,6 +331,15 @@ def _occurrences(proj, quote):
     return out
 
 
+def _ours_cyrillic(before, after):
+    """K049c: an unpaired mark in our own Cyrillic text - Cyrillic or no letters on both sides of
+    it, Cyrillic on at least one. The whole excerpt was asked before, so a Russian lead-in hid the
+    English quotation after it that never closed."""
+    def side(s):
+        return is_mostly_cyrillic(s) or not any(c.isalpha() for c in s)
+    return side(before) and side(after) and (is_mostly_cyrillic(before) or is_mostly_cyrillic(after))
+
+
 def not_examined(text, examined, packs=None, min_len=DEFAULT_MIN_LEN, drop_cyrillic=True,
                  near=140):
     """What `extract_quotes(text, min_len, drop_cyrillic)` did NOT examine, in four buckets.
@@ -318,7 +357,10 @@ def not_examined(text, examined, packs=None, min_len=DEFAULT_MIN_LEN, drop_cyril
     * ``unpaired`` - paragraphs holding a quotation mark that pairs with nothing in the paragraph
       (K049), each as ``{"excerpt", "marks"}``: the excerpt starts 80 characters before the first
       such mark. Measured: a quotation opened in one paragraph and closed in a later one - neither
-      part was examined. A typo, an inch mark or a glued word («term"shall"») lands here too.
+      part was examined. A typo or an inch mark lands here too; a glued pair («term"shall"») pairs
+      (K049c). With `drop_cyrillic`, a mark with Cyrillic or no letters on both sides is our own
+      text's; a mark with English on either side is listed - a Russian lead-in before an English
+      quotation that never closes is the case it exists for (K049c).
 
     A quoted single word is in no bucket: a defined term or a scare quote, and a one-word match
     proves nothing. `examined` is what `extract_quotes` returned for the same text with the same
@@ -334,11 +376,12 @@ def not_examined(text, examined, packs=None, min_len=DEFAULT_MIN_LEN, drop_cyril
             spans += whole
             if whole == [blk] and len(blk) >= min_len:
                 loose = []                          # the whole blockquote was examined
+        if drop_cyrillic:                           # K049c: by the mark's own two sides
+            loose = [k for k in loose if not _ours_cyrillic(blk[max(0, k - 80):k], blk[k + 1:k + 121])]
         if loose:
             k = loose[0]
             ex = " ".join(blk[max(0, k - 80):k + 120].split())
-            if not (drop_cyrillic and is_mostly_cyrillic(ex)):
-                unpaired.append({"excerpt": ex, "marks": len(loose)})
+            unpaired.append({"excerpt": ex, "marks": len(loose)})
         for s in spans:
             s = strip_markdown(s).strip()
             if len(s.split()) < 2:

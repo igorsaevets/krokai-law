@@ -9374,9 +9374,10 @@ def suite_k049_pairing(tmp):
     ok("k049: drop_cyrillic_quotes - our own Cyrillic paragraph with a stray mark is not listed",
        not_examined(ru2, [], drop_cyrillic=True)["unpaired"] == []
        and not_examined(ru2, [], drop_cyrillic=False)["unpaired"] != [], "")
-    glued = "The provision uses the term" + dq + "shall" + dq + "to mean a duty, not a choice."
-    ok("k049: a glued mark (no space beside it) pairs with nothing and is listed, never paired "
-       "across our words", not_examined(glued, extract_quotes(glued))["unpaired"] != [], "")
+    glued = "The provision uses the term" + dq + "shall be read as a duty in every case of this kind"
+    ok("k049: a lone glued mark (no space beside it) pairs with nothing and is listed, never paired "
+       "across our words (a glued PAIR pairs since K049c)",
+       not_examined(glued, extract_quotes(glued))["unpaired"] != [], "")
 
     # --- through the real CLI: no prose row, the quotation VERIFIED, the unpaired lines ----------
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -9968,6 +9969,109 @@ def suite_k109_unread(tmp):
        code7 == 3 and ("case%slocked.md: NOT READ - it could not be opened" % sep) in text7, "code=%s" % code7)
 
 
+def suite_k049c_typography(tmp):
+    """K049c: K049's pairing lost quotations 0.26.0 examined, on ordinary legal typography - a
+    Bluebook parenthetical, a closing mark glued to a footnote number, punctuation on both sides of
+    a mark, a stray German opening mark, a long quotation inside another (its outside panel, read by
+    K103 pass 1). One pin per rule of `extract._straight_role` / `_pairs` / `not_examined`; each
+    goes red when its rule is reverted (the mutation controls of the private K049c record)."""
+    import json
+    import subprocess as _sp
+    from krokai.extract import extract_quotes, not_examined
+
+    dq, nl = chr(34), chr(10)
+    L = "an alien who is admitted as a nonimmigrant shall maintain the status in which admitted"
+    M = "the status of an alien who was inspected and admitted or paroled into the United States"
+
+    def q(s):
+        return dq + s + dq
+
+    def unp(t):
+        return not_examined(t, extract_quotes(t))["unpaired"]
+
+    a5 = (dq + "The court noted (" + q("[T]he status of an alien who was inspected may be adjusted")
+          + ") and then moved on to the next question." + dq)
+    g = extract_quotes(a5)
+    ok("k049c: a Bluebook parenthetical inside a quotation - after an opening parenthesis a mark opens, "
+       "so the inner quotation AND the outer one are examined",
+       len(g) == 2 and any(s.startswith("[T]he status") for s in g), str(g)[:300])
+    dn = dq + "The court said—" + q("§ 1184(a) provides that " + L) + " and moved on to the next point." + dq
+    g = extract_quotes(dn)
+    ok("k049c: after a dash a mark opens - a section-sign quotation after a dash inside another is examined",
+       any(s.startswith("§ 1184(a)") for s in g), str(g)[:300])
+    sc = ("which ends the quotation above." + dq + ") Then our own prose runs on well past forty-five "
+          "characters to the end." + dq)
+    ok("k049c: before a closing parenthesis a mark closes - a stray closer there never opens a "
+       "quotation of our prose", extract_quotes(sc) == [] and len(unp(sc)) == 1, str(extract_quotes(sc))[:300])
+    b1 = "The court held " + q(L + ".") + "1 Next sentence of ours."
+    ok("k049c: a closing mark glued to a footnote number closes the quotation - it is examined",
+       extract_quotes(b1) == [L + "."] and unp(b1) == [], str(extract_quotes(b1))[:300])
+    b2 = (q(L + ".") + "1 Later the court added words that are not the statute at all but fill "
+          "forty-five plus characters" + dq)
+    g = extract_quotes(b2)
+    ok("k049c: ... and with a later mark in the paragraph our prose is NOT examined (K049 examined 102 "
+       "characters of it); the later mark is listed", g == [L + "."] and len(unp(b2)) == 1, str(g)[:300])
+    a4 = "see **" + q("§ 101 of the Act and all regulations promulgated thereunder apply") + "** here"
+    ok("k049c: a mark with punctuation on both sides (bold, then a section sign) opens when no "
+       "quotation waits - examined",
+       extract_quotes(a4) == ["§ 101 of the Act and all regulations promulgated thereunder apply"],
+       str(extract_quotes(a4))[:300])
+    b3 = "Section 5" + q(L) + " governs."
+    ok("k049c: a mark glued between a digit and a word opens when no quotation waits - examined",
+       extract_quotes(b3) == [L], str(extract_quotes(b3))[:300])
+    g2 = "He said " + dq + " " + L + " " + dq + " end"
+    ok("k049c: a padded quotation (a space inside each mark) is examined, as 0.26.0 did",
+       extract_quotes(g2) == [L], str(extract_quotes(g2))[:300])
+    c1 = "We wrote „an unfinished note and then “" + L + "” appears."
+    ok("k049c: an English opening curly mark after a space does not close a stray German opening "
+       "mark - the quotation is examined and the stray mark listed",
+       extract_quotes(c1) == [L] and len(unp(c1)) == 1, str(extract_quotes(c1))[:300])
+    d1 = "The Board held that " + dq + "the regulation states " + q(L) + " in terms that bind us." + dq
+    g = extract_quotes(d1)
+    ok("k049c: a long quotation inside another is examined on its own too (0.26.0 examined it)",
+       L in g and len(g) == 2, str(g)[:300])
+    e1 = ("Как указано в решении суда по этому делу и в пояснениях к нему, заявитель пишет " + dq + L
+          + ", и далее суд поясняет.")
+    ok("k049c: a Russian lead-in before an English quotation that never closes - the paragraph is "
+       "listed as unpaired (the whole excerpt read as Cyrillic hid it)", len(unp(e1)) == 1,
+       str(unp(e1))[:300])
+    glued = "The provision uses the term" + q("shall") + "to mean a duty, not a choice."
+    ok("k049c: a glued pair (term, mark, word, mark, word) pairs - nothing is unpaired",
+       unp(glued) == [], str(unp(glued))[:300])
+
+    # --- through the real CLI: both quotations VERIFIED, no prose row ---------------------------
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    matter, out = os.path.join(tmp, "k049cm"), os.path.join(tmp, "k049cout")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+
+    def run(*args):
+        return _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+
+    r = run("init", matter)
+    if r.returncode != 0:
+        ok("k049c: init failed - the CLI pin was skipped", False, r.stderr[-200:])
+        return
+    io.open(os.path.join(matter, "law", "8USC-1184.md"), "w", encoding="utf-8").write(
+        "SEC. 1184. Admission of nonimmigrants. (a) In general, " + L + ". (b) Further, " + M
+        + " under this section.")
+    io.open(os.path.join(matter, "case", "draft.md"), "w", encoding="utf-8").write(
+        b1 + nl + nl + "We wrote „an unfinished note and then “" + M + "” appears." + nl)
+    r = run("check", "--dir", matter, "--strict", "--out", out)
+    try:
+        data = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        ok("k049c: the CLI report was written", False, repr(exc))
+        return
+    rows = [(x["verdict"], x["quote"]) for x in data["rows"]]
+    ok("k049c: `check` - the footnoted quotation and the one after a stray German mark are both "
+       "VERIFIED, and there is no other row", rows == [("VERIFIED", L + "."), ("VERIFIED", M)],
+       str(rows)[:300])
+    ok("k049c: `check --strict` exits 0 - an unpaired mark never reaches the exit code",
+       r.returncode == 0, "rc=%s %s" % (r.returncode, (r.stdout or "")[-300:]))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -10019,6 +10123,7 @@ def main():
         suite_k049_pairing(tmp)
         suite_k107_registry(tmp)
         suite_k109_unread(tmp)
+        suite_k049c_typography(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
