@@ -276,8 +276,13 @@ matter has moved). Otherwise:
 - **`git` layout** → `git pull --ff-only` in the clone root
 - **`copy` layout** → prints the ZIP URL and the exact re-copy steps, exits 1
 
+A pipx or uv tool install also reads as the `pip` layout, and its environment has no pip, so
+`upgrade` fails there: run `pipx upgrade krokai` or `uv tool upgrade krokai` instead (rungs 2-3
+above tell you which).
+
 After a successful update it re-runs `install-hooks` in the current matter so `settings.json`
-paths point at the freshly downloaded scripts, then prints the top CHANGELOG entry.
+paths point at the freshly downloaded scripts, then prints the top CHANGELOG entry. It does not
+refresh the matter's assistant block: run `krokai init . --claude-md-only` in each matter.
 
 ### `--dry-run` first is cheap
 

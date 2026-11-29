@@ -227,6 +227,8 @@ python -m krokai upgrade         # or:  python /path/to/krokai-law/krokai upgrad
 
 它会判断这份副本是在 `site-packages` 下（用 pip）、在 git 克隆里（用 git），还是在复制来的文件夹里（打印如何重新复制），运行对应的工具，刷新当前案件文件夹中的钩子，并打印改了什么。`--dry-run` 只报告检测到的布局和它将运行的确切命令，不做任何改动。
 
+**用 pipx 或 uv tool 安装的？** 请改用 `pipx upgrade krokai` 或 `uv tool upgrade krokai`：`upgrade` 调用的是该环境自己的 pip，而这类环境里没有 pip。每次更新之后，在每个案件文件夹里运行 `krokai init . --claude-md-only`，刷新写给助手的说明块——`upgrade` 只刷新钩子。
+
 **或者交给你的 AI。** 把仓库链接发给它，告诉它 *"update this for me"*——同一个 [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) 文件里有一个写给助手的“Updating”部分。
 
 ---
@@ -278,6 +280,21 @@ verified                    38      12      61
 >
 > 这正是这个工具自己的头号缺陷对准了它自己，而且不是猜测：四位独立的外部审阅者被分别问到这个设计对自身看不到什么，四位都给出了同一个答案——资料库是一组来源只是被**声称、从未被证明**的下载文件。这里没有任何东西检查签名、发布日期或保管链。`krokai library` 告诉你你有什么、什么时候下载的。判断它是否仍是现行法律，是律师的工作，这个工具不做。
 
+### `check` 的退出码
+
+钩子或 CI 读取的就是它：
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 运行结束。不加 `--strict` 时，无论报告里有什么都是这个码——请读 `REPORT.md` |
+| `1` | `--strict`：A+B 级文件里有需要人来看的内容（汇总里的 “needs a human in tiers A+B”）。另外：这里没有案件——这个文件夹及其上级都没有 `casefile.json` |
+| `2` | 什么都没有核对：资料库是空的，或者法律登记文件存在但无法读取 |
+| `3` | `--strict`：A+B 级的某个文件无法读取，其中的内容都没有核对 |
+| `4` | `--strict`：A+B 级的引文指向你还没有下载的原文（“NOT CHECKED”） |
+| `5` | `--strict-address`：A+B 级的某处引文没有可以核对的出处 |
+
+几种情况同时成立时：2 会在任何判定之前停止运行；`--strict` 返回 1、3、4 中最先成立的那个；只有在它们都不成立时，`--strict-address` 才返回 5。
+
 ---
 
 ## 已有的工具，以及本工具的不同之处
@@ -293,7 +310,7 @@ verified                    38      12      61
 | [Westlaw Quick Check Quotation Analysis](https://legal.thomsonreuters.com/en/c/quick-check-quotation-analysis)（商业） | *"shows differences such as missing, added, or changed language between case quotes in your uploaded document, and the cited case language on Westlaw Edge"*（显示你上传的文件中的案例引文与 Westlaw Edge 上被引案例原文之间缺失、增加或改动的语言） | 针对厂商数据库中的判例法、针对上传的文件；本工具检查你自己硬盘上的成文法、法规、行政指引和裁决，不上传任何东西 |
 | [BriefCatch RealityCheck](https://www.briefcatch.com/realitycheck)（商业） | *"verifies cited cases and federal statutes"*（核验被引的案例和联邦成文法），并标出 *"Quotations that do not match the source text"*（与原文不符的引文） | 一项对照厂商原文检查的付费服务；本工具在你自己的电脑上，与你持有的副本比对 |
 
-没有发现其中任何一个做到这种组合：**在你自己硬盘上的资料库中逐字节核对，再加上多模型第二意见、并把它们的引文送进同一个检查器。** 三次独立检索都没有确认存在这样的工具。这只是关于三次检索的陈述，不能证明不存在——如果你知道有，请提一个 issue，因为用现成的工具比维护这个省事得多。
+没有发现其中任何一个做到这种组合：**在你自己硬盘上的资料库中逐字核对（经过 [FEATURES.md](FEATURES.md) 中写明的规范化之后），再加上多模型第二意见、并把它们的引文送进同一个检查器。** 三次独立检索都没有确认存在这样的工具。这只是关于三次检索的陈述，不能证明不存在——如果你知道有，请提一个 issue，因为用现成的工具比维护这个省事得多。
 
 ---
 

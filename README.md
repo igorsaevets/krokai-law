@@ -397,6 +397,11 @@ or in a copied folder (prints how to re-copy), runs the right tool, refreshes th
 current matter, and prints what changed. `--dry-run` reports the detected layout and the exact
 command it would run without touching anything.
 
+**Installed with pipx or uv tool?** Run `pipx upgrade krokai` or `uv tool upgrade krokai` instead:
+`upgrade` calls the environment's own pip, and those environments have none. After any update, run
+`krokai init . --claude-md-only` in each matter to refresh the assistant block - `upgrade` refreshes
+the hooks only.
+
 **Or hand it to your AI.** Send it the repository link and say *"update this for me"* — the
 same [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) file has an "Updating"
 section written for the assistant.
@@ -493,6 +498,22 @@ sent, what was held, the cost and the time.
 > `krokai library` tells you what you have and when you fetched it. Deciding that it is still the
 > law is a lawyer's job, and this tool does not do it.
 
+### The exit code of `check`
+
+What a hook or a CI job reads:
+
+| exit | what it means |
+|---|---|
+| `0` | the run finished. Without `--strict` this is the code whatever the report holds - read `REPORT.md` |
+| `1` | `--strict`: something in tiers A+B needs a human (the summary's «needs a human in tiers A+B»). Also: no matter here - no `casefile.json` in this folder or above it |
+| `2` | nothing was graded: the corpus is empty, or the law register exists and cannot be read |
+| `3` | `--strict`: a document in tiers A+B could not be read, so nothing in it was checked |
+| `4` | `--strict`: quotations in tiers A+B name sources you have not downloaded («NOT CHECKED») |
+| `5` | `--strict-address`: a quotation in tiers A+B has no address that can be checked |
+
+When several hold, 2 stops the run before any verdict; `--strict` returns the first of 1, 3 and 4;
+`--strict-address` returns 5 only when none of those did.
+
 ---
 
 ## Things that already exist, and how this differs
@@ -510,8 +531,9 @@ the honest way to report prior art; the two quotation checkers at the end were a
 | [Westlaw Quick Check Quotation Analysis](https://legal.thomsonreuters.com/en/c/quick-check-quotation-analysis) (commercial) | *"shows differences such as missing, added, or changed language between case quotes in your uploaded document, and the cited case language on Westlaw Edge"* | case law in the vendor's database, on an uploaded document; this checks statutes, regulations, agency guidance and decisions on your own disk, and uploads nothing |
 | [BriefCatch RealityCheck](https://www.briefcatch.com/realitycheck) (commercial) | *"verifies cited cases and federal statutes"* and flags *"Quotations that do not match the source text"* | a paid service that checks against the vendor's sources; this compares with the copies you hold, on your own computer |
 
-None of them was found to do the combination: **byte-for-byte checking against a corpus on your own
-disk, plus multi-model second opinions whose quotations are then run through that same check.** Three
+None of them was found to do the combination: **word-for-word checking - after a normalisation that
+is written down in [FEATURES.md](FEATURES.md) - against a corpus on your own disk, plus multi-model
+second opinions whose quotations are then run through that same check.** Three
 independent searches reported no confirmation of one. That is a statement about three searches, not
 proof that none exists — if you know of one, please open an issue, because using it would be less
 work than maintaining this.

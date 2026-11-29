@@ -10,6 +10,147 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [0.27.0] - 2026-11-29
+
+Five changes fix answers 0.26.0 gets wrong on a real law shelf or a real draft: a model's summary
+saved under a decision's name was indexed as the decision; a correct quotation of a passage whose
+source stores a ligature («fi») as one character did not verify; a long quotation after a short
+quoted term in the same paragraph was never examined; a damaged law register read as empty, and the
+next `intake` wrote over the edition history; a filed .docx that `check` could not read passed
+`check --strict`. The rest are new surfaces - a reading list, the printed page and the zone of a
+match, a fact bank, the exhibit list - each measured on a copy of a real matter before it shipped.
+
+### Added
+
+- `check` writes `READING-LIST.md` beside `REPORT.md` on every run: each quotation of the filed
+  documents with the draft sentence that uses it and the passage of the source around it (the quoted
+  words in bold, words left out in italics). Flagged quotations come first, in REPORT.md's order; the
+  rest are ordered by plain facts - an OCR text layer, another speaker, «may» against «must», a
+  limiter next to the words, words left out, no citation beside it, numbers. A clean quotation
+  carries no «passed» label: whether verbatim words support the sentence is a question of reading. In
+  a sentence that is a list, a limiter is named only from the list's opening words, the quoted item
+  and what follows the last item, never from a neighbouring item; a list longer than the passage
+  shown is read whole.
+- `check --judge <channel>`, off unless asked for: a model on an HTTP channel from `channels.json`
+  reads each clean filed quotation against its passage, and the ones it doubts go first in part 2 of
+  `READING-LIST.md`. That order is all it changes - never a verdict, a `REPORT.md` line, the exit
+  code or a label beside a quotation. Every request goes through `gate` with the matter's surnames
+  first; a missing key or a failing model leaves the plain order.
+- `quote`, `check` and `READING-LIST.md` name the page the source prints beside the PDF page: «PDF
+  page 4 of 12, printed page 299»; a GPO Federal Register or Statutes at Large text by its own page
+  markers («printed pages 41300-41301»); «printed page unknown» and why, where the file proves
+  nothing. `result.json` rows carry `page.printed`.
+- In an I&N Dec. decision they also name the part the words stand in: «zone: the opinion», «zone: the
+  headnote only, not the opinion», «zone: a separate opinion only - «DISSENTING OPINION: ...»» (a
+  dissent's words are also WRONG_SPEAKER, however far below its heading), or «zone unknown» and why.
+  `result.json` rows carry `zone`.
+- A fact bank. `facts add --exhibit <id> --from ... --to ...` slices a passage out of the exhibit
+  file whose name carries the id, the way `bank add` slices a quotation (a dry run unless `--apply`);
+  `krokai facts` lists it (`facts/FACT-BANK.md`). `check` holds each draft sentence that cites
+  `[F-nnn]` to its slice: SUPPORTED, NOT_IN_SLICE (a date, an amount or a number the slice lacks),
+  WRONG_EXHIBIT, SLICE_GONE, UNKNOWN_ENTRY, NOTHING_TO_HOLD - names and OCR slices are advisories. A
+  red one in tiers A+B counts toward `check --strict`'s exit 1.
+- `check-exhibits` reads the exhibit LIST a petition prints - a table column headed Exhibit / Ex. /
+  No., or lines «Exhibit K28 - ...» - apart from its sentences, and reports what is listed but never
+  cited, cited but not listed, and filed but not listed (advisory sections). Aliases («X-13 (=
+  P-07)») answer for each other; ranges («B-1 through B-5», «(K60-K66)») cite their middle.
+- A PDF page whose words are in a picture under a short typeset label - fewer than 50 characters in
+  the page body over a picture covering a tenth of the page or more, or 50 or more drawn paths, and
+  no OCR reading - is named: in the build output, REPORT.md (a section, and a note under NOT FOUND),
+  `result.json` `picture_pages`, `quote`'s NOT FOUND ladder, `library` and `sidecar`.
+- A quotation split in two pieces that stand side by side in the source is graded as one: a
+  TRUNCATED_CONDITION or TRUNCATED_OPENING row whose missing words another piece within 300
+  characters quotes (no blank line between) is graded again joined, and the row says so («split
+  quotation - read together with ...», `result.json` `split`, REPORT.md «Split quotations read
+  together»). A place where the piece stands alone keeps its alarm.
+- `not_examined` has a bucket `unpaired`: a quotation mark with no partner, listed per file and in
+  REPORT.md with the cure; never the exit code.
+- A Simplified Chinese README (`README.zh-CN.md`) and `CITATION.cff` («Cite this repository» on
+  GitHub). The package summary and keywords on PyPI are new with this version.
+
+### Changed
+
+- Which files in a sources folder are primary sources. The name rule for derived files (analysis,
+  summary, notes, memo, brief, review, draft, report, ...) matches only a whole word of the file
+  name: «memo» no longer inside «memorandum», «notes» inside «footnotes», «report» inside «reporter»,
+  «our-» inside «Hosseinpour-». A file whose name cites an I&N decision and whose head prints none of
+  a decision's caption lines («Decided ... <year>», «In ... Proceedings», a counsel, charge or panel
+  line) is left out - on a real shelf, a model's summary saved under a decision's name verified
+  quotations as the decision. `keep_sources` in casefile.json (names or globs) keeps a primary source
+  a rule caught. The build output, REPORT.md and `result.json` (`corpus_derived_why`, `corpus_kept`)
+  give each left-out file its reason.
+- `check-exhibits` reads the exhibit ids of any series a package declares (a folder «Exhibit Y», or
+  two or more numbered names), the token right after «Exhibit», «Ex.» or «Exh.» whatever its letter,
+  a Cyrillic or Greek look-alike letter (read and named), «V-67-1» as part 1 of V-67, and «Exhibit
+  O2» with no dash after the word (a bare token still needs one, and «K1-K102» starts a range). A .md
+  document is read as CommonMark renders it, list lines that escape their dash and list continuations
+  («Exhibits Y42, Y43») included. `facts add --exhibit` takes the same ids.
+
+### Fixed
+
+- A PDF that stores a ligature as one character (U+FB00-FB06: ff, fi, fl, ffi, ffl and the two st -
+  the «fi» of «certified») is compared with the letters spelled out, on both sides of every
+  comparison and in the page, page-marker and zone tables. Before, a correct quotation of such a
+  passage could grade PARTIAL, ALTERED, OPERATOR or FRAGMENTS. It is not NFKC: «³», «½», «™» stay as
+  they are.
+  A page-count file written by an earlier version is measured again once.
+- Quotation marks are paired before the length filter, by their neighbours: a long quotation after a
+  short quoted term in the same paragraph is examined. Before, the pairing restarted at the short
+  term's closing mark, so the long quotation was skipped and the prose after it could be examined as
+  a quotation. A straight mark its neighbours cannot decide closes a waiting quotation, else opens
+  one; after «(», «[» or a dash it opens, before «)» or «]» it closes; «„...“» pairs. Every quotation
+  0.26.0 examined is examined again - measured on 63 inputs of legal typography, none lost.
+- A CORRUPT law register (`.krokai/law_registry.json` with a merge-conflict marker, invalid JSON or
+  UTF-8, cut short, or of the wrong shape) stops the commands that grade or file law, with exit 2 and
+  a message that names the file, the reason and the repair; `close` and the Stop hook say so. Before,
+  it read as empty: every older edition verified as current, and the next `intake` wrote a fresh
+  register over the history. A register that begins with a UTF-8 BOM is now read. A MISSING register
+  still reads as a fresh matter.
+- The register stores its paths relative to the matter, so a moved or copied matter keeps its edition
+  history (a register 0.26.0 wrote, with absolute paths, is read too); and `intake` never writes over
+  a law file - a missing current file, a `__revN` name already taken, or another file under the name
+  is REFUSED, the same bytes are registered, and the sha256 is taken from the bytes on disk.
+- A filed .docx or .doc that `check` cannot read - damaged, a password-protected Word file, plain text
+  named .docx, empty, without a Word part or without text, or mammoth not installed (the install line
+  is printed) - is NOT READ with its reason on every surface: the per-file line, the summary, REPORT.md
+  above the verdicts, `result.json` `unread`, `READING-LIST.md`. `check --strict` exits 3 when one is
+  in tiers A+B, and `close` names it and does not clear. Before, it read as «0 quotations examined» and
+  `--strict` passed. A .pdf, .rtf or .odt in tiers A+B is named 🟡 - a format `check` does not read -
+  never the exit code. Not every document yet: a filed .docm, an empty .md or .txt, and `close`'s view
+  of a 🟡 file are still open.
+- The Statutes at Large page marker of a GPO text (`[[Page 110 STAT. 3009-547]]`) is stripped like
+  the other page markers: a quotation across one was NOT_FOUND.
+- In an I&N Dec. decision, the word «dissent» near the majority's text no longer makes it
+  WRONG_SPEAKER.
+
+### The exit code of `check`
+
+| exit | what it means |
+|---|---|
+| `0` | the run finished. Without `--strict` this is the code whatever the report holds - read REPORT.md |
+| `1` | `--strict`: something in tiers A+B needs a human (the summary's «needs a human in tiers A+B»). Also: no matter here - no casefile.json in this folder or above it |
+| `2` | nothing was graded: the corpus is empty, or the law register exists and cannot be read |
+| `3` | `--strict`: a document in tiers A+B could not be read, so nothing in it was checked |
+| `4` | `--strict`: quotations in tiers A+B name sources you have not downloaded («NOT CHECKED») |
+| `5` | `--strict-address`: a quotation in tiers A+B has no address that can be checked |
+
+When several hold, 2 stops the run before any verdict; `--strict` returns the first of 1, 3 and 4;
+`--strict-address` returns 5 only when none of those did.
+
+### Upgrading
+
+- Installed with pipx or uv tool? Update with `pipx upgrade krokai` or `uv tool upgrade krokai`.
+  0.26.0's `krokai upgrade` calls the environment's own pip, and those environments have none.
+- After the update, refresh the assistant block in each matter: `krokai init . --claude-md-only` from
+  the matter folder. `upgrade` refreshes the hooks, not this block, and the block now says how to read
+  a printed page and a decision's headnote, and its NOT FOUND ladder names a picture page.
+- Going back to 0.26.0 after 0.27.0 has written a matter's law register: run krokai from the matter
+  folder itself, the one that holds casefile.json. 0.26.0 reads the register's paths against the
+  folder it runs in, so from a subfolder of the matter, or from another folder with `--dir`, every
+  older edition reads VERIFIED instead of SUPERSEDED_EDITION (measured on a synthetic matter through
+  0.26.0's own corpus and check functions). Back on 0.27.0 the register reads right from anywhere,
+  including entries 0.26.0 wrote in between.
+
 ## [0.26.0] - 2026-11-26
 
 Three changes, each found by measuring krokai on a copy of a real matter (a filed petition with 129
