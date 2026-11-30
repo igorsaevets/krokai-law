@@ -10184,6 +10184,18 @@ def suite_k114_update(tmp):
         ok("K114: with no upload time the soak counts from the first sighting",
            U.notice(dict(st, latest_uploaded=None, first_seen={"0.27.1": up}), "0.26.0", up + 23 * h) == []
            and len(U.notice(dict(st, latest_uploaded=None, first_seen={"0.27.1": up}), "0.26.0", up + 25 * h)) == 1)
+        # K115: `doctor` under a switch states the switch and the cache, never the notice an earlier run cached
+        sd = os.path.join(tmp, "k115-doctor-state")
+        U._write_state(dict(st, attempted_at=up + 99 * h), os.path.join(sd, "update-check.json"))
+        d_on = U.doctor_lines(env={"KROKAI_STATE_DIR": sd}, now=up + 99 * h, installed="0.26.0")
+        d_off = U.doctor_lines(env={"KROKAI_STATE_DIR": sd, "KROKAI_UPDATE_CHECK": "0"}, now=up + 99 * h,
+                               installed="0.26.0")
+        ok("K115: doctor with the check ON states the cached notice (the green path, E-1072)",
+           d_on[0].startswith("update check: on") and any("is on PyPI since" in ln for ln in d_on), "\n".join(d_on))
+        ok("K115: doctor with KROKAI_UPDATE_CHECK=0 says OFF, keeps the facts and states no cached notice",
+           d_off[0] == "update check: OFF (KROKAI_UPDATE_CHECK=0)" and any("0.27.1" in ln for ln in d_off)
+           and not any("is on PyPI since" in ln or "upgrade" in ln or "announced" in ln for ln in d_off),
+           "\n".join(d_off))
 
         # -- refresh: the attempt is recorded BEFORE the request; a failure keeps its class only
         p = os.path.join(tmp, "k114-state", "update-check.json")

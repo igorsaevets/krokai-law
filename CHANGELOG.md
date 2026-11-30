@@ -12,6 +12,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-11-30
+
+From this release on, an installed krokai says itself when PyPI has a newer release, or has withdrawn
+the installed one, and `krokai upgrade` updates a pip, pipx or uv tool install. Nothing that grades a
+quotation changed since 0.27.0: no reader, extractor or checker was touched, so a round 0.27.0 graded
+stands. On Windows the way to take this release matters - read «Upgrading from 0.27.0» first.
+
 ### Added
 
 - An installed krokai learns of a new release. At most once a day one anonymous GET of
@@ -38,6 +45,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   prints `python -m krokai upgrade`.
 - `krokai init . --claude-md-only` in an existing matter no longer prints «Nothing was touched»
   before refreshing the block.
+
+### Upgrading from 0.27.0
+
+Measured on Windows on throwaway installs of 0.27.0 from PyPI, with pipx 1.19.2 and uv 0.13.10:
+
+- Installed with pip: run `python -m krokai upgrade` (or `pip install -U krokai` from a terminal) -
+  NOT `krokai upgrade`. 0.27.0's `upgrade` run through the install's `krokai.exe` leaves the install
+  broken: pip cannot replace the running `krokai.exe` (WinError 32) and the next command says «No
+  module named krokai». It broke with Windows' TEMP folder on the install's drive and on another
+  drive. To repair such an install, run `python -m pip install -U krokai` with that install's Python;
+  pip then warns about the folders `~rokai` and `~rokai-0.27.0.dist-info` it left in `site-packages`
+  until they are deleted. From 0.28.0 on, `krokai upgrade` stops before pip in this case and prints
+  the `python -m krokai upgrade` command.
+- Installed with pipx or uv: run `pipx upgrade krokai` or `uv tool upgrade krokai`. 0.27.0's own
+  `krokai upgrade` stops there with «No module named pip» and changes nothing. A uv install pinned to
+  a version (`uv tool install krokai==0.27.0`) stays on it after `uv tool upgrade`, as uv's hint says;
+  `uv tool install krokai@latest` takes the new release.
+- The assistant block 0.27.0 wrote into a matter's CLAUDE.md is the one 0.28.0 writes: nothing to
+  refresh this time.
 
 ## [0.27.0] - 2026-11-29
 

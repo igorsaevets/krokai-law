@@ -356,10 +356,14 @@ def doctor_lines(env=None, now=None, installed=None):
     if st.get("error") and isinstance(tried, (int, float)):
         out.append("   last attempt %s UTC failed: %s (proxy, TLS or offline; nothing else is affected)"
                    % (time.strftime("%Y-%m-%d %H:%M", time.gmtime(tried)), st["error"]))
-    items = notice(st, installed=installed, now=now)
+    # K115: with a switch set, the facts above stay (the user asked `doctor` for the state) but the NOTICE does
+    # not - `switched_off` promises that a switch also silences what an earlier run cached, and the K115 release
+    # check found `doctor` alone still printing «… is on PyPI since …; `krokai upgrade` updates it» under OFF.
+    # Nor the «not announced yet» line: under a switch nothing is announced, whatever the age of the release.
+    items = [] if off else notice(st, installed=installed, now=now)
     if items:
         out += ["   " + ln for _k, _v, ln in items]
-    elif st.get("latest") and _vkey(st.get("latest")) and _vkey(installed):
+    elif not off and st.get("latest") and _vkey(st.get("latest")) and _vkey(installed):
         out.append("   this install (%s): %s" % (installed, "current" if _vkey(installed) >= _vkey(st["latest"])
                                                   else "newer release not announced yet (24 h on PyPI first)"))
     out.append("   cache: %s" % path)
