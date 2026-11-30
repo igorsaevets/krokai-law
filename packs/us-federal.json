@@ -3,7 +3,7 @@
   "name": "United States federal law (CFR, U.S. Code, Federal Register, federal courts)",
   "_doc": "The base pack. Every other US pack is meant to be loaded ALONGSIDE this one, not instead of it, because almost every specialist citation eventually resolves to a title of the Code or the CFR.",
 
-  "primary_hint": "C\\.?\\s?F\\.?\\s?R|U\\.?\\s?S\\.?\\s?C|Fed\\.\\s?Reg|\\b\\d{2,3}\\s*FR\\s*\\d|F\\.\\s?(?:2d|3d|4th|Supp)|\\b\\d{1,3}\\s+U\\.\\s?S\\.\\s+\\d|Pub\\.?\\s?L|\\bSections?\\s+\\d|§§?\\s*\\d",
+  "primary_hint": "C\\.?\\s?F\\.?\\s?R|U\\.?\\s?S\\.?\\s?C|Fed\\.\\s?Reg|\\b\\d{2,3}\\s*FR\\s*\\d|F\\.\\s?(?:2d|3d|4th|Supp)|\\b\\d{1,3}\\s+U\\.\\s?S\\.\\s+\\d|Pub\\.?\\s?L|\\bSections?\\s+\\d|§§?\\s*\\d|\\bv\\.\\s[^;]{0,80}?,\\s+(?:\\d{4}\\s+WL\\s+\\d|No\\.\\s+\\d{2}-\\d|\\d{1,3}\\s+(?:S\\.\\s?Ct\\.|F\\.\\s?App'x))",
 
   "_official_domains": "Where these bodies of law officially live. `krokai review` merges these into its grounding so the lookalike detector knows the NAMES worth impersonating: measured in a sister project, `uscis.com` - the exact agency name in a foreign zone - walked past a detector that only knew the `gov`/`mil` labels. Registrable domains only, no subdomains: the first label is what the detector learns, and deriving `travel` from `travel.state.gov` would put a warning on `travel.com`.",
   "official_domains": ["govinfo.gov", "ecfr.gov", "federalregister.gov", "uscode.house.gov",
@@ -94,16 +94,25 @@
         "kind": "case",
         "groups": [1, 2],
         "label": "%s v. %s",
+        "_file_match_k104": "🔴 K104 (2026-11-30): a file IS this case when it NAMES ITSELF so - its file name, its own caption, its title line - never because its text MENTIONS the case. The old rules took one party name in the file name, or «X v. Y» anywhere in the body, and a decision that CITES a case is full of «X v. Y»: the Ninth Circuit slip opinion of Shrestha v. Holder cites «Kamalthas v. INS» twice, so the key of Kamalthas resolved to Shrestha, and a sentence of Shrestha cited to Kamalthas would have read MATCHED - the very misattribution the court sanctioned in Lnu v. Blanche (2026). `bank add` already accepted Shrestha's file under Kamalthas's address. One party name alone named any case with that party («Smith.pdf»; «States» of United States v. X).",
         "file_match": [
           {"where": "filename_flat", "all": ["{g1}", "{g2}"]},
-          {"where": "filename_flat", "all": ["{g1}"]},
-          {"where": "body", "regex_all": [{"pattern": "{g1}\\s+v\\.?\\s+{g2}", "min_count": 1}]}
+          {"_what": "K104: the decision's OWN caption - a party name followed by its role («NAVARATWAM KAMALTHAS, PETITIONER,», «POGHOS KAZARIAN, Plaintiff-Appellant,»). A decision citing the case writes «Kamalthas v. INS, 251 F.3d …», never the role.",
+           "where": "body", "regex_all": [{"pattern": "\\b{g1},\\s*(?:petitioner|plaintiff|appellant|appellee|defendant|respondent)s?(?:-(?:petitioner|plaintiff|appellant|appellee|defendant|respondent)s?)?\\s*[,.;]", "min_count": 1}]},
+          {"_what": "K104: both parties around «v.» in the first 300 characters - a slip opinion's caption, a reporter page's title. 300, not the 8 000 of `body_head`: an opinion starts citing other cases within its first pages.",
+           "where": "body_top", "chars": 300, "regex_all": [{"pattern": "\\b{g1}\\b[\\s\\S]{0,160}?\\bv\\.?\\s[\\s\\S]{0,160}?\\b{g2}\\b", "min_count": 1}]}
         ]
       }
     },
     {
       "_what": "Reporter citations. Recognised so they show up next to a quotation as its neighbours, but NOT used as an address: a volume-and-page pair alone cannot tell you which downloaded PDF it is.",
       "regex": "\\b\\d{1,3}\\s+(?:F\\.\\s?(?:2d|3d|4th)|F\\.\\s?Supp\\.?\\s?(?:2d|3d)?|U\\.\\s?S\\.)\\s+\\d+"
+    },
+    {
+      "_what": "K104 (2026-11-30): a FULL case citation - the party names and, in the same citation, a reporter cite, a Westlaw cite or a docket number («Kamalthas v. INS, 251 F.3d 1279», «Lnu v. Bondi, No. 24-4790»). A neighbour, not an address: the case shape above reads the party names inside this string. It exists so that `primary_hint` sees the reporter in the SAME string as the names - the two used to reach the address layer as separate strings, the names failed the hint, the reporter cite has no address, and a case cited by name never bound (the Ninth Circuit's own example of a misattributed quotation read NO_NEARBY_CITATION, and with only the cited case on disk «not in the corpus at all»). A case name alone in a sentence («Smith v. Jones was a dispute about fees») is still no citation.",
+      "case_sensitive": true,
+      "sample": "as held in Kamalthas v. INS, 251 F.3d 1279, 1284 (9th Cir. 2001)",
+      "regex": "\\b[A-Z][A-Za-z'\\-]{2,}\\s+v\\.\\s+[A-Z][A-Za-z'\\-]{2,}[ A-Za-z.&'\\-]{0,60}?,\\s+(?:\\d{1,3}\\s+(?:F\\.\\s?(?:2d|3d|4th)|F\\.\\s?Supp\\.?\\s?(?:2d|3d)?|F\\.\\s?App'x|U\\.\\s?S\\.|S\\.\\s?Ct\\.)\\s+\\d+|\\d{4}\\s+WL\\s+\\d+|No\\.\\s+\\d{2}-\\d{2,6})"
     },
     {
       "_what": "Bare section references — «Section 245.2(a)», «§ 1255(k)», «§§ 1182». Ported from the sister project in R76 (#323), where 103 such references were invisible: the near/far rings stayed empty and a NOT_FOUND beside one was misclassified «evidentiary». Recognised as a NEIGHBOUR only, like the reporter shape above — a bare section number cannot name its title, so it is not an address. The digit must follow the marker immediately (the sister project's guard), and `(?<!\\.\\s)` keeps this from double-matching the tail of «U.S.C. §»/«C.F.R. §»/«Reg. §» forms, whose own shapes already fire.",

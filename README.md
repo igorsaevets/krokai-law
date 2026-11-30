@@ -113,9 +113,9 @@ VERIFIED
 to fix, and what differs) and `READING-LIST.md` (each filed quotation beside its source passage).
 The sanctioned sentence is itself real: *Shrestha v. Holder* (9th Cir. 2010) wrote it about Kamalthas,
 and the court held that "It makes no difference that the quotation does in fact appear in another
-case". If *Shrestha* is in your folder too, `check` finds the words there and names that file under
-`Found in:`; it does not yet flag a court opinion cited by party names as the wrong address on its
-own — read that line.
+case". If *Shrestha* is in your folder too (the court's slip opinion, `08-74751.pdf`), `check` grades
+the sentence `found elsewhere`: «found verbatim in «08-74751.pdf», but the address printed beside it
+(kamalthas v. ins) points at 251.F3d.1279.99-71081.html - and the string is NOT there».
 
 ## Who it is for
 
@@ -558,9 +558,10 @@ work than maintaining this.
   measured: a scraped agency chapter held four of its six bullet points, so a *correct* quotation of
   the missing text came back flagged. Before you "fix" a document because of a flag, open the live
   page. The order to rule things out is printed with every miss.
-- **It does not yet reliably tie a court opinion cited by party names to its file.** A quotation that
-  exists in a different opinion on your disk is graded as found, and only the `Found in:` line shows
-  which opinion it was found in — the *Shrestha* case in the example above.
+- **A short-form citation is not an address.** «Kamalthas, 251 F.3d at 1284» and «Id. at 1284» tie a
+  quotation to no file: only a full citation - the party names with a reporter cite, a docket number or a
+  Westlaw cite - does. A quotation that stands beside a short form only is graded with no address
+  (`NO_NEARBY_CITATION`); `--strict-address` makes that fail.
 
 ---
 

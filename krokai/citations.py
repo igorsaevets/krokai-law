@@ -235,6 +235,11 @@ def _num_token(needle, hay):
 def _rule_holds(rule, flat, sep, body, head, groups):
     where = rule.get("where", "filename_flat")
     hay = {"filename_flat": flat, "body": body, "body_head": head}.get(where, flat)
+    # 🔴 K104 (2026-11-30): `body_top` - the first `chars` characters of the text (300 by default), where a decision
+    # names ITSELF (a slip opinion's caption, a reporter page's title). `body_head` (8 000) is too wide for that: an
+    # opinion cites other cases within its first pages, and a decision that CITES «Kamalthas v. INS» is not Kamalthas.
+    if where == "body_top":
+        hay = (body or "")[:int(rule.get("chars", 300))]
 
     # A negative guard runs first: if the file's own header names a DIFFERENT subdivision, reject
     # outright. Measured on agency policy manuals, where volume 7 *part A* chapter 8 and volume 7

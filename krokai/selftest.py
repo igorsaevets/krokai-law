@@ -10587,6 +10587,174 @@ def suite_k108_speaker_surfaces(tmp):
        and "**In the source**: yes - PUNCTUATION" in md, md[-600:] or text[-300:])
 
 
+def suite_k104_case_addresses(tmp):
+    """K104: a decision cited by party names never bound as an address, and a decision that CITES a case counted as
+    that case (re-measured K104 on main d429216, private record K104). The Ninth Circuit's own example (Lnu v. Blanche,
+    2026: a sentence of Shrestha v. Holder cited to Kamalthas v. INS, 251 F.3d 1279) read `typesetting` with
+    NO_NEARBY_CITATION, and «not in the corpus at all» with Kamalthas on disk; the I&N twin (Matter of Beta cites Matter
+    of Alpha, the draft cites Alpha for Beta's words) read MATCHED; `bank add` took the citing decision's file under the
+    cited decision's address. Green paths: a statute citation, «Kazarian v. USCIS», a decision's own words and its own
+    file bind as before, and a case name standing alone in a sentence binds nothing."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+
+    def fill(tag, n):
+        return " ".join("The court weighed fixture point %s number %d on the record as a whole." % (tag, k)
+                        for k in range(n))
+
+    def slip(first, last, docket, body):
+        return ("FOR PUBLICATION\n\nUNITED STATES COURT OF APPEALS FOR THE NINTH CIRCUIT\n\n%s, Petitioner, v. %s, "
+                "Respondent.\n\nNo. %s\n\nOPINION\n\n%s\n\n%s 3\n\n%s\n"
+                % (first, last, docket, body, " ".join(w.split()[-1] for w in (first, "v.", last.split(",")[0])),
+                   fill(docket, 12)))
+
+    own = "A fixture court reviews the fixture agency finding for substantial fixture evidence only."
+    own2 = "A fixture panel may remand a fixture case when the fixture record is plainly incomplete."
+    cited = "A fixture credibility finding is not by itself the end of a fixture torture claim."
+    eps = "A fixture agency that ignores fixture country reports errs as a matter of fixture law."
+    title = "A fixture title page alone may identify a fixture opinion when no fixture caption survives."
+    stat = "The fixture applicant shall establish that the fixture ground was at least one central reason."
+    stat2 = "The fixture officer may weigh the totality of the fixture circumstances in every fixture case."
+    kaz = "A fixture petitioner who meets three fixture criteria has not thereby shown fixture acclaim."
+    sx = "A fixture respondent who seeks a fixture waiver bears the burden on every fixture element."
+    sy = "A fixture waiver applicant need not show fixture hardship to a fixture relative abroad."
+    sdr = "A fixture respondent named only by initials keeps every fixture right of a named one."
+    files = {
+        "3712.txt": "Cite as 98 I&N Dec. 445 (BIA 2026)\n\nMatter of D-R-, Respondent\n\nDecided November 4, 2026\n\n"
+                    "Board of Immigration Appeals\n\n%s %s %s\n" % (fill("dr", 10), sdr, fill("dr-b", 10)),
+        "26-1001.txt": slip("ARVO ALPHA", "GORDON GAMMA, Attorney General", "26-1001",
+                            fill("alpha", 12) + " " + own + " " + own2 + " " + fill("alpha-b", 12)),
+        "26-1002.txt": slip("BORIS BETA", "GORDON GAMMA, Attorney General", "26-1002",
+                            fill("beta", 12) + " As we held in Alpha v. Gamma, 999 F.3d 100, 102 (9th Cir. 2026), the "
+                            "fixture review is narrow. " + cited + " See Alpha v. Gamma, 999 F.3d at 103. "
+                            + fill("beta-b", 12)),
+        "26-1004.txt": "Delta v. Gamma, 999 F.3d 400 (9th Cir. 2026)\n\n%s %s %s\n" % (fill("delta", 12), title,
+                                                                                     fill("delta-b", 12)),
+        "26-1005.txt": slip("ERIK EPSILON", "IMMIGRATION AND NATURALIZATION SERVICE", "26-1005",
+                            fill("eps", 12) + " " + eps + " " + fill("eps-b", 12)),
+        "8-USC-1158.txt": "TITLE 8 - ALIENS AND NATIONALITY\n\n8 U.S.C. 1158 - Asylum\n\n%s (b)(1)(B)(i) %s (iii) %s %s\n"
+                          % (fill("usc", 10), stat, stat2, fill("usc-b", 6)),
+        "Kazarian-v-USCIS.txt": "KAZARIAN v. UNITED STATES CITIZENSHIP AND IMMIGRATION SERVICES\n\nPOGHOS KAZARIAN, "
+                                "Plaintiff-Appellant, v. UNITED STATES CITIZENSHIP AND IMMIGRATION SERVICES, "
+                                "Defendant-Appellee.\n\nOPINION\n\n%s %s %s\n" % (fill("kaz", 10), kaz, fill("kaz-b", 10)),
+        "99-IN-Dec-100-alpha-fix.txt": "Cite as 99 I&N Dec. 100 (BIA 2026)\n\nMatter of ALPHA-FIX, Respondent\n\nDecided "
+                                       "November 2, 2026\n\nBoard of Immigration Appeals\n\n%s %s %s\n"
+                                       % (fill("mx", 10), sx, fill("mx-b", 10)),
+        "99-IN-Dec-200-beta-fix.txt": "Cite as 99 I&N Dec. 200 (BIA 2026)\n\nMatter of BETA-FIX, Respondent\n\nDecided "
+                                      "November 3, 2026\n\nBoard of Immigration Appeals\n\n%s In Matter of Alpha-Fix, 99 "
+                                      "I&N Dec. 100, 101 (BIA 2026), we addressed the fixture burden. %s See Matter of "
+                                      "Alpha-Fix, 99 I&N Dec. at 102. %s\n" % (fill("my", 10), sy, fill("my-b", 10))}
+    gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
+           "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.\n\n")
+    draft = gap.join([
+        'The court said "%s" Alpha v. Gamma, 999 F.3d 100, 104 (9th Cir. 2026).' % cited,
+        'The court said "%s" Alpha v. Gamma, 999 F.3d 100, 102 (9th Cir. 2026).' % own,
+        'The court said "%s" Alpha v. Gamma, No. 26-1001 (9th Cir. 2026).' % own2,
+        'The court said "%s" Delta v. Gamma, 999 F.3d 400, 401 (9th Cir. 2026).' % title,
+        'The court said "%s" Epsilon v. INS, 999 F.3d 500, 501 (9th Cir. 2001).' % eps,
+        'The statute provides that "%s" 8 U.S.C. § 1158(b)(1)(B)(i).' % stat,
+        'The court explained that "%s" Kazarian v. USCIS, 596 F.3d 1115, 1120 (9th Cir. 2010).' % kaz,
+        'The statute also provides that "%s" 8 U.S.C. § 1158(b)(1)(B)(iii). Smith v. Jones was a dispute about fees.'
+        % stat2,
+        'The Board held that "%s" Matter of Alpha-Fix, 99 I&N Dec. 100, 103 (BIA 2026).' % sy,
+        'The Board held that "%s" Matter of Alpha-Fix, 99 I&N Dec. 100, 101 (BIA 2026).' % sx,
+        'The Board held in Matter of D-R- that "%s"' % sdr]) + "\n"
+
+    def matter(name, keep):
+        root = os.path.join(tmp, "k104", name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-immigration", "us-federal"],
+            "drafts": [{"tier": "A", "label": "filed", "path": "case"}]}))
+        for fn in keep:
+            io.open(os.path.join(root, "law", fn), "w", encoding="utf-8").write(files[fn])
+        io.open(os.path.join(root, "case", "brief.md"), "w", encoding="utf-8").write(draft)
+        return root
+
+    def cli(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            code = cli_main(args)
+        return code, buf.getvalue()
+
+    def rows(root):
+        out = os.path.join(root, "out")
+        cli(["check", "--dir", root, "--out", out])
+        p = os.path.join(out, "result.json")
+        return _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+
+    def row(rs, words):
+        r = next((x for x in rs if words in x.get("quote", "")), None) or {}
+        a = r.get("address") or {}
+        return (r.get("verdict"), os.path.basename(r.get("where") or ""), a.get("status"), a.get("keys") or [],
+                [os.path.basename(x) for x in a.get("expected_files") or []], r.get("kind") or "", r.get("detail") or "")
+
+    root = matter("all", sorted(files))
+    rs = rows(root)
+    r = row(rs, cited[:40])
+    ok("k104: a sentence of one opinion on disk cited to ANOTHER opinion on disk by party names and reporter is "
+       "FOUND_ELSEWHERE - found in the one, the address pointing at the other (was NO_NEARBY_CITATION)",
+       r[0] == "FOUND_ELSEWHERE" and r[1] == "26-1002.txt" and r[2] == "MISMATCH" and r[4] == ["26-1001.txt"], r)
+    r = row(rs, own[:40])
+    ok("k104: an opinion's own words cited to it by party names and reporter bind (MATCHED) - a slip opinion named by "
+       "its docket number is identified by its own caption", r[0] == "VERIFIED" and r[2] == "MATCHED", r)
+    r = row(rs, eps[:40])
+    ok("k104: a caption that spells the agency out («IMMIGRATION AND NATURALIZATION SERVICE») is the case the "
+       "citation abbreviates («Epsilon v. INS») - its caption names the petitioner with his role",
+       r[0] == "VERIFIED" and r[2] == "MATCHED", r)
+    r = row(rs, own2[:40])
+    ok("k104: a full citation by docket number («Alpha v. Gamma, No. 26-1001») binds as an address",
+       r[0] == "VERIFIED" and r[2] == "MATCHED", r)
+    r = row(rs, title[:40])
+    ok("k104: a file whose first line is the case's title («Delta v. Gamma, 999 F.3d 400 …») is that case",
+       r[0] == "VERIFIED" and r[2] == "MATCHED", r)
+    r = row(rs, sy[:40])
+    ok("k104: a BIA decision's sentence cited to the decision it cites (Matter of Alpha-Fix) is FOUND_ELSEWHERE, "
+       "never MATCHED because the citing decision mentions the cited one",
+       r[0] == "FOUND_ELSEWHERE" and r[1] == "99-IN-Dec-200-beta-fix.txt" and r[4] == ["99-IN-Dec-100-alpha-fix.txt"], r)
+    r = row(rs, sx[:40])
+    ok("k104: a BIA decision's own words cited to it bind (MATCHED) - by its own «Cite as» head and caption",
+       r[0] == "VERIFIED" and r[2] == "MATCHED", r)
+    r = row(rs, sdr[:40])
+    ok("k104: a BIA decision with an anonymised name («Matter of D-R-», the name ending in a hyphen) is identified by "
+       "its own caption in a file named by number (MATCHED)", r[0] == "VERIFIED" and r[2] == "MATCHED", r)
+    r = row(rs, stat[:40])
+    ok("k104: a statute citation binds exactly as before (MATCHED, its key alone)",
+       r[0] == "VERIFIED" and r[2] == "MATCHED" and r[3] == ["8 U.S.C. § 1158"], r)
+    r = row(rs, kaz[:40])
+    ok("k104: «Kazarian v. USCIS» stays bound (MATCHED)", r[0] == "VERIFIED" and r[2] == "MATCHED"
+       and r[3] == ["kazarian v. uscis"], r)
+    r = row(rs, stat2[:40])
+    ok("k104: a case name standing alone in a sentence beside a statute quotation («Smith v. Jones was a dispute») "
+       "binds nothing - the address is the statute's key alone",
+       r[0] == "VERIFIED" and r[2] == "MATCHED" and r[3] == ["8 U.S.C. § 1158"], r)
+
+    alone = matter("alone", ["26-1001.txt"])
+    r = row(rows(alone), cited[:40])
+    ok("k104: with only the cited opinion on disk, the miss says the source IS on this disk - never «not in the corpus "
+       "at all»", r[0] == "NOT_FOUND" and r[5].startswith("🔴 legal, and the source IS on this disk")
+       and "not in the corpus at all" not in r[5], r)
+
+    law = os.path.join(root, "law")
+    code, text = cli(["bank", "add", "--dir", root, "--side", "pro", "--address", "Alpha v. Gamma, 999 F.3d 100",
+                      "--from", "A fixture credibility finding", "--to", "fixture torture claim.", "--not-proves",
+                      "a selftest fixture that proves nothing about real law", "--claim", "k104", "--file", os.path.join(law, "26-1002.txt")])
+    ok("k104: bank add refuses the citing opinion's file under the cited opinion's address",
+       code == 3 and "does not match the address" in text, text[-400:])
+    code, text = cli(["bank", "add", "--dir", root, "--side", "pro", "--address", "Matter of Alpha-Fix, 99 I&N Dec. 100",
+                      "--from", "A fixture waiver applicant", "--to", "fixture relative abroad.", "--not-proves",
+                      "a selftest fixture that proves nothing about real law", "--claim", "k104", "--file", os.path.join(law, "99-IN-Dec-200-beta-fix.txt")])
+    ok("k104: bank add refuses a citing BIA decision's file under the cited decision's address",
+       code == 3 and "does not match the address" in text, text[-400:])
+    code, text = cli(["bank", "add", "--dir", root, "--side", "pro", "--address", "Alpha v. Gamma, 999 F.3d 100",
+                      "--from", "A fixture court reviews", "--to", "substantial fixture evidence only.", "--not-proves",
+                      "a selftest fixture that proves nothing about real law", "--claim", "k104", "--file", os.path.join(law, "26-1001.txt")])
+    ok("k104: bank add takes an opinion's own words from its own file (dry run, no refusal)",
+       code == 0 and "does not match" not in text and "DRY RUN" in text, text[-400:])
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -10928,6 +11096,7 @@ def main():
         suite_k113_register_gaps(tmp)
         suite_k113b_drafts(tmp)
         suite_k108_speaker_surfaces(tmp)
+        suite_k104_case_addresses(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

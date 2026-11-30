@@ -87,10 +87,15 @@
         "kind": "indec",
         "groups": [1, 2],
         "label": "%s I&N Dec. %s",
+        "_file_match_k104": "🔴 K104 (2026-11-30): a file IS this decision when it names itself so (file name, EOIR's «Cite as» running head, a title line), never because its text CITES the decision - the old body rule took any «25 I&N Dec. 369», so a decision quoting another counted as it and a misattributed quotation read MATCHED.",
         "file_match": [
           {"where": "filename_flat", "all": ["{g1}indec{g2}"]},
-          {"where": "body", "regex_all": [
-            {"pattern": "\\b{g1}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*(?:at\\s*)?{g2}\\b", "min_count": 1}]}
+          {"_what": "K104: the decision's OWN running head «Cite as 25 I&N Dec. 369 (AAO 2010)» - EOIR prints it on every page; a decision citing it writes «Matter of Chawathe, 25 I&N Dec. 369, 375», never «Cite as».",
+           "where": "body", "regex_all": [
+            {"pattern": "\\bcite\\s+as\\s+{g1}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*{g2}\\b", "min_count": 1}]},
+          {"_what": "K104: a title line in the first 120 characters («Matter of Chawathe, 25 I&N Dec. 369 (AAO 2010)») - a copy without EOIR's running head; 120 keeps out a headnote that cites another decision (see the matter shape below).",
+           "where": "body_top", "chars": 120, "regex_all": [
+            {"pattern": "\\b{g1}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*{g2}\\b", "min_count": 1}]}
         ]
       }
     },
@@ -103,9 +108,13 @@
         "kind": "matter",
         "groups": [1],
         "label": "Matter of %s",
+        "_file_match_k104": "🔴 K104 (2026-11-30): its own caption or a title line, never a mention - the old body rule took any «Matter of X», so a decision that cites Matter of X counted as Matter of X (see the indec shape above).",
         "file_match": [
           {"where": "filename_flat", "all": ["{g1}"]},
-          {"where": "body", "regex_all": [{"pattern": "matter\\s+of\\s+{g1}", "min_count": 1}]}
+          {"_what": "K104: the decision's OWN caption «Matter of CHAWATHE, Applicant» / «…, Respondent»; a citing decision writes «Matter of Chawathe, 25 I&N Dec. …».",
+           "where": "body", "regex_all": [{"pattern": "\\bmatter\\s+of\\s+{g1}(?![A-Za-z])[^,\\n]{0,40},\\s*(?:respondents?|applicants?|petitioners?|beneficiar(?:y|ies)|appellants?)\\b", "min_count": 1}]},
+          {"_what": "K104: «Matter of X» in the first 120 characters - a title line. 120, not 300: an older decision's headnote starts within its first 300 characters and cites other decisions there (Matter of Harutunian, 14 I&N Dec. 583, names «Matter of B-» at character 158). `(?![A-Za-z])`, not `\\b`, after the name: the Board's anonymised names end in a hyphen («Matter of D-R-,»), where `\\b` never matches.",
+           "where": "body_top", "chars": 120, "regex_all": [{"pattern": "\\bmatter\\s+of\\s+{g1}(?![A-Za-z])", "min_count": 1}]}
         ]
       }
     },

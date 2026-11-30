@@ -58,6 +58,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   when the words are not the authority's own: a headnote slice used to be banked 🟢 with no word about it.
   `check` and its exit code do not change: a dissent or a commenter that the draft quotes and attributes
   does not make `check --strict` fail.
+- **A court opinion cited by party names is now an address.** A full citation - the party names and a
+  reporter cite, a docket number or a Westlaw cite («Kamalthas v. INS, 251 F.3d 1279, 1284 (9th Cir.
+  2001)») - now binds the quotation beside it to that opinion's file. The Ninth Circuit's own example of a
+  misattributed quotation (a sentence of *Shrestha v. Holder* cited to *Kamalthas*) read `typesetting`
+  with no address; with both opinions on disk it now reads `found elsewhere` - found in Shrestha's file,
+  the address pointing at Kamalthas - and `check --strict` exits 1 where it exited 0. With only the cited
+  opinion on disk the miss says «the source IS on this disk», no longer «not in the corpus at all». A case
+  name standing alone in a sentence binds nothing, and a short form («Kamalthas, 251 F.3d at 1284», «Id.»)
+  is still no address.
+- **A decision that cites another is no longer taken for it.** A file is a decision when it names itself so
+  - its file name, its own caption («KAMALTHAS, PETITIONER», «Matter of CHAWATHE, Applicant»), EOIR's «Cite
+  as 25 I&N Dec. 369» running head or a title line at its very top - never because its text mentions the
+  decision. A BIA decision's sentence cited to a decision it cites read `verified` with the address
+  matched; it now reads `found elsewhere`. `bank add` refuses the citing decision's file under the cited
+  decision's address, where it used to accept it.
 
 ## [0.28.0] - 2026-11-30
 

@@ -73,7 +73,7 @@ VERIFIED
   found in: law\251.F3d.1279.99-71081.html
 ```
 
-`krokai check` 会一次性对所有草稿中的所有引文做同样的检查，并写出 `REPORT.md`（要改什么、差在哪里）和 `READING-LIST.md`（每一处提交件中的引文与它的原文段落并排）。被处罚的那句话本身是真实的：*Shrestha v. Holder*（9th Cir. 2010）在谈到 Kamalthas 时写了这句话，而法院认定 "It makes no difference that the quotation does in fact appear in another case"（引文确实出现在另一个案子里，这一点无关紧要）。如果 *Shrestha* 也在你的文件夹里，`check` 会在那里找到这些文字，并在 `Found in:` 下写出那个文件；对于用当事人名称引用的法院判决，它目前还不会单独把这种情况标为出处错误——请看那一行。
+`krokai check` 会一次性对所有草稿中的所有引文做同样的检查，并写出 `REPORT.md`（要改什么、差在哪里）和 `READING-LIST.md`（每一处提交件中的引文与它的原文段落并排）。被处罚的那句话本身是真实的：*Shrestha v. Holder*（9th Cir. 2010）在谈到 Kamalthas 时写了这句话，而法院认定 "It makes no difference that the quotation does in fact appear in another case"（引文确实出现在另一个案子里，这一点无关紧要）。如果 *Shrestha* 也在你的文件夹里（法院的 slip opinion，`08-74751.pdf`），`check` 会把这句话判为 `found elsewhere`：«found verbatim in «08-74751.pdf», but the address printed beside it (kamalthas v. ins) points at 251.F3d.1279.99-71081.html - and the string is NOT there»。
 
 ## 适用人群
 
@@ -322,7 +322,7 @@ verified                    38      12      61
 - **它发现不了：正确的文字挂在同一份文件错误页码的精确页码下。** 一份已发表的清单曾经引用了某个裁决的编者摘要，引用的却是正文意见的页码，而意见中那句话的写法差了一个关键的词。两句话都真实存在于这份 PDF 中。对此本工具会说 *verified*，而且永远会这么说。
 - **它不是律师，不提供法律意见。** 它只回答一个问题：这些文字在不在那份文件里。
 - **一个标记也可能意味着工具错了。** 你下载的原文副本本身可能不完整——实测：一个抓取下来的行政机关章节只有六个要点中的四个，于是一处对缺失文字的*正确*引文被标记了出来。在你因为一个标记去“修改”文书之前，先打开线上页面看看。排查的顺序会随每一次未命中一起打印出来。
-- **它目前还不能可靠地把用当事人名称引用的法院判决对应到它的文件。** 一处存在于你硬盘上另一份判决中的引文会被判为找到，只有 `Found in:` 那一行会显示它是在哪份判决中找到的——就是上面示例中的 *Shrestha* 案。
+- **简式引注不是出处地址。** «Kamalthas, 251 F.3d at 1284» 和 «Id. at 1284» 不会把引文绑定到任何文件：只有完整引注——当事人名称加上判例汇编引注、案号或 Westlaw 引注——才会。只在简式引注旁边的引文没有地址（`NO_NEARBY_CITATION`）；加上 `--strict-address` 时它会导致失败。
 
 ---
 
