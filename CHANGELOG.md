@@ -28,6 +28,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   left, and its quotations read ALTERED against the older edition.
 - **`close` reads the law register even when the bank is empty.** A register that `check` stops on is
   now `[6] … the law register cannot be read 🔴`, exit 1. It used to be ALL CLEAR, exit 0.
+- **A filed draft saved as `.docm`, `.dotx` or `.dotm` is checked.** Word's macro-enabled document and
+  its two template formats are the same kind of file as a `.docx`, but `check` walked past them: no
+  line named the file, `check --strict` exited 0 and `close` said ALL CLEAR over a document whose
+  quotations were never read. They are now read like a `.docx` (on an install without `mammoth`: NOT
+  READ with the install line, `--strict` exit 3). `intake` reads such a file as a Word document too,
+  where it used to read its ZIP bytes as text.
+- **A UTF-16 text draft is read.** Windows PowerShell 5.1 writes `>` and `Out-File` as UTF-16, and so do
+  Notepad and Word when «Unicode» is chosen: a quotation in curly marks in such a `.txt` or `.md` read
+  «0 distinct quotations», exit 0. Text files with a UTF-16 byte-order mark - law texts too - are now
+  decoded by it. A text draft holding NUL bytes (a save cut short, a binary file given a text name, UTF-16
+  with no byte-order mark) is NOT READ with that reason, so `check --strict` exits 3 where it exited 0.
+  An empty draft is still «0 quotations examined».
+- **A draft `check` cannot read keeps its markers.** A draft that was NOT READ was also reported as
+  «file gone - it carried N open markers», and its record of open `[MISSING: …]` / `[CONFLICT: …]`
+  markers was erased; a marker written over before the next run that could read the file was then
+  never named, and `close` said ALL CLEAR. The record is now kept until the file is read again, and
+  `check` names a marker written over in the meantime. A deleted draft is still «file gone».
 
 ## [0.28.0] - 2026-11-30
 

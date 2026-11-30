@@ -54,6 +54,14 @@ def _looks_like_text(head):
     return bool(s) and sum(1 for ch in s if ch.isprintable() or ch.isspace()) >= 0.95 * len(s)
 
 
+# 🔴 K113b (2026-11-30; the K103 panel, 8 of 10 voices): a filed draft Word saved as .docm (macro-enabled), .dotx or
+# .dotm (a template) was walked by nobody - `check --strict` exit 0 and `close` ALL CLEAR over a document never read,
+# measured on files Word 16 itself saved. They are the same Office Open XML package as a .docx (only the main part's
+# content type differs) and mammoth read all three (`private\reports\K113b\probe-before.log`); `read_any` decoded
+# them as UTF-8 text before, so `intake` filed a .docm as ZIP soup.
+WORD_XML_EXT = (".docx", ".docm", ".dotx", ".dotm")
+
+
 def _docx_shape_problem(path):
     """Why `path` cannot be a readable .docx package, or «». Stdlib only, so the answer does not wait for an engine:
     a damaged file is named as damaged on a bare install too."""
@@ -1028,10 +1036,11 @@ def read_docx(path, strict=False):
         import mammoth
     except ImportError:
         raise MissingReader(
-            "%s is a .docx and `mammoth` is not installed, so its text was never read.\n"
+            "%s is a %s and `mammoth` is not installed, so its text was never read.\n"
             "This is NOT the same as 'the document contains no quotations' - nothing was "
             "examined.\n"
-            "Install it:  pip install \"krokai[docx]\"   (or krokai[all])" % os.path.basename(path))
+            "Install it:  pip install \"krokai[docx]\"   (or krokai[all])"
+            % (os.path.basename(path), os.path.splitext(path)[1].lower() or ".docx"))
     try:
         with open(path, "rb") as fh:
             out.append(mammoth.extract_raw_text(fh).value)
@@ -1060,7 +1069,7 @@ def read_any(path, cache_dir=None, strict=False):
     low = path.lower()
     if low.endswith(".pdf"):
         return read_pdf(path, cache_dir)
-    if low.endswith(".docx"):
+    if low.endswith(WORD_XML_EXT):                         # K113b: .docm / .dotx / .dotm are the same package
         return read_docx(path, strict=strict)
     if low.endswith(".doc"):
         # 🔴 R77 (#350, grokbuild): pre-2007 binary Word fell through to the plain-text reader,
@@ -1079,12 +1088,33 @@ def read_any(path, cache_dir=None, strict=False):
         if strict:
             raise UnreadableDocument("it could not be opened (%s)" % (exc.strerror or type(exc).__name__))
         return ""
+    if strict and "\x00" in raw:
+        # 🔴 K113b: no text file a drafter writes holds a NUL. 400 NUL bytes (a save cut short), a binary file named
+        # .md and UTF-16 text with no byte-order mark each read «0 quotations examined · nothing skipped», exit 0.
+        # An EMPTY file stays examined - nothing is in it, which is what the count says.
+        raise UnreadableDocument("it holds NUL bytes, so it is not plain text - a save cut short, a binary file with "
+                                 "a text name, or UTF-16 text without a byte-order mark: save it again as UTF-8 text")
     return _text_finish(raw, low)
+
+
+def _decode_text(data):
+    """Bytes of a text file -> str. 🔴 K113b: UTF-16 with a byte-order mark - what Windows PowerShell 5.1 writes for
+    `>` and `Out-File`, and Word / Notepad under «Unicode» - was decoded as UTF-8: every letter kept beside a NUL, and
+    a curly quotation mark became a control character, so a quotation in “ ” was never extracted («0 distinct
+    quotations», exit 0; Word's own export happened to read because it writes straight quotes). The mark decides the
+    byte order and is dropped. Everything else reads as before: UTF-8 with «replace», and universal newlines - the
+    text mode `io.open` this replaced turned \\r\\n and a lone \\r into \\n, and every reader downstream expects that."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = data.decode("utf-16", "replace")
+    else:
+        text = data.decode("utf-8", "replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _text_body(path, low):
     """A text source as `read_any` reads it, with its GPO page markers still in it (K018b)."""
-    raw = io.open(path, encoding="utf-8", errors="replace").read()
+    with open(path, "rb") as fh:
+        raw = _decode_text(fh.read())
     if low.endswith((".xml", ".html", ".htm")):
         raw = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw, flags=re.S | re.I)
         raw = re.sub(r"<[^>]+>", " ", raw)

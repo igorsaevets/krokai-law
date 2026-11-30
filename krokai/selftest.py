@@ -10273,6 +10273,164 @@ def suite_k113_register_gaps(tmp):
        "[6] corpus <-> bank: not checked" not in so and "[7]" in so, so[-300:])
 
 
+def suite_k113b_drafts(tmp):
+    """K113b: the K109 half of the K103 panel's gaps - filed drafts `check` did not see or misread.
+
+    Measured before the change on files Word 16 itself saved (private record K113b): a filed .docm, .dotx and .dotm
+    were walked by nobody - `check --strict` exit 0, `close` ALL CLEAR; a UTF-16 .txt (Windows PowerShell 5.1's `>`)
+    holding a quotation in curly marks read «0 distinct quotations»; 400 NUL bytes, a binary file named .md and UTF-16
+    with no byte-order mark read «0 quotations examined · nothing skipped»; one run with a draft NOT READ called it
+    «file gone» and dropped its marker record, so a marker written over before the next readable run was never named."""
+    import contextlib
+    import json as _json
+    import zipfile as _zf
+    from krokai import readers as R
+    from krokai.cli import main as cli_main
+
+    try:
+        import mammoth as _mam                              # noqa: F401
+        have_mam = True
+    except ImportError:
+        have_mam = False
+    base = os.path.join(tmp, "k113b")
+    LQ, RQ, NUL = chr(0x201C), chr(0x201D), chr(0)
+    law = ("Section 1.1 of this fixture part states that every applicant must file the fixture form with the "
+           "designated office before the deadline that the notice names. ") * 4
+    quote = "every applicant must file the fixture form with the designated office before the deadline"
+    curly = "The rule says %s%s%s in Fixture Part 1.1.\n" % (LQ, quote, RQ)
+    W = "http://schemas.openxmlformats.org/"
+    MAIN = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+            ".docm": "application/vnd.ms-word.document.macroEnabled.main+xml",
+            ".dotx": "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
+            ".dotm": "application/vnd.ms-word.template.macroEnabledTemplate.main+xml"}
+
+    def word(path):                                         # the main-part content types Word 16 writes (read back)
+        # DEFLATED as Word writes it: a STORED part keeps the quotation readable in the raw ZIP bytes, and the old
+        # `read_any` (UTF-8 over the package) then «found» it - the control that showed it stayed green (K113b M2).
+        with _zf.ZipFile(path, "w", _zf.ZIP_DEFLATED) as z:
+            z.writestr("[Content_Types].xml",
+                       '<?xml version="1.0"?><Types xmlns="%spackage/2006/content-types"><Default Extension="xml" '
+                       'ContentType="application/xml"/><Default Extension="rels" ContentType="application/'
+                       'vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" '
+                       'ContentType="%s"/></Types>' % (W, MAIN[os.path.splitext(path)[1]]))
+            z.writestr("_rels/.rels",
+                       '<?xml version="1.0"?><Relationships xmlns="%spackage/2006/relationships"><Relationship '
+                       'Id="rId1" Type="%sofficeDocument/2006/relationships/officeDocument" '
+                       'Target="word/document.xml"/></Relationships>' % (W, W))
+            z.writestr("word/document.xml",
+                       '<?xml version="1.0"?><w:document xmlns:w="%swordprocessingml/2006/main"><w:body><w:p><w:r>'
+                       '<w:t>The rule says %s%s%s in Fixture Part 1.1.</w:t></w:r></w:p></w:body></w:document>'
+                       % (W, LQ, quote, RQ))
+
+    def matter(name, files):
+        root = os.path.join(base, name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal"],
+            "drafts": [{"tier": "A", "label": "filed", "path": "case"}]}))
+        io.open(os.path.join(root, "law", "fixture-part-1.txt"), "w", encoding="utf-8").write(law)
+        for rel, data in files.items():
+            p = os.path.join(root, "case", rel)
+            if callable(data):
+                data(p)
+            else:
+                with open(p, "wb") as fh:
+                    fh.write(data)
+        return root
+
+    def cli(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            code = cli_main(args)
+        return code, buf.getvalue()
+
+    def check(root, strict=True):
+        out = os.path.join(root, "out")
+        code, text = cli(["check", "--dir", root, "--out", out] + (["--strict"] if strict else []))
+        p = os.path.join(out, "result.json")
+        res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        per = {os.path.basename(f[1]): f[2] for f in res.get("per_file") or []}
+        unread = {os.path.basename(u["file"]): u["why"] for u in res.get("unread") or []}
+        return code, text, per, unread
+
+    # --- R9: a filed .docm / .dotx / .dotm is read like the .docx it is (Office Open XML, one main part) ----------
+    names = ["petition" + e for e in (".docx", ".docm", ".dotx", ".dotm")]
+    root = matter("word", {n: word for n in names})
+    code, text, per, unread = check(root)
+    for n in names:
+        if have_mam:
+            ok("k113b: a filed %s draft is examined like a .docx (1 quotation)" % n[8:], per.get(n) == 1,
+               "per_file %s · unread %s" % (per, unread))
+        else:
+            ok("k113b: a filed %s draft on a bare install is NOT READ with the install line, never unseen" % n[8:],
+               "not installed" in unread.get(n, ""), "per_file %s · unread %s" % (per, unread))
+    ok("k113b: --strict over them exits %s" % ("without 3 (each was read)" if have_mam else "3 (NOT READ)"),
+       (code != 3) if have_mam else (code == 3), "exit %r" % code)
+    try:
+        got = R.read_any(os.path.join(root, "case", "petition.docm"))
+        how = ("text with the quotation" if quote in " ".join(got.split()) and NUL not in got
+               else "text WITHOUT it, or with NUL bytes: %r" % got[:30])
+    except R.MissingReader:
+        how = "MissingReader"
+    ok("k113b: read_any reads a .docm as a Word document (what `intake` files), never as ZIP bytes",
+       how == ("text with the quotation" if have_mam else "MissingReader"), how)
+
+    # --- R10: UTF-16 with a byte-order mark is text; NUL bytes in a text draft are NOT READ -----------------------
+    le = b"\xff\xfe" + curly.replace("\n", "\r\n").encode("utf-16-le")      # Windows PowerShell 5.1 `>`, Notepad
+    be = b"\xfe\xff" + curly.encode("utf-16-be")                             # Word «Unicode (Big-Endian)»
+    root = matter("utf16", {"le.txt": le, "be.txt": be})
+    code, text, per, unread = check(root)
+    ok("k113b: a UTF-16 text draft with a byte-order mark is examined, little- and big-endian (1 quotation each)",
+       per.get("le.txt") == 1 and per.get("be.txt") == 1 and not unread, "per_file %s · unread %s" % (per, unread))
+    t = R.read_any(os.path.join(root, "case", "le.txt"))
+    ok("k113b: read_any decodes UTF-16 by its mark for every caller (law text too) - no NUL, the curly marks kept",
+       NUL not in t and LQ + quote + RQ in t, repr(t[:70]))
+    root = matter("soup", {"cut.md": bytes(400), "binary.md": bytes(range(256)) * 4,      # never «nul»: a device
+                          "nobom.txt": curly.encode("utf-16-le")})
+    code, text, per, unread = check(root)
+    ok("k113b: a text draft holding NUL bytes is NOT READ with its reason (a cut save, a binary .md, UTF-16 unmarked)",
+       all("NUL bytes" in unread.get(n, "") for n in ("cut.md", "binary.md", "nobom.txt")) and not per,
+       "per_file %s · unread %s" % (per, unread))
+    ok("k113b: ... and check --strict exits 3 over them, not 0", code == 3, "exit %r" % code)
+    root = matter("plain", {"empty.md": b"", "blank.md": b"  \r\n\r\n\t\n",
+                            "crlf.md": curly.replace("\n", "\r\n").encode("utf-8")})
+    code, text, per, unread = check(root)
+    ok("k113b green: an empty and a whitespace-only draft stay examined (0) - an empty file is not damage",
+       per.get("empty.md") == 0 and per.get("blank.md") == 0 and not unread, "per_file %s · unread %s" % (per, unread))
+    crlf_text = R.read_any(os.path.join(root, "case", "crlf.md"))
+    ok("k113b green: a UTF-8 draft with CRLF line ends reads as before - 1 quotation, its lines end in LF only",
+       per.get("crlf.md") == 1 and chr(13) not in crlf_text, "per_file %s · CR kept: %s" % (per, chr(13) in crlf_text))
+
+    # --- R11: a draft NOT READ keeps its marker record; a draft deleted is still «file gone» ----------------------
+    draft = "The date is [MISSING: the filing date]. " + curly
+    root = matter("marker", {"petition.md": draft.encode("utf-8")})
+    st, pdraft = os.path.join(root, ".krokai", "markers.json"), os.path.join(root, "case", "petition.md")
+    check(root, strict=False)
+    rec0 = io.open(st, encoding="utf-8").read() if os.path.exists(st) else ""
+    with open(pdraft, "wb") as fh:
+        fh.write(bytes(300))                                # a save cut short: NOT READ
+    code, text, per, unread = check(root, strict=False)
+    rec1 = io.open(st, encoding="utf-8").read() if os.path.exists(st) else ""
+    ok("k113b: a NOT READ draft is not «file gone», and its marker record is kept as it was",
+       "petition.md" in unread and "file gone" not in text and rec1 == rec0 and "case/petition.md" in rec0,
+       "unread %s · «file gone» printed %s · record kept %s" % (sorted(unread), "file gone" in text, rec1 == rec0))
+    ccode, ctext = cli(["close", "--dir", root])
+    ok("k113b: close beside a NOT READ draft names it NOT READ and never «file gone»",
+       "NOT READ" in ctext and "file gone" not in ctext and ccode != 0, "exit %r · %s" % (ccode, ctext[-300:]))
+    with open(pdraft, "wb") as fh:
+        fh.write(("The date is 1 May 2026. " + curly).encode("utf-8"))     # the marker written over with prose
+    code, text, per, unread = check(root, strict=False)
+    ok("k113b: the marker written over while its draft was unreadable is named on the next readable check",
+       "GONE" in text and "[MISSING: the filing date]" in text, text[-400:])
+    root = matter("deleted", {"petition.md": draft.encode("utf-8"), "other.md": curly.encode("utf-8")})
+    check(root, strict=False)
+    os.remove(os.path.join(root, "case", "petition.md"))
+    code, text, per, unread = check(root, strict=False)
+    ok("k113b green: a draft DELETED since the last check is still «file gone - it carried 1 open marker»",
+       "file gone - it carried 1 open marker" in text, text[-300:])
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -10612,6 +10770,7 @@ def main():
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)
+        suite_k113b_drafts(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

@@ -1308,7 +1308,8 @@ def cmd_close(a):
         from .run import draft_docs
         prev, perr = load_state(cfg.root)
         unread = []                                 # K109: a filed document it cannot read is not «0 open»
-        mk = analyse(draft_docs(cfg, unread=unread), prev)
+        docs = draft_docs(cfg, unread=unread)
+        mk = analyse(docs, prev, unread=[u["file"] for u in unread])     # K113b: NOT READ is not «file gone»
         a_open = [o for o in mk["open"] if o["tier"] == "A"]
         rest = [o for o in mk["open"] if o["tier"] != "A"]
         n_a = sum(o["gap"] + o["conflict"] for o in a_open)

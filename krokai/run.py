@@ -33,7 +33,7 @@ from . import facts as facts_mod
 from .citations import load_packs
 from .corpus import Corpus, walk
 from .extract import extract_quotes, citation_window, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
-from .readers import read_any, unread_reason, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell
+from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, page_of, split_join, zone_of
 
@@ -59,7 +59,7 @@ SENTINEL_HEAD = 2000
 # file. Delete a legacy entry only once you are willing to say that no archived report anywhere
 # still carries it, which for a document a lawyer keeps for the life of a matter is a long time.
 SENTINELS = (SENTINEL, "LAWVERBATIM-TOOL-OUTPUT")
-TARGET_EXT = (".md", ".txt", ".docx")
+TARGET_EXT = (".md", ".txt") + WORD_XML_EXT          # K113b: + .docm / .dotx / .dotm (readers.WORD_XML_EXT)
 # 🔴 K109 (2026-11-28; the outside audit's F-05): a draft `check` could not read was either «0 quotations examined ·
 # nothing skipped» (a damaged .docx: its reader returned «») or one console line «!! unreadable» and no report line
 # (a reader that raised - on a bare `pip install krokai`, which has no `mammoth`, EVERY .docx), and a .pdf beside the
@@ -266,7 +266,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # READ here and only `cmd_check` writes it back - `mutate` also calls this function and must not.
     from .markers import analyse, load_state
     prev, perr = load_state(cfg.root)
-    marks = analyse(docs, prev, tiers, only)
+    marks = analyse(docs, prev, tiers, only, unread=[u["file"] for u in unread if u["kind"] == "not read"])
     marks["state_error"] = perr
     marks["prev"] = prev
     eds = editions(cfg, packs, unexamined)                        # K028

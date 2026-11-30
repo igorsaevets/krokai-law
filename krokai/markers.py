@@ -181,10 +181,18 @@ def _describe(doc, mk, both_only=False):
     return rec
 
 
-def analyse(docs, prev=None, scanned_tiers="ABCD", only=None, today=None):
+def analyse(docs, prev=None, scanned_tiers="ABCD", only=None, today=None, unread=()):
     """`docs` = [(tier, relative path, text[, mtime])] for every draft this run read; `prev` = the state of the last
-    `check` ({} when none). Returns {"open", "gone", "state"}; the caller decides whether to keep the state
-    (`check` does, `close` never)."""
+    `check` ({} when none); `unread` = the relative paths of drafts this run found and could NOT read (K109's NOT
+    READ). Returns {"open", "gone", "state"}; the caller decides whether to keep the state (`check` does, `close`
+    never).
+
+    🔴 K113b (the K103 panel's item 11): a NOT READ draft is not in `docs`, so it was taken for a deleted file - «file
+    gone - it carried 1 open marker» beside its own NOT READ line - and its record was dropped from the state. The
+    next ordinary steps (install the reader, write the marker over with prose, check) then named nothing, because
+    nothing remembered the marker, and `close` said ALL CLEAR (`private\\reports\\K113b\\probe-before.log` R11). A
+    draft this run could not read keeps its record as it was, like a file outside the run."""
+    skip = {u.replace(os.sep, "/") for u in (unread or ())}
     today = today or time.strftime("%Y-%m-%d")
     D = [_Doc(*e) for e in docs if e[0] != "D"]
     by = {d.rel: d for d in D}
@@ -197,8 +205,8 @@ def analyse(docs, prev=None, scanned_tiers="ABCD", only=None, today=None):
     for rel, rec in sorted(pfiles.items()):
         if rel in by:
             continue
-        if only or rec.get("tier") not in scanned_tiers:
-            files[rel] = rec                                    # outside this run: kept as it was
+        if only or rec.get("tier") not in scanned_tiers or rel in skip:
+            files[rel] = rec                                    # outside this run, or NOT READ by it: kept as it was
             continue
         lost = 0                                                # the file is gone: where did its markers go?
         for p in rec.get("markers") or []:
