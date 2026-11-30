@@ -391,7 +391,7 @@ def run_add(a, printer=print):
     from .citations import load_packs
     from .config import load
     from .run import corpus_for
-    from .verify import check, neighbours
+    from .verify import check, neighbours, not_own_words, zone_of
 
     cfg = load(a.dir)
 
@@ -490,10 +490,21 @@ def run_add(a, printer=print):
             printer("   Fix the slice (usually: extend --to past the clause the detail quotes),")
             printer("   or repair the corpus copy - never widen the checker.")
         return 3
+    # 🔴 K108: whose words. `zone_of` was asked only by `quote` and `check`, so a slice of a decision's headnote was
+    # banked 🟢 with no word (K105's probe, re-measured K108 on the same main). The zone line is the one `quote` prints,
+    # and the entry keeps it (the edition cell below); `appendix` asks the zone again, fresh, at every build.
+    zn = zone_of(quote, path, corpus)
+    if zn:
+        printer("          %s" % zn["label"])
+    whose = not_own_words(verdict, detail, zn)
     weight = "🟢"
     if verdict != "VERIFIED":
         weight = "🟡"
         printer("   🟡 banked with a caveat: %s - the entry is weighted accordingly." % verdict)
+    if whose:
+        weight = "🟡"
+        printer("   🟡 not the authority's own words: %s. `appendix` lists the entry as excluded; bank the "
+                "authority's own words if the filing rests on them." % whose["whose"])
 
     nb_before = nb_after = ""
     for p, before, after in neighbours(quote, corpus):
@@ -526,7 +537,7 @@ def run_add(a, printer=print):
         a.side, a.address, nfrom[:60], nto[-60:])
     if a.to_nth:
         recheck_cmd += " --to-nth %d" % a.to_nth
-    edition = " - at banking: %s" % verdict
+    edition = " - at banking: %s%s" % (verdict, " - %s" % zn["label"] if zn else "")
     if a.kind == "guidance":
         with open(path, "rb") as fh:
             sha = hashlib.sha256(fh.read()).hexdigest()

@@ -29,7 +29,9 @@ WHAT LANDS WHERE
 An entry whose fresh verdict is in ``verdicts.CLEAN`` goes into the appendix, grouped by kind
 (CFR, USC, INA, Public Law, Federal Register, USCIS Policy Manual, other). Every other entry
 goes into an ``EXCLUDED`` section that names its fresh verdict and points at the six causes of
-a false ``NOT_FOUND``.
+a false ``NOT_FOUND``. K108: a clean entry whose words are not the authority's own - a separate
+opinion, a decision's headnote, a recital of a commenter or a party (``verify.not_own_words``) -
+goes into its own excluded section that says whose words they are.
 
 🔴 EXCLUSION IS NAMED, NEVER SILENT
 ------------------------------------
@@ -59,7 +61,7 @@ import os
 import time
 
 from .verdicts import CLEAN, DANGEROUS, UNCHECKABLE, label as verdict_label
-from .verify import check
+from .verify import check, not_own_words, zone_of
 
 __all__ = ["build_appendix", "GROUP_ORDER", "group_of_key", "SIDE_LABEL"]
 
@@ -198,6 +200,31 @@ def _format_entry_excluded(entry, verdict, where, detail, cfg_root):
     return "\n".join(lines)
 
 
+def _format_entry_not_own(entry, verdict, where, whose, cfg_root):
+    """K108 - the block for an entry whose words are in the source but not shown to be the authority's own (a
+    separate opinion, the headnote, a recital - `verify.not_own_words`). Never «Verified: <flag>»: that line is how the
+    filed appendix used to present a dissent's words as verified authority, with the drafter's note inside it."""
+    lines = ["", "### %s%s  🔴 EXCLUDED: NOT THE AUTHORITY'S OWN WORDS" % (
+        entry.get("id") or "§?", " " + entry.get("claim") if entry.get("claim") else ""), ""]
+    quote = (entry.get("quote") or "").strip()
+    if quote:
+        lines += ["> %s" % quote[:600], ""]
+    lines.append("**Address**: %s" % (entry.get("address") or "(no address recorded)"))
+    if where:
+        try:
+            rel = os.path.relpath(where, cfg_root)
+        except (TypeError, ValueError):
+            rel = where
+        lines.append("**Located in**: `%s`" % rel)
+    lines.append("**Whose words**: %s" % whose["whose"])
+    lines.append("**In the source**: yes - %s (fresh, %s); being in the source does not make them the authority's"
+                 % (verdict_label(verdict).upper(), time.strftime("%Y-%m-%d")))
+    lines += ["", "🔴 This entry did NOT reach the appendix, which lists the authority's own words. Options:",
+              "   1. Bank the authority's own words instead - the opinion's sentence, the rule's text",
+              "   2. If the filing quotes these words, it says whose they are where it quotes them", ""]
+    return "\n".join(lines)
+
+
 def build_appendix(bank_files, corpus, packs, cfg=None, side="pro", printer=print):
     """Build a markdown legal appendix from one or more bank files.
 
@@ -247,6 +274,7 @@ def build_appendix(bank_files, corpus, packs, cfg=None, side="pro", printer=prin
     # Fresh verification. Every entry, one call, no cache.
     included = []
     excluded = []
+    not_own = []
     by_verdict = {}
     for e in entries:
         q = (e.get("quote") or "").strip()
@@ -258,7 +286,13 @@ def build_appendix(bank_files, corpus, packs, cfg=None, side="pro", printer=prin
         else:
             v, where, detail = check(q, corpus)
         by_verdict[v] = by_verdict.get(v, 0) + 1
-        if v in CLEAN:
+        # 🔴 K108: a clean verdict says the words are IN the source; the appendix lists the authority's OWN words. A
+        # separate opinion, the headnote or a recital is named and excluded - asked fresh, like the verdict (the zone
+        # of the file the words were found in), never read from what the bank recorded at banking.
+        whose = not_own_words(v, detail, zone_of(q, where, corpus)) if v in CLEAN else None
+        if whose:
+            not_own.append((e, v, where, whose))
+        elif v in CLEAN:
             included.append((e, v, where, detail))
         else:
             excluded.append((e, v, where, detail))
@@ -285,8 +319,9 @@ def build_appendix(bank_files, corpus, packs, cfg=None, side="pro", printer=prin
     out.append("")
     src_names = ", ".join("`%s`" % os.path.basename(p) for p, _ in files_read)
     out.append("**Source bank(s)**: %s" % src_names)
-    out.append("**Included**: %d · **Excluded**: %d · **Corpus files**: %d"
-               % (len(included), len(excluded), len(corpus.paths)))
+    out.append("**Included**: %d · **Excluded**: %d%s · **Corpus files**: %d"
+               % (len(included), len(excluded) + len(not_own),
+                  " (not the authority's own words: %d)" % len(not_own) if not_own else "", len(corpus.paths)))
     out.append("")
     out.append("🔴 EVERY REBUILD RE-RUNS `check` ON EVERY ENTRY. If a rule was revised, a "
                "source was re-fetched, or a file moved since the last build, this appendix "
@@ -338,9 +373,29 @@ def build_appendix(bank_files, corpus, packs, cfg=None, side="pro", printer=prin
         for e, v, where, detail in excluded:
             out.append(_format_entry_excluded(e, v, where, detail, cfg_root))
 
+    if not_own:
+        out.append("")
+        out.append("---")
+        out.append("")
+        out.append("## 🔴 Not the authority's own words - excluded (%d)" % len(not_own))
+        out.append("")
+        out.append("These entries are in their source, but the words are not the authority's own: a separate "
+                   "opinion (a dissent or a concurrence), the headnote added when a decision was published, or a "
+                   "passage where the source recites a commenter or a party. An appendix of the rules the filing "
+                   "rests on does not carry them as the authority's words. Read them before the appendix is filed.")
+        out.append("")
+        for e, v, where, whose in not_own:
+            out.append(_format_entry_not_own(e, v, where, whose, cfg_root))
+
+    kinds = {}
+    for _e, _v, _w, whose in not_own:
+        kinds[whose["kind"]] = kinds.get(whose["kind"], 0) + 1
     stats = {
         "included": len(included),
-        "excluded": len(excluded),
+        # K108: an entry whose words are not the authority's own is excluded too - `appendix --strict` exits 1 on it
+        "excluded": len(excluded) + len(not_own),
+        "not_own": len(not_own),
+        "not_own_kinds": kinds,
         "by_verdict": by_verdict,
         "by_group": {k: len(v) for k, v in by_group.items()},
         "side": side,

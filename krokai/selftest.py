@@ -10431,6 +10431,162 @@ def suite_k113b_drafts(tmp):
        "file gone - it carried 1 open marker" in text, text[-300:])
 
 
+def suite_k108_speaker_surfaces(tmp):
+    """K108: the filing surfaces dropped what `check` knows about the speaker (audit F-01; K105; re-measured K108 on
+    main 791ed4d, private record K108). `appendix` - what the filing carries - printed a dissent's words and a commenter
+    recital as «Verified: WRONG SPEAKER» with the drafter's own note inside the filed text and a decision's headnote as
+    «Verified: VERIFIED», and `appendix --strict` exited 0; `bank add` banked a headnote slice 🟢 with no word. Green
+    paths: the majority opinion's own words stay in the appendix, and `check --strict` never reads the speaker - a
+    commenter quoted and attributed in the draft stays out of its exit code (K018e: the window trigger is 74 % false on
+    majority sentences of decisions)."""
+    import contextlib
+    import json as _json
+    from krokai import bank as B
+    from krokai.bank_add import _insert_entry
+    from krokai.cli import main as cli_main
+    from krokai.config import load as _load
+
+    base = os.path.join(tmp, "k108")
+    root = os.path.join(base, "matter")
+    law = os.path.join(root, "law")
+    dissent = "The majority overlooks that the fixture deadline was never served on the respondent at any address."
+    headnote = "A respondent who files a late fixture motion must show a change in the fixture circumstances of the case."
+    own = "The Board reviews the fixture record as a whole and decides the late fixture motion on that record alone."
+    comment = "every applicant who files the fixture form must receive a full fee waiver regardless of household income"
+
+    def fill(tag, count):
+        return " ".join("The Board weighed fixture point %s number %d on the record as a whole and found it plain."
+                        % (tag, n) for n in range(count))
+
+    decision = ("Cite as 99 I&N Dec. 100 (BIA 2026)          Interim Decision #9901\n\n"
+                "Matter of FIXTURE-ZONE, Respondent\n\nDecided November 2, 2026\n\n"
+                "U.S. Department of Justice\nBoard of Immigration Appeals\n\n(1) " + headnote + "\n\n"
+                "FOR RESPONDENT: Pro se\nFOR THE DEPARTMENT OF HOMELAND SECURITY: Counsel\n\n"
+                "BEFORE: Board Panel: ALPHA, BETA, and GAMMA, Board Members.\n\nALPHA, Board Member:\n\n"
+                + fill("majority", 10) + " " + own + " " + fill("majority-b", 10)
+                + "\n\nORDER: The appeal is dismissed.\n\nDISSENTING OPINION: Gamma, Board Member\n\n"
+                "I respectfully dissent.\n\n" + fill("dissent", 20) + "\n" + dissent + "\n")
+    rule = ("Federal Register / Vol. 91, No. 1 / Fixture Rule\n\nDEPARTMENT OF HOMELAND SECURITY\n\n8 CFR Part 103\n\n"
+            "SUMMARY: This fixture rule adjusts the fixture fee schedule.\n\nII. Public Comments and Responses\n\n"
+            "Comment: Several commenters stated that " + comment + ". They wrote that the fixture fee burden falls on "
+            "the families least able to pay it.\n\nResponse: DHS disagrees. A fee waiver remains available only to an "
+            "applicant who demonstrates an inability to pay under the fixture standard of this part.\n\n"
+            + " ".join("The fixture schedule paragraph %d states the fee for one fixture form." % n for n in range(12))
+            + "\n")
+    petition = ('The Board explained that "%s" Matter of Fixture-Zone, 99 I&N Dec. 100 (BIA 2026).\n\n'
+                'The Board has said that "%s" Matter of Fixture-Zone, 99 I&N Dec. 100 (BIA 2026).\n\n'
+                'The Board has also held that "%s" Matter of Fixture-Zone, 99 I&N Dec. 100 (BIA 2026).\n\n'
+                'Several commenters argued that "%s." 91 FR 12345. DHS rejected that view.\n'
+                % (own, dissent, headnote, comment))
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-immigration", "us-federal"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}]}))
+    dec, fr = "99-IN-Dec-100-fixture-zone.txt", "91-FR-12345-fixture-rule.txt"
+    io.open(os.path.join(law, dec), "w", encoding="utf-8").write(decision)
+    io.open(os.path.join(law, fr), "w", encoding="utf-8").write(rule)
+    io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(petition)
+
+    def cli(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            code = cli_main(args)
+        return code, buf.getvalue()
+
+    # --- check --strict never reads the speaker (green: the documented exit code stays) ---------------------------
+    out = os.path.join(root, "out")
+    code, text = cli(["check", "--dir", root, "--out", out, "--strict"])
+    p = os.path.join(out, "result.json")
+    res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    got = {}
+    for r in res.get("rows") or []:
+        for name, key in (("own", "reviews the fixture record"), ("dissent", "majority overlooks"),
+                          ("headnote", "late fixture motion"), ("comment", "full fee waiver")):
+            if key in r.get("quote", ""):
+                got[name] = r.get("verdict")
+    ok("k108: check --strict exits 0 over a dissent, a headnote and a commenter quoted and attributed in the filed "
+       "draft - its exit code never reads the speaker", code == 0 and len(got) == 4
+       and got.get("comment") == "WRONG_SPEAKER" and got.get("dissent") == "WRONG_SPEAKER",
+       "exit %r · verdicts %s" % (code, got))
+
+    # --- bank add: the zone line; a headnote is not banked 🟢 with no word (red); own words stay 🟢 (green) ---------
+    def bank_add(name, addr, a, b, fn):
+        return cli(["bank", "add", "--dir", root, "--side", "pro", "--address", addr, "--from", a, "--to", b,
+                    "--not-proves", "synthetic K108 fixture - proves nothing about real law, only whose words these are",
+                    "--claim", "k108 " + name, "--file", os.path.join(law, fn), "--apply"])
+
+    c1, t1 = bank_add("headnote", "99 I&N Dec. 100", "A respondent who files a late", "circumstances of the case.", dec)
+    c2, t2 = bank_add("dissent", "99 I&N Dec. 100", "The majority overlooks", "at any address.", dec)
+    c3, t3 = bank_add("own", "99 I&N Dec. 100", "The Board reviews the fixture record", "on that record alone.", dec)
+    c4, t4 = bank_add("comment", "91 FR 12345", "every applicant who files the fixture form",
+                      "regardless of household income", fr)
+    cfg = _load(root)
+    bp = cfg.abs(cfg["bank"])
+    bank = io.open(bp, encoding="utf-8").read() if os.path.exists(bp) else ""
+    ok("k108: bank add of a headnote slice names the zone, says the words are not the authority's own and weights "
+       "the entry 🟡 (was 🟢 with no word)",
+       c1 == 0 and "zone: the headnote only, not the opinion" in t1 and "not the authority's own words" in t1
+       and "🟡 k108 headnote" in bank and "at banking: VERIFIED - zone: the headnote only" in bank,
+       "exit %r · %s" % (c1, t1[-500:]))
+    ok("k108: bank add of a dissent's words names the separate opinion",
+       c2 == 0 and "zone: a separate opinion only - «DISSENTING OPINION: Gamma, Board Member»" in t2
+       and "not the authority's own words: a separate opinion" in t2, "exit %r · %s" % (c2, t2[-500:]))
+    ok("k108: bank add of a commenter recital says whose words they are",
+       c4 == 0 and "not the authority's own words: the source recites someone else here" in t4,
+       "exit %r · %s" % (c4, t4[-500:]))
+    ok("k108: bank add of the majority opinion's own words stays 🟢 with no caveat",
+       c3 == 0 and "not the authority's own words" not in t3 and "🟢 k108 own" in bank, "exit %r · %s" % (c3, t3[-500:]))
+    ok("k108: bank add prints the zone line `quote` prints for a slice of a decision (here «zone: the opinion»)",
+       "zone: the opinion" in t3, t3[-500:])
+
+    # --- appendix: the authority's own words only; the rest named, never «Verified: <flag>» (red) -----------------
+    app = os.path.join(out, "APPENDIX.md")
+    code, text = cli(["appendix", "--dir", root, "--strict", "--out", app])
+    md = io.open(app, encoding="utf-8").read() if os.path.exists(app) else ""
+    head, _sep, tail = md.partition("## 🔴 Not the authority's own words")
+    for claim, whose in (("dissent", "**Whose words**: a separate opinion, not the decision's holding - "
+                                     "«DISSENTING OPINION: Gamma, Board Member»"),
+                         ("headnote", "**Whose words**: the headnote only - the summary added above the opinion"),
+                         ("comment", "**Whose words**: the source recites someone else here - the words follow "
+                                     "«commenters stated that»")):
+        blk = tail[tail.find("k108 %s" % claim):] if "k108 %s" % claim in tail else ""
+        blk = blk.split("\n### ")[0]
+        ok("k108: appendix names the %s entry as not the authority's own words, outside the included sections" % claim,
+           "k108 %s" % claim not in head and whose in blk and "EXCLUDED: NOT THE AUTHORITY'S OWN WORDS" in blk,
+           (blk or md)[:400])
+    ok("k108: the appendix never prints «Verified: WRONG SPEAKER» nor the drafter's «check that our text says»",
+       bool(md) and "**Verified**: WRONG SPEAKER" not in md and "check that our text says" not in md, md[:400])
+    ok("k108: appendix --strict exits 1 when an entry is not the authority's own words (it is excluded)",
+       code == 1, "exit %r · %s" % (code, text[-300:]))
+    ok("k108: the majority opinion's own words stay in the appendix as «Verified: VERIFIED»",
+       "k108 own" in head and "**Verified**: VERIFIED" in head[head.find("k108 own"):], head[-500:])
+
+    def block(claim):                                       # one bank entry, heading to the next heading
+        i = bank.find("k108 %s" % claim)
+        if i < 0:
+            return ""
+        s, e = bank.rfind("\n###", 0, i) + 1, bank.find("\n#", i)
+        return bank[s:e if e > 0 else len(bank)]
+
+    own_bank = os.path.join(base, "own-only.md")
+    io.open(own_bank, "w", encoding="utf-8").write(_insert_entry(B.BANK_HEADER, "pro", block("own"))[0])
+    code, text = cli(["appendix", own_bank, "--dir", root, "--strict", "--out", os.path.join(base, "own-only-app.md")])
+    ok("k108: appendix --strict exits 0 over a bank of the authority's own words only", code == 0,
+       "exit %r · %s" % (code, text[-300:]))
+    # A dissent's words with one comma the source lacks: PUNCTUATION, and `wrong_speaker` runs on an exact match only -
+    # the zone table still knows whose words they are
+    typed = block("dissent").replace("respondent at any address", "respondent, at any address")
+    typed_bank = os.path.join(base, "typed-dissent.md")
+    io.open(typed_bank, "w", encoding="utf-8").write(_insert_entry(B.BANK_HEADER, "pro", typed)[0])
+    typed_app = os.path.join(base, "typed-dissent-app.md")
+    code, text = cli(["appendix", typed_bank, "--dir", root, "--out", typed_app])
+    md = io.open(typed_app, encoding="utf-8").read() if os.path.exists(typed_app) else ""
+    ok("k108: a dissent's words graded PUNCTUATION (no speaker test) are still named a separate opinion's",
+       "respondent, at any address" in typed and "**Whose words**: a separate opinion" in md
+       and "**In the source**: yes - PUNCTUATION" in md, md[-600:] or text[-300:])
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -10771,6 +10927,7 @@ def main():
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)
         suite_k113b_drafts(tmp)
+        suite_k108_speaker_surfaces(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

@@ -1163,6 +1163,39 @@ def zone_of(quote, where, corpus, cap=6):
     return out
 
 
+# 🔴 K108: WHOSE WORDS a clean verdict carries, for the surfaces a filing is built from. `check` knew - its
+# WRONG_SPEAKER section, the zone line, READING-LIST's «another speaker» / «the headnote only» - and the surfaces
+# dropped it (audit F-01, re-measured K105 and K108 on the same main): `appendix`, «what the filing carries», printed
+# a dissent's words as «Verified: WRONG SPEAKER» with the drafter's own note inside the filed text and a decision's
+# headnote as «Verified: VERIFIED»; `bank add` banked a headnote-only slice 🟢 with no word. Two kinds are
+# STRUCTURAL - the decision's zone table says so whatever the verdict: a separate opinion (a dissent or a
+# concurrence) and the headnote (the summary added when a decision is published; the real filed petition quotes one,
+# Matter of Chawathe, 25 I&N Dec. 369, headnote (3), under the decision's name). The third is `wrong_speaker`'s
+# 1 400-character window - a recital of a commenter or a party - which K018e measured 74 % false on majority
+# sentences of decisions: a surface may say it, no exit code of `check` reads it. One home for the wording.
+SPEAKER_KINDS = ("separate", "headnote", "recital")
+
+
+def not_own_words(verdict, detail, zone):
+    """K108 - None when nothing says the words are not the authority's own; else a dict: `kind` (one of
+    SPEAKER_KINDS) and `whose` - the line a surface prints. `zone` is `zone_of`'s answer for the file the words were
+    found in, or None. A dissent's words reach here as zone «separate» even when the verdict is PUNCTUATION or
+    ASSEMBLED: `wrong_speaker` runs on an exact match only, the zone table on every located one."""
+    z = (zone or {}).get("zone")
+    if z == "separate":
+        return {"kind": "separate",
+                "whose": "a separate opinion, not the decision's holding - «%s»" % (zone.get("line") or "")}
+    if z == "headnote":
+        return {"kind": "headnote",
+                "whose": "the headnote only - the summary added above the opinion when the decision was published, "
+                         "not the opinion's words"}
+    if verdict == "WRONG_SPEAKER":
+        m = re.search(r"the span follows «(.*)» - check", detail or "")
+        return {"kind": "recital", "whose": "the source recites someone else here - the words follow «%s»"
+                % (m.group(1) if m else (detail or "").strip())}
+    return None
+
+
 def page_of(quote, where, corpus, cap=6):
     """K018 - which page(s) of the PDF `where` the quotation's words stand on.
 

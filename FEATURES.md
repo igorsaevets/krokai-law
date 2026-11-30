@@ -682,6 +682,11 @@ other entry lands in a loud `EXCLUDED` section that names the fresh verdict and 
 six causes of a false `NOT_FOUND`. Silent exclusion is how a dropped proviso reaches a
 filing — the excluded section exists to be READ before the appendix is filed.
 
+A clean entry whose words are not the authority's own — a separate opinion (a dissent or a
+concurrence), a decision's headnote, a passage where the source recites a commenter or a party —
+lands in its own excluded section, «Not the authority's own words», which says whose words they
+are. The zone is asked again at every build, like the verdict.
+
 ### Side defaults to `pro` — the appendix is for us
 
 `--side pro` (the default) is the appendix that goes in the filing. `--side con` is for internal
@@ -693,7 +698,8 @@ it.
 ### Exit codes
 
 - `0` — appendix built, nothing excluded.
-- `1` (with `--strict`) — entries were excluded by fresh verification.
+- `1` (with `--strict`) — entries were excluded by fresh verification, or because their words are
+  not the authority's own.
 - `3` — no bank has any entry on the requested side.
 
 ### Deliberately out of scope

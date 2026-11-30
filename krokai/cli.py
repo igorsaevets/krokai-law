@@ -641,7 +641,8 @@ def cmd_appendix(a):
     # 🔴 Exit codes: 0 clean (nothing excluded), 1 excluded entries present (yellow - the
     # appendix built, some entries did not qualify), 3 no bank at all. A hook needs to gate
     # differently on "some entries dropped" vs "no bank" - a fresh matter has neither by
-    # construction and both would otherwise read as 0.
+    # construction and both would otherwise read as 0. K108: an entry whose words are not the
+    # authority's own (a separate opinion, a headnote, a recital) is excluded, so it is a 1 too.
     if a.strict and stats["excluded"]:
         return 1
     return 0

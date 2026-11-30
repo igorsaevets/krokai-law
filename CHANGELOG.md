@@ -45,6 +45,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   markers was erased; a marker written over before the next run that could read the file was then
   never named, and `close` said ALL CLEAR. The record is now kept until the file is read again, and
   `check` names a marker written over in the meantime. A deleted draft is still «file gone».
+- **The legal appendix no longer presents words that are not the authority's own as verified.**
+  `appendix` printed a dissent's words, and a commenter's words a rule's preamble recites, as «Verified:
+  WRONG SPEAKER», with the note meant for the drafter («check that our text says …») inside the appendix
+  the filing carries; a decision's headnote - the summary added when the decision was published - came out
+  as «Verified: VERIFIED». Such an entry is now listed in its own excluded section, «Not the authority's
+  own words», which says whose words they are (a separate opinion, the headnote, a recital in the source)
+  and never prints «Verified»; `appendix --strict` exits 1 on it where it exited 0. The zone is asked
+  again at every build, like the verdict. An entry quoting the opinion's own words is listed as before.
+- **`bank add` says whose words a slice of a decision holds.** It prints the zone line `quote` prints
+  (the opinion, the headnote only, a separate opinion), keeps it in the entry, and weights the entry 🟡
+  when the words are not the authority's own: a headnote slice used to be banked 🟢 with no word about it.
+  `check` and its exit code do not change: a dissent or a commenter that the draft quotes and attributes
+  does not make `check --strict` fail.
 
 ## [0.28.0] - 2026-11-30
 
