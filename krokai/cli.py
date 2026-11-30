@@ -1258,6 +1258,11 @@ def cmd_close(a):
         from .coverage import (parse_bank_entries, corpus_bank_inventory, controls_pass)
         from .citations import load_packs
         from .run import corpus_for
+        from .fetch import superseded_paths
+        # K113 (the K103 panel; `private` K113 probe R4): the register used to be read only through
+        # `corpus_for` below, behind a non-empty bank - with no bank entry yet, a register `check` stops
+        # on read as ALL CLEAR here. It is read first, whatever the bank holds.
+        superseded_paths(cfg.root)
         entries = parse_bank_entries(read_bank(cfg.abs(cfg["bank"])))
         if entries and controls_pass(printer=lambda s: None):
             corpus = corpus_for(cfg, quiet=True)

@@ -99,7 +99,7 @@ def corpus_for(cfg, quiet=True):
     from .fetch import superseded_paths
     return Corpus(cfg.source_dirs, skip_dirs=set(cfg["skip_dirs"]),
                   cache_dir=cfg.cache, quiet=quiet, sentinel=SENTINELS,
-                  superseded=superseded_paths(cfg.root),
+                  superseded=superseded_paths(cfg.root, cfg.abs(cfg["library_index"])),   # K113
                   keep=cfg.get("keep_sources") or (), keep_root=cfg.root)    # K091: the user's lever
 
 
@@ -656,8 +656,13 @@ def editions(cfg, packs, recs):
                                     os.path.basename(cur), dry_run=True)
         if n:
             unmarked.append({"address": addr, "rows": n})
+    from .fetch import index_chains
+    for cite, cur, olds in index_chains(cfg.root, idx):           # K113: the register does not record these
+        provs.append({"kid": None, "address": cite or "?", "current": rel(cur) if cur else "?",
+                      "current_date": "", "older": [{"file": rel(p), "date": ""} for p in olds],
+                      "from_index": True})
     para = []
-    kids = {p["kid"]: p["address"] for p in provs}
+    kids = {p["kid"]: p["address"] for p in provs if p.get("kid")}
     for r in recs if kids else ():
         if r["tier"] not in ("A", "B"):
             continue
@@ -675,6 +680,14 @@ def _ed(d):
     return " (%s)" % d if d else ""
 
 
+# K113: provisions whose older editions only the library index still records (`fetch.index_chains`).
+REGISTER_GAP = ("🔴 the law register does not record the editions of %s - they were read from the SUPERSEDED "
+                "marks in the library index, so a quotation of the older edition is SUPERSEDED_EDITION, not "
+                "VERIFIED. The register (.krokai/law_registry.json) is missing, emptied or was not copied with "
+                "this matter: copy it back from the matter this one came from, or from a backup. Until then "
+                "`krokai intake` cannot add a newer edition of these provisions.")
+
+
 def print_editions(res, printer=print, limit=20):
     ed = res.get("editions") or {}
     provs = ed.get("provisions") or []
@@ -686,6 +699,9 @@ def print_editions(res, printer=print, limit=20):
         printer("  %s · current `%s`%s · older %s" % (
             p["address"], p["current"], _ed(p["current_date"]),
             ", ".join("`%s`%s" % (o["file"], _ed(o["date"])) for o in p["older"][:4])))
+    lost = [p["address"] for p in provs if p.get("from_index")]
+    if lost:
+        printer("  " + REGISTER_GAP % (", ".join(lost[:6]) + (" …" if len(lost) > 6 else "")))
     for u in ed.get("unmarked") or []:
         printer("  ⚠️ %s: %s with no SUPERSEDED mark in the index - `krokai intake` writes it"
                 % (u["address"], _pl(u["rows"], "older edition row", "older edition rows")))
@@ -717,6 +733,9 @@ def _editions_md(res):
                                             ", ".join("`%s`%s" % (o["file"], _ed(o["date"]))
                                                       for o in p["older"])))
     md.append("")
+    lost = [p["address"] for p in provs if p.get("from_index")]
+    if lost:
+        md += ["* " + REGISTER_GAP % ", ".join(lost), ""]
     for u in ed.get("unmarked") or []:
         md.append("* ⚠️ %s: %d older edition row(s) carry no SUPERSEDED mark in the index - "
                   "`krokai intake` writes it." % (u["address"], u["rows"]))

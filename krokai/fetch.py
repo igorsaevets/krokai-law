@@ -440,8 +440,47 @@ def _write_registry(root, reg):
     os.replace(tmp, p)
 
 
-def superseded_paths(root):
-    """Every file the register knows to have been replaced by a newer edition.
+def _register_files(reg):
+    """Every file path a register entry names: current, superseded, and each edition's."""
+    out = set()
+    for e in reg.values():
+        for p in [e.get("path"), e.get("supersedes")] + list(e.get("superseded_paths") or []) \
+                + list((e.get("editions") or {}).keys()):
+            if isinstance(p, str) and p:
+                out.add(os.path.normcase(os.path.abspath(p)))
+    return out
+
+
+def index_chains(root, index, reg=None):
+    """🔴 K113 (the K103 panel, measured by four voices; K107's «Left»): the register is the only record
+    `superseded_paths` read, and a matter copied, zipped or synced without its `.krokai/` folder - or a
+    register emptied to `{}`, or one krokai 0.26.0 rewrote from nothing (an entry with no chain) - reads
+    as a fresh matter: every older edition VERIFIED, while `law/INDEX.md` beside them still marks each
+    one «🔴 SUPERSEDED · … current edition: `…`». Those marks are krokai's own second record of the
+    chain (`_mark_chains` writes them from the register), and they live in the library folder.
+
+    Returns `(citation, current file, [older files])` for the index rows whose older file is on disk and
+    is a file the register does NOT name at all - the register decides every file it knows, so a valid
+    register is never overridden by a stale mark. File names resolve in the index's own folder."""
+    from .library import superseded_rows
+    if reg is None:
+        reg = _registry(root)
+    known = _register_files(reg)
+    folder = os.path.dirname(os.path.abspath(index)) if index else ""
+    by_cur = {}
+    for cite, old, cur in superseded_rows(index):
+        p = os.path.normpath(os.path.join(folder, old))
+        if not os.path.isfile(p) or os.path.normcase(os.path.abspath(p)) in known:
+            continue
+        c = os.path.normpath(os.path.join(folder, cur)) if cur else ""
+        by_cur.setdefault((cite, c), []).append(p)
+    return [(cite, c, olds) for (cite, c), olds in sorted(by_cur.items())]
+
+
+def superseded_paths(root, index=None):
+    """Every file the register knows to have been replaced by a newer edition - and, with `index` (the
+    library index's path), every older edition the index marks SUPERSEDED that the register does not
+    name (K113, `index_chains`).
 
     🔴 Both editions stay on disk and both stay indexed, because a quotation taken from the
     older one WAS a correct quotation of the law in force at the time. What must change is the
@@ -467,6 +506,9 @@ def superseded_paths(root):
             out.add(p)
             prev = path_to_entry.get(p)
             p = prev.get("supersedes") if prev else None
+    if index:
+        for _cite, _cur, olds in index_chains(root, index, reg):
+            out.update(olds)
     return out
 
 
@@ -864,7 +906,26 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
         prev = reg.get(kid)
         dest = os.path.join(library, fn)
 
-        if prev and prev.get("sha256") == meta.get("sha256"):
+        cur_reg = prev.get("path") or "" if prev else ""
+        if (prev and prev.get("sha256") == meta.get("sha256") and cur_reg and not os.path.exists(cur_reg)
+                and _inside(root, cur_reg) and os.path.isdir(os.path.dirname(cur_reg))):
+            # 🔴 K113 (the K103 panel, re-measured `private` K113 probe R2): the register's current edition
+            # was deleted from the library, the user fetched it again - and these identical bytes went down
+            # the ALREADY HAVE branch below, which removed them from the inbox: the only copy of the law in
+            # force was gone, every re-fetch threw it away again, and its quotations read ALTERED against
+            # the older edition. They ARE the registered bytes (the digest is computed from the inbox file),
+            # and nothing is under that name, so they go back where the register says they belong.
+            os.replace(src, cur_reg)
+            try:
+                os.remove(src + ".meta.json")
+            except OSError:
+                pass
+            out.append(("RESTORED", os.path.basename(cur_reg),
+                        "the register's current edition of %s was missing from the library - these are its "
+                        "registered bytes, put back as %s" % (addr, _store(root, cur_reg))))
+            continue
+
+        if prev and prev.get("sha256") == meta.get("sha256") and os.path.exists(cur_reg):
             # R76 (goog37flash + orgemini37flash): without the cleanup the duplicate sat in
             # the inbox forever and re-announced ALREADY HAVE on every subsequent intake.
             for stale in (src, src + ".meta.json"):

@@ -12,6 +12,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Fixed
+
+- **A lost law register no longer makes an older edition current.** A matter copied, zipped or synced
+  without its `.krokai/` folder, a register emptied to `{}`, or one krokai 0.26.0 rewrote with no chain
+  read every older edition as current law: a quotation of it came back VERIFIED while `law/INDEX.md`
+  beside it still marked the row `🔴 SUPERSEDED`. An older edition the index marks and the register does
+  not name is now graded SUPERSEDED_EDITION, so `check --strict` exits 1 where it exited 0, and `check`
+  names the provision with the repair: copy the register back from the matter this one came from.
+  Until then `intake` still refuses a newer edition of that provision, as before. A register that
+  names a file still decides it, so a valid register changes no verdict.
+- **`intake` puts a deleted current edition back.** If the current edition's file was deleted from the
+  library and the same bytes are fetched again, they are restored under the registered name (status
+  RESTORED). They used to be removed from the inbox as ALREADY HAVE, so no copy of the law in force was
+  left, and its quotations read ALTERED against the older edition.
+- **`close` reads the law register even when the bank is empty.** A register that `check` stops on is
+  now `[6] … the law register cannot be read 🔴`, exit 1. It used to be ALL CLEAR, exit 0.
+
 ## [0.28.0] - 2026-11-30
 
 From this release on, an installed krokai says itself when PyPI has a newer release, or has withdrawn

@@ -10113,6 +10113,166 @@ class _ChildOutputToFile(object):
         return False
 
 
+def suite_k113_register_gaps(tmp):
+    """K113: the K103 panel's register gaps, re-measured on 0.28.0 (`private` K113 probe). A matter copied
+    without `.krokai/`, a register emptied to {} or rewritten by krokai 0.26.0 with no chain read every older
+    edition VERIFIED while law/INDEX.md still marked it SUPERSEDED; the current edition's file deleted and
+    fetched again was thrown away as ALREADY HAVE; `close` with an empty bank said ALL CLEAR on a register
+    `check` stops on."""
+    import contextlib
+    import json as _json
+    import shutil as _sh
+    from krokai import fetch as F
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+    from krokai.library import mark_superseded
+    from krokai.run import corpus_for
+    from krokai.verify import check
+
+    nl, SUP = chr(10), "SUPERSEDED_EDITION"
+    ADDR, NAME, REV2 = "8 CFR 245.1", "title-8-part-245.txt", "title-8-part-245__rev2.txt"
+    ED = {n: ("An applicant under this fixture provision must submit the %s-edition evidence before "
+              "the %s deadline." % (w, w)) for n, w in ((1, "first"), (2, "second"))}
+    COMMON = " ".join("Paragraph %d of this fixture section states a rule that every edition keeps "
+                      "unchanged." % n for n in range(14))
+    base = os.path.join(tmp, "k113")
+    GAP = "the law register does not record the editions of 8 CFR 245.1"
+
+    def body(n):
+        return (ED[n] + " " + COMMON + nl).encode("utf-8")
+
+    def matter(name):
+        root = os.path.join(base, name)
+        os.makedirs(os.path.join(root, "law"))
+        os.makedirs(os.path.join(root, "case"))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+            "citation_packs": ["us-federal"], "library_index": "law/INDEX.md"}))
+        return root
+
+    def take(root, n):
+        inbox = os.path.join(root, F.INBOX)
+        os.makedirs(inbox, exist_ok=True)
+        with open(os.path.join(inbox, NAME), "wb") as fh:
+            fh.write(body(n))
+        cfg = load(root)
+        try:                                    # a stop is an answer a pin reads, never a crash (E-1064)
+            rows = F.intake(root, cfg, load_packs(cfg["citation_packs"]), address=ADDR,
+                            printer=lambda *a: None)
+        except F.RegistryError as exc:
+            return ("STOPPED", "", str(exc))
+        return rows[-1] if rows else ("", "", "")
+
+    def verdicts(root):
+        try:
+            corp = corpus_for(load(root), quiet=True)
+        except F.RegistryError:
+            return ("STOPPED",) * 2
+        return tuple(check(ED[n], corp)[0] for n in (1, 2))
+
+    def chain(name):
+        root = matter(name)
+        take(root, 1)
+        take(root, 2)
+        io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(
+            "As the rule says, \"%s\"%s" % (ED[2], nl))
+        return root
+
+    def reg_of(root):
+        return os.path.join(root, F.REGISTRY)
+
+    def cli(*argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = cli_main(list(argv))
+            except SystemExit as exc:
+                rc = "SystemExit(%s)" % str(exc)[:60]
+        return rc, out.getvalue(), err.getvalue()
+
+    def no_chain(root):
+        with io.open(reg_of(root), encoding="utf-8") as fh:
+            reg = _json.loads(fh.read())
+        for e in reg.values():
+            for k in ("superseded_paths", "supersedes", "editions"):
+                e.pop(k, None)
+        with io.open(reg_of(root), "w", encoding="utf-8") as fh:
+            fh.write(_json.dumps(reg))
+
+    def emptied(root):
+        with io.open(reg_of(root), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+
+    # --- green paths first (E-1072) ------------------------------------------------------------------
+    g = chain("green")
+    ok("k113: green path - a valid register grades the older edition SUPERSEDED_EDITION, the current VERIFIED",
+       verdicts(g) == (SUP, "VERIFIED"), str(verdicts(g)))
+    one = matter("one-edition")
+    take(one, 1)
+    os.remove(reg_of(one))
+    ok("k113: green path - ONE edition and no register reads VERIFIED: an unmarked index row is no evidence",
+       verdicts(one)[0] == "VERIFIED", str(verdicts(one)))
+
+    # --- the register gone, emptied or chainless while the index still marks the older edition ------
+    for k, (label, damage) in enumerate((("deleted", lambda r: os.remove(reg_of(r))),
+                                         ("emptied to {}", emptied),
+                                         ("rewritten with no chain, as krokai 0.26.0 did", no_chain))):
+        r = chain("lost-%d" % k)
+        damage(r)
+        ok("k113: a register %s while law/INDEX.md marks the older edition SUPERSEDED - it is "
+           "SUPERSEDED_EDITION, never VERIFIED" % label, verdicts(r) == (SUP, "VERIFIED"), str(verdicts(r)))
+    cp = os.path.join(base, "copy-without-dot-folder")
+    _sh.copytree(g, cp, ignore=_sh.ignore_patterns(".krokai"))
+    ok("k113: a matter COPIED without its .krokai folder grades the older edition SUPERSEDED_EDITION",
+       not os.path.exists(reg_of(cp)) and verdicts(cp) == (SUP, "VERIFIED"), str(verdicts(cp)))
+    st = chain("stale-mark")
+    mark_superseded(os.path.join(st, "law", "INDEX.md"), [REV2], NAME)
+    ok("k113: a valid register decides every file it names - a stale SUPERSEDED mark on the current "
+       "edition's row changes no verdict", verdicts(st) == (SUP, "VERIFIED"), str(verdicts(st)))
+
+    # --- what `check` tells the user ---------------------------------------------------------------
+    o1, o2 = os.path.join(tmp, "k113out1"), os.path.join(tmp, "k113out2")
+    rc, so, se = cli("check", "--dir", cp, "--out", o1)
+    rp = os.path.join(o1, "REPORT.md")
+    rep = io.open(rp, encoding="utf-8").read() if os.path.exists(rp) else ""
+    ok("k113: `check` names the provision on the console and in REPORT.md - the register does not record "
+       "it, and intake cannot add a newer edition until it is restored",
+       GAP in so and GAP in rep and "copy it back from the matter this one came from" in so,
+       "rc=%s %s" % (rc, (so + se)[-400:]))
+    rc, so, se = cli("check", "--dir", g, "--out", o2)
+    ok("k113: green path - a register that records the chain prints no such line",
+       "the law register does not record" not in so and "8 CFR 245.1" in so, (so + se)[-300:])
+
+    # --- the current edition's file deleted, the same bytes fetched again ------------------------------
+    rs = chain("restore")
+    os.remove(os.path.join(rs, "law", REV2))
+    r = take(rs, 2)
+    back = os.path.join(rs, "law", REV2)
+    have = open(back, "rb").read() if os.path.exists(back) else b""
+    ok("k113: the current edition deleted and fetched again is RESTORED under its registered name - never "
+       "thrown away as ALREADY HAVE",
+       r[0] == "RESTORED" and have == body(2) and verdicts(rs) == (SUP, "VERIFIED")
+       and not os.path.exists(os.path.join(rs, F.INBOX, NAME)), str(r)[:240])
+    r = take(rs, 2)
+    ok("k113: green path - with the current edition on disk the same bytes are still ALREADY HAVE",
+       r[0] == "ALREADY HAVE" and not os.path.exists(os.path.join(rs, F.INBOX, NAME)), str(r)[:200])
+
+    # --- `close` with no bank entry on a register `check` stops on --------------------------------------
+    bad = chain("close-corrupt")
+    with open(reg_of(bad), "rb") as fh:
+        raw = fh.read()
+    with open(reg_of(bad), "wb") as fh:
+        fh.write(b"<<<<<<< HEAD" + nl.encode("ascii") + raw)
+    rc, so, se = cli("close", "--dir", bad)
+    ok("k113: `close` with NO bank entry reads the register too - one `check` stops on is [6] 🔴, not ALL CLEAR",
+       rc == 1 and "[6] corpus <-> bank: not checked - the law register cannot be read" in so
+       and "ALL CLEAR" not in so, so[-400:])
+    rc, so, se = cli("close", "--dir", g)
+    ok("k113: green path - `close` with no bank entry on a valid register says nothing about the register",
+       "[6] corpus <-> bank: not checked" not in so and "[7]" in so, so[-300:])
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -10451,6 +10611,7 @@ def main():
         suite_k109_unread(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
+        suite_k113_register_gaps(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
