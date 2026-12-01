@@ -85,8 +85,8 @@ def _fmt(pattern, groups):
 # `extract.citation_window` reads a ±400 window that can cut an opener off, and an unpaired `*` dropped before a
 # citation hides nothing a reader would not see. Measured on six real papers (K104c part 2): the view's keys and
 # primary citations equal markdown-it-py's CommonMark page on every .md, and a .docx's text is its own view. A window
-# that STARTS inside a code span reads it as prose up to the next backtick - no paper had a code span (0 of 559
-# windows read differently from the whole page); HTML entities and tags are not read (none in any paper).
+# that STARTS inside a code span reads it as prose up to the next backtick - no paper had a code span, and no quotation's
+# window read differently from the whole page; HTML entities and tags are not read (none in any paper).
 _BACKSLASH = chr(92)
 _ASCII_PUNCT = frozenset(chr(c) for c in range(33, 127) if not chr(c).isalnum())
 _MARKUP_RE = re.compile(r"[\\*_`]")
