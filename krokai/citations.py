@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 
 from ._datadir import data_dir
 
@@ -64,6 +65,125 @@ def _fmt(pattern, groups):
     for i, g in enumerate(groups, 1):
         out = out.replace("{g%d}" % i, str(g))
     return out
+
+
+# 🔴 K104c part 2 (D1 / D2): THE FINDER READS A MARKDOWN DRAFT THE WAY ITS PAGE RENDERS, NOT ITS RAW CHARACTERS.
+#
+# Measured on two real filed papers (K043, 2026-11-30): one puts every case name in italics - «*Alpha v. Gamma*, 701
+# F.3d 101» - so no reporter followed the name the shapes saw and not one of its federal citations was a full (primary)
+# citation; the other, a letter Google Docs exported to Markdown, writes «26 I\&N Dec. 884» (CommonMark lets any ASCII
+# punctuation be escaped, and Google escapes `&`, `-`, `.`, `:`, `$` …) and not one of its decisions existed for the
+# finder: a quotation beside them was checked against no address. The reader of the page sees «Alpha v. Gamma, 701
+# F.3d 101» and «26 I&N Dec. 884». So the shapes run over this VIEW and every match maps back to the RAW offset the
+# callers measure distances in; the strings come from the view, so `keys`, `is_primary` and `label` need no change.
+# The view is for the FINDER only - a quotation is compared through its own `strip_markdown`, never through this.
+#
+# CommonMark 0.31.2 (read 2026-12-01): a backslash before ASCII punctuation is that character, which then means no
+# markup, and a backslash at a line end is a hard break (§2.4); code spans, autolinks and bare URLs stay verbatim -
+# escapes do not work there; a `*` run that can open or close emphasis is markup, a `_` run only when it is not
+# intraword (§6.2's flanking rules; «Unicode punctuation» = the P and S categories, §2.1). Deliberately NO pairing:
+# `extract.citation_window` reads a ±400 window that can cut an opener off, and an unpaired `*` dropped before a
+# citation hides nothing a reader would not see. Measured on six real papers (K104c part 2): the view's keys and
+# primary citations equal markdown-it-py's CommonMark page on every .md, and a .docx's text is its own view. A window
+# that STARTS inside a code span reads it as prose up to the next backtick - no paper had a code span (0 of 559
+# windows read differently from the whole page); HTML entities and tags are not read (none in any paper).
+_BACKSLASH = chr(92)
+_ASCII_PUNCT = frozenset(chr(c) for c in range(33, 127) if not chr(c).isalnum())
+_MARKUP_RE = re.compile(r"[\\*_`]")
+_VERBATIM_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]*>|(?:https?://|www\.)[^\s<>()]+")
+
+
+def _punct(ch):
+    return unicodedata.category(ch)[:1] in ("P", "S")
+
+
+def rendered_view(text):
+    """``(view, offsets)``: `text` as a CommonMark page shows it to a reader, for the citation FINDER only, and the
+    raw offset of every view character - a match ``[a, b)`` of the view is ``[offsets[a], offsets[b - 1] + 1)`` of
+    the text. ``offsets`` is None when the text is its own view (no markup in it: a Word draft, a plain note)."""
+    if not text or not _MARKUP_RE.search(text):
+        return text, None
+    chars, raw, lit = [], [], []          # lit: the character can never be markup (escaped, in code, in a URL)
+    n, i = len(text), 0
+    while i < n:
+        c = text[i]
+        if c == "`":                      # a code span: verbatim up to a closing run of the same length, if any
+            j = i
+            while j < n and text[j] == "`":
+                j += 1
+            run, k, close = j - i, j, -1
+            while k < n:
+                k = text.find("`" * run, k)
+                if k < 0:
+                    break
+                e = k
+                while e < n and text[e] == "`":
+                    e += 1
+                if e - k == run:
+                    close = k
+                    break
+                k = e
+            end = j if close < 0 else close + run
+            for t in range(i, end):
+                chars.append(text[t])
+                raw.append(t)
+                lit.append(True)
+            i = end
+            continue
+        if c in "<hHwW" and (c == "<" or i == 0 or not text[i - 1].isalnum()):
+            m = _VERBATIM_RE.match(text, i)
+            if m:                         # an autolink or a bare URL: «foo_bar_baz» in a path is no emphasis
+                for t in range(i, m.end()):
+                    chars.append(text[t])
+                    raw.append(t)
+                    lit.append(True)
+                i = m.end()
+                continue
+        if c == _BACKSLASH and i + 1 < n:
+            d = text[i + 1]
+            if d in _ASCII_PUNCT:         # «I\&N» -> «I&N»; an escaped `*` stays a literal asterisk
+                chars.append(d)
+                raw.append(i + 1)
+                lit.append(True)
+                i += 2
+                continue
+            if d == "\n":                 # a hard line break: the backslash is no text
+                i += 1
+                continue
+        chars.append(c)
+        raw.append(i)
+        lit.append(False)
+        i += 1
+    drop = [False] * len(chars)
+    i, m = 0, len(chars)
+    while i < m:
+        c = chars[i]
+        if c not in "*_" or lit[i]:
+            i += 1
+            continue
+        j = i
+        while j < m and chars[j] == c and not lit[j]:
+            j += 1
+        before = chars[i - 1] if i > 0 else None
+        after = chars[j] if j < m else None
+        bws = before is None or before.isspace()
+        aws = after is None or after.isspace()
+        bp = before is not None and _punct(before)
+        ap = after is not None and _punct(after)
+        left = not aws and (not ap or bws or bp)
+        right = not bws and (not bp or aws or ap)
+        if c == "*":
+            gone = left or right
+        else:                             # `_` opens / closes only where it is not intraword (§6.2, rules 2 and 4)
+            gone = (left and (not right or bp)) or (right and (not left or ap))
+        if gone:
+            for t in range(i, j):
+                drop[t] = True
+        i = j
+    view = "".join(chars[t] for t in range(m) if not drop[t])
+    if view == text:                      # nothing rendered away («5 * 3», «file_name»): the text is its own view
+        return text, None
+    return view, [raw[t] for t in range(m) if not drop[t]]
 
 
 class Pack(object):
@@ -106,11 +226,18 @@ class Pack(object):
 
     def find_positions(self, text):
         """`(citation_string, start_offset)` for each hit. The offset is what lets a caller tell
-        an address standing NEXT TO a quotation from a cross-reference standing INSIDE it."""
+        an address standing NEXT TO a quotation from a cross-reference standing INSIDE it.
+
+        K104c: the shapes read `rendered_view(text)` - the string is the citation as the page shows it, the offset is
+        the RAW text's (markup such as an escaping backslash may sit inside the raw span)."""
+        view, offs = rendered_view(text or "")
+        return self._positions(view, offs)
+
+    def _positions(self, view, offs):
         out = []
         for _sh, rx in self._rx:
-            for m in rx.finditer(text or ""):
-                out.append((" ".join(m.group(0).split()), m.start()))
+            for m in rx.finditer(view):
+                out.append((" ".join(m.group(0).split()), m.start() if offs is None else offs[m.start()]))
         return sorted(out, key=lambda t: t[1])
 
     # -- turning a citation string into a comparable key ---------------------------------------
@@ -361,18 +488,20 @@ class PackSet(object):
         return [p.id for p in self.packs]
 
     def find(self, text):
+        view, offs = rendered_view(text or "")          # K104c: one view per call, each pack's own order kept
         out, seen = [], set()
         for p in self.packs:
-            for c in p.find(text):
+            for c, _pos in p._positions(view, offs):
                 if c not in seen:
                     seen.add(c)
                     out.append(c)
         return out
 
     def find_positions(self, text):
+        view, offs = rendered_view(text or "")
         out = []
         for p in self.packs:
-            out.extend(p.find_positions(text))
+            out.extend(p._positions(view, offs))
         return sorted(out, key=lambda t: t[1])
 
     def keys(self, cites):

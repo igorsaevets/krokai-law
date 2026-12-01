@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A Markdown draft's citations are read the way its page shows them.** A case name in italics -
+  `*Alpha v. Gamma*, 701 F.3d 101` - was no full citation, so a quotation beside it was checked against no
+  address; and a letter exported to Markdown by Google Docs writes `26 I\&N Dec. 884`, which named no decision
+  at all. The citation finder now reads what a reader of the rendered page sees: emphasis and backslash escapes
+  come off, code spans and web addresses stay as written. Only the finder changed - a quotation is compared
+  exactly as before, and a Word draft or a plain text reads as before.
 - **The Policy Manual's long form is read as its address.** «USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5»,
   «Policy Manual, Volume 6, Part F, Chapter 5», «(Vol. 6, Pt. F, Ch. 5)» and USCIS's own
   «Volume 1 > Part E > Chapter 6» now name the same chapter as «6 USCIS-PM F.5». They used to name nothing: a quotation

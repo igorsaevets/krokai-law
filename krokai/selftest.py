@@ -10877,6 +10877,128 @@ def suite_k104c_patterns(tmp):
        and r[4].startswith("🟡 legal, but cited only in a form that names no document"), r)
 
 
+def suite_k104c_view(tmp):
+    """K104c part 2 (D1 / D2): the citation finder reads a Markdown draft the way its page renders (K043 on two real
+    filed papers, private record K104c part 2). One paper italicises every case name - «*Alpha v. Gamma*, 701 F.3d 101»
+    was no full (primary) citation; the other, exported to Markdown by Google Docs, writes «98 I\\&N Dec. 100» and none
+    of its decisions existed for the finder. The view is for the finder only; strings come from it, offsets stay raw.
+    Green paths (also true before): a stray «*» or a list marker before a citation, a code span, a URL, a plain draft,
+    a plain citation's binding."""
+    import contextlib
+    import json as _json
+    from krokai import citations as C, facts as F
+    from krokai.cli import main as cli_main
+
+    B = chr(92)
+    view = getattr(C, "rendered_view", None)          # absent on the old code: its pins go red, never crash (E-1064)
+    packs = C.load_packs(["us-federal", "us-immigration"])
+
+    def keys(s):
+        return packs.keys([c for c, _p in packs.find_positions(s)])
+
+    def prim(s):
+        return [c for c, _p in packs.find_positions(s) if packs.is_primary(c)]
+
+    def vw(s):
+        return view(s) if view else (None, None)
+
+    s = "the Board *held*, 98 I" + B + "&N Dec. 100, that"          # markup BEFORE it: view and raw offsets differ
+    hits = [(c, p) for c, p in packs.find_positions(s) if "Dec" in c]
+    ok("k104c view: an escaped «98 I\\&N Dec. 100» is decision 98/100, found at the raw offset of its first digit",
+       ("indec", "98", "100") in keys(s) and hits == [("98 I&N Dec. 100", s.index("98"))], (sorted(keys(s)), hits))
+    full = "Alpha v. Gamma, 701 F.3d 101"
+    for s in ("see *Alpha v. Gamma*, 701 F.3d 101 (9th Cir. 2026)", "see **Alpha v. Gamma**, 701 F.3d 101 (9th Cir.)",
+              "see ***Alpha v. Gamma***, 701 F.3d 101", "see *Alpha* v. *Gamma*, 701 F.3d 101",
+              "see _Alpha v. Gamma_, 701 F.3d 101"):
+        ok("k104c view: an emphasised case name is a full (primary) citation keyed by its parties: %r" % s,
+           full in prim(s) and ("case", "alpha", "gamma") in keys(s), (prim(s), sorted(keys(s))))
+    for s in ("see *Alpha v. Gamma, 701 F.3d 101 (9th Cir. 2026)", "* Alpha v. Gamma, 701 F.3d 101 (9th Cir. 2026)"):
+        ok("k104c view: a stray «*» or a list marker before a citation hides nothing (green): %r" % s, full in prim(s),
+           prim(s))
+    s = "the note `98 I" + B + "&N Dec. 100` is code"
+    ok("k104c view: a code span is verbatim - «98 I\\&N Dec. 100» inside one is no citation (green)",
+       not any(k[0] == "indec" for k in keys(s)), sorted(keys(s)))
+    s = "see https://x.gov/_a_/b_c and foo_bar_baz.pdf"
+    ok("k104c view: a URL and a file name give no citation (green)", not packs.find_positions(s),
+       packs.find_positions(s))
+    ok("k104c view: a URL and an intraword «_» stay as written", vw(s)[0] == s and vw("foo_bar_baz.pdf")[0] ==
+       "foo_bar_baz.pdf", vw(s))
+    ok("k104c view: an escaped «*» is a literal asterisk; an escaped backslash escapes nothing",
+       vw(B + "*not emphasized*")[0] == "*not emphasized" and vw(B + B + "*x*")[0] == B + "x",
+       (vw(B + "*not emphasized*"), vw(B + B + "*x*")))
+    ok("k104c view: a backslash at a line end is a hard break, not text", vw("line end" + B + "\nnext")[0] ==
+       "line end\nnext", vw("line end" + B + "\nnext"))
+    plain = "Under 8 CFR 214.2(f) and Alpha v. Gamma, 701 F.3d 101, 5 * 3 and file_name.pdf"
+    ok("k104c view: a text with nothing to render is its own view (no offset table)", vw(plain) == (plain, None),
+       vw(plain))
+    raw_scan = sorted(((" ".join(m.group(0).split()), m.start()) for p in packs.packs for _sh, rx in p._rx
+                       for m in rx.finditer(plain)), key=lambda t: t[1])
+    ok("k104c view: a plain draft's citations are exactly the raw shapes' (green)",
+       packs.find_positions(plain) == raw_scan, (packs.find_positions(plain), raw_scan))
+    bad = []
+    for s in ("*Alpha v. Gamma*, 701 F.3d 101", "26 I" + B + "&N Dec. 884", "**a** _b_ `c *d*` " + B + B + "*e* " + B
+              + ".f", "<https://x.gov/a_b> *g*", "x" + B + "\ny ***z***"):
+        v, o = vw(s)
+        if v is None or (o is not None and not (len(o) == len(v) and all(s[o[k]] == v[k] for k in range(len(v)))
+                                                and all(a < b for a, b in zip(o, o[1:])))):
+            bad.append(s)
+    ok("k104c view: every view character maps back to the same character of the raw text, in order", not bad, bad)
+    m = F._masked(F._cleaned("as the Board held in 98 I" + B + "&N Dec. 100 at length"), packs)
+    ok("k104c view: the facts layer blanks an escaped citation whole - its numbers are no facts", "98" not in m
+       and "100" not in m, m)
+
+    # -- end to end: `check` on a Markdown letter whose law folder holds the cited opinion and the cited decision -----
+    def fill(tag, n):
+        return " ".join("The court weighed fixture point %s number %d on the record as a whole." % (tag, k)
+                        for k in range(n))
+
+    own = "A fixture court reviews the fixture agency finding for substantial fixture evidence only."
+    sx = "A fixture respondent who seeks a fixture waiver bears the burden on every fixture element."
+    sx2 = "A fixture waiver applicant need not show fixture hardship to a fixture relative abroad."
+    law = {
+        "26-1001.txt": "FOR PUBLICATION\n\nUNITED STATES COURT OF APPEALS FOR THE NINTH CIRCUIT\n\nARVO ALPHA, Petitioner, "
+                       "v. GORDON GAMMA, Attorney General, Respondent.\n\nNo. 26-1001\n\nOPINION\n\n%s %s %s\n\nALPHA v. "
+                       "GAMMA 3\n\n%s\n" % (fill("alpha", 12), own, fill("alpha-b", 12), fill("26-1001", 12)),
+        "99-IN-Dec-100-alpha-fix.txt": "Cite as 99 I&N Dec. 100 (BIA 2026)\n\nMatter of ALPHA-FIX, Respondent\n\nDecided "
+                                       "November 2, 2026\n\nBoard of Immigration Appeals\n\n%s %s %s %s\n"
+                                       % (fill("mx", 10), sx, sx2, fill("mx-b", 10))}
+    gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
+           "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.\n\n")
+    draft = gap.join([
+        'The court said "%s" *Alpha v. Gamma*, 999 F.3d 100, 102 (9th Cir. 2026).' % own,
+        'The Board held that "%s" 99 I%s&N Dec. 100, 101 (BIA 2026).' % (sx, B),
+        'The Board also held that "%s" 99 I&N Dec. 100, 102 (BIA 2026).' % sx2]) + "\n"
+    root = os.path.join(tmp, "k104c", "view")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-immigration", "us-federal"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    for fn, body in law.items():
+        io.open(os.path.join(root, "law", fn), "w", encoding="utf-8").write(body)
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(draft)
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", root, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+
+    def row(words):
+        r = next((x for x in rs if words[:40] in x.get("quote", "")), None) or {}
+        a = r.get("address") or {}
+        return r.get("verdict"), a.get("status"), os.path.basename(r.get("where") or "")
+
+    r = row(own)
+    ok("k104c view: end to end, an opinion's words cited by an ITALIC case name bind to the opinion (MATCHED)",
+       r == ("VERIFIED", "MATCHED", "26-1001.txt"), r)
+    r = row(sx)
+    ok("k104c view: end to end, a decision's words cited by an ESCAPED «99 I\\&N Dec. 100» bind to it (MATCHED)",
+       r == ("VERIFIED", "MATCHED", "99-IN-Dec-100-alpha-fix.txt"), r)
+    r = row(sx2)
+    ok("k104c view: end to end, the same decision cited plainly binds as before (green)",
+       r == ("VERIFIED", "MATCHED", "99-IN-Dec-100-alpha-fix.txt"), r)
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -11220,6 +11342,7 @@ def main():
         suite_k108_speaker_surfaces(tmp)
         suite_k104_case_addresses(tmp)
         suite_k104c_patterns(tmp)
+        suite_k104c_view(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

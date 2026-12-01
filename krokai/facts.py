@@ -169,6 +169,9 @@ def _cleaned(sentence):
     return normalise(strip_markdown(sentence or ""))
 
 
+_VIEW_DROPS = chr(92) + "*_`"           # what `citations.rendered_view` can render away inside a citation's raw span
+
+
 def _masked(text, packs=None):
     """`text` with every non-fact span blanked (same length, so offsets stay the sentence's own)."""
     from .exhibit_check import ANCHORED_ID_RE, DEFAULT_SERIES, _K_RE, _build_id_re
@@ -188,6 +191,8 @@ def _masked(text, packs=None):
                     k += 1
                 elif s[j] == cite[k]:
                     j, k = j + 1, k + 1
+                elif s[j] in _VIEW_DROPS:                # K104c: the string is the page's - «98 I\&N Dec. 100»
+                    j += 1                               # reads «98 I&N Dec. 100», so step over the escape
                 else:
                     break
             spans.append((pos, j))
