@@ -3,7 +3,7 @@
   "name": "US immigration: INA, USCIS Policy Manual, FAM, BIA precedent",
   "_doc": "Load ALONGSIDE us-federal, never instead of it. This pack adds the citation systems that are specific to immigration practice; the CFR and U.S. Code shapes those citations resolve into live in the base pack.",
 
-  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}",
+  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bVol(?:ume|\\.)?\\s*\\d{1,2}\\W{1,4}(?:Pt\\.?|Part)\\s*[A-L]\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}",
 
   "_official_domains": "The agencies this pack's citations resolve to. Merged into the review grounding so `uscis.com` - the exact agency name in a foreign zone, measured walking past a labels-only detector - is flagged for a human. Registrable domains only: `travel.state.gov` is already covered by `state.gov` for suffix purposes, and deriving `travel` as a name would put a warning on `travel.com`. 🔴 `ice.gov` is left out ON PURPOSE: `ice` is an English word and a whole-label match on it would flag a commodities exchange and half of Iceland; ICE pages still classify as official through the `.gov` suffix - only the name-impersonation warning is not extended to it.",
   "official_domains": ["uscis.gov", "justice.gov", "state.gov", "dhs.gov", "cbp.gov"],
@@ -66,6 +66,12 @@
       }
     },
     {
+      "_what": "K104c (2026-12-01): the Policy Manual's LONG form - «USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5», «Policy Manual, Volume 6, Part F, Chapter 5», «(Vol. 6, Pt. F, Ch. 5)», USCIS's own «Volume 1 > Part E > Chapter 6» - is the same address as «6 USCIS-PM F.5» (the shape above keeps the file rules: one per kind). Measured on two filed papers (K043): 16 long forms, 0 read as an address, and a quotation the I-140 letter attributes to «(Vol. 6, Pt. F, Ch. 5)» was addressed to the decision cited in the NEXT sentence - «not checked … Download it» - while the chapter sat on disk without those words. The bare form (no «Policy Manual» before it) is read too: in the law census (K104c) every «Volume N, Part X, Chapter N» with a part LETTER was this manual (USCIS pages, Federal Register rules); EOIR's own Policy Manual cites «Part II, Chapter 2.3» - a Roman part, no volume - and is not this address.",
+      "sample": "see the USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5 on expert letters",
+      "regex": "\\b(?:(?:USCIS\\s+)?Policy\\s+Manual\\W{0,6})?Vol(?:ume|\\.)?\\s*(\\d{1,2})\\W{1,4}(?:Pt\\.?|Part)\\s*([A-L])\\b\\.?\\W{1,4}(?:Ch\\.?|Chapter)\\s*(\\d{1,2})\\b",
+      "address": {"kind": "pm", "groups": [1, 2, 3], "label": "%s USCIS-PM %s.%s"}
+    },
+    {
       "_what": "9 FAM 302.8 — State Department Foreign Affairs Manual. A DIFFERENT standard from the USCIS manual on the same subject, not a duplicate of it.",
       "sample": "the standard in 9 FAM 302.8 differs",
       "regex": "\\b(\\d{1,2})\\s*FAM\\s*(\\d{3})(?:\\.\\d+)*(?:-[A-Z]\\b)?",
@@ -82,7 +88,7 @@
     {
       "_what": "15 I&N Dec. 626 — Board of Immigration Appeals precedent.",
       "sample": "held in 15 I&N Dec. 626 that the",
-      "regex": "\\b(\\d{1,3})\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*(?:at\\s*)?(\\d+)",
+      "regex": "\\b(\\d{1,3})\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*(\\d+)",
       "address": {
         "kind": "indec",
         "groups": [1, 2],
@@ -98,6 +104,10 @@
             {"pattern": "\\b{g1}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*{g2}\\b", "min_count": 1}]}
         ]
       }
+    },
+    {
+      "_what": "K104c (2026-12-01): the SHORT form «26 I&N Dec. at 890» - a legal citation (primary, so a miss beside it is never «evidentiary») with NO address of its own. Its number is a pincite, not a first page: until K104c the shape above read it as decision 26/890, and «Download it» sent the drafter after a decision that does not exist (K043: a filed I-140 letter, keys 26/889, 26/890, 26/891). Which decision it points back to is antecedent binding (BACKLOG K104b), not a regex.",
+      "regex": "\\b\\d{1,3}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*at\\s*\\d+"
     },
     {
       "_what": "Matter of Blas. Single-party style; the two-party `X v. Y` shape lives in us-federal.",

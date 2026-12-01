@@ -14,6 +14,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **The Policy Manual's long form is read as its address.** «USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5»,
+  «Policy Manual, Volume 6, Part F, Chapter 5», «(Vol. 6, Pt. F, Ch. 5)» and USCIS's own
+  «Volume 1 > Part E > Chapter 6» now name the same chapter as «6 USCIS-PM F.5». They used to name nothing: a quotation
+  attributed to the chapter was addressed to the decision cited in the next sentence, and a filed letter read
+  «not checked: … is not in your sources folder. Download it» while the chapter sat on disk without those
+  words. Such a quotation is now NOT_FOUND against the chapter it cites, and a source cited beside it that
+  is not on disk is still named, with the download advice. A limit that was always there for every citation
+  form, and now reaches this one too: a citation that opens the next paragraph - the next entry of an exhibit
+  list, say - can be taken for the address of a quotation just before it.
+- **«26 I&N Dec. at 890» no longer sends you to download a decision that does not exist.** The number after
+  «at» is a page inside a decision, not the page it starts on, and it was read as decision 26/890. The short
+  form is still a legal citation; a miss cited only by such a form (or by a bare «§ N» or a reporter cite
+  alone) now says it names no document, instead of «not in the corpus at all».
+- **A case against USCIS is no longer a citation by accident.** «Acme Institute v. USCIS»
+  with no reporter counted as a legal citation because the «U.S.C.» test matched the letters inside
+  «USCIS»; a case name alone is no citation, as for every other party. «8 U.S.C. § 1255» and «8 USC 1255»
+  are unchanged.
+- **A district court docket completes a case citation.** «Doe v. Mayorkas, No. 2:26-cv-01234-ABC», «No.
+  26-cv-04321» and «3:26CV0001-XYZ» bind the case as an address, as a reporter cite or an appeals docket
+  («No. 24-4790») already did.
 - **A lost law register no longer makes an older edition current.** A matter copied, zipped or synced
   without its `.krokai/` folder, a register emptied to `{}`, or one krokai 0.26.0 rewrote with no chain
   read every older edition as current law: a quotation of it came back VERIFIED while `law/INDEX.md`

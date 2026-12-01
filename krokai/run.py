@@ -211,6 +211,12 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             if not far_legal:
                 kind = "evidentiary - no legal citation anywhere near it; a corpus of statutes was "\
                        "never going to contain this"
+            # 🔴 K104c: a legal citation that names no document - since K104c the short form «26 I&N Dec. at 890» (its
+            # number is a pincite, no longer a first page), a bare «§ 1255», a reporter cite alone - has no key, and
+            # «not in the corpus at all» below was a claim with nothing looked up behind it.
+            elif not packs.keys(far_legal):
+                kind = "🟡 legal, but cited only in a form that names no document (a short form «… at P», a bare "\
+                       "«§ N» or reporter cite) - which source it means was not checked; add its full citation"
             # 🔴 R76 (orgemini37flash): this used to test `c in corpus.joined` - the citation
             # STRING as the drafter formatted it, searched in the source BODY text. Downloads
             # rarely contain their own Bluebook form («8 U.S.C. § 1255(k)» vs a uslm XML), so

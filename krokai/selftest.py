@@ -10755,6 +10755,128 @@ def suite_k104_case_addresses(tmp):
        code == 0 and "does not match" not in text and "DRY RUN" in text, text[-400:])
 
 
+def suite_k104c_patterns(tmp):
+    """K104c part 1: citation forms two real filed papers write that krokai did not read as their authors meant (K043 on
+    main e77767b, private record K043 «Product defects»). D7: the Policy Manual's long form («USCIS Policy Manual (Vol.
+    6, Pt. F, Ch. 5)») was no address, so a quotation attributed to it was addressed to the decision cited in the next
+    sentence - «not checked … Download it» while the chapter sat on disk without those words; once it is read, that
+    other decision (not on disk) must still be named. D4: the short form «26 I&N Dec. at 890» keyed as decision 26/890.
+    D5: «X v. USCIS» was a primary citation because the U.S.C. hint fired inside «USCIS». D3: a district docket («No.
+    2:26-cv-01234-ABC») made no full citation. Green paths: the short PM form, a full I&N citation with a pincite, the
+    statute and regulation forms, K104's appellate docket, a bare number after «No.»."""
+    import contextlib
+    import json as _json
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+
+    packs = load_packs(["us-federal", "us-immigration"])
+
+    def keys(s):
+        return packs.keys([c for c, _p in packs.find_positions(s)])
+
+    def prim(s):
+        return [c for c, _p in packs.find_positions(s) if packs.is_primary(c)]
+
+    pm = ("pm", "6", "f", "5")
+    for s in ("see the USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5 on letters",
+              "under the USCIS Policy Manual (Vol. 6, Pt. F, Ch. 5), letters",
+              "see Policy Manual, Volume 6, Part F, Chapter 5 for letters",
+              "the Policy Manual Volume 6 Part F Chapter 5 says",
+              "letters (Vol. 6, Pt. F, Ch. 5) must"):
+        ok("k104c: the Policy Manual's long form is the address of 6 USCIS-PM F.5 and a primary citation: %r" % s,
+           pm in keys(s) and bool(prim(s)), (sorted(keys(s)), prim(s)))
+    s = "Affected Section: Volume 1 > Part E > Chapter 6"
+    ok("k104c: USCIS's own «Volume 1 > Part E > Chapter 6» is 1 USCIS-PM E.6", ("pm", "1", "e", "6") in keys(s),
+       sorted(keys(s)))
+    s = "see 6 USCIS-PM F.5 on letters"
+    ok("k104c: the short Policy Manual form keeps its one address (green)", keys(s) == {pm}, sorted(keys(s)))
+    for s in ("the EOIR Policy Manual, Part II, Chapter 2.3 governs filings", "Federal Register / Vol. 90, No. 208",
+              "the Policy Manual, Volume 6, Part F explains"):
+        ok("k104c: no Policy Manual address without a volume, a part LETTER and a chapter: %r" % s,
+           not any(k[0] == "pm" for k in keys(s)), sorted(keys(s)))
+
+    s = "the officer noted, 26 I&N Dec. at 890, that the standard"
+    ok("k104c: a short form «26 I&N Dec. at 890» keys NO decision - its number is a pincite, not a first page",
+       not any(k[0] == "indec" for k in keys(s)), sorted(keys(s)))
+    ok("k104c: a short form is still a legal (primary) citation", bool(prim(s)), prim(s))
+    s = "Matter of Dhanasar, 26 I&N Dec. 884, 890 (AAO 2016)"
+    ok("k104c: a full I&N citation with a pincite keys its first page only (green)",
+       ("indec", "26", "884") in keys(s) and ("indec", "26", "890") not in keys(s), sorted(keys(s)))
+
+    s = "Acme Institute v. USCIS denied the petition"
+    ok("k104c: «X v. USCIS» with no reporter is no primary citation - the U.S.C. hint no longer fires inside «USCIS»",
+       not prim(s), prim(s))
+    for s in ("Kazarian v. USCIS, 596 F.3d 1115, 1120 (9th Cir. 2010)", "under 8 U.S.C. § 1255(k) it",
+              "under 8 USC 1255 it", "see 8 CFR 214.2(f) and", "see 8 C.F.R. § 214.2 and"):
+        ok("k104c: still a primary citation (green): %r" % s, bool(prim(s)), prim(s))
+
+    for s, k in (("Doe v. Mayorkas, No. 2:26-cv-01234-ABC (E.D. Pa. 2026)", ("case", "doe", "mayorkas")),
+                 ("Alpha v. Gamma, No. 1:26-cv-04321-XYZ (D. Mass. 2026)", ("case", "alpha", "gamma")),
+                 ("Alpha v. Gamma, No. 26-cv-04321 (W.D. Wash. 2026)", ("case", "alpha", "gamma")),
+                 ("Alpha v. Gamma, 3:26CV0001-XYZ (D.S.C. 2026)", ("case", "alpha", "gamma")),
+                 ("Lnu v. Bondi, No. 24-4790 (9th Cir. 2026)", ("case", "lnu", "bondi"))):
+        ok("k104c: a full citation by a district (or appellate) docket is primary and keys the case: %r" % s,
+           k in keys(s) and any(c.startswith(s.split(",")[0]) and "," in c for c in prim(s)), (sorted(keys(s)), prim(s)))
+    s = "Smith v. Jones, No. 208 of the series, was a dispute about fees"
+    ok("k104c: «No. 208» is no docket - a case name and a bare number stay no citation (green)", not prim(s), prim(s))
+
+    # -- end to end: `check` on a matter whose law folder holds one Policy Manual chapter and no decision ------------
+    fill = " ".join("The officer weighs fixture factor number %d on the record as a whole." % k for k in range(14))
+    q1 = ("specifically articulate how the fixture contributions are of major significance to the fixture field and "
+          "their impact on subsequent fixture work")
+    q2 = "weigh every fixture letter against the fixture record before crediting any claim of fixture influence"
+    q3 = "Letters from fixture experts should describe the fixture contribution and its fixture influence in detail."
+    q4 = "the uncontroverted fixture testimony was reliable, relevant and probative of the fixture claim at issue"
+    chapter = ("Volume 6 - Immigrants\n\nPart F - Employment-Based Classifications\n\nChapter 5 - Advanced Degree or "
+               "Exceptional Ability\n\n%s %s %s\n" % (fill, q3, fill))
+    gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
+           "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.") * 3
+    draft = (gap + "\n\n").join([
+        'Under the USCIS Policy Manual (Vol. 6, Pt. F, Ch. 5), expert letters must "%s." Similarly, in Matter of '
+        'Gallery-Fix, 98 I&N Dec. 799, 805 (BIA 2012), the fixture testimony was credited.' % q1,
+        'See Policy Manual, Volume 6, Part F, Chapter 5: the officer will "%s."' % q2,
+        'The Policy Manual, Vol. 6, Pt. F, Ch. 5 provides: "%s"' % q3,
+        'As the fixture office explained, "%s." 98 I&N Dec. at 806.' % q4]) + "\n"
+    root = os.path.join(tmp, "k104c", "pm")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-immigration", "us-federal"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    io.open(os.path.join(root, "law", "chapter-5-advanced-degree.md"), "w", encoding="utf-8").write(chapter)
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(draft)
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", root, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+
+    def row(words):
+        r = next((x for x in rs if words[:40] in x.get("quote", "")), None) or {}
+        a = r.get("address") or {}
+        return (r.get("verdict"), a.get("status"), [os.path.basename(x) for x in a.get("expected_files") or []],
+                r.get("detail") or "", r.get("kind") or "")
+
+    r = row(q1)
+    ok("k104c: a quotation attributed to the Policy Manual's long form, the chapter on disk without those words, is "
+       "NOT_FOUND against that chapter (was «not checked … Download» the next sentence's decision)",
+       r[0] == "NOT_FOUND" and r[1] == "MISMATCH" and r[2] == ["chapter-5-advanced-degree.md"]
+       and r[3].startswith("the cited source IS on disk (6 USCIS-PM f.5)"), r)
+    ok("k104c: ... and the decision cited beside it, NOT on disk, is still named with the download advice",
+       "NOT in your sources folder: 98 I&N Dec. 799" in r[3] and "download it and run again" in r[3], r)
+    r = row(q2)
+    ok("k104c: with no other citation beside it, the line names the chapter alone - no download advice (green)",
+       r[0] == "NOT_FOUND" and r[1] == "MISMATCH" and r[3].startswith("the cited source IS on disk (6 USCIS-PM f.5)")
+       and "NOT in your sources folder" not in r[3], r)
+    r = row(q3)
+    ok("k104c: the chapter's own words cited by the long form bind to it (MATCHED)",
+       r[0] == "VERIFIED" and r[1] == "MATCHED", r)
+    r = row(q4)
+    ok("k104c: a miss cited only by a short form «98 I&N Dec. at 806» sends nobody to download decision 98/806 - it "
+       "is legal, and said to name no document", r[0] == "NOT_FOUND" and r[1] is None and "806" not in r[3]
+       and r[4].startswith("🟡 legal, but cited only in a form that names no document"), r)
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -11097,6 +11219,7 @@ def main():
         suite_k113b_drafts(tmp)
         suite_k108_speaker_surfaces(tmp)
         suite_k104_case_addresses(tmp)
+        suite_k104c_patterns(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

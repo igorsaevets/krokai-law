@@ -138,9 +138,15 @@ def address_check(near_cites, found_path, keymap, packs):
             return {"status": "MATCHED", "matched": packs.label(k),
                     "keys": sorted(packs.label(x) for x in keys)}
     better = sorted({p for v in known.values() for p in v})
-    return {"status": "MISMATCH",
-            "keys": sorted(packs.label(k) for k in known),
-            "expected_files": better}
+    out = {"status": "MISMATCH",
+           "keys": sorted(packs.label(k) for k in known),
+           "expected_files": better}
+    # K104c: the cited keys that resolve NOWHERE ride along (only when there are any, so a row with none is unchanged) -
+    # `fold` names them, or a MISMATCH would silently drop the download advice its other neighbour still needs.
+    absent = sorted(packs.label(k) for k in keys if not mapped[k])
+    if absent:
+        out["absent"] = absent
+    return out
 
 
 def repair_anchor_miss(quote, addr, corpus, min_len=60):
@@ -252,6 +258,14 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
                 names = a.get("keys") or []
                 detail = ("the cited source IS on disk (%s) and these words are not in it%s"
                           % ("; ".join(names), (" - " + detail) if detail else ""))
+                # 🔴 K104c: a ring can hold TWO citations - the authority the drafter named (on disk, the words not in
+                # it) and a decision cited in the next sentence (not on disk). Probed (K104c, D7) once the Policy
+                # Manual's long form was read: «not checked: <the next sentence's decision> … Download it» became this line, and
+                # the download advice vanished. The ring cannot tell whose words they are (its direction is unmeasured,
+                # BACKLOG K127), so the source that is NOT on disk is named too.
+                if a.get("absent"):
+                    detail += ("; also cited beside it and NOT in your sources folder: %s - the words may stand "
+                               "there: download it and run again" % "; ".join(a["absent"]))
                 return verdict, path, detail, a
         return verdict, path, detail, None
     if not near_cites:
