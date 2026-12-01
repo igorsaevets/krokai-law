@@ -10999,6 +10999,136 @@ def suite_k104c_view(tmp):
        r == ("VERIFIED", "MATCHED", "99-IN-Dec-100-alpha-fix.txt"), r)
 
 
+def suite_k104d_rings(tmp):
+    """K104d: the ±140 / ±400 rings around a quotation are counted in the characters its page shows. K104c part 2 made
+    the finder read a Markdown draft as its page renders, yet the rings stayed RAW: in the Google Docs .md of a real
+    filed letter a regulation 136 page characters after its quotation (136 in the letter's .docx as well) stood 143 raw
+    characters away - out of the near ring - and a Policy Manual citation fell out of the ±400 window (private record
+    K104d). Green paths (true before too): a plain draft's ring edges, a citation inside the quotation, the strings a
+    ring holds are the page's own."""
+    import contextlib
+    import json as _json
+    from krokai import citations as C, extract as E
+    from krokai.cli import main as cli_main
+
+    B = chr(92)
+    packs = C.load_packs(["us-federal", "us-immigration"])
+    view = getattr(C, "rendered_view", None)
+
+    def rings(body, q):
+        try:
+            return E.citation_window(body, q, packs)
+        except Exception as exc:                     # noqa: BLE001 - old code under this suite: red, never a crash
+            return ("error", repr(exc)[:80])
+
+    def ne(body):                                    # the citations each not-examined list names
+        try:
+            r = E.not_examined(body, E.extract_quotes(body), packs)
+            return [x["cites"] for x in r["short"]], [x["cites"] for x in r["cited"]]
+        except Exception as exc:                     # noqa: BLE001
+            return ("error", repr(exc)[:80])
+
+    def page(s):
+        return view(s)[0] if view else s
+
+    def filler(k):                                   # k plain characters, the last one a space
+        return ("and the plain fixture prose runs on " * 20)[:k - 1] + " "
+
+    marked = " ".join(["**alpha**", "**beta**", "**gamma**", "one" + B + "-two", "three" + B + "-four",
+                       "five" + B + "-six"])          # 44 page characters, 59 raw
+
+    def gap(n):                                      # n page characters and 15 more raw ones (bold and escapes)
+        return " " + marked + " " + filler(n - 46)
+
+    cite = "8 C.F.R. " + chr(167) + " 214.2(f)(1)(i)"
+    c2 = "8 C.F.R. " + chr(167) + " 204.5(k)(2)"
+    q = "A fixture student must pursue a full course of fixture study at the fixture school"
+    g = gap(134)
+    ok("k104d premise: the markup gap is 134 page and 149 raw characters", len(page(g)) == 134 and len(g) == 149,
+       (len(page(g)), len(g)))
+    md = 'The Board held that "' + q + '"' + g + cite + " today."
+    r = rings(md, q)
+    ok("k104d: a citation 135 page characters after a quotation is its address - 150 raw (bold and escapes between)",
+       r[0] == [cite] and r[1] == [cite], r)
+    far_md = c2 + gap(371) + ' "' + q + '" and so on.'
+    ok("k104d premise: the far fixture's citation starts 395 page and 410 raw characters before the quotation",
+       page(far_md).index(q) == 395 and far_md.index(q) == 410, (page(far_md).index(q), far_md.index(q)))
+    r = rings(far_md, q)
+    ok("k104d: a citation that starts 395 page characters before a quotation is in its ±400 window, whole (410 raw)",
+       r[0] == [] and r[1] == [c2], r)
+    esc = ('The court said "' + q + '" ' + marked + " " + B + "*Alpha v. Gamma" + B + "*, 701 F.3d 101 (9th Cir. "
+           "2026).")
+    r = rings(esc, q)
+    whole = [c for c, _p in packs.find_positions(esc)]
+    ok("k104d: a ring holds the page's own strings - an escaped asterisk stays literal, never emphasis read twice "
+       "(green)", "701 F.3d 101" in r[0] and set(r[1]) <= set(whole) and "Alpha v. Gamma, 701 F.3d 101" not in r[1],
+       (r, whole))
+    try:
+        got = [c for c, _p in packs.find_positions("*Alpha v. Gamma*, 701 F.3d 101", rendered=True)]
+    except Exception as exc:                         # noqa: BLE001
+        got = repr(exc)[:80]
+    ok("k104d: `find_positions(..., rendered=True)` reads a page slice as it stands - no second rendering",
+       got == ["Alpha v. Gamma", "701 F.3d 101"], got)
+    inner = "A fixture student under " + cite + " must keep a full course of fixture study"
+    r = rings('The rule says "' + inner + '" and ' + marked + " nothing else.", inner)
+    ok("k104d: a citation INSIDE the quotation is never its address, on the page too (green)",
+       r[0] == [] and r[1] == [cite], r)
+
+    def plain(n):                                    # a plain draft, the citation n characters after the quotation
+        return 'The Board held that "' + q + '"' + filler(n - 1) + cite + "."
+
+    def plain_before(n):                             # ... and n characters before it
+        return cite + filler(n - len(cite) - 1) + '"' + q + '" and so on.'
+
+    edges = (rings(plain(139), q)[0], rings(plain(140), q)[0], rings(plain_before(140), q)[0],
+             rings(plain_before(141), q)[0])
+    ok("k104d: a plain draft keeps the old arithmetic (green) - near at 139 after and 140 before, not at 140 / 141",
+       edges == ([cite], [], [cite], []), edges)
+    short = 'The rule speaks of "a full course of study"' + g + cite + " today."
+    lead = "Under " + cite + gap(106) + ':\n\n"' + q + '" and the rest of the fixture paragraph.\n'
+    ok("k104d premise: the lead-in's citation starts 135 page and 150 raw characters before its quotation",
+       page(lead).index(q) - page(lead).index(cite) == 135 and lead.index(q) - lead.index(cite) == 150,
+       (page(lead).index(q) - page(lead).index(cite), lead.index(q) - lead.index(cite)))
+    ok("k104d: a short quoted phrase names the citation 135 page characters after it (150 raw)",
+       ne(short)[0] == [[cite]], ne(short))
+    ok("k104d: a lead-in whose citation stands 135 page characters before the quotation it opens is that "
+       "quotation's address, not an uncovered paragraph (150 raw)", ne(lead) == ([], []), ne(lead))
+    twins = [(rings(b, q), rings(page(b), q)) for b in (md, far_md)] + [(ne(b), ne(page(b))) for b in (short, lead)]
+    ok("k104d: the same page as plain text (a .docx twin) gives the same rings and the same not-examined lists",
+       all(a == b for a, b in twins), [t for t in twins if t[0] != t[1]])
+    first = rings(md, q)
+    rings(page(far_md), q)                           # another draft measured in between
+    ok("k104d: measuring another draft in between changes nothing - a text's rings come from its own page",
+       rings(md, q) == first and first[0] == [cite], first)
+
+    # -- end to end: `check` on a Markdown letter that cites a decision 135 page characters after the quotation -------
+    def fill(tag, n):
+        return " ".join("The Board weighed fixture point %s number %d on the record as a whole." % (tag, k)
+                        for k in range(n))
+
+    sx = "A fixture respondent who seeks a fixture waiver bears the burden on every fixture element."
+    law = "Cite as 99 I&N Dec. 100 (BIA 2026)\n\nMatter of ALPHA-FIX, Respondent\n\nDecided November 2, 2026\n\n" \
+          "Board of Immigration Appeals\n\n%s %s %s\n" % (fill("mx", 10), sx, fill("mx-b", 10))
+    root = os.path.join(tmp, "k104d", "rings")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-immigration", "us-federal"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    io.open(os.path.join(root, "law", "99-IN-Dec-100-alpha-fix.txt"), "w", encoding="utf-8").write(law)
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(
+        'The Board held that "%s"%s99 I%s&N Dec. 100, 101 (BIA 2026).\n' % (sx, g, B))
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", root, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+    x = next((y for y in rs if sx[:40] in y.get("quote", "")), None) or {}
+    r = x.get("verdict"), (x.get("address") or {}).get("status"), os.path.basename(x.get("where") or "")
+    ok("k104d: end to end, a decision cited 135 page characters after the quotation (150 raw) is its address",
+       r == ("VERIFIED", "MATCHED", "99-IN-Dec-100-alpha-fix.txt"), r)
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -11343,6 +11473,7 @@ def main():
         suite_k104_case_addresses(tmp)
         suite_k104c_patterns(tmp)
         suite_k104c_view(tmp)
+        suite_k104d_rings(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

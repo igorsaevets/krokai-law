@@ -8,9 +8,11 @@ wolf stops being read inside a week.
 from __future__ import annotations
 
 import bisect
+import functools
 import re
 import unicodedata
 
+from .citations import rendered_view
 from .normalize import (normalise, strip_markdown, is_mostly_cyrillic, alnum)
 
 __all__ = ["extract_quotes", "blocks", "not_examined", "DEFAULT_MIN_LEN"]
@@ -237,6 +239,8 @@ def citation_window(body, quote, packs, near=140, far=400):
     empty rings, the address layer off, and a NOT_FOUND misclassified «evidentiary». The
     fallback below maps the probe into the raw body through the alphanumeric projection,
     the same walk `_punctuation_detail` uses. First occurrence only, as before.
+
+    🔴 K104d: both rings are counted in the characters the PAGE shows - see `_page`.
     """
     probe = quote[:60]
     idx = body.find(probe)
@@ -245,19 +249,48 @@ def citation_window(body, quote, packs, near=140, far=400):
         idx, qlen = _alnum_locate(body, quote)
         if idx < 0:
             return [], []
-    lo = max(0, idx - far)
-    window = body[lo: idx + qlen + far]
+    view, offs = _page(body)
+    if offs is None:                    # nothing to render: the raw text IS the page - the old arithmetic, byte for byte
+        a, b, lo = idx, idx + qlen, max(0, idx - far)
+        hits = packs.find_positions(body[lo: b + far])
+    else:                               # the quotation's span on the page; both rings cut and counted there
+        a, b = bisect.bisect_left(offs, idx), bisect.bisect_left(offs, idx + qlen)
+        lo = max(0, a - far)
+        hits = packs.find_positions(view[lo: b + far], rendered=True)
 
     near_c, far_c = [], []
-    for text, rel in packs.find_positions(window):
+    for text, rel in hits:
         if text not in far_c:
             far_c.append(text)
         pos = lo + rel
-        inside = idx <= pos < idx + qlen
-        if not inside and (idx - near <= pos < idx + qlen + near):
+        inside = a <= pos < b
+        if not inside and (a - near <= pos < b + near):
             if text not in near_c:
                 near_c.append(text)
     return near_c, far_c
+
+
+# 🔴 K104d (2026-12-01): THE RINGS AROUND A QUOTATION ARE COUNTED IN THE CHARACTERS ITS PAGE SHOWS, NOT RAW MARKDOWN.
+# K104c part 2 let the finder read a Markdown draft as its page renders, and the Google Docs .md export of a filed
+# letter gave the same citation keys as the letter's .docx - yet two quotations still got another address or kind: the
+# ±140 ring that names a quotation's address and the ±400 window a miss is classified by were counted in RAW
+# characters, and the .md spends characters on markup a reader never sees (2 292 escapes and 1 228 emphasis runs in
+# that letter). A regulation that starts 136 characters after its quotation on the page - and in the .docx - stood 143
+# raw characters away in the .md, outside the near ring; a Policy Manual citation ending 375 characters before its
+# quotation in both stood 383 away raw, and the ±400 window kept too little of it to read. Measured on six real papers
+# (private record K104d): with the rings on the page, every quotation of the filed pair has the same near and far keys
+# in its .md as in its .docx (before: 1 + 1 differed) - on both rows that moved there the page distance IS the .docx
+# distance - and every ring that moved agrees with markdown-it-py's rendering of the paragraph to within 9 characters
+# (the view keeps the block markers - `#`, `>`, a list marker - that a rendered page drops). So the quotation is
+# located as before (raw), its span is mapped onto the page through `rendered_view`'s offset table, and the rings are
+# cut and counted there; the finder reads the page slice as it stands. A text with nothing to render keeps the raw
+# arithmetic byte for byte. One view per draft: `run.scan_matter` hands the same body to `not_examined` and to every
+# quotation's `citation_window` (0.11-0.16 s for a 400K paper, times 224 quotations without this cache). A pure
+# function of the text, so a caller that passes another text gets that text's page - never a stale one.
+@functools.lru_cache(maxsize=1)
+def _page(text):
+    """`rendered_view(text)` - computed once for the draft whose quotations are being measured."""
+    return rendered_view(text)
 
 
 def _alnum_locate(body, quote):
@@ -402,9 +435,16 @@ def not_examined(text, examined, packs=None, min_len=DEFAULT_MIN_LEN, drop_cyril
 
     cites = [(c, p) for c, p in packs.find_positions(text) if packs.is_primary(c)]
     proj = _alnum_projection(text)
+    _view, offs = _page(text)           # K104d: `near` is counted on the page, as in `citation_window`
+
+    def at(p):                          # the page position of raw offset `p`
+        return p if offs is None else bisect.bisect_left(offs, p)
+
+    paged = [(c, at(p)) for c, p in cites]
 
     def beside(lo, hi):
-        return [c for c, p in cites if lo - near <= p < hi + near and not lo <= p < hi]
+        a, b = at(lo), at(hi)
+        return [c for c, v in paged if a - near <= v < b + near and not a <= v < b]
 
     short_out = []
     for s in short:
@@ -472,7 +512,7 @@ def not_examined(text, examined, packs=None, min_len=DEFAULT_MIN_LEN, drop_cyril
                                        or bare_line)
         left = []
         for c, p in by_para[i]:
-            if lead_in and nxt - near <= p:
+            if lead_in and at(nxt) - near <= at(p):
                 continue                                    # a lead-in: the address of the next
             if bare_line and i > 0 and closes(i - 1):
                 continue                                    # the citation of the line above

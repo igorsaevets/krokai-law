@@ -81,12 +81,13 @@ def _fmt(pattern, groups):
 # CommonMark 0.31.2 (read 2026-12-01): a backslash before ASCII punctuation is that character, which then means no
 # markup, and a backslash at a line end is a hard break (§2.4); code spans, autolinks and bare URLs stay verbatim -
 # escapes do not work there; a `*` run that can open or close emphasis is markup, a `_` run only when it is not
-# intraword (§6.2's flanking rules; «Unicode punctuation» = the P and S categories, §2.1). Deliberately NO pairing:
-# `extract.citation_window` reads a ±400 window that can cut an opener off, and an unpaired `*` dropped before a
-# citation hides nothing a reader would not see. Measured on six real papers (K104c part 2): the view's keys and
-# primary citations equal markdown-it-py's CommonMark page on every .md, and a .docx's text is its own view. A window
-# that STARTS inside a code span reads it as prose up to the next backtick - no paper had a code span, and no quotation's
-# window read differently from the whole page; HTML entities and tags are not read (none in any paper).
+# intraword (§6.2's flanking rules; «Unicode punctuation» = the P and S categories, §2.1). Deliberately NO pairing: a
+# caller may hand the finder a window of raw text that cuts an opener off, and an unpaired `*` dropped before a citation
+# hides nothing a reader would not see. Measured on six real papers (K104c part 2): the view's keys and primary
+# citations equal markdown-it-py's CommonMark page on every .md, and a .docx's text is its own view. A raw window that
+# STARTS inside a code span reads it as prose up to the next backtick - no paper had a code span (and since K104d
+# `extract.citation_window` cuts its rings from the whole draft's view, never from raw text); HTML entities and tags
+# are not read (none in any paper).
 _BACKSLASH = chr(92)
 _ASCII_PUNCT = frozenset(chr(c) for c in range(33, 127) if not chr(c).isalnum())
 _MARKUP_RE = re.compile(r"[\\*_`]")
@@ -224,13 +225,15 @@ class Pack(object):
                 out.append(s)
         return out
 
-    def find_positions(self, text):
+    def find_positions(self, text, rendered=False):
         """`(citation_string, start_offset)` for each hit. The offset is what lets a caller tell
         an address standing NEXT TO a quotation from a cross-reference standing INSIDE it.
 
         K104c: the shapes read `rendered_view(text)` - the string is the citation as the page shows it, the offset is
-        the RAW text's (markup such as an escaping backslash may sit inside the raw span)."""
-        view, offs = rendered_view(text or "")
+        the RAW text's (markup such as an escaping backslash may sit inside the raw span). K104d: ``rendered=True`` -
+        `text` is already the page (a slice of a view): it is read as it stands, never rendered a second time (an
+        escaped asterisk, a literal one on the page, would read as emphasis again), and the offsets are its own."""
+        view, offs = (text or "", None) if rendered else rendered_view(text or "")
         return self._positions(view, offs)
 
     def _positions(self, view, offs):
@@ -497,8 +500,8 @@ class PackSet(object):
                     out.append(c)
         return out
 
-    def find_positions(self, text):
-        view, offs = rendered_view(text or "")
+    def find_positions(self, text, rendered=False):
+        view, offs = (text or "", None) if rendered else rendered_view(text or "")       # K104d: see Pack's
         out = []
         for p in self.packs:
             out.extend(p._positions(view, offs))

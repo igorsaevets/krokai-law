@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A citation's distance from a quotation is counted in the characters the page shows.** The citation that
+  names a quotation's source is the one within 140 characters of it, and a miss is classified by the citations
+  within 400 - but a Markdown draft spends characters a reader never sees: a letter exported to Markdown by
+  Google Docs puts a backslash before hyphens, periods and ampersands, and its bold and italics are asterisks. So
+  one letter saved as .docx and as .md could give a quotation two different sources. Both distances are now
+  counted on the rendered page, and so are the short quoted phrases and cited paragraphs listed as not examined;
+  a Word draft or a plain text reads exactly as before.
 - **A Markdown draft's citations are read the way its page shows them.** A case name in italics -
   `*Alpha v. Gamma*, 701 F.3d 101` - was no full citation, so a quotation beside it was checked against no
   address; and a letter exported to Markdown by Google Docs writes `26 I\&N Dec. 884`, which named no decision
