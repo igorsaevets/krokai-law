@@ -242,6 +242,8 @@ def cmd_check(a):
     # K027: gap / conflict markers and the ones that vanished - never in this exit code either.
     print_markers(res)
     print_editions(res)                         # K028
+    from .eoir import print_block
+    print_block(res.get("decisions"))           # K043b: I&N citations vs EOIR's lists - never in the exit code
     bad, unknown = print_summary(res, cfg["language"])
     out = a.out or os.path.join(cfg.root, "reports",
                                 "check-" + __import__("time").strftime("%Y-%m-%d-%H%M"))
@@ -459,6 +461,8 @@ def cmd_quote(a):
             print("        %s" % s.command)
             if s.caveat == "requires_date":
                 print("        (replace {DATE} first — see SITE-ACCESS.md)")
+            elif s.caveat == "intake":                  # K043b: EOIR's PDF of an I&N decision, and how to file it
+                print("        (%s)" % s.note)
             printed += 1
             if printed >= 3:                              # a busy quotation stops printing walls
                 break
@@ -840,6 +844,8 @@ def cmd_library(a):
                         if s.caveat == "requires_date":
                             print("      note: replace {DATE} first — see SITE-ACCESS.md, "
                                   "or `krokai doctor --probe-sites` prints today's date")
+                        elif s.caveat == "intake":          # K043b: an I&N decision - EOIR's PDF, then intake
+                            print("      %s" % s.note)
                     else:
                         print("  %s  %s" % (m["id"], addr))
                         print("      🟡 %s" % s.note)

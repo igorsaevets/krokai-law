@@ -54,7 +54,8 @@ class FetchSuggestion(object):
     `url`      - a URL `krokai fetch` can retrieve, OR None if the publisher requires a browser.
     `command`  - the ready-to-run command as a single line, OR None when `url` is None.
     `note`     - a one-sentence explanation of what this URL is and any known caveat.
-    `caveat`   - one of "requires_date", "browser_only", None. Machine-readable for callers that
+    `caveat`   - one of "requires_date", "browser_only", "intake" (K043b: the note names the
+                 `krokai intake --address` that files the download), None. Machine-readable for callers that
                  want to gate on it (a test, a hook, a report that groups by cause).
     """
 
@@ -186,6 +187,17 @@ def _pmnum(key):
     return None, note, "browser_only"
 
 
+def _indec(key):
+    """An I&N decision: `("indec", "27", "105")` -> EOIR's own PDF of the ONE decision EOIR's list carries at that
+    volume and first page (K043b: the index read from EOIR's list pages, shipped as package data - no request here).
+    EOIR's PDF names follow no rule the address gives (a page number in one volume, an ID in another), so without
+    that index there is no URL to give, and
+    `eoir.suggestion` returns None rather than a guess; two decisions at one address, no decision starting at that
+    page, a volume the index does not cover - None too. The note names the `intake` that files the download."""
+    from .eoir import suggestion
+    return suggestion(int(key[1]), int(key[2]))
+
+
 # ----------------------------------------------------------------------------------- registry
 # The kind -> builder mapping. Adding a citation kind means adding a row here; every downstream
 # call routes through `suggest_for_key`. Kinds not listed are simply "no suggestion", which is
@@ -199,6 +211,7 @@ _BUILDERS = {
     "cfr": _cfr,
     "pm": _pm,
     "pmnum": _pmnum,
+    "indec": _indec,                                    # K043b: from EOIR's own list, never from the address
 }
 
 SUPPORTED_KINDS = tuple(sorted(_BUILDERS.keys()))
@@ -207,7 +220,7 @@ SUPPORTED_KINDS = tuple(sorted(_BUILDERS.keys()))
 def suggest_for_key(key):
     """`("cfr", "8", "214")` -> a `FetchSuggestion`, or None if the kind is unknown here.
 
-    Never raises. An address form this module does not handle (fam, matter, case, indec) returns
+    Never raises. An address form this module does not handle (fam, matter, case) returns
     None so the caller can silently fall through - the alternative would be to invent a URL, and
     that is precisely what this module exists to prevent.
     """

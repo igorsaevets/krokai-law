@@ -29,6 +29,7 @@ import time
 
 from . import __version__
 from . import address as addr_mod
+from . import eoir as eoir_mod
 from . import facts as facts_mod
 from .citations import load_packs
 from .corpus import Corpus, walk
@@ -276,6 +277,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     marks["state_error"] = perr
     marks["prev"] = prev
     eds = editions(cfg, packs, unexamined)                        # K028
+    decs = eoir_mod.scan(docs, packs, keymap)                     # K043b: I&N citations vs EOIR's lists
 
     grid = {t: {s: 0 for s in ORDER} for t in "ABCD"}
     for r in rows:
@@ -284,7 +286,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     return {"rows": rows, "grid": grid, "per_file": per_file, "corpus": corpus, "splits": splits, "facts": fres,
             "docs": docs,                                         # K047: the drafts as read, for the reading list
             "not_examined": unexamined, "unread": unread, "min_len": cfg["min_quote_length"], "markers": marks,
-            "editions": eds,
+            "editions": eds, "decisions": decs,
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
             "seconds": round(time.time() - t0, 1),
@@ -1090,6 +1092,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += _not_examined_md(res)
     md += _markers_md(res)
     md += _editions_md(res)
+    md += eoir_mod.report_md(res.get("decisions"))                # K043b
     md += _ocr_md(res, cfg.root)                                  # K024
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
@@ -1194,6 +1197,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "unread": res.get("unread") or [],                                          # K109
                "markers": {k: (res.get("markers") or {}).get(k) or [] for k in ("open", "gone")},
                "editions": res.get("editions") or {},
+               "decisions": res.get("decisions") or {},                                     # K043b
                "corpus_files": len(c.paths),
                "corpus_derived": [os.path.relpath(p, cfg.root) for p in c.excluded_derived],
                "corpus_derived_why": {os.path.relpath(p, cfg.root): w                      # K091

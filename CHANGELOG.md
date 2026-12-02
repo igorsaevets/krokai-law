@@ -12,6 +12,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Added
+
+- **`check` reads every I&N Dec. citation against EOIR's own list of published decisions - offline.** A filed
+  letter cited an Administrative Appeals Office precedent as the Board's - «(BIA <year>)» where EOIR's list and the
+  decision's own PDF say AAO - and no check could see it: the decision was not on disk, and «Download it» named no
+  place. krokai now ships an index of every precedent EOIR lists on its volume pages (8-30) and its DHS/AAO/INS
+  page - name, volume, first page, tribunal, year, PDF - read from those pages with no model in between; the data
+  file names each page and its sha256. `check` prints a block and a REPORT.md section: a citation whose tribunal,
+  year or name differs from EOIR's list, with EOIR's caption and PDF; a page where no decision starts; an EOIR ID
+  number written as the page; two decisions at one address; and - never as «does not exist» - a decision newer than
+  the index, a volume before EOIR's online lists, a volume not read. Where EOIR's two lists disagree with each
+  other, a citation that follows either is not called wrong; EOIR's own notes («Overruled by …», «vacated») are
+  copied as EOIR prints them. These lines never change the exit code: EOIR's lists disagree with EOIR's own
+  headnotes in about one citation in a hundred.
+- **Where to download a cited decision that is not on disk.** For an I&N decision, the `check` block, the
+  «Download it» line and `library --suggest-fetches` now give `krokai fetch "<EOIR's PDF>"`, and
+  `library --suggest-fetches` the `krokai intake --address` that files it - the PDF taken from EOIR's list, never
+  built from the address.
+
 ### Fixed
 
 - **A citation's distance from a quotation is counted in the characters the page shows.** The citation that

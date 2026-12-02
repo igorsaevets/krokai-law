@@ -4679,6 +4679,7 @@ def suite_r79_phase3(tmp):
             "cfr": ("cfr", "8", "214"),
             "pm": ("pm", "7", "b", "8"),
             "pmnum": ("pmnum", "602-0199"),
+            "indec": ("indec", "8", "59"),              # K043b: a row of the shipped EOIR index
         }[k]
         ok("r79.3 SUPPORTED_KINDS: %s resolves to a FetchSuggestion" % k,
            suggest.suggest_for_key(probe_key) is not None)
@@ -11129,6 +11130,234 @@ def suite_k104d_rings(tmp):
        r == ("VERIFIED", "MATCHED", "99-IN-Dec-100-alpha-fix.txt"), r)
 
 
+K043B_FIX = (
+    "k043b: an AAO decision cited as the Board's is named - the tribunal differs, EOIR's caption beside it",
+    "k043b: a Markdown draft's escaped «I\\&N» is read as the page shows it",
+    "k043b: a citation that follows EITHER of EOIR's two disagreeing lists is not called wrong",
+    "k043b: two decisions at one address - «ambiguous», both named, no pick, no download suggested",
+    "k043b: an EOIR ID number written as the page is named as an ID, with the decision's real address",
+    "k043b: a page where no decision starts - «not a first page», the decision before it named",
+    "k043b: absence is never «does not exist» - an unread volume, newer than the index, before EOIR's lists",
+    "k043b: a federal citation gives no decision line",
+    "k043b: `check` prints the 🔴 line with EOIR's caption and the PDF's fetch command",
+    "k043b: an agreeing decision with no file in the sources is listed with EOIR's PDF",
+    "k043b: EOIR's own note is carried verbatim into REPORT.md",
+    "k043b: REPORT.md carries the section and result.json the records",
+    "k043b: the decisions never reach the exit code - `check --strict` exits 0 beside a 🔴 line",
+    "k043b: `suggest` names EOIR's PDF and the intake for a listed decision (and for an ID written as the page)",
+    "k043b: `suggest` names nothing it cannot know - two decisions, no first page, an unread volume, newer",
+    "k043b: «Download it» names EOIR's PDF (NO_SOURCE_ON_DISK beside an I&N citation)",
+    "k043b: `library --suggest-fetches` names EOIR's PDF and the intake for a banked decision with no file",
+    "k043b: a missing index says «not checked», never a verdict",
+    "k043b: a decision whose file IS in the sources gets no download line (green path)",
+    "k043b: the shipped index loads from the package - 24 list pages with sha256, volumes 8-30, 3000+ decisions",
+    "k043b: the real `check` (a fresh process) reads the shipped index - a citation of a listed decision agrees",
+    "k043b: another name or another year at a listed address is named; the listed name and year agree",
+    "k043b: a decision of volumes 8-22 (its PDF prints no citation) is told to carry it in its file name; 23+ is not",
+)
+
+
+def suite_k043b_eoir(tmp):
+    """K043b (2026-12-02): `check` reads every «V I&N Dec. P» citation against EOIR's own published lists - offline,
+    from the index shipped as package data (`krokai/data/eoir-decisions.tsv`, read from EOIR's 24 list pages). A filed
+    letter cited an AAO precedent as the Board's; no check could see it, the decision was not on disk, and «Download it»
+    named no place. The pins run on a FICTIONAL index (`eoir.use`, volumes 91-95, invented names) - no address or name
+    from a filed paper; two pins read the SHIPPED index. Never the exit code (K028's rule): EOIR's lists disagree with
+    EOIR's own headnotes in ~1 % of citations."""
+    import contextlib
+    import json as _json
+    import subprocess as _sp
+    from krokai.citations import load_packs, rendered_view
+    from krokai.cli import main as cli_main
+    from krokai.config import load as load_cfg
+    from krokai.run import scan_matter
+
+    BS = chr(92)
+    DRAFT = ("# Letter\n\n"
+             "The petitioner relies on Matter of Zephyr Arts Center, 93 I&N Dec. 333 (BIA 2018), for the standard.\n\n"
+             "The same rule appears in Matter of Q-Q-, 93 I" + BS + "&N Dec. 340, 342 (BIA 2018).\n\n"
+             "See also Matter of Montravelle, 93 I&N Dec. 350 (Assoc. Comm. 2018); Matter of Alder, 92 I&N Dec. 100 "
+             "(BIA 2014).\n\n"
+             "Compare Matter of Q-Q-, 93 I&N Dec. 4101 (BIA 2018), and Matter of Zephyr Arts Center, 93 I&N Dec. 336 "
+             "(AAO 2018).\n\n"
+             "Matter of Umber, 94 I&N Dec. 77 (BIA 2019). Matter of Newcomb, 95 I&N Dec. 500 (A.G. 2025). Matter of "
+             "Oldfield, 91 I&N Dec. 12 (BIA 2011).\n\n"
+             "The court agreed. Alpha v. Gamma, 701 F.3d 101 (9th Cir. 2012).\n")
+    packs = load_packs(["us-immigration", "us-federal"])
+    view = rendered_view(DRAFT)[0]
+    found = sorted((int(k[1]), int(k[2])) for t, _p in packs.find_positions(view, rendered=True)
+                   for k in packs.keys([t]) if k and k[0] == "indec")
+    WANT = [(91, 12), (92, 100), (93, 333), (93, 336), (93, 340), (93, 350), (93, 4101), (94, 77), (95, 500)]
+    ok("k043b premise: the fixture's nine I&N citations are found by the product's own `indec` shape (green)",
+       found == WANT, found)
+    try:
+        from krokai import eoir
+    except ImportError as e:                    # R0 (HEAD without the module): every fix pin red, nothing crashes
+        for name in K043B_FIX:
+            ok(name, False, "no krokai.eoir: %s" % e)
+        return
+    from krokai import suggest
+
+    def row(vol, page, name, trib, year, id_, note="", lists="V", other="", flags=""):
+        return {"vol": vol, "page": page, "name": name, "tribunal": trib, "year": year, "id": id_,
+                "pdf": "/eoir/vll/intdec/vol%d/%s.pdf" % (vol, id_), "note": note, "lists": lists,
+                "other": other, "flags": flags, "inner": "%s %s" % (trib, year)}
+    two = "2 decisions listed at this address"
+    idx = eoir.Index([row(92, 100, "ALDER", "BIA", "2014", "3800", flags=two),
+                      row(92, 100, "BIRCH", "BIA", "2014", "3801", flags=two),
+                      row(93, 333, "ZEPHYR ARTS CENTER", "AAO", "2018", "4100"),
+                      row(93, 340, "Q-Q-", "BIA", "2018", "4101", note=", Overruled by , 95 I&N Dec. 10 (A.G. 2024)"),
+                      row(93, 350, "MONTRAVEL", "BIA", "2018", "4102", lists="V+A",
+                          other="MONTRAVELLE, 93 I&N Dec. 350 (Assoc. Comm. 2018)", flags="EOIR's lists disagree"),
+                      row(95, 10, "LASTLY", "A.G.", "2024", "4300")],
+                     ["built: 2026-12-01", "volumes read: 92-93, 95"])
+    PDF = 'krokai fetch "https://www.justice.gov/eoir/vll/intdec/vol93/%s.pdf"'
+
+    def matter(name, draft, bank=None):
+        root = os.path.join(tmp, name)
+        os.makedirs(os.path.join(root, "law"))
+        os.makedirs(os.path.join(root, "case"))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+            "citation_packs": ["us-immigration", "us-federal"]}))
+        io.open(os.path.join(root, "law", "8cfr-214.txt"), "w", encoding="utf-8").write(REG)
+        io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(draft)
+        if bank:
+            io.open(os.path.join(root, "QUOTE-BANK.md"), "w", encoding="utf-8", newline="\n").write(bank)
+        return root
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(argv)
+        return rc, buf.getvalue()
+
+    def read(p):
+        return io.open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+
+    eoir.use(idx)
+    try:
+        root = matter("k043bm", DRAFT)
+        res = scan_matter(load_cfg(root), quiet=True) or {}
+        cites = (res.get("decisions") or {}).get("cites") or []
+        by = {(c["vol"], c["page"]): c for c in cites}
+        info = (res.get("decisions") or {}).get("index")
+        c = by.get((93, 333)) or {}
+        ok(K043B_FIX[0], c.get("status") == "differs" and c.get("why") == ["tribunal"]
+           and (c.get("eoir") or {}).get("name") == "ZEPHYR ARTS CENTER", str(c)[:300])
+        c = by.get((93, 340)) or {}
+        ok(K043B_FIX[1], c.get("status") == "agrees" and BS not in c.get("cite", BS), str(c)[:300])
+        ok(K043B_FIX[2], (by.get((93, 350)) or {}).get("status") == "agrees", str(by.get((93, 350)))[:300])
+        c = by.get((92, 100)) or {}
+        s = eoir.say(dict(c, places={}), info) if c else ""
+        ok(K043B_FIX[3], c.get("status") == "ambiguous" and "«ALDER, 92 I&N Dec. 100 (BIA 2014)»" in s
+           and "«BIRCH, 92 I&N Dec. 100 (BIA 2014)»" in s and eoir.suggestion(92, 100) is None, s)
+        c = by.get((93, 4101)) or {}
+        s = eoir.say(dict(c, places={}), info) if c else ""
+        ok(K043B_FIX[4], c.get("status") == "id as page"
+           and "4101 is EOIR's ID number of «Q-Q-, 93 I&N Dec. 340 (BIA 2018)»" in s, s)
+        c = by.get((93, 336)) or {}
+        ok(K043B_FIX[5], c.get("status") == "not a first page"
+           and (c.get("neighbour") or {}).get("name") == "ZEPHYR ARTS CENTER", str(c)[:300])
+        st = [(by.get(k) or {}).get("status") for k in ((94, 77), (95, 500), (91, 12))]
+        says = " ".join(eoir.say(dict(by[k], places={}), info) for k in ((94, 77), (95, 500), (91, 12)) if k in by)
+        ok(K043B_FIX[6], st == ["unread", "newer", "before the lists"] and "not checked" in says
+           and "does not exist" not in says, "%s %s" % (st, says))
+        ok(K043B_FIX[7], len(cites) == 9 and not any(c["vol"] == 701 for c in cites), len(cites))
+        cc = eoir.cite_check("See Matter of Wrongname, 95 I&N Dec. 10 (A.G. 2024); Matter of Lastly, 95 I&N Dec. 10 "
+                             "(A.G. 2024); Matter of Lastly, 95 I&N Dec. 10 (A.G. 2023).", packs, idx)
+        got = [(x["status"], x["why"]) for x in cc]
+        ok(K043B_FIX[21], got == [("differs", ["name"]), ("agrees", []), ("differs", ["year"])], got)
+
+        out = os.path.join(tmp, "k043bo")
+        rc, txt = run(["check", "--dir", root, "--out", out, "--strict"])
+        md, js = read(os.path.join(out, "REPORT.md")), read(os.path.join(out, "result.json"))
+        ok(K043B_FIX[8], "🔴 93 I&N Dec. 333: the tribunal differs from EOIR's list: «ZEPHYR ARTS CENTER, 93 I&N Dec. "
+           "333 (AAO 2018)»" in txt and ("not in your sources - EOIR's PDF: " + PDF % "4100") in txt, txt[-900:])
+        ok(K043B_FIX[9], ("not in your sources: 93 I&N Dec. 340 - EOIR's PDF: " + PDF % "4101") in txt, txt[-600:])
+        ok(K043B_FIX[10], "EOIR's note: «Overruled by , 95 I&N Dec. 10 (A.G. 2024)»" in md, md[-600:])
+        jd = (_json.loads(js) if js else {}).get("decisions") or {}
+        ok(K043B_FIX[11], "## Decisions cited (I&N Dec.) - against EOIR's published lists" in md
+           and "| 🔴 the tribunal differs |" in md and len(jd.get("cites") or []) == 9, md[:300])
+        ok(K043B_FIX[12], rc == 0 and "🔴 93 I&N Dec. 333" in txt, "rc=%s" % rc)
+
+        s = suggest.suggest_for_key(("indec", "93", "333"))
+        s2 = suggest.suggest_for_key(("indec", "93", "4101"))
+        ok(K043B_FIX[13], s is not None and s.command == PDF % "4100" and s.caveat == "intake"
+           and 'krokai intake --address "93 I&N Dec. 333"' in s.note and "«ZEPHYR ARTS CENTER, 93 I&N Dec. 333 "
+           "(AAO 2018)»" in s.note and s2 is not None and s2.command == PDF % "4101",
+           "%s | %s" % (s and s.command, s2 and s2.command))
+        ok(K043B_FIX[14], all(suggest.suggest_for_key(("indec",) + k) is None
+                              for k in (("92", "100"), ("93", "336"), ("94", "77"), ("95", "500"))))
+
+        quote = ("a petitioner must show that the proposed endeavor has both substantial merit and national "
+                 "importance to the field")
+        bank = ("# Quote bank\n\n## For us\n\n### §P-1 The standard\n> %s\n\n| | |\n|---|---|\n"
+                "| **Address** | 93 I&N Dec. 333 |\n| **On disk** | `not-downloaded.md` |\n"
+                "| **Verified** | tester, 2026-12-02 |\n| **Used in** | letter |\n"
+                "| **What this does NOT prove** | Not a holding on any other prong. |\n" % quote)
+        root2 = matter("k043bm2", "In Matter of Zephyr Arts Center, 93 I&N Dec. 333 (AAO 2018), the office wrote "
+                       "that \"%s.\"\n" % quote, bank)
+        rows = (scan_matter(load_cfg(root2), quiet=True) or {}).get("rows") or []
+        r = next((x for x in rows if "substantial merit" in x.get("quote", "")), {})
+        ok(K043B_FIX[15], r.get("verdict") == "NO_SOURCE_ON_DISK"
+           and ("EOIR's PDF: " + PDF % "4100") in (r.get("detail") or ""), "%s %s" % (r.get("verdict"), r.get("detail")))
+        rc3, txt3 = run(["library", "--dir", root2, "--suggest-fetches"])
+        ok(K043B_FIX[16], "§P-1" in txt3 and (PDF % "4100") in txt3
+           and 'krokai intake --address "93 I&N Dec. 333"' in txt3, txt3[-500:])
+
+        recs = [dict(x, tier="A", file="case/letter.md", on_disk=None) for x in eoir.cite_check(view, packs, None)]
+        lines = []
+        eoir.print_block({"index": None, "cites": recs}, printer=lines.append)
+        md0 = "\n".join(eoir.report_md({"index": None, "cites": recs}))
+        ok(K043B_FIX[17], len(recs) == 9 and all(x["status"] == "no index" for x in recs)
+           and "the decision index is missing from this install" in "\n".join(lines)
+           and "🔴" not in "\n".join(lines) and "none of the 9 citations below was checked" in md0
+           and eoir.load(os.path.join(tmp, "k043b-no-such.tsv")) is None, "\n".join(lines)[:300])
+
+        io.open(os.path.join(root, "law", "Matter-of-Zephyr-Arts-Center-93-I-N-Dec-333.txt"), "w",
+                encoding="utf-8").write(
+            "Cite as 93 I&N Dec. 333 (AAO 2018)\n\nMatter of ZEPHYR ARTS CENTER, Petitioner\n\n"
+            "Decided by the Administrative Appeals Office March 3, 2018\n\nIn Visa Petition Proceedings\n\n"
+            + " ".join("Paragraph %d of this synthetic decision keeps it above every floor." % i for i in range(12)))
+        res2 = scan_matter(load_cfg(root), quiet=True) or {}
+        c2 = {(x["vol"], x["page"]): x for x in (res2.get("decisions") or {}).get("cites") or []}.get((93, 333)) or {}
+        lines = []
+        eoir.print_block(res2.get("decisions"), printer=lines.append)
+        ok(K043B_FIX[18], c2.get("on_disk") is True and c2.get("status") == "differs"
+           and "vol93/4100.pdf" not in "\n".join(lines) and "🔴 93 I&N Dec. 333" in "\n".join(lines),
+           "%s %s" % (c2.get("on_disk"), "\n".join(lines)[:300]))
+    finally:
+        eoir.use(None)
+
+    i = eoir.load()
+    pages = [m for m in (i.meta if i else []) if m.startswith("page: ")]
+    ok(K043B_FIX[19], i is not None and len(i.rows) >= 3000 and set(range(8, 31)) <= i.volumes and len(pages) == 24
+       and all(re.search(r"sha256=[0-9a-f]{64} ", m) and "https://www.justice.gov/eoir/" in m for m in pages)
+       and os.path.dirname(eoir.DATA_FILE) == os.path.join(os.path.dirname(os.path.abspath(eoir.__file__)), "data"),
+       "%s rows, %d pages" % (len(i.rows) if i else None, len(pages)))
+    old, new = suggest.suggest_for_key(("indec", "8", "59")), suggest.suggest_for_key(("indec", "30", "84"))
+    ok(K043B_FIX[22], old is not None and "«8-I-N-Dec-59.pdf» before `krokai intake`" in old.note
+       and 'krokai intake --address "8 I&N Dec. 59"' in old.note and new is not None and "rename" not in new.note
+       and eoir.rename_for({"vol": 22, "page": 1}) and not eoir.rename_for({"vol": 23, "page": 1}),
+       "%s | %s" % (old and old.note, new and new.note))
+    pick = next((x for x in (i.rows if i else []) if x["vol"] == 8 and x["year"] and x["inner"]
+                 and re.match(r"^[A-Z][A-Z .'-]+$", x["name"]) and i.lookup(8, x["page"])[0] == "listed"), None)
+    txt4 = ""
+    if pick:
+        root4 = matter("k043bm4", "As held in Matter of %s, 8 I&N Dec. %d (%s), the rule applies.\n"
+                       % (pick["name"].title(), pick["page"], pick["inner"]))
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        p = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", root4, "--out", os.path.join(tmp, "k043bo4")],
+                    cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        txt4 = (p.stdout or "") + (p.stderr or "")
+    ok(K043B_FIX[20], pick is not None and "✓ 1 citation agrees with EOIR's lists" in txt4
+       and "index built %s, volumes 8-30" % (i.built if i else "?") in txt4, txt4[-500:])
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -11474,6 +11703,7 @@ def main():
         suite_k104c_patterns(tmp)
         suite_k104c_view(tmp)
         suite_k104d_rings(tmp)
+        suite_k043b_eoir(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

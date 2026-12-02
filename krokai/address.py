@@ -210,6 +210,19 @@ def _assembled_at_address(quote, addr, corpus, min_len=60):
     return one, v, why
 
 
+def _decision_fetch(keys, keymap):
+    """K043b: «Download it» named no place - the drafter of a filed letter was sent to download an I&N decision with
+    no word of where EOIR keeps it. For each cited I&N decision no file in the sources IS, the command for EOIR's own
+    PDF (`suggest`, from EOIR's list - never a URL built from the address). Other kinds keep the line as it was."""
+    from .suggest import suggest_for_key
+    cmds = []
+    for k in sorted(k for k in keys if k and k[0] == "indec" and not keymap.resolve(k)):
+        s = suggest_for_key(k)
+        if s and s.command and s.command not in cmds:
+            cmds.append(s.command)
+    return (" - EOIR's PDF: %s" % "; ".join(cmds[:3])) if cmds else ""
+
+
 def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
     """Fold the address layer into a text verdict. Returns `(verdict, path, detail, address)`.
 
@@ -253,7 +266,8 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
                                                          os.path.basename(p), why), a)
                 return ("NO_SOURCE_ON_DISK", None,
                         "not checked: %s is not in your sources folder. Download it and run again "
-                        "- this is not a pass" % "; ".join(a["keys"]), a)
+                        "- this is not a pass%s" % ("; ".join(a["keys"]),
+                                                    _decision_fetch(packs.keys(near_cites), keymap)), a)
             if a["status"] in ("MISMATCH", "MATCHED"):
                 names = a.get("keys") or []
                 detail = ("the cited source IS on disk (%s) and these words are not in it%s"
@@ -265,7 +279,8 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
                 # BACKLOG K127), so the source that is NOT on disk is named too.
                 if a.get("absent"):
                     detail += ("; also cited beside it and NOT in your sources folder: %s - the words may stand "
-                               "there: download it and run again" % "; ".join(a["absent"]))
+                               "there: download it and run again%s" % ("; ".join(a["absent"]),
+                                                                         _decision_fetch(packs.keys(near_cites), keymap)))
                 return verdict, path, detail, a
         return verdict, path, detail, None
     if not near_cites:
