@@ -1,7 +1,7 @@
 # krokai EOIR decision index - built by krokai/eoir.py from EOIR's own list pages; no model between EOIR and this file
 # built: 2026-12-01
 # volumes read: 8-30
-# decisions: 3340 (volume pages 3335 + the DHS/AAO/INS page 537, merged by volume and first page)
+# decisions: 3342 (volume pages 3336 + the DHS/AAO/INS page 537, merged by volume and first page)
 # page: https://www.justice.gov/eoir/dhs-aao-ins-decisions sha256=0ae9bd3a4db3a92bd7fad543e84ff4cf55eb09e13f096f04bd2b43d02fa769a6 fetched=2026-12-01T22:27Z rows=537
 # page: https://www.justice.gov/eoir/precedent-decisions-volume-08 sha256=fa28c7deebeee9690969f165c9ce2d257ad7f09ee2b379b8158af3183db4ee31 fetched=2026-12-01T22:25Z rows=148
 # page: https://www.justice.gov/eoir/precedent-decisions-volume-09 sha256=b4ff0500cceb1f22adc35cdf81a86b429bbf337ed9284a7b0f2a9df59883a97e fetched=2026-12-01T22:25Z rows=141
@@ -21,7 +21,7 @@
 # page: https://www.justice.gov/eoir/precedent-decisions-volume-23 sha256=b4ee11f57d42301b30e324df070529aa1e531818b7aa2dc56e984e6c270887ba fetched=2026-12-01T22:26Z rows=100
 # page: https://www.justice.gov/eoir/precedent-decisions-volume-24 sha256=6cefc8327d89a4234069b2b3ce2e1614ce69c2cc2bf8d11726e6a2f38317ef54 fetched=2026-12-01T22:26Z rows=102
 # page: https://www.justice.gov/eoir/precedent-decisions-volume-25 sha256=01c279c451274feaee897cfa6175d1c6d26d1fdc6b85c332aeaabbfba33dc38e fetched=2026-12-01T22:27Z rows=123
-# page: https://www.justice.gov/eoir/precedent-decisions-volume-26 sha256=404f2ea16b0078bebed4a665453b8258ddbc51b29eebc5a955394eeb23b14614 fetched=2026-12-01T22:27Z rows=120
+# page: https://www.justice.gov/eoir/precedent-decisions-volume-26 sha256=404f2ea16b0078bebed4a665453b8258ddbc51b29eebc5a955394eeb23b14614 fetched=2026-12-01T22:27Z rows=121
 # page: https://www.justice.gov/eoir/volume-27 sha256=336516dd02345a665ab7d3ec4d2e19be26bc36e695112005a32b3593b7081093 fetched=2026-12-01T22:27Z rows=98
 # page: https://www.justice.gov/eoir/volume-28 sha256=957df2027186254f98cb08dd9906ba5b1c78c1f384cd181b1d371890c9390586 fetched=2026-12-01T22:27Z rows=100
 # page: https://www.justice.gov/eoir/volume-29 sha256=cf430f3dff49339ad222b0c3011ea4f6cfd8722824426c2097811ad98d18732f fetched=2026-12-01T22:27Z rows=155
@@ -93,15 +93,15 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 8	315	G-	BIA	1959	0999	/eoir/vll/intdec/vol08/Pg315.pdf		V			BIA 1959
 8	317	G-	BIA	1959	1000	/eoir/vll/intdec/vol08/Pg317.pdf		V+A			BIA 1959
 8	323	D-	BIA	1959	1001	/eoir/vll/intdec/vol08/Pg323.pdf		V			BIA 1959
-8	325	DEG	A.G.	1959	1036	/eoir/vll/intdec/vol08/Pg325.pdf		V+A			A.G. 1959
+8	325	DEG	A.G.	1959	1036	/eoir/vll/intdec/vol08/Pg325.pdf		V+A	De G- et al., 8 I&N Dec. 325 (A.G. 1959)	EOIR's lists disagree	A.G. 1959
 8	340	S-	BIA	1959	1002	/eoir/vll/intdec/vol08/Pg340.pdf		V+A			BIA 1959
 8	344	S-	BIA	1959	1003	/eoir/vll/intdec/vol08/Pg344.pdf		V			BIA 1959
 8	347	A-D-L-	BIA	1960	1007	/eoir/vll/intdec/vol08/Pg347.pdf		V+A			BIA 1960
 8	355	G-	BIA	1959	1004	/eoir/vll/intdec/vol08/Pg355.pdf		V			BIA 1959
 8	360	V-	BIA	1959	1005	/eoir/vll/intdec/vol08/Pg360.pdf		V			BIA 1959
-8	363	N-	A.C.	1959	1017	/eoir/vll/intdec/vol08/Pg369.pdf		V			A.C. 1959
+8	363	N-	A.C.	1959	1017	/eoir/vll/intdec/vol08/Pg369.pdf		V	N-, 8 I&N Dec. 369 (A.C. 1959)	one PDF at two first pages	A.C. 1959
 8	366	SS FEDERAL COMMEROE	BIA	1959	1006	/eoir/vll/intdec/vol08/Pg366.pdf		V			BIA 1959
-8	369	N-	A.C.	1959		/eoir/vll/intdec/vol08/Pg369.pdf		A			A.C. 1959
+8	369	N-	A.C.	1959		/eoir/vll/intdec/vol08/Pg369.pdf		A	N-, 8 I&N Dec. 363 (A.C. 1959)	one PDF at two first pages	A.C. 1959
 8	371	C-Y-L-	BIA	1959	1015	/eoir/vll/intdec/vol08/Pg371.pdf		V			BIA 1959
 8	389	L-	BIA	1959	1008	/eoir/vll/intdec/vol08/Pg389.pdf		V			BIA 1959
 8	394	C-S-L-	BIA	1959	1009	/eoir/vll/intdec/vol08/Pg394.pdf		V			BIA 1959
@@ -195,7 +195,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 9	82	L-	BIA	1960	1104	/eoir/vll/intdec/vol09/1104.pdf		V			BIA 1960
 9	85	A-	BIA	1960	1105	/eoir/vll/intdec/vol09/1105.pdf		V			BIA 1960
 9	89	G-	BIA	1960	1106	/eoir/vll/intdec/vol09/1106.pdf		V		no space after «Dec.»	BIA 1960
-9	92	Y-J-G-	BIA	1960	1007	/eoir/vll/intdec/vol09/1107.pdf		V			BIA 1960
+9	92	Y-J-G-	BIA	1960	1107	/eoir/vll/intdec/vol09/1107.pdf		V		EOIR's link text says ID 1007; its PDF is 1107.pdf	BIA 1960
 9	98	B-	BIA	1960	1108	/eoir/vll/intdec/vol09/1108.pdf	DD Denial Upheld, Appeal Dismissed	V+A		no space after «Dec.»	BIA 1960
 9	100	C-	BIA	1960	1109	/eoir/vll/intdec/vol09/1109.pdf		V+A			BIA 1960
 9	103	R-E-	A.C.	1960	1110	/eoir/vll/intdec/vol09/1110.pdf		V+A		no space after «Dec.»	A.C. 1960
@@ -208,10 +208,10 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 9	141	C-N-J-	A.C.	1960	1117	/eoir/vll/intdec/vol09/1117.pdf	DD affirmed on certification	V+A			A.C. 1960
 9	143	K-	A.G.	1961	1118	/eoir/vll/intdec/vol09/1118.pdf		V			A.G. 1961
 9	159	G-	A.G.	1961	1119	/eoir/vll/intdec/vol09/1119.pdf		V			A.G. 1961
-9	161	Y-K-W-	A.G.	1961		/eoir/vll/intdec/vol09/1122.pdf	BIA Certified to A.G. for Ruling	A			A.G. 1961
+9	161	Y-K-W-	A.G.	1961		/eoir/vll/intdec/vol09/1122.pdf	BIA Certified to A.G. for Ruling	A	Y-K-W-, 9 I&N Dec. 176 (A.G. 1961)	one PDF at two first pages	A.G. 1961
 9	170	R-M-	BIA	1961	1120	/eoir/vll/intdec/vol09/1120.pdf		V			BIA 1961
 9	172	M-D-	BIA	1961	1121	/eoir/vll/intdec/vol09/1121.pdf		V			BIA 1961
-9	176	Y-K-W-	A.G.	1961	1122	/eoir/vll/intdec/vol09/1122.pdf		V			A.G. 1961
+9	176	Y-K-W-	A.G.	1961	1122	/eoir/vll/intdec/vol09/1122.pdf		V	Y-K-W-, 9 I&N Dec. 161 (A.G. 1961)	one PDF at two first pages	A.G. 1961
 9	181	M-	BIA	1961	1123	/eoir/vll/intdec/vol09/1123.pdf		V			BIA 1961
 9	188	O-M-	BIA	1961	1124	/eoir/vll/intdec/vol09/1124.pdf		V+A			BIA 1961
 9	209	K-S-Y-	BIA	1961	1125	/eoir/vll/intdec/vol09/1125.pdf		V			BIA 1961
@@ -495,7 +495,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 10	753	POINDEXTER GALLERY	Reg. Comm.	1964	1403	/eoir/vll/intdec/vol10/1403.pdf	appeal dismissed	V+A			Reg. Comm. 1964
 10	755	BARNES	Reg. Comm.	1964	1404	/eoir/vll/intdec/vol10/1404.pdf	held in abeyance	V+A			Reg. Comm. 1964
 10	758	SINHA	Reg. Comm.	1964	1405	/eoir/vll/intdec/vol10/1405.pdf	appeal dismissed	V+A			Reg. Comm. 1964
-10	761	DEL CONTE	D.D.	1964	1406	/eoir/vll/intdec/vol10/1406.pdf		V+A			D.D. 1964
+10	761	DEL CONTE	D.D.	1964	1406	/eoir/vll/intdec/vol10/1406.pdf		V+A	Del Conte, 10 I&N Dec. 761 (DD 1064)	EOIR's lists disagree	D.D. 1964
 10	764	ALBERGA	Reg. Comm.	1964	1407	/eoir/vll/intdec/vol10/1407.pdf	appeal dismissed	V+A			Reg. Comm. 1964
 10	767	DURAN-MONTOYA	Reg. Comm.	1963	1408	/eoir/vll/intdec/vol10/1408.pdf	denial affirmed on certification	V+A			Reg. Comm. 1963
 10	770	ROCHA	BIA	1964	1409	/eoir/vll/intdec/vol10/1409.pdf		V+A			BIA 1964
@@ -562,7 +562,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 11	183	PALACIO	BIA	1965	1470	/eoir/vll/intdec/vol11/1470.pdf		V			BIA 1965
 11	186	SANCHEZ	BIA	1965	1471	/eoir/vll/intdec/vol11/1471.pdf		V			BIA 1965
 11	190	HUANG	Reg. Comm.	1965	1472	/eoir/vll/intdec/vol11/1472.pdf		V+A			Reg. Comm. 1965
-11	193	HRONCICH	BIA	1961	1473	/eoir/vll/intdec/vol11/1473.pdf		V+A			BIA 1961; 1962
+11	193	HRONCICH	BIA	1961	1473	/eoir/vll/intdec/vol11/1473.pdf		V+A	Hroncich, 11 I&N Dec. 193 (BIA 1961 & 1962)	EOIR's lists disagree	BIA 1961; 1962
 11	196	AVALOS ZAVALA	BIA	1965	1474	/eoir/vll/intdec/vol11/1474.pdf		V			BIA 1965
 11	200	LABIANO	BIA	1965	1475	/eoir/vll/intdec/vol11/1475.pdf		V			BIA 1965
 11	202	STASINSKI	BIA	1965	1476	/eoir/vll/intdec/vol11/1476.pdf		V			BIA 1965
@@ -765,6 +765,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 11	911	LEE	BIA	1966	1673	/eoir/vll/intdec/vol11/1673.pdf		V			BIA 1966
 11	914	CARRUBBA	BIA	1966	1674	/eoir/vll/intdec/vol11/1674.pdf		V			BIA 1966
 11	919	FU	BIA	1966	1675	/eoir/vll/intdec/vol11/1675.pdf		V			BIA 1966
+12	0	BECERRA-MIRANDA			1768	/eoir/vll/intdec/vol12/1768.pdf	superseded, 23 I&N Dec. 462 (BIA 2002)	V		EOIR's list prints no first page of its own	
 12	1	VOSGANIAN	BIA	1966	1676	/eoir/vll/intdec/vol12/1676.pdf		V			BIA 1966
 12	8	WONG	BIA	1967	1677	/eoir/vll/intdec/vol12/1677.pdf		V			BIA 1967
 12	11	VAN PAMELEN	BIA	1966	1678	/eoir/vll/intdec/vol12/1678.pdf		V			BIA 1966
@@ -859,7 +860,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 12	355	MARCHENA	Reg. Comm.	1967	1767	/eoir/vll/intdec/vol12/1767.pdf		V+A			Reg. Comm. 1967
 12	369	BELLIDO	Reg. Comm.	1967	1769	/eoir/vll/intdec/vol12/1769.pdf		V+A			Reg. Comm. 1967
 12	371	TALANOA	BIA	1967	1770	/eoir/vll/intdec/vol12/1770.pdf		V			BIA 1967
-12	380	BECHER	BIA	1965	1771	/eoir/vll/intdec/vol12/1771.pdf		V+A			BIA 1965; A.G. 1967
+12	380	BECHER	BIA	1965	1771	/eoir/vll/intdec/vol12/1771.pdf		V+A	Becher, 12 I&N Dec. 380 (A.G. 1967 overruled BIA Decision of 1965)	EOIR's lists disagree	BIA 1965; A.G. 1967
 12	389	INTERNATIONAL TRANSPORTATION CORPORATION	Reg. Comm.	1967	1772	/eoir/vll/intdec/vol12/1772.pdf		V+A			Reg. Comm. 1967
 12	392	SHIRINIAN	Reg. Comm.	1967	1773	/eoir/vll/intdec/vol12/1773.pdf		V+A			Reg. Comm. 1967
 12	396	SANABRIA	Reg. Comm.	1967	1774	/eoir/vll/intdec/vol12/1774.pdf		V+A			Reg. Comm. 1967
@@ -984,11 +985,12 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 12	830	YALDO	BIA	1968	1893	/eoir/vll/intdec/vol12/1893.pdf		V+A			BIA 1968
 12	835	ALLISON	BIA	1968	1894	/eoir/vll/intdec/vol12/1894.pdf		V			BIA 1968
 12	838	UNIVERSITY OF CALIFORNIA	D.D.	1968	1895	/eoir/vll/intdec/vol12/1895.pdf		V+A			D.D. 1968
-12	840	SLOAN	BIA	1966	1896	/eoir/vll/intdec/vol12/1896.pdf		V+A			BIA 1966; A.G. 1968
+12	840	SLOAN	BIA	1966	1896	/eoir/vll/intdec/vol12/1896.pdf		V+A	Sloan, 12 I&N Dec. 840 (A.G. 1968)	EOIR's lists disagree	BIA 1966; A.G. 1968
 12	855	ENG	BIA	1968	1897	/eoir/vll/intdec/vol12/1897.pdf		V			BIA 1968
 12	861	SENIOR	BIA	1968	1898	/eoir/vll/intdec/vol12/1898.pdf		V			BIA 1968
 12	864	KAWASAKI	Deputy A.C.	1968	1899	/eoir/vll/intdec/vol12/1899.pdf		V+A			Deputy A.C. 1968
 12	866	JANUS AND JANEK	BIA	1968	1900	/eoir/vll/intdec/vol12/1900.pdf		V			BIA 1968
+13	0	VILANOVA-GONZALEZ			2008	/eoir/vll/intdec/vol13/2008.pdf	Superseded, 23 I&N Dec. 462 (BIA 2002)	V		EOIR's list prints no first page of its own	
 13	1	THOMPSON	BIA	1968	1901	/eoir/vll/intdec/vol13/1901.pdf		V			BIA 1968
 13	3	AMBE	D.D.	1968	1902	/eoir/vll/intdec/vol13/1902.pdf		V+A			D.D. 1968
 13	5	HUEY	BIA	1968	1903	/eoir/vll/intdec/vol13/1903.pdf		V			BIA 1968
@@ -1021,11 +1023,11 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 13	103	BUNAG	D.D.	1967	1930	/eoir/vll/intdec/vol13/1930.pdf		V+A			D.D. 1967
 13	106	LLAGAN	R.C.	1968	1931	/eoir/vll/intdec/vol13/1931.pdf		V+A			R.C. 1968
 13	110	RAJAGOPALAMENON	D.D.	1968	1932	/eoir/vll/intdec/vol13/1932.pdf		V+A			D.D. 1968
-13	112	CHU	R.C.	1969	1936	/eoir/vll/intdec/vol13/1936.pdf		V			R.C. 1969
+13	112	CHU	R.C.	1969	1936	/eoir/vll/intdec/vol13/1936.pdf		V	Chu, 13 I&N Dec. 122 (R.C. 1969)	one PDF at two first pages	R.C. 1969
 13	113	PATEL	R.C.	1968	1933	/eoir/vll/intdec/vol13/1933.pdf		V+A			R.C. 1968
 13	116	DIAZ-POU	D.D.	1969	1934	/eoir/vll/intdec/vol13/1934.pdf		V+A			D.D. 1969
 13	118	HUCKENBECK	R.C.	1969	1935	/eoir/vll/intdec/vol13/1935.pdf		V+A			R.C. 1969
-13	122	Chu	R.C.	1969		/eoir/vll/intdec/vol13/1936.pdf		A			R.C. 1969
+13	122	Chu	R.C.	1969		/eoir/vll/intdec/vol13/1936.pdf		A	CHU, 13 I&N Dec. 112 (R.C. 1969)	one PDF at two first pages	R.C. 1969
 13	125	MASTERS	D.D.	1969	1937	/eoir/vll/intdec/vol13/1937.pdf		V+A			D.D. 1969
 13	128	FUENTES-BLANCO	BIA	1968	1938	/eoir/vll/intdec/vol13/1938.pdf		V			BIA 1968
 13	133	AU	BIA	1968	1939	/eoir/vll/intdec/vol13/1939.pdf		V			BIA 1968
@@ -1045,10 +1047,10 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 13	188	LAI	R.C.	1969	1953	/eoir/vll/intdec/vol13/1953.pdf		V+A			R.C. 1969
 13	192	YOO	BIA	1969	1954	/eoir/vll/intdec/vol13/1954.pdf		V			BIA 1969
 13	195	BELMARES-CARRILLO	BIA	1969	1955	/eoir/vll/intdec/vol13/1955.pdf		V		2 decisions listed at this address	BIA 1969
-13	195	KIM	R.C.	1969	1986	/eoir/vll/intdec/vol13/1986.pdf		V		2 decisions listed at this address	R.C. 1969
+13	195	KIM	R.C.	1969	1986	/eoir/vll/intdec/vol13/1986.pdf		V	Kim, 13 I&N Dec. 316 (R.C. 1968)	2 decisions listed at this address; one PDF at two first pages	R.C. 1969
 13	199	HERNANDEZ-URIARTE	BIA	1969	1956	/eoir/vll/intdec/vol13/1956.pdf		V			BIA 1969
 13	203	YAAKOV	R.C.	1969	1957	/eoir/vll/intdec/vol13/1957.pdf		V+A			R.C. 1969
-13	206	COFFMAN	Deputy A.C.	1969	1958	/eoir/vll/intdec/vol13/1958.pdf		V+A	Coffman, 13 I&N Dec. 206 (Dep. Assoc. Com'r 1969)	EOIR's lists disagree	Deputy A.C. 1969
+13	206	COFFMAN	Deputy A.C.	1969	1958	/eoir/vll/intdec/vol13/1958.pdf		V+A			Deputy A.C. 1969
 13	209	AMIN	R.C.	1969	1959	/eoir/vll/intdec/vol13/1959.pdf		V+A			R.C. 1969
 13	214	LEE	A.G.	1969	1960	/eoir/vll/intdec/vol13/1960.pdf		V			A.G. 1969
 13	223	ESCALANTE	BIA	1969	1961	/eoir/vll/intdec/vol13/1961.pdf		V			BIA 1969
@@ -1076,7 +1078,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 13	306	BOROUMAND	BIA	1969	1983	/eoir/vll/intdec/vol13/1983.pdf		V			BIA 1969
 13	309	GONZALEZ-PORTILLO	BIA	1969	1984	/eoir/vll/intdec/vol13/1984.pdf		V			BIA 1969
 13	314	PRABHAKAR	D.D.	1969	1985	/eoir/vll/intdec/vol13/1985.pdf		V+A	Prabkahar, 13 I&N Dec. 314 (D.D. 1969)	EOIR's lists disagree	D.D. 1969
-13	316	Kim	R.C.	1968		/eoir/vll/intdec/vol13/1986.pdf		A			R.C. 1968
+13	316	Kim	R.C.	1968		/eoir/vll/intdec/vol13/1986.pdf		A	KIM, 13 I&N Dec. 195 (R.C. 1969)	one PDF at two first pages	R.C. 1968
 13	319	COLBOURNE	BIA	1969	1987	/eoir/vll/intdec/vol13/1987.pdf		V			BIA 1969
 13	322	GROSS	R.C.	1969	1988	/eoir/vll/intdec/vol13/1988.pdf		V+A			R.C. 1969
 13	324	ROSARIO	BIA	1969	1989	/eoir/vll/intdec/vol13/1989.pdf		V			BIA 1969
@@ -1111,8 +1113,8 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 13	449	YANEZ-JAQUEZ	BIA	1969	2019	/eoir/vll/intdec/vol13/2019.pdf		V			BIA 1969
 13	453	VARELA	BIA	1970	2020	/eoir/vll/intdec/vol13/2020.pdf		V			BIA 1970
 13	457	KWUN	BIA	1970	2021	/eoir/vll/intdec/vol13/2021.pdf		V			BIA 1970
-13	470	Gupta	Dep. Assoc. Comm'r	1970		/eoir/vll/intdec/vol13/2022.pdf		A			Dep. Assoc. Comm'r 1970
-13	477	GUPTA	Deputy A.C.	1970	2022	/eoir/vll/intdec/vol13/2022.pdf		V			Deputy A.C. 1970
+13	470	Gupta	Dep. Assoc. Comm'r	1970		/eoir/vll/intdec/vol13/2022.pdf		A	GUPTA, 13 I&N Dec. 477 (Deputy A.C. 1970)	one PDF at two first pages	Dep. Assoc. Comm'r 1970
+13	477	GUPTA	Deputy A.C.	1970	2022	/eoir/vll/intdec/vol13/2022.pdf		V	Gupta, 13 I&N Dec. 470 (Dep. Assoc. Comm'r 1970)	one PDF at two first pages	Deputy A.C. 1970
 13	480	MILIAN	Acting R.C.	1970	2023	/eoir/vll/intdec/vol13/2023.pdf		V+A			Acting R.C. 1970
 13	483	MARTINEZ AND LONDONO	BIA	1970	2024	/eoir/vll/intdec/vol13/2024.pdf		V			BIA 1970
 13	488	SOLIS-BUENDIA	BIA	1970	2025	/eoir/vll/intdec/vol13/2025.pdf		V			BIA 1970
@@ -1256,8 +1258,8 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 14	190	TREASURE CRAFT OF CALIFORNIA	Reg. Comm.	1972	2163	/eoir/vll/intdec/vol14/2163.pdf		V+A			Reg. Comm. 1972
 14	196	ESSEX CRYOGENICS INDUSTRIES, INC.	Deputy A.C.	1972	2164	/eoir/vll/intdec/vol14/2164.pdf		V+A			Deputy A.C. 1972
 14	199	WONG	BIA	1972	2165	/eoir/vll/intdec/vol14/2165.pdf		V			BIA 1972
-14	201	St. Joseph's Hospital	R.C.	1972		/eoir/vll/intdec/vol14/2166.pdf		A			R.C. 1972
-14	202	ST. JOSEPH'S HOSPITAL	Reg. Comm.	1972	2166	/eoir/vll/intdec/vol14/2166.pdf		V			Reg. Comm. 1972
+14	201	St. Joseph's Hospital	R.C.	1972		/eoir/vll/intdec/vol14/2166.pdf		A	ST. JOSEPH'S HOSPITAL, 14 I&N Dec. 202 (Reg. Comm. 1972)	one PDF at two first pages	R.C. 1972
+14	202	ST. JOSEPH'S HOSPITAL	Reg. Comm.	1972	2166	/eoir/vll/intdec/vol14/2166.pdf		V	St. Joseph's Hospital, 14 I&N Dec. 201 (R.C. 1972)	one PDF at two first pages	Reg. Comm. 1972
 14	205	TSOI	BIA	1972	2167	/eoir/vll/intdec/vol14/2167.pdf		V			BIA 1972
 14	208	NAKOI	BIA	1972	2168	/eoir/vll/intdec/vol14/2168.pdf		V			BIA 1972
 14	213	UNIVERSITY OF OKLAHOMA	Reg. Comm.	1972	2169	/eoir/vll/intdec/vol14/2169.pdf		V+A			Reg. Comm. 1972
@@ -1292,7 +1294,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 14	342	DONOSO	BIA	1973	2198	/eoir/vll/intdec/vol14/2198.pdf		V			BIA 1973
 14	344	HSU	Reg. Comm.	1973	2199	/eoir/vll/intdec/vol14/2199.pdf		V+A			Reg. Comm. 1973
 14	347	PEREZ-ECHEVERRIA	BIA	1973	2200	/eoir/vll/intdec/vol14/2200.pdf		V			BIA 1973
-14	349	KO	Deptuy A.C.	1973	2201	/eoir/vll/intdec/vol14/2201.pdf		V+A	Ko, 14 I&N Dec. 349 (Dep. Assoc. Comm'r 1973)	EOIR's lists disagree	Deptuy A.C. 1973
+14	349	KO	Deptuy A.C.	1973	2201	/eoir/vll/intdec/vol14/2201.pdf		V+A			Deptuy A.C. 1973
 14	354	VARGAS	Reg. Comm.	1973	2202	/eoir/vll/intdec/vol14/2202.pdf		V+A			Reg. Comm. 1973
 14	357	CHIM	Reg. Comm.	1973	2203	/eoir/vll/intdec/vol14/2203.pdf		V+A			Reg. Comm. 1973
 14	361	ACOSTA	D.D.	1973	2204	/eoir/vll/intdec/vol14/2204.pdf		V+A			D.D. 1973
@@ -2056,7 +2058,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 19	77	CARRILLO	BIA	1984	2965	/eoir/vll/intdec/vol19/2965.pdf		V			BIA 1984
 19	81	CHU	BIA	1984	2966	/eoir/vll/intdec/vol19/2966.pdf		V			BIA 1984
 19	90	McMULLEN	BIA	1984	2967	/eoir/vll/intdec/vol19/2967.pdf		V			BIA 1984
-19	101	VILLANUEVA	BIA	1984	296	/eoir/vll/intdec/vol19/2968.pdf		V			BIA 1984
+19	101	VILLANUEVA	BIA	1984	2968	/eoir/vll/intdec/vol19/2968.pdf		V		EOIR's link text says ID 296; its PDF is 2968.pdf	BIA 1984
 19	105	SANTOS	BIA	1984	2969	/eoir/vll/intdec/vol19/2969.pdf		V			BIA 1984
 19	114	CHICAS	BIA	1984	2970	/eoir/vll/intdec/vol19/2970.pdf		V			BIA 1984
 19	119	REPUYAN	BIA	1984	2971	/eoir/vll/intdec/vol19/2971.pdf		V			BIA 1984
@@ -2532,7 +2534,6 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 23	1	OPARAH	BIA	2000	3441	/eoir/vll/intdec/vol23/3441.pdf		V			BIA 2000
 23	5	GOOLCHARAN	BIA	2001	3442	/eoir/vll/intdec/vol23/3442.pdf		V			BIA 2001
 23	9	CRAMMOND	BIA	2001	3443	/eoir/vll/intdec/vol23/3443.pdf	vacated, 23 I&N Dec.	V			BIA 2001
-23	23	MALTA			3498	/eoir/vll/intdec/vol23/3498.pdf	I&N Dec. 656 (BIA 2004)	V		no (tribunal year)	
 23	38	NORTHWEST AIRLINES FLIGHT NW1821	BIA	2001	3444	/eoir/vll/intdec/vol23/3444.pdf		V			BIA 2001
 23	43	HERRERA	BIA	2001	3445	/eoir/vll/intdec/vol23/3445.pdf		V			BIA 2001
 23	45	KAO AND LIN	BIA	2001	3446	/eoir/vll/intdec/vol23/3446.pdf		V			BIA 2001
@@ -2567,8 +2568,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 23	423	ROMALEZ	BIA	2002	3475	/eoir/vll/intdec/vol23/3475.pdf		V			BIA 2002
 23	448	SMALL	BIA	2002	3476	/eoir/vll/intdec/vol23/3476.pdf		V			BIA 2002
 23	458	BLANCAS	BIA	2002	3477	/eoir/vll/intdec/vol23/3477.pdf		V			BIA 2002
-23	462	BECERRA-MIRANDA, superseded	BIA	2002	1768	/eoir/vll/intdec/vol12/1768.pdf		V		listed under volume 12; 2 decisions listed at this address	BIA 2002
-23	462	S-H-	BIA	2002	3478	/eoir/vll/intdec/vol23/3478.pdf		V		2 decisions listed at this address	BIA 2002
+23	462	S-H-	BIA	2002	3478	/eoir/vll/intdec/vol23/3478.pdf		V			BIA 2002
 23	467	RECINAS	BIA	2002	3479	/eoir/vll/intdec/vol23/3479.pdf		V			BIA 2002
 23	474	M-B-A	BIA	2002	3480	/eoir/vll/intdec/vol23/3480.pdf		V			BIA 2002
 23	491	MARTIN	BIA	2002	3481	/eoir/vll/intdec/vol23/3481.pdf	(Reposted due to editorial change)	V			BIA 2002
@@ -2588,6 +2588,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 23	629	R-S-H-	BIA	2003	3495	/eoir/vll/intdec/vol23/3495.pdf		V		no «Dec.»	BIA 2003
 23	645	GADDA	BIA	2003	3496	/eoir/vll/intdec/vol23/3496.pdf		V			BIA 2003
 23	651	VARGAS	BIA	2004	3497	/eoir/vll/intdec/vol23/3497.pdf		V			BIA 2004
+23	656	MALTA	BIA	2004	3498	/eoir/vll/intdec/vol23/3498.pdf		V		EOIR prints the volume twice	BIA 2004
 23	661	K-A-	BIA	2004	3499	/eoir/vll/intdec/vol23/3499.pdf		V			BIA 2004
 23	668	CISNEROS-GONZALEZ			3500	/eoir/vll/intdec/vol23/3500.pdf		V		no (tribunal year)	
 23	677	L-K-	BIA	2004	3501	/eoir/vll/intdec/vol23/3501.pdf		V			BIA 2004
@@ -2924,6 +2925,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 26	542	SIMEIO SOLUTIONS, LLC	AAO	2015	3832	/sites/default/files/eoir/pages/attachments/2015/04/16/3832.pdf		V+A			AAO 2015
 26	550	SILVA-TREVINO	A.G.	2015	3833	/sites/default/files/pages/attachments/2015/07/16/3833_correction.pdf		V			A.G. 2015
 26	555	MONTIEL	BIA	2015	3834	/sites/default/files/eoir/pages/attachments/2015/04/17/3834.pdf		V			BIA 2015
+26	559	FITZPATRICK	BIA	2015	3835	/file/3835pdf/download		V			BIA 2015
 26	563	J-H-J-	BIA	2015	3836	/sites/default/files/pages/attachments/2015/05/12/3836_0.pdf		V			BIA 2015
 26	566	AGOUR	BIA	2015	3837	/sites/default/files/pages/attachments/2015/05/18/3837_0.pdf		V			BIA 2015
 26	586	Z-Z-O-	BIA	2015	3838	/sites/default/files/pages/attachments/2015/05/26/3838.pdf		V			BIA 2015
@@ -3003,7 +3005,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 27	189	W-Y-C-& H-O-B-	BIA	2018	3912	/media/931126/dl?inline		V			BIA 2018
 27	194	CASTILLO ANGULO	BIA	2018	3913	/media/932286/dl?inline		V			BIA 2018
 27	207	SINIAUSKAS	BIA	2018	3914	/media/932961/dl?inline		V			BIA 2018
-27	211	J-C-H-F-	BIA	2018	3915	/media/936491/dl?inline	ID	V			BIA 2018
+27	211	J-C-H-F-	BIA	2018	3915	/media/936491/dl?inline		V			BIA 2018
 27	219	MENDEZ	BIA	2018	3916	/media/938046/dl?inline		V			BIA 2018
 27	226	E-F-H-L-	A.G.	2018	3917	/media/939151/dl?inline		V			A.G. 2018
 27	227	A-B-	A.G.	2018	3918	/media/939461/dl?inline		V			A.G. 2018
@@ -3022,7 +3024,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 27	382	ORTEGA-LOPEZ	BIA	2018	3931	/media/964451/dl?inline		V			BIA 2018
 27	399	MEDINA-JIMENEZ	BIA	2018	3932	/media/964571/dl?inline		V			BIA 2018
 27	405	L-A-B-R- et al.	A.G.	2018	3933	/media/965556/dl?inline		V			A.G. 2018
-27	420	J. M. ACOSTA	BIA	2018	3934	/media/966781/dl?inline	ID	V			BIA 2018
+27	420	J. M. ACOSTA	BIA	2018	3934	/media/966781/dl?inline		V			BIA 2018
 27	441	BERMUDEZ-COTA	BIA	2018	3935	/media/966996/dl?inline		V			BIA 2018
 27	449	VALENZUELA GALLARDO	BIA	2018	3936	/media/967921/dl?inline		V			BIA 2018
 27	462	S-O-G- & F-D-B-	A.G.	2018	3937	/media/969211/dl?inline		V			A.G. 2018
@@ -3126,7 +3128,7 @@ vol	page	name	tribunal	year	id	pdf	note	lists	other	flags	inner
 28	437	LAGUERRE	BIA	2022	4035	/media/1185906/dl?inline		V			BIA 2022
 28	450	KOAT	BIA	2022	4036	/media/1187571/dl?inline		V			BIA 2022
 28	460	F-R-A-	BIA	2022	4037	/media/1189536/dl?inline		V			BIA 2022
-28	472	T-C-A-	BIA	2022	4038	/media/1208956/dl?inline	ID	V			BIA 2022
+28	472	T-C-A-	BIA	2022	4038	/media/1208956/dl?inline		V			BIA 2022
 28	494	M-M-A-	BIA	2022	4039	/media/1212206/dl?inline		V			BIA 2022
 28	508	C. MORGAN	BIA	2022	4040	/media/1213346/dl?inline		V			BIA 2022
 28	518	S. WONG	BIA	2022	4041	/media/1215406/dl?inline		V			BIA 2022

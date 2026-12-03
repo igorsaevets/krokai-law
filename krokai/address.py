@@ -214,12 +214,17 @@ def _decision_fetch(keys, keymap):
     """K043b: «Download it» named no place - the drafter of a filed letter was sent to download an I&N decision with
     no word of where EOIR keeps it. For each cited I&N decision no file in the sources IS, the command for EOIR's own
     PDF (`suggest`, from EOIR's list - never a URL built from the address). Other kinds keep the line as it was."""
+    from .eoir import download_notes
     from .suggest import suggest_for_key
     cmds = []
     for k in sorted(k for k in keys if k and k[0] == "indec" and not keymap.resolve(k)):
         s = suggest_for_key(k)
-        if s and s.command and s.command not in cmds:
-            cmds.append(s.command)
+        if s and s.command and not any(c.startswith(s.command) for c in cmds):
+            # K043f (A13): the command alone - a volume 8-22 PDF downloaded through this line stayed unknown to
+            # `check` (its file prints no citation; the block's rename advice never reached this line), and an ID
+            # written as the page was fetched with no word that the page was wrong.
+            extra = download_notes(int(k[1]), int(k[2]))
+            cmds.append(s.command + (" (%s)" % "; ".join(extra) if extra else ""))
     return (" - EOIR's PDF: %s" % "; ".join(cmds[:3])) if cmds else ""
 
 

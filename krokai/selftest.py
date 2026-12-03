@@ -11358,6 +11358,234 @@ def suite_k043b_eoir(tmp):
        and "index built %s, volumes 8-30" % (i.built if i else "?") in txt4, txt4[-500:])
 
 
+K043F_FIX = (
+    "k043f: EOIR's «BIA Dec. 2014» is the Board - a correct «(BIA 2014)» agrees, «(AAO 2014)» differs",
+    "k043f: a spelled-out tribunal is read - «Board of Immigration Appeals» agrees, «Administrative Appeals Office» "
+    "differs from the Board",
+    "k043f: a parenthetical that is not (tribunal year) compares nothing - «emphasis added», «citing …», «quoting the "
+    "Commissioner», «decided under the 1952 Act»",
+    "k043f: a decision EOIR prints under the citation that superseded it stays in its own volume with no first page",
+    "k043f: a citation of it is named by its ID's place, never «no decision starts»; another name there is not",
+    "k043f: a PDF linked as «/file/…/download» is a row",
+    "k043f: a caption that prints the volume twice is filed at its real first page",
+    "k043f: a row with no (tribunal year) agrees on what it has - the line names the name alone",
+    "k043f: a short name is compared word for word - «Wu» is not «LI», «Li» is",
+    "k043f: a mistyped ID in the link text loses to the PDF's file name",
+    "k043f: «MATTER OF X» and «…, INC.,» are read; a lowercase «as a matter of law» is no name",
+    "k043f: one PDF at two first pages - both rows flagged, a citation of either is 🟡 naming both",
+    "k043f: EOIR's note on an AGREEING citation reaches the console",
+    "k043f: «Download it - EOIR's PDF» carries the rename (volumes 8-22) and the ID-as-page address",
+    "k043f: the year is the one EOIR gives for the draft's tribunal - «(A.G. 2014)» differs from «BIA 2014; A.G. 2015»",
+    "k043f: initials compare party by party - «S-C-Y-» is not «S-»; «Y-L-» names the first of «Y-L-, A-G- & R-S-R-»",
+    "k043f: REPORT.md and the lines say what was read, never that EOIR's list is complete",
+    "k043f: a citation with nothing to compare is «address only», never counted as agreeing",
+    "k043f: shipped data - every paged row looks up as itself; no name carries a status; none filed under another volume",
+    "k043f: shipped data - every tribunal label names a family; every numeric PDF name equals its ID",
+    "k043f: shipped data - every PDF at two first pages is flagged; every row without a page has an ID and EOIR's note",
+    "k043f: shipped data - the panel's rows: a «download» link, a doubled volume, two superseded decisions, «BIA Dec.»",
+)
+
+
+def suite_k043f_eoir(tmp):
+    """K043f (2026-12-03): the K043b panel proved the EOIR decision check false both ways - a 🔴 on correct citations
+    («(BIA 2010)» against EOIR's own «BIA Dec. 2010», a spelled-out tribunal, «(emphasis added)»), «no decision starts»
+    about decisions EOIR lists (a «/file/…/download» link, a doubled citation, two superseded decisions filed at their
+    superseder's address), and a ✓ where nothing was compared. Fictional list pages (volume 92, invented names) go
+    through the REAL parser and merge; four pins read invariants of the SHIPPED data, so the next parser hole of these
+    classes turns a pin red. A module without the fix (R0) turns the pins red and never crashes the suite (E-1064)."""
+    try:
+        from krokai import eoir
+        from krokai.address import _decision_fetch
+        from krokai.citations import load_packs
+    except ImportError as e:
+        for name in K043F_FIX:
+            ok(name, False, "no krokai.eoir: %s" % e)
+        return
+    packs = load_packs(["us-immigration", "us-federal"])
+
+    def attempt(fn):
+        try:
+            return fn()
+        except Exception as e:                  # noqa: BLE001 - R0 lacks the new API: a red pin, never a crash
+            return "CRASH %s: %s" % (type(e).__name__, e)
+
+    def a(h, t):
+        return '<a href="%s">%s</a>' % (h, t)
+
+    def tr(cap, link):
+        return '<tr><td><strong>%s</td><td class="r">%s</td></tr>\n' % (cap, link)
+    P = "/eoir/vll/intdec/vol92/%s.pdf"
+    V = ("<html><head><title>Precedent Decisions | Volume 92</title></head><body><table>\n"
+         + tr("ALDER</strong>, 92 I&amp;N Dec. 100 (BIA 2014)", a(P % "3800", "ID 3800"))
+         + tr("BIRCH</strong>, superseded, 95 I&amp;N Dec. 10 (A.G. 2024)", a(P % "3801", "3801"))
+         + tr("CEDAR</strong>, 92 I&amp;N Dec. 120 (BIA 2014)", a(P % "3802", "ID 3802"))
+         + tr("DOGWOOD</strong>, 92 I&amp;N Dec. 130 (BIA 2014)", a("/file/3803pdf/download", "ID")
+              + a("/file/3803pdf/download", "3803"))
+         + tr("ELM</strong>, 92 I &amp; N Dec. 92 I&amp;N Dec. 140 (BIA 2014)", a(P % "3804", "ID 3804"))
+         + tr("FIR</strong>, 92 I&amp;N Dec. 150 (BIA Dec. 2014)", a(P % "3805", "ID 385"))
+         + tr("GUM</strong>, 92 I&amp;N Dec. 160", a(P % "3806", "ID 3806"))
+         + tr("LI</strong>, 92 I&amp;N Dec. 170 (D.D. 2014)", a(P % "3807", "ID 3807"))
+         + tr("HAZEL</strong>, 92 I&amp;N Dec. 180 (BIA 2014; A.G. 2015)", a(P % "3808", "ID 3808"))
+         + tr("S-</strong>, 92 I&amp;N Dec. 190 (A.C. 2014)", a(P % "3809", "ID 3809"))
+         + tr("Y-L-, A-G- &amp; R-S-R-</strong>, 92 I&amp;N Dec. 200 (BIA 2014)", a(P % "3810", "ID 3810"))
+         + tr("IVY</strong>, 92 I&amp;N Dec. 210 (BIA 2014), modified, 95 I&amp;N Dec. 20 (A.G. 2024)",
+              a(P % "3811", "ID 3811"))
+         + "</table></body></html>")
+    A = ("<html><head><title>DHS/AAO/INS Decisions</title></head><body><h2>Volume 92</h2>\n<p><strong>Cedar</strong>, "
+         "92 I&amp;N Dec. " + a(P % "3802", "125") + " (BIA 2014) (PDF)</p>\n</body></html>")
+    pages = [{"url": "https://example.invalid/v92", "kind": "V", "html": V, "sha256": "0" * 64, "fetched": "2026-12-01"},
+             {"url": "https://example.invalid/dhs", "kind": "A", "html": A, "sha256": "1" * 64, "fetched": "2026-12-01"}]
+    built = attempt(lambda: eoir.build(pages))
+    rows = built[0] if isinstance(built, tuple) else []
+    idx = eoir.Index(rows, ["built: 2026-12-01", "volumes read: 92"])
+    by = {}
+    for r in rows:
+        by.setdefault(r["name"].upper(), []).append(r)
+    info = {"built": "2026-12-01", "volumes": "92", "decisions": len(rows), "first": 92}
+
+    def cc(text):
+        recs = attempt(lambda: eoir.cite_check(text, packs, idx))
+        return recs[0] if isinstance(recs, list) and recs else {}
+
+    def st(text):
+        c = cc(text)
+        return c.get("status"), c.get("why"), c.get("compared")
+
+    def say(text):
+        c = cc(text)
+        return attempt(lambda: eoir.say(dict(c, places={}), info)) if c else ""
+
+    def block(texts):
+        recs = [dict(cc(t), tier="A", file="case/letter.md", on_disk=True) for t in texts]
+        lines = []
+        attempt(lambda: eoir.print_block({"index": info, "cites": recs}, printer=lines.append))
+        md = attempt(lambda: "\n".join(eoir.report_md({"index": info, "cites": recs})))
+        return "\n".join(lines), md if isinstance(md, str) else ""
+
+    ALL = ["tribunal", "year", "name"]
+    F = "Matter of Fir, 92 I&N Dec. 150 (%s)."
+    ok(K043F_FIX[0], st(F % "BIA 2014") == ("agrees", [], ALL) and st(F % "AAO 2014")[:2] == ("differs", ["tribunal"]),
+       "%s | %s" % (st(F % "BIA 2014"), st(F % "AAO 2014")))
+    b1, b2 = st(F % "Board of Immigration Appeals 2014"), st(F % "Administrative Appeals Office 2014")
+    ok(K043F_FIX[1], b1 == ("agrees", [], ALL) and b2[:2] == ("differs", ["tribunal"]), "%s | %s" % (b1, b2))
+    ex = [st(F % p) for p in ("emphasis added", "citing Matter of Quince", "quoting the Commissioner",
+                              "decided under the 1952 Act")]
+    ok(K043F_FIX[2], ex == [("agrees", [], ["name"])] * 4, ex)
+    br = (by.get("BIRCH") or [{}])[0]
+    ok(K043F_FIX[3], (br.get("vol"), br.get("page")) == (92, 0) and (br.get("note") or "").startswith(
+        "superseded, 95 I&N Dec. 10 (A.G. 2024)") and "no first page" in (br.get("flags") or "")
+       and not any((r["vol"], r["page"]) == (95, 10) for r in rows), str(br)[:300])
+    s4, s4b = say("Matter of Birch, 92 I&N Dec. 110 (BIA 2014)."), say("See 92 I&N Dec. 3801.")
+    ok(K043F_FIX[4], st("Matter of Birch, 92 I&N Dec. 110 (BIA 2014).")[0] == "unpaged" and "«BIRCH» (ID 3801)" in s4
+       and "no decision in EOIR's list starts" not in s4
+       and st("Matter of Zinnia, 92 I&N Dec. 110 (BIA 2014).")[0] == "not a first page"
+       and st("See 92 I&N Dec. 3801.")[0] == "id as page" and "its address is" not in s4b, "%s | %s" % (s4, s4b))
+    dg = (by.get("DOGWOOD") or [{}])[0]
+    ok(K043F_FIX[5], (dg.get("page"), dg.get("pdf"), dg.get("id"), dg.get("note")) == (130, "/file/3803pdf/download",
+                                                                                   "3803", "")
+       and st("Matter of Dogwood, 92 I&N Dec. 130 (BIA 2014).")[0] == "agrees", str(dg)[:200])
+    el = (by.get("ELM") or [{}])[0]
+    ok(K043F_FIX[6], el.get("page") == 140 and "volume twice" in (el.get("flags") or "")
+       and not any((r["vol"], r["page"]) == (92, 92) for r in rows), str(el)[:200])
+    g7 = "Matter of Gum, 92 I&N Dec. 160 (AAO 1900)."
+    ok(K043F_FIX[7], st(g7) == ("agrees", [], ["name"]) and "(the name compared)" in say(g7), "%s %s" % (st(g7), say(g7)))
+    ok(K043F_FIX[8], st("Matter of Wu, 92 I&N Dec. 170 (D.D. 2014).")[:2] == ("differs", ["name"])
+       and st("Matter of Li, 92 I&N Dec. 170 (D.D. 2014).")[0] == "agrees",
+       "%s" % (st("Matter of Wu, 92 I&N Dec. 170 (D.D. 2014)."),))
+    fr = (by.get("FIR") or [{}])[0]
+    ok(K043F_FIX[9], fr.get("id") == "3805" and "link text says ID 385" in (fr.get("flags") or "")
+       and st("See 92 I&N Dec. 385.")[0] != "id as page" and st("See 92 I&N Dec. 3805.")[0] == "id as page", str(fr)[:200])
+    c10 = cc("Matter of ALDER HOLDINGS, INC., 92 I&N Dec. 100 (BIA 2014).")
+    c10b = cc("As a matter of law, see Matter of Alder, 92 I&N Dec. 100 (BIA 2014).")
+    ok(K043F_FIX[10], st("MATTER OF WRONGNAME, 92 I&N Dec. 100 (BIA 2014).")[:2] == ("differs", ["name"])
+       and c10.get("name") == "ALDER HOLDINGS, INC." and c10.get("status") == "agrees"
+       and c10b.get("name") == "Alder" and c10b.get("status") == "agrees", "%s | %s" % (c10.get("name"), c10b.get("name")))
+    two = [r for r in rows if r["name"].upper() == "CEDAR"]
+    s11a, s11b = say("Matter of Cedar, 92 I&N Dec. 120 (BIA 2014)."), say("Matter of Cedar, 92 I&N Dec. 125 (BIA 2014).")
+    ok(K043F_FIX[11], len(two) == 2 and all("one PDF at two first pages" in r["flags"] for r in two)
+       and st("Matter of Cedar, 92 I&N Dec. 120 (BIA 2014).")[0] == "two first pages" and "92 I&N Dec. 125" in s11a
+       and st("Matter of Cedar, 92 I&N Dec. 125 (BIA 2014).")[0] == "two first pages" and "92 I&N Dec. 120" in s11b,
+       "%s | %s" % (s11a, s11b))
+    txt12, _md = block(["Matter of Ivy, 92 I&N Dec. 210 (BIA 2014)."])
+    ok(K043F_FIX[12], "✓ 1 citation agrees" in txt12 and "EOIR's note: «modified, 95 I&N Dec. 20 (A.G. 2024)»" in txt12,
+       txt12[-400:])
+
+    class _NoFile(object):
+        def resolve(self, k):
+            return None
+    d_old = attempt(lambda: _decision_fetch([("indec", "8", "59")], _NoFile()))
+    eoir.use(idx)
+    try:
+        d_id = attempt(lambda: _decision_fetch([("indec", "92", "3800")], _NoFile()))
+    finally:
+        eoir.use(None)
+    ok(K043F_FIX[13], "«8-I-N-Dec-59.pdf»" in str(d_old) and "krokai fetch" in str(d_old)
+       and "3800 is EOIR's ID number of «ALDER, 92 I&N Dec. 100 (BIA 2014)» - its address is 92 I&N Dec. 100" in str(d_id),
+       "%s | %s" % (d_old, d_id))
+    h = "Matter of Hazel, 92 I&N Dec. 180 (%s)."
+    ok(K043F_FIX[14], st(h % "A.G. 2014")[:2] == ("differs", ["year"]) and st(h % "A.G. 2015")[0] == "agrees"
+       and st(h % "BIA 2014")[0] == "agrees", "%s" % (st(h % "A.G. 2014"),))
+    ok(K043F_FIX[15], st("Matter of S-C-Y-, 92 I&N Dec. 190 (A.C. 2014).")[:2] == ("differs", ["name"])
+       and st("Matter of S-, 92 I&N Dec. 190 (A.C. 2014).")[0] == "agrees"
+       and st("Matter of Y-L-, 92 I&N Dec. 200 (BIA 2014).")[0] == "agrees",
+       "%s" % (st("Matter of S-C-Y-, 92 I&N Dec. 190 (A.C. 2014)."),))
+    _t16, md16 = block(["Matter of Alder, 92 I&N Dec. 100 (BIA 2014).", "Matter of Quince, 91 I&N Dec. 5 (BIA 2010)."])
+    s16 = say("Matter of Quince, 91 I&N Dec. 5 (BIA 2010).")
+    ok(K043F_FIX[16], "every precedent it publishes" not in md16 and "a ✓ names what it compared" in md16
+       and "| ✓ agrees (the tribunal, the year and the name) |" in md16
+       and "volume 91 is not among the volumes this index reads (92) - not checked" in s16, "%s | %s" % (md16[:200], s16))
+    txt17, _md = block(["See 92 I&N Dec. 100."])
+    ok(K043F_FIX[17], st("See 92 I&N Dec. 100.")[0] == "address only" and "✓" not in txt17
+       and "1 citation gives only an address EOIR lists" in txt17, txt17[-300:])
+
+    # -- the SHIPPED data's invariants (A18): each class the panel found, so its next member turns a pin red
+    ship = eoir.load()
+    srows = ship.rows if ship else []
+    bad18 = []
+    for r in srows:
+        if r["page"]:
+            s, rs, _nb = ship.lookup(r["vol"], r["page"])
+            if not (s == "listed" and rs and rs[0] is r or s == "ambiguous" and "decisions listed at" in r["flags"]):
+                bad18.append(("lookup", r["vol"], r["page"], s))
+        if re.search(r"(?i)[,;]\s*(?:superseded|overruled|vacated|modified|reversed|withdrawn)\b", r["name"]):
+            bad18.append(("status in the name", r["vol"], r["page"], r["name"]))
+        if r["page"] and "listed under volume" in r["flags"]:
+            bad18.append(("another volume", r["vol"], r["page"], r["flags"]))
+    ok(K043F_FIX[18], len(srows) >= 3000 and not bad18, bad18[:6])
+    bad19 = []
+    fam = getattr(eoir, "families", None)
+    for r in srows:
+        for inner in (r.get("inner") or "", attempt(lambda: eoir._other_inner(r))):
+            for part in re.split(r"[;,]", inner if isinstance(inner, str) else ""):
+                y = re.search(r"(?<!\d)(?:1[89]|20)\d\d(?!\d)", part)
+                lab = (part[:y.start()] if y else part).strip(" ,;")
+                if re.search(r"[A-Za-z]", lab) and not (fam and fam(lab)):
+                    bad19.append(("label", r["vol"], r["page"], lab))
+        stem = os.path.splitext(os.path.basename(r["pdf"].split("?")[0]))[0]
+        if r["id"] and stem.isdigit() and int(stem) != int(r["id"]):
+            bad19.append(("id", r["vol"], r["page"], r["id"], stem))
+    ok(K043F_FIX[19], len(srows) >= 3000 and not bad19, bad19[:6])
+    bad20, pdfs = [], {}
+    two_pages = getattr(eoir, "TWO_PAGES", "one PDF at two first pages")
+    for r in srows:
+        if r["page"] and r["pdf"]:
+            pdfs.setdefault(r["pdf"], []).append(r)
+        if not r["page"] and not (r["id"].isdigit() and r["note"]):
+            bad20.append(("no page, no id / note", r["vol"], r["name"]))
+    for p, rs in pdfs.items():
+        if len({(r["vol"], r["page"]) for r in rs}) > 1:
+            bad20 += [("unflagged", r["vol"], r["page"], r["name"]) for r in rs if two_pages not in r["flags"]]
+    ok(K043F_FIX[20], len(srows) >= 3000 and not bad20 and any(two_pages in r["flags"] for r in srows), bad20[:6])
+    at = lambda v, p: [r for r in srows if (r["vol"], r["page"]) == (v, p)]      # noqa: E731
+    unp = sorted((r["vol"], "23 I&N Dec. 462" in r["note"]) for r in srows if not r["page"])
+    c21 = at(25, 341)
+    ok(K043F_FIX[21], [r["pdf"].endswith("/download") for r in at(26, 559)] == [True]
+       and ["volume twice" in r["flags"] for r in at(23, 656)] == [True] and len(at(23, 462)) == 1
+       and unp == [(12, True), (13, True)] and len(c21) == 1 and c21[0]["inner"] == "BIA Dec. 2010"
+       and bool(fam) and fam("BIA Dec.") == frozenset(["BIA"]), "%s %s %s" % (unp, [r["pdf"] for r in at(26, 559)],
+                                                                              len(at(23, 462))))
+
+
 def suite_k114_update(tmp):
     """K114: an installed krokai learns of a release - as facts, never by itself updating anything."""
     import argparse
@@ -11704,6 +11932,7 @@ def main():
         suite_k104c_view(tmp)
         suite_k104d_rings(tmp)
         suite_k043b_eoir(tmp)
+        suite_k043f_eoir(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

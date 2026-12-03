@@ -23,7 +23,10 @@ readings are kept, and a draft that follows EITHER is not called wrong. EOIR's o
 by , 23 I&N Dec. 207 (BIA 2002)», «appeal sustained») is carried verbatim - this module never judges whether a
 decision is good law, and a row without a note is NOT a statement that it is.
 Absence is not evidence: a volume whose page was not read says «not checked», a decision newer than the build says
-«newer than this index», a volume before EOIR's online lists (1-7) says so - never «does not exist».
+«newer than this index», a volume before the ones this index reads (8-30 since K043b; EOIR also publishes listings
+and indexes of volumes 1-7, which it does not read) says so - never «does not exist». And a list is not complete by
+construction: K043f found a decision EOIR lists behind a link of another shape, one filed under a doubled citation and
+two printed with no first page of their own (the K043b panel), so «no decision starts here» names what may explain it.
 
 🔴 No language model stands between EOIR and the data file (hard rule: bytes in, bytes out). `build` is plain
 parsing; the shipped file names every page it was built from, with its sha256, so anyone can rebuild and compare.
@@ -39,7 +42,7 @@ import unicodedata
 
 __all__ = ["parse_page", "build", "write_tsv", "read_tsv", "Index", "load", "use", "tribunal", "names_agree",
            "cite_check", "caption", "pdf_url", "DATA_FILE", "scan", "groups", "say", "print_block", "report_md",
-           "suggestion"]
+           "suggestion", "families", "download_notes"]
 
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "eoir-decisions.tsv")
 BASE = "https://www.justice.gov"
@@ -55,14 +58,23 @@ _A = re.compile(r'(?is)<a\b[^>]*?\bhref\s*=\s*"([^"]*)"[^>]*>(.*?)</a\s*>')
 # The link EOIR puts on a decision: «ID nnnn», «ID&nbsp;4003» (vol. 28), a bare «1090» (vols. 9-14), the page
 # number itself (the DHS/AAO/INS page) - or no text at all (vol. 28, twice). A PDF-shaped href is the test.
 _NUM_LINK = re.compile(r"(?i)^\s*(?:ID)?\s*(\d{1,5})\s*$")
-_PDFISH = re.compile(r"(?i)\.pdf\b|/dl\b|/media/\d")
+# K043f (A5): FITZPATRICK, 26 I&N Dec. 559 links its PDF as «/file/3835pdf/download» (type application/pdf, live
+# 2026-12-03) - the only row of that shape, so the decision was missing from the index and «no decision starts at»
+# was said of it. Part 1's link census counted with this same pattern and could not see it (E-1105).
+_PDFISH = re.compile(r"(?i)\.pdf\b|/dl\b|/media/\d|/file/[^/?#\s]+/download\b")
 _VOL_HEAD = re.compile(r"(?i)\bVolume\s*0?(\d{1,2})\b")
 _TITLE = re.compile(r"(?is)<title[^>]*>(.*?)</title>")
 # The caption as EOIR prints it. Loose on purpose (the dirty rows above): «Dec» optional, any spacing, a «;» for the
 # comma, a stray short word before the volume, «(1ST VER)» inside a name. `name` is lazy and capped, so «TEXPERTS,
 # INC., 29 I&N Dec. 491» keeps «, INC.» and a headnote sentence is never a name.
+# K043f (A6): «MALTA, 23 I & N Dec. 23 I&N Dec. 656 (BIA 2004)» - EOIR prints the volume twice; read once, the row was
+# filed at 23/23 with no (tribunal year), and «23 I&N Dec. 656» was «no decision starts». `twice` takes the repeat.
 _NAME = (r"(?P<name>[^\s(](?:[^()]|\([^()]{0,24}\)){0,110}?)\s*[,;]\s*(?P<stray>[a-z]{1,3}\s+)?"
-         r"(?P<vol>\d{1,2})\s*(?P<inn>I\s*&\s*N|I\s*N|&\s*N)\s*(?P<dec>Dec\b\.?)?")       # «27 IN Dec.», «10 &N Dec.»
+         r"(?P<vol>\d{1,2})\s*(?P<inn>I\s*&\s*N|I\s*N|&\s*N)\s*(?P<dec>Dec\b\.?)?"        # «27 IN Dec.», «10 &N Dec.»
+         r"(?P<twice>\s*(?P=vol)\s*I\s*&\s*N\s*Dec\b\.?)?")
+# K043f (A4): a status word right after the name - «BECERRA-MIRANDA, superseded, 23 I&N Dec. 462 (BIA 2002)» on the
+# volume-12 page: the citation is the SUPERSEDING decision's; EOIR printed none of this decision's own.
+_STATUS_TAIL = re.compile(r"(?i)\s*[,;]\s*(superseded|overruled|vacated|modified|reversed|withdrawn)\b[^,;]*$")
 _ROWISH = re.compile(r"(?i)I\s*&(?:amp;)?\s*N|(?<![A-Za-z])(?:IN|&(?:amp;)?N)\s*Dec\b")
 CAPTION = re.compile(r"^" + _NAME + r"\s*(?P<page>\d{1,4})\s*\((?P<inner>[^()]*\d{4}[^()]*)\)(?P<rest>.*)$", re.S)
 # The row whose caption has no «(tribunal year)» still names a volume and a page - kept, flagged.
@@ -168,6 +180,15 @@ def parse_page(html_text, list_kind):
         pdf, eid = idl[0] if idl else ((pagel or [(p_later or pdfs)[0][0]])[0], "")
         if not idl and not pagel:
             flags.append("a PDF link with no ID text")
+        # K043f (A9): the link TEXT can mistype the ID - «ID 296» on the link to 2968.pdf (VILLANUEVA, 19 I&N Dec. 101),
+        # «1007» to 1107.pdf (Y-J-G-, 9 I&N Dec. 92) - and «19 I&N Dec. 296» was then «EOIR's ID number of …». The PDF's
+        # own file name is the number EOIR files it under (both fall in their volume's ID range): it wins, flagged.
+        stem = os.path.splitext(os.path.basename(pdf.split("?")[0]))[0]
+        if eid and stem.isdigit() and int(stem) != int(eid):
+            flags.append("EOIR's link text says ID %s; its PDF is %s.pdf" % (eid, stem))
+            eid = stem
+        if g.get("twice"):
+            flags.append("EOIR prints the volume twice")
         if g.get("inn") and "&" not in g["inn"] or g.get("inn") and not g["inn"].startswith("I"):
             flags.append("«%s Dec.»" % re.sub(r"\s+", "", g["inn"]))
         if g.get("stray"):
@@ -183,6 +204,8 @@ def parse_page(html_text, list_kind):
         for _h, t in pdfs:                              # the link texts are not EOIR's note
             if t and _NUM_LINK.match(t):
                 rest = re.sub(r"(?<!\d)%s(?!\d)" % re.escape(t.strip()), " ", rest, count=1)
+            elif t and t.strip().upper() == "ID":       # K043f: FITZPATRICK's «ID» and «3835» are two links («note: ID»)
+                rest = re.sub(r"(?<![A-Za-z])ID(?![A-Za-z])", " ", rest, count=1)
         note = re.sub(r"\s+", " ", re.sub(r"\(\s*PDF\s*\)", " ", rest)).strip(" ,;")
         name = re.sub(r"(?i)^matter\s+of\s+", "", g["name"].strip(" ,;"))   # «Matter of KHAN» (vol. 28)
         y = _YEAR.search(inner)
@@ -190,6 +213,16 @@ def parse_page(html_text, list_kind):
         if list_kind == "A" and starts:
             i = bisect.bisect_right(starts, at) - 1
             listed = heads[i][1] if i >= 0 else None
+        st = _STATUS_TAIL.search(name)
+        if st:
+            # K043f (A4): read as a caption, «BECERRA-MIRANDA, superseded, 23 I&N Dec. 462 (BIA 2002)» was filed at S-H-'s
+            # address (S-H- became «two decisions», its own page «no decision starts», its ID an invented address) and
+            # merged with VILANOVA-GONZALEZ by the shared word. Kept: the page's volume, NO first page, and the status
+            # with the other decision's citation as EOIR's note.
+            note = ("%s, %d I&N Dec. %d (%s)%s" % (st.group(1), vol, pg, inner, (" " + note) if note else "")).strip()
+            name = name[:st.start()].strip(" ,;")
+            vol, pg, inner, y = (listed if listed is not None else vol), 0, "", None
+            flags.append("EOIR's list prints no first page of its own")
         if listed is not None and listed != vol:
             flags.append("listed under volume %d" % listed)
             stats["vol_mismatch"] += 1
@@ -204,13 +237,17 @@ def parse_page(html_text, list_kind):
 
 
 # ------------------------------------------------------------------------------------------------ names, tribunals
+_HYPHENS = {ord(c): "-" for c in (chr(0x2010), chr(0x2011))}     # EOIR's volume 27-28 pages: «R‑A‑F‑» (U+2011)
+
+
 def _fold(s):
-    s = unicodedata.normalize("NFKD", s or "")
+    s = unicodedata.normalize("NFKD", s or "").translate(_HYPHENS)
     return "".join(c for c in s if not unicodedata.combining(c)).casefold()
 
 
 _STOP = {"matter", "of", "in", "re", "the", "inc", "llc", "ltd", "corp", "corporation", "co", "company", "and",
-         "petitioner", "respondent", "applicant", "beneficiary", "et", "al"}
+         "petitioner", "respondent", "applicant", "beneficiary", "et", "al",
+         "superseded", "overruled", "vacated", "modified", "reversed", "withdrawn"}     # K043f: a status is no name
 _INITIALS = re.compile(r"^(?:[a-z]{1,3}-)+[a-z]{0,3}-?$")
 
 
@@ -234,74 +271,169 @@ def _close(x, y):
     return x.startswith(y) or y.startswith(x) or difflib.SequenceMatcher(None, x, y).ratio() >= 0.8
 
 
+def _parties(name):
+    """A name of initials as its parties' letters: «Y-L-, A-G- & R-S-R-» -> ['yl', 'ag', 'rsr']."""
+    t = re.sub(r"^\s*(?:matter\s+of|in\s+re)\s+", "", _fold(name))
+    out = []
+    for chunk in re.split(r"[,;&]|\band\b", t):
+        letters = "".join(w for w in re.findall(r"[a-z]+", chunk) if w not in _STOP)
+        if letters:
+            out.append(letters)
+    return out
+
+
 def names_agree(draft, listed):
-    """Is the drafter's «Matter of X» plausibly EOIR's caption at that address? Lenient on purpose: a short name
+    """Is the drafter's «Matter of X» plausibly EOIR's caption at that address? -> True, False, or None when there is
+    nothing to compare (a name with no word; initials against a full name). Lenient on purpose: a short name
     («Matter of Alpha» for «ALPHA GAMMA CENTER») agrees; a name with no word in common does not. Initials compare
-    letter by letter («D-R-» is not «C-R-»; «DEF-» is «De F-»); «Y-L-» for «Y-L-, A-G- & R-S-R-» agrees (a prefix)."""
-    if _initials(listed) or _initials(draft):
-        a, b = (re.sub(r"[^a-z]", "", "".join(_tokens(x))) for x in (listed, draft))
-        return bool(a and b) and (a.startswith(b) or b.startswith(a))
+    PARTY by party («D-R-» is not «C-R-»; «Y-L-» for «Y-L-, A-G- & R-S-R-» agrees - the draft names the first party).
+    K043f (the K043b panel): «S-C-Y-» agreed with «S-» (a letter prefix) and «Wu» with «LI» - a name with no word of 3+
+    letters was waved through unread (48 of EOIR's rows have none: NG, KO, WU, LI, HO …); now such a name is compared
+    word for word."""
+    if not _tokens(draft) or not _tokens(listed):
+        return None
+    di, li = _initials(draft), _initials(listed)
+    if di or li:
+        if di != li:
+            return None
+        a, b = _parties(listed), _parties(draft)
+        n = min(len(a), len(b))
+        return bool(n) and a[:n] == b[:n]
     parts = lambda ws: ws | {p for w in ws for p in w.split("-") if len(p) >= 3}       # noqa: E731
     da = parts({w for w in _tokens(draft) if len(w) >= 3})
     lb = parts({w for w in _tokens(listed) if len(w) >= 3})
-    if not (da and lb):
-        return True
-    return any(_close(x, y) for x in da for y in lb)
+    if da and lb:
+        return any(_close(x, y) for x in da for y in lb)
+    return bool(set(_tokens(draft)) & set(_tokens(listed)))
 
 
 # EOIR's labels (census 2026-12-01: BIA 2 742, Reg. Comm. 155, D.D. 114, A.G. 89, R.C. 63, A.C. 54, Comm. 49 …, AAO
 # 12) and a drafter's spellings, to one word each. The legacy INS officers are ONE family: EOIR's two lists disagree
 # INSIDE it («A.C.» on one, «Acting R.C.» on the other), so a drafter's exact officer title is never called wrong -
-# only a different FAMILY is (the Board, the AAO, the Attorney General). A label not recognised is compared as
-# written (dots, spaces and case dropped), never guessed into a family.
-_TRIB = {"bia": "BIA", "board": "BIA", "aao": "AAO", "ag": "A.G.", "attygen": "A.G.", "attorneygeneral": "A.G.",
-         "attorneygen": "A.G."}
-_INS = re.compile(r"^(?:act(?:ing)?|dep(?:uty)?|asst|assit)?(?:ac|rc|dd|dc|c|oic|ins|dir|regcomm|reg|assoccomm)"
-                  r"|comm|director|officer|regional|district")
+# only a different FAMILY is (the Board, the AAO, the Attorney General). A label with no family word is NOT compared.
+# K043f (the K043b panel): a label not recognised used to be compared as written, so EOIR's own «BIA Dec. 2010»
+# (C-T-L-, 25 I&N Dec. 341), «Deptuy A.C.» and «Dep. Assoc. Com'r» turned a correct «(BIA 2010)» red; a drafter's
+# «(Board of Immigration Appeals 1958)» was red; and «(citing Matter of X)» read as an INS officer (a bare «c»).
+# Now a label is read word by word into the families it names - EOIR's «BIA overruled Special Inquiry Officer» names
+# two, and a draft that follows either is not called wrong.
+_FAM_WORDS = {"bia": "BIA", "board": "BIA", "bd": "BIA", "aao": "AAO", "ag": "A.G.", "ins": "INS", "comm": "INS",
+              "commr": "INS", "comr": "INS", "commissioner": "INS", "rc": "INS", "dd": "INS", "ac": "INS", "dc": "INS",
+              "dac": "INS", "oic": "INS", "dir": "INS", "director": "INS", "officer": "INS", "sio": "INS"}
+_FAM_PAIRS = {("attorney", "general"): "A.G.", ("attorney", "gen"): "A.G.", ("atty", "gen"): "A.G.",
+              ("atty", "general"): "A.G.", ("administrative", "appeals"): "AAO", ("admin", "appeals"): "AAO",
+              ("admin", "app"): "AAO"}
+# A DRAFT's parenthetical is read as (tribunal year) only when every word of its label is one of these - «(emphasis
+# added)», «(quoting the Commissioner)», «(decided under the 1952 Act)» say nothing about the tribunal or the year.
+_VOCAB = set(_FAM_WORDS) | {w for p in _FAM_PAIRS for w in p} | {
+    "of", "the", "immigration", "immig", "immigr", "appeals", "app", "office", "off", "acting", "act", "deputy", "dep",
+    "deptuy", "assoc", "associate", "asst", "assistant", "assit", "regional", "reg", "regl", "district", "dist",
+    "special", "inquiry", "in", "charge", "and", "&", "en", "banc", "certified", "to", "by", "affd"}
+_MONTHS = re.compile(r"(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*"
+                     r"(?:\d{1,2}(?:st|nd|rd|th)?\s*,?\s*)?(?=(?:1[89]|20)\d\d(?!\d))")    # «BIA Mar. 3, 2010»
+
+
+def _label_words(label):
+    """«B.I.A.» -> ['bia'], «Att'y Gen.» -> ['atty', 'gen'], «D. D. aff'd R.C.» -> ['dd', 'affd', 'rc']."""
+    t = re.sub(r"['’]", "", _fold(label or ""))
+    out, run = [], ""
+    for w in re.findall(r"[a-z0-9]+|&", t):
+        if len(w) == 1 and w.isalpha():
+            run += w                                    # the letters of an abbreviation, dots dropped
+            continue
+        if run:
+            out.append(run)
+            run = ""
+        out.append(w)
+    return out + ([run] if run else [])
+
+
+def families(label, strict=False):
+    """The tribunal families a label names: BIA, AAO, A.G., INS (the legacy INS officers, ONE family). `strict` (a
+    draft's label): empty unless every word is tribunal vocabulary."""
+    words = _label_words(label)
+    if not words or strict and any(w not in _VOCAB for w in words):
+        return frozenset()
+    fam = {_FAM_WORDS[w] for w in words if w in _FAM_WORDS}
+    fam |= {f for (a, b), f in _FAM_PAIRS.items() if any(words[i:i + 2] == [a, b] for i in range(len(words) - 1))}
+    return frozenset(fam)
 
 
 def tribunal(label):
-    """A tribunal label -> its canonical word ('' when the label is empty)."""
-    t = re.sub(r"[\s.'’]", "", _fold(label or ""))
-    if not t:
-        return ""
-    if t in _TRIB:
-        return _TRIB[t]
-    if _INS.search(t):
-        return "INS"
-    return t
+    """A tribunal label -> its families joined by «+» ('' when it names none)."""
+    return "+".join(sorted(families(label)))
 
 
-def _pairs(inner):
-    """«BIA 1966; A.G. 1967» -> {(BIA, 1966), (A.G., 1967)}; «BIA, A.G. 1959» -> {(BIA, ''), (A.G., 1959)};
-    «BIA l982» -> {(BIA, '')} (the letter l for a one: the tribunal is still read, the year is not)."""
-    out = []
+def _eoir_pairs(inner):
+    """EOIR's «(…)» -> [(families, year)]: «BIA 1966; A.G. 1967» two pairs; «BIA 1961; 1962» - a part with no tribunal
+    keeps the one before it; «BIA l982» -> (BIA, '') (the letter l for a one: the tribunal is read, the year is not)."""
+    out, last = [], frozenset()
     for part in re.split(r"[;,]", inner or ""):
         y = _YEAR.search(part)
-        lab = part[:y.start()] if y else part
-        lab = re.split(r"\s+(?=\S*\d)", lab.strip(), maxsplit=1)[0].strip(" ,;")
-        lab = "" if not re.search(r"[A-Za-z]", lab) else lab
-        if lab or y:
-            out.append((tribunal(lab), y.group(1) if y else ""))
+        fam = families(part[:y.start()] if y else part)
+        if fam:
+            last = fam
+        elif y:
+            fam = last
+        if fam or y:
+            out.append((fam, y.group(1) if y else ""))
     return out
 
 
+def _date_paren(inner):
+    """A DRAFT's «(…)» -> [(families, year)], or [] when it is not a (tribunal year) parenthetical."""
+    out = []
+    for part in re.split(r"[;,]", _MONTHS.sub("", inner or "")):
+        part = part.strip()
+        if not part:
+            continue
+        m = re.match(r"^(?P<lab>[^\d]*?)\s*(?P<y>(?:1[89]|20)\d\d)?$", part)
+        if not m:
+            return []                                   # digits that are no year, words after the year
+        lab = m.group("lab").strip(" .")
+        fam = families(lab, strict=True) if lab else frozenset()
+        if lab and not fam:
+            return []
+        if fam or m.group("y"):
+            out.append((fam, m.group("y") or ""))
+    return out
+
+
+def _union(pairs):
+    return set().union(*[f for f, _y in pairs]) if pairs else set()
+
+
 def _sets(*inners):
-    ps = [p for i in inners for p in _pairs(i)]
-    return {t for t, _y in ps if t}, {y for _t, y in ps if y}
+    ps = [p for i in inners for p in _eoir_pairs(i)]
+    return _union(ps), {y for _t, y in ps if y}
 
 
-def compare(draft_inner, row):
+def _check(draft_inner, row, strict=True):
+    """-> (why, compared): which of tribunal / year differ, and which were compared at all (both lists' readings
+    count). K043f (the K043b panel): the year is the one EOIR gives FOR the draft's tribunal - «(A.G. 1962)» agreed
+    with «BIA 1962; A.G. 1963» when the two were read as separate sets."""
+    dp = _date_paren(draft_inner) if strict else _eoir_pairs(draft_inner)
+    if not dp:
+        return [], []
+    rp = _eoir_pairs(row.get("inner") or "%s %s" % (row.get("tribunal", ""), row.get("year", ""))) \
+        + _eoir_pairs(_other_inner(row))
+    dt, rt = _union(dp), _union(rp)
+    dy, ry = {y for _f, y in dp if y}, {y for _f, y in rp if y}
+    why, compared = [], []
+    if dt and rt:
+        compared.append("tribunal")
+        if not dt & rt:
+            why.append("tribunal")
+    if dy and ry:
+        compared.append("year")
+        same = {y for f, y in rp if f & dt and y}
+        if not dy & (same or ry):
+            why.append("year")
+    return why, compared
+
+
+def compare(draft_inner, row, strict=True):
     """Which of tribunal / year differ between a draft's «(…)» and the row (both lists' readings count)."""
-    dt, dy = _sets(draft_inner)
-    it, iy = _sets(row.get("inner") or "%s %s" % (row.get("tribunal", ""), row.get("year", "")),
-                   _other_inner(row))
-    why = []
-    if dt and it and not dt & it:
-        why.append("tribunal")
-    if dy and iy and not dy & iy:
-        why.append("year")
-    return why
+    return _check(draft_inner, row, strict)[0]
 
 
 def _other_inner(row):
@@ -317,6 +449,9 @@ def _other_name(row):
 # ------------------------------------------------------------------------------------------------ build, TSV
 def caption(r):
     inner = r.get("inner") or " ".join(x for x in (r.get("tribunal", ""), r.get("year", "")) if x)
+    if not r["page"]:                                   # K043f: EOIR printed no first page of this decision's own
+        return "%s, %d I&N Dec. (no first page in EOIR's list)%s" % (r["name"], r["vol"],
+                                                                     " - EOIR: «%s»" % r["note"] if r.get("note") else "")
     return "%s, %d I&N Dec. %d (%s)" % (r["name"], r["vol"], r["page"], inner)
 
 
@@ -324,7 +459,7 @@ def _same_decision(a, b):
     """Two rows at one (volume, page): the same decision? Names that agree - or, across EOIR's TWO lists, one tribunal
     family and years at most one apart: 25 of the 29 cross-list pairs whose names disagree are one decision spelled
     two ways («MONASTRA» / «Monsatra», «HSUEH» / «Hseuh»), measured on the census."""
-    if names_agree(a["name"], b["name"]):
+    if names_agree(a["name"], b["name"]) is not False:        # None (nothing to compare) merges, as before K043f
         return True
     if a["lists"] == b["lists"]:
         return False
@@ -361,7 +496,10 @@ def build(pages):
                 continue
             if r["lists"] not in twin["lists"].split("+"):
                 twin["lists"] = "+".join(sorted(set(twin["lists"].split("+")) | {r["lists"]}, key="VA".index))
-            if (not names_agree(r["name"], twin["name"]) or compare(r["inner"], twin)) and not twin["other"]:
+            # K043f: the other list's reading is kept whenever it reads the tribunal families or years differently -
+            # «BIA Certified to A.G. 1962» beside «BIA 1962; A.G. 1963» - not only when nothing intersects.
+            if (names_agree(r["name"], twin["name"]) is False or _sets(r["inner"]) != _sets(twin["inner"])) \
+                    and not twin["other"]:
                 twin["other"] = caption(r)
                 twin["flags"] = "; ".join(x for x in (twin["flags"], "EOIR's lists disagree") if x)
             for f in ("id", "pdf", "note", "year"):
@@ -371,7 +509,26 @@ def build(pages):
             for m in merged:
                 m["flags"] = "; ".join(x for x in (m["flags"], "%d decisions listed at this address" % len(merged)) if x)
         out += merged
+    # K043f (A11, the K043b panel): one PDF at two addresses = EOIR's lists disagree on a decision's FIRST PAGE (6 PDFs:
+    # «Pg369.pdf» at 8 I&N Dec. 363 on the volume page and 369 on the DHS/AAO/INS page; KIM at 13 I&N Dec. 195 and
+    # 316). Read apart, a citation of either page was a plain ✓ and nobody learned that the other list says otherwise.
+    by_pdf = {}
+    for r in out:
+        if r["pdf"] and r["page"]:
+            by_pdf.setdefault(r["pdf"], []).append(r)
+    for rs in by_pdf.values():
+        for r in rs:
+            twins = [x for x in rs if (x["vol"], x["page"]) != (r["vol"], r["page"])
+                     and names_agree(x["name"], r["name"]) is not False]
+            if not twins:
+                continue
+            if not r["other"]:
+                r["other"] = caption(twins[0])
+            r["flags"] = "; ".join(x for x in (r["flags"], TWO_PAGES) if x)
     return out, census
+
+
+TWO_PAGES = "one PDF at two first pages"
 
 
 def _clean(v):
@@ -413,15 +570,23 @@ class Index(object):
 
     def __init__(self, rows, meta=(), volumes=None, built=""):
         self.rows, self.meta = rows, list(meta)
-        self.by, self.by_id, self.firsts = {}, {}, {}
+        self.by, self.by_id, self.firsts, self.unpaged, self.ids, self.by_pdf = {}, {}, {}, {}, {}, {}
         for r in rows:
-            self.by.setdefault((r["vol"], r["page"]), []).append(r)
             if (r.get("id") or "").isdigit():
                 self.by_id[(r["vol"], int(r["id"]))] = r
+            if not r["page"]:                           # K043f: EOIR printed no first page of its own (A4)
+                self.unpaged.setdefault(r["vol"], []).append(r)
+                continue
+            self.by.setdefault((r["vol"], r["page"]), []).append(r)
+            if (r.get("id") or "").isdigit():
+                self.ids.setdefault(r["vol"], []).append((int(r["id"]), r["page"]))
+            if r.get("pdf"):
+                self.by_pdf.setdefault(r["pdf"], []).append(r)
         for (v, p) in self.by:
             self.firsts.setdefault(v, []).append(p)
-        for v in self.firsts:
-            self.firsts[v].sort()
+        for d in (self.firsts, self.ids):
+            for v in d:
+                d[v].sort()
         vols = volumes
         if vols is None:
             for m in self.meta:
@@ -444,11 +609,32 @@ class Index(object):
             return ("ambiguous" if len(hit) > 1 else "listed"), hit, None
         if (vol, page) in self.by_id:                   # «20 I&N Dec. 3117»: EOIR's own headnotes cite ID numbers so
             return "id as page", [self.by_id[(vol, page)]], None
+        cand = self.unpaged_at(vol, page)
+        if cand:
+            return "unpaged", cand, None
         firsts = self.firsts.get(vol, [])
         if vol == max(self.volumes) and (not firsts or page > firsts[-1]):
             return "newer", [], (self.by[(vol, firsts[-1])][0] if firsts else None)
         i = bisect.bisect_left(firsts, page) - 1
         return "not a first page", [], (self.by[(vol, firsts[i])][0] if i >= 0 else None)
+
+    def unpaged_at(self, vol, page):
+        """K043f (A4): the decisions of `vol` EOIR prints with no first page whose place by ID - between the listed
+        decisions with the nearest IDs below and above - holds `page`; each a copy with `between` = (low, high page)."""
+        out, ids = [], self.ids.get(vol, [])
+        for u in self.unpaged.get(vol, []):
+            if not (u.get("id") or "").isdigit():
+                continue
+            i = bisect.bisect_left(ids, (int(u["id"]), 0))
+            lo, hi = (ids[i - 1][1] if i > 0 else 0), (ids[i][1] if i < len(ids) else None)
+            if lo < page and (hi is None or page < hi):
+                out.append(dict(u, between=(lo, hi)))
+        return out
+
+    def twin_pages(self, r):
+        """K043f (A11): the other addresses EOIR's lists give the same PDF."""
+        return [x for x in self.by_pdf.get(r.get("pdf") or "", []) if (x["vol"], x["page"]) != (r["vol"], r["page"])
+                and names_agree(x["name"], r["name"]) is not False]
 
 
 def _parse_vols(s):
@@ -500,8 +686,12 @@ def use(index):
 
 # ------------------------------------------------------------------------------------------------ a draft's citations
 # Before the volume: «Matter of NAME,» / «In re NAME,» (a «, Inc.» kept). After the page: pincites, then «(…)».
-_BEFORE = re.compile(r"(?:Matter\s+of|In\s+re)\s+(?P<name>[^,;()\n]{1,90}?(?:,\s*(?:Inc|LLC|L\.L\.C|Ltd|Corp|Co|P\.C)\.?)?)"
-                     r"\s*,\s*$")
+# K043f (A10): «MATTER OF X» and «…, INC.,» left the name unread (case-sensitive), and an unread name agreed.
+# Not a lowercase «matter of»: EOIR's own headnote «… as a matter of law. See Matter of R-A-F-, 27 I&N Dec. 778» read
+# the name «law. See Matter of R-A-F-» (K043f's calibration diff); nor a name that holds another «Matter of».
+_BEFORE = re.compile(r"(?:Matter\s+of|MATTER\s+OF|In\s+re|IN\s+RE)\s+"
+                     r"(?P<name>(?:(?!(?:Matter|MATTER)\s+(?:of|OF)\s)[^,;()\n]){1,90}?"
+                     r"(?:,\s*(?i:Inc|LLC|L\.L\.C|Ltd|Corp|Co|P\.C)\.?)?)\s*,\s*$")
 _AFTER = re.compile(r"^(?:\s*,\s*(?:at\s+)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?(?:\s*n\.\s*\d+)?)*\s*"
                     r"\((?P<inner>[^()]{0,60})\)")
 
@@ -511,8 +701,10 @@ def cite_check(view, packs, index):
 
     The citation is found by the PRODUCT's own shape (the pack's `indec` key), so this sees exactly the citations
     `check` binds - an escaped «I\\&N» included, since the view is what the page renders. `status`: «agrees» ·
-    «differs» (`why`: tribunal, year, name) · «ambiguous» · «id as page» · «not a first page» · «newer» ·
-    «before the lists» · «unread» · «no index».
+    «differs» (`why`: tribunal, year, name) · «address only» (EOIR lists a decision there; the draft gives nothing
+    else to compare) · «two first pages» · «ambiguous» · «id as page» · «unpaged» · «not a first page» · «newer» ·
+    «before the lists» · «unread» · «no index». `compared`: what an «agrees» rests on (K043f: a ✓ was given where
+    nothing was compared - no parenthetical, an unread one, a short name, a row EOIR prints with no tribunal or year).
     """
     out = []
     for text, rel in packs.find_positions(view, rendered=True):
@@ -526,22 +718,38 @@ def cite_check(view, packs, index):
         end = rel + len(text) + (len(a.group(0)) if a else 0)
         rec = {"at": rel, "cite": view[start:end], "vol": vol, "page": page, "key": keys[0],
                "name": b.group("name").strip() if b else "", "inner": a.group("inner").strip() if a else "",
-               "status": "no index", "why": [], "eoir": None, "neighbour": None}
+               "status": "no index", "why": [], "compared": [], "eoir": None, "neighbour": None}
         if index is not None:
             status, rows, nb = index.lookup(vol, page)
             rec["neighbour"], rec["status"] = nb, status
             if rows:
                 rec["eoir"] = rows[0]
                 rec["candidates"] = rows
+            if status == "unpaged" and rec["name"] and names_agree(rec["name"], rows[0]["name"]) is False:
+                rec["status"], rec["eoir"], rec["candidates"] = "not a first page", None, []    # another decision's page
+                rec["neighbour"] = _before(index, vol, page)
             if status == "listed":
                 r = rows[0]
-                rec["why"] = compare(rec["inner"], r)
-                if rec["name"] and not names_agree(rec["name"], r["name"]) \
-                        and not (_other_name(r) and names_agree(rec["name"], _other_name(r))):
-                    rec["why"].append("name")
-                rec["status"] = "differs" if rec["why"] else "agrees"
+                why, compared = _check(rec["inner"], r)
+                if rec["name"]:
+                    said = [names_agree(rec["name"], n) for n in (r["name"], _other_name(r)) if n]
+                    na = True if True in said else (False if False in said else None)
+                    if na is not None:
+                        compared.append("name")
+                        if na is False:
+                            why.append("name")
+                rec["why"], rec["compared"] = why, compared
+                rec["twins"] = index.twin_pages(r) if TWO_PAGES in (r.get("flags") or "") else []
+                rec["status"] = ("differs" if why else "two first pages" if rec["twins"] else
+                                 "agrees" if compared else "address only")
         out.append(rec)
     return out
+
+
+def _before(index, vol, page):
+    firsts = index.firsts.get(vol, [])
+    i = bisect.bisect_left(firsts, page) - 1
+    return index.by[(vol, firsts[i])][0] if i >= 0 else None
 
 
 # ------------------------------------------------------------------------------------------------ `check`'s pass
@@ -551,16 +759,23 @@ def cite_check(view, packs, index):
 # it by reflex (the rule K028 set for its editions block). Each line answers a narrow question: does EOIR's list carry
 # a decision at this volume and FIRST page, under this tribunal, year and name - and is a file in the sources that
 # decision.
-STATUS_ORDER = ("differs", "ambiguous", "id as page", "not a first page", "newer", "before the lists", "unread",
-                "no index", "agrees")
+STATUS_ORDER = ("differs", "ambiguous", "two first pages", "unpaged", "id as page", "not a first page", "newer",
+                "before the lists", "unread", "no index", "agrees", "address only")
+GOOD = ("agrees", "address only")
 _WHAT = {"tribunal": "the tribunal", "year": "the year", "name": "the name"}
 _SHORT = {"ambiguous": "two decisions at this address", "id as page": "an ID number, not a page",
           "not a first page": "not a first page", "newer": "newer than the index", "before the lists":
-          "before EOIR's lists", "unread": "volume not read", "no index": "no index"}
+          "a volume this index does not read", "unread": "volume not read", "no index": "no index",
+          "two first pages": "EOIR's lists give two first pages", "unpaged": "EOIR's list prints no first page"}
 
 
 def _n(n, one, many=None):
     return "%d %s" % (n, one if n == 1 else (many or one + "s"))
+
+
+def _what(compared):
+    w = [_WHAT[x] for x in ("tribunal", "year", "name") if x in (compared or [])]
+    return " and ".join(w) if len(w) < 3 else "%s, %s and %s" % tuple(w)
 
 
 def scan(docs, packs, keymap=None, index=None):
@@ -609,27 +824,45 @@ def say(g, info):
     s, r, nb = g["status"], g.get("eoir"), g.get("neighbour")
     addr = "%d I&N Dec. %d" % (g["vol"], g["page"])
     if s == "agrees":
-        return "agrees with EOIR's list: «%s»" % caption(r)
+        return "agrees with EOIR's list (%s compared): «%s»" % (_what(g.get("compared")), caption(r))
+    if s == "address only":
+        return ("EOIR's list has «%s» at this address - the draft gives no (tribunal year) or name to compare"
+                % caption(r))
+    if s == "two first pages":
+        return ("EOIR's lists give this decision's PDF two first pages - «%s» and %s; its PDF decides which to cite"
+                % (caption(r), "; ".join("«%s»" % caption(x) for x in g.get("twins") or []) or "another page"))
     if s == "differs":
         what = [_WHAT[w] for w in g["why"]]
         return "%s %s from EOIR's list: «%s»" % (" and ".join(what), "differs" if len(what) == 1 else "differ",
                                                  caption(r))
     if s == "ambiguous":
         cands = g.get("candidates") or []
-        return ("EOIR's list has %d decisions at %s - %s; this tool does not pick one"
-                % (len(cands), addr, "; ".join("«%s»" % caption(x) for x in cands)))
+        named = [x for x in cands if g.get("name") and names_agree(g["name"], x["name"]) is True]
+        return ("EOIR's list has %d decisions at %s - %s; this tool does not pick one%s"
+                % (len(cands), addr, "; ".join("«%s»" % caption(x) for x in cands),
+                   "; the draft's name is %s's" % named[0]["name"] if len(named) == 1 else ""))
+    if s == "id as page" and not r["page"]:
+        return "%d is EOIR's ID number of «%s», not a page" % (g["page"], caption(r))
     if s == "id as page":
         return ("%d is EOIR's ID number of «%s», not a page - its address is %d I&N Dec. %d"
                 % (g["page"], caption(r), r["vol"], r["page"]))
+    if s == "unpaged":
+        lo, hi = r.get("between") or (0, None)
+        return ("EOIR's list prints no first page for «%s» (ID %s) - by its ID it starts after %d I&N Dec. %d%s, where "
+                "this citation points; EOIR: «%s»; its PDF: %s"
+                % (r["name"], r["id"], g["vol"], lo, " and before %d I&N Dec. %d" % (g["vol"], hi) if hi else "",
+                   r.get("note") or "", pdf_url(r)))
     if s == "not a first page":
-        return ("no decision starts at %s in EOIR's list%s - a pincite or a wrong page in the first page's place"
-                % (addr, "; the one that starts before it: «%s»" % caption(nb) if nb else ""))
+        # K043f (A16): «a pincite or a wrong page» alone rested on the list being complete - it was not (A4-A6).
+        return ("no decision in EOIR's list starts at %s%s - a pincite or a wrong first page (or a slip in EOIR's "
+                "list)" % (addr, "; the one that starts before it: «%s»" % caption(nb) if nb else ""))
     if s == "newer":
         return ("after the last decision this index lists (built %s) - not checked; EOIR may have published it since"
                 % (info or {}).get("built", "?"))
     if s == "before the lists":
-        return ("volume %d is before EOIR's online lists (they start at volume %d) - not checked"
-                % (g["vol"], (info or {}).get("first") or 0))
+        # K043f (A16): «before EOIR's online lists» - EOIR's hub also links listings and indexes of the bound volumes.
+        return ("volume %d is not among the volumes this index reads (%s) - not checked"
+                % (g["vol"], (info or {}).get("volumes") or "?"))
     if s == "unread":
         return "volume %d's list was not read when this index was built - not checked" % g["vol"]
     return "the decision index is missing from this install - not checked"
@@ -639,9 +872,9 @@ def _extra(g):
     """EOIR's other list's reading and EOIR's own note, verbatim, when the row carries them."""
     r = g.get("eoir") or {}
     out = []
-    if r.get("other"):
+    if r.get("other") and g["status"] != "two first pages":
         out.append("EOIR's other list: «%s»" % r["other"])
-    if r.get("note"):
+    if r.get("note") and r.get("page"):
         out.append("EOIR's note: «%s»" % r["note"].strip(" ,;"))
     return out
 
@@ -655,7 +888,7 @@ NO_RUNNING_HEAD = 22
 
 def rename_for(r):
     """The file name that makes a downloaded decision known to `check` - only where EOIR's PDF does not name itself."""
-    return "%d-I-N-Dec-%d.pdf" % (r["vol"], r["page"]) if r and r["vol"] <= NO_RUNNING_HEAD else ""
+    return "%d-I-N-Dec-%d.pdf" % (r["vol"], r["page"]) if r and r["page"] and r["vol"] <= NO_RUNNING_HEAD else ""
 
 
 def _rename_hint(r):
@@ -666,7 +899,8 @@ def _rename_hint(r):
 def _fetch(g):
     """The download command for a decision EOIR lists ONCE at this address that no file in the sources is."""
     r = g.get("eoir")
-    if g.get("on_disk") is not False or not r or g["status"] in ("ambiguous", "not a first page") or not r.get("pdf"):
+    if g.get("on_disk") is not False or not r or g["status"] in ("ambiguous", "not a first page", "unpaged") \
+            or not r.get("pdf") or not r.get("page"):
         return ""
     return 'krokai fetch "%s"' % pdf_url(r)
 
@@ -683,7 +917,7 @@ def print_block(dec, printer=print, limit=20):
     if info is None:
         printer("  🟡 the decision index is missing from this install - none of them was checked (reinstall krokai)")
         return
-    bad = [g for g in gs if g["status"] != "agrees"]
+    bad = [g for g in gs if g["status"] not in GOOD]
     for g in bad[:limit]:
         printer("  %s %d I&N Dec. %d: %s" % ("🔴" if g["status"] == "differs" else "🟡", g["vol"], g["page"],
                                             say(g, info)))
@@ -697,12 +931,26 @@ def print_block(dec, printer=print, limit=20):
     if len(bad) > limit:
         printer("  ... and %d more (REPORT.md)" % (len(bad) - limit))
     good = [g for g in gs if g["status"] == "agrees"]
+    only = [g for g in gs if g["status"] == "address only"]
+    count = lambda gg: sum(sum(g["places"].values()) for g in gg)      # noqa: E731
     if good:
-        printer("  ✓ %s agree%s with EOIR's lists" % (_n(sum(sum(g["places"].values()) for g in good), "citation"),
-                                                     "s" if sum(sum(g["places"].values()) for g in good) == 1 else ""))
-        miss = sorted({(g["vol"], g["page"]): (_fetch(g), _rename_hint(g.get("eoir"))) for g in good if _fetch(g)}.items())
-        for (v, p), (cmd, hint) in miss[:limit]:
-            printer("     not in your sources: %d I&N Dec. %d - EOIR's PDF: %s%s" % (v, p, cmd, "; then " + hint if hint else ""))
+        # K043f (A17): a ✓ says what it compared - «agrees» used to cover a citation with nothing compared at all.
+        comp = {w: sum(sum(g["places"].values()) for g in good if w in (g.get("compared") or []))
+                for w in ("tribunal", "year", "name")}
+        printer("  ✓ %s agree%s with EOIR's lists - compared: %s" % (
+            _n(count(good), "citation"), "s" if count(good) == 1 else "",
+            ", ".join("%s in %d" % (_WHAT[w], n) for w, n in comp.items() if n)))
+        # K043f (A12): EOIR's note on an AGREEING citation («DD Denial modified», «Overruled by …») reached REPORT.md only.
+        for g in [g for g in good if _extra(g)][:limit]:
+            for x in _extra(g):
+                printer("     %d I&N Dec. %d: %s" % (g["vol"], g["page"], x))
+    if only:
+        printer("  · %s only an address EOIR lists - no (tribunal year) or name to compare"
+                % (_n(count(only), "citation gives", "citations give")))
+    miss = sorted({(g["vol"], g["page"]): (_fetch(g), _rename_hint(g.get("eoir"))) for g in good + only
+                   if _fetch(g)}.items())
+    for (v, p), (cmd, hint) in miss[:limit]:
+        printer("     not in your sources: %d I&N Dec. %d - EOIR's PDF: %s%s" % (v, p, cmd, "; then " + hint if hint else ""))
 
 
 def _cell(s):
@@ -719,15 +967,19 @@ def report_md(dec):
         return md + ["The decision index is missing from this install, so none of the %s below was checked against "
                      "EOIR's lists (reinstall krokai)." % _n(len(dec["cites"]), "citation"), ""] + \
             ["* %s - %s" % (_cell(g["cite"]), _cell(_places(g))) for g in gs] + [""]
-    md += ["EOIR lists every precedent it publishes - one page per volume and its DHS/AAO/INS page. This index was read "
-           "from those pages (built %s, volumes %s, %s; the data file names each page and its sha256). Each citation "
-           "is looked up by volume and FIRST page, then compared: the tribunal (by family - the Board, the AAO, the "
-           "Attorney General, the legacy INS officers), the year, the name. These lines never change the exit code: "
-           "EOIR's lists disagree with EOIR's own headnotes in about 1 %% of citations. Where EOIR's two lists "
-           "disagree with each other, a citation that follows either is not called wrong. Absence is not evidence: "
-           "a decision newer than this index, a volume before EOIR's online lists and an unread volume are named "
-           "so, never «does not exist». EOIR's notes («Overruled by …», «vacated») are copied as EOIR prints them; "
-           "a decision without one is not thereby good law."
+    # K043f (A16): «EOIR lists every precedent it publishes» claimed what no list proves (the K043b panel found rows
+    # the parser lost and rows EOIR prints with no first page); the paragraph now says what was read and how.
+    md += ["EOIR publishes a list page for each volume and a DHS/AAO/INS page. This index was read from those pages "
+           "(built %s, volumes %s, %s; the data file names each page and its sha256). Each citation is looked up by "
+           "volume and FIRST page, then compared: the tribunal (by family - the Board, the AAO, the Attorney General, "
+           "the legacy INS officers), the year, the name - each only where the draft and EOIR's list both give it, and "
+           "a ✓ names what it compared. A parenthetical that is not (tribunal year) («emphasis added», «citing …») "
+           "is not compared. These lines never change the exit code: EOIR's lists disagree with EOIR's own headnotes "
+           "in about 1 %% of citations. Where EOIR's two lists disagree with each other, a citation that follows "
+           "either is not called wrong. Absence is not evidence: a decision newer than this index, a volume this "
+           "index does not read and an unread volume are named so, never «does not exist»; «no decision starts» can "
+           "also be a slip in EOIR's list. EOIR's notes («Overruled by …», «vacated») are copied as EOIR prints "
+           "them; a decision without one is not thereby good law."
            % (info["built"], info["volumes"], _n(info["decisions"], "decision")), "",
            "| | the draft cites | EOIR's list | where | a file in your sources |", "|---|---|---|---|---|"]
     for g in gs:
@@ -735,10 +987,12 @@ def report_md(dec):
         if s == "differs":
             label = "🔴 " + " and ".join(_WHAT[w] for w in g["why"]) + (" differs" if len(g["why"]) == 1 else " differ")
         elif s == "agrees":
-            label = "✓ agrees"
+            label = "✓ agrees (%s)" % _what(g.get("compared"))
+        elif s == "address only":
+            label = "· listed - nothing to compare"
         else:
             label = "🟡 " + _SHORT.get(s, s)
-        if s in ("differs", "agrees", "id as page") and r:
+        if s in ("differs", "agrees", "id as page", "address only") and r and r.get("page"):
             eo = "«%s»" % caption(r) + (" · [PDF](%s)" % pdf_url(r) if r.get("pdf") else "")
             if s == "id as page":
                 eo = say(g, info)
@@ -764,10 +1018,29 @@ def suggestion(vol, page, index=None):
     if idx is None:
         return None
     status, rows, _nb = idx.lookup(vol, page)
-    if status not in ("listed", "id as page") or len(rows) != 1 or not rows[0].get("pdf"):
+    if status not in ("listed", "id as page") or len(rows) != 1 or not rows[0].get("pdf") or not rows[0]["page"]:
         return None
     r = rows[0]
-    note = ("EOIR's own PDF of «%s» (EOIR's decision list, read %s); after the download: %s`krokai intake --address "
-            "\"%d I&N Dec. %d\"`" % (caption(r), idx.built, (_rename_hint(r) + ", then ") if rename_for(r) else "",
-                                     r["vol"], r["page"]))
+    note = ("%sEOIR's own PDF of «%s» (EOIR's decision list, read %s); after the download: %s`krokai intake --address "
+            "\"%d I&N Dec. %d\"`" % ("%d I&N Dec. %d is EOIR's ID number, not a page: " % (vol, page)
+                                     if status == "id as page" else "", caption(r), idx.built,
+                                     (_rename_hint(r) + ", then ") if rename_for(r) else "", r["vol"], r["page"]))
     return pdf_url(r), note, "intake"
+
+
+def download_notes(vol, page, index=None):
+    """K043f (A13): what the address layer's «Download it - EOIR's PDF» line must carry beside the command - the rename
+    a volume 8-22 PDF needs before `check` can know it (E-1201), and the address when the page cited is EOIR's ID."""
+    idx = index if index is not None else load()
+    if idx is None:
+        return []
+    status, rows, _nb = idx.lookup(vol, page)
+    if status not in ("listed", "id as page") or len(rows) != 1 or not rows[0]["page"]:
+        return []
+    r, out = rows[0], []
+    if status == "id as page":
+        out.append("%d is EOIR's ID number of «%s» - its address is %d I&N Dec. %d" % (page, caption(r), r["vol"],
+                                                                                      r["page"]))
+    if rename_for(r):
+        out.append("then " + _rename_hint(r))
+    return out

@@ -20,16 +20,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   place. krokai now ships an index of every precedent EOIR lists on its volume pages (8-30) and its DHS/AAO/INS
   page - name, volume, first page, tribunal, year, PDF - read from those pages with no model in between; the data
   file names each page and its sha256. `check` prints a block and a REPORT.md section: a citation whose tribunal,
-  year or name differs from EOIR's list, with EOIR's caption and PDF; a page where no decision starts; an EOIR ID
-  number written as the page; two decisions at one address; and - never as «does not exist» - a decision newer than
-  the index, a volume before EOIR's online lists, a volume not read. Where EOIR's two lists disagree with each
-  other, a citation that follows either is not called wrong; EOIR's own notes («Overruled by …», «vacated») are
-  copied as EOIR prints them. These lines never change the exit code: EOIR's lists disagree with EOIR's own
-  headnotes in about one citation in a hundred.
+  year or name differs from EOIR's list, with EOIR's caption and PDF; a page where no decision starts (a list can
+  omit or misprint one, and the line says so); an EOIR ID number written as the page; two decisions at one address;
+  a decision EOIR's two lists give two first pages; a decision EOIR prints with no first page of its own; and -
+  never as «does not exist» - a decision newer than the index, a volume the index does not read, a volume not read.
+  A ✓ names what it compared: the tribunal (by family, abbreviated or spelled out), the year EOIR gives for that
+  tribunal, the name (a short one word for word, initials party by party); a citation that gives only an address,
+  or a parenthetical that is no (tribunal year) - «(emphasis added)», «(citing …)» - is not counted as agreeing.
+  Where EOIR's two lists disagree with each other, a citation that follows either is not called wrong; EOIR's own
+  notes («Overruled by …», «vacated») are copied as EOIR prints them, beside an agreeing citation too. These lines
+  never change the exit code: EOIR's lists disagree with EOIR's own headnotes in about one citation in a hundred.
 - **Where to download a cited decision that is not on disk.** For an I&N decision, the `check` block, the
   «Download it» line and `library --suggest-fetches` now give `krokai fetch "<EOIR's PDF>"`, and
   `library --suggest-fetches` the `krokai intake --address` that files it - the PDF taken from EOIR's list, never
-  built from the address.
+  built from the address. The «Download it» line also carries the rename a volume 8-22 PDF needs (it does not
+  print its own citation) and, for an ID written as the page, the decision's real address.
 
 ### Fixed
 
