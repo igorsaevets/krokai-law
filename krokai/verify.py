@@ -19,7 +19,7 @@ from .normalize import (normalise, alnum, dehyph, editorial_marks, ellipsis_part
 from .verdicts import CLEAN
 from .readers import printed_span, PRINTED_BETWEEN, MARK_LEAD
 
-__all__ = ["check", "word_diff", "neighbours", "OPERATORS", "copies_check"]
+__all__ = ["check", "word_diff", "neighbours", "OPERATORS", "copies_check", "left_out"]
 
 # ------------------------------------------------------------------------------------------------
 # Words whose loss or substitution inverts a legal sentence.
@@ -1070,6 +1070,36 @@ def check(quote, corpus, *a, **kw):
                  % (os.path.basename(where), now))
         return "SUPERSEDED_EDITION", where, (detail + " - " if detail else "") + extra
     return verdict, where, detail
+
+
+def left_out(quote, corpus, skip=()):
+    """K091b: ``[(path, why), ...]`` - the files the corpus LEFT OUT as our own writing (see
+    `Corpus.left_out_view`) whose text holds this quotation CLEANLY, the file `check` names first, then
+    every other one holding the same letters and digits; ``[]`` when none does.
+
+    Asked by the caller only of a quotation the corpus does NOT grade clean, and it never changes that
+    verdict: a left-out file is not a source - a summary, our notes or a model's text there is exactly
+    what must never verify a quotation - until the user keeps it (`keep_sources`). What changes is that
+    the drafter is told where the words are, instead of a silent «not found» that sends them hunting for
+    a fabrication that is not one. The question goes through `check` itself, so the left-out files are
+    read by the same ladder as the corpus (normalisation, hyphens, ellipses), never by a weaker test.
+    """
+    view = getattr(corpus, "left_out_view", None)
+    side = view(skip) if view else None
+    if side is None or not side.paths:
+        return []
+    verdict, where, _d = check(quote, side)
+    if verdict not in CLEAN or not where:
+        return []
+    paths, needle = [where], alnum(normalise(prepare_quote(quote)))
+    i = side.ajoined.find(needle) if len(needle) >= 20 else -1
+    while i >= 0 and len(paths) < 6:
+        p = side.paths[bisect.bisect_right(side.astarts, i) - 1]
+        if p not in paths:
+            paths.append(p)
+        i = side.ajoined.find(needle, i + 1)
+    why = getattr(corpus, "derived_why", {})
+    return [(p, why.get(p, "")) for p in paths]
 
 
 # ------------------------------------------------------------------------------------------------

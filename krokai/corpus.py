@@ -75,6 +75,9 @@ DERIVED_DEFAULT = (_NOT_LETTER_BEFORE + r"(?:(?:ANALYS[EI]S|SUMMAR(?:Y|IES)|DIGE
                    r"CHECKLISTS?|MEMOS?|BRIEFS?|REVIEWS?|DRAFTS?|REPORTS?)" + _NOT_LETTER_AFTER + r"|STRATEG|OUR-|"
                    r"РАЗБОР|АНАЛИЗ|ВЫПИСКА|СВОДКА|ЗАМЕТ|конспект|ЧЕК-ЛИСТ|СТРАТЕГИ|ПРОВЕРКА|ИТОГ|отч[её]т|бриф|"
                    r"рецензи|наш[аи]?-)")
+# The reason recorded for a file whose head carries this toolkit's stamp - its own output, never a source and never
+# looked into again (K091b: it quotes the drafts it checked, so its words prove nothing).
+STAMPED = "stamped as this toolkit's own output"
 
 # 🔴 `.docx` was missing here until 2026-08-03, and `read_any` had dispatched it the whole time.
 # So `read_docx` existed, was tested, carried a long docstring about the tables the popular
@@ -253,6 +256,7 @@ class Corpus(object):
         # One string or several. Several, because a renamed tool must still recognise the stamp it
         # wrote under its old name - see the note beside SENTINELS in run.py.
         sents = (sentinel,) if isinstance(sentinel, str) else tuple(sentinel or ())
+        self.sentinels = sents              # K091b: the left-out view drops stamped files with the same test
 
         buf, abuf, hbuf = [], [], []
         pos = apos = hpos = 0
@@ -287,7 +291,7 @@ class Corpus(object):
             # enumerates every stamped writer in the package against this window.
             if any(s in t[:2000] for s in sents):
                 self.excluded_derived.append(p)      # stamped as this toolkit's own output
-                self.derived_why[p] = "stamped as this toolkit's own output"
+                self.derived_why[p] = STAMPED
                 continue
             # K091: a file named as an I&N decision whose head prints none of a decision's caption lines (a model's
             # summary under the decision's name was the shelf's only copy of it) - out, loudly, unless kept.
@@ -531,6 +535,38 @@ class Corpus(object):
         v._current_view = v
         self._current_view = v
         return v
+
+    def left_out_view(self, skip=()):
+        """K091b: the files this corpus LEFT OUT as our own writing - by the name rule or the decision test - indexed on
+        their own, so a quotation the corpus does not grade clean can be asked «are these words in one of THEM?». Built
+        on first use and kept (a run whose quotations are all clean never reads those files); None when there is none.
+
+        🔴 Measured on a copy of a real matter's law shelf (2026-12-04): both copies of a Policy Manual chapter
+        («Chapter 6 - Adjudicative Review») were left out by the name rule; a verbatim sentence of it came back
+        NOT_FOUND - with «the source IS on this disk», the fabrication shape - and a sentence of an older copy of
+        another chapter came back OPERATOR against the indexed copy. Neither row said the words stand on disk.
+        Three things never enter this view, each a way to name the wrong file:
+          * this toolkit's own output - it quotes the drafts it checked, so every flagged quotation would be «found»
+            in last run's REPORT.md (the name rule catches «REPORT» before the stamp test, so the stamp is asked
+            again here, of the text);
+          * the drafts themselves (`skip`: the draft folders) - a draft named «…-draft.md» inside a sources folder
+            is left out by its name and holds every quotation it makes;
+          * a file left out as a stub, a placeholder, empty or unreadable - there is no text to ask.
+        The view never changes a verdict: a left-out file is not a source until the user keeps it (`keep_sources`).
+        """
+        memo = self.__dict__.setdefault("_left_out", {})
+        key = tuple(sorted({os.path.normcase(os.path.abspath(s)) for s in skip or () if s}))
+        if key in memo:
+            return memo[key]
+
+        def under(p):
+            q = os.path.normcase(os.path.abspath(p))
+            return any(q == k or q.startswith(k.rstrip("\\/") + os.sep) for k in key)
+        why = getattr(self, "derived_why", {})
+        files = [p for p in self.excluded_derived if why.get(p) != STAMPED and not under(p)]
+        memo[key] = Corpus([], files=files, derived_re=None, cache_dir=self.cache_dir, quiet=True,
+                           sentinel=getattr(self, "sentinels", ())) if files else None
+        return memo[key]
 
     # -- K025: copies of one document ------------------------------------------------------------
     def copies_of(self, path):

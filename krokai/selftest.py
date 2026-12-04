@@ -11386,6 +11386,162 @@ K043F_FIX = (
 )
 
 
+def suite_k091b_left_out(tmp):
+    """K091b (2026-12-04): a quotation the corpus does not grade clean, whose words stand in a file the corpus LEFT OUT
+    as our own writing, names that file and why - REPORT.md, result.json, the console, `quote` - and the verdict never
+    moves. Measured on a copy of a real matter's law shelf: both copies of a Policy Manual chapter («Chapter 6 -
+    Adjudicative Review») were left out by «Review»; 16 of 16 flagged sentences of left-out files said nothing about
+    them (11 NOT_FOUND, 4 OPERATOR, 1 PARTIAL). The address twin named a cited file left out by its name, or one its
+    reader could not open, as «not in your sources folder. Download it». Traps: this toolkit's own stamped REPORT.md
+    and the draft itself (inside a sources folder) hold every quotation - neither may be named."""
+    import json
+    import subprocess as _sp
+    from krokai.readers import DECISION_UNMET
+    from krokai.run import SENTINELS
+    from krokai.verdicts import CLEAN
+
+    root = os.path.join(tmp, "k091bm")
+    law, drafting = os.path.join(root, "law"), os.path.join(root, "law", "drafting")
+    os.makedirs(drafting)
+
+    def casefile(keep=None):
+        d = {"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+             "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "law/drafting"}],
+             "citation_packs": ["us-immigration", "us-federal"]}
+        if keep:
+            d["keep_sources"] = keep
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps(d))
+
+    def put(name, text):
+        io.open(os.path.join(law, name), "w", encoding="utf-8").write(text)
+
+    def fill(tag, n=6):
+        return " ".join("The fixture provision %s number %d governs the record before the officer in full."
+                        % (tag, k) for k in range(n))
+
+    S = {"pm6": "An officer reviews the fixture record in full before any adjustment decision is reached on it.",
+         "op": "An officer must weigh every fixture factor in the totality of the circumstances before granting it.",
+         "sum": "The Commissioner held that a fixture church must prove ownership and control of the fixture branch.",
+         "nf": "A sentence the fixture draft makes up which stands in no source anywhere on this fixture disk at all.",
+         "ok": "The fixture regulation requires the applicant to file the fixture form with the fee in full here.",
+         "unr": "The fixture part two hundred twelve sentence sits in a file whose reader cannot open it at all.",
+         "cfr": "The fixture adjustment rule requires the applicant to be inspected and admitted or paroled first.",
+         "alt": "The fixture officer shall deny the request when the record shows a material misrepresentation."}
+    alt_src = S["alt"].replace(" shall deny ", " may deny ")
+    put("vol7-partA-ch06-adjudicative-review-fixture.md", "Chapter 6 snapshot\n\n%s\n" % S["pm6"])  # a second copy
+    put("volume-7-part-a-chapter-6-adjudicative-review-fixture.md",
+        "# Chapter 6 - Adjudicative Review\n\n%s\n%s\n" % (fill("r"), S["pm6"]))
+    put("chapter-10-older-snapshot-analysis-fixture.md", "# Chapter 10 snapshot\n\n%s\n%s\n" % (fill("a"), S["op"]))
+    put("7-uscis-pm-a10-current-fixture.md", "# Volume 7, Part A, Chapter 10 - Legal Analysis (fixture)\n\n%s\n%s\n"
+        % (fill("c"), S["op"].replace(" must ", " may ")))
+    put("Matter-of-Fixsum-19-I-N-Dec-593-fixture.md",
+        "# Matter of Fixsum, 19 I&N Dec. 593 (Comm. 1988)\n\n## FACTUAL SUMMARY\n\n%s\n%s\n" % (fill("s"), S["sum"]))
+    put("REPORT.md", "<!-- %s -->\n# Report\n\n%s\n%s\n" % (SENTINELS[0], S["nf"], fill("x")))
+    put("8CFR-214-fixture.md", "# 8 CFR 214.2 (fixture)\n\n%s\n%s\n" % (fill("k"), S["ok"]))
+    put("8CFR-245-notes.md", "# Notes on 8 CFR 245\n\n%s\n%s\n%s\n%s\n" % (fill("n"), S["cfr"], S["ok"], alt_src))
+    io.open(os.path.join(law, "8CFR-part-212-fixture.docx"), "wb").write(b"not a zip archive at all")
+    gap = ("\n\nThis paragraph is neutral filler that keeps one numbered point away from the next, so that each "
+           "quotation is read beside its own citation only; it names no authority and quotes nothing at all, and it "
+           "is longer than the wide ring the address layer reads around a quotation, which is the only reason it is "
+           "here in the fixture draft.\n\n")
+    io.open(os.path.join(drafting, "petition-draft.md"), "w", encoding="utf-8").write(gap.join([
+        "Point one: \"%s\" 7 USCIS-PM A.6." % S["pm6"], "Point two: \"%s\" 7 USCIS-PM A.10." % S["op"],
+        "Point three: \"%s\" Matter of Fixsum, 19 I&N Dec. 593 (Comm'r 1988)." % S["sum"],
+        "Point four: \"%s\"" % S["nf"], "Point five: \"%s\" 8 C.F.R. 214.2." % S["ok"],
+        "Point six: \"%s\" 8 C.F.R. 212.7." % S["unr"], "Point seven: \"%s\" 8 C.F.R. 245.1." % S["cfr"],
+        "Point eight: \"%s\"" % S["alt"]]))
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def run(args):
+        p_ = _sp.run([sys.executable, "-m", "krokai"] + args, cwd=repo, env=env, capture_output=True, text=True,
+                     encoding="utf-8", errors="replace", timeout=240)
+        return (p_.stdout or "") + (p_.stderr or "")
+
+    def run_check(tag):
+        out_dir = os.path.join(tmp, "k091bo-" + tag)
+        out = run(["check", "--dir", root, "--out", out_dir])
+        f_ = os.path.join(out_dir, "REPORT.md")
+        rep = io.open(f_, encoding="utf-8").read() if os.path.exists(f_) else ""
+        f_ = os.path.join(out_dir, "result.json")
+        res = json.loads(io.open(f_, encoding="utf-8").read()) if os.path.exists(f_) else {}
+        rows = {k: r for r in res.get("rows", []) for k, s in S.items() if s[:40] in (r.get("quote") or "")}
+        return out, rep, rows
+
+    casefile()
+    out1, rep1, rows1 = run_check("plain")
+
+    def lo(k):
+        return [(os.path.basename(h.get("file", "")), h.get("why", "")) for h in rows1.get(k, {}).get("left_out") or []]
+
+    def v(k, rows=None):
+        return (rows or rows1).get(k, {}).get("verdict")
+    cfr_d = rows1.get("cfr", {}).get("detail") or ""
+    ok("k091b: a quotation of a chapter left out by its name keeps its verdict (not a pass) and names that file with "
+       "its reason", v("pm6") == "NO_SOURCE_ON_DISK"
+       and sorted(lo("pm6")) == [("vol7-partA-ch06-adjudicative-review-fixture.md", "its name: «review»"),
+                                 ("volume-7-part-a-chapter-6-adjudicative-review-fixture.md", "its name: «review»")],
+       "%s %s" % (v("pm6"), lo("pm6")))
+    ok("k091b: the address twin names a cited file left out by its NAME as on disk, with `keep_sources` - never "
+       "«not in your sources folder. Download it», never «re-fetch»",
+       v("cfr") == "NO_SOURCE_ON_DISK" and "IS on disk but was EXCLUDED" in cfr_d and "its name: «notes»" in cfr_d
+       and "keep_sources" in cfr_d and "Download it" not in cfr_d and "Re-fetch" not in cfr_d
+       and lo("cfr") == [("8CFR-245-notes.md", "its name: «notes»")], "%s | %s" % (v("cfr"), cfr_d[:300]))
+    ok("k091b: a quotation of an older left-out copy stays OPERATOR against the indexed copy and names the left-out "
+       "copy - only it", v("op") == "OPERATOR" and lo("op") == [("chapter-10-older-snapshot-analysis-fixture.md",
+                                                                  "its name: «analysis»")], "%s %s" % (v("op"), lo("op")))
+    ok("k091b: a summary under a decision's name is named with the decision test's reason; the quotation is not "
+       "a pass", v("sum") not in CLEAN and lo("sum") == [("Matter-of-Fixsum-19-I-N-Dec-593-fixture.md", DECISION_UNMET)],
+       "%s %s" % (v("sum"), lo("sum")))
+    ok("k091b: words that stand only in this toolkit's own stamped REPORT.md and in the draft itself (inside a sources "
+       "folder, left out by «draft») are named nowhere - NOT_FOUND stays silent there",
+       v("nf") == "NOT_FOUND" and not lo("nf"), "%s %s" % (v("nf"), lo("nf")))
+    ok("k091b: words that DIFFER from a left-out file (one operator word) are not named as standing there (green)",
+       v("alt") == "NOT_FOUND" and not lo("alt"), "%s %s" % (v("alt"), lo("alt")))
+    ok("k091b: a clean quotation is never asked, even when a left-out file holds it too (green path)",
+       v("ok") in CLEAN and not lo("ok"),
+       "%s %s" % (v("ok"), lo("ok")))
+    unr_d = rows1.get("unr", {}).get("detail") or ""
+    ok("k091b: a cited stub keeps the old pools' wording - on disk, re-fetch or repair (green path of the old pools)",
+       v("unr") == "NO_SOURCE_ON_DISK" and "IS on disk but was EXCLUDED" in unr_d and "Re-fetch or repair" in unr_d
+       and "not in your sources folder" not in unr_d, "%s | %s" % (v("unr"), unr_d[:300]))
+    # A reader that RAISES (MissingReader on a bare install - E-1160) cannot be produced the same way on every machine
+    # the suite runs on, so the twin is asked directly with the corpus's own `unreadable` list - the function `fold`
+    # calls on the CLI's path.
+    from krokai.address import _excluded_match
+    from krokai.citations import load_packs
+    stub = type("C", (), {"unreadable": [(os.path.join(law, "8CFR-part-212-fixture.docx"), "MissingReader")]})()
+    em = _excluded_match({("cfr", "8", "212")}, stub, load_packs(["us-federal"]))
+    ok("k091b: the address twin names a cited file its reader could not open as on disk, with the reader's error and "
+       "the install advice - not «Download it»",
+       len(em) == 1 and em[0][1] == "a file its reader could not open (MissingReader)" and "krokai[all]" in em[0][2],
+       str(em))
+    named = sum(1 for r in rows1.values() if r.get("left_out"))
+    ok("k091b: REPORT.md gives every such row its line, naming the file and the lever",
+       named == 4 and rep1.count("**On disk, but LEFT OUT of the corpus:**") == 4
+       and "volume-7-part-a-chapter-6-adjudicative-review-fixture.md" in rep1 and "keep_sources" in rep1,
+       "rows %d, lines %d" % (named, rep1.count("**On disk, but LEFT OUT of the corpus:**")))
+    ok("k091b: the console counts them in tiers A+B", "🟡 LEFT OUT, tiers A+B: 4 flagged quotation(s)" in out1,
+       out1[-600:])
+    ok("k091b: result.json names the file relative to the matter", all(
+        not os.path.isabs(h["file"]) and h["file"].replace("\\", "/").startswith("law/")
+        for r in rows1.values() for h in r.get("left_out") or []) and named, str([lo(k) for k in S]))
+    casefile(["volume-7-part-a-chapter-6-adjudicative-review-fixture.md"])
+    out2, _rep2, rows2 = run_check("kept")
+    ok("k091b: the lever works - the same file kept as a source verifies the quotation, and nothing is named left out "
+       "for it", v("pm6", rows2) in CLEAN and not rows2.get("pm6", {}).get("left_out"),
+       "%s %s" % (v("pm6", rows2), rows2.get("pm6", {}).get("left_out")))
+    casefile()
+    q1 = run(["quote", "--dir", root, "--quiet", S["pm6"]])
+    q2 = run(["quote", "--dir", root, "--quiet", S["ok"]])
+    ok("k091b: `quote` names the left-out file, its reason and the lever under a flagged verdict; a clean one prints "
+       "no such line", "ON DISK, but LEFT OUT of the corpus" in q1
+       and "volume-7-part-a-chapter-6-adjudicative-review-fixture.md (its name: «review»)" in q1
+       and "keep_sources" in q1 and "LEFT OUT" not in q2, q1[:500])
+
+
 def suite_k043f_eoir(tmp):
     """K043f (2026-12-03): the K043b panel proved the EOIR decision check false both ways - a 🔴 on correct citations
     («(BIA 2010)» against EOIR's own «BIA Dec. 2010», a spelled-out tribunal, «(emphasis added)»), «no decision starts»
@@ -11933,6 +12089,7 @@ def main():
         suite_k104d_rings(tmp)
         suite_k043b_eoir(tmp)
         suite_k043f_eoir(tmp)
+        suite_k091b_left_out(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

@@ -37,6 +37,7 @@ from __future__ import annotations
 import os
 import sys                                # R77 minor: address rule failures print to stderr.
 
+from .corpus import STAMPED
 from .normalize import normalise, alnum, dehyph, ellipsis_parts, prepare_quote
 from .verdicts import CLEAN
 from .verify import elision_verdict, leading_cut, truncated_condition
@@ -99,24 +100,44 @@ class KeyMap(object):
         return self._cache[key]
 
 
+REFETCH = ("Re-fetch or repair that file - downloading it again from the same URL will likely fail the "
+           "same way.")
+
+
 def _excluded_match(keys, corpus, packs):
-    """Files the corpus EXCLUDED whose filename matches one of the cited keys, with the reason.
+    """Files the corpus EXCLUDED whose filename matches one of the cited keys, with the reason and what to do.
 
     Filename rules only (`body=""`): the excluded file's content is exactly what could not be
-    trusted, so it does not get a vote. Returns `[(path, why), ...]`, worst reason first.
+    trusted, so it does not get a vote. Returns `[(path, why, advice), ...]`, worst reason first.
+
+    🔴 K091b (2026-12-04): two of the corpus's exclusion lists were missing here, so a cited file
+    left out by its NAME (since K091 «Chapter 6 - Adjudicative Review» is, for «Review») or one its
+    reader could not open (a .docx on an install without mammoth - E-1160) read «not in your sources
+    folder. Download it» - while it sat on disk, and the download would come back as the same file.
+    Each pool now carries its own advice: re-fetching cures a bot wall, never a name rule.
     """
-    pools = (("a failed download - the file itself says it is an error page or a bot wall",
-              getattr(corpus, "excluded_placeholder", ())),
-             ("a scan with no usable text layer (or a stub)",
-              getattr(corpus, "excluded_stub", ())),
-             ("an empty file", getattr(corpus, "excluded_empty", ())))
+    why = getattr(corpus, "derived_why", {})
+    pools = (("a failed download - the file itself says it is an error page or a bot wall", REFETCH,
+              [(p, "") for p in getattr(corpus, "excluded_placeholder", ())]),
+             ("a scan with no usable text layer (or a stub)", REFETCH,
+              [(p, "") for p in getattr(corpus, "excluded_stub", ())]),
+             ("an empty file", REFETCH, [(p, "") for p in getattr(corpus, "excluded_empty", ())]),
+             ("a file its reader could not open (%s)",
+              "Repair or re-download it - or, when its reader is missing (MissingReader), install it: pip install "
+              "\"krokai[all]\" - and run again.",
+              [(p, err) for p, err in getattr(corpus, "unreadable", ())]),
+             ("our own writing (%s)",
+              "If it IS the official text, add it to `keep_sources` in casefile.json and run again; if it is "
+              "notes or a summary about it, download the official text.",
+              [(p, why.get(p, "")) for p in getattr(corpus, "excluded_derived", ())
+               if why.get(p) != STAMPED]))
     out = []
-    for why, paths in pools:
-        for p in paths:
+    for what, advice, items in pools:
+        for p, arg in items:
             for k in keys:
                 try:
                     if packs.file_matches(k, p, ""):
-                        out.append((p, why))
+                        out.append((p, what % arg if "%s" in what else what, advice))
                         break
                 except Exception:
                     continue
@@ -262,13 +283,11 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
                 # file the user already has. The exclusion lists know the truth; say it.
                 excl = _excluded_match(packs.keys(near_cites), keymap.corpus, packs)
                 if excl:
-                    p, why = excl[0]
+                    p, why, advice = excl[0]
                     return ("NO_SOURCE_ON_DISK", None,
                             "not checked: %s resolves to «%s», which IS on disk but was "
-                            "EXCLUDED from the corpus as %s. Re-fetch or repair that file - "
-                            "downloading it again from the same URL will likely fail the same "
-                            "way. This is not a pass" % ("; ".join(a["keys"]),
-                                                         os.path.basename(p), why), a)
+                            "EXCLUDED from the corpus as %s. %s This is not a pass"
+                            % ("; ".join(a["keys"]), os.path.basename(p), why, advice), a)
                 return ("NO_SOURCE_ON_DISK", None,
                         "not checked: %s is not in your sources folder. Download it and run again "
                         "- this is not a pass%s" % ("; ".join(a["keys"]),

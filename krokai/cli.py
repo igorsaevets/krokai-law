@@ -389,6 +389,18 @@ def cmd_quote(a):
             print("  ✅ second copy: %s." % copy_line(c, ""))
         else:
             print("  · another copy: %s." % copy_line(c, ""))
+    # K091b: words the corpus does not grade clean, asked of the files it LEFT OUT as our own writing - the verdict
+    # above stands (such a file is not a source); the file and the reason are named instead of a silent «not found».
+    if verdict not in CLEAN:
+        import textwrap
+        from .run import LEFT_OUT_DO, _rel_to
+        from .verify import left_out
+        hits = left_out(text, corpus, [root for _t, _l, root in cfg.draft_tiers])
+        for p, why in hits:
+            print("  🟡 ON DISK, but LEFT OUT of the corpus: these words stand in %s (%s)."
+                  % (_rel_to(p, cfg.root), why or "left out as our own writing"))
+        if hits:
+            print(textwrap.fill(LEFT_OUT_DO, width=96, initial_indent="     ", subsequent_indent="     "))
 
     # 🔴 Shown for a quotation that PASSED, which is the whole reason it is here. A flagged quotation
     # already sends you to the source; a verified one is the one nobody opens again. The two

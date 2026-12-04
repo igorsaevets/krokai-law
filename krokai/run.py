@@ -36,7 +36,7 @@ from .corpus import Corpus, walk
 from .extract import extract_quotes, citation_window, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
 from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
-from .verify import check, copies_check, page_of, split_join, zone_of
+from .verify import check, copies_check, left_out, page_of, split_join, zone_of
 
 __all__ = ["scan_matter", "write_report", "print_not_examined", "print_markers", "draft_docs",
            "print_editions", "editions", "ocr_counts", "copy_counts", "copy_line",
@@ -264,6 +264,18 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         v, w, d, _a = addr_mod.fold(text, v, w, d, near, corpus, keymap, packs)
         return v, w, d
     splits = split_pass(rows, docs, corpus, fold_one, cfg.root)
+    # 🔴 K091b: a quotation the corpus does not grade clean, asked once more of the files it LEFT OUT as our own writing
+    # (`Corpus.left_out_view`, built only here, on the first such row). Since K091 a Policy Manual chapter whose title
+    # carries «Review» or «Analysis» is left out by its name; on a copy of a real matter's shelf a verbatim sentence of one
+    # came back NOT_FOUND, «the source IS on this disk», with no word that it stands in a file on that disk. The verdict
+    # stays (the file is not a source); the row names the file and why it was left out - REPORT.md, result.json, console.
+    drafts = [root for _t, _l, root in cfg.draft_tiers]
+    for r in rows:
+        if r["verdict"] in CLEAN:
+            continue
+        hits = left_out(r["quote"], corpus, drafts)
+        if hits:
+            r["left_out"] = [{"file": _rel_to(p, cfg.root), "why": why} for p, why in hits]
     fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
 
     rank = {s: i for i, s in enumerate(ORDER)}
@@ -463,6 +475,26 @@ def _splits_md(res, cap=40):
     if len(groups) > cap:
         md.append("* … and %d more (`result.json`: rows with `split`)" % (len(groups) - cap))
     return md + [""]
+
+
+def _rel_to(path, root):
+    """A path as the user reads it - relative to the matter, or whole when it sits on another drive (E-1098)."""
+    try:
+        return os.path.relpath(path, root)
+    except ValueError:
+        return path
+
+
+LEFT_OUT_DO = ("It is not a source, so the verdict stands: if that file IS the official text, add it to "
+               "`keep_sources` in casefile.json and run again; if it is notes, a summary or a model's text, these are "
+               "not the authority's words - quote the primary text.")
+
+
+def left_out_line(hits):
+    """K091b: one sentence naming the left-out file(s) that hold a quotation's words, each with why it was left out."""
+    return "these words stand in %s - a file the corpus LEFT OUT as our own writing. %s" % (
+        "; ".join("`%s` (%s)" % (h["file"], h["why"] or "left out") for h in hits[:3])
+        + (" and %d more" % (len(hits) - 3) if len(hits) > 3 else ""), LEFT_OUT_DO)
 
 
 def _tier_of(row):
@@ -1016,6 +1048,14 @@ def print_summary(res, lang="en", printer=print):
         printer("🟡 PICTURE PAGES: %d indexed file(s) have pages whose words are in a picture, not in "
                 "the text - %d NOT FOUND may quote one of them (REPORT.md lists the pages)."
                 % (len(pics), nf))
+    # K091b: advisory as well - a flagged quotation whose words stand in a file the corpus left out as our own writing.
+    lo = [r for r in res["rows"] if r.get("left_out") and _tier_of(r) in ("A", "B")]
+    if lo:
+        files = sorted({h["file"] for r in lo for h in r["left_out"]})
+        printer("🟡 LEFT OUT, tiers A+B: %d flagged quotation(s) stand in a file the corpus left out as our own "
+                "writing (%s) - REPORT.md names the file and why it was left out. %s"
+                % (len(lo), ", ".join(files[:3]) + (" and %d more" % (len(files) - 3) if len(files) > 3 else ""),
+                   LEFT_OUT_DO))
     # K097: a quotation cut in two pieces that stand beside each other is graded as one.
     sp = res.get("splits") or []
     if sp:
@@ -1170,6 +1210,8 @@ def write_report(res, cfg, out_dir, lang="en"):
                 md += ["**Address:** %s%s" % (a["status"],
                                               (" - cited " + "; ".join(a["keys"])) if a.get("keys") else ""),
                        ""]
+            if r.get("left_out"):                                                     # K091b
+                md += ["**On disk, but LEFT OUT of the corpus:** %s" % left_out_line(r["left_out"]), ""]
             md += ["Used in %d file(s):" % len(r["sites"])]
             md += ["* `%s`" % s["file"] for s in r["sites"][:12]]
             if len(r["sites"]) > 12:

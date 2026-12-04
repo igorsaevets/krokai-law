@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A flagged quotation whose words stand in a file the corpus left out now says so.** Since the corpus leaves out
+  files whose names say they are our own writing (notes, memos, summaries, an «Analysis» or «Review» in the name) and
+  a summary saved under a decision's name, a quotation of such a file came back NOT FOUND - or OPERATOR against
+  another copy of the text - with no word that its words sit on the same disk. Measured on a real matter's law
+  shelf: both copies of a Policy Manual chapter («Chapter 6 - Adjudicative Review») were left out by «Review», and a
+  verbatim sentence of it read like a fabrication. `check` (REPORT.md, `result.json` `left_out`, a console count) and
+  `quote` now name the left-out file and why it was left out, with what to do: keep it as a source
+  (`keep_sources`) if it is the official text, or quote the primary text. The verdict never changes - a left-out
+  file is not a source - and the tool's own reports and the drafts themselves are never named. The left-out files
+  are read only when a quotation is flagged.
+- **A citation whose file is on disk but left out by its name, or unreadable, is no longer «not in your sources
+  folder. Download it».** The address layer named three kinds of left-out file (a bot wall, a scan without text, an
+  empty file) and missed two: a file left out by its name and one its reader could not open. Each now gets its own
+  advice (`keep_sources`, or installing the missing reader) instead of a download that would bring back the same file.
 - **`check` reads every I&N Dec. citation against EOIR's own list of published decisions - offline.** A filed
   letter cited an Administrative Appeals Office precedent as the Board's - «(BIA <year>)» where EOIR's list and the
   decision's own PDF say AAO - and no check could see it: the decision was not on disk, and «Download it» named no
