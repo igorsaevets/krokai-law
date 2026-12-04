@@ -12411,6 +12411,140 @@ def suite_k132_own_title(tmp):
        (tj, res.get("corpus_derived"), rep[:200]))
 
 
+def suite_k098c_ocr_language(tmp):
+    """K098c (2026-12-04): every surface that tells the user to OCR names the language flag, English first -
+    OCRmyPDF and Tesseract read English unless told, and a Russian picture under an English label stayed
+    unread (and, once re-OCRed in English, stopped being named) - the mode that reads a page carrying a
+    typeset label (--redo-ocr; a plain run stops at «page already has text»), and ABBYY FineReader's «Use
+    OCR» beside it: the picture-page advice (`library`, REPORT.md, `sidecar`) and the no-text-layer advice
+    (the build output, REPORT.md, `sidecar`, `facts add`)."""
+    import contextlib
+    import json
+    import re as _re
+    import subprocess as _sp
+    from krokai import readers as R
+    from krokai import sidecar as SC
+    from krokai.corpus import Corpus
+    how = getattr(R, "OCR_HOW", "") or ""
+    adv = R.PICTURE_ADVICE
+
+    def langs(s):
+        m = _re.search(r"(?:^|\s|«)-l\s+([a-z_]+(?:\+[a-z_]+)*)", s or "")
+        if not m:
+            m = _re.search(r"ocrmypdf\s+-l\s+([a-z_]+(?:\+[a-z_]+)*)", s or "")
+        return m.group(1).split("+") if m else None
+
+    def names_it(s):
+        return langs(s) == ["eng", "rus"] and "--redo-ocr" in (s or "") and "«Use OCR»" in (s or "")
+
+    ok("k098c: the OCR advice names the language flag (English and Russian), the redo mode and ABBYY's «Use OCR»",
+       names_it(how) and "English only unless" in how, how[:300] or "no readers.OCR_HOW")
+    ok("k098c: the picture-page advice carries the language flag beside --redo-ocr", names_it(adv), adv[-320:])
+    lg = langs(adv)
+    ok("k098c: a page whose picture is English keeps a correct advice - it reads English (no -l is English; "
+       "a -l list names eng)", lg is None or "eng" in lg, adv[-320:])
+    ok("k098c: ABBYY's mode stands beside OCRmyPDF's flag, in the same advice",
+       "ocrmypdf -l" in adv and "«Use OCR»" in adv.split("ocrmypdf -l", 1)[-1], adv[-320:])
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k098c surface pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+
+    root = os.path.join(tmp, "k098cm")
+    law, case, exh = (os.path.join(root, d) for d in ("law", "case", "exhibits"))
+    for d in (law, case, exh):
+        os.makedirs(d)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+        "fact_bank": "FACT-BANK.md", "sources": ["law"], "exhibits": ["exhibits"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+        "citation_packs": ["us-immigration", "us-federal"]}))
+    letter = ("The applicant submitted the following evidence in support of the petition. "
+              "Each item is labelled with its exhibit number and the page it was filed on. "
+              "The originals were shown to the officer at the interview and returned. ")
+
+    def pdf(path, pages):
+        d = fz.open()
+        for spec in pages:
+            pg = d.new_page()
+            if spec.get("picture"):
+                pix = fz.Pixmap(fz.csGRAY, fz.IRect(0, 0, 40, 60), 0)
+                pix.clear_with(190)
+                pg.insert_image(fz.Rect(0, 0, 595, 842), pixmap=pix, keep_proportion=False)
+            for i, ln in enumerate(spec.get("body", ())):
+                pg.insert_text((72, 300 + 16 * i), ln, fontsize=11)
+            for y, ln in spec.get("margin", ()):
+                pg.insert_text((72, y), ln, fontsize=8)
+        d.save(path)
+        d.close()
+        return path
+
+    typeset = {"body": (letter[:74], letter[75:152], letter[153:])}
+    pdf(os.path.join(law, "8CFR-279.pdf"), [typeset, {"picture": 1, "margin": ((40, "EXHIBIT K-12"),)}])
+    pdf(os.path.join(law, "8CFR-270.pdf"), [{"picture": 1}])            # a scan with no text layer at all
+    scan = pdf(os.path.join(exh, "A-1 record.pdf"), [{"picture": 1}])
+    io.open(os.path.join(case, "brief.md"), "w", encoding="utf-8").write(
+        'The letter says: "%s"\n' % letter[:74])
+
+    def line(text, marker):
+        return next((ln for ln in (text or "").splitlines() if marker in ln), "")
+
+    R._PICTURES_MEMO.clear()
+    R._LAYER_MEMO.clear()
+    c = Corpus([law], quiet=True)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        c.print_build()
+    ln = line(buf.getvalue(), "A quotation from these produces a FALSE miss")
+    ok("k098c: the build output's no-text-layer advice names the language and the redo mode", names_it(ln),
+       ln or buf.getvalue()[-600:])
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def cli(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    _rc, _cout = cli("check", "--dir", root, "--out", os.path.join(tmp, "k098co"))
+    md_p = os.path.join(tmp, "k098co", "REPORT.md")
+    md = io.open(md_p, encoding="utf-8").read() if os.path.exists(md_p) else ""
+
+    def section(head):
+        return md.split(head, 1)[-1].split("\n## ", 1)[0] if head in md else ""
+
+    sec = section("## Corpus files with no text layer")
+    ok("k098c: REPORT.md's no-text-layer section names the language and the redo mode",
+       names_it(sec) and "8CFR-270.pdf" in sec, sec[:500] or md[:300])
+    sec = section("## Indexed files with picture pages")
+    ok("k098c: REPORT.md's picture-page section names the language and the redo mode",
+       names_it(sec) and "8CFR-279.pdf" in sec, sec[:500] or md[:300])
+    _rc, lout = cli("library", "--dir", root)
+    ln = line(lout, "On these pages")
+    ok("k098c: `library` names the language and the redo mode on the picture pages' line", names_it(ln),
+       ln or lout[-700:])
+    sbuf = []
+    SC.build([law], dry_run=True, printer=lambda *a, **k: sbuf.append(" ".join(str(x) for x in a)))
+    sout = "\n".join(sbuf)
+    ln = line(sout, "NO TEXT LAYER")
+    ok("k098c: `sidecar`'s NO TEXT LAYER line names the language and the redo mode", names_it(ln),
+       ln or sout[-600:])
+    ln = line(sout, "PICTURE PAGES - their words are NOT in the sidecars")
+    ok("k098c: `sidecar`'s PICTURE PAGES line names the language and the redo mode", names_it(ln),
+       ln or sout[-600:])
+    _rc, fout = cli("facts", "add", "--dir", root, "--exhibit", "A-1", "--file", scan,
+                    "--from", "The applicant", "--to", "returned.")
+    ln = line(fout, "A picture or a scan without a text layer")
+    ok("k098c: `facts add` on an exhibit with no text layer names the language and the redo mode",
+       names_it(ln), ln or fout[-600:])
+
+
 def suite_k133_parts_past_l(tmp):
     """K133 (2026-12-04): a Policy Manual part past L is an address. Every Policy Manual shape of `us-immigration` read
     a part letter A-L, while the live manual (each volume's own page, 2026-12-04) runs past L in volumes 2 (M-Q), 7
@@ -12670,6 +12804,7 @@ def main():
         suite_k131_pm_identity(tmp)
         suite_k132_own_title(tmp)
         suite_k133_parts_past_l(tmp)
+        suite_k098c_ocr_language(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

@@ -52,6 +52,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **The OCR advice names the language and the mode that reads a labelled page.** Every place that tells you to
+  OCR pages - the picture pages (`library`, REPORT.md, `sidecar`) and the files with no text layer (the build
+  output, REPORT.md, `sidecar`, `facts add`) - said «OCR those pages» or «OCRmyPDF --redo-ocr» and named no
+  language, while OCRmyPDF and Tesseract read English unless told. Measured on a copy of a real matter: a Russian
+  picture under an English label, re-OCRed as advised, came back with 0 of its 497 words - and, now an OCR page,
+  it was no longer named as a picture page, so the warning went away while the quotation stayed NOT FOUND. The
+  advice now reads «ocrmypdf -l eng+rus --redo-ocr in.pdf out.pdf» - every language the pages show, English and
+  Russian in the example - and names ABBYY FineReader's PDF recognition mode «Use OCR» with the same OCR
+  languages. Each OCRmyPDF command was run on copies of real pages before it was written: with the languages
+  the page's three quotations VERIFIED; a plain run stopped at a page carrying a typeset label («page already
+  has text»), `--skip-text` passed it over, `--redo-ocr` kept the label and lost no word of a file's typeset
+  pages, and `--force-ocr` turned those pages into an OCR reading of themselves. ABBYY's setting is named from
+  its own guide and was not run here.
 - **A citation to a Policy Manual part past L is an address.** The `us-immigration` pack read a part letter A-L
   only, while the live manual runs past L in four volumes (each volume's own page on uscis.gov, 2026-12-04): volume 2
   parts M-Q (O, P, R, TN and K / V nonimmigrants), volume 7 parts M-R (asylee adjustment, legalization, registration,

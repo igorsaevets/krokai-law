@@ -107,7 +107,7 @@ __all__ = ["MissingReader", "UnreadableDocument", "unread_reason", "read_any", "
            "page_table_facts", "printed_span", "marker_table", "MARK_LEAD", "MARK_BROKEN",
            "zone_table", "ZONE_NONE", "ZONE_BROKEN",
            "pdf_text_verdict", "STAMP_BAND", "PICTURE_COVER", "picture_pages", "picture_pages_cell",
-           "PICTURE_ADVICE", "BODY_TEXT_MIN", "SHAPES_MIN"]
+           "PICTURE_ADVICE", "OCR_HOW", "BODY_TEXT_MIN", "SHAPES_MIN"]
 
 _PAGE_MARK = _PAGE_MARK_RE          # one home: normalize (K018b widened it to the Statutes at Large)
 _MD_FOOTNOTE = re.compile(r"\[\\?\[[^\]]*\\?\]\]\([^)]*\)")
@@ -185,11 +185,38 @@ BODY_TEXT_MIN = 50
 SHAPES_MIN = 50
 PICTURES_VERSION = "1"
 _PICTURES_MEMO = {}
+# 🔴 K098c: THE OCR ADVICE NAMES THE LANGUAGE - AND THE MODE THAT READS A PAGE CARRYING A LABEL.
+#
+# OCRmyPDF and Tesseract read English unless told («English is assumed by default unless other
+# language(s) are specified» - OCRmyPDF's docs, languages.html). On a copy of a real matter (K098c
+# census, 2026-12-04): of the pages `picture_pages` names, 70 hold Russian words (EXH 38 of 635, I-140
+# sample 32 of 182) and of the first pages of files left out for no usable text layer, 116 of 224;
+# Tesseract with `eng` read about a tenth of the confident words `eng+rus` read there (725 against
+# 6 892 on the named pages, 1 195 against 14 558 on the left-out ones). Worse than nothing: a page
+# re-OCRed in English only becomes an OCR page with junk words, so it is no longer named here - the
+# warning goes away and the words still are not in the corpus (one real page: 0 of 497 words; with
+# `-l eng+rus`, 487 and its three quotations VERIFIED).
+# The language cannot be read off the file: the page's own label was Latin over 63 of the 70 Russian
+# pictures, the FILE's layer Cyrillic on 27 of them and on none of the left-out ones - so the advice
+# names the flag for the reader, who sees the page, and its example reads both languages this tool's
+# users file in. Adding `rus` cost 0.3-0.8 % of the confident words on English pictures, and three
+# quotations of an English picture still VERIFIED.
+# The mode, each command RUN on copies of real pages (E-1201): a plain run stopped at a page carrying a
+# typeset label («page already has text», exit 6) and --skip-text passed it over; --redo-ocr kept the
+# label and read the picture, OCRed a page with no text layer at all like a plain run, and left the
+# typeset pages of a whole file without one lost word; --force-ocr turned every typeset page into an
+# OCR reading of itself (each match there then carries the OCR caveat, K024). A language pack that is
+# not installed stops OCRmyPDF loudly (exit 3, «does not have language data»). ABBYY FineReader: its
+# guide - «Use Only Text from PDF» is the default for a PDF with a text layer, «Use OCR» makes a new
+# text layer (since 16 Release 3 the default is «Automatically choose …», ABBYY's blog); not run here.
+OCR_HOW = ("Run OCR in EVERY language the pages show - OCRmyPDF and Tesseract read English only unless "
+           "told: «ocrmypdf -l eng+rus --redo-ocr in.pdf out.pdf» reads English and Russian and keeps a "
+           "typeset label (a plain run or --skip-text can stop at the label); ABBYY FineReader: PDF "
+           "recognition mode «Use OCR» (Tools > Options > OCR), OCR languages English and Russian - never "
+           "a language model")
 PICTURE_ADVICE = ("their words are in a picture (a scan, a photo or a screenshot of a document) or "
                   "drawn as shapes, and the text layer holds little more than a label there - a "
-                  "quotation of those words comes back NOT FOUND. OCR those pages with an OCR engine "
-                  "that also reads pages carrying some text (OCRmyPDF --redo-ocr keeps the label; "
-                  "--skip-text passes such a page over because of it) - never a language model")
+                  "quotation of those words comes back NOT FOUND. " + OCR_HOW)
 
 # 🔴 Bumped whenever extraction changes what it puts on disk. It is part of the sidecar freshness
 # key, because a downloaded statute never changes and `mtime` alone therefore cannot notice that

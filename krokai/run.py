@@ -34,7 +34,7 @@ from . import facts as facts_mod
 from .citations import load_packs
 from .corpus import Corpus, walk
 from .extract import extract_quotes, citation_window, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
-from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell
+from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, left_out, page_of, split_join, zone_of
 
@@ -1160,7 +1160,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     if c.excluded_stub:
         md += ["## Corpus files with no text layer", "",
                "A scan without OCR, or a stub. A quotation from these yields a FALSE miss. "
-               "🔴 Run them through a real OCR engine - never a language model.", ""]
+               "🔴 %s." % OCR_HOW, ""]                                  # K098c: language + mode
         why = getattr(c, "stub_why", {})                              # K093: the reason, per file
         md += ["* `%s`%s" % (os.path.relpath(p, cfg.root), " - %s" % why[p] if why.get(p) else "")
                for p in c.excluded_stub] + [""]

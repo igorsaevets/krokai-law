@@ -30,7 +30,7 @@ import re
 from .normalize import alnum, dehyph
 from .readers import (corpus_text, no_text_layer, MIN_TEXT_LAYER, text_layer, page_table,  # noqa: F401
                       pdf_text_verdict, picture_pages, page_table_facts, marker_table, zone_table,
-                      decision_claim_unmet)
+                      decision_claim_unmet, OCR_HOW)
 
 __all__ = ["Corpus", "walk", "copy_print", "COPY_SHARE", "COPY_LEN"]
 
@@ -485,8 +485,9 @@ class Corpus(object):
                 print("     %s" % p)
                 if getattr(self, "stub_why", {}).get(p):
                     print("         (%s)" % self.stub_why[p])
-            print("     A quotation from these produces a FALSE miss. OCR them with a real OCR "
-                  "engine - never by asking a language model to read the image.")
+            # K098c: the language and the mode (readers.OCR_HOW) - most such files in a real matter carry a
+            # typeset label that stops a plain OCRmyPDF run, over a picture that is often Russian.
+            print("     A quotation from these produces a FALSE miss. %s." % OCR_HOW)
         if self.excluded_empty:
             # A separate bucket with separate advice. Telling someone to OCR a `.md` file is worse
             # than saying nothing: it is a diagnosis they cannot act on, for a cause that is not

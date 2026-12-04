@@ -453,7 +453,8 @@ def run_add(a, printer=print):
     if path not in corpus.paths:
         why = corpus.stub_why.get(path) or ("unreadable" if corpus.unreadable else "no text")
         printer("🔴 %s has no text a fact can be sliced from (%s)." % (rel, why))
-        printer("   A picture or a scan without a text layer: OCR it with a real OCR engine - never a language model.")
+        from .readers import OCR_HOW                               # K098c: the language and the mode
+        printer("   A picture or a scan without a text layer: %s." % OCR_HOW)
         return 3
     text = corpus.text_of(path)
     printer("exhibit : %s -> %s" % (eid, rel))

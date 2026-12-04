@@ -38,7 +38,7 @@ import time
 from .corpus import walk
 from .normalize import strip_invisibles
 from .readers import (read_pdf, MIN_TEXT_LAYER, EXTRACTOR_VERSION, pdf_text_verdict, picture_pages,
-                      picture_pages_cell, PICTURE_ADVICE)
+                      picture_pages_cell, PICTURE_ADVICE, OCR_HOW)
 from .run import SENTINEL_HEAD          # R77 F-C: the sentinel/extractor head window (2000).
 
 __all__ = ["build", "SUFFIX"]
@@ -163,7 +163,7 @@ def build(source_dirs, force=False, dry_run=False, cache_dir=None, printer=print
         # image produces plausible text; plausible text becomes a quotation; the quotation is then
         # treated as the primary source. The contamination is silent and it lands in the one
         # artefact this whole toolkit exists to keep clean.
-        printer("\n🔴 NO TEXT LAYER - run these through a real OCR engine yourself.")
+        printer("\n🔴 NO TEXT LAYER - %s." % OCR_HOW)                    # K098c: language + mode
         printer("   Do NOT ask a language model to read the scan. It will produce plausible text, "
                 "and plausible text in a quotation is exactly the failure being prevented here.")
         for p in no_layer:
