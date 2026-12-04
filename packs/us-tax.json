@@ -5,8 +5,8 @@
 
   "primary_hint": "I\\.?R\\.?C|26\\s*U\\.?\\s?S\\.?\\s?C|Treas\\.?\\s?Reg|26\\s*C\\.?\\s?F\\.?\\s?R|Rev\\.?\\s?(?:Rul|Proc)|T\\.?\\s?C\\.?\\s|\\bPLR\\b|Notice\\s+\\d{4}-\\d",
 
-  "_official_domains": "Merged into the review grounding by `krokai review`; teaches the lookalike detector the names worth impersonating (`irs.com` is a live commercial site that is NOT the agency).",
-  "official_domains": ["irs.gov", "ustaxcourt.gov", "treasury.gov"],
+  "_official_domains": "Merged into the review grounding by `krokai review`; teaches the lookalike detector the names worth impersonating (`irs.com` is a live commercial site that is NOT the agency). K102: plus the bare zone `gov` - a .gov publisher this list does not name is a U.S. government body's own host, official to `fetch`, never a «lookalike».",
+  "official_domains": ["gov", "irs.gov", "ustaxcourt.gov", "treasury.gov"],
 
   "aliases": {
     "_doc": "IRC § 162 IS 26 U.S.C. § 162 — the same provision under two names, exactly like INA/8 U.S.C. No map is needed because the section numbers are identical; only the title prefix is added. Absence of a `map` key means pass the captured value straight through.",

@@ -12545,6 +12545,143 @@ def suite_k098c_ocr_language(tmp):
        names_it(ln), ln or fout[-600:])
 
 
+def suite_k102_gov_zone(tmp):
+    """K102 (2026-12-04): a host in the U.S. government's own zones - a name that ENDS in .gov or .mil - is
+    never a lookalike. `fetch` refused cdc.gov (the I-693 Technical Instructions), ice.gov (SEVP),
+    whitehouse.gov, archives.gov, nsf.gov and bis.gov «There is no flag for this one», and with the default
+    pack alone uscis.gov as well; every U.S. pack declares the `gov` zone (us-federal `mil` too). A refusal
+    names the test that fired and never a setting; a .gov host no pack takes is STOPPED with every setting
+    that takes it named. The typosquats - the K101 list's own `uscis-govdhs.us` among them - stay refused."""
+    import json
+    import subprocess as _sp
+    import types
+    from krokai import consult as C
+    from krokai import fetch as F
+    from krokai.citations import load_packs
+    from krokai.config import DEFAULTS
+
+    zone = getattr(C, "in_us_gov_zone", None)          # absent before K102: red, never a crash
+    homoglyph = "uscis.g" + chr(0x43E) + "v"            # a Cyrillic o
+    real = ["cdc.gov", "www.cdc.gov", "www.ice.gov", "www.whitehouse.gov", "bidenwhitehouse.archives.gov",
+            "ncses.nsf.gov", "www.bis.gov"]
+    ok("k102: the U.S. zones are read from the LAST label - .gov and .mil in, a label in the middle out",
+       zone is not None and all(zone(h) for h in real + ["cdc.gov.", "www.army.mil"])
+       and not any(zone(h) for h in ["uscis.gov.ru", "uscisdhs-gov.us", "www.uscis.gov.evil.example",
+                                     homoglyph, "gov", "uscisgov.com", "www.mil.kg"]),
+       "missing" if zone is None else str([h for h in real if not zone(h)]))
+    ok("k102: with NO pack loaded, none of the six hosts K101b found refused is a lookalike",
+       not any(C.gov_lookalike(h, []) for h in real),
+       str([h for h in real if C.gov_lookalike(h, [])]))
+
+    both = load_packs(["us-federal", "us-immigration"])
+    three = load_packs(["us-federal", "us-immigration", "us-tax"])
+    squats = ["https://uscisdhs-gov.us/policy.pdf", "https://uscis.gov.ru/x", "https://www.uscis.com/i-485",
+              "https://uscis-govdhs.us/sites/default/files/err/x.pdf", "https://www.uscis.gov.evil.example/pm",
+              "https://cdc.gov.evil.example/ti", "https://law.gov.cn/x", "https://www.mil.kg/x",
+              "https://ecfr.i0.gov.cm/x", "https://" + homoglyph + "/i-485", "https://irs.com/refund"]
+    got = [(u, F.trust_of(u, None, three)[0]) for u in squats]
+    ok("k102: green on the old code too - every typosquat shape is still REFUSED (both tests, three packs)",
+       all(k == "lookalike" for _u, k in got), str([x for x in got if x[1] != "lookalike"]))
+
+    packs_d = load_packs(DEFAULTS["citation_packs"])
+    needed = ["https://www.cdc.gov/immigrant-refugee-health/hcp/civil-surgeons/index.html",
+              "https://www.ice.gov/sevis/schools", "https://www.whitehouse.gov/presidential-actions/x",
+              "https://bidenwhitehouse.archives.gov/briefing-room/x", "https://ncses.nsf.gov/x.pdf",
+              "https://www.bis.gov/regulations", "https://www.uscis.gov/i-485", "https://www.justice.gov/eoir/x",
+              "https://travel.state.gov/x", "https://studyinthestates.dhs.gov/x", "https://www.courts.ca.gov/x",
+              "https://www.army.mil/x"]
+    got = [(u, F.trust_of(u, None, packs_d)[0]) for u in needed]
+    ok("k102: a DEFAULT matter (us-federal alone) takes every .gov / .mil host the law list needed as OFFICIAL",
+       all(k == "primary" for _u, k in got), str([x for x in got if x[1] != "primary"]))
+    ok("k102: each U.S. pack declares the gov zone, us-federal the mil zone too",
+       all("gov" in load_packs([p]).official_domains for p in ("us-federal", "us-immigration", "us-tax"))
+       and "mil" in load_packs(["us-federal"]).official_domains,
+       str([load_packs([p]).official_domains[:3] for p in ("us-federal", "us-immigration", "us-tax")]))
+    names = C.agency_labels(three.official_domains)
+    ok("k102: a zone teaches the detector no NAME, and ice / cdc / archives / bis are not names",
+       not names.intersection({"gov", "mil", "ice", "cdc", "archives", "bis", "nsf", "whitehouse"})
+       and "uscis" in names, str(sorted(names)))
+    ok("k102: a .gov host no loaded pack takes is UNKNOWN (stopped, settings named) - never a lookalike",
+       F.trust_of("https://www.cdc.gov/x", None, load_packs([]))[0] == "unknown",
+       F.trust_of("https://www.cdc.gov/x", None, load_packs([]))[0])
+    g_review = {"primary": [], "snapshot": [], "nonauthoritative": []}
+    ok("k102: the review layer reads a cdc.gov citation as no lookalike even when channels.json lists no .gov",
+       C.classify_url("https://www.cdc.gov/x", g_review) == "other"
+       and C.classify_url("https://uscis.gov.ru/x", g_review) == "lookalike",
+       C.classify_url("https://www.cdc.gov/x", g_review))
+
+    # --- the user's command: `krokai fetch` in a matter (refusal paths only - selftest contacts nothing) ---
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def cli(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def matter(name, packs_list):
+        root = os.path.join(tmp, name)
+        os.makedirs(root)
+        cli("init", root, "--no-claude-md")
+        cf = os.path.join(root, "casefile.json")
+        with open(cf, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["citation_packs"] = packs_list
+        with open(cf, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+        return root
+
+    m_both = matter("k102both", ["us-federal", "us-immigration"])
+    rc, out = cli("fetch", "https://uscis-govdhs.us/sites/default/files/err/x.pdf", "--dir", m_both)
+    ok("k102: `fetch` refuses the K101 list's typosquat, names the NAME test - and offers no setting",
+       rc == 1 and "REFUSED" in out and "«uscis»" in out and "There is no flag" in out
+       and "grounding" not in out and "--allow-unknown-source" not in out, out[-700:])
+    rc, out = cli("fetch", "https://uscis.gov.ru/policy.pdf", "--dir", m_both)
+    ok("k102: `fetch` names the LABEL test on a gov label outside the U.S. zones",
+       rc == 1 and "REFUSED" in out and "label «gov»" in out and "grounding" not in out, out[-700:])
+    m_none = matter("k102none", [])
+    rc, out = cli("fetch", "https://www.cdc.gov/immigrant-refugee-health/hcp/civil-surgeons/index.html",
+                  "--dir", m_none)
+    ok("k102: a .gov host no pack takes is STOPPED with every setting named, not REFUSED as a lookalike",
+       rc == 1 and "STOPPED" in out and "REFUSED" not in out and '"us-federal"' in out
+       and '"citation_packs"' in out and '"cdc.gov"' in out and '"grounding"' in out
+       and "--allow-unknown-source" in out, out[-700:])
+
+    # --- green path: the default matter downloads from cdc.gov (a stand-in `requests`, no network) ----
+    class _Resp(object):
+        def __init__(self, final, body, ctype="text/html; charset=UTF-8", status=200):
+            self.url, self.status_code, self.content = final, status, body
+            self.headers = {"Content-Type": ctype}
+
+    body = ("<html><head><title>Tuberculosis | Civil Surgeons | CDC</title></head><body><h1>Technical "
+            "Instructions for Civil Surgeons</h1>" + "<p>The civil surgeon must order an IGRA test.</p>" * 400
+            + "</body></html>").encode("utf-8")
+    url_ti = "https://www.cdc.gov/immigrant-refugee-health/hcp/civil-surgeons/tuberculosis.html"
+    redir = "https://www.uscis.gov/i-693-ti"
+    answers = {url_ti: _Resp(url_ti, body), redir: _Resp("https://uscis-govdhs.us/ti.html", body)}
+    fake = types.ModuleType("requests")
+    fake.get = lambda url, **kw: answers[url]
+    real_mod = sys.modules.get("requests")
+    sys.modules["requests"] = fake
+    try:
+        froot = os.path.join(tmp, "k102green")
+        os.makedirs(froot)
+        out = []
+        meta = F.fetch_url(url_ti, froot, packs=packs_d, printer=out.append)
+        ok("k102: green - a default matter downloads cdc.gov's Technical Instructions, stamped OFFICIAL",
+           bool(meta) and meta.get("trust") == "primary" and any("OFFICIAL" in x for x in out), str(out[-3:]))
+        out = []
+        r = F.fetch_url(redir, froot, packs=both, printer=out.append)
+        ok("k102: a redirect onto a typosquat is refused and names the test that fired",
+           r is None and any("redirect lands on a lookalike" in x and "«uscis»" in x for x in out), str(out[-3:]))
+    finally:
+        if real_mod is not None:
+            sys.modules["requests"] = real_mod
+        else:
+            sys.modules.pop("requests", None)
+
+
 def suite_k133_parts_past_l(tmp):
     """K133 (2026-12-04): a Policy Manual part past L is an address. Every Policy Manual shape of `us-immigration` read
     a part letter A-L, while the live manual (each volume's own page, 2026-12-04) runs past L in volumes 2 (M-Q), 7
@@ -12805,6 +12942,7 @@ def main():
         suite_k132_own_title(tmp)
         suite_k133_parts_past_l(tmp)
         suite_k098c_ocr_language(tmp)
+        suite_k102_gov_zone(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

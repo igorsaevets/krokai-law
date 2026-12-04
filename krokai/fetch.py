@@ -101,13 +101,7 @@ def trust_of(url, cfg=None, packs=None):
     drift, and this package has measured that twice.
     """
     from .consult import classify_url
-    primary = list(getattr(packs, "official_domains", None) or [])
-    if cfg is not None:
-        try:
-            g = (cfg.get("grounding", {}) or {})
-            primary += [str(x) for x in (g.get("primary") or [])]
-        except Exception:
-            pass
+    primary = _primary_of(cfg, packs)
     g = {"primary": primary, "snapshot": ["/annual/", "govinfo.gov/content/pkg/cfr-"],
          "nonauthoritative": ["law.cornell.edu", "justia.com", "courtlistener.com", "casetext.com"]}
     kind = classify_url(url, g)
@@ -115,6 +109,58 @@ def trust_of(url, cfg=None, packs=None):
         kind = "unknown"
     head, why = TRUST[kind]
     return kind, head, why
+
+
+def _primary_of(cfg, packs):
+    """The `primary` list `trust_of` classifies with: the packs' official domains (a U.S. pack also
+    declares the `gov` zone, K102) + the matter's `grounding.primary` in casefile.json."""
+    primary = list(getattr(packs, "official_domains", None) or [])
+    if cfg is not None:
+        try:
+            g = (cfg.get("grounding", {}) or {})
+            primary += [str(x) for x in (g.get("primary") or [])]
+        except Exception:
+            pass
+    return primary
+
+
+def _lookalike_why(url, cfg, packs):
+    """K102: a refusal NAMES the test that fired - and offers no setting, on purpose.
+
+    The refusal used to say only «wears an official name or an official label», and it said the same
+    to cdc.gov as to a typosquat. A real host is no longer refused (`consult.in_us_gov_zone`); what
+    is left wears an official label outside the U.S. government's zones or an agency's name on
+    someone else's site - the law list K101 carried one, `uscis-govdhs.us`, cited by a model. A
+    refusal that tells its reader (often an assistant finishing a task) which setting would accept
+    such a host is the override the detector exists to prevent, so this names the test, never a lever.
+    """
+    from .consult import host_of, lookalike_tests
+    host = host_of(url)
+    bits = []
+    for test, word in lookalike_tests(host, _primary_of(cfg, packs)):
+        if test == "label":
+            bits.append("it wears the official label «%s» and does not END in .gov or .mil, the U.S. "
+                        "government's own zones (the shape of uscis.gov.ru)" % word)
+        else:
+            bits.append("it wears «%s», the name of an official body this matter's packs list, on a "
+                        "site that is not that body's (the shape of uscis.com)" % word)
+    return "%s: %s." % (host, "; ".join(bits) or "it wears an official name or an official label")
+
+
+def _zone_stop(host, printer):
+    """K102: a U.S. .gov / .mil host that no pack of this matter takes as official - name every
+    setting that takes it. Safe to name here: only a U.S. government body can hold such a name."""
+    from .consult import in_us_gov_zone
+    if not in_us_gov_zone(host):
+        return False
+    printer("🔴 STOPPED. %s is a U.S. government host (a name ending in .gov or .mil - only a U.S. "
+            "government body can register one), but no citation pack of this matter takes that "
+            "zone as official." % host)
+    printer("   The zone: add \"us-federal\" to \"citation_packs\" in casefile.json (the default "
+            "pack). This host alone: add \"%s\" to \"grounding\": {\"primary\": [...]} in "
+            "casefile.json. This one file, stamped UNKNOWN: --allow-unknown-source."
+            % (host[4:] if host.startswith("www.") else host))
+    return True
 
 
 def _name_from(url, ctype):
@@ -170,12 +216,14 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
     kind, head, why = trust_of(url, cfg, packs)
     printer("source: %-18s %s" % (head, why))
     if kind == "lookalike":
-        printer("🔴 REFUSED before any request was made. This host wears an official name or an "
-                "official label and is not on the official list.")
+        printer("🔴 REFUSED before any request was made. %s" % _lookalike_why(url, cfg, packs))
         printer("   There is no flag for this one. A typosquat serving plausible text is the "
                 "single worst thing that can enter a law library: it verifies.")
         return None
     if kind == "unknown" and not allow_unknown:
+        from .consult import host_of
+        if _zone_stop(host_of(url), printer):
+            return None
         printer("🔴 STOPPED. This tool knows nothing about this host - which is NOT the same as it "
                 "being fine.")
         printer("   The lookalike test staying quiet is a detector not firing, never a vouch. A "
@@ -208,9 +256,14 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
         printer("redirected -> %s" % final)
         printer("destination: %-13s %s" % (fhead, fwhy))
         if fkind == "lookalike":
-            printer("🔴 REFUSED: the redirect lands on a lookalike host. Nothing was saved.")
+            printer("🔴 REFUSED: the redirect lands on a lookalike host. Nothing was saved. %s"
+                    % _lookalike_why(final, cfg, packs))
             return None
         if fkind == "unknown" and not allow_unknown:
+            from .consult import host_of
+            if _zone_stop(host_of(final), printer):
+                printer("   (the redirect landed there; nothing was saved)")
+                return None
             printer("🔴 STOPPED: the redirect lands on a host this tool knows nothing about.")
             return None
         kind, head, why = fkind, fhead, fwhy

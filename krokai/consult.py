@@ -622,6 +622,36 @@ def call_delegate(harness, brief_path, system_path, out_dir, marker=None, extra=
 # doing impersonation work. A substring test cannot tell them apart and graded both as official law.
 OFFICIAL_TOKENS = ("gov", "mil", "govt", "gouv", "gob", "govuk")
 
+# 🔴 K102: the U.S. government's OWN top-level zones. A name that ENDS in `.gov` or `.mil` is not a
+# lookalike of anything: the Public Suffix List carries both as top-level suffixes, IANA names CISA as
+# the manager of .gov and the DoD Network Information Center as the manager of .mil, and CISA's
+# registrar says «Only verified U.S. government organizations can register and operate a .gov
+# domain» (get.gov/domains/eligibility, read 2026-12-04). The label test below exists for a name
+# that wears `gov` WITHOUT being in that zone - `uscis.gov.ru`, `uscisdhs-gov.us` - and it fired on
+# the zone itself: `fetch` refused cdc.gov (the I-693 Technical Instructions), ice.gov (SEVP),
+# whitehouse.gov, archives.gov, nsf.gov and bis.gov as «lookalikes» with «There is no flag for this
+# one» - 29 of the 556 URLs of a law list with both U.S. packs loaded, 316 with the default pack
+# alone, uscis.gov among them (K101b; the review layer never saw it: its channels.json lists `.gov`).
+# In the zone a host is a government body's own host; whether THIS matter relies on it is the
+# packs' and `grounding.primary`'s question - not on a list, it is `other`, never `lookalike`.
+# It is not a vouch for the words: CISA does not «review or audit how government organizations use
+# their registered domains» (get.gov/domains/requirements), a .gov was once granted on a forged
+# letterhead (exeterri.gov, KrebsOnSecurity 2019-11, the GSA's process before CISA took the registry
+# over), and a dangling subdomain of a real .gov serves whoever claims it - holes every listed domain
+# already had. Other governments' zones (`gov.uk`, `gov.ru`) are NOT here: the label test cannot tell
+# a ministry under `gov.ru` from `uscis.gov.ru`, and `law.gov.cn` is pinned as a lookalike.
+US_GOV_ZONES = ("gov", "mil")
+
+
+def in_us_gov_zone(host):
+    """K102: does this host END in `.gov` or `.mil` - a name only the U.S. government can hold?
+
+    The LAST label decides, compared whole: `uscis.gov.ru` ends in `ru`, `uscisdhs-gov.us` in `us`, and
+    `uscis.gоv` with a Cyrillic «о» ends in a different string. A bare `gov` is a suffix, not a host.
+    """
+    h = (host or "").lower().rstrip(".")
+    return "." in h and h.rsplit(".", 1)[1] in US_GOV_ZONES
+
 
 def host_of(u):
     """The bare host of a URL, lower-cased: no scheme, no credentials, no port, no trailing dot.
@@ -726,19 +756,32 @@ def gov_lookalike(host, primary):
       `uscis.phishing.example`; blind to a misspelling like `ussciss.us`, which is stated in the
       report as the residual hole rather than closed with a similarity threshold that four
       independent reviewers rejected.
+    A name that ends in `.gov` or `.mil` is in the U.S. government's own zones and is neither (K102,
+    `in_us_gov_zone`); `lookalike_tests` says which test fired.
+    """
+    return bool(lookalike_tests(host, primary))
+
+
+def lookalike_tests(host, primary):
+    """K102: WHICH test makes `gov_lookalike` fire - `[("label", "gov"), ("name", "uscis")]`, or `[]`.
+
+    One function decides and explains, so a refusal can name its reason without a second copy of
+    the rule (the drift this package measured twice). A name in the U.S. government's own zones
+    (`in_us_gov_zone`) is never a lookalike: neither the label nor the name test applies there.
     """
     # Defensive: every caller inside this module lower-cases first, but the function is exported,
     # and `USCIS.COM` passed a direct call untouched in an outside review's trace.
     host = (host or "").lower()
     if not host or any(suffix_match(host, e) for e in (primary or [])):
-        return False
+        return []
+    if in_us_gov_zone(host):
+        return []
     parts = set()
     for label in host.split("."):
         parts.add(label)
         parts.update(label.split("-"))
-    if parts.intersection(OFFICIAL_TOKENS):
-        return True
-    return bool(parts.intersection(agency_labels(primary)))
+    out = [("label", t) for t in OFFICIAL_TOKENS if t in parts]
+    return out + [("name", n) for n in sorted(parts.intersection(agency_labels(primary)))]
 
 
 def _entry_match(host, hostpath, entry):

@@ -52,6 +52,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A real U.S. government site is no longer refused as a «lookalike».** `fetch` refused every host that wears
+  the label `gov` and is not on a pack's list, «before any request» and with «There is no flag for this one»: cdc.gov
+  (the I-693 Technical Instructions), ice.gov (SEVP guidance), whitehouse.gov, archives.gov, nsf.gov, bis.gov - and,
+  in a matter with the default pack alone, uscis.gov and justice.gov too - while the setting that does accept them
+  (`grounding.primary` in casefile.json) went unnamed. Measured on a 556-URL law list: 29 URLs refused with both U.S.
+  packs, 316 with the default pack. A name that ENDS in `.gov` or `.mil` is now never a lookalike - only a verified
+  U.S. government body can register one (CISA manages .gov, the DoD .mil) - and every U.S. pack declares the `gov`
+  zone (`us-federal` also `mil`), so those hosts are OFFICIAL: none of the list's real .gov / .mil URLs is refused.
+  The detector still refuses what it exists for - `uscis.gov.ru`, `uscisdhs-gov.us`, `uscis.com`, and the
+  `uscis-govdhs.us` link a model gave in that list - and its refusal now names the test that fired (an official
+  label outside the U.S. zones, or an agency's name on someone else's site) and, on purpose, no setting. A .gov host
+  that no pack of the matter takes is STOPPED, not refused, with every setting that takes it named.
 - **The OCR advice names the language and the mode that reads a labelled page.** Every place that tells you to
   OCR pages - the picture pages (`library`, REPORT.md, `sidecar`) and the files with no text layer (the build
   output, REPORT.md, `sidecar`, `facts add`) - said «OCR those pages» or «OCRmyPDF --redo-ocr» and named no
