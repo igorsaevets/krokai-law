@@ -10828,8 +10828,11 @@ def suite_k104c_patterns(tmp):
     q2 = "weigh every fixture letter against the fixture record before crediting any claim of fixture influence"
     q3 = "Letters from fixture experts should describe the fixture contribution and its fixture influence in detail."
     q4 = "the uncontroverted fixture testimony was reliable, relevant and probative of the fixture claim at issue"
-    chapter = ("Volume 6 - Immigrants\n\nPart F - Employment-Based Classifications\n\nChapter 5 - Advanced Degree or "
-               "Exceptional Ability\n\n%s %s %s\n" % (fill, q3, fill))
+    # K131: the chapter as uscis.gov prints it (Print to PDF, measured 2026-12-04): the breadcrumb, then the heading that
+    # repeats its last label - the page naming itself. A bare stack of headings no longer makes a file a chapter.
+    chapter = ("Home > Policy Manual > Volume 6 - Immigrants > Part F - Employment-Based Classifications > Chapter 5 - "
+               "Advanced Degree or Exceptional Ability\n\nChapter 5 - Advanced Degree or Exceptional Ability\n\n%s %s %s\n"
+               % (fill, q3, fill))
     gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
            "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.") * 3
     draft = (gap + "\n\n").join([
@@ -12145,7 +12148,9 @@ def main():
 
     total = len(PASS) + len(FAIL)
     for name, note in FAIL:
-        print("FAIL  %s%s" % (name, ("  ::  " + note) if note else ""))
+        # K131: a pin whose note is a tuple or a list (K104c's row() helpers) crashed this summary the first time one of
+        # them failed - TypeError, exit 1, and the list of failures was never printed.
+        print("FAIL  %s%s" % (name, ("  ::  " + (note if isinstance(note, str) else repr(note))) if note else ""))
     print("\nself-test: %d/%d passed  (no vendor was contacted, nothing was written outside %s)"
           % (len(PASS), total, tempfile.gettempdir()))
     return 0 if not FAIL else 1

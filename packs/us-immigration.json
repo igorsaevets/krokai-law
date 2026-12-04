@@ -49,18 +49,42 @@
         "label": "%s USCIS-PM %s.%s",
         "file_match": [
           {
-            "_what": "🔴 The part letter is load-bearing, not decoration. Volume 7 part A chapter 8 and volume 7 part B chapter 8 are DIFFERENT chapters that share a number, and in one real case they held opposite propositions. If the file's own header names a part and it is not ours, reject before any other test.",
+            "_what": "🔴 K131 (2026-12-04): «this file IS chapter V.P.C» needs the file to NAME ITSELF that chapter - its file name, its own labelled source URL, the address as a title line at the very top, or a uscis.gov page's own title + breadcrumb - never a MENTION (E-1178's class). Until 0.28.0 these rules asked the first 8 000 characters for «volume V» and «chapter C» anywhere, and a page saved from uscis.gov prints the WHOLE manual's table of contents there (USCIS's own help for the site: the left navigation shows «all volumes, parts, and chapters»): on a copy of a real law shelf 37 163 of 37 209 (file, chapter) bindings named a chapter the file is NOT, so a quotation of a chapter that is not on disk read «the cited source IS on disk … these words are not in it» - the shape a fabrication makes - instead of «download it», and a wrong-chapter pincite beside another chapter's words read MATCHED. And no file bound by its name alone (the volume test needed a word boundary the flattened name never has), so a left-out chapter could not be named by the address layer. 🔴 The part letter is load-bearing, not decoration: volume 7 part A chapter 8 and volume 7 part B chapter 8 are DIFFERENT chapters that share a number, and in one real case they held opposite propositions - every rule below names the part. This one: the NAME «7-USCIS-PM-A.10», «7-USCIS-PM-A-8», «7PM-A6», «7-USCIS-PM-B-chapter-8» (the flattened name has no word boundaries, so the numbers are fenced by digit lookarounds).",
             "where": "filename_flat",
-            "all": ["chapter{g3}"],
-            "reject_if_head_names": [{"scan": "part\\s+([a-l])\\b", "expect": "{g2}"}],
-            "regex_all": [{"pattern": "volume\\s*{g1}\\b", "min_count": 1}]
+            "regex_all": [{"pattern": "(?<![0-9])0*{g1}(?:uscis)?pm\\.?{g2}(?:ch(?:apter)?)?\\.?0*{g3}(?![0-9])", "min_count": 1}]
           },
           {
-            "where": "body_head",
-            "reject_if_head_names": [{"scan": "part\\s+([a-l])\\b", "expect": "{g2}"}],
+            "_what": "K131: the NAME «vol7-partA-ch06-…», «volume-7-part-a-chapter-6».",
+            "where": "filename_flat",
+            "regex_all": [{"pattern": "(?<![a-z])vol(?:ume)?\\.?0*{g1}(?:pt|part)\\.?{g2}(?:ch|chapter)\\.?0*{g3}(?![0-9])", "min_count": 1}]
+          },
+          {
+            "_what": "K131: the file's OWN uscis.gov address, labelled as its own («source:» / «canonical:» of a web clipper, «SOURCE URL:», «source_url:», a browser's «saved from url») in its first 2 000 characters. An unlabelled link is no identity: a page links to every chapter.",
+            "where": "body_top", "chars": 2000,
+            "regex_all": [{"pattern": "(?:source|url|canonical|saved from)[^\\n]{0,40}?uscis\\.gov/policy-manual/volume-0*{g1}-part-{g2}-chapter-0*{g3}(?![0-9])", "min_count": 1}]
+          },
+          {
+            "_what": "K131: the address as a TITLE LINE in the first 400 characters - «TITLE: USCIS Policy Manual Volume 7, Part A, Chapter 6 - …», «Vol. 6, Pt. F, Ch. 5», a provenance comment «… Volume 7 Part A Chapter 8 …». Measured on the shelf: a file's own title line at 0-122 characters; the nearest MENTION of a chapter (a policy alert amending it) at 3 303.",
+            "where": "body_top", "chars": 400,
+            "regex_all": [{"pattern": "(?<![a-z])vol(?:ume|\\.)?\\s*0*{g1}\\W{1,4}(?:pt\\.?|part)\\s*{g2}\\b\\.?\\W{1,4}(?:ch\\.?|chapter)\\s*0*{g3}(?![0-9])", "min_count": 1}]
+          },
+          {
+            "_what": "K131: the short form «7 USCIS-PM A.6» as a title line in the first 400 characters.",
+            "where": "body_top", "chars": 400,
+            "regex_all": [{"pattern": "(?<![0-9])0*{g1}\\s*uscis-pm\\s*{g2}\\.?\\s*0*{g3}(?![0-9])", "min_count": 1}]
+          },
+          {
+            "_what": "K131: a uscis.gov PAGE - its breadcrumb «Volume V - <name> Part P - <name> Chapter C - <NAME>» (no other volume / part / chapter inside it) followed at once by the page's heading «Chapter C - <NAME>», the same words. The site's table of contents never repeats an entry, so it cannot make this shape - while it DOES make a breadcrumb-like run for the first chapter of the part on show. Measured on the live page (2026-12-04) in the three ways a user saves it: Save As HTML (at 5 018 characters), select-all + copy (1 813 - and there the first «Chapter N -» of the text is the menu's «Chapter 1», at 568), Print to PDF (23); on the shelf at 4 614-9 292 (a .txt dump keeps the page's styles first); 12 000 read.",
+            "where": "body_top", "chars": 12000,
             "regex_all": [
-              {"pattern": "volume\\s*{g1}\\b", "min_count": 1},
-              {"pattern": "chapter\\s*{g3}\\b", "min_count": 1}]
+              {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*{g3}\\s*[-:]\\s*([^|]{2,150}?)\\s+chapter\\s*0*{g3}\\s*[-:]\\s*\\1", "min_count": 1}]
+          },
+          {
+            "_what": "K131: a page's own TITLE «Chapter C - <name> | USCIS» (an HTML <title>, a web clipper's «title:») in the first 300 characters AND the breadcrumb run «Volume V - … Part P - … Chapter C -» in the first 12 000. The «| USCIS» is load-bearing: in a select-all copy the menu's «Chapter 1 - …» stood at 568 characters, and a bare «Chapter C -» test with a slightly wider window would have made every such copy chapter 1 of its part.",
+            "where": "body_top", "chars": 12000,
+            "regex_all": [
+              {"pattern": "\\A[\\s\\S]{0,300}?chapter\\s*0*{g3}\\s*[-:][^|]{1,160}\\|\\s*uscis\\b", "min_count": 1},
+              {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*{g3}\\s*[-:]", "min_count": 1}]
           }
         ]
       }
