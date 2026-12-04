@@ -1397,15 +1397,14 @@ def cmd_doctor(a):
     have = _engines.present()
     eng["requests"] = have["requests"]
     print("\noptional libraries - each one absent stops a file type or a command (what it stops is under the table):")
-    # OCR is its own pip command, never an extra (K003): pip answers an extra it cannot satisfy by
-    # installing an OLDER krokai, and onnxruntime ships no wheel for a Python newer than it is.
-    howto = {"RapidOCR": "pip install rapidocr onnxruntime"}
+    # 🔴 K007: the RapidOCR row said «installed» whenever `rapidocr` imported - it loads its engine only at the first
+    # page, so a half install (no onnxruntime, an onnxruntime that does not load, no PyMuPDF) read as ready and the
+    # first broken-font PDF failed inside the repair (engines.py, OCR). The row now says what a repair would meet.
+    ocr = _engines.ocr_problems()
     for name, present in sorted(eng.items()):
-        print("   %-10s %s" % (name, "installed" if present else
-                               "MISSING  (%s)" % howto[name] if name in howto else "MISSING"))
-    if not eng.get("RapidOCR"):
-        print("   (OCR is not in krokai[all]. If pip finds no onnxruntime for Python %d.%d, OCR waits "
-              "for its wheels; every other reader works without it.)" % sys.version_info[:2])
+        print("   %-10s %s" % (name, "MISSING" if not present else
+                               "installed, but OCR cannot run - see below" if name == "RapidOCR" and ocr else
+                               "installed"))
     if eng.get("pypdf") and not eng.get("PyMuPDF"):
         print("   🟡 Only one PDF engine. The cross-check that catches a word-splitting extraction "
               "needs two; measured, a single engine inflated one opinion by 51 % in broken tokens.")
@@ -1418,6 +1417,10 @@ def cmd_doctor(a):
     if add:
         print("   one command adds %s, into the Python this krokai runs on:" % ("them" if len(add) > 1 else "it"))
         print("      " + _engines.install_command(add))
+    # OCR is its own command, never an extra (K003): pip answers an extra it cannot satisfy by installing an OLDER
+    # krokai, and onnxruntime ships no wheel for a Python newer than it is.
+    for ln in _engines.ocr_doctor_lines(ocr):
+        print(ln)
 
     cfg_path = find_config(a.dir)
     print("\nconfig  %s" % (cfg_path or "NOT FOUND - run `krokai init`"))
@@ -1674,16 +1677,25 @@ def cmd_fix_pdf(a):
         dest = base + "_fixed" + ext
     print("Fixing: %s" % a.source)
     print("Output: %s" % dest)
-    pages, chars = fix_broken_pdf(a.source, dest, dpi=a.dpi,
-                                  callback=lambda p, t, c: print(
-                                      "  Page %d/%d: %d chars" % (p, t, c)))
+    try:
+        pages, chars = fix_broken_pdf(a.source, dest, dpi=a.dpi,
+                                      callback=lambda p, t, c: print(
+                                          "  Page %d/%d: %d chars" % (p, t, c)))
+    except RuntimeError as exc:
+        # K007: OCR that cannot run (or no PyMuPDF) is named in one line with its command - it was a traceback
+        print("🔴 not repaired: %s" % exc)
+        return 1
     print("Done. %d pages, %d characters embedded." % (pages, chars))
     return 0
 
 
 def cmd_fix_pdfs(a):
     from .repair import fix_batch
-    results, errors = fix_batch(a.directory, a.output, skip_dirs=a.skip, dpi=a.dpi, log=print)
+    try:
+        results, errors = fix_batch(a.directory, a.output, skip_dirs=a.skip, dpi=a.dpi, log=print)
+    except RuntimeError as exc:                                    # K007: no PyMuPDF to scan with - was a traceback
+        print("🔴 nothing scanned: %s" % exc)
+        return 1
     if results:
         print("\nFixed %d file(s)." % len(results))
     if errors:

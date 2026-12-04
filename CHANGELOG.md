@@ -52,6 +52,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`doctor` no longer says RapidOCR «installed» when OCR cannot run.** rapidocr loads its engine only when the
+  first page is read (since rapidocr 2.0.6 onnxruntime is no longer its dependency, yet still its default engine),
+  so `doctor` - which only imported `rapidocr` - said «installed» with no onnxruntime, with an onnxruntime that does
+  not load, and with no PyMuPDF to render pages. Then a broken-font PDF (Type 3 with no Unicode map) stayed a
+  cipher: a true quotation from it came back NOT FOUND, its line pointed to `krokai fix-pdf`, and `fix-pdf` ended
+  in a traceback. `doctor` now loads what a repair loads, says «installed, but OCR cannot run» on a half install,
+  names each missing or failing piece and prints one command that completes OCR for this install (`<python> -m pip
+  install …`, `pipx inject krokai …`, or for uv `uv tool install "krokai[all]" --with rapidocr --with onnxruntime`;
+  the uv form of the extras command now keeps OCR that is there, since a uv re-install drops what it does not name).
+  The repair refuses before it renders a page, in one line with that command; `check` and `quote` print it once per
+  file instead of «Type 3 repair FAILED» twice; `fix-pdf` and `fix-pdfs` print one line and exit 1. OCR stays out
+  of `krokai[all]`.
 - **`doctor` no longer says READY on an install that cannot download law or read a .docx or a PDF.** A bare
   `pip install krokai` - the command PyPI's page shows first - passed `doctor` with `STATUS: READY`, and then
   `fetch` stopped («`requests` is not installed»), `check` marked every .docx draft NOT READ, and a quotation

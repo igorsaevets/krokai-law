@@ -7,9 +7,9 @@ glyphs render visually correct, but the byte stream carries no relationship to U
 text yields control characters or scrambled ASCII, and every text-based tool (search, AI parsers,
 citation checkers) sees garbage.
 
-Detection is cheap (pymupdf only). Repair needs heavier dependencies: rapidocr + numpy.
+Detection is cheap (pymupdf only). Repair needs heavier dependencies: rapidocr, its engine onnxruntime, numpy.
 Both degrade gracefully when a dependency is missing — this follows the same pattern as the rest
-of the package (see pyproject.toml header).
+of the package (see pyproject.toml header). What a repair needs is checked once, in `engines.ocr_problems` (K007).
 """
 from __future__ import annotations
 
@@ -27,13 +27,13 @@ def _has_fitz():
         return False
 
 
+class OCRUnavailable(RuntimeError):
+    """OCR cannot run on this install - raised before any page is rendered (K007)."""
+
+
 def _has_ocr():
-    try:
-        import numpy  # noqa: F401
-        from rapidocr import RapidOCR  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    from .engines import ocr_problems                 # K007: importing rapidocr proved nothing about its engine
+    return not ocr_problems()
 
 
 def _find_system_font(bold=False):
@@ -104,9 +104,8 @@ def scan_broken_pdfs(directory, skip_dirs=None):
     *skip_dirs* is an iterable of directory basenames to skip (e.g. ``["Fixed_Broken_PDFs"]``).
     """
     if not _has_fitz():
-        raise RuntimeError(
-            "pymupdf (fitz) is required for PDF scanning.\n"
-            "Install it:  pip install pymupdf   (or pip install \"krokai[pdf]\")")
+        from .engines import command_for                       # K007: one line, the command for THIS install (K089)
+        raise RuntimeError("PyMuPDF finds a broken PDF and it is not installed - add it:  %s" % command_for("pdf"))
     skip = set(skip_dirs or [])
     found = []
     from .corpus import walk_error
@@ -163,22 +162,18 @@ def fix_broken_pdf(src_path, dest_path, dpi=300, callback=None):
     page is processed.
 
     Returns ``(total_pages, total_chars)`` on success.
-    Raises ``RuntimeError`` when a required dependency is missing.
+    Raises ``OCRUnavailable`` (a ``RuntimeError``) when OCR cannot run here - before any page is rendered.
     """
-    try:
-        fitz = _pdfengine.load()
-    except ImportError:
-        raise RuntimeError("pymupdf (fitz) is required.  pip install pymupdf")
-    try:
-        import numpy as np
-    except ImportError:
-        raise RuntimeError("numpy is required.  pip install numpy")
-    try:
-        from rapidocr import RapidOCR
-    except ImportError:
-        raise RuntimeError(
-            "rapidocr is required for PDF repair.\n"
-            "Install it:  pip install rapidocr onnxruntime numpy")
+    # 🔴 K007: rapidocr imports without its engine and failed only at the FIRST page's OCR, deep in its own code - after
+    # a 300 dpi render, as a traceback from `krokai fix-pdf`, and one missing piece at a time (numpy, then rapidocr,
+    # then onnxruntime). Everything a repair loads is checked first and named in one line with its command.
+    from .engines import ocr_problems, ocr_line
+    probs = ocr_problems()
+    if probs:
+        raise OCRUnavailable(ocr_line(probs))
+    fitz = _pdfengine.load()
+    import numpy as np
+    from rapidocr import RapidOCR
 
     ocr = RapidOCR()
     font_path = _find_system_font(bold=False)

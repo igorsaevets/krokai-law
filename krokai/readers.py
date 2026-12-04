@@ -250,6 +250,7 @@ _LAYER_MIN_CHARS = 20         # fewer counted characters: a page with no text to
 _INVISIBLE_TR = (3, 7)        # render modes that paint no glyph (7 only adds it to the clip path)
 OCR_CHECK = "check every number, date and name against the page image"
 _LAYER_MEMO = {}
+_OCR_SAID = set()       # K007: broken-font files whose «OCR cannot run» line this run already printed
 
 # 🔴 K018: A PINCITE NAMES A PAGE, AND THE EXTRACTED TEXT HAD NONE.
 #
@@ -960,7 +961,21 @@ def read_pdf(path, cache_dir=None):
     # read is fast.
     repair_failed = False
     repaired_pages = None
+    ocr_gone = None
     if text and is_broken_type3(path):
+        # 🔴 K007: with OCR half installed the repair died inside rapidocr («ImportError: onnxruntime is not installed»),
+        # its line said «until the PDF is repaired (`krokai fix-pdf`)» - a command that stops the same way - and it
+        # printed twice per `quote` (the file is read twice). What OCR lacks is now named once per file per run, with
+        # the command that adds it; the cipher is still not cached, so the first run after the install repairs it.
+        from .engines import ocr_problems, ocr_line
+        ocr_gone = ocr_problems()
+    if ocr_gone:
+        repair_failed = True
+        if path not in _OCR_SAID:
+            _OCR_SAID.add(path)
+            print("  !! %s has a broken font (Type 3 with no Unicode map): its text is a cipher, so a quotation from it "
+                  "comes back NOT FOUND until OCR repairs it. %s" % (os.path.basename(path), ocr_line(ocr_gone)))
+    elif ocr_gone is not None:
         try:
             from .repair import fix_broken_pdf
             import tempfile

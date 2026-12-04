@@ -6088,6 +6088,10 @@ def suite_k024_ocr_layer(tmp):
     real_b, real_fix = R.is_broken_type3, RP.fix_broken_pdf
     R.is_broken_type3 = lambda p: os.path.basename(p) == "broken-type3.pdf"
     RP.fix_broken_pdf = lambda src, dest, **k: (shutil.copyfile(ocr_pdf, dest), (3, 0))[1]
+    from krokai import engines as _E7                  # K007: the read asks first whether OCR can run - here it can
+    real_ocr = getattr(_E7, "ocr_problems", None)
+    if real_ocr is not None:
+        _E7.ocr_problems = lambda: ()
     try:
         R._LAYER_MEMO.clear()
         txt = R.read_pdf(broken, rcache)
@@ -6098,6 +6102,8 @@ def suite_k024_ocr_layer(tmp):
         lay2 = R.text_layer(broken, rcache) or {}
     finally:
         R.is_broken_type3, RP.fix_broken_pdf = real_b, real_fix
+        if real_ocr is not None:
+            _E7.ocr_problems = real_ocr
     ok("k024: text from krokai's own OCR repair of a broken Type 3 file is an OCR layer - on the read "
        "and from a cache written before the layer file existed",
        "completed form" in txt and lay1.get("class") == "ocr" and "repair" in lay1.get("source", "")
@@ -12766,7 +12772,11 @@ def _k089_pure(E):
         print("note: k089 extras pin skipped - neither pyproject.toml nor krokai's metadata is here")
 
     # -- the command, by layout (pure: layout, python and version passed in)
-    cmd = lambda pk, lay: E.install_command(pk, layout=lay, python="PY", version="9.9.9")
+    def cmd(pk, lay):
+        try:                                             # K007: say «no OCR here» - the uv form names OCR it must keep
+            return E.install_command(pk, layout=lay, python="PY", version="9.9.9", ocr=False)
+        except TypeError:                                # the code before K007 has no `ocr`
+            return E.install_command(pk, layout=lay, python="PY", version="9.9.9")
     ok("k089: pip layout - ONE pinned extras line: [all] for all, the extra alone for one",
        cmd(every, "pip") == 'PY -m pip install "krokai[all]==9.9.9"'
        and cmd(["requests"], "pip") == 'PY -m pip install "krokai[fetch]==9.9.9"'
@@ -12897,6 +12907,211 @@ def _k089_cli(tmp, E, real_import, hide, every, cmd_all, _imp):
         builtins.__import__ = real_import
     ok("k089: the readers' refusals (a PDF, a Word file) name the same command as doctor",
        lines == ["Install one:  " + _k089_command("pdf"), "Install it:  " + _k089_command("docx")], repr(lines))
+
+
+def suite_k007_ocr(tmp):
+    """K007: the doctor's RapidOCR row said «installed» whenever `rapidocr` imported - rapidocr loads its engine only at
+    the first page, so a half install read as ready and the first broken-font PDF failed inside the repair (measured,
+    `k007_ocr_layouts.py`). Each state is staged with stand-ins in sys.modules - CI has no OCR, a developer may have all
+    of it - and the pins run on the code before K007 too (red there, not a crash)."""
+    import contextlib
+    import importlib.abc
+    import importlib.machinery
+    import types
+    from krokai import cli as C
+    from krokai import engines as E
+    from krokai import readers as R
+    from krokai import repair as RP
+    from krokai import _pdfengine as PE
+    probs_fn = getattr(E, "ocr_problems", None)
+    DLL = ("DLL load failed while importing onnxruntime_pybind11_state: A dynamic link library (DLL) initialization "
+           "routine failed. (K007 stand-in)")
+
+    class _Broken(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+        def __init__(self, names):
+            self.names = set(names)
+
+        def find_spec(self, name, path=None, target=None):
+            return importlib.machinery.ModuleSpec(name, self) if name in self.names else None
+
+        def create_module(self, spec):
+            return None
+
+        def exec_module(self, module):
+            raise ImportError(DLL)
+
+    @contextlib.contextmanager
+    def stage(present=(), absent=(), broken=(), pdf=True):
+        names = set(present) | set(absent) | set(broken)
+        saved = {n: sys.modules[n] for n in names if n in sys.modules}
+        real_load = PE.load
+        finder = _Broken(broken)
+        for n in present:
+            mod = types.ModuleType(n)
+            mod.__spec__ = importlib.machinery.ModuleSpec(n, None)
+            mod.RapidOCR = object
+            sys.modules[n] = mod
+        for n in absent:
+            sys.modules[n] = None
+        for n in broken:
+            sys.modules.pop(n, None)
+        sys.meta_path.insert(0, finder)
+        if pdf is True:
+            PE.load = lambda: types.SimpleNamespace(open=None)
+        elif pdf is False:
+            def _no_pdf():
+                raise ImportError("No module named 'pymupdf' (K007 stand-in)")
+            PE.load = _no_pdf
+        if probs_fn is not None:
+            probs_fn.cache_clear()
+        try:
+            yield
+        finally:
+            sys.meta_path.remove(finder)
+            PE.load = real_load
+            for n in names:
+                if n in saved:
+                    sys.modules[n] = saved[n]
+                else:
+                    sys.modules.pop(n, None)
+            if probs_fn is not None:
+                probs_fn.cache_clear()
+
+    def probs(**kw):
+        with stage(**kw):
+            return probs_fn() if probs_fn else "<no ocr_problems>"
+
+    HALF = dict(present=("numpy", "rapidocr"), absent=("onnxruntime",))
+    FULL = dict(present=("numpy", "rapidocr", "onnxruntime"))
+    ok("k007: krokai.engines names what an OCR repair needs (ocr_problems, ocr_command)",
+       probs_fn is not None and callable(getattr(E, "ocr_command", None)))
+    ok("k007: rapidocr without onnxruntime is NOT ready - onnxruntime named as not installed",
+       probs(**HALF) == (("onnxruntime", None),), str(probs(**HALF)))
+    got = probs(present=("numpy", "rapidocr"), broken=("onnxruntime",))
+    ok("k007: an onnxruntime that does not load is named with its own error",
+       got == (("onnxruntime", "ImportError: " + DLL),), str(got))
+    ok("k007: everything a repair loads is there -> nothing stops it (green)", probs(**FULL) == (), str(probs(**FULL)))
+    ok("k007: no PyMuPDF stops a repair too - it renders each page", probs(pdf=False, **FULL) == (("PyMuPDF", None),),
+       str(probs(pdf=False, **FULL)))
+
+    ocmd = getattr(E, "ocr_command", lambda *a, **k: "<no ocr_command>")
+    ok("k007: the OCR command by layout - pip / clone / copy name the packages and never krokai, pipx injects, uv "
+       "re-installs [all] with OCR",
+       all(ocmd(["onnxruntime"], layout=lay, python="PY") == "PY -m pip install onnxruntime"
+           for lay in ("pip", "git", "copy", "editable"))
+       and ocmd(["rapidocr", "onnxruntime"], layout="pip", python="PY") == "PY -m pip install rapidocr onnxruntime"
+       and ocmd(["onnxruntime"], layout="pipx") == "pipx inject krokai onnxruntime"
+       and ocmd(["onnxruntime"], layout="uv") == 'uv tool install "krokai[all]" --with rapidocr --with onnxruntime',
+       ocmd(["onnxruntime"], layout="uv"))
+    try:
+        uvk = (E.install_command(["requests"], layout="uv", ocr=True), E.install_command(["requests"], layout="uv", ocr=False))
+    except TypeError as exc:
+        uvk = (str(exc), "")
+    ok("k007: uv's extras command keeps OCR that is there - a uv re-install drops what it does not name",
+       uvk == ('uv tool install "krokai[all]" --with rapidocr --with onnxruntime', 'uv tool install "krokai[all]"'),
+       str(uvk))
+
+    m = os.path.join(tmp, "k007-matter")
+    with contextlib.redirect_stdout(io.StringIO()):
+        C.main(["init", m])
+
+    def run(argv, **kw):
+        o = io.StringIO()
+        with stage(**kw):
+            try:
+                with contextlib.redirect_stdout(o):
+                    rc = C.main(argv)
+            except BaseException as exc:                 # the code before K007 raised here - red, not a crash
+                rc = "%s: %s" % (type(exc).__name__, exc)
+        return rc, o.getvalue()
+
+    rc, out = run(["doctor", "--dir", m], **HALF)
+    cmd_line = re.search(r"(?m)^ +one command completes OCR.*\n +(.+)$", out)
+    ok("k007: doctor - rapidocr without its engine is not «installed»: the row says OCR cannot run, the block names "
+       "onnxruntime MISSING and the one command",
+       re.search(r"(?m)^ +RapidOCR +installed, but OCR cannot run", out) is not None
+       and "🔴 OCR is installed and cannot run" in out and re.search(r"(?m)^ +onnxruntime +MISSING$", out) is not None
+       and cmd_line is not None and cmd_line.group(1).endswith("-m pip install onnxruntime")
+       and "If pip finds no onnxruntime for Python" in out, out[out.find("optional"):][:1500])
+    rc, out = run(["doctor", "--dir", m], **FULL)
+    ok("k007: doctor - a whole OCR install: «RapidOCR installed», no OCR block, no wheel note (green)",
+       re.search(r"(?m)^ +RapidOCR +installed$", out) is not None and "OCR cannot run" not in out
+       and "completes OCR" not in out and "If pip finds no onnxruntime" not in out, out[out.find("optional"):][:1200])
+    rc, out = run(["doctor", "--dir", m], present=("numpy", "rapidocr"), broken=("onnxruntime",))
+    ok("k007: doctor - an engine that does not load is named with its error, and no install command is invented for it",
+       "onnxruntime  installed, does not load: ImportError: DLL load failed" in out and "completes OCR" not in out,
+       out[out.find("optional"):][:1500])
+    rc, out = run(["doctor", "--dir", m], present=("numpy",), absent=("rapidocr", "onnxruntime"))
+    c1 = re.search(r"(?m)^ +one command completes OCR.*\n +(.+)$", out)
+    rc, out2 = run(["doctor", "--dir", m], present=("numpy", "onnxruntime"), absent=("rapidocr",))
+    c2 = re.search(r"(?m)^ +one command completes OCR.*\n +(.+)$", out2)
+    ok("k007: doctor - no OCR at all: MISSING and its own command (never part of krokai[all]); with onnxruntime already "
+       "there (PyMuPDF 2.x brings it) the command adds rapidocr alone and the wheel note is gone",
+       re.search(r"(?m)^ +RapidOCR +MISSING$", out) is not None and "never part of krokai[all]" in out
+       and c1 is not None and c1.group(1).endswith("-m pip install rapidocr onnxruntime")
+       and "If pip finds no onnxruntime" in out
+       and c2 is not None and c2.group(1).endswith("-m pip install rapidocr") and "If pip finds no onnxruntime" not in out2,
+       out[out.find("optional"):][:900] + "\n---\n" + out2[out2.find("optional"):][:900])
+
+    try:
+        with stage(**HALF):
+            RP.fix_broken_pdf(os.path.join(tmp, "k007-no-such.pdf"), os.path.join(tmp, "k007-out.pdf"))
+        why = "no exception"
+    except Exception as exc:                             # noqa: BLE001
+        why = "%s: %s" % (type(exc).__name__, exc)
+    ok("k007: the repair refuses BEFORE it opens the file - one line naming onnxruntime and the command",
+       why.startswith("OCRUnavailable: OCR cannot run here - onnxruntime is not installed") and "\n" not in why
+       and why.endswith("-m pip install onnxruntime"), why)
+    rc, out = run(["fix-pdf", os.path.join(tmp, "k007-no-such.pdf")], **HALF)
+    ok("k007: `krokai fix-pdf` with OCR half installed - one 🔴 line naming onnxruntime, exit 1, no traceback",
+       rc == 1 and "🔴 not repaired: OCR cannot run here - onnxruntime is not installed" in out, "rc=%r %s" % (rc, out))
+    os.makedirs(os.path.join(tmp, "k007-pdfs"), exist_ok=True)
+    rc, out = run(["fix-pdfs", os.path.join(tmp, "k007-pdfs"), "-o", os.path.join(tmp, "k007-fixed")], pdf=False, **FULL)
+    ok("k007: `krokai fix-pdfs` with no PyMuPDF - one line with the PDF command, exit 1, no traceback",
+       rc == 1 and "🔴 nothing scanned: PyMuPDF finds a broken PDF and it is not installed - add it:" in out,
+       "rc=%r %s" % (rc, out))
+
+    # -- the read inside `check` / `quote`: a real PDF, the Type 3 test stubbed (the selftest ships no broken file)
+    try:
+        fz = PE.load()
+    except ImportError:
+        print("note: k007 read pins skipped - PyMuPDF builds the fixture and is not installed here")
+        return
+    pdf = os.path.join(tmp, "k007-broken.pdf")
+    d = fz.open()
+    d.new_page().insert_text((72, 72), "A stand-in for a text layer that is a cipher, long enough to be kept.")
+    d.save(pdf)
+    d.close()
+    real_b, real_fix = R.is_broken_type3, RP.fix_broken_pdf
+    calls = []
+
+    def fake_fix(src, dest, **k):
+        calls.append(src)
+        shutil.copyfile(src, dest)
+        return 1, 0
+
+    def two_reads(**kw):
+        del calls[:]
+        getattr(R, "_OCR_SAID", set()).clear()
+        o = io.StringIO()
+        R.is_broken_type3, RP.fix_broken_pdf = (lambda p: p == pdf), fake_fix
+        try:
+            with stage(pdf=None, **kw), contextlib.redirect_stdout(o):
+                for i in range(2):
+                    R._LAYER_MEMO.clear()
+                    R.read_pdf(pdf, os.path.join(tmp, "k007-cache-%d" % i))
+        finally:
+            R.is_broken_type3, RP.fix_broken_pdf = real_b, real_fix
+        return o.getvalue(), len(calls)
+
+    out, n = two_reads(**HALF)
+    ok("k007: a broken-font PDF read while OCR cannot run - ONE line per file per run naming onnxruntime and the "
+       "command, and the repair is never started",
+       out.count("OCR cannot run here - onnxruntime is not installed") == 1 and "comes back NOT FOUND" in out
+       and n == 0, "calls=%d %s" % (n, out))
+    out, n = two_reads(**FULL)
+    ok("k007: the same read with OCR ready runs the repair and says nothing about OCR (green)",
+       n == 2 and "OCR cannot run" not in out, "calls=%d %s" % (n, out))
 
 
 def suite_k133_parts_past_l(tmp):
@@ -13161,6 +13376,7 @@ def main():
         suite_k098c_ocr_language(tmp)
         suite_k102_gov_zone(tmp)
         suite_k089_engines(tmp)
+        suite_k007_ocr(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
