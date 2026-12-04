@@ -174,13 +174,17 @@ _VIEW_DROPS = chr(92) + "*_`"           # what `citations.rendered_view` can ren
 
 def _masked(text, packs=None):
     """`text` with every non-fact span blanked (same length, so offsets stay the sentence's own)."""
-    from .exhibit_check import ANCHORED_ID_RE, DEFAULT_SERIES, _K_RE, _build_id_re
+    from .exhibit_check import ANCHORED_ID_RE, DEFAULT_SERIES, _K_RE, _build_id_re, id_spans
     s = text
     spans = []
     # K092: an id right after the word Exhibit is blanked whatever its letter («Exhibit Y-3»: the 3 is no fact).
     for rx in (_MARKER_RE, _URL_RE, _CITE_RE, _SECTION_RE, _SUBSEC_RE, _FORM_RE, _build_id_re(DEFAULT_SERIES),
                ANCHORED_ID_RE, _K_RE, _VISA_RE, _EXH_WORD_RE, _LIST_RE):
         spans += [(m.start(), m.end()) for m in rx.finditer(s)]
+    # 🔴 K045e: every id the exhibit reader takes, list continuations and ranges included - «see Exhibits Y42, Y43»
+    # kept «43» as a fact digit (the patterns above stop one token after the word), and so did «Exhibits Y89–Y99».
+    # Measured on a copy of the matter: 108 such continuations in the root documents kept their digits.
+    spans += id_spans(s, DEFAULT_SERIES)
     if packs is not None:
         for cite, pos in packs.find_positions(s):
             j, k = pos, 0

@@ -67,6 +67,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`check-exhibits` reads the exhibit lists and list mentions it still left half-read.** Measured on a copy of a
+  real matter, four shapes:
+  - A list that opens with a range: «(Exhibits Y89–Y99, Y102)» read the range and stopped there, so Y-102's file
+    read «not cited».
+  - A list after the word continues its series. «Exhibits Z1, Z2, Z3» read Z-1 only when Z is not a series of the
+    package. «Exhibits J-1, J-2» dropped J-2 as a visa code.
+  - A list that prints each id alone on its line: «Exhibit Y12», or the same line with a Markdown hard break. It was
+    read in part, so «CITED IN A SENTENCE, NOT IN THE EXHIBIT LIST» named hundreds of ids that the list does name.
+  - A partial list, such as an enclosure list of five, made «FILE NOT IN THE EXHIBIT LIST» list nearly the whole
+    package again.
+
+  Now:
+  - A range counts as a list item.
+  - An id that continues a list the word opened, in the same letter as the item before it, is read. Another letter
+    still needs the bare-token rule, so «Exhibit B-3, H-2 status» keeps H-2 a visa class.
+  - A run of three or more lines that print only «Exhibit <id>» is a list. A heading over its own paragraph is not.
+  - A list that names under half of the package's ids keeps its count in that section and says why it names no ids.
+  - `facts` blanks every id the reader takes, so «Exhibits Y42, Y43» no longer leaves «43» as a fact digit.
+
+  On the copy, the filed petition's report and the 179 drafts' report are byte-identical before and after.
 - **`doctor` no longer says RapidOCR «installed» when OCR cannot run.** rapidocr loads its engine only when the
   first page is read (since rapidocr 2.0.6 onnxruntime is no longer its dependency, yet still its default engine),
   so `doctor` - which only imported `rapidocr` - said «installed» with no onnxruntime, with an onnxruntime that does

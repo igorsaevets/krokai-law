@@ -22,6 +22,7 @@ from __future__ import annotations
 import bisect
 import collections
 import io
+import itertools
 import os
 import re
 import unicodedata
@@ -185,28 +186,71 @@ def _canon_m(m):
 # one is read bare anyway): a capital letter of a series in play, neither a code nor a form - the bare-token rule. On
 # the I-140 letter 6 of the 15 files still «not cited» once the word was read were cited only so («Exhibits Y81, Y82»).
 _CHAIN_GAP = re.compile(r"\s*(?:[,;&/]|\band\b|\bor\b)(?:\s*(?:[,;&/]|\band\b|\bor\b))*\s*", re.I)
-_CHAIN_RE = re.compile(r"(?<![^\W\d_])(?P<let>[A-Z" + _LOOK + r"])0*(?P<num>\d{1,4})(?P<suf>[a-z]?\d?)"
+_CHAIN_RE = re.compile(r"(?<![^\W\d_])(?P<let>[A-Z" + _LOOK + r"])(?P<dash>[-–—])?0*(?P<num>\d{1,4})(?P<suf>[a-z]?\d?)"
                        r"(?:[-–—](?P<part>\d{1,2}))?(?![-–—]?\d)(?![-–—][^\W\d_])(?![^\W_])")
 CHAIN_GAP_MAX = 40          # «, and » - a list joint is short; a longer stretch is prose, not the next item
 
 
+# 🔴 K045e (2026-12-04), measured on a fresh copy of the matter (`private/reports/K045e/census-g123.log`,
+# `g1-skeleton.log`): a list the word opens goes on past what the K045d chain took.
+#  - a RANGE is a list item: «(Exhibits Y89–Y99, Y102)» - the range is read by `range_ids`, but the chain started only
+#    after an id `text_ids` took, so Y-102 stood alone, unread; on the I-140 letter that left Y-90's file «not cited»;
+#  - the word names a SERIES for the whole list: «Exhibits Z1, Z2, Z3» read Z-1 only when Z is no series of the package
+#    (R12 cites Z-1 … Z-8 so, in runs), and «Exhibits J-1, J-2» dropped J-2 as a visa code (the K092 rule - E-1099 -
+#    stopped one token after the word). An id that continues the list in the SAME letter as the item before it is the
+#    next exhibit of that series when the word opened the list; another letter still needs the bare-token rule
+#    («Exhibit B-3, H-2 status» keeps H-2 a visa class, «Exhibit Y12, O1 visa» keeps O1 one).
+def _range_spans(text, act):
+    """[(match, letter, first, last, worded)] for every range `range_ids` reads: the same letter on both ends, rising,
+    at most RANGE_MAX apart, a series in play or the word before it; never a memoranda series."""
+    out = []
+    for m in RANGE_RE.finditer(text or ""):
+        let, a, b = _fold(m.group("let")), int(m.group("a")), int(m.group("b"))
+        worded = bool(re.match(r"(?i)ex", m.group(0)))
+        if let in DOC_SERIES or (let not in act and not worded) or not a < b <= a + RANGE_MAX:
+            continue
+        out.append((m, let, a, b, worded))
+    return out
+
+
 def _chain(text, out, act):
-    """The dashless ids that continue a list after the ids in `out` (K045d) - appended to `out`, in text order."""
-    spans = sorted((m.start(), m.end()) for _e, m in out)
+    """The ids that continue a list after the ids in `out` and the ranges of `text` (K045d dashless ids of a series in
+    play; K045e the same series continued in a list the word opened) - appended to `out`, in text order."""
+    items = []                                               # (start, end, letter, the word opened the list)
+    for _e, m in out:
+        let = _fold(m.group("let")) if "let" in m.re.groupindex else "K"
+        items.append((m.start(), m.end(), let, bool(m.groupdict().get("anch"))))
+    items += [(m.start(), m.end(), let, worded) for m, let, _a, _b, worded in _range_spans(text, act)]
+    items.sort()
+    ends, info = [], {}
+    for a, b, let, worded in items:                          # a bare id that continues a worded list is worded too
+        k = bisect.bisect_right(ends, a)
+        prev = info.get(ends[k - 1]) if k and a - ends[k - 1] <= CHAIN_GAP_MAX and \
+            _CHAIN_GAP.fullmatch(text[ends[k - 1]:a]) else None
+        same_end = info.get(b)                               # «Exhibits K60-K66»: the range and `_K_RE`'s «K66» end together
+        info[b] = (let, worded or bool(prev and prev[1]) or bool(same_end and same_end[1]))
+        if same_end is None:
+            bisect.insort(ends, b)
+    spans = [(a, b) for a, b, _l, _w in items]
+    reach = list(itertools.accumulate((b for _a, b in spans), max))
     starts = [a for a, _b in spans]
-    ends = sorted(b for _a, b in spans)
     for c in _CHAIN_RE.finditer(text):
         i = bisect.bisect_right(starts, c.start()) - 1
-        if i >= 0 and spans[i][1] > c.start():
-            continue                                         # inside an id already taken («Exhibit Y42»)
+        if i >= 0 and reach[i] > c.start():
+            continue                                         # inside an id or a range already taken («Exhibit Y42»)
         k = bisect.bisect_right(ends, c.start())
         if not k or c.start() - ends[k - 1] > CHAIN_GAP_MAX or not _CHAIN_GAP.fullmatch(text[ends[k - 1]:c.start()]):
             continue
+        prev_let, worded = info[ends[k - 1]]
         letter = _fold(c.group("let"))
         eid = canon(letter, c.group("num"), c.group("suf"))
-        if letter not in act or letter in DOC_SERIES or eid in NOT_EXHIBIT or _FORM_SHAPED.match(eid):
+        if letter in DOC_SERIES or _FORM_SHAPED.match(eid):
+            continue
+        plain = not c.group("dash") and letter in act and eid not in NOT_EXHIBIT        # K045d
+        if not (plain or (worded and letter == prev_let)):                                # K045e
             continue
         out.append((eid, c))
+        info[c.end()] = (letter, worded)
         bisect.insort(ends, c.end())
 
 
@@ -232,8 +276,7 @@ def text_ids(text, series=None):
             # two rows otherwise)
             if not any(a < m.end() and m.start() < b for a, b in taken):
                 out.append((canon("K", m.group(1), m.group(2)), m))
-    if out:
-        _chain(text or "", out, act)
+    _chain(text or "", out, act)                             # K045e: a list may open with a range and no id at all
     return out
 
 
@@ -316,6 +359,20 @@ RANGE_MAX = 50              # «B-1 through B-50» at most; a wider «range» is
 # line does not break the run; any other line does - E-1100, a list is a line structure). Measured first: the filed
 # I-485 petition, 179 drafts and the packages' own text documents hold no such line in such a run.
 LIST_RUN_MIN = 3
+# 🔴 K045e (2026-12-04): a list may print the id ALONE on its line - «Exhibit Y12», nothing after it (a .txt: 711
+# lines; a .md with a hard line break, two trailing spaces: 505 lines - two more documents of the same matter,
+# `private/reports/K045e/lines.log`). The reader took 9 % and 47 % of those lists, so «CITED IN A SENTENCE, NOT IN THE
+# EXHIBIT LIST» named 446 and 235 ids the list does name. Such a line is a list row under the same terms as a spaced
+# title: the word Exhibit before the id and a run of LIST_RUN_MIN+ id lines - a heading «**Exhibit V-12**» over its
+# paragraph stands alone and stays an argument (5 in the I-140 letter). What may trail the id: spaces, emphasis marks
+# and CommonMark's hard line break (two spaces, or a backslash - spec 0.31.2 §6.7, §2.4 example 16).
+_ALONE_TAIL = " \t*_" + chr(92)
+# 🔴 K045e: a list that names under half the package's exhibit ids is PARTIAL - an enclosure list of five in a letter,
+# the list of one stage - and «FILE NOT IN THE EXHIBIT LIST» itemised nearly the whole package again (492 of 497 ids
+# beside a 5-line enclosure list, 458 beside one stage's 76-row list), every id of it already in FILE-NO-CITE or in
+# «CITED IN A SENTENCE, NOT IN THE EXHIBIT LIST». Measured on a copy of the matter: the lists that are a package's own
+# cover 76-100 % of its ids, the partial ones 1-8 %. The section keeps its count and says why it lists nothing.
+LIST_COVER_MIN = 0.5
 
 
 def _spaced_desc(rest):
@@ -410,7 +467,8 @@ def exhibit_list(text, series=None):
     """The exhibit LIST a document prints (🔴 K045): ([(line number, id, aliases)], {line numbers of the list}). A list
     entry is a row of a table with an id column (`_table_entries`) or a line (<= INDEX_LINE_MAX characters, after a
     bullet) that opens with an id followed by a dash / colon and a description - or, in a run of such lines, by a space
-    and a title-like description (K045d, `LIST_RUN_MIN`). Every other mention is a citation."""
+    and a title-like description (K045d, `LIST_RUN_MIN`) or by nothing at all (K045e, `_ALONE_TAIL`). Every other
+    mention is a citation."""
     act = DEFAULT_SERIES if series is None else series
     lines = (text or "").splitlines()
     entries, used = [], set()
@@ -433,8 +491,10 @@ def exhibit_list(text, series=None):
             pos += re.match(r"(?:Exhibits?\s+|Exh\.\s*|Ex\.\s*)?", s[pos:], re.I).end()      # «Exhibit K28 - …»
             if found and found[0][1].start() <= pos:
                 rest = s[found[0][1].end():]
+                anch = found[0][1].groupdict().get("anch")
                 shaped[i] = (found[0][0], "mark" if _DESC_SEP.match(rest) else
-                             "space" if found[0][1].groupdict().get("anch") and _spaced_desc(rest) else None)
+                             "space" if anch and _spaced_desc(rest) else
+                             "alone" if anch and not rest.strip(_ALONE_TAIL) else None)
         i += 1
     run = []
     for k in range(len(lines) + 1):
@@ -445,7 +505,7 @@ def exhibit_list(text, series=None):
             continue                                         # a blank line does not break a run
         for n in run:
             eid, kind = shaped[n]
-            if kind == "mark" or (kind == "space" and len(run) >= LIST_RUN_MIN):
+            if kind == "mark" or (kind in ("space", "alone") and len(run) >= LIST_RUN_MIN):
                 entries.append((n + 1, eid, []))
                 used.add(n + 1)
         run = []
@@ -458,12 +518,17 @@ def range_ids(text, series=None):
     same letter on both ends, rising, at most RANGE_MAX apart; a part «V-67-1» or a date «A-12-2024» is not a range)."""
     act = {s.upper() for s in (DEFAULT_SERIES if series is None else series)}
     out = set()
-    for m in RANGE_RE.finditer(text or ""):
-        let, a, b = _fold(m.group("let")), int(m.group("a")), int(m.group("b"))
-        if let in DOC_SERIES or (let not in act and not re.match(r"(?i)ex", m.group(0))) or not a < b <= a + RANGE_MAX:
-            continue
+    for _m, let, a, b, _w in _range_spans(text, act):
         out.update("%s-%d" % (let, k) for k in range(a, b + 1))
     return out
+
+
+def id_spans(text, series=None):
+    """[(start, end)] of every exhibit id and range this reader takes in `text` - list continuations included (K045e:
+    `facts._masked` blanks exactly what `check-exhibits` reads, so «Exhibits Y42, Y43» leaves no fact digit behind)."""
+    act = {s.upper() for s in (DEFAULT_SERIES if series is None else series)}
+    return [(m.start(), m.end()) for _e, m in text_ids(text, series)] + \
+        [(m.start(), m.end()) for m, _l, _a, _b, _w in _range_spans(text, act)]
 
 
 # ------------------------------------------------------------------------------- form IDs
@@ -896,11 +961,14 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     listed_pool = set(listed) | {a for e in listed for a in aliases.get(e, ())}
     argued_pool = set(argued) | {a for e in argued for a in aliases.get(e, ())}
     listed_not_cited, cited_not_listed, file_not_listed = [], [], []
+    cover, partial = 0, False
     if listed:
         listed_not_cited = sorted((e for e in listed if not _covered(e, argued_pool)
                                    and not any(_covered(a, argued_pool) for a in aliases.get(e, ()))), key=_idkey)
         cited_not_listed = sorted((e for e in argued if not _covered(e, listed_pool)), key=_idkey)
         file_not_listed = sorted((e for e in on_disk if not _covered(e, listed_pool)), key=_idkey)
+        cover = len(on_disk) - len(file_not_listed)
+        partial = bool(on_disk) and cover < LIST_COVER_MIN * len(on_disk)
         docs_l = collections.Counter(d for v in listed.values() for d in v)
         say("## EXHIBIT LIST — %d ids listed (a table column headed «Exhibit» / «Ex.» / «No.», or lines "
             "«Exhibit B-3 - …»)" % len(listed))
@@ -919,7 +987,12 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
                  "A file in the package that the list never announces.")):
             say("## %s — %d" % (title, len(ids)))
             say("")
-            if ids:
+            if ids and partial and ids is file_not_listed:
+                say("The list names %d of the %d exhibit ids on disk (%d %%): a partial list - an enclosure list, one "
+                    "stage of a larger package. Its gaps are the package's, not the list's, so they are not itemised "
+                    "here: FILE-NO-CITE above names every file no document cites, and the section before this one "
+                    "every cited id the list leaves out." % (cover, len(on_disk), 100 * cover // len(on_disk)))
+            elif ids:
                 say(why)
                 say("")
                 say(_runs(ids))
@@ -1136,4 +1209,5 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         "listed_not_cited": listed_not_cited,
         "cited_not_listed": cited_not_listed,
         "file_not_listed": file_not_listed,
+        "list_partial": partial,                 # K045e: the list names under LIST_COVER_MIN of the ids on disk
     }

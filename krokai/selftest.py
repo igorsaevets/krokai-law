@@ -8644,6 +8644,121 @@ def suite_k045d_dashless_ids(tmp):
        p.returncode == 0 and "Exhibit O2 Award.md" in out and "exhibit : O-2" in out, out[:400])
 
 
+def suite_k045e_list_gaps(tmp):
+    """K045e (2026-12-04): what K045d's exhibit reader still left, re-measured on a fresh copy of the matter. (1) A list
+    the word opens with a RANGE - «(Exhibits Y89–Y99, Y102)» - read the range and stopped (Y-90's file stayed «not
+    cited»); (2) the word names a series for its whole list - «Exhibits Z1, Z2» read Z-1 alone when Z is no package
+    series, «Exhibits J-1, J-2» dropped J-2 as a visa code; (3) `facts._masked` blanked only what the word touched, so
+    «Exhibits Y42, Y43» left «43» as a fact digit (108 continuations in the matter's root documents); (4) a list that
+    prints the id ALONE on its line («Exhibit Y12», 711 + 505 lines in two documents) was read in part, and «CITED IN A
+    SENTENCE, NOT IN THE EXHIBIT LIST» named 446 / 235 ids the list does name; a PARTIAL list (an enclosure list of
+    five) made «FILE NOT IN THE EXHIBIT LIST» itemise 492 of 497 package ids."""
+    import subprocess as _sp
+    from krokai import exhibit_check as X
+    from krokai import facts as F
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k045e")
+    BS = chr(92)                # a backslash, built here - never typed into a fixture (ledger E-189 / E-1109)
+    ser = list(X.DEFAULT_SERIES) + ["O", "Q", "Y"]          # as `reconcile` adds the series a package declares
+
+    def touch(*parts, text=""):
+        p = os.path.join(base, *parts)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def ids(text, series=None):
+        return sorted(X.ids_in_text(text, series) | X.range_ids(text, series))
+
+    # --- (1) a range is a list item -------------------------------------------------------------------------------
+    got = ids("the letters (Exhibits Y89–Y92, Y102)", ser)
+    ok("k045e: a list the word opens with a RANGE goes on after it - «(Exhibits Y89–Y92, Y102)» reads Y-89 … Y-92 and "
+       "Y-102", got == ["Y-102", "Y-89", "Y-90", "Y-91", "Y-92"], str(got))
+    got = ids("Exhibits Y89–Y92. Q4 shows growth; (Exhibit Y12); Y13 shows it", ser)
+    ok("k045e: a sentence end or a closing parenthesis ends a list - «… Y89–Y92. Q4 shows», «(Exhibit Y12); Y13 …» read "
+       "no Q-4 and no Y-13", got == ["Y-12", "Y-89", "Y-90", "Y-91", "Y-92"], str(got))
+    # --- (2) the word names a series for its list -------------------------------------------------------------------
+    got = [ids("Exhibits Z1, Z2 and Z3"), ids("(Exhibits J-1, J-2)")]
+    ok("k045e: the word names a SERIES for its list - «Exhibits Z1, Z2 and Z3» reads Z-1 … Z-3 though Z is no series in "
+       "play, «(Exhibits J-1, J-2)» reads J-2 though a bare J-2 is a visa code",
+       got == [["Z-1", "Z-2", "Z-3"], ["J-1", "J-2"]], str(got))
+    got = [ids("(Exhibit B-3, H-2 status)"), ids("Exhibit Y12, O1 visa"), ids("Z-1, Z-2 and J-1, J-2 visas"),
+           ids("their H-3, H-2 status")]
+    ok("k045e: ANOTHER letter after a list item still needs the bare-token rule - «(Exhibit B-3, H-2 status)» keeps H-2 a "
+       "visa class, «Exhibit Y12, O1 visa» keeps O1 one; with no word, «Z-1, Z-2 and J-1, J-2» is no id",
+       got == [["B-3"], ["Y-12"], [], ["H-3"]], str(got))
+    # --- (3) facts: every id the reader takes is blanked ------------------------------------------------------------
+    m = F._masked("see Exhibits Y42, Y43 here and Exhibits Y89–Y99 in 2019")
+    toks = [t["raw"] for t in F.sentence_tokens("In 2019 (Exhibits Y42, Y43) it paid $5,000.")]
+    ok("k045e: a fact sentence keeps no digit of an exhibit id - «Exhibits Y42, Y43», «Exhibits Y89–Y99» are blanked, the "
+       "year and the amount stay facts; `ids_in_text` (what `facts check` compares) reads Y-42 and Y-43",
+       [w for w in m.split() if any(c.isdigit() for c in w)] == ["2019"]
+       and not any(("42" in t or "43" in t) for t in toks) and any("5,000" in t for t in toks)
+       and X.ids_in_text("as shown (Exhibits Y42, Y43) [F-1]") == {"Y-42", "Y-43"}, "%r · %r" % (m, toks))
+    # --- (4) a list that prints the id alone --------------------------------------------------------------------------
+    lst = lambda t: [e for _n, e, _a in X.exhibit_list(t, ser)[0]]  # noqa: E731
+    got = [lst("Exhibit Y12\nExhibit Y13\nExhibit Y14\n"), lst("Exhibit Y12  \nExhibit Y13  \nExhibit Y14  \n"),
+           lst("Exhibit Y12" + BS + "\nExhibit Y13" + BS + "\n**Exhibit Y14**\n")]
+    ok("k045e: a run of 3+ lines that print the id ALONE after the word is a list - plain lines, a Markdown hard break "
+       "(two spaces, a backslash), a bold id", got == [["Y-12", "Y-13", "Y-14"]] * 3, str(got))
+    got = [lst("Exhibit Y12\nExhibit Y13\n\nThe award shows it.\n"),
+           lst("**Exhibit V-12**\n\nThe lab letter shows it.\n\n**Exhibit V-13**\n\nThe award does.\n"),
+           lst("Y-12\nY-13\nY-14\n")]
+    ok("k045e: no list - a run of 2 lone ids, a lone id heading its paragraph (each run of 1), lone ids with no word",
+       got == [[], [], []], str(got))
+    pet = touch("alone", "index.txt", text=(
+        "Exhibit Y12\nExhibit Y13\nExhibit Y14\n\nThe lab letter (Exhibit Y12) states the finding.\n"))
+    for n in (12, 13, 14):
+        touch("alone-ex", "Exhibit Y", "Exhibit Y%d letter.pdf" % n)
+    r = X.reconcile([pet], [os.path.join(base, "alone-ex")])
+    ok("k045e: a lone-id list line is a list row, not a citation - listed Y-12 … Y-14, cited in a sentence Y-12 only; "
+       "nothing «cited, not in the list», no file outside the list",
+       sorted(r["listed"]) == ["Y-12", "Y-13", "Y-14"] and r["listed_not_cited"] == ["Y-13", "Y-14"]
+       and r["cited_not_listed"] == [] and r["file_not_listed"] == [] and r.get("list_partial") is False,
+       "listed %s · never cited %s · not listed %s · file %s" % (sorted(r["listed"]), r["listed_not_cited"],
+                                                                 r["cited_not_listed"], r["file_not_listed"]))
+    # --- (4b) a partial list ----------------------------------------------------------------------------------------
+    for n in range(1, 11):
+        touch("part-ex", "Exhibit B-%d record.pdf" % n)
+    cover = touch("part", "cover.txt", text=(
+        "We enclose:\n\nExhibit B-1\nExhibit B-2\nExhibit B-3\n\nThe record (Exhibit B-1) shows the filing.\n"))
+    r = X.reconcile([cover], [os.path.join(base, "part-ex")])
+    rep = "\n".join(r["report_lines"])
+    sec = rep[rep.find("## FILE NOT IN THE EXHIBIT LIST"):][:700]
+    ok("k045e: a PARTIAL list (3 of 10 package ids) - «FILE NOT IN THE EXHIBIT LIST» keeps its count (7) and says why it "
+       "itemises nothing; the data keeps all 7",
+       sec.startswith("## FILE NOT IN THE EXHIBIT LIST — 7") and "a partial list" in sec and "B-4" not in sec
+       and r.get("list_partial") is True and len(r["file_not_listed"]) == 7, sec)
+    full = touch("full", "cover.txt", text=(
+        "We enclose:\n\n" + "".join("Exhibit B-%d\n" % n for n in range(1, 10))
+        + "\nThe record (Exhibit B-1) shows the filing.\n"))
+    r = X.reconcile([full], [os.path.join(base, "part-ex")])
+    rep = "\n".join(r["report_lines"])
+    sec = rep[rep.find("## FILE NOT IN THE EXHIBIT LIST"):][:400]
+    ok("k045e: a list that names 9 of 10 ids is the package's own - its one missing file is itemised (**B-10**)",
+       sec.startswith("## FILE NOT IN THE EXHIBIT LIST — 1") and "**B-10**" in sec and "a partial list" not in sec
+       and r.get("list_partial") is False, sec)
+    # --- green path through the CLI (E-1072) ----------------------------------------------------------------------
+    gpet = touch("green", "index.txt", text=(
+        "Exhibit Y12\nExhibit Y13\nExhibit Y14\n\nThe lab letter (Exhibit Y12) states the finding, and the awards "
+        "(Exhibits Y13, Y14) confirm it.\n"))
+    for n in (12, 13, 14):
+        touch("green-ex", "Exhibit Y", "Exhibit Y%d letter.pdf" % n)
+    p = _sp.run([sys.executable, "-m", "krokai", "check-exhibits", "--petition", gpet, "--exhibits",
+                 os.path.join(base, "green-ex")], cwd=repo, env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=240)
+    out = (p.stdout or "") + (p.stderr or "")
+    ok("k045e: green path through the CLI - a lone-id list and the sentences that cite it: exit 0, 3 matched, the list "
+       "found (3 ids), every list section 0",
+       p.returncode == 0 and "| Exhibits matched | 3 |" in out and "## EXHIBIT LIST — 3 ids listed" in out
+       and "| Listed, never cited in a sentence | 0 |" in out
+       and "| Cited in a sentence, not in the exhibit list | 0 |" in out and "| File, not in the exhibit list | 0 |"
+       in out, "rc %s %s" % (p.returncode, out[-600:]))
+
+
 def suite_k093_short_pdf(tmp):
     """K093 (2026-11-26): a SHORT PDF (under MIN_TEXT_LAYER) that reads as a typeset document on
     every count - a typeset layer, no picture, a line in the page body - is INDEXED with the
@@ -13468,6 +13583,7 @@ def main():
         suite_k092_exhibit_ids(tmp)
         suite_k045_exhibit_list(tmp)
         suite_k045d_dashless_ids(tmp)
+        suite_k045e_list_gaps(tmp)
         suite_k047_reading_list(tmp)
         suite_k047c_limiter_items(tmp)
         suite_k091_derived(tmp)
