@@ -11439,7 +11439,9 @@ def suite_k091b_left_out(tmp):
     put("REPORT.md", "<!-- %s -->\n# Report\n\n%s\n%s\n" % (SENTINELS[0], S["nf"], fill("x")))
     put("8CFR-214-fixture.md", "# 8 CFR 214.2 (fixture)\n\n%s\n%s\n" % (fill("k"), S["ok"]))
     put("8CFR-245-notes.md", "# Notes on 8 CFR 245\n\n%s\n%s\n%s\n%s\n" % (fill("n"), S["cfr"], S["ok"], alt_src))
-    io.open(os.path.join(law, "8CFR-part-212-fixture.docx"), "wb").write(b"not a zip archive at all")
+    # An EMPTY text file: one of the three old pools on every install. A corrupt .docx was a stub where mammoth is
+    # installed and «its reader could not open (MissingReader)» on a bare one - CI's bare legs went red on that (E-1160).
+    io.open(os.path.join(law, "8CFR-part-212-fixture.md"), "w", encoding="utf-8").write("")
     gap = ("\n\nThis paragraph is neutral filler that keeps one numbered point away from the next, so that each "
            "quotation is read beside its own citation only; it names no authority and quotes nothing at all, and it "
            "is longer than the wide ring the address layer reads around a quotation, which is the only reason it is "
@@ -11504,7 +11506,7 @@ def suite_k091b_left_out(tmp):
        v("ok") in CLEAN and not lo("ok"),
        "%s %s" % (v("ok"), lo("ok")))
     unr_d = rows1.get("unr", {}).get("detail") or ""
-    ok("k091b: a cited stub keeps the old pools' wording - on disk, re-fetch or repair (green path of the old pools)",
+    ok("k091b: a cited empty file keeps the old pools' wording - on disk, re-fetch or repair (green path of the old pools)",
        v("unr") == "NO_SOURCE_ON_DISK" and "IS on disk but was EXCLUDED" in unr_d and "Re-fetch or repair" in unr_d
        and "not in your sources folder" not in unr_d, "%s | %s" % (v("unr"), unr_d[:300]))
     # A reader that RAISES (MissingReader on a bare install - E-1160) cannot be produced the same way on every machine
