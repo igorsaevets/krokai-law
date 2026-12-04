@@ -52,6 +52,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A Policy Manual page saved from uscis.gov is no longer every chapter its menu lists.** To check a quotation
+  cited as «7 USCIS-PM A.6», krokai asks which files on disk ARE that chapter, and the answer came from the first
+  8 000 characters of each file: «volume 7» and «chapter 6» anywhere there. A page saved from the USCIS site prints
+  the manual's whole table of contents in exactly that place - every volume, the parts of the volume on show, the
+  chapters of the part on show - so one saved chapter counted as almost every chapter: on a copy of a real law
+  shelf, 37 163 of 37 209 (file, chapter) pairs named a chapter the file is not. A quotation of a chapter that was
+  never downloaded then read «the cited source IS on disk and these words are not in it» - the shape a fabrication
+  makes - instead of «not in your sources folder, download it», and words of one chapter cited under another
+  chapter's address (part A for part B) could read as a match. A file now counts as a chapter only when it names
+  ITSELF that chapter: its file name (`7-USCIS-PM-A.6`, `vol7-partA-ch06-…`, `volume-7-part-a-chapter-6`), its own
+  uscis.gov address labelled as its source (a web clipper's `source:`, a browser's «saved from»), the address as its
+  title line, or the page's breadcrumb followed by the heading that repeats it - which is how the site prints a
+  chapter whether it is saved as HTML, copied with select-all or printed to PDF. A link to another chapter, a
+  footnote citing it and a policy alert amending it are mentions, not identity. On the same shelf: 58 of 58 pairs
+  are the file's own chapter, none foreign, none missed; policy alerts and chapter pages fetched from the live site
+  bind exactly what they are. A chapter left out of the corpus for a word of its own file name is now named by that
+  name, as on disk, when its address is cited.
+- **`krokai selftest` prints its list of failures again when a check's note is not text.** A failing check whose
+  note was a tuple crashed the summary line (TypeError, exit 1) before any failure was listed.
 - **A citation's distance from a quotation is counted in the characters the page shows.** The citation that
   names a quotation's source is the one within 140 characters of it, and a miss is classified by the citations
   within 400 - but a Markdown draft spends characters a reader never sees: a letter exported to Markdown by

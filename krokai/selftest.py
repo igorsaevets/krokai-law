@@ -12031,6 +12031,210 @@ def suite_k114_update(tmp):
         _restore_env(saved)
 
 
+def suite_k131_pm_identity(tmp):
+    """K131 (2026-12-04): a Policy Manual file binds a chapter only when it names ITSELF that chapter - its file name,
+    its own labelled uscis.gov address, the address as a title line, or the page's breadcrumb followed by the heading
+    that repeats its last label. Until 0.28.0 the rule read the first 8 000 characters for «volume V» and «chapter C»,
+    and a page saved from uscis.gov prints the whole manual's table of contents there: on a copy of a real law shelf
+    37 163 of 37 209 (file, chapter) bindings named a chapter the file is not, a quotation of a chapter that is not
+    downloaded read «the cited source IS on disk and these words are not in it» (the shape a fabrication makes), and a
+    wrong-part pincite beside another chapter's words read MATCHED. The fixtures are SYNTHETIC pages built on the layout
+    measured on the live site (2026-12-04) in the ways a user saves a page: a left menu that lists every volume, the
+    parts of the volume on show (volume 7 runs to part R) and the chapters of the part on show; then the breadcrumb
+    and the heading. Traps: the menu's first-chapter run («Volume 7 - … Part A - … Chapter 1 -»), every part's chapter 1
+    sharing one title, a copy selected from the menu down, cross-references in the footnotes, a policy alert that names
+    the chapter it amends, digits inside longer numbers in a name."""
+    import contextlib
+    import json as _json
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+    from krokai.readers import corpus_text
+
+    packs = load_packs(["us-immigration", "us-federal"])
+    let = "abcdefghijklmnopqr"
+    vols = ["General Policies and Procedures", "Nonimmigrants", "Humanitarian Protection and Parole",
+            "Refugees and Asylees", "Adoptions", "Immigrants", "Adjustment of Status", "Fixture Volume Eight",
+            "Fixture Volume Nine", "Fixture Volume Ten", "Fixture Volume Eleven", "Citizenship and Naturalization"]
+    nparts = {1: 5, 7: 18, 8: 10}
+    nato = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett", "Kilo",
+            "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo"]
+    word = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+
+    def pname(p):
+        return "Fixture Topic %s" % nato[let.index(p)]
+
+    def cname(p, c):
+        return "Purpose and Background" if c == 1 else "Fixture Subject %s %s" % (nato[let.index(p)], word[c])
+
+    def menu(v, p):
+        out = ["Table of Contents"]
+        for i, name in enumerate(vols, 1):
+            out.append("Volume %d - %s" % (i, name))
+            if i == v:
+                for x in let[:nparts.get(v, 4)]:
+                    out.append("Part %s - %s" % (x.upper(), pname(x)))
+                    if x == p:
+                        out.extend("Chapter %d - %s" % (c, cname(x, c)) for c in range(1, 11))
+        return out
+
+    def crumb(v, p, c):
+        return (["Volume %d - %s" % (v, vols[v - 1]), "Part %s - %s" % (p.upper(), pname(p))]
+                + (["Chapter %d - %s" % (c, cname(p, c))] if c else []))
+
+    def heading(p, c):
+        return ("Chapter %d - %s" % (c, cname(p, c))) if c else ("Part %s - %s" % (p.upper(), pname(p)))
+
+    banner = ("Skip to main content An official website of the United States government Here's how you know Sign In "
+              "Topics Forms Newsroom Citizenship Green Card Laws Tools Policy Manual Contents Updates INA 8 CFR Feedback "
+              "Book outline for Policy Manual Policy Manual Search Updates")
+
+    def body(tag, own, refs=""):
+        fill = " ".join("The officer weighs fixture factor %s number %d on the record as a whole." % (tag, k)
+                        for k in range(12))
+        return "%s %s %s Footnotes %s" % (fill, own, fill, refs)
+
+    def page(v, p, c, fmt, own="", refs=""):
+        title = "%s | USCIS" % heading(p, c)
+        b = body("%d%s%s" % (v, p, c or 0), own, refs)
+        if fmt == "html":                       # Save As HTML: the <title>, the menu, the breadcrumb, the heading
+            li = lambda xs: "".join("<li>%s</li>" % x for x in xs)                   # noqa: E731
+            return ('<!DOCTYPE html><html lang="en"><head><title>%s</title><style>.usa-banner{color:#1b1b1b}</style>'
+                    '<script>window.dataLayer=[];</script></head><body><header>%s</header><nav><ul>%s</ul></nav>'
+                    '<main><ol class="breadcrumb"><li>Home</li><li>Policy Manual</li>%s</ol><h1>%s</h1><div>Content '
+                    'navigation tabs Guidance Resources (25) Appendices (0) Updates (13)</div><p>%s</p></main><footer>'
+                    'USCIS.gov</footer></body></html>\n' % (title, banner, li(menu(v, p)), li(crumb(v, p, c)),
+                                                            heading(p, c), b))
+        if fmt == "select":                     # select-all + copy: NO title, the menu first
+            return "%s\n%s\nBreadcrumb\nHome\nPolicy Manual\n%s\n%s\nContent navigation tabs\n%s\n" % (
+                banner, "\n".join(menu(v, p)), "\n".join(crumb(v, p, c)), heading(p, c), b)
+        if fmt == "menu":                       # a copy selected from the menu down: no banner
+            return "%s\nBreadcrumb\nHome\nPolicy Manual\n%s\n%s\n%s\n" % (
+                "\n".join(menu(v, p)), "\n".join(crumb(v, p, c)), heading(p, c), b)
+        if fmt == "print":                      # Print to PDF: no menu, the breadcrumb then the heading
+            return "Home > Policy Manual > %s\n\n%s\n\n%s\n" % (" > ".join(crumb(v, p, c)), heading(p, c), b)
+        css = " ".join(".fixture-rule-%03d{margin:0 %dpx;padding:%dpx}" % (k, k % 9, k % 7) for k in range(200))
+        return css + "\n" + page(v, p, c, "select", own, refs)    # a .txt dump: the page's styles first
+
+    unit = os.path.join(tmp, "k131", "unit")
+    os.makedirs(unit)
+    ask = ([("1", "a", str(c)) for c in range(1, 11)] + [("7", x, str(c)) for x in "ab" for c in range(1, 11)]
+           + [("8", "g", "1"), ("8", "g", "10"), ("2", "a", "6"), ("12", "a", "6")])
+    texts = {}
+
+    def put(name, text):
+        p = os.path.join(unit, name)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+        texts[name] = corpus_text(p)
+        return p
+
+    def binds(name):
+        p = os.path.join(unit, name)
+        return sorted("%s.%s.%s" % k for k in ask if packs.file_matches(("pm",) + k, p, texts[name]))
+
+    refs = ("[^ 1] See Volume 7, Part A, Chapter 9 [7 USCIS-PM A.9]. [^ 2] See Volume 7, Part B, Fixture Topic Bravo, "
+            "Chapter 8 [7 USCIS-PM B.8]. [^ 3] See 7 USCIS-PM A.10 and Volume 1, Part A, Chapter 1.")
+    put("uscis-page-saved.html", page(7, "a", 6, "html", refs=refs))
+    put("uscis-page-select-all.txt", page(7, "a", 6, "select", refs=refs))
+    dump = put("uscis-page-dump.txt", page(7, "a", 6, "dump", refs=refs))
+    put("uscis-page-from-menu.txt", page(1, "a", 3, "menu", refs=refs))
+    put("uscis-page-print-a8.txt", page(7, "a", 8, "print"))
+    put("uscis-page-print-b8.txt", page(7, "b", 8, "print"))
+    put("uscis-part-landing.html", page(7, "a", None, "html"))
+    plain = body("plain", "A fixture snapshot of a chapter saved with no title line and no breadcrumb at all.")
+    put("vol7-partA-ch08-fixture-snapshot.md", plain)
+    put("chapter-snapshot-fixture-copy.md", plain)
+    put("clip-fixture-page.md", "---\ntitle: \"Fixture Subject Alpha Eight\"\nsource: \"https://www.uscis.gov/policy-"
+        "manual/volume-7-part-a-chapter-8\"\ncreated: 2026-08-19\ntags: [clippings]\n---\n\nThe fixture text of the "
+        "clipped page begins here and runs on. Next step: https://www.uscis.gov/policy-manual/volume-7-part-a-chapter-10 "
+        "for the fixture form.\n\n%s\n" % plain)
+    put("alert-fixture-pa.txt", "U.S. Department of Homeland Security U.S. Citizenship and Immigration Services Office "
+        "of the Director (MS 2000) Washington, DC 20529-2000 PA-2026-01 December 4, 2026 Policy Alert SUBJECT: Fixture "
+        "Guidance on Adjudicative Steps Purpose U.S. Citizenship and Immigration Services (USCIS) is updating fixture "
+        "guidance in the USCIS Policy Manual. %s This update revises Volume 7, Part A, Chapter 6 on the fixture steps. "
+        "Citation Volume 7: Adjustment of Status, Part A, Fixture Topic Alpha, Chapter 6, Fixture Subject Alpha Six "
+        "[7 USCIS-PM A.6].\n" % plain)
+    for nm in ("8-USCIS-PM-G.10-fixture.md", "12-USCIS-PM-A.6-fixture.md", "7-USCIS-PM-B.8-fixture.md"):
+        put(nm, plain)
+
+    ok("k131: a saved chapter page (HTML) binds exactly its own chapter - never a chapter its menu lists or its "
+       "footnotes cite", binds("uscis-page-saved.html") == ["7.a.6"], binds("uscis-page-saved.html"))
+    ok("k131: a select-all copy (no title, the menu's «Chapter 1 -» early) binds exactly its own chapter",
+       binds("uscis-page-select-all.txt") == ["7.a.6"], binds("uscis-page-select-all.txt"))
+    at = texts["uscis-page-dump.txt"].find("Breadcrumb")
+    ok("k131: a .txt dump whose breadcrumb sits past 8 000 characters binds its own chapter",
+       8000 < at < 11000 and binds("uscis-page-dump.txt") == ["7.a.6"], (at, binds("uscis-page-dump.txt"), dump[-30:]))
+    ok("k131: the menu's first-chapter run («Volume 7 - … Part A - … Chapter 1 -») does not make a page chapter 1",
+       "7.a.1" not in binds("uscis-page-select-all.txt") and "7.a.1" not in binds("uscis-page-saved.html"),
+       (binds("uscis-page-select-all.txt"), binds("uscis-page-saved.html")))
+    ok("k131: a copy selected from the menu down (volume 1's first part on show, «Chapter 1 -» in its first 300 "
+       "characters) is not chapter 1", binds("uscis-page-from-menu.txt") == ["1.a.3"], binds("uscis-page-from-menu.txt"))
+    ok("k131: a printed chapter (breadcrumb, then the heading) binds its own chapter - part A and part B never swap (green)",
+       binds("uscis-page-print-a8.txt") == ["7.a.8"] and binds("uscis-page-print-b8.txt") == ["7.b.8"],
+       (binds("uscis-page-print-a8.txt"), binds("uscis-page-print-b8.txt")))
+    ok("k131: a part landing page binds no chapter", binds("uscis-part-landing.html") == [],
+       binds("uscis-part-landing.html"))
+    ok("k131: a .md with no title line binds by its NAME «vol7-partA-ch08-…»",
+       binds("vol7-partA-ch08-fixture-snapshot.md") == ["7.a.8"], binds("vol7-partA-ch08-fixture-snapshot.md"))
+    ok("k131: the same text under a neutral name binds nothing (green)",
+       binds("chapter-snapshot-fixture-copy.md") == [], binds("chapter-snapshot-fixture-copy.md"))
+    ok("k131: a clipper .md binds by its labelled «source:» URL, never by an unlabelled link to another chapter",
+       binds("clip-fixture-page.md") == ["7.a.8"], binds("clip-fixture-page.md"))
+    ok("k131: a policy alert naming the chapter it amends after 400 characters binds nothing",
+       binds("alert-fixture-pa.txt") == [], binds("alert-fixture-pa.txt"))
+    ok("k131: digit fences in names - «8-USCIS-PM-G.10» is chapter 10, not 8.G.1",
+       binds("8-USCIS-PM-G.10-fixture.md") == ["8.g.10"], binds("8-USCIS-PM-G.10-fixture.md"))
+    ok("k131: digit fences in names - «12-USCIS-PM-A.6» is volume 12, not 2.A.6",
+       binds("12-USCIS-PM-A.6-fixture.md") == ["12.a.6"], binds("12-USCIS-PM-A.6-fixture.md"))
+    ok("k131: the short name «7-USCIS-PM-B.8» binds part B, never part A",
+       binds("7-USCIS-PM-B.8-fixture.md") == ["7.b.8"], binds("7-USCIS-PM-B.8-fixture.md"))
+
+    # -- end to end: `check` on a matter whose law folder holds pages saved from the site ------------------------------
+    q6 = "An officer reviews the fixture record of the adjustment applicant in full before deciding the fixture case."
+    q9 = "The fixture officer must schedule a second fixture interview whenever the first fixture record is incomplete."
+    qb8 = "A fixture applicant under part B must show continuous fixture presence for the whole fixture period here."
+    qa8 = "A fixture applicant under part A files the fixture form with the fixture fee and the fixture photographs."
+    q10 = "The fixture officer weighs the positive and negative fixture factors before exercising fixture discretion."
+    m = os.path.join(tmp, "k131", "m")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(m, d))
+    io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-immigration", "us-federal"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    for nm, text in (("uscis-saved-page-one.html", page(7, "a", 6, "html", q6, refs)),
+                     ("uscis-saved-page-two.txt", page(7, "a", 8, "print", qa8)),
+                     ("uscis-saved-page-three.html", page(7, "b", 8, "html", qb8)),
+                     ("vol7-partA-ch10-legal-analysis-fixture.md", body("ten", q10))):
+        io.open(os.path.join(m, "law", nm), "w", encoding="utf-8", newline="\n").write(text)
+    gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
+           "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.") * 3
+    io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8").write((gap + "\n\n").join([
+        'Under 7 USCIS-PM A.6, "%s"' % q6, 'The manual says at 7 USCIS-PM A.9 that "%s"' % q9,
+        'Under 7 USCIS-PM A.8, "%s"' % qb8, 'As 7 USCIS-PM A.10 explains, "%s"' % q10]) + "\n")
+    out = os.path.join(m, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", m, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+
+    def row(words):
+        r = next((x for x in rs if words[:40] in x.get("quote", "")), None) or {}
+        return r.get("verdict"), (r.get("address") or {}).get("status"), r.get("detail") or ""
+
+    r = row(q9)
+    ok("k131: a quotation of a chapter NOT on disk reads «not in your sources folder - download it» (was «the cited "
+       "source IS on disk»)", r[0] == "NO_SOURCE_ON_DISK" and "is not in your sources folder" in r[2]
+       and "IS on disk" not in r[2], r)
+    r = row(q6)
+    ok("k131: the chapter's own words under its own address are MATCHED (green)", r[:2] == ("VERIFIED", "MATCHED"), r)
+    r = row(qb8)
+    ok("k131: another chapter's words under a wrong part letter are FOUND_ELSEWHERE (were MATCHED)",
+       r[0] == "FOUND_ELSEWHERE", r)
+    r = row(q10)
+    ok("k131: a left-out chapter is named by its NAME - the address twin says it IS on disk but EXCLUDED",
+       r[0] == "NO_SOURCE_ON_DISK" and "IS on disk but was EXCLUDED" in r[2]
+       and "vol7-partA-ch10-legal-analysis-fixture.md" in r[2], r)
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -12095,6 +12299,7 @@ def main():
         suite_k043b_eoir(tmp)
         suite_k043f_eoir(tmp)
         suite_k091b_left_out(tmp)
+        suite_k131_pm_identity(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
