@@ -109,11 +109,12 @@ TEMPLATE = {
     "cache_dir": None,
     "skip_dirs": DEFAULTS["skip_dirs"],
     "_keep_sources": "Primary sources the corpus would leave out as our own writing - a file whose NAME carries "
-                     "a word like analysis / review / summary / notes (an official «Chapter 8 - Discretionary "
-                     "Analysis» does), or one named as an I&N decision whose text does not read as one. A file "
-                     "name or a glob («*Discretionary-Analysis*», «law/pm/*.md»); the corpus build lists every "
-                     "file kept this way. Never list your own notes here: a quotation copied out of them would "
-                     "then verify against them.",
+                     "a word like analysis / review / summary / notes, or one named as an I&N decision whose text "
+                     "does not read as one. A page that prints the word as its own official title (a uscis.gov "
+                     "«Chapter 8 - Discretionary Analysis» saved whole) is indexed without this list, and listed "
+                     "as such; a section copied out of it is not. A file name or a glob («*Discretionary-Analysis*», "
+                     "«law/pm/*.md»); the corpus build lists every file kept this way. Never list your own notes "
+                     "here: a quotation copied out of them would then verify against them.",
     "keep_sources": [],
     "_guard_watch": "Folders the PostToolUse hook watches. Keep it to what actually gets filed: a "
                     "guard that fires on scratch notes gets ignored, and then it guards nothing.",

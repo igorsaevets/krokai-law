@@ -52,6 +52,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A Policy Manual chapter saved from uscis.gov is checked even when its official title says «Analysis» or
+  «Review».** krokai leaves a file out of the corpus when its NAME carries a word of our own working files
+  (analysis, review, notes, summary …), so that our notes about the law are never graded as the law. The manual
+  titles 8 of its 459 chapters with such a word - among them the three an adjustment petition argues discretion
+  from: 1.E.8 «Discretionary Analysis», 7.A.10 «Legal Analysis and Use of Discretion» and 7.A.6 «Adjudicative
+  Review». Saved under its official name, such a chapter was left out, and a quotation of it read «on disk but
+  EXCLUDED» unless the user found `keep_sources`: on a copy of a real law shelf 9 official copies were left out,
+  and 7.A.6 had no checked copy at all. A file the name rule would leave out is now indexed when every listed word
+  of its name stands in the official title its own page prints - a uscis.gov page's breadcrumb followed by the same
+  heading, or its «Chapter C - <title> | USCIS» title with the breadcrumb (Save As, a select-all copy, Print to
+  PDF, a web clipper) - and the corpus build, REPORT.md («Indexed although the name rule would leave them out») and
+  result.json (`corpus_titled`) list each such file with the title and the chapter. A title line, a short form or a
+  «source:» link is not enough: a note or a summary of a chapter carries exactly those (in that matter's own
+  research folders, five of our reports and reviews named a chapter that way, and none carried the page's layout).
+  Our own writing about a chapter stays out and stays named, and so does the page itself under a name with a word
+  of our own («…-notes»), or a short section copied out of it. Measured: on the shelf copy 7 of the 9 official
+  copies are back in (the other two are 1-2 KB section snapshots with no page layout); of the matter's 540 own
+  files whose names carry a listed word, the 9 let in are copies of official pages, none our writing.
 - **A Policy Manual page saved from uscis.gov is no longer every chapter its menu lists.** To check a quotation
   cited as «7 USCIS-PM A.6», krokai asks which files on disk ARE that chapter, and the answer came from the first
   8 000 characters of each file: «volume 7» and «chapter 6» anywhere there. A page saved from the USCIS site prints

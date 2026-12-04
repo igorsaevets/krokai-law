@@ -69,6 +69,18 @@ def copy_print(text):
 # Review»: 9 of the 14 files it left out on that shelf. A name cannot tell those from our own analysis
 # (one shelf file was «ПЕРВОИСТОЧНИК + РАЗБОР», the law with our analysis inside), so the drop stays LOUD,
 # each file with its reason, and `keep_sources` in casefile.json keeps a primary source the rule caught.
+# 🔴 K132 (2026-12-04): the NAME cannot tell them apart - the file's own PAGE can. The three chapters an adjustment
+# petition argues discretion from are titled with list words (1.E.8 «Discretionary Analysis», 7.A.10 «Legal Analysis
+# and Use of Discretion», 7.A.6 «Adjudicative Review»; 8 of the manual's 459 chapters in all), and 7.A.6 had no
+# indexed copy on that shelf, so every quotation of it ended «on disk but EXCLUDED». A file the rule would leave out is
+# now indexed - and listed - when every listed word of its name stands in the official title its OWN PAGE prints (the
+# packs' `self_title`: a uscis.gov page's breadcrumb + heading, or its «… | USCIS» title + breadcrumb). Measured both
+# ways: back in, 7 of the 9 official copies (the 2 left are 1-2 KB section snapshots with no page layout); of the
+# matter's own research / review / answer files whose names carry a listed word (540), the 9 let in are copies of the
+# official pages and none is our writing - the 5 of ours that NAME a chapter (a report titled with a chapter's short
+# form, a review with a «source:» line) do it with a title line or a URL, which is why a title line, a short form or a
+# labelled URL is not enough here. Not covered, and never was by the name rule: the official page with our notes
+# added under its official name (BACKLOG K091c). A note of ours renamed «…-notes» stays out (a word outside the title).
 _NOT_LETTER_BEFORE = r"(?<![^\W\d_])"
 _NOT_LETTER_AFTER = r"(?![^\W\d_])"
 DERIVED_DEFAULT = (_NOT_LETTER_BEFORE + r"(?:(?:ANALYS[EI]S|SUMMAR(?:Y|IES)|DIGESTS?|NOTES?|OUTLINES?|"
@@ -78,6 +90,31 @@ DERIVED_DEFAULT = (_NOT_LETTER_BEFORE + r"(?:(?:ANALYS[EI]S|SUMMAR(?:Y|IES)|DIGE
 # The reason recorded for a file whose head carries this toolkit's stamp - its own output, never a source and never
 # looked into again (K091b: it quotes the drafts it checked, so its words prove nothing).
 STAMPED = "stamped as this toolkit's own output"
+
+
+def _own_title(path, drx, own_titles, cache_dir):
+    """K132: ``(text or None, why)`` for a file the name rule would leave out - ``why`` says the file is a primary
+    source after all: every listed word of its name stands in the official title its own page prints (`own_titles`,
+    the packs' `self_title`). ``why`` is "" when no such title explains the name, and when the file cannot be read
+    (the name rule's answer stands, as before K132)."""
+    if own_titles is None:
+        return None, ""
+    found = [m.group(0) for m in drx.finditer(os.path.basename(path))]
+    words = {w.lower() for w in found}
+    try:
+        text = corpus_text(path, cache_dir)
+    except Exception:  # noqa: BLE001 - an unreadable file stays left out by its name
+        return None, ""
+    try:
+        titles = own_titles(path, text)
+    except re.error:                     # a user pack's broken pattern: no exemption, never a crash
+        return text, ""
+    for label, title in titles:
+        if words <= {m.group(0).lower() for m in drx.finditer(title)}:
+            shown = ", ".join("«%s»" % w for w in sorted(set(found), key=found.index))
+            return text, "its name's %s %s the official title its own page prints - «%s», %s" % (
+                shown, "is in" if len(words) == 1 else "are in", title, label)
+    return text, ""
 
 # 🔴 `.docx` was missing here until 2026-08-03, and `read_any` had dispatched it the whole time.
 # So `read_docx` existed, was tested, carried a long docstring about the tables the popular
@@ -226,7 +263,7 @@ class Corpus(object):
 
     def __init__(self, roots, exts=DEFAULT_EXT, derived_re=DERIVED_DEFAULT,
                  skip_dirs=(), cache_dir=None, quiet=False, sentinel=None,
-                 superseded=(), files=None, keep=(), keep_root=None):
+                 superseded=(), files=None, keep=(), keep_root=None, own_titles=None):
         # K046: `files` - index exactly these files instead of walking `roots` (`facts add` reads ONE exhibit with the
         # corpus's own reader, OCR-layer facts, picture pages and page index; a walk would read the whole folder).
         # K091: `keep` - casefile.json `keep_sources`: name / glob patterns (a file name, or a path from `keep_root`,
@@ -236,6 +273,10 @@ class Corpus(object):
         self.excluded_derived, self.excluded_stub, self.unreadable = [], [], []
         self.derived_why = {}               # K091: path in excluded_derived -> why it was left out
         self.kept = []                      # K091: [(path, why a rule would have left it out)] kept by `keep`
+        # K132: `own_titles(path, text)` -> [(address label, title)] - the packs' `self_title` (`run.corpus_for` passes
+        # `PackSet.own_titles`); a file the name rule would leave out is indexed when every listed word of its name
+        # stands in the official title its own page prints. `titled`: [(path, why)] - listed like `kept`.
+        self.titled = []
         keep = [k.replace("\\", "/").lower() for k in (keep or ()) if isinstance(k, str) and k.strip()]
         self.excluded_empty, self.short_sources = [], []
         self.excluded_placeholder = []
@@ -272,15 +313,21 @@ class Corpus(object):
 
         for p in (list(files) if files is not None else walk(roots, exts, skip_dirs)):
             nm = drx.search(os.path.basename(p)) if drx else None
+            t = None
             if nm:
                 why = "its name: «%s»" % nm.group(0)
-                if not kept_by(p):
-                    self.excluded_derived.append(p)
-                    self.derived_why[p] = why
-                    continue
-                self.kept.append((p, why))
+                if kept_by(p):
+                    self.kept.append((p, why))
+                else:
+                    # 🔴 K132: unless the word is the document's own official title, printed by its own page.
+                    t, own = _own_title(p, drx, own_titles, cache_dir)
+                    if not own:
+                        self.excluded_derived.append(p)
+                        self.derived_why[p] = why
+                        continue
+                    self.titled.append((p, own))
             try:
-                t = corpus_text(p, cache_dir)
+                t = corpus_text(p, cache_dir) if t is None else t
             except Exception as exc:
                 self.unreadable.append((p, type(exc).__name__))
                 continue
@@ -423,6 +470,15 @@ class Corpus(object):
             for p, why in self.kept:
                 print("     %s" % p)
                 print("         (%s)" % why)
+        if getattr(self, "titled", None):
+            # K132: loud on purpose - the one way our own writing could get past the name rule is listed here.
+            print("  INDEXED although the name rule would leave them out - the word is the document's own official "
+                  "title, printed by its own page - %d:" % len(self.titled))
+            for p, why in self.titled:
+                print("     %s" % p)
+                print("         (%s)" % why)
+            print("     Your own writing in this list? Give its name a word of your own («…-notes») or move it out "
+                  "of the sources folder - it is then left out.")
         if self.excluded_stub:
             print("  NO TEXT LAYER (scan without OCR, or a stub) - %d:" % len(self.excluded_stub))
             for p in self.excluded_stub:

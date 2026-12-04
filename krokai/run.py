@@ -101,7 +101,8 @@ def corpus_for(cfg, quiet=True):
     return Corpus(cfg.source_dirs, skip_dirs=set(cfg["skip_dirs"]),
                   cache_dir=cfg.cache, quiet=quiet, sentinel=SENTINELS,
                   superseded=superseded_paths(cfg.root, cfg.abs(cfg["library_index"])),   # K113
-                  keep=cfg.get("keep_sources") or (), keep_root=cfg.root)    # K091: the user's lever
+                  keep=cfg.get("keep_sources") or (), keep_root=cfg.root,    # K091: the user's lever
+                  own_titles=load_packs(cfg["citation_packs"]).own_titles)   # K132: a name that IS its own title
 
 
 def _is_tool_output(path):
@@ -1150,6 +1151,12 @@ def write_report(res, cfg, out_dir, lang="en"):
         md += ['## Kept as primary sources by `"keep_sources"`', "",
                "A rule would have left these out; casefile.json keeps them.", ""]
         md += ["* `%s` - %s" % (os.path.relpath(p, cfg.root), why) for p, why in c.kept] + [""]
+    if getattr(c, "titled", None):                                # K132
+        md += ["## Indexed although the name rule would leave them out", "",
+               "Each name carries a word of our own working files (analysis, review …), and the word is the "
+               "document's own official title, printed by its own page. Your own writing in this list? Give its "
+               "name a word of your own (`…-notes`) or move it out of the sources folder - it is then left out.", ""]
+        md += ["* `%s` - %s" % (os.path.relpath(p, cfg.root), why) for p, why in c.titled] + [""]
     if c.excluded_stub:
         md += ["## Corpus files with no text layer", "",
                "A scan without OCR, or a stub. A quotation from these yields a FALSE miss. "
@@ -1245,6 +1252,8 @@ def write_report(res, cfg, out_dir, lang="en"):
                "corpus_derived_why": {os.path.relpath(p, cfg.root): w                      # K091
                                       for p, w in getattr(c, "derived_why", {}).items()},
                "corpus_kept": [{"file": os.path.relpath(p, cfg.root), "why": w} for p, w in getattr(c, "kept", [])],
+               "corpus_titled": [{"file": os.path.relpath(p, cfg.root), "why": w}                  # K132
+                                 for p, w in getattr(c, "titled", [])],
                "corpus_no_text_layer": [os.path.relpath(p, cfg.root) for p in c.excluded_stub],
                "ocr_layers": [dict(f, file=os.path.relpath(p, cfg.root))
                               for p, f in (c.ocr_files() if hasattr(c, "ocr_files") else [])],

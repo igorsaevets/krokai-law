@@ -321,6 +321,30 @@ class Pack(object):
                 return True
         return False
 
+    def own_titles(self, filename, body):
+        """K132: ``[(key, title)]`` - the official title a file's own page prints for the document it IS.
+
+        Read by a shape's ``self_title`` patterns (the publisher's page layout, never a mention; named groups
+        ``g1``, ``g2`` … are the address, ``title`` the title), and kept only where the shape's own identity rules
+        agree that the file IS that address (`file_matches`). The corpus asks it of a file whose NAME carries a word
+        of our own working files («Chapter 6 - Adjudicative Review»): see `corpus.DERIVED_DEFAULT`."""
+        out, body = [], body or ""
+        for kind, a in self._by_kind.items():
+            for st in a.get("self_title", []):
+                hay = body[:int(st.get("chars", 12000))]
+                for n, m in enumerate(re.finditer(st["pattern"], hay, re.I)):
+                    if n >= 5:
+                        break
+                    gd = m.groupdict()
+                    parts = [gd[g] for g in sorted(g for g in gd if re.match(r"g\d+$", g))]
+                    if any(x is None for x in parts) or not gd.get("title"):
+                        continue
+                    key = tuple([kind] + [str(int(x)) if x.isdigit() else x.strip().lower() for x in parts])
+                    title = re.sub(r"\s+", " ", gd["title"]).strip()
+                    if title and (key, title) not in out and self.file_matches(key, filename, body):
+                        out.append((key, title))
+        return out
+
 
 error_group = KeyError
 
@@ -521,6 +545,10 @@ class PackSet(object):
 
     def file_matches(self, key, filename, body):
         return any(p.file_matches(key, filename, body) for p in self.packs)
+
+    def own_titles(self, filename, body):
+        """K132: every pack's `Pack.own_titles`, as ``[(label, title)]`` - what the corpus prints."""
+        return [(p.label(k), t) for p in self.packs for k, t in p.own_titles(filename, body)]
 
     @property
     def official_domains(self):

@@ -86,6 +86,18 @@
               {"pattern": "\\A[\\s\\S]{0,300}?chapter\\s*0*{g3}\\s*[-:][^|]{1,160}\\|\\s*uscis\\b", "min_count": 1},
               {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*{g3}\\s*[-:]", "min_count": 1}]
           }
+        ],
+        "self_title": [
+          {
+            "_what": "🔴 K132 (2026-12-04): the OFFICIAL TITLE a uscis.gov chapter page prints for itself, read from the page's own layout - asked by the corpus of a file the name rule would leave out (`corpus.DERIVED_DEFAULT`: ANALYSIS, REVIEW …). When every listed word of the file's name stands in this title, the name is the publisher's title, not our writing about the chapter, and the file is indexed (and listed as such). The manual names 8 of its 459 chapters with a listed word (live table of contents, 2026-12-04): 1.E.8 «Discretionary Analysis», 5.C.9 «Pre-Adoption Immigration Review Programs», 7.A.6 «Adjudicative Review», 7.A.10 «Legal Analysis and Use of Discretion», 8.B.4 «Review of Medical Examination Documentation», 8.B.5 «Review of Overall Findings», 9.A.3 «Review of Inadmissibility Grounds», 12.B.6 «USCIS Hearing and Judicial Review»; on a copy of a real law shelf the name rule left out 9 official copies of three of them, and 7.A.6 had no indexed copy at all. Only the PAGE's layout counts here - never a title line, a short form or a labelled URL, though each names the chapter for the address layer: in that matter's own research folders 5 of our reports and reviews named a chapter exactly that way (a report titled with a chapter's short form, a review with a «source:» line), and none carried the page's layout; the 9 that did were copies of the official pages. This one: the breadcrumb ending in the chapter, followed by the same heading (Save As HTML, a select-all copy, Print to PDF, a .txt dump); the heading is the title.",
+            "chars": 12000,
+            "pattern": "volume\\s*0*(?P<g1>\\d{1,2})\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*(?P<g2>[a-l])\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*(?P<g3>\\d{1,2})\\s*[-:]\\s*(?P<title>[^|]{2,150}?)\\s+chapter\\s*0*(?P=g3)\\s*[-:]\\s*(?P=title)"
+          },
+          {
+            "_what": "K132: the page title «Chapter C - <title> | USCIS» in the first 300 characters (an HTML <title>, a web clipper's «title:») and then the breadcrumb run for the same chapter - a clipper's copy keeps no heading repeat.",
+            "chars": 12000,
+            "pattern": "\\A[\\s\\S]{0,300}?chapter\\s*0*(?P<g3>\\d{1,2})\\s*[-:]\\s*(?P<title>[^|]{1,160}?)\\s*\\|\\s*uscis\\b[\\s\\S]*?volume\\s*0*(?P<g1>\\d{1,2})\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*(?P<g2>[a-l])\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*(?P=g3)\\s*[-:]"
+          }
         ]
       }
     },

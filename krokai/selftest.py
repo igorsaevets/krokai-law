@@ -12235,6 +12235,182 @@ def suite_k131_pm_identity(tmp):
        and "vol7-partA-ch10-legal-analysis-fixture.md" in r[2], r)
 
 
+def suite_k132_own_title(tmp):
+    """K132 (2026-12-04): a file the name rule leaves out as our own writing (`corpus.DERIVED_DEFAULT`: analysis, review
+    …) is indexed - and listed - when every listed word of its name stands in the official title its OWN PAGE prints:
+    a uscis.gov chapter page's breadcrumb followed by the same heading, or its «Chapter C - <title> | USCIS» title and
+    the breadcrumb (the packs' `self_title`). The manual titles 8 of its 459 chapters with a listed word, three of them
+    the chapters an adjustment petition argues discretion from (1.E.8 «Discretionary Analysis», 7.A.10 «Legal Analysis
+    and Use of Discretion», 7.A.6 «Adjudicative Review»); on a copy of a real law shelf 9 official copies were left out
+    and 7.A.6 had no indexed copy, so every quotation of it read «on disk but EXCLUDED». The same fixtures hold the
+    other side: our own writing ABOUT a chapter - with its address and title line, under its breadcrumb, or the page
+    itself under a name with a word of our own - stays out and stays named. Synthetic pages on the layout measured on
+    the live site (K131: Save As HTML, select-all copy, Print to PDF, a web clipper); the chapter titles are the
+    manual's own. The corpus is built through `run.corpus_for`, the door every command uses."""
+    import contextlib
+    import json as _json
+    from krokai import config as kconfig
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+    from krokai.readers import corpus_text
+    from krokai.run import corpus_for
+
+    packs = load_packs(["us-immigration", "us-federal"])
+    vol = {1: "General Policies and Procedures", 7: "Adjustment of Status"}
+    part = {(1, "e"): "Adjudications", (7, "a"): "Adjustment of Status Policies and Procedures"}
+    title = {(1, "e", 8): "Discretionary Analysis", (7, "a", 6): "Adjudicative Review",
+             (7, "a", 10): "Legal Analysis and Use of Discretion"}
+    banner = ("Skip to main content An official website of the United States government Here's how you know Sign In "
+              "Topics Forms Newsroom Citizenship Green Card Laws Tools Policy Manual Search Updates")
+
+    def head(v, p, c):
+        return "Chapter %d - %s" % (c, title[(v, p, c)])
+
+    def crumb(v, p, c):
+        return ["Volume %d - %s" % (v, vol[v]), "Part %s - %s" % (p.upper(), part[(v, p)]), head(v, p, c)]
+
+    def menu(v, p):            # every volume; the volume on show opens its part, the part on show its chapters
+        out = ["Table of Contents"]
+        for i in range(1, 13):
+            out.append("Volume %d - %s" % (i, vol.get(i, "Fixture Volume %d" % i)))
+            if i == v:
+                out.append("Part %s - %s" % (p.upper(), part[(v, p)]))
+                out += ["Chapter %d - %s" % (c, title.get((v, p, c), "Fixture Chapter %d" % c)) for c in range(1, 12)]
+        return out
+
+    def body(tag, own=""):
+        fill = " ".join("The officer weighs fixture factor %s number %d on the record as a whole." % (tag, k)
+                        for k in range(12))
+        return "%s %s %s" % (fill, own, fill)
+
+    def page(v, p, c, fmt, own=""):
+        h, b = head(v, p, c), body("%d%s%d%s" % (v, p, c, fmt), own)
+        if fmt == "html":      # Save As HTML: the <title>, the banner, the menu, the breadcrumb, the heading
+            li = lambda xs: "".join("<li>%s</li>" % x for x in xs)                       # noqa: E731
+            return ('<!DOCTYPE html><html lang="en"><head><title>%s | USCIS</title></head><body><header>%s</header>'
+                    '<nav><ul>%s</ul></nav><main><ol class="breadcrumb"><li>Home</li><li>Policy Manual</li>%s</ol>'
+                    '<h1>%s</h1><p>%s</p></main></body></html>\n' % (h, banner, li(menu(v, p)), li(crumb(v, p, c)), h,
+                                                                       b))
+        if fmt == "select":    # select-all + copy: no page title, the banner and the menu first
+            return "%s\n%s\nBreadcrumb\nHome\nPolicy Manual\n%s\n%s\n%s\n" % (
+                banner, "\n".join(menu(v, p)), "\n".join(crumb(v, p, c)), h, b)
+        if fmt == "print":     # Print to PDF: no banner, no menu - the breadcrumb, then the heading
+            return "Home > Policy Manual > %s\n\n%s\n\n%s\n" % (" > ".join(crumb(v, p, c)), h, b)
+        # a web clipper: front matter with the page's own title and address, the breadcrumb, no heading repeat
+        return ('---\ntitle: "%s | USCIS"\nsource: "https://www.uscis.gov/policy-manual/volume-%d-part-%s-chapter-%d"\n'
+                'created: 2026-08-19\n---\n\n%s\n\nBreadcrumb\n\n%s\n\n%s\n' % (h, v, p, c, banner,
+                                                                               "\n\n".join(crumb(v, p, c)), b))
+
+    ours = ("In our reading the fixture officer weighs the fixture record twice before the interview, so our fixture "
+            "applicant answers the fixture question in writing.")
+    ours_url = ('---\ntitle: "Chapter 6 - Adjudicative Review"\nsource: "https://www.uscis.gov/policy-manual/volume-7-'
+                'part-a-chapter-6"\n---\n\n# Volume 7, Part A, Chapter 6 - Adjudicative Review\n\n%s\n'
+                % body("ours", ours))
+    # our notes carrying BOTH the chapter's labelled address (so the address layer knows it as 7.A.6) and its breadcrumb:
+    # only the page layout's heading repeat tells them from the page (controls M5: a title read on past the heading)
+    ours_crumb = ("source: https://www.uscis.gov/policy-manual/volume-7-part-a-chapter-6\n\nHome > Policy Manual > %s\n\n"
+                  "What this chapter means for the fixture applicant\n\n%s\n" % (" > ".join(crumb(7, "a", 6)),
+                                                                                  body("crumb", ours)))
+
+    def matter(name, law, extra=None):
+        m = os.path.join(tmp, "k132", name)
+        os.makedirs(os.path.join(m, "law"))
+        cf = {"sources": ["law"], "citation_packs": ["us-immigration", "us-federal"]}
+        cf.update(extra or {})
+        io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(cf))
+        for nm, text in law:
+            io.open(os.path.join(m, "law", nm), "w", encoding="utf-8", newline="\n").write(text)
+        return m
+
+    u = matter("unit", [("1-USCIS-PM-E.8-Discretionary-Analysis.html", page(1, "e", 8, "html")),
+                        ("7PM-A6-Adjudicative-Review.txt", page(7, "a", 6, "select")),
+                        ("chapter-6-adjudicative-review-printed.txt", page(7, "a", 6, "print")),
+                        ("chapter-10-legal-analysis-and-use-of-discretion-uscis.md", page(7, "a", 10, "clip")),
+                        ("adjudicative-review.md", ours_url),
+                        ("7A6-adjudicative-review.md", ours_crumb),
+                        ("7PM-A6-Adjudicative-Review-notes.txt", page(7, "a", 6, "select")),
+                        ("7PM-A6-analysis.txt", page(7, "a", 6, "print"))])
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        c = corpus_for(kconfig.load(u), quiet=False)
+    titled = {os.path.basename(p): why for p, why in getattr(c, "titled", [])}
+    left = {os.path.basename(p): c.derived_why.get(p, "") for p in c.excluded_derived}
+    indexed = {os.path.basename(p) for p in c.paths}
+    seen = (sorted(titled), sorted(left))
+    ok("k132: a chapter page saved as HTML whose official title uses a listed word («Discretionary Analysis») is "
+       "indexed - and the reason names the title and the address", "1-USCIS-PM-E.8-Discretionary-Analysis.html" in indexed
+       and "«Discretionary Analysis», 1 USCIS-PM e.8" in titled.get("1-USCIS-PM-E.8-Discretionary-Analysis.html", ""),
+       seen)
+    ok("k132: a select-all copy of 7.A.6 «Adjudicative Review» (no page title: the breadcrumb, then the heading) is "
+       "indexed", "7PM-A6-Adjudicative-Review.txt" in indexed
+       and "«Adjudicative Review», 7 USCIS-PM a.6" in titled.get("7PM-A6-Adjudicative-Review.txt", ""), seen)
+    ok("k132: a printed copy (no banner, no menu) is indexed", "chapter-6-adjudicative-review-printed.txt" in indexed
+       and "chapter-6-adjudicative-review-printed.txt" in titled, seen)
+    ok("k132: a web clipper's copy (its «… | USCIS» title and the breadcrumb, no heading repeat) is indexed",
+       "«Legal Analysis and Use of Discretion», 7 USCIS-PM a.10"
+       in titled.get("chapter-10-legal-analysis-and-use-of-discretion-uscis.md", ""), seen)
+    p_url = os.path.join(u, "law", "adjudicative-review.md")
+    ok("k132: our analysis carrying the chapter's address and title line stays OUT by its name - while the address "
+       "layer still knows it as that chapter, so a quotation from it can be named",
+       left.get("adjudicative-review.md") == "its name: «review»"
+       and packs.file_matches(("pm", "7", "a", "6"), p_url, corpus_text(p_url)), seen)
+    ok("k132: our notes under the chapter's breadcrumb and its «source:» address, with a heading of their own, stay out",
+       "7A6-adjudicative-review.md" in left, seen)
+    ok("k132: the chapter's own page under a name with a word of our own («…-notes») stays out - every listed word of "
+       "the name must stand in the title", "7PM-A6-Adjudicative-Review-notes.txt" in left, seen)
+    ok("k132: a listed word the page's title does not carry («analysis» on «Adjudicative Review») keeps the file out",
+       "7PM-A6-analysis.txt" in left, seen)
+    log = buf.getvalue()
+    ok("k132: the corpus build lists every file indexed this way, with its reason and the way back out",
+       "INDEXED although the name rule would leave them out" in log and "Give its name a word of your own" in log
+       and log.count("the official title its own page prints") == len(titled) == 4, log[-700:])
+
+    # -- end to end: `check` on a matter whose law folder holds the official pages AND our analysis of one ------------
+    q6 = "An officer reviews the fixture record of the adjustment applicant in full before deciding the fixture case."
+    q8 = "The fixture officer considers the totality of the fixture circumstances before any favorable fixture decision."
+    # + a page under a neutral name, so that the corpus is not empty where the name rule leaves out the other three
+    m = matter("m", [("7PM-A6-Adjudicative-Review.txt", page(7, "a", 6, "select", q6)),
+                     ("1-USCIS-PM-E.8-Discretionary-Analysis.html", page(1, "e", 8, "html", q8)),
+                     ("adjudicative-review.md", ours_url),
+                     ("uscis-saved-page-fixture.txt", page(7, "a", 10, "print"))],
+               {"drafts": [{"tier": "A", "label": "letter", "path": "case"}]})
+    os.makedirs(os.path.join(m, "case"))
+    gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
+           "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.") * 3
+    io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8").write((gap + "\n\n").join([
+        'Under 7 USCIS-PM A.6, "%s"' % q6, 'As 7 USCIS-PM A.6 puts it, "%s"' % ours,
+        'Under 1 USCIS-PM E.8, "%s"' % q8]) + "\n")
+    out = os.path.join(m, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", m, "--out", out])
+    p = os.path.join(out, "result.json")
+    res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    rs = res.get("rows") or []
+
+    def row(words):
+        r = next((x for x in rs if words[:40] in x.get("quote", "")), None) or {}
+        return (r.get("verdict"), (r.get("address") or {}).get("status"), r.get("detail") or "",
+                [os.path.basename(h.get("file", "")) for h in r.get("left_out") or []])
+
+    r = row(q6)
+    ok("k132: a quotation of 7.A.6 «Adjudicative Review» from its own page, under its own address, is VERIFIED and "
+       "MATCHED (it read «on disk but EXCLUDED»)", r[:2] == ("VERIFIED", "MATCHED"), r)
+    r = row(q8)
+    ok("k132: a quotation of 1.E.8 «Discretionary Analysis» from its saved page is VERIFIED and MATCHED",
+       r[:2] == ("VERIFIED", "MATCHED"), r)
+    r = row(ours)
+    ok("k132: our own analysis's words cited to the chapter are NOT verified, and the row names our analysis file as "
+       "left out of the corpus", r[0] not in (None, "VERIFIED") and r[3] == ["adjudicative-review.md"], r)
+    rp = os.path.join(out, "REPORT.md")
+    rep = io.open(rp, encoding="utf-8").read() if os.path.exists(rp) else ""
+    tj = sorted(os.path.basename(h.get("file", "")) for h in res.get("corpus_titled") or [])
+    ok("k132: REPORT.md and result.json list the pages indexed by their own title - never our analysis",
+       "## Indexed although the name rule would leave them out" in rep and "«Adjudicative Review», 7 USCIS-PM a.6" in rep
+       and tj == ["1-USCIS-PM-E.8-Discretionary-Analysis.html", "7PM-A6-Adjudicative-Review.txt"]
+       and [os.path.basename(x) for x in res.get("corpus_derived") or []] == ["adjudicative-review.md"],
+       (tj, res.get("corpus_derived"), rep[:200]))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -12300,6 +12476,7 @@ def main():
         suite_k043f_eoir(tmp)
         suite_k091b_left_out(tmp)
         suite_k131_pm_identity(tmp)
+        suite_k132_own_title(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

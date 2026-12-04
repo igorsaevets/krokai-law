@@ -157,6 +157,10 @@ Read the output before you summarise it:
   file carries its reason. If it is right, move the file. **If it is wrong — if it excluded a real
   statute — say so loudly** and name the file in `"keep_sources"` in `casefile.json`. A wrongly
   excluded source is invisible from then on.
+- **Files indexed although the name rule would leave them out** → each name's word is the document's
+  own official title, printed by its own page (a USCIS Policy Manual chapter such as «Discretionary
+  Analysis»). If one of them is the user's own writing, give its name a word of their own (`…-notes`)
+  or move it out of `law/`.
 - **Everything `NOT_FOUND`** → almost always an empty or wrong corpus, not a document full of
   fabrications. Check before alarming anyone.
 
