@@ -12,12 +12,12 @@ install a current Python from python.org first.
 ## 0. pip
 
 ```bash
-pip install krokai                       # working tool, no optional readers
-pip install "krokai[all]"                # + pypdf, pymupdf, mammoth, requests — recommended
+pip install "krokai[all]"                # recommended: + pypdf, pymupdf, mammoth, requests
+pip install krokai                       # bare: reads no PDF and no .docx, downloads nothing
 pip install rapidocr onnxruntime         # optional: OCR for broken-font PDFs, see the table below
 cd /path/to/your/matter
 krokai init .
-krokai doctor        # ends with STATUS: READY
+krokai doctor        # ends with STATUS: READY - or LIMITED, naming what this install cannot do
 ```
 
 The `krokai` command lands on your PATH; the `python /path/…` forms below are for people who
@@ -92,18 +92,23 @@ does not exist.
 
 ## Optional libraries — what each absence costs
 
-None is required. Each missing one makes a whole file type read as **empty**, which is worse than an
-error because an empty file produces confident `NOT_FOUND` verdicts.
+None is required. Each missing one stops a file type or a command: such a file is **never read** -
+named as unreadable, never passed off as empty - but a quotation from a PDF nobody could read still
+comes back `NOT_FOUND`, the shape a fabrication makes. `krokai doctor` says **LIMITED** while one is
+missing and prints the one command that adds it to the Python your krokai runs on (with a pip install
+of krokai that is `python -m pip install "krokai[all]==<your version>"`). From a clone or a copied
+folder:
 
 ```bash
-pip install pypdf pymupdf mammoth
+python -m pip install pypdf pymupdf mammoth requests
 ```
 
 | library | without it |
 |---|---|
 | `pypdf` **or** `pymupdf` | at least one is needed or **every PDF is invisible** |
 | both | 🔴 the cross-check that catches a word-splitting extraction cannot run. Measured on a real corpus: one engine reported **51 % more** alphabetic tokens than the other on a controlling opinion, because it split words apart — and that degrades a verbatim quotation into a flagged one for reasons that look like the quotation's fault |
-| `mammoth` | `.docx` is read through the raw-XML pass only. Usable, but the popular alternative drops **tables silently** — measured at −10 % of the text — so the XML pass is the safety net, not the primary reader |
+| `mammoth` | a Word file (`.docx`, `.docm`, `.dotx`, `.dotm`) is **never read**: `check` marks such a draft NOT READ, and one among your sources is left out |
+| `requests` | **nothing can be downloaded**: `fetch` and `fetch-precedent` stop before any request; `doctor --probe-sites` skips its probes |
 | `rapidocr` + `onnxruntime` | a PDF saved through a broken printer driver (Type 3 fonts with no Unicode map) stays garbage instead of being repaired by OCR. Installed by its own command, never as an extra: onnxruntime ships wheels only, and for a new Python months late. When an extra cannot be satisfied, pip does not fail — it installs an **older krokai** whose extra can be, and says "Successfully installed" (measured: Python 3.15 got a release seven versions old). As its own command it fails loudly where there is no wheel, and leaves krokai alone |
 
 `python -m krokai doctor` prints exactly which are present and what each absence means.
@@ -191,14 +196,16 @@ that installed them. Start a new session, then run `python ~/tools/krokai/krokai
 ## Confirming it works
 
 ```bash
-python ~/tools/krokai/krokai doctor      # ends with STATUS: READY
+python ~/tools/krokai/krokai doctor      # ends with STATUS: READY (or LIMITED, see below)
 python ~/tools/krokai/krokai check       # the whole-matter pass
 python ~/tools/krokai/krokai close       # end-of-session checks
 ```
 
-`doctor` prints what is installed, what is configured, and what is missing. If it ever prints
-`READY` while exiting non-zero, that is a bug worth reporting: a status line that contradicts its own
-exit code teaches people to ignore both.
+`doctor` prints what is installed, what is configured, and what is missing. Its last line is one of
+three: `READY` (exit 0); `LIMITED` (exit 0) - set up, but an optional library is missing, and the
+lines above name what this install cannot do and the one command that adds it; `INCOMPLETE` (exit 1).
+If it ever prints `READY` or `LIMITED` while exiting non-zero, that is a bug worth reporting: a status
+line that contradicts its own exit code teaches people to ignore both.
 
 ---
 

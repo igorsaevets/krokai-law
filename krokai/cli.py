@@ -1388,22 +1388,36 @@ def cmd_doctor(a):
         print(ln)
 
     eng = engines_available()
-    print("\noptional libraries - each one absent means a whole file type reads as empty:")
+    # 🔴 K089: a bare `pip install krokai` - the command PyPI's page prints first - printed READY here while `fetch`,
+    # every .docx and every PDF could not run (engines.py says what was measured). The table gained `requests`; what
+    # each absence STOPS is printed under it, with ONE command built for this Python and this install layout - the old
+    # per-row `pip install <name>` named the pip first on PATH, the wrong environment for pipx / uv and for another
+    # Python. A full install sees one new row (`requests installed`) and nothing else.
+    from . import engines as _engines
+    have = _engines.present()
+    eng["requests"] = have["requests"]
+    print("\noptional libraries - each one absent stops a file type or a command (what it stops is under the table):")
     # OCR is its own pip command, never an extra (K003): pip answers an extra it cannot satisfy by
     # installing an OLDER krokai, and onnxruntime ships no wheel for a Python newer than it is.
     howto = {"RapidOCR": "pip install rapidocr onnxruntime"}
     for name, present in sorted(eng.items()):
         print("   %-10s %s" % (name, "installed" if present else
-                               "MISSING  (%s)" % howto.get(name, "pip install %s" % name.lower())))
+                               "MISSING  (%s)" % howto[name] if name in howto else "MISSING"))
     if not eng.get("RapidOCR"):
         print("   (OCR is not in krokai[all]. If pip finds no onnxruntime for Python %d.%d, OCR waits "
               "for its wheels; every other reader works without it.)" % sys.version_info[:2])
-    if not eng.get("pypdf") and not eng.get("PyMuPDF"):
-        print("   🔴 With no PDF engine at all, every PDF in your library is invisible and every "
-              "quotation from one comes back NOT FOUND. Install at least one.")
     if eng.get("pypdf") and not eng.get("PyMuPDF"):
         print("   🟡 Only one PDF engine. The cross-check that catches a word-splitting extraction "
               "needs two; measured, a single engine inflated one opinion by 51 % in broken tokens.")
+    gone = _engines.lost(have)
+    if gone:
+        print("   🔴 what this install cannot do:")
+        for _x, who, _short, what in gone:
+            print("      %-15s %s" % (who, what))
+    add = _engines.missing_packages(have)
+    if add:
+        print("   one command adds %s, into the Python this krokai runs on:" % ("them" if len(add) > 1 else "it"))
+        print("      " + _engines.install_command(add))
 
     cfg_path = find_config(a.dir)
     print("\nconfig  %s" % (cfg_path or "NOT FOUND - run `krokai init`"))
@@ -1495,8 +1509,18 @@ def cmd_doctor(a):
 
     # 🔴 The status line and the exit code must agree. Measured elsewhere: a doctor printed READY
     # and exited 1, which teaches people to ignore both.
-    print("\nSTATUS: %s" % ("READY" if ok and cfg_path else "INCOMPLETE"))
-    return 0 if (ok and cfg_path) else 1
+    # K089: LIMITED = set up, but a capability is lost (the 🔴 block above). It exits 0 like READY, on purpose: a
+    # locked-down machine may never be allowed to install an engine, and a doctor that fails there for ever teaches
+    # ignoring it - the same rule as `check`, whose 0 means «the run finished, read the report». The WORD carries it.
+    ready = bool(ok and cfg_path)
+    if ready and gone:
+        names = [row[2] for row in gone]
+        print("\nSTATUS: LIMITED - this install cannot %s; the one command under the library table adds %s"
+              % (", ".join(names[:-1]) + " or " + names[-1] if len(names) > 1 else names[0],
+                 "them" if len(names) > 1 else "it"))
+    else:
+        print("\nSTATUS: %s" % ("READY" if ready else "INCOMPLETE"))
+    return 0 if ready else 1
 
 
 def _probe_sites():
@@ -1508,7 +1532,8 @@ def _probe_sites():
     try:
         import requests
     except ImportError:
-        print("   `requests` not installed - skipping. `pip install requests`.")
+        from .engines import command_for                     # K089: the command for THIS install
+        print("   `requests` not installed - skipping. Add it:  %s" % command_for("fetch"))
         return
     ua = ("krokai-law (+https://github.com/igorsaevets/krokai-law) "
           "doctor --probe-sites")

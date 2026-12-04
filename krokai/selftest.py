@@ -2168,8 +2168,10 @@ def suite_missing_engine_is_loud(tmp):
             ok("readers: a PDF with no engine installed raises rather than returning ''", True)
             ok("readers: the message says nothing was examined, not that nothing was found",
                "nothing was examined" in msg, msg.splitlines()[1] if len(msg.splitlines()) > 1 else msg)
+            # K089: the command is the one built for THIS install (engines.command_for), not a fixed string
+            from krokai.engines import command_for
             ok("readers: the message names the exact install command",
-               "krokai[pdf]" in msg, msg.splitlines()[-1])
+               msg.splitlines()[-1] == "Install one:  " + command_for("pdf"), msg.splitlines()[-1])
     finally:
         builtins.__import__ = real_import
 
@@ -2180,8 +2182,9 @@ def suite_missing_engine_is_loud(tmp):
             ok("readers: a .docx with no engine installed raises", False, "returned quietly")
         except MissingReader as e:
             ok("readers: a .docx with no engine installed raises", True)
+            from krokai.engines import command_for                     # K089
             ok("readers: the .docx message names the exact install command",
-               "krokai[docx]" in str(e), str(e).splitlines()[-1])
+               str(e).splitlines()[-1] == "Install it:  " + command_for("docx"), str(e).splitlines()[-1])
     finally:
         builtins.__import__ = real_import
 
@@ -9954,7 +9957,8 @@ def suite_k109_unread(tmp):
                                                     '</w:t></w:r></w:p>' % quote)})
     code6, text6, _r6, _p6, _l6 = check(m6, hide=True)
     ok("k109: on a bare install (no mammoth) a filed .docx is NOT READ with the install line; --strict exits 3",
-       code6 == 3 and 'pip install "krokai[docx]"' in text6 and ("case%spetition.docx: NOT READ" % sep) in text6,
+       code6 == 3 and "Install it: " + " ".join(_k089_command("docx").split()) in text6
+       and ("case%spetition.docx: NOT READ" % sep) in text6,
        "code=%s %r" % (code6, [ln for ln in text6.splitlines() if "petition" in ln][:2]))
     if have_mam:
         code6b, text6b, _r, _p, _l = check(m6)
@@ -12682,6 +12686,219 @@ def suite_k102_gov_zone(tmp):
             sys.modules.pop("requests", None)
 
 
+def _k089_command(extra):
+    """K089: the install line every refusal prints - built by engines.command_for for THIS install."""
+    try:
+        from krokai.engines import command_for
+    except ImportError:                                  # before K089: a marker no output holds (red, not a crash)
+        return "<no krokai.engines>"
+    return command_for(extra)
+
+
+def suite_k089_engines(tmp):
+    """K089 (2026-12-04): a bare `pip install krokai` - the command PyPI's page prints first - passed `doctor` with
+    STATUS: READY and exit 0, then `fetch` stopped «`requests` is not installed», `check` marked a .docx draft NOT READ
+    and a quotation from a PDF source came back NOT FOUND (the PDF was never read). `doctor` now lists `requests`,
+    names what each absence stops, prints ONE command built for this Python and install layout, and says LIMITED
+    (exit 0); a full install sees one new row and READY. Every refusal names the same command."""
+    import builtins
+    import contextlib
+    import types
+    from krokai import cli as C
+    from krokai import fetch as F
+    from krokai.citations import load_packs
+    try:
+        from krokai import engines as E
+    except ImportError:                                  # absent before K089: red, never a crash
+        E = None
+    ok("k089: the engines module exists", E is not None)
+    real_import = builtins.__import__
+
+    def _imp(n):
+        try:
+            __import__(n)
+            return True
+        except Exception:                                # noqa: BLE001
+            return False
+    every = ["pypdf", "pymupdf", "mammoth", "requests"]
+    cmd_all = E.install_command(every) if E else "<no krokai.engines>"
+    FOUR = ("pypdf", "fitz", "pymupdf", "mammoth", "requests")
+
+    def hide(names):
+        def fake(name, *a, **kw):
+            if name in names:
+                raise ImportError("hidden by the self-test: %s" % name)
+            return real_import(name, *a, **kw)
+        return fake
+
+    if E is not None:
+        _k089_pure(E)
+    _k089_cli(tmp, E, real_import, hide, every, cmd_all, _imp)
+
+
+def _k089_pure(E):
+    """K089's pins on the pure functions (the extras table, the command per layout, the interpreter, the losses)."""
+    every = ["pypdf", "pymupdf", "mammoth", "requests"]
+    # -- the extras table IS pyproject.toml's (a clone reads the file; an installed copy its own metadata)
+    want = None
+    pp = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(E.__file__))), "pyproject.toml")
+    if os.path.isfile(pp):
+        import tomllib
+        opt = tomllib.load(open(pp, "rb"))["project"]["optional-dependencies"]
+        want = {x: sorted(re.split(r"[<>=!~ ;\[]", r, maxsplit=1)[0].lower() for r in opt[x]) for x in opt}
+    else:
+        try:
+            from importlib.metadata import requires
+            want = {}
+            for r in requires("krokai") or []:
+                m_ = re.match(r"([A-Za-z0-9_.-]+).*extra\s*==\s*[\"']([a-z]+)", r)
+                if m_:
+                    want.setdefault(m_.group(2), []).append(m_.group(1).lower())
+            want = {x: sorted(v) for x, v in want.items()}
+        except Exception:                                # noqa: BLE001
+            want = None
+    got = {x: sorted(p) for x, p in E.EXTRAS}
+    if want is not None:
+        ok("k089: engines.EXTRAS is pyproject.toml's pdf / docx / fetch, and `all` is their union",
+           all(want.get(x) == got[x] for x in got)
+           and sorted(want.get("all", [])) == sorted(p for ps in got.values() for p in ps), "%s vs %s" % (got, want))
+    else:
+        print("note: k089 extras pin skipped - neither pyproject.toml nor krokai's metadata is here")
+
+    # -- the command, by layout (pure: layout, python and version passed in)
+    cmd = lambda pk, lay: E.install_command(pk, layout=lay, python="PY", version="9.9.9")
+    ok("k089: pip layout - ONE pinned extras line: [all] for all, the extra alone for one",
+       cmd(every, "pip") == 'PY -m pip install "krokai[all]==9.9.9"'
+       and cmd(["requests"], "pip") == 'PY -m pip install "krokai[fetch]==9.9.9"'
+       and cmd(["pymupdf"], "pip") == 'PY -m pip install "krokai[pdf]==9.9.9"'
+       and cmd(["mammoth", "requests"], "pip") == 'PY -m pip install "krokai[docx,fetch]==9.9.9"',
+       cmd(every, "pip"))
+    ok("k089: pipx injects the packages; uv re-installs [all] (never narrower, never pinned)",
+       cmd(every, "pipx") == "pipx inject krokai pypdf pymupdf mammoth requests"
+       and cmd(["requests"], "uv") == 'uv tool install "krokai[all]"', cmd(["requests"], "uv"))
+    ok("k089: a clone, a copied folder or an editable install gets the packages - never a second krokai",
+       all(cmd(["requests"], lay) == "PY -m pip install requests" and "krokai" not in cmd(every, lay)
+           for lay in ("git", "copy")), cmd(every, "copy"))
+    ok("k089: nothing missing -> no command", cmd([], "pip") == "")
+    exe_sp, exe = "C:\\Py 3\\python.exe", "C:\\Py3\\python.exe"
+    ok("k089: the interpreter is `python` when that name on PATH is this file, else its path (`& \"…\"` on Windows "
+       "when it holds a space - PowerShell; quoted elsewhere)",
+       E._python(which=lambda n: sys.executable if n == "python" else None) == "python"
+       and E._python(which=lambda n: None, exe=exe, windows=True) == exe
+       and E._python(which=lambda n: None, exe=exe_sp, windows=True) == '& "%s"' % exe_sp
+       and E._python(which=lambda n: None, exe="/opt/my py/bin/python3", windows=False) == '"/opt/my py/bin/python3"',
+       E._python(which=lambda n: None, exe=exe_sp, windows=True))
+    ok("k089: what is lost - all three on a bare install; a PDF engine is lost only with BOTH absent; none on a full one",
+       [r[0] for r in E.lost({})] == ["fetch", "docx", "pdf"]
+       and [r[0] for r in E.lost({"pypdf": True, "mammoth": True, "requests": True})] == []
+       and [r[0] for r in E.lost({"pymupdf": True})] == ["fetch", "docx"], str([r[0] for r in E.lost({})]))
+
+
+def _k089_cli(tmp, E, real_import, hide, every, cmd_all, _imp):
+    """K089's pins through the CLI and `fetch_url` - they run on the code before K089 too (red there, not a crash)."""
+    import builtins
+    import contextlib
+    import types
+    from krokai import cli as C
+    from krokai import fetch as F
+    from krokai.citations import load_packs
+    FOUR = ("pypdf", "fitz", "pymupdf", "mammoth", "requests")
+    # -- doctor, through the CLI, in a matter made by `init`
+    m = os.path.join(tmp, "k089-matter")
+    with contextlib.redirect_stdout(io.StringIO()):
+        C.main(["init", m])
+
+    def doctor(hidden=(), standins=(), where=None):
+        saved = {n: sys.modules.get(n) for n in standins}
+        for n in standins:
+            sys.modules[n] = types.ModuleType(n)
+        builtins.__import__ = hide(set(hidden))
+        o = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(o):
+                rc = C.main(["doctor", "--dir", where or m])
+        finally:
+            builtins.__import__ = real_import
+            for n, mod in saved.items():
+                if mod is None:
+                    sys.modules.pop(n, None)
+                else:
+                    sys.modules[n] = mod
+        return rc, o.getvalue()
+
+    rc, out = doctor(hidden=FOUR)
+    last = out.rstrip().splitlines()[-1]
+    ok("k089: bare install - doctor says LIMITED (exit 0) and names all three losses on its LAST line",
+       rc == 0 and last.startswith("STATUS: LIMITED - this install cannot download law, read a Word file or read a PDF"),
+       "rc=%s %r" % (rc, last))
+    ok("k089: bare install - each loss names the commands it stops and the one command follows",
+       "`fetch` and `fetch-precedent` stop before any request" in out and "marks such a draft NOT READ" in out
+       and "comes back NOT FOUND" in out
+       and cmd_all in out and re.search(r"(?m)^ +requests +MISSING$", out) is not None
+       and "(pip install pypdf)" not in out, out[out.find("optional"):][:900])
+    want_ready = [n for n in ("pypdf", "pymupdf", "mammoth", "requests")
+                  if not _imp(n) and not (n == "pymupdf" and _imp("fitz"))]
+    rc2, out2 = doctor(standins=want_ready)
+    last2 = out2.rstrip().splitlines()[-1]
+    ok("k089: full install - READY, exit 0, one neutral `requests installed` row, nothing lost, no command (E-1072)",
+       rc2 == 0 and last2 == "STATUS: READY" and re.search(r"(?m)^ +requests +installed$", out2) is not None
+       and "cannot do" not in out2 and "LIMITED" not in out2 and "one command adds" not in out2,
+       "rc=%s %r" % (rc2, out2[out2.find("optional"):][:500]))
+    rc3, out3 = doctor(hidden=("requests",), standins=[n for n in want_ready if n != "requests"])
+    ok("k089: only `requests` missing - LIMITED names downloads alone and the command for `fetch`",
+       rc3 == 0 and out3.rstrip().splitlines()[-1] == "STATUS: LIMITED - this install cannot download law; the one "
+       "command under the library table adds it" and _k089_command("fetch") in out3, out3.rstrip().splitlines()[-1])
+    from krokai.config import find_config
+    bare_dir = os.path.join(tmp, "k089-no-matter")
+    os.makedirs(bare_dir, exist_ok=True)
+    if find_config(bare_dir) is None:                    # the premise: no casefile here or above
+        rc4, out4 = doctor(hidden=FOUR, where=bare_dir)
+        ok("k089: no casefile - INCOMPLETE (exit 1) wins over LIMITED; the losses are still listed",
+           rc4 == 1 and out4.rstrip().splitlines()[-1] == "STATUS: INCOMPLETE" and "what this install cannot do" in out4,
+           "rc=%s %r" % (rc4, out4.rstrip().splitlines()[-1]))
+    else:
+        print("note: k089 INCOMPLETE pin skipped - a casefile.json sits above %s" % bare_dir)
+
+    # -- the same command in every refusal: fetch (after the trust verdict), probe-sites
+    from krokai.config import load as load_cfg
+    packs = load_packs(load_cfg(m)["citation_packs"])
+    builtins.__import__ = hide({"requests"})
+    try:
+        o1, o2 = [], []
+        r1 = F.fetch_url("https://www.ecfr.gov/api/versioner/v1/full/2026-07-30/title-8.xml?part=214", m,
+                         packs=packs, printer=o1.append)
+        r2 = F.fetch_url("https://uscis.gov.ru/x.pdf", m, packs=packs, printer=o2.append)   # the LABEL test
+        o3 = io.StringIO()
+        with contextlib.redirect_stdout(o3):
+            C._probe_sites()
+    finally:
+        builtins.__import__ = real_import
+    ok("k089: fetch without `requests` - the trust verdict first, then the one command for THIS install",
+       r1 is None and o1[0].startswith("source: OFFICIAL") and o1[-1].endswith("Add it:  " + _k089_command("fetch")),
+       repr(o1[-1:]))
+    ok("k089: a lookalike is still REFUSED before the dependency is mentioned (fetch.py's order kept)",
+       r2 is None and any("REFUSED" in s for s in o2) and not any("requests" in s for s in o2), repr(o2[:2]))
+    ok("k089: doctor --probe-sites names the same command when `requests` is missing",
+       ("Add it:  " + _k089_command("fetch")) in o3.getvalue(), o3.getvalue()[-200:])
+    from krokai import readers as R
+    pdf, docx = os.path.join(tmp, "k089-probe.pdf"), os.path.join(tmp, "k089-probe.docx")
+    io.open(pdf, "wb").write(b"%PDF-1.4\n%%EOF\n")
+    io.open(docx, "wb").write(b"PK" + bytes([3, 4]))
+    lines = []
+    builtins.__import__ = hide(set(FOUR))
+    try:
+        for fn, path in ((R.read_pdf, pdf), (R.read_docx, docx)):
+            try:
+                fn(path)
+                lines.append("returned quietly")
+            except R.MissingReader as e:
+                lines.append(str(e).splitlines()[-1])
+    finally:
+        builtins.__import__ = real_import
+    ok("k089: the readers' refusals (a PDF, a Word file) name the same command as doctor",
+       lines == ["Install one:  " + _k089_command("pdf"), "Install it:  " + _k089_command("docx")], repr(lines))
+
+
 def suite_k133_parts_past_l(tmp):
     """K133 (2026-12-04): a Policy Manual part past L is an address. Every Policy Manual shape of `us-immigration` read
     a part letter A-L, while the live manual (each volume's own page, 2026-12-04) runs past L in volumes 2 (M-Q), 7
@@ -12943,6 +13160,7 @@ def main():
         suite_k133_parts_past_l(tmp)
         suite_k098c_ocr_language(tmp)
         suite_k102_gov_zone(tmp)
+        suite_k089_engines(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

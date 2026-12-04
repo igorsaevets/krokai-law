@@ -940,10 +940,11 @@ def read_pdf(path, cache_dir=None):
             alt = ""
 
     if not have_engine:
+        from .engines import command_for       # K089: the command for THIS Python and install layout
         raise MissingReader(
             "%s is a PDF and no PDF engine is installed, so its text was never read.\n"
             "This is NOT the same as 'the document contains no quotations' - nothing was examined.\n"
-            "Install one:  pip install \"krokai[pdf]\"   (or krokai[all])" % os.path.basename(path))
+            "Install one:  %s" % (os.path.basename(path), command_for("pdf")))
 
     text, _why = _choose_extraction(primary, alt)
     # K018: `_choose_extraction` hands back one of the two objects it was given
@@ -1062,12 +1063,13 @@ def read_docx(path, strict=False):
     try:
         import mammoth
     except ImportError:
+        from .engines import command_for       # K089: the command for THIS Python and install layout
         raise MissingReader(
             "%s is a %s and `mammoth` is not installed, so its text was never read.\n"
             "This is NOT the same as 'the document contains no quotations' - nothing was "
             "examined.\n"
-            "Install it:  pip install \"krokai[docx]\"   (or krokai[all])"
-            % (os.path.basename(path), os.path.splitext(path)[1].lower() or ".docx"))
+            "Install it:  %s"
+            % (os.path.basename(path), os.path.splitext(path)[1].lower() or ".docx", command_for("docx")))
     try:
         with open(path, "rb") as fh:
             out.append(mammoth.extract_raw_text(fh).value)

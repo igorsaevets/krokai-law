@@ -371,7 +371,7 @@ ticks the matching queue line itself. Dry-run by default; `--apply` writes.
 ## Install in about a minute
 
 ```bash
-pip install krokai            # or: pip install "krokai[all]" for PDF + DOCX + web fetch
+pip install "krokai[all]"     # PDF, DOCX and web fetch; a bare `pip install krokai` has none of them
 cd /path/to/your/matter
 krokai init .
 krokai check

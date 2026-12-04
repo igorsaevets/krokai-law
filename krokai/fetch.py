@@ -236,8 +236,11 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
     try:
         import requests
     except ImportError:
-        printer("`requests` is not installed, so nothing can be downloaded. `pip install requests` "
-                "- it is the only network dependency in this package, on purpose.")
+        # K089: the command is built for THIS Python and install layout - a bare `pip install requests` named the pip
+        # first on PATH, the wrong environment for a pipx / uv tool install (`engines.install_command`).
+        from .engines import command_for
+        printer("`requests` is not installed, so nothing can be downloaded - it is the only network dependency in "
+                "this package, on purpose. Add it:  %s" % command_for("fetch"))
         return None
 
     try:

@@ -42,23 +42,27 @@ python --version          # 3.11 or newer
 python -c "import pypdf" 2>&1 | tail -1
 python -c "import pymupdf" 2>&1 | tail -1
 python -c "import mammoth" 2>&1 | tail -1
+python -c "import requests" 2>&1 | tail -1
 ```
 
 On Windows, run the `python` commands exactly as written - they are identical in PowerShell; only
 the shell idioms around them (`tail`, `ls -R | head`) have PowerShell equivalents, and you know
 them. Do not tell the user the instructions "are for Linux".
 
-Only Python itself is required. The three libraries are optional and each absence means one file type
-reads as empty:
+Only Python itself is required. The four libraries are optional and each absence stops a file type
+or a command:
 
 | missing | consequence |
 |---|---|
 | both `pypdf` **and** `pymupdf` (PyMuPDF) | every PDF is invisible; every quotation from one comes back `NOT_FOUND` |
 | only one of the two | the cross-check that catches a word-splitting extraction cannot run — measured, one engine inflated a controlling opinion by 51 % in broken tokens |
-| `mammoth` | `.docx` reads through the raw-XML pass only |
+| `mammoth` | a Word file (`.docx`, `.docm`, `.dotx`, `.dotm`) is never read: `check` marks such a draft NOT READ, and one among the sources is left out |
+| `requests` | nothing can be downloaded: `fetch` and `fetch-precedent` stop before any request |
 
-Install what is missing if the user allows it: `pip install pypdf pymupdf mammoth`. If they are on a
-locked-down machine, continue without them and **say which file types will be invisible**.
+Install what is missing if the user allows it: `python -m pip install pypdf pymupdf mammoth requests`
+(the `python` you will run krokai with). If they are on a locked-down machine, continue without them
+and **say which file types will be invisible and that law cannot be downloaded**. `doctor` (Step 8)
+prints the same list and the one command for this install.
 
 ## Step 2 — put the toolkit somewhere permanent
 
@@ -199,8 +203,12 @@ python ~/tools/krokai/krokai doctor
 python ~/tools/krokai/krokai close
 ```
 
-`doctor` must end with `STATUS: READY`. 🔴 If it prints `READY` and exits non-zero, that is a bug —
-report it. A status line that contradicts its own exit code teaches people to ignore both.
+`doctor` must end with `STATUS: READY`. `STATUS: LIMITED` (exit 0) means set up, but an optional
+library is missing: the lines under its library table name what this install cannot do and print the
+one command that adds it to the Python krokai runs on - run that command if the user allows installs,
+then `doctor` again; on a locked-down machine report the LIMITED line to the user word for word.
+🔴 If it prints `READY` or `LIMITED` and exits non-zero, that is a bug — report it. A status line that
+contradicts its own exit code teaches people to ignore both.
 
 `doctor` also reports the two pieces that keep working after a `/compact` — the **hooks** wiring
 and the **assistant block** in `CLAUDE.md` — each with the exact command to run if it is absent.

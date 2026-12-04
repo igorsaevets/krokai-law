@@ -52,6 +52,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`doctor` no longer says READY on an install that cannot download law or read a .docx or a PDF.** A bare
+  `pip install krokai` - the command PyPI's page shows first - passed `doctor` with `STATUS: READY`, and then
+  `fetch` stopped («`requests` is not installed»), `check` marked every .docx draft NOT READ, and a quotation
+  from a PDF source came back NOT FOUND because the PDF was never read. `doctor` now lists `requests` among the
+  optional libraries, names under the table what each missing one stops, prints one command that adds them to
+  the Python this krokai runs on - `python -m pip install "krokai[all]==<version>"` for a pip install, `pipx
+  inject krokai …` for pipx, `uv tool install "krokai[all]"` for a uv tool, the bare packages for a clone or a
+  copied folder - and ends `STATUS: LIMITED` (exit 0: a locked-down machine may never be allowed to install
+  them). `fetch`, `fetch-precedent`, `doctor --probe-sites` and the "never read" lines for a PDF or a Word file
+  print the same command; the old `pip install <name>` named the pip first on PATH. A full install sees one new
+  row, `requests installed`. INSTALL.md and INSTALL-FOR-AI.md also said a missing `mammoth` leaves .docx «read
+  through the raw-XML pass only» - such a file is never read - and never named `requests`.
 - **A real U.S. government site is no longer refused as a «lookalike».** `fetch` refused every host that wears
   the label `gov` and is not on a pack's list, «before any request» and with «There is no flag for this one»: cdc.gov
   (the I-693 Technical Instructions), ice.gov (SEVP guidance), whitehouse.gov, archives.gov, nsf.gov, bis.gov - and,

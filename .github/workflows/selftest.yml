@@ -80,9 +80,24 @@ jobs:
           echo "$out"; echo "exit=$rc"
           case "$out" in
             *"STATUS: READY"*)      [ "$rc" = 0 ] || { echo "READY but exit $rc";      exit 1; } ;;
+            *"STATUS: LIMITED"*)    [ "$rc" = 0 ] || { echo "LIMITED but exit $rc";    exit 1; } ;;
             *"STATUS: INCOMPLETE"*) [ "$rc" = 1 ] || { echo "INCOMPLETE but exit $rc"; exit 1; } ;;
             *) echo "doctor printed no status line at all"; exit 1 ;;
           esac
+
+      - name: in a matter, this bare install says LIMITED - never READY (K089)
+        # K089: a bare `pip install krokai` - PyPI's first line - printed READY while `fetch`, every .docx and every
+        # PDF could not run. This runner has none of the optional libraries: in a matter made by `init` the last line
+        # must be LIMITED with exit 0, and the lines above it must print the one command that adds them.
+        shell: bash
+        run: |
+          python -m krokai init "$RUNNER_TEMP/k089" > /dev/null
+          rc=0; out="$(python -m krokai doctor --dir "$RUNNER_TEMP/k089")" || rc=$?
+          echo "$out"; echo "exit=$rc"
+          last="$(printf '%s\n' "$out" | tail -n 1)"
+          case "$last" in "STATUS: LIMITED"*) ;; *) echo "last line is not LIMITED: $last"; exit 1 ;; esac
+          [ "$rc" = 0 ] || { echo "LIMITED but exit $rc"; exit 1; }
+          printf '%s\n' "$out" | grep -q "one command adds" || { echo "no install command printed"; exit 1; }
 
       - name: the hooks survive junk on stdin and still exit 0
         # A Stop hook that returns non-zero prevents the turn from ending and can loop.
@@ -186,6 +201,12 @@ jobs:
           out="$("$PROBE_PY" -m krokai doctor || true)"; echo "$out"
           echo "$out" | grep -q -E '^ +pypdf +installed' || { echo "[all] left pypdf out"; exit 1; }
           echo "$out" | grep -q -E '^ +PyMuPDF +installed' || { echo "[all] left PyMuPDF out"; exit 1; }
+          echo "$out" | grep -q -E '^ +requests +installed' || { echo "[all] left requests out"; exit 1; }
+          # K089: in a matter, [all] is READY - nothing lost, no install command, never LIMITED.
+          "$PROBE_PY" -m krokai init k089 > /dev/null
+          rc=0; out="$("$PROBE_PY" -m krokai doctor --dir k089)" || rc=$?
+          last="$(printf '%s\n' "$out" | tail -n 1 | tr -d '\r')"
+          [ "$last" = "STATUS: READY" ] && [ "$rc" = 0 ] || { echo "$out"; echo "[all] is not READY: $last (exit $rc)"; exit 1; }
 
   # The check that would have caught 2026-08-04: a workflow with a YAML syntax error is still
   # listed 'active', still accepts its cron, notifies nobody, and never runs. Pinned to a release:
