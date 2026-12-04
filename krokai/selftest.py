@@ -13306,6 +13306,125 @@ def suite_k133_parts_past_l(tmp):
        r[:2] == ("VERIFIED", "MATCHED"), r)
 
 
+def suite_k052_placeholders(tmp):
+    """K052 (2026-12-04): unfilled template placeholders. An AI-written cover letter carried «Date: [filing date]»
+    through four versions of a real matter; nothing in krokai looked for it (K027's markers read `[MISSING: ...]` /
+    `[CONFLICT: ...]` only). A placeholder is a shape plus a vocabulary - the law a matter cites carries «[Reserved]»,
+    alterations, a slip opinion's «596 U. S. ___», a redacted decision's blanks and its own form slots. `check` lists them
+    (never its exit code); `close` [8] refuses on a slot / instruction / TBD outside a quotation in a filed draft."""
+    import json
+    import subprocess as _sp
+    try:
+        from krokai.placeholders import find, scan, gated
+    except ImportError:                     # a copy without the module (the controls' R0): every pin below turns red
+        def find(_t):
+            return []
+
+        def scan(_d):
+            return {"found": [], "counts": {}}
+
+        def gated(_f):
+            return False
+
+    def kinds(t):
+        return [(x["kind"], x["in_quote"]) for x in find(t)]
+
+    pos = {"Date: [filing date] is the date": "slot", "[CLIENT NAME]": "slot", "[City, State ZIP]": "slot",
+           "[дата подачи]": "slot", "[Insert three examples]": "instruction", "within [___] days": "fill mark",
+           "[●]": "fill mark", "status: TBD.": "to fill", "on ________, the employer hired": "blank",
+           "born XX/XX/XXXX": "mask", "Click or tap here to enter text.": "Word prompt",
+           "Dear {{ client_name }},": "template field", "lorem ipsum dolor": "filler"}
+    got = {t: kinds(t) for t in pos}
+    ok("k052: every placeholder shape is read, each as its own kind",
+       all(got[t] == [(k, False)] for t, k in pos.items()),
+       str({t: v for t, v in got.items() if v != [(pos[t], False)]}))
+    neg = ["[sic]", "[emphasis added]", "the [a]lien", "[T]he", "[the beneficiary]", "[the State]", "[Reserved]",
+           "[GRAPHIC]", "[8 USCIS-PM G.7]", "[Exhibit A-1]", "[email protected]", "[MISSING: the lease]", "[...]",
+           "- [ ] task", "[^1]", "[a link](https://x.gov)", "[the number of]", "title XX of the Act",
+           "TK Elevator Corp.", "Patel v. Garland, 596 U. S. ____ (2022)", "589 U. S., at ___ (slip op., at 6)",
+           "594 U. S. \n___ (2021)", "___ F.3d ___ (9th Cir. 2020)", "Id., at ___", "110 Stat. 3009, _____ (IIRIRA)",
+           "Who May File? ______________ 2", "Signature: ____________  Date: ________",
+           "Executed on ____________, 2025.", "this ____ day of ______, 2025",
+           "_______________________________\nJane Roe\nDate: ____________", "Text\n\n___\n\nmore text"]
+    ok("k052: law shapes, alterations, a citation's page blank, signing blocks and rules are not placeholders",
+       not any(find(t) for t in neg), str([t for t in neg if find(t)]))
+    q = find("The Manual says to write “REQUEST FOR TRANSFER OF PENDING FORM I-485 [receipt number] TO "
+             "ENCLOSED PETITION.” on top.")
+    h = find("REQUEST FOR TRANSFER OF PENDING FORM I-485 [receipt number] TO ENCLOSED PETITION")
+    ok("k052: the Policy Manual's «[receipt number]» inside a quotation is the source's (not gated); the same header "
+       "written unfilled is the drafter's (gated)",
+       len(q) == 1 and q[0]["in_quote"] and not gated(q[0]) and len(h) == 1 and gated(h[0]), "%s / %s" % (q, h))
+    b = find("on ________, the employer")
+    ok("k052: a blank is read, never gated (a form, a redacted decision, a line dated by hand)",
+       len(b) == 1 and not gated(b[0]), str(b))
+    r = scan([("A", "case/cover.md", "Date: \\[filing date\\] and \\_\\_\\_\\_\\_ here\n", None),
+              ("B", "guides/tpl.docx", "[Date]", None), ("C", "research/n.md", "[Name]", None),
+              ("D", "reviews/out.md", "[DATE]", None)])
+    fa = [(f["kind"], f["text"], f["line"]) for f in r["found"] if f["tier"] == "A"]
+    ok("k052: a .md is read as its page renders (Google's \\[ \\] and \\_ escapes), with the file and the line",
+       fa == [("slot", "[filing date]", 1), ("blank", "_____ (5 underscores)", 1)], str(fa))
+    ok("k052: tiers B and C are counted, tool output (tier D) is never read",
+       r["counts"].get("B") == {"n": 1, "files": 1} and r["counts"].get("C") == {"n": 1, "files": 1}
+       and not [f for f in r["found"] if f["tier"] == "D"], str(r["counts"]))
+    wd = scan([("A", "case/p.docx", "First paragraph.\n\nDate: [Date]\n\n", None)])["found"]
+    ok("k052: a Word file names the words around the placeholder, never a line Word does not show",
+       len(wd) == 1 and wd[0]["line"] is None and "Date: [Date]" in wd[0]["context"], str(wd))
+    ok("k052: a clean filed draft has no placeholder (the green path)",
+       scan([("A", "case/ok.md", "Filed on March 3, 2026. Patel v. Garland, 596 U.S. ___ (2022).\n", None)])["found"]
+       == [], "")
+
+    # --- through the real CLI: check lists and never gates, close [8] gates, a filled draft closes ALL CLEAR ---------
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    matter = os.path.join(tmp, "k052m")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def w(rel, text):
+        p = os.path.join(matter, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    rc, out = run("init", matter)
+    if rc != 0:
+        ok("k052: init failed - the CLI pins were skipped", False, out[-200:])
+        return
+    w(os.path.join("law", "8USC-1255.md"), "SEC. 1255. No application for adjustment of status "
+      "shall be approved unless the applicant establishes eligibility at filing.")
+    idx = io.open(os.path.join(matter, "law", "INDEX.md"), encoding="utf-8").read()
+    w(os.path.join("law", "INDEX.md"), idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    cover = "COVER LETTER\n\nDate: %s\n\nWrite “I-485 [receipt number]” on top, as the Manual says.\n"
+    w(os.path.join("case", "cover.md"), cover % "[filing date]")
+    w(os.path.join("guides", "template.md"), "Dear [Name],\n\nDate: [Date]\n")
+    o1 = os.path.join(tmp, "k052o1")
+    rc1, out1 = run("check", "--dir", matter, "--out", o1)
+    rc2, out2 = run("close", "--dir", matter)
+    try:
+        res = json.load(io.open(os.path.join(o1, "result.json"), encoding="utf-8"))
+        rep = io.open(os.path.join(o1, "REPORT.md"), encoding="utf-8").read()
+    except (OSError, ValueError):
+        res, rep = {}, ""
+    ok("k052: check names the filed draft's placeholder with its file and line, and exits 0 (never its exit code)",
+       rc1 == 0 and "🔴 case/cover.md line 3: [filing date]" in out1, out1[-700:])
+    ok("k052: check names the quoted «[receipt number]» (🟡 the source's own, or yours?) and counts tier B in one line",
+       "🟡 case/cover.md line 5: [receipt number] - inside a quotation" in out1
+       and "tier B (guides and checklists): 2 placeholders in 1 file" in out1, out1[-700:])
+    ok("k052: REPORT.md and result.json carry them",
+       "## Unfilled placeholders" in rep and len((res.get("placeholders") or {}).get("found") or []) == 4,
+       str((res.get("placeholders") or {}).get("counts")))
+    ok("k052: close refuses while a filed draft carries a placeholder outside a quotation (exit 1)",
+       rc2 == 1 and "[8] unfilled placeholders in filed documents (tier A): 1 in 1 file(s)  🔴" in out2, out2[-600:])
+    w(os.path.join("case", "cover.md"), cover % "March 3, 2026")
+    rc3, out3 = run("check", "--dir", matter, "--out", os.path.join(tmp, "k052o2"))
+    rc4, out4 = run("close", "--dir", matter)
+    ok("k052: filled, the draft keeps only the quoted slot (🟡) and close comes back ALL CLEAR (the green path)",
+       rc3 == 0 and "🔴 case/cover.md" not in out3 and rc4 == 0 and "ALL CLEAR" in out4
+       and "[8] unfilled placeholders in filed documents (tier A): 0 in 0 file(s)  OK" in out4, out4[-600:])
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -13377,6 +13496,7 @@ def main():
         suite_k102_gov_zone(tmp)
         suite_k089_engines(tmp)
         suite_k007_ocr(tmp)
+        suite_k052_placeholders(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

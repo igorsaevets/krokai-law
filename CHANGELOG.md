@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **`check` names every unfilled template placeholder in a filed draft; `close` refuses while one stands.** An
+  AI-written cover letter carried «Date: [filing date]» through four versions in a row and nothing in krokai looked
+  for it - the `[MISSING: …]` / `[CONFLICT: …]` markers are the only brackets it read. Now `check` lists, for every
+  filed draft (tier A), each placeholder with its file and line (a Word file: the words around it): a bracket whose
+  words are all template words («[Date]», «[filing date]», «[CLIENT NAME]», «[City, State ZIP]», «[дата подачи]»), a
+  bracketed instruction («[Insert …]»), a fill mark («[___]», «[●]», «[XX]»), TBD / TBA / TODO / FIXME, a blank «____»
+  in prose, an X mask («XX/XX/XXXX»), Word's «Click or tap here to enter text.», «{{ field }}» and «lorem ipsum».
+  Guides and notes (tiers B and C) are counted in one line each. Measured first on the law a real matter cites, so the
+  shapes legal text carries are never taken: «[sic]», «[Reserved]», an alteration («[T]he», «[the beneficiary]»), a
+  bracketed citation, a slip opinion's page blank («596 U.S. ___ (2022)», «___ F.3d ___», «at ___»), a signing line,
+  a jurat, a table-of-contents leader. Inside a quotation a slot may be the source's own (the Policy Manual tells you
+  to write «… FORM I-485 [receipt number] …»), so it is named with that doubt and never gated. Never in `check`'s exit
+  code; `close` gets item [8]: it refuses while a filed draft carries a slot, an instruction, a fill mark, TBD or a Word
+  prompt outside a quotation (a blank and an X mask are listed, never gated: a form, a redacted decision and a line
+  dated by hand carry them too).
 - **A flagged quotation whose words stand in a file the corpus left out now says so.** Since the corpus leaves out
   files whose names say they are our own writing (notes, memos, summaries, an «Analysis» or «Review» in the name) and
   a summary saved under a decision's name, a quotation of such a file came back NOT FOUND - or OPERATOR against

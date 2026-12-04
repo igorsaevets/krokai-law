@@ -241,6 +241,8 @@ def cmd_check(a):
     print_not_examined(res)
     # K027: gap / conflict markers and the ones that vanished - never in this exit code either.
     print_markers(res)
+    from .placeholders import print_block as print_placeholders
+    print_placeholders(res.get("placeholders"))  # K052: unfilled template placeholders - never in this exit code
     print_editions(res)                         # K028
     from .eoir import print_block
     print_block(res.get("decisions"))           # K043b: I&N citations vs EOIR's lists - never in the exit code
@@ -1365,6 +1367,45 @@ def cmd_close(a):
     except (SystemExit, Exception) as exc:                            # noqa: BLE001
         # Not a pass: a marker check that could not run says nothing about the filed documents.
         print("\n[7] markers: could not be checked (%s)  🔴" % type(exc).__name__)
+        ok = False
+
+    # [8] K052: unfilled template placeholders in filed documents. A filed «Date: [filing date]» is the slip a reviewer
+    # sees first, and a slot / an instruction / TBD outside a quotation is never right in a filed paper - so it gates.
+    # Measured before it was allowed to (A1 rule 2; private record K052): on a copy of a real matter the papers actually
+    # sent carried 0 (this item changes nothing for them); the AI-written version chain carried «[filing date]» in 4 of 4
+    # versions (each a true finding); the law that matter cites, read AS IF it were a filed draft, gave 7 gated
+    # placeholders outside quotation marks in 3 of 759 files (a guidance page's own «[current year]» / «[start date]»
+    # templates ×4, the Federal Register's «‘‘TBD’’» ×2 in a PDF whose paragraphs hide the quotation, a table's «TBD»). A blank
+    # and an X mask are listed, never gated: a declaration printed to be dated by hand, a form and a redacted decision
+    # carry them too. Tiers B and C are counted, never gated: guides and notes carry templates by design.
+    try:
+        from .placeholders import scan as placeholder_scan, gated, where, why_yellow
+        from .run import draft_docs
+        unread = []
+        docs = draft_docs(cfg, unread=unread)
+        found = placeholder_scan(docs)["found"]
+        fa = [f for f in found if f["tier"] == "A"]
+        red = [f for f in fa if gated(f)]
+        print("\n[8] unfilled placeholders in filed documents (tier A): %d in %d file(s)  %s"
+              % (len(red), len({f["file"] for f in red}), "🔴 fill them before filing" if red
+                 else "🔴 not checked in every file - see [7]" if [u for u in unread if u["tier"] == "A"] else "OK"))
+        for f in red[:8]:
+            print("      • %s: %s" % (where(f), f["text"]))
+        if len(red) > 8:
+            print("      ... and %d more - `krokai check` lists them all" % (len(red) - 8))
+        yellow = [f for f in fa if not gated(f)]
+        for f in yellow[:5]:
+            print("      🟡 %s: %s - %s" % (where(f), f["text"], why_yellow(f)))
+        if len(yellow) > 5:
+            print("      🟡 ... and %d more to read - `krokai check` lists them all" % (len(yellow) - 5))
+        if red or [u for u in unread if u["tier"] == "A"]:
+            ok = False
+        rest = [f for f in found if f["tier"] != "A"]
+        if rest:
+            print("      tiers B+C: %d in %d file(s) - not gated: guides and notes carry templates by design"
+                  % (len(rest), len({f["file"] for f in rest})))
+    except (SystemExit, Exception) as exc:                            # noqa: BLE001
+        print("\n[8] unfilled placeholders: could not be checked (%s)  🔴" % type(exc).__name__)
         ok = False
 
     print("\n%s" % ("ALL CLEAR" if ok else "🔴 there are things to decide - see above"))
