@@ -52,6 +52,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A citation to a Policy Manual part past L is an address.** The `us-immigration` pack read a part letter A-L
+  only, while the live manual runs past L in four volumes (each volume's own page on uscis.gov, 2026-12-04): volume 2
+  parts M-Q (O, P, R, TN and K / V nonimmigrants), volume 7 parts M-R (asylee adjustment, legalization, registration,
+  other programs, rescission, abandonment), volume 8 parts M-Q (aliens unlawfully present, previously removed …) and
+  volume 9 parts M-S (… consent to reapply). A quotation cited to «8 USCIS-PM O.6» or «Vol. 7, Pt. M, Ch. 2» got no
+  address at all: no «not in your sources folder - download it», no MATCHED, no FOUND_ELSEWHERE - and a quotation
+  under «7 USCIS-PM M.2» beside that very chapter read «no citation nearby». `krokai intake --address "8 USCIS-PM
+  O.6"` refused the downloaded chapter as NO ADDRESS, and a page of such a part whose official title carries a listed
+  word could not be indexed by that title. Every part-letter class of the pack now reads ANY letter, so a part USCIS
+  adds later - or one a model invents - still gets an address and «download it» rather than silence. Measured on five
+  live chapter pages past L, each saved as HTML and as a select-all copy: every file binds exactly its own chapter;
+  the whole chain on a scratch matter (check -> «download it» -> intake -> check) ends VERIFIED and MATCHED. On a copy
+  of a real law shelf the law text's own cross-references gain 27 real citations (7.Q.2, 7.O.5, 2.M.4 …) and no
+  prose, no file binding changes; six filed papers of the same matter cite no part past L, so no row of theirs moves.
+  The prose stays prose: «part of», a Roman «Part II», «Pt. 3», a time («5 pm on 3 December») and a part-level cite
+  with no chapter give no address.
 - **A Policy Manual chapter saved from uscis.gov is checked even when its official title says «Analysis» or
   «Review».** krokai leaves a file out of the corpus when its NAME carries a word of our own working files
   (analysis, review, notes, summary …), so that our notes about the law are never graded as the law. The manual

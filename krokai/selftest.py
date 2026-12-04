@@ -12411,6 +12411,198 @@ def suite_k132_own_title(tmp):
        (tj, res.get("corpus_derived"), rep[:200]))
 
 
+def suite_k133_parts_past_l(tmp):
+    """K133 (2026-12-04): a Policy Manual part past L is an address. Every Policy Manual shape of `us-immigration` read
+    a part letter A-L, while the live manual (each volume's own page, 2026-12-04) runs past L in volumes 2 (M-Q), 7
+    (M-R), 8 (M-Q) and 9 (M-S): a quotation cited to «8 USCIS-PM O.6» (unlawful presence) got no address at all - no
+    «download it», no MATCHED, no FOUND_ELSEWHERE - `intake --address` refused the downloaded chapter as NO ADDRESS, and
+    K132's own-title exemption could not read such a page's title. The class is now ANY letter: a part USCIS adds later,
+    or one a model invents, still gets an address. Pinned beside it, the prose it must not take: «part of», a Roman
+    «Part II», «Pt. 3», a time, a memo number, a part-level cite with no chapter (BACKLOG K090). The fixture pages copy
+    the live layout (a menu of every volume; the volume on show opens its parts, volume 7 to R with H reserved; the part
+    on show opens its chapters; the breadcrumb; the heading) and are saved under neutral names, so that only their text
+    can bind them."""
+    import contextlib
+    import json as _json
+    from krokai import config as kconfig
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+    from krokai.fetch import _address_keys
+    from krokai.readers import corpus_text
+    from krokai.run import corpus_for
+
+    packs = load_packs(["us-immigration", "us-federal"])
+
+    def pm(s):
+        return sorted("%s.%s.%s" % k[1:] for k in packs.keys(packs.find(s)) if k[0] == "pm")
+
+    want = {"see 8 USCIS-PM O.6(B)(1) on the bar": ["8.o.6"], "under 7 USCIS-PM M.2": ["7.m.2"],
+            "[2 USCIS-PM Q.3]": ["2.q.3"], "per 9 USCIS-PM S.1": ["9.s.1"]}
+    got = {s: pm(s) for s in want}
+    ok("k133: a short-form citation to a part past L is an address - volumes 2, 7, 8, 9 (it gave no key at all)",
+       got == want, got)
+    want = {"USCIS Policy Manual, Vol. 8, Pt. O, Ch. 6": ["8.o.6"], "Policy Manual, Volume 7, Part P, Chapter 2": ["7.p.2"],
+            "(Vol. 9, Pt. S, Ch. 1)": ["9.s.1"]}
+    got = {s: pm(s) for s in want}
+    ok("k133: the long form «Vol. 8, Pt. O, Ch. 6» is the same address", got == want, got)
+    want = {"7 USCIS-PM T.2": ["7.t.2"], "Vol. 4, Pt. Z, Ch. 1": ["4.z.1"]}
+    got = {s: pm(s) for s in want}
+    ok("k133: ANY part letter is an address - a part added later, or one a model invents, reads «download it», not "
+       "silence", got == want, got)
+    traps = ["Volume 7, part of the manual, chapter 2 of the report", "Federal Register Vol. 89, Part II, Chapter 3",
+             "Form I-485, Part I, Item 3", "Vol. 2, Pt. 3, Ch. 4", "the EOIR Policy Manual, Part III, ch. 1.4",
+             "the meeting at 5 pm on 3 December", "the 2 pm session", "open by 11 PM M-F", "see PM-602-0050.1",
+             "see 7 USCIS-PM M for the whole part"]
+    got = {s: pm(s) for s in traps if pm(s)}
+    ok("k133: prose stays prose - «part of», a Roman «Part II» / «Part III», «Pt. 3», a time, a memo number and a "
+       "part-level cite with no chapter give no Policy Manual address", got == {}, got)
+    ok("k133: a part past L counts as a primary-source citation («see Volume 9, Part S», «Vol. 7, Pt. M, Ch. 2»)",
+       packs.is_primary("see Volume 9, Part S") and packs.is_primary("Vol. 7, Pt. M, Ch. 2"),
+       (packs.is_primary("see Volume 9, Part S"), packs.is_primary("Vol. 7, Pt. M, Ch. 2")))
+    got = sorted(_address_keys("8 USCIS-PM O.6", packs))
+    ok("k133: `intake --address «8 USCIS-PM O.6»` knows the address (it refused the downloaded chapter: NO ADDRESS)",
+       got == [("pm", "8", "o", "6")], got)
+
+    # -- pages saved from the site ----------------------------------------------------------------------------------
+    vols = {2: "Nonimmigrants", 7: "Adjustment of Status", 8: "Admissibility", 9: "Waivers and Other Forms of Relief"}
+    letters = {2: "abcdefghijklmnopq", 7: "abcdefghijklmnopqr", 8: "abcdefghijklmnopq", 9: "abcdefghijklmnopqrs"}
+    titles = {(8, "p", 2): "Review of Prior Fixture Violations"}
+    banner = ("Skip to main content An official website of the United States government Here's how you know Sign In "
+              "Topics Forms Newsroom Citizenship Green Card Laws Tools Policy Manual Search Updates")
+
+    def pname(v, p):
+        return "Reserved" if (v, p) == (7, "h") else "Fixture Topic %d%s" % (v, p.upper())
+
+    def head(v, p, c):
+        return "Chapter %d - %s" % (c, titles.get((v, p, c)) or ("Purpose and Background" if c == 1 else
+                                                                  "Fixture Subject %d%s %d" % (v, p.upper(), c)))
+
+    def crumb(v, p, c):
+        return ["Volume %d - %s" % (v, vols[v]), "Part %s - %s" % (p.upper(), pname(v, p)), head(v, p, c)]
+
+    def menu(v, p):
+        out = ["Table of Contents"]
+        for i in range(1, 13):
+            out.append("Volume %d - %s" % (i, vols.get(i, "Fixture Volume %d" % i)))
+            if i == v:
+                for x in letters[v]:
+                    out.append("Part %s - %s" % (x.upper(), pname(v, x)))
+                    if x == p:
+                        out += [head(v, x, c) for c in range(1, 7)]
+        return out
+
+    def body(tag, own=""):
+        fill = " ".join("The officer weighs fixture factor %s number %d on the record as a whole." % (tag, k)
+                        for k in range(12))
+        return "%s %s %s" % (fill, own, fill)
+
+    def page(v, p, c, fmt, own=""):
+        h, b = head(v, p, c), body("%d%s%d%s" % (v, p, c, fmt), own)
+        if fmt == "html":      # Save As HTML: the <title>, the banner, the menu, the breadcrumb, the heading
+            li = lambda xs: "".join("<li>%s</li>" % x for x in xs)                       # noqa: E731
+            return ('<!DOCTYPE html><html lang="en"><head><title>%s | USCIS</title></head><body><header>%s</header>'
+                    '<nav><ul>%s</ul></nav><main><ol class="breadcrumb"><li>Home</li><li>Policy Manual</li>%s</ol>'
+                    '<h1>%s</h1><p>%s</p></main></body></html>\n' % (h, banner, li(menu(v, p)), li(crumb(v, p, c)), h,
+                                                                       b))
+        if fmt == "select":    # select-all + copy: no page title, the banner and the menu first
+            return "%s\n%s\nBreadcrumb\nHome\nPolicy Manual\n%s\n%s\n%s\n" % (
+                banner, "\n".join(menu(v, p)), "\n".join(crumb(v, p, c)), h, b)
+        if fmt == "clip":      # a web clipper: the page's «… | USCIS» title and own address, the breadcrumb, no heading
+            return ('---\ntitle: "%s | USCIS"\nsource: "https://www.uscis.gov/policy-manual/volume-%d-part-%s-chapter-%d"'
+                    '\ncreated: 2026-12-04\n---\n\n%s\n\nBreadcrumb\n\n%s\n\n%s\n' % (h, v, p, c, banner,
+                                                                                    "\n\n".join(crumb(v, p, c)), b))
+        return "Home > Policy Manual > %s\n\n%s\n\n%s\n" % (" > ".join(crumb(v, p, c)), h, b)     # Print to PDF
+
+    def matter(name, law, extra=None):
+        m = os.path.join(tmp, "k133", name)
+        os.makedirs(os.path.join(m, "law"))
+        cf = {"sources": ["law"], "citation_packs": ["us-immigration", "us-federal"]}
+        cf.update(extra or {})
+        io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(cf))
+        for nm, text in law:
+            io.open(os.path.join(m, "law", nm), "w", encoding="utf-8", newline="\n").write(text)
+        return m
+
+    ours = ("In our reading the fixture officer looks at the prior fixture violation twice, so our fixture applicant "
+            "explains the earlier fixture stay in writing.")
+    ours_md = ('---\ntitle: "Chapter 2 - Review of Prior Fixture Violations"\nsource: "https://www.uscis.gov/policy-'
+               'manual/volume-8-part-p-chapter-2"\n---\n\n# Volume 8, Part P, Chapter 2 - Review of Prior Fixture '
+               'Violations\n\n%s\n' % body("ours", ours))
+    u = matter("unit", [("uscis-saved-page-7m2.html", page(7, "m", 2, "html")),
+                        ("uscis-saved-page-8o6.txt", page(8, "o", 6, "print")),
+                        ("uscis-saved-page-9o3.txt", page(9, "o", 3, "select")),
+                        ("8-USCIS-PM-P.2-Review-of-Prior-Fixture-Violations.html", page(8, "p", 2, "html")),
+                        ("8PM-P2-Review-of-Prior-Fixture-Violations.txt", page(8, "p", 2, "select")),
+                        ("chapter-2-review-of-prior-fixture-violations-uscis.md", page(8, "p", 2, "clip")),
+                        ("8-USCIS-PM-P.2-review-of-prior-violations.md", ours_md)])
+
+    def binds(name, v):
+        p = os.path.join(u, "law", name)
+        t = corpus_text(p)
+        return sorted("%d.%s.%d" % (v, x, c) for x in letters[v] for c in range(1, 9)
+                      if packs.file_matches(("pm", str(v), x, str(c)), p, t))
+
+    got = (binds("uscis-saved-page-7m2.html", 7), binds("uscis-saved-page-8o6.txt", 8),
+           binds("uscis-saved-page-9o3.txt", 9))
+    ok("k133: a saved page of a part past L binds exactly its own chapter, asked every chapter of its volume (7.M.2 "
+       "saved as HTML under a menu that runs to part R, 8.O.6 printed, 9.O.3 selected) - green", got == (
+           ["7.m.2"], ["8.o.6"], ["9.o.3"]), got)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        c = corpus_for(kconfig.load(u), quiet=False)
+    titled = {os.path.basename(p): why for p, why in getattr(c, "titled", [])}
+    left = sorted(os.path.basename(p) for p in c.excluded_derived)
+    ok("k133: a page of a part past L whose official title carries a listed word («Review of Prior …», 8.P.2) is "
+       "indexed by that title - saved as HTML, selected, clipped (K132's exemption could not read part P)",
+       "«Review of Prior Fixture Violations», 8 USCIS-PM p.2"
+       in titled.get("8-USCIS-PM-P.2-Review-of-Prior-Fixture-Violations.html", "")
+       and "8PM-P2-Review-of-Prior-Fixture-Violations.txt" in titled
+       and "chapter-2-review-of-prior-fixture-violations-uscis.md" in titled, (sorted(titled), left))
+    ours_nm = "8-USCIS-PM-P.2-review-of-prior-violations.md"
+    ok("k133: our own notes under that chapter's address and title line stay OUT (green)",
+       ours_nm in left and ours_nm not in titled, (sorted(titled), left))
+
+    # -- end to end: `check` ----------------------------------------------------------------------------------------
+    qm2 = "A fixture asylee applies for adjustment one fixture year after the grant of fixture asylum in this fixture."
+    qm2b = "The fixture officer counts the fixture year of physical presence from the date of the fixture grant itself."
+    qm5 = "The fixture officer schedules the fixture interview only when the fixture file leaves a question open here."
+    qo6 = "A fixture alien who accrued the fixture unlawful presence and then departs faces the fixture bar on return."
+    qp2 = "The fixture officer reads the prior fixture violation together with every later fixture stay of the alien."
+    m = matter("m", [("uscis-saved-page-one.html", page(7, "m", 2, "html", qm2 + " " + qm2b)),
+                     ("uscis-saved-page-two.txt", page(7, "m", 5, "print", qm5)),
+                     ("8-USCIS-PM-P.2-Review-of-Prior-Fixture-Violations.html", page(8, "p", 2, "html", qp2))],
+               {"drafts": [{"tier": "A", "label": "letter", "path": "case"}]})
+    os.makedirs(os.path.join(m, "case"))
+    gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
+           "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.") * 3
+    io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8").write((gap + "\n\n").join([
+        'Under 7 USCIS-PM M.2, "%s"' % qm2, 'As the USCIS Policy Manual, Vol. 7, Pt. M, Ch. 5 provides, "%s"' % qm2b,
+        'Under 8 USCIS-PM O.6, "%s"' % qo6, 'Under 8 USCIS-PM P.2, "%s"' % qp2]) + "\n")
+    out = os.path.join(m, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", m, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = (_json.loads(io.open(p, encoding="utf-8").read()).get("rows") or []) if os.path.exists(p) else []
+
+    def row(words):
+        r = next((x for x in rs if words[:40] in x.get("quote", "")), None) or {}
+        return r.get("verdict"), (r.get("address") or {}).get("status"), r.get("detail") or ""
+
+    r = row(qm2)
+    ok("k133: a chapter of part M's own words under its own address are VERIFIED and MATCHED (no address before)",
+       r[:2] == ("VERIFIED", "MATCHED"), r)
+    r = row(qm2b)
+    ok("k133: 7.M.2's words cited in the long form to 7.M.5 (on disk) are FOUND_ELSEWHERE (were VERIFIED, no address)",
+       r[0] == "FOUND_ELSEWHERE", r)
+    r = row(qo6)
+    ok("k133: a quotation cited to 8.O.6, not on disk, reads «not in your sources folder - download it» naming the "
+       "address", r[0] == "NO_SOURCE_ON_DISK" and "is not in your sources folder" in r[2]
+       and "8 uscis-pm o.6" in r[2].lower(), r)
+    r = row(qp2)
+    ok("k133: a quotation of the 8.P.2 page indexed by its own title is VERIFIED and MATCHED",
+       r[:2] == ("VERIFIED", "MATCHED"), r)
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -12477,6 +12669,7 @@ def main():
         suite_k091b_left_out(tmp)
         suite_k131_pm_identity(tmp)
         suite_k132_own_title(tmp)
+        suite_k133_parts_past_l(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

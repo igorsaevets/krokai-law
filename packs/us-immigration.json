@@ -3,7 +3,7 @@
   "name": "US immigration: INA, USCIS Policy Manual, FAM, BIA precedent",
   "_doc": "Load ALONGSIDE us-federal, never instead of it. This pack adds the citation systems that are specific to immigration practice; the CFR and U.S. Code shapes those citations resolve into live in the base pack.",
 
-  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bVol(?:ume|\\.)?\\s*\\d{1,2}\\W{1,4}(?:Pt\\.?|Part)\\s*[A-L]\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}",
+  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bVol(?:ume|\\.)?\\s*\\d{1,2}\\W{1,4}(?:Pt\\.?|Part)\\s*[A-Z]\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}",
 
   "_official_domains": "The agencies this pack's citations resolve to. Merged into the review grounding so `uscis.com` - the exact agency name in a foreign zone, measured walking past a labels-only detector - is flagged for a human. Registrable domains only: `travel.state.gov` is already covered by `state.gov` for suffix purposes, and deriving `travel` as a name would put a warning on `travel.com`. 🔴 `ice.gov` is left out ON PURPOSE: `ice` is an English word and a whole-label match on it would flag a commodities exchange and half of Iceland; ICE pages still classify as official through the `.gov` suffix - only the name-impersonation warning is not extended to it.",
   "official_domains": ["uscis.gov", "justice.gov", "state.gov", "dhs.gov", "cbp.gov"],
@@ -40,9 +40,9 @@
       "address": {"kind": "ina", "groups": [1], "label": "INA § %s"}
     },
     {
-      "_what": "7 USCIS-PM B.8 / 1 PM E.8 — volume, part letter, chapter.",
+      "_what": "7 USCIS-PM B.8 / 1 PM E.8 — volume, part letter, chapter. 🔴 K133 (2026-12-04): the part letter is ANY letter, in every Policy Manual shape of this pack (this one, the long form below, `primary_hint`, the file rules and `self_title`). Until 0.28.0 they read A-L only, while the live manual runs past L in four volumes (each volume's own page, 2026-12-04): 2 (M-Q - O, P, R, TN and K / V nonimmigrants), 7 (M-R - asylee adjustment, legalization, registration, other programs, rescission, abandonment), 8 (M-Q - aliens unlawfully present, previously removed …) and 9 (M-S - … consent to reapply). A quotation cited to «8 USCIS-PM O.6» got no address at all - no «download it», no MATCHED, no FOUND_ELSEWHERE - and `intake --address` refused the downloaded chapter as NO ADDRESS. Any letter rather than the live A-S: a part USCIS adds later, or one a model invents, still gets an address, so the reader is told to download a chapter that may not exist instead of hearing nothing. Measured before the change: six filed papers of a real matter cite no part past L (no row moves); the law shelf's own cross-references gain 27 real citations (7.Q.2, 7.O.5, 2.M.4 …) and no prose; the long form keeps its Vol / Pt / Ch frame and the short form its digits, so «part of», a Roman «Part II» and «Pt. 3» stay prose (pinned).",
       "sample": "see 7 USCIS-PM B.8 for the bars",
-      "regex": "\\b(\\d{1,2})\\s*(?:USCIS-)?PM\\s*([A-L])\\.?\\s?(\\d{1,2})(?:\\([^()\\s]{1,8}\\))*",
+      "regex": "\\b(\\d{1,2})\\s*(?:USCIS-)?PM\\s*([A-Z])\\.?\\s?(\\d{1,2})(?:\\([^()\\s]{1,8}\\))*",
       "address": {
         "kind": "pm",
         "groups": [1, 2, 3],
@@ -77,34 +77,34 @@
             "_what": "K131: a uscis.gov PAGE - its breadcrumb «Volume V - <name> Part P - <name> Chapter C - <NAME>» (no other volume / part / chapter inside it) followed at once by the page's heading «Chapter C - <NAME>», the same words. The site's table of contents never repeats an entry, so it cannot make this shape - while it DOES make a breadcrumb-like run for the first chapter of the part on show. Measured on the live page (2026-12-04) in the three ways a user saves it: Save As HTML (at 5 018 characters), select-all + copy (1 813 - and there the first «Chapter N -» of the text is the menu's «Chapter 1», at 568), Print to PDF (23); on the shelf at 4 614-9 292 (a .txt dump keeps the page's styles first); 12 000 read.",
             "where": "body_top", "chars": 12000,
             "regex_all": [
-              {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*{g3}\\s*[-:]\\s*([^|]{2,150}?)\\s+chapter\\s*0*{g3}\\s*[-:]\\s*\\1", "min_count": 1}]
+              {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*{g3}\\s*[-:]\\s*([^|]{2,150}?)\\s+chapter\\s*0*{g3}\\s*[-:]\\s*\\1", "min_count": 1}]
           },
           {
             "_what": "K131: a page's own TITLE «Chapter C - <name> | USCIS» (an HTML <title>, a web clipper's «title:») in the first 300 characters AND the breadcrumb run «Volume V - … Part P - … Chapter C -» in the first 12 000. The «| USCIS» is load-bearing: in a select-all copy the menu's «Chapter 1 - …» stood at 568 characters, and a bare «Chapter C -» test with a slightly wider window would have made every such copy chapter 1 of its part.",
             "where": "body_top", "chars": 12000,
             "regex_all": [
               {"pattern": "\\A[\\s\\S]{0,300}?chapter\\s*0*{g3}\\s*[-:][^|]{1,160}\\|\\s*uscis\\b", "min_count": 1},
-              {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*{g3}\\s*[-:]", "min_count": 1}]
+              {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*{g3}\\s*[-:]", "min_count": 1}]
           }
         ],
         "self_title": [
           {
             "_what": "🔴 K132 (2026-12-04): the OFFICIAL TITLE a uscis.gov chapter page prints for itself, read from the page's own layout - asked by the corpus of a file the name rule would leave out (`corpus.DERIVED_DEFAULT`: ANALYSIS, REVIEW …). When every listed word of the file's name stands in this title, the name is the publisher's title, not our writing about the chapter, and the file is indexed (and listed as such). The manual names 8 of its 459 chapters with a listed word (live table of contents, 2026-12-04): 1.E.8 «Discretionary Analysis», 5.C.9 «Pre-Adoption Immigration Review Programs», 7.A.6 «Adjudicative Review», 7.A.10 «Legal Analysis and Use of Discretion», 8.B.4 «Review of Medical Examination Documentation», 8.B.5 «Review of Overall Findings», 9.A.3 «Review of Inadmissibility Grounds», 12.B.6 «USCIS Hearing and Judicial Review»; on a copy of a real law shelf the name rule left out 9 official copies of three of them, and 7.A.6 had no indexed copy at all. Only the PAGE's layout counts here - never a title line, a short form or a labelled URL, though each names the chapter for the address layer: in that matter's own research folders 5 of our reports and reviews named a chapter exactly that way (a report titled with a chapter's short form, a review with a «source:» line), and none carried the page's layout; the 9 that did were copies of the official pages. This one: the breadcrumb ending in the chapter, followed by the same heading (Save As HTML, a select-all copy, Print to PDF, a .txt dump); the heading is the title.",
             "chars": 12000,
-            "pattern": "volume\\s*0*(?P<g1>\\d{1,2})\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*(?P<g2>[a-l])\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*(?P<g3>\\d{1,2})\\s*[-:]\\s*(?P<title>[^|]{2,150}?)\\s+chapter\\s*0*(?P=g3)\\s*[-:]\\s*(?P=title)"
+            "pattern": "volume\\s*0*(?P<g1>\\d{1,2})\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*(?P<g2>[a-z])\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*(?P<g3>\\d{1,2})\\s*[-:]\\s*(?P<title>[^|]{2,150}?)\\s+chapter\\s*0*(?P=g3)\\s*[-:]\\s*(?P=title)"
           },
           {
             "_what": "K132: the page title «Chapter C - <title> | USCIS» in the first 300 characters (an HTML <title>, a web clipper's «title:») and then the breadcrumb run for the same chapter - a clipper's copy keeps no heading repeat.",
             "chars": 12000,
-            "pattern": "\\A[\\s\\S]{0,300}?chapter\\s*0*(?P<g3>\\d{1,2})\\s*[-:]\\s*(?P<title>[^|]{1,160}?)\\s*\\|\\s*uscis\\b[\\s\\S]*?volume\\s*0*(?P<g1>\\d{1,2})\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*(?P<g2>[a-l])\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-l]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*(?P=g3)\\s*[-:]"
+            "pattern": "\\A[\\s\\S]{0,300}?chapter\\s*0*(?P<g3>\\d{1,2})\\s*[-:]\\s*(?P<title>[^|]{1,160}?)\\s*\\|\\s*uscis\\b[\\s\\S]*?volume\\s*0*(?P<g1>\\d{1,2})\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*(?P<g2>[a-z])\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*(?P=g3)\\s*[-:]"
           }
         ]
       }
     },
     {
-      "_what": "K104c (2026-12-01): the Policy Manual's LONG form - «USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5», «Policy Manual, Volume 6, Part F, Chapter 5», «(Vol. 6, Pt. F, Ch. 5)», USCIS's own «Volume 1 > Part E > Chapter 6» - is the same address as «6 USCIS-PM F.5» (the shape above keeps the file rules: one per kind). Measured on two filed papers (K043): 16 long forms, 0 read as an address, and a quotation the I-140 letter attributes to «(Vol. 6, Pt. F, Ch. 5)» was addressed to the decision cited in the NEXT sentence - «not checked … Download it» - while the chapter sat on disk without those words. The bare form (no «Policy Manual» before it) is read too: in the law census (K104c) every «Volume N, Part X, Chapter N» with a part LETTER was this manual (USCIS pages, Federal Register rules); EOIR's own Policy Manual cites «Part II, Chapter 2.3» - a Roman part, no volume - and is not this address.",
+      "_what": "K104c (2026-12-01): the Policy Manual's LONG form - «USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5», «Policy Manual, Volume 6, Part F, Chapter 5», «(Vol. 6, Pt. F, Ch. 5)», USCIS's own «Volume 1 > Part E > Chapter 6» - is the same address as «6 USCIS-PM F.5» (the shape above keeps the file rules: one per kind). Measured on two filed papers (K043): 16 long forms, 0 read as an address, and a quotation the I-140 letter attributes to «(Vol. 6, Pt. F, Ch. 5)» was addressed to the decision cited in the NEXT sentence - «not checked … Download it» - while the chapter sat on disk without those words. The bare form (no «Policy Manual» before it) is read too: in the law census (K104c) every «Volume N, Part X, Chapter N» with a part LETTER was this manual (USCIS pages, Federal Register rules); EOIR's own Policy Manual cites «Part II, Chapter 2.3» - a Roman part, no volume - and is not this address. K133: any part letter - see the short form above.",
       "sample": "see the USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5 on expert letters",
-      "regex": "\\b(?:(?:USCIS\\s+)?Policy\\s+Manual\\W{0,6})?Vol(?:ume|\\.)?\\s*(\\d{1,2})\\W{1,4}(?:Pt\\.?|Part)\\s*([A-L])\\b\\.?\\W{1,4}(?:Ch\\.?|Chapter)\\s*(\\d{1,2})\\b",
+      "regex": "\\b(?:(?:USCIS\\s+)?Policy\\s+Manual\\W{0,6})?Vol(?:ume|\\.)?\\s*(\\d{1,2})\\W{1,4}(?:Pt\\.?|Part)\\s*([A-Z])\\b\\.?\\W{1,4}(?:Ch\\.?|Chapter)\\s*(\\d{1,2})\\b",
       "address": {"kind": "pm", "groups": [1, 2, 3], "label": "%s USCIS-PM %s.%s"}
     },
     {
