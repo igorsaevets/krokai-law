@@ -10073,6 +10073,174 @@ def suite_k136_dash_line_end(tmp):
     ok("k136: `krokai quote` with the lead-in re-flowed onto one line says VERIFIED", nl + "VERIFIED" in out, out[:600])
 
 
+def suite_k099c_footnote_refs(tmp):
+    """K099c: a footnote reference the page prints inside the quoted words - a PDF's small raised digit, a `<sup>[1]</sup>`
+    in a link to «#footnote-1» (the live Policy Manual), GPO's «\\1\\», a superscript digit, a «[N]» the file numbers its
+    footnotes with. A correct quotation that leaves it out, or carries it glued as a browser copies it, reads clean
+    (PUNCTUATION) and names the reference; the quotation as the engine prints it stays VERIFIED; a changed or wrong number,
+    «not», a dropped REAL digit («§ 212(a)(9)», «8 U.S.C. 1101», «2019», «at 628», an unraised «RULES2» / «AC21»), R76's
+    «within [90] days» without the 90 and a plain «USCIS3» typed for «USCIS³» stay loud; a forgiven quotation names the
+    page the verbatim one does."""
+    import json
+    import subprocess as _sp
+    import krokai.corpus as _kc
+    import krokai.readers as _kr
+    from krokai import _pdfengine
+    from krokai.corpus import Corpus
+    from krokai.verdicts import CLEAN
+    from krokai.verify import check, page_of
+    # the controls run this suite on the code before K099c too: a missing function is a red pin there, never a crash
+    strip_refs, footnote_refs = getattr(_kc, "strip_refs", None), getattr(_kr, "footnote_refs", None)
+
+    bs, nl, sup3 = chr(92), chr(10), chr(0xB3)
+    got = None
+    if strip_refs:
+        got = [strip_refs(t, [(t.index("3"), t.index("3") + 1, "3", "pdf")])[0]
+               for t in ("the statute.3 We hold", "the statute. 3 We hold", "the statute.3We hold")]
+        got.append(strip_refs("the DHS itself2, rendering", [(14, 15, "2", "pdf")])[0])
+    ok("k099c: a reference taken out leaves the sentence as a drafter types it («statute.3 We», «statute. 3 We», "
+       "«statute.3We» -> «statute. We»; «itself2,» -> «itself,»)",
+       got == ["the statute. We hold"] * 3 + ["the DHS itself, rendering"], repr(got))
+
+    root = os.path.join(tmp, "k099cm")
+    law = os.path.join(root, "law")
+    os.makedirs(law)
+    os.makedirs(os.path.join(root, "case"))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-immigration", "us-federal"],
+        "cache_dir": "cache"}))
+    fill = " ".join("Filler sentence %d keeps this fixture above every reader threshold of the corpus." % k for k in range(5))
+    PMQ = ("privileges, rights, and responsibilities that invoke a commitment to the Constitution within 90 days of the "
+           "notice.")
+    io.open(os.path.join(law, "pm-vol7-chapter1.html"), "w", encoding="utf-8").write(
+        "<html><body><p>" + fill + "</p><p>An applicant gains privileges, rights, and responsibilities<a id=\"footnotelink-1\">"
+        "</a><a class=\"ck-anchor\" href=\"#footnote-1\"><strong><sup>[1]</sup></strong></a> that invoke a commitment to "
+        "the Constitution within 90 days of the notice. The officer reviews the record under section 212(a)(9) of the "
+        "Act.<sup>2</sup> Nothing else is required.</p></body></html>")
+    GQ = ("The Secretary shall publish the list in the Federal Register. The list shall name each country within [90] "
+          "days of the designation.")
+    io.open(os.path.join(law, "fr-2026-0001.txt"), "w", encoding="utf-8").write(
+        "[[Page 41300]]" + nl + fill + nl + "The Secretary shall publish the list in the Federal Register." + bs + "1" + bs
+        + " The list shall name each country within [90] days of the designation." + nl + "[[Page 41301]]" + nl + fill
+        + nl + "    " + bs + "1" + bs + " See 8 U.S.C. 1101." + nl)
+    io.open(os.path.join(law, "pm-vol7-part-a.md"), "w", encoding="utf-8").write(
+        fill + " Lautenberg parolees;[48] - Special immigrant juveniles;[49] - Cuban and Haitian entrants;[50] - "
+        "Diplomats who are adjusting status;[51] and the rest of the list follows. A court order says that USCIS"
+        + sup3 + " may not deny the application on that ground alone.")
+    io.open(os.path.join(law, "script-page.txt"), "w", encoding="utf-8").write(
+        fill + " var c=a[1];if(100==c)return!0;switch(a[2]){case 1:return!1;case 2:c=a[1]}return!0; list[2]; data[1]; "
+        "list[2]; and the form field pageSet[0].Page1[22] follows.")
+    c = Corpus([law], quiet=True, cache_dir=os.path.join(root, "cache"))
+    side = {os.path.basename(p): [r[2:] for r in footnote_refs(p, c.texts[k], c.cache_dir)]
+            for k, p in enumerate(c.paths)} if footnote_refs else {}
+    ok("k099c: what the pages prove - the link to «#footnote-1» around `<sup>[1]</sup>` and a `<sup>2</sup>`, GPO's «\\1\\» "
+       "(the note's own label too), the rising «[48]»..«[51]», «³»; a script's «a[1]» / «list[2]; data[1]; list[2]» and a "
+       "form's «pageSet[0]» prove nothing",
+       side.get("pm-vol7-chapter1.html") == [("1", "markup"), ("2", "markup")]
+       and side.get("fr-2026-0001.txt") == [("1", "gpo"), ("1", "gpo")]
+       and side.get("pm-vol7-part-a.md") == [("48", "bracket"), ("49", "bracket"), ("50", "bracket"), ("51", "bracket"),
+                                             ("3", "sup")]
+       and side.get("script-page.txt") == [], repr(side))
+
+    def row(q):
+        v, w, d = check(q, c)
+        return v, d or "", ((page_of(q, w, c) or {}).get("label") if w else None)
+    res = {k: row(q) for k, q in (
+        ("without", PMQ),
+        ("pasted", PMQ.replace("responsibilities that", "responsibilities[1] that")),
+        ("printed", PMQ.replace("responsibilities that", "responsibilities [1] that")),
+        ("wrong", PMQ.replace("responsibilities that", "responsibilities[7] that")),
+        ("digit", PMQ.replace("90", "30")),
+        ("not", PMQ.replace("that invoke", "that do not invoke")),
+        ("sup2", "The officer reviews the record under section 212(a)(9) of the Act. Nothing else is required."),
+        ("drop9", "The officer reviews the record under section 212(a) of the Act. Nothing else is required."),
+        ("act2 pasted", "The officer reviews the record under section 212(a)(9) of the Act.2 Nothing else is required."),
+        ("gpo", GQ), ("gpo with", GQ.replace("Register. The", "Register." + bs + "1" + bs + " The")),
+        ("gpo wrongnum", GQ.replace("Register. The", "Register." + bs + "7" + bs + " The")),
+        ("gpo verbatim", "The list shall name each country within [90] days of the designation."),
+        ("r76", GQ.replace("within [90] days", "within [] days")),
+        ("md", "Lautenberg parolees; - Special immigrant juveniles; - Cuban and Haitian entrants; - Diplomats who are "
+               "adjusting status;"),
+        ("sup", "A court order says that USCIS may not deny the application on that ground alone."),
+        ("sup plain", "A court order says that USCIS3 may not deny the application on that ground alone."))}
+    ok("k099c: a Policy Manual sentence that leaves out its «[1]», or carries it glued as a browser copies the page "
+       "(«responsibilities[1] that», «Act.2 Nothing» from a `<sup>2</sup>`), reads PUNCTUATION and names the reference and "
+       "«(footnote omitted)»",
+       res["without"][0] == "PUNCTUATION" and "«1» after «rights, and responsibilities»" in res["without"][1]
+       and "(footnote omitted)" in res["without"][1] and res["pasted"][0] == "PUNCTUATION"
+       and "carries the footnote reference «1»" in res["pasted"][1] and res["act2 pasted"][0] == "PUNCTUATION", repr(res))
+    ok("k099c: GPO's «\\1\\» left out reads PUNCTUATION and names printed page 41300 as the verbatim sentence does; a "
+       "`<sup>2</sup>` after «Act.», the rising «[48]» and «³» are forgiven",
+       res["gpo"][0] == "PUNCTUATION" and res["gpo"][2] and "41300" in res["gpo"][2]
+       and res["gpo"][2] == res["gpo verbatim"][2] and res["sup2"][0] == "PUNCTUATION"
+       and res["md"][0] == "PUNCTUATION" and res["sup"][0] == "PUNCTUATION", repr(res))
+
+    try:
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    pdf = os.path.join(law, "fixture-court-opinion.pdf")
+    if fz is not None:
+        doc = fz.open()
+        for pno in range(2):
+            pg = doc.new_page()
+            y = 72
+            for k in range(14):
+                pg.insert_text((72, y), "Filler line %d of page %d keeps this opinion above every reader threshold."
+                               % (k, pno + 1), fontsize=11, fontname="helv")
+                y += 16
+            if pno == 1:
+                a = "We note that the court applied the statute."
+                pg.insert_text((72, y), a, fontsize=11, fontname="helv")
+                x = 72 + fz.get_text_length(a, fontname="helv", fontsize=11)
+                pg.insert_text((x + 0.4, y - 4.5), "3", fontsize=7, fontname="helv")
+                pg.insert_text((x + 6, y), "We hold that the rule controls the outcome", fontsize=11, fontname="helv")
+                pg.insert_text((72, y + 16), "here, as the agency filed RULES2 and AC21 under 8 U.S.C. 1101 in 2019, at "
+                               "628, and the remaining text closes the page.", fontsize=11, fontname="helv")
+            pg.insert_text((300, 800), str(pno + 1), fontsize=10, fontname="helv")
+        doc.save(pdf)
+        doc.close()
+        c2 = Corpus([law], quiet=True, cache_dir=os.path.join(root, "cache2"))
+        PQ = "We note that the court applied the statute. We hold that the rule controls the outcome here,"
+        RQ = "the agency filed RULES2 and AC21 under 8 U.S.C. 1101 in 2019, at 628, and the remaining text closes the page."
+        p2 = {k: (check(q, c2)[0], (page_of(q, check(q, c2)[1], c2) or {}).get("label")) for k, q in (
+            ("without", PQ), ("with", PQ.replace("statute. We", "statute.3 We")), ("verbatim", RQ),
+            ("spaced", PQ.replace("statute. We", "statute. 3 We")),
+            ("RULES", RQ.replace("RULES2", "RULES")), ("AC", RQ.replace("AC21", "AC")),
+            ("1101", RQ.replace(" 1101", "")), ("2019", RQ.replace(" 2019", "")), ("628", RQ.replace(" 628", "")),
+            ("sect", RQ.replace("8 U.S.C.", chr(0xA7))))}
+        ok("k099c: a PDF's small raised «3» after «statute.» (PyMuPDF's geometry) left out, or kept spaced «statute. 3 "
+           "We» as a viewer may copy it -> PUNCTUATION on the page the verbatim sentence names",
+           p2["without"][0] == "PUNCTUATION" and p2["without"][1] and p2["without"][1] == p2["with"][1]
+           and "PDF page 2" in p2["without"][1] and p2["spaced"][0] == "PUNCTUATION", repr(p2))
+    else:
+        p2 = {}
+        io.open(pdf, "wb").write(b"%PDF-1.4 no engine in this run")
+        ok("k099c: without PyMuPDF a PDF proves no reference",
+           footnote_refs is not None and footnote_refs(pdf, "the statute.3 We", None) == [])
+    kept = [k for k, v in list(res.items()) + [("pdf " + k, v) for k, v in p2.items()]
+            if k in ("printed", "gpo with", "gpo verbatim", "pdf with", "pdf verbatim") and v[0] != "VERIFIED"]
+    ok("k099c: what the page prints, quoted as the reader prints it, stays VERIFIED - «responsibilities [1] that», GPO's "
+       "sentence with «\\1\\», a PDF's «statute.3 We»", not kept, repr((kept, res, p2)))
+    loud = [k for k, v in list(res.items()) + [("pdf " + k, v) for k, v in p2.items()]
+            if k in ("wrong", "digit", "not", "drop9", "r76", "sup plain", "gpo wrongnum", "pdf RULES", "pdf AC",
+                     "pdf 1101", "pdf 2019", "pdf 628", "pdf sect") and v[0] in CLEAN]
+    ok("k099c: what stays loud - a wrong reference number «[7]» or GPO's «\\7\\» where the page prints «\\1\\», 90 -> 30, "
+       "«not» inserted, «212(a)(9)» without its «(9)», "
+       "R76's «within [90] days» without the 90, «USCIS3» typed plain for «USCIS³»; in a PDF an unraised «RULES2» / «AC21», "
+       "«8 U.S.C. 1101», «2019», «at 628» dropped", not loud, repr((loud, res, p2)))
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = _sp.run([sys.executable, "-m", "krokai", "quote", PMQ, "--dir", root, "--quiet"], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    out = (r.stdout or "") + (r.stderr or "")
+    ok("k099c: `krokai quote` of the sentence without its «[1]» says PUNCTUATION and «(footnote omitted)»",
+       "PUNCTUATION" in out and "(footnote omitted)" in out, out[:800])
+
+
 def suite_k049_pairing(tmp):
     """K049: quotation marks are PAIRED before the length filter (extract._pairs).
 
@@ -14239,6 +14407,7 @@ def main():
         suite_k134_charset(tmp)
         suite_k135_detached_accent(tmp)
         suite_k136_dash_line_end(tmp)
+        suite_k099c_footnote_refs(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

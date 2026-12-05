@@ -6,7 +6,9 @@ verification tool that reads 90% of a document reports the other 10% as fabricat
 """
 from __future__ import annotations
 
+import bisect
 import codecs
+import collections
 import hashlib
 import html
 import io
@@ -915,6 +917,250 @@ def _pypdf_joined(pparts, plans):
     if not plans or not any(plans) or len(plans) != len(pparts):
         return pparts
     return [_apply_joins(t, p) for t, p in zip(pparts, plans)]
+
+
+# 🔴 K099c (2026-12-05): A FOOTNOTE REFERENCE IS NAMED BY THE PAGE THAT PRINTS IT - ITS TYPOGRAPHY OR ITS MARKUP, NEVER
+# ITS SHAPE.
+#
+# A decision's PDF prints a small raised «3» after «statute.», a Policy Manual page `<sup>[1]</sup>`, a GPO text «\1\».
+# A drafter who quotes the passage leaves the reference out, as legal style does, and the comparison read the missing
+# digit as a changed word: OPERATOR («the rule may be inverted») or SCATTERED in about 98 % of 130-150 sampled places per
+# law shelf and engine set (a census of two shelves). The text alone cannot tell a reference from the law's own digits:
+# on a publishers' shelf 5 326 digits stand glued to a word exactly like a reference and are NOT raised («RULES2»,
+# «AC21» - the Federal Register's running furniture), and «within [90] days» is the law's own bracket (R76). So a
+# reference counts only where the page proves it (`footnote_refs`; `verify.check` asks a second reading with them out):
+#   * a PDF: a 1-3 digit span PyMuPDF measures smaller (<= 0.85 of the size of the text just before it), raised (its
+#     baseline 0.15-0.8 of that size higher) and glued (it starts -0.5..0.6 of that size from that text's end) - 1 231
+#     and 5 376 such references on the two shelves, all but one also carrying PyMuPDF's superscript flag, which nothing
+#     here requires (MuPDF's flag catches «many, not all»). The text before it is looked for on the whole page, not in
+#     its block: a 6 pt «2» after «itself,» stood in a block of its own and a per-block census missed it;
+#   * an HTML / XML page: a `<sup>`, `<SU>` (the Federal Register's and eCFR's XML), a USLM `footnoteRef` or a link to
+#     a footnote anchor (`#footnote-N`, `#fnN`, Word's `#_ftnN`) whose text is 1-3 digits, bare or bracketed;
+#   * GPO's plain-text notation «\N\»; a Unicode superscript digit glued to a word or a mark;
+#   * a bracketed «[N]» glued to a word or a mark, only in a file whose bracketed numbers rise the way footnotes are
+#     numbered - Policy Manual text saved as Markdown or printed to PDF (389 in 18 files of one shelf), never a script's
+#     «a[1]» or a form's field name «pageSet[0]».
+# PyMuPDF's measurement is kept beside the extraction (FOOTNOTES_VERSION); without PyMuPDF a PDF proves nothing.
+FOOTNOTES_VERSION = "1"
+_FN_MEMO = {}
+_FN_SMALL = 0.85
+_FN_RISE = (0.15, 0.8)
+_FN_GAP = (-0.5, 0.6)
+_FN_CTX = 12
+_FN_MIN_CTX = 6
+_FN_DIGITS_RE = re.compile(r"\d{1,3}")
+_FN_INNER_RE = re.compile(r"\[?\s*\d{1,3}\s*\]?")
+_FN_PUA = (chr(0xE000), chr(0xE001))
+_FN_LINK_RE = re.compile(r"<a\b[^>]*\bhref\s*=\s*[\"']#(?:footnote|fn|_ftn)[^\"']*[\"'][^>]*>(.*?)</a\s*>", re.S | re.I)
+_FN_SUP_RE = re.compile(r"<(sup|su)\b[^>]*>(.*?)</\1\s*>", re.S | re.I)
+_FN_REF_RE = re.compile(r"<ref\b[^>]*footnoteRef[^>]*>(.*?)</ref\s*>", re.S | re.I)
+SUPERSCRIPT_DIGITS = chr(0x2070) + chr(0xB9) + chr(0xB2) + chr(0xB3) + "".join(chr(c) for c in range(0x2074, 0x207A))
+_SUP_REF_RE = re.compile("(?<=[^\\s])([" + SUPERSCRIPT_DIGITS + "]{1,3})")
+_GPO_REF_RE = re.compile(r"\\(\d{1,3})\\")
+_BRACKET_REF_RE = re.compile("(?:(?<=[A-Za-z][A-Za-z])|(?<=[.,;:)\"'" + chr(0x2019) + chr(0x201D) + "]))"
+                             r"\[([1-9]\d{0,2})\](?=\s|$|[.,;:)])")
+
+
+def sup_digits(s):
+    """K099c: «³» -> «3» - the digits a run of Unicode superscript digits stands for."""
+    return "".join(str(SUPERSCRIPT_DIGITS.index(c)) for c in s if c in SUPERSCRIPT_DIGITS)
+
+
+def _pdf_footnote_keys(path):
+    """K099c: `[(before, digits)]` - every footnote reference PyMuPDF's geometry proves in the PDF `path` (the note
+    above), with up to 12 non-space characters of the text just before it; None when PyMuPDF is missing."""
+    try:
+        fitz = _pdfengine.load()
+    except ImportError:
+        return None
+    out = []
+    try:
+        d = fitz.open(path)
+    except Exception:                                   # noqa: BLE001 - an unreadable PDF proves nothing
+        return out
+    try:
+        for pg in d:
+            try:
+                dd = pg.get_text("dict", flags=fitz.TEXTFLAGS_TEXT)
+            except Exception:                           # noqa: BLE001
+                continue
+            spans = []
+            for bi, b in enumerate(dd.get("blocks", ())):
+                for ln in b.get("lines", ()):
+                    dx, dy = ln.get("dir", (1.0, 0.0))
+                    if dx < 0.99 or abs(dy) > 0.01:
+                        continue                        # a turned line: its boxes do not run left to right
+                    for sp in ln.get("spans", ()):
+                        if sp.get("text", "").strip() and (sp.get("size") or 0) > 0:
+                            spans.append((bi, sp))
+            if not spans:
+                continue
+            top = max(sp["size"] for _b, sp in spans)
+            ends = sorted((sp["bbox"][2], j) for j, (_b, sp) in enumerate(spans))
+            xs = [e for e, _j in ends]
+            for k, (_bk, sp) in enumerate(spans):
+                dg = sp["text"].strip()
+                if not _FN_DIGITS_RE.fullmatch(dg) or sp["size"] > _FN_SMALL * top:
+                    continue
+                x0, best = sp["bbox"][0], None
+                for _e, j in ends[bisect.bisect_left(xs, x0 - _FN_GAP[1] * top):
+                                  bisect.bisect_right(xs, x0 - _FN_GAP[0] * top)]:
+                    pv = spans[j][1]
+                    ps = pv["size"]
+                    if j == k or sp["size"] > _FN_SMALL * ps:
+                        continue
+                    gap = (x0 - pv["bbox"][2]) / ps
+                    rise = (pv["origin"][1] - sp["origin"][1]) / ps
+                    if (_FN_RISE[0] <= rise <= _FN_RISE[1] and _FN_GAP[0] <= gap <= _FN_GAP[1]
+                            and (best is None or abs(gap) < best[0])):
+                        best = (abs(gap), j)
+                if best is None:
+                    continue
+                j = best[1]
+                run = "".join(s["text"] for b2, s in spans[max(0, j - 8):j + 1] if b2 == spans[j][0])
+                before = "".join(normalise(run).split())[-_FN_CTX:]
+                if len(before) >= _FN_MIN_CTX:
+                    out.append((before, dg))
+    finally:
+        d.close()
+    return out
+
+
+def _pdf_footnote_keys_cached(path, cache_dir):
+    """K099c: `_pdf_footnote_keys`, measured once per file version and kept beside the extraction."""
+    try:
+        key = _layer_key(path)
+    except OSError:
+        return None
+    if key in _FN_MEMO:
+        return _FN_MEMO[key]
+    fp = (_cache_path(path, cache_dir)[:-4] + ".footnotes.json") if cache_dir else None
+    if fp and os.path.exists(fp):
+        try:
+            with io.open(fp, encoding="utf-8") as fh:
+                got = json.load(fh)
+            if got.get("v") == FOOTNOTES_VERSION:
+                _FN_MEMO[key] = [tuple(x) for x in got["keys"]]
+                return _FN_MEMO[key]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    keys = _pdf_footnote_keys(path)
+    if keys is not None:                                # PyMuPDF missing: nothing measured, nothing kept
+        _FN_MEMO[key] = keys
+        if fp:
+            _write_layer(fp, {"v": FOOTNOTES_VERSION, "keys": [list(k) for k in keys]})
+    return keys
+
+
+def _locate_refs(text, keys):
+    """K099c: the spans of `text` holding the PDF references `keys`, each found by the non-space characters before it
+    and its digits (the engines space a line differently); a key found more often than the page printed it is dropped -
+    an ambiguous place is never named."""
+    if not keys:
+        return []
+    tk = [i for i, c in enumerate(text) if not c.isspace()]
+    seq = "".join(text[i] for i in tk)
+    out = []
+    for (before, dg), n in collections.Counter(keys).items():
+        hits, i = [], seq.find(before + dg)
+        while i >= 0 and len(hits) <= n:
+            a = i + len(before)
+            if not seq[a + len(dg):a + len(dg) + 1].isdigit():     # «…itself,2», never the «2» of «…itself,25»
+                hits.append(a)
+            i = seq.find(before + dg, i + 1)
+        if len(hits) == n:
+            out += [(tk[a], tk[a + len(dg) - 1] + 1, dg, "pdf") for a in hits]
+    return out
+
+
+def _markup_refs(path, text):
+    """K099c: the spans of `text` (the page's `corpus_text`) its HTML / XML marks as footnote references - the page is
+    read again with each such element's text between two private-use characters, and used only when, without them, that
+    reading equals `text` exactly (nothing is guessed)."""
+    a, b = _FN_PUA
+    try:
+        with open(path, "rb") as fh:
+            raw = _decode_text(fh.read())
+    except OSError:
+        return []
+    if a in raw or b in raw:
+        return []
+    raw = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw, flags=re.S | re.I)
+
+    def wrap(m):
+        g = m.lastindex
+        if not _FN_INNER_RE.fullmatch(re.sub(r"<[^>]+>", "", m.group(g)).strip()):
+            return m.group(0)
+        s0 = m.start()
+        return m.group(0)[:m.start(g) - s0] + a + m.group(g) + b + m.group(0)[m.end(g) - s0:]
+    # The element around the number first: the live Policy Manual nests `<sup>[1]</sup>` in a link to «#footnote-1»,
+    # the Federal Register's page a link holding the bare «1» in `<sup>[ … ] </sup>` (both read 2026-12-05); a pair
+    # inside a pair counts once, as the outer one.
+    for rx in (_FN_SUP_RE, _FN_REF_RE, _FN_LINK_RE):
+        raw = rx.sub(wrap, raw)
+    if a not in raw:
+        return []
+    raw = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+    s = normalise(strip_scrape_artifacts(_text_finish(raw, path.lower())))
+    out, spans, opened, depth, i = [], [], None, 0, 0
+    while i < len(s):
+        c = s[i]
+        i += 1
+        if c != a and c != b:
+            out.append(c)
+            continue
+        if out and out[-1] == " " and s[i:i + 1] == " ":
+            i += 1                                      # « x » around a mark -> the one space the plain reading has
+        if c == a:
+            depth += 1
+            if depth == 1:
+                opened = len(out)
+            continue
+        depth = max(0, depth - 1)
+        if depth == 0 and opened is not None:
+            lo, hi = opened, len(out)
+            while lo < hi and out[lo] == " ":
+                lo += 1
+            while hi > lo and out[hi - 1] == " ":
+                hi -= 1
+            if hi > lo:
+                spans.append((lo, hi))
+            opened = None
+    if "".join(out) != text:
+        return []
+    return [(lo, hi, "".join(ch for ch in text[lo:hi] if ch.isdigit()), "markup") for lo, hi in spans]
+
+
+def _text_refs(text, pdf):
+    """K099c: the references a text proves by its own notation - GPO's «\\N\\» (not in a PDF's text), a superscript
+    digit glued to a word or a mark, and a glued «[N]» where the file's bracketed numbers rise as footnotes do."""
+    out = [] if pdf else [(m.start(), m.end(), m.group(1), "gpo") for m in _GPO_REF_RE.finditer(text)]
+    out += [(m.start(1), m.end(1), sup_digits(m.group(1)), "sup") for m in _SUP_REF_RE.finditer(text)]
+    br = list(_BRACKET_REF_RE.finditer(text))
+    nums = [int(m.group(1)) for m in br]
+    if len(nums) >= 2 and sum(1 for x, y in zip(nums, nums[1:]) if y > x) >= 0.75 * (len(nums) - 1):
+        out += [(m.start(), m.end(), m.group(1), "bracket") for m in br]
+    return out
+
+
+def footnote_refs(path, text, cache_dir=None):
+    """K099c: `[(start, end, digits, kind)]` - every footnote reference the file `path` PROVES (the note above) as a span
+    of `text`, its `corpus_text`; sorted, never overlapping. kind: «pdf» (typography), «markup», «gpo», «sup»,
+    «bracket»."""
+    low = path.lower()
+    pdf = low.endswith(".pdf")
+    out = []
+    if pdf:
+        out += _locate_refs(text, _pdf_footnote_keys_cached(path, cache_dir))
+    elif low.endswith((".html", ".htm", ".xml")):
+        out += _markup_refs(path, text)
+    out += _text_refs(text, pdf)
+    keep, last = [], -1
+    for r in sorted(out):
+        if r[0] >= last and r[3]:
+            keep.append(r)
+            last = r[1]
+    return keep
 
 
 def _choose_extraction(primary, alt):

@@ -67,6 +67,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A correct quotation that leaves out a footnote reference the page prints no longer reads OPERATOR or SCATTERED.**
+  A court's PDF prints a small raised «3» after «statute.», a Policy Manual page «[1]», a GPO text «\1\»; a drafter
+  leaves the reference out, as legal style does, and krokai read the missing digit as a changed word («the rule may be
+  inverted») in about 98 % of sampled places on two law shelves. A Policy Manual sentence copied from the browser with
+  its «[1]» glued to the word was accused too. Now `check` reads such a quotation a second time with the references the
+  PAGE PROVES taken out - a PDF digit printed smaller, raised and glued (PyMuPDF's geometry), a `<sup>` / `<SU>` /
+  `footnoteRef` / a link to a «#footnote» anchor, GPO's «\N\», a superscript digit, a «[N]» in a file that numbers its
+  footnotes that way - and grades it PUNCTUATION: listed, naming each reference and «(footnote omitted)». A digit is
+  never forgiven by its shape: the law's own glued numbers («RULES2», «AC21»), «within [90] days», a changed or dropped
+  section, year or pincite stay loud, and the quotation pasted with the reference reads as before. The page label of
+  the forgiven quotation is the verbatim one's.
 - **A lead-in that ends its line with a dash no longer turns a correct quotation of the next paragraph into
   ALTERED.** Statutes end a lead-in with a dash and open the paragraph on the next line («is amended—» / «(1) by
   striking»; GPO's text prints the dash as «--», the U.S. Code's text and XML as one hyphen). krokai glued a hyphen at

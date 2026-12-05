@@ -1014,6 +1014,81 @@ def _fragment_hits(text, corpus, min_words=8, min_chars=40, max_hits=5):
     return hits
 
 
+_FN_KIND = {"pdf": "a small raised number on the page", "markup": "a footnote reference in the page's markup",
+            "gpo": "GPO's footnote notation", "sup": "a superscript digit",
+            "bracket": "the file numbers its footnotes that way"}
+FOOTNOTE_STYLE = ("legal style leaves a footnote reference out of a quotation without an ellipsis and adds «(footnote "
+                  "omitted)» after the citation (the Indigo Book R8.3.6)")
+
+
+def _carried_refs_out(quote, corpus, view, hint):
+    """K099c: `(quotation, digits)` - the quotation with the footnote references it CARRIES taken out, each only where the
+    page proves a reference at that very place: the quotation's letters and digits must stand in a file of the footnote
+    view exactly as the page prints them, the reference's digits included - «responsibilities[1] that» as a browser
+    copies the live Policy Manual, «Act.2 Nothing» copied from a `<sup>2</sup>`, «statute. 3 We». None otherwise: a
+    changed number («\\57\\» where the page prints «\\56\\», measured on a GPO rule) never matches, and a digit no page
+    proves is never touched. `hint`: the file the first reading named, asked first."""
+    gone_by = getattr(view, "footnotes", {})
+    qn = normalise(prepare_quote(quote))
+    needle = alnum(qn)
+    apos = [i for i, ch in enumerate(qn) if ch.isalnum()]
+    if len(needle) < 20 or len(apos) != len(needle) or ELLIPSIS_RE.search(qn):
+        return None
+    cands = [hint] if hint in gone_by else []
+    i = corpus.ajoined.find(needle)
+    while i >= 0 and len(cands) < 6:
+        p = corpus.paths[bisect.bisect_right(corpus.astarts, i) - 1]
+        if p in gone_by and p not in cands:
+            cands.append(p)
+        i = corpus.ajoined.find(needle, i + 1)
+    from .corpus import strip_refs
+    for p in cands:
+        lo, hi = corpus.aspan(p)
+        s = corpus.ajoined.find(needle, lo, hi)
+        if s < 0:
+            continue
+        s -= lo
+        cuts, cum = [], 0
+        for g in gone_by[p]:
+            o = g["aat"] + cum                              # the reference's first digit in the file's own letters
+            cum += g["n"]
+            if not g["n"] or o < s or o + g["n"] > s + len(needle):
+                continue
+            a, b = apos[o - s], apos[o - s + g["n"] - 1] + 1
+            if not "".join(ch for ch in qn[a:b] if ch.isalnum()).isdigit():
+                continue
+            if 0 < a and b < len(qn) and (qn[a - 1], qn[b]) in (("[", "]"), (chr(92), chr(92))):
+                a, b = a - 1, b + 1
+            cuts.append((a, b, g["digits"], g["kind"]))
+        if cuts:
+            return strip_refs(qn, cuts)[0], [c[2] for c in cuts]
+    return None
+
+
+def _refs_inside(quote, where, view):
+    """K099c: the references the footnote view took out of `where` strictly INSIDE an occurrence of the quotation's
+    words - one before the first word or after the last is not part of the quotation."""
+    gone = getattr(view, "footnotes", {}).get(where) or []
+    for s, e in _occurrences(quote, where, view):
+        inside = [g for g in gone if s < g["aat"] < e]
+        if inside:
+            return inside
+    return []
+
+
+def _footnote_detail(inside, mine):
+    """K099c: the PUNCTUATION detail - each reference, the words before it and what proves it, and the convention."""
+    named = "; ".join("«%s» after «%s» (%s)" % (g["digits"], g["before"], _FN_KIND.get(g["kind"], g["kind"]))
+                      for g in inside[:4]) + (" and %d more" % (len(inside) - 4) if len(inside) > 4 else "")
+    if mine:
+        return ("our quotation carries the footnote reference%s %s where the page prints %s, as a copy from the page "
+                "gives it - the source prints %s as a footnote reference, not as the passage's words: %s; %s"
+                % ("s" if len(mine) > 1 else "", ", ".join("«%s»" % d for d in mine),
+                   "them" if len(mine) > 1 else "it", "them" if len(mine) > 1 else "it", named, FOOTNOTE_STYLE))
+    return ("the source prints a footnote reference inside the quoted words and our quotation leaves it out: %s; %s"
+            % (named, FOOTNOTE_STYLE))
+
+
 def check(quote, corpus, *a, **kw):
     """`_check_inner`, plus the two questions the text comparison cannot ask: did an editorial
     mark belong to the source, and is the file it found still the edition in force?
@@ -1084,6 +1159,35 @@ def check(quote, corpus, *a, **kw):
                 detail = ("our quotation writes the accent as a mark of its own («%s» U+%04X %s, as a PDF viewer "
                           "copies a Federal Register PDF) where the source prints the accented letter"
                           % (mk, ord(mk), unicodedata.name(mk, "")) + (" - " + d2 if d2 else ""))
+    # 🔴 K099c: A FOOTNOTE REFERENCE THE PAGE PRINTS INSIDE THE QUOTED WORDS. A decision's PDF prints «statute.3 We» with
+    # the «3» small and raised, a Policy Manual page `<sup>[1]</sup>`, a GPO text «\1\»; the drafter leaves it out, as
+    # legal style does, and the first reading saw a missing digit - OPERATOR («the rule may be inverted») or SCATTERED in
+    # about 98 % of sampled places. A second reading asks the corpus's footnote view (`Corpus.footnote_view`: only the
+    # references a page PROVES by typography or markup are taken out - never a digit by its shape, R76's «within [90]
+    # days» and the publishers' 5 326 unraised «RULES2» stay text). Then, for a quotation that CARRIES a reference spaced
+    # otherwise than the reader prints it - a browser copies the live Policy Manual as «responsibilities[1] that» - once
+    # more with the references it carries taken out, each only at the very place the page proves one (`_carried_refs_out`:
+    # a tie by number alone forgave «\57\» typed where a GPO rule prints «\56\»). The win set is the clean verdicts and
+    # the two truncations, VERIFIED becomes PUNCTUATION (listed, never silent), the detail names every reference; the
+    # first reading is untouched, so a quotation pasted as the reader prints the reference reads as before.
+    if verdict not in CLEAN:
+        fv = getattr(corpus, "footnote_view", None)
+        view = fv() if fv else None
+        if view is not None:
+            tries = [(quote, [])]
+            carried = _carried_refs_out(quote, corpus, view, where)
+            if carried:
+                tries.append(carried)
+            for q, mine in tries:
+                v2, w2, d2 = _check_inner(q, view, *a, **kw)
+                if not w2 or not (v2 in CLEAN or v2 in ("TRUNCATED_CONDITION", "TRUNCATED_OPENING")):
+                    continue
+                inside = _refs_inside(q, w2, view)
+                if not inside:
+                    continue
+                verdict, where = ("PUNCTUATION" if v2 == "VERIFIED" else v2), w2
+                detail = _footnote_detail(inside, mine) + (" - " + d2 if d2 else "")
+                break
     if marks:
         detail = ((detail + "; " if detail else "")
                   + "editorial/provenance mark(s) stripped before comparison: %s"
@@ -1176,6 +1280,12 @@ def _occurrences(quote, where, corpus, cap=6):
             i = aj.find(pieces[0], i + 1, hi)
         if found:
             break
+    # K099c: a quotation that leaves out a footnote reference the page prints stands in the footnote view's text of the
+    # file (built by `check`'s second reading); its offsets are mapped back, so the page and the zone are the verbatim's.
+    fv = getattr(corpus, "__dict__", {}).get("_footnote_view")
+    if not found and fv is not None and where in getattr(fv, "footnotes", {}):
+        return [(fv.footnote_source(where, s), fv.footnote_source(where, e - 1) + 1)
+                for s, e in _occurrences(quote, where, fv, cap)]
     return found
 
 

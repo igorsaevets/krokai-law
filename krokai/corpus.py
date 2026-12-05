@@ -30,7 +30,7 @@ import re
 from .normalize import alnum, dehyph
 from .readers import (corpus_text, no_text_layer, MIN_TEXT_LAYER, text_layer, page_table,  # noqa: F401
                       pdf_text_verdict, picture_pages, page_table_facts, marker_table, zone_table,
-                      decision_claim_unmet, OCR_HOW)
+                      decision_claim_unmet, OCR_HOW, footnote_refs)
 
 __all__ = ["Corpus", "walk", "copy_print", "COPY_SHARE", "COPY_LEN"]
 
@@ -244,6 +244,32 @@ def walk(roots, exts, skip_dirs=()):
                 if k not in seen:
                     seen.add(k)
                     yield p
+
+
+def strip_refs(t, refs):
+    """K099c: `(text, gone)` - `t` without the footnote references `refs` (`readers.footnote_refs`), each place spaced as
+    a drafter types the sentence («statute.3 We», «statute. 3 We», «statute.3We» -> «statute. We»; «itself2,» ->
+    «itself,»); `gone`, per reference: its `digits`, `kind`, where it stood in the new text (`at`) and in the new text's
+    letters and digits (`aat`), how many letters and digits went (`n`) and the source's words before it (`before`)."""
+    out, gone, last, pos, alen = [], [], 0, 0, 0
+    for s, e, dg, kind in refs:
+        if s < last:
+            continue
+        seg = t[last:s]
+        prev, nxt = t[s - 1:s], t[e:e + 1]
+        if prev == " " and nxt == " ":
+            e += 1                                          # «statute. 3 We»: one space stays
+        elif prev not in ("", " ") and nxt not in ("", " ") and (nxt.isalnum() or nxt in "([" + chr(0xA7) + "\"'"
+                                                                 + chr(0x201C)):
+            seg += " "                                      # «statute.3We»: the two words stay apart
+        out.append(seg)
+        pos += len(seg)
+        alen += len(alnum(seg))
+        gone.append({"digits": dg, "kind": kind, "at": pos, "aat": alen, "n": len(alnum(t[s:e])),
+                     "before": " ".join(t[max(0, s - 60):s].split()[-3:])})
+        last = e
+    out.append(t[last:])
+    return "".join(out), gone
 
 
 class Corpus(object):
@@ -570,7 +596,7 @@ class Corpus(object):
             return self
         v = Corpus.__new__(Corpus)
         v.__dict__.update(self.__dict__)
-        for memo in ("_copies", "_prints", "_alens", "_only", "_pages"):    # memos belong to their corpus
+        for memo in ("_copies", "_prints", "_alens", "_only", "_pages", "_footnote_view"):    # memos belong to their corpus
             v.__dict__.pop(memo, None)
         v.superseded = set()
 
@@ -674,7 +700,7 @@ class Corpus(object):
             return memo[key]
         v = Corpus.__new__(Corpus)
         v.__dict__.update(self.__dict__)
-        for name in ("_current_view", "_copies", "_prints", "_alens", "_only", "_pages"):
+        for name in ("_current_view", "_copies", "_prints", "_alens", "_only", "_pages", "_footnote_view"):
             v.__dict__.pop(name, None)
         v.superseded = set()
         v.paths = list(key)
@@ -698,6 +724,67 @@ class Corpus(object):
         v._index_of = {p: i for i, p in enumerate(v.paths)}
         memo[key] = v
         return v
+
+    # -- K099c: the footnote references a page proves ---------------------------------------------
+    def footnote_view(self):
+        """K099c: the files whose pages PROVE footnote references (`readers.footnote_refs` - the PDF's typography, the
+        page's markup, GPO's «\\N\\»), indexed again with those references taken out (`strip_refs`); None when no file
+        proves one. Built on first need and kept, like `left_out_view`: `verify.check` asks it a second reading of a
+        quotation the corpus does not grade clean, and `verify._occurrences` maps a match in it back to the file's own
+        offsets (`footnote_source`) so the page and the zone are named as for a verbatim quotation. A view holds no
+        footnote view of its own."""
+        if "_footnote_view" in self.__dict__:
+            return self.__dict__["_footnote_view"]
+        refs = self.__dict__.setdefault("_fn_refs", {})     # path -> its references: the same text in every view
+        keep, texts, gone = [], [], {}
+        for k, p in enumerate(self.paths):
+            t = self.texts[k]
+            if not t or t[0] == "\x00":
+                continue                                    # blanked by `current_view`
+            if p not in refs:
+                try:
+                    refs[p] = footnote_refs(p, t, self.__dict__.get("cache_dir"))
+                except Exception:                           # noqa: BLE001 - advisory: nothing proven, nothing forgiven
+                    refs[p] = []
+            if refs[p]:
+                t2, g = strip_refs(t, refs[p])
+                keep.append(p)
+                texts.append(t2)
+                gone[p] = g
+        v = None
+        if keep:
+            v = Corpus.__new__(Corpus)
+            v.__dict__.update(self.__dict__)
+            for name in ("_current_view", "_copies", "_prints", "_alens", "_only", "_pages", "_zones", "_marks",
+                         "_left_out"):
+                v.__dict__.pop(name, None)
+            v.paths, v.texts = keep, texts
+            v.starts, v.astarts, v.hstarts, abuf, hbuf = [], [], [], [], []
+            pos = apos = hpos = 0
+            for t in texts:
+                at, ht = alnum(t), dehyph(t)
+                v.starts.append(pos)
+                v.astarts.append(apos)
+                v.hstarts.append(hpos)
+                abuf.append(at)
+                hbuf.append(ht)
+                pos += len(t) + len(self.SEP)
+                apos += len(at) + 1
+                hpos += len(ht) + len(self.SEP)
+            v.joined = self.SEP.join(texts)
+            v.ajoined = "\x00".join(abuf)
+            v.hjoined = self.SEP.join(hbuf)
+            v.ends = [s + len(t) for s, t in zip(v.starts, texts)]
+            v._index_of = {p: i for i, p in enumerate(keep)}
+            v.footnotes = gone
+            v.__dict__["_footnote_view"] = None
+        self.__dict__["_footnote_view"] = v
+        return v
+
+    def footnote_source(self, path, aoff):
+        """K099c, on a footnote view: the file's OWN letters-and-digits offset for `aoff`, an offset in this view's text
+        of `path` - the reference digits taken out before it are counted back in."""
+        return aoff + sum(g["n"] for g in getattr(self, "footnotes", {}).get(path, ()) if g["aat"] <= aoff)
 
     # -- K018: the page of a match ----------------------------------------------------------------
     def aspan(self, path):
