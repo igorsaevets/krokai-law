@@ -1889,12 +1889,14 @@ def build_parser():
         help="download a court decision AND prove it names the party, subject and court"))
     p.add_argument("url", help="URL of the decision (PDF, HTML - anything read_any can read)")
     p.add_argument("--party", required=True, metavar="TEXT",
-                   help="the applicant/petitioner name or a distinctive fragment; a bare "
-                        "surname collides between cases - prefer 'Smith, 12 I&N Dec. 205'")
+                   help="the applicant/petitioner name as the decision's caption prints it, or a "
+                        "distinctive fragment of it (a bare surname collides between cases); not the "
+                        "citation - a decision prints its caption and its citation apart")
     p.add_argument("--subject", required=True, metavar="TEXT",
                    help="the legal issue the opinion decides (e.g. 'adjustment of status')")
     p.add_argument("--court", required=True, metavar="TEXT",
-                   help="the deciding body ('BIA', 'AAO', 'Ninth Circuit', 'Supreme Court')")
+                   help="the deciding body as the decision prints it: 'Decided by Board' (I&N Dec. "
+                        "volumes 8-22 print no 'BIA' of their own), 'BIA', 'AAO', 'Ninth Circuit'")
     p.add_argument("--into", metavar="DIR",
                    help="destination folder for successful writes (default: <matter>/precedents)")
     p.add_argument("--allow-unknown-source", action="store_true",

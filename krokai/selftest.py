@@ -10316,6 +10316,120 @@ def suite_k047e_limiter_vocabulary(tmp):
        and not LIMITER_RE.match("limited to the following"), LIMITER_RE.pattern)
 
 
+def suite_k100_fetch_precedent(tmp):
+    """K100 (2026-12-05): `fetch-precedent` called the RIGHT decision «THIS IS NOT THE PRECEDENT YOU ASKED FOR». A census
+    of EOIR's own PDFs found no scan (every one carried text) and three real causes: «BIA» stands in an I&N decision of
+    volumes 8-22 only inside other decisions' citations (its own line reads «Decided by Board <date>»), the help's
+    «Smith, 12 I&N Dec. 205» stands in no decision, and a curly apostrophe on the page met a straight one typed. A
+    refusal now names what the text prints instead and keeps the strong line for a miss nothing explains; a PDF with
+    no usable text layer is named a scan, with the OCR advice. No network: a stand-in `requests` serves the bytes."""
+    import argparse
+    import types
+    from krokai import precedent
+    from krokai.citations import load_packs
+    from krokai.cli import build_parser
+    packs = load_packs(["us-federal"])
+    seq = [0]
+
+    class _Resp(object):
+        def __init__(self, url, body, ctype):
+            self.url, self.status_code, self.content = url, 200, body
+            self.headers = {"Content-Type": ctype}
+
+    def run(fname, body, ctype, party, subject, court):
+        seq[0] += 1
+        url = "https://www.justice.gov/eoir/vll/intdec/vol10/" + fname
+        fake = types.ModuleType("requests")
+        fake.get = lambda u, **kw: _Resp(u, body, ctype)
+        real_mod = sys.modules.get("requests")
+        sys.modules["requests"] = fake
+        root = os.path.join(tmp, "k100-%d" % seq[0])
+        os.makedirs(root)
+        out = []
+        try:
+            res = precedent.fetch_precedent(url, party, subject, court, root, packs=packs, printer=out.append)
+        finally:
+            if real_mod is not None:
+                sys.modules["requests"] = real_mod
+            else:
+                sys.modules.pop("requests", None)
+        return res, "\n".join(out)
+
+    old = ("Interim Decision #1281\nMATTER OF EXAMPLE-NAME\nIn DEPORTATION Proceedings\n"
+           "Decided by Board May 7, 1963\n" + "An alien convicted in 1956 of unlawful possession is deportable. "
+           "The respondent appeals from the order of the special inquiry officer.\n" * 4).encode("utf-8")
+    strong = "THIS IS NOT THE PRECEDENT YOU ASKED FOR"
+    (okf, dest, info), out = run("1281.txt", old, "text/plain", "EXAMPLE-NAME", "deportable", "BIA")
+    ok("k100: an old decision asked for with --court BIA is NOT KEPT and not called another precedent - its own "
+       "«Decided by Board» line is named, with the re-run",
+       not okf and (info or {}).get("stage") == "verify" and "NOT KEPT" in out and strong not in out
+       and "«Decided by Board May 7, 1963»" in out and 're-run with --court "Decided by Board"' in out, out[-600:])
+    (okf, dest, info), out = run("1281.txt", old, "text/plain", "EXAMPLE-NAME", "deportable", "Decided by Board")
+    ok("k100: re-run with the decision's own line, the same file is verified and saved",
+       okf and dest and os.path.exists(dest) and "verified and saved" in out, out[-400:])
+    (okf, dest, info), out = run("1281.txt", old, "text/plain", "Example-Name, 10 I&N Dec. 254", "deportable",
+                                 "Decided by Board")
+    ok("k100: the party typed as «Name, V I&N Dec. P» names the name that stands and the citation that does not",
+       not okf and (info or {}).get("explained") == ["party"] and strong not in out
+       and "«Example-Name» stands in the text" in out and 're-run with --party "Example-Name"' in out, out[-600:])
+    (okf, dest, info), out = run("1281.txt", old, "text/plain", "SMITH", "deportable", "Decided by Board")
+    ok("k100: a name the text does not print keeps «THIS IS NOT THE PRECEDENT YOU ASKED FOR» and the «another "
+       "Smith» line (green path of the strong refusal)",
+       not okf and strong in out and "another Smith" in out and "NOT KEPT" not in out, out[-600:])
+    apo, straight = chr(0x2019), "'"
+    page = ("Cite as 26 I&N Dec. 537 (AAO 2015)\nMatter of O%sNEIL%sS BAKERY, INC.\nDecided April 9, 2015\n"
+            % (apo, apo) + "The petitioner seeks to employ the beneficiary as a baker.\n" * 6).encode("utf-8")
+    (okf, dest, info), out = run("3831.txt", page, "text/plain", "O'Neil's Bakery", "beneficiary", "AAO")
+    ok("k100: a curly apostrophe on the page and a straight one typed match (read as `quote` reads a page)",
+       okf and "verified and saved" in out, out[-500:])
+    page2 = page.decode("utf-8").replace(apo, straight).encode("utf-8")
+    (okf, dest, info), out = run("3832.txt", page2, "text/plain", "O%sNeil%ss Bakery" % (apo, apo), "beneficiary",
+                                 "AAO")
+    ok("k100: ... and the reverse - a curly one typed, a straight one printed", okf, out[-500:])
+    ap = build_parser()
+    sub = [a for a in ap._actions if isinstance(a, argparse._SubParsersAction)][0]
+    helps = {a.dest: a.help or "" for a in sub.choices["fetch-precedent"]._actions}
+    deciding = getattr(precedent, "_deciding_body", lambda t: (None, "<no _deciding_body>"))  # red, not a crash
+    bodies = [deciding(t)[1] for t in (
+        "Interim Decision #3012\nDecided by Board April, 8, 1986\n",
+        "Decided by the Associate Commissioner, Examinations, May 3, 1990",
+        "Decided by Board of Immigration Appeals February 13, 2017", "Cite as 23 I&N Dec. 1 (BIA 2000)")]
+    ok("k100: the deciding body stops at the date, a comma after the month included",
+       bodies == ["Decided by Board", "Decided by the Associate Commissioner",
+                  "Decided by Board of Immigration Appeals", "BIA"], str(bodies))
+    ok("k100: the help no longer advises «Smith, 12 I&N Dec. 205» and names «Decided by Board» for --court",
+       "I&N Dec. 205" not in helps.get("party", "") and "Decided by Board" in helps.get("court", ""), str(helps)[:400])
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except Exception:                                                   # noqa: BLE001
+        ok("k100: (skipped) PyMuPDF not installed, cannot build a scan / an OCR-layer fixture", True)
+        return
+    doc = fz.open()
+    pg = doc.new_page()
+    pix = fz.Pixmap(fz.csRGB, fz.IRect(0, 0, 60, 60), False)
+    pix.set_rect(pix.irect, (120, 120, 120))
+    pg.insert_image(fz.Rect(72, 72, 400, 400), pixmap=pix)
+    scan = doc.tobytes()
+    (okf, dest, info), out = run("2027.pdf", scan, "application/pdf", "EXAMPLE-NAME", "visa", "Decided by Board")
+    ok("k100: a PDF with no text layer is named a scan with the OCR advice - never «not the precedent»",
+       not okf and (info or {}).get("stage") == "read" and "no usable text layer" in out and "--redo-ocr" in out
+       and strong not in out and "NOT KEPT" not in out, out[-600:])
+    doc = fz.open()
+    pg = doc.new_page()
+    pg.insert_image(fz.Rect(0, 0, 595, 842), pixmap=pix)
+    pg.insert_text((72, 90), "MATTER OF EXAMPLE-NAME In Visa Petition Proceedings Decided by Board December 4, 1970",
+                   fontsize=9, render_mode=3)
+    for i in range(12):
+        pg.insert_text((72, 120 + 14 * i), "The petitioner seeks preference classification for the beneficiary "
+                       "as his spouse.", fontsize=9, render_mode=3)
+    (okf, dest, info), out = run("2028.pdf", doc.tobytes(), "application/pdf", "SMITH", "spouse", "Decided by Board")
+    ok("k100: a refusal over an OCR text layer says so (a criterion can be the OCR engine's misreading) and does "
+       "not call it another precedent",
+       not okf and "OCR TEXT LAYER (" in out and "misread" in out and strong not in out
+       and "an OCR misreading or another decision" in out, out[-600:])
+
+
 def suite_k047d_sentence_openers(tmp):
     """K047d (2026-12-05): a heading starts a sentence of its own in the reading list. The corpus text is flat and the
     splitter ends a sentence at a stop only, so a markdown «## heading», a whole-line «*Special Considerations*», a
@@ -14619,6 +14733,7 @@ def main():
         suite_k099c_footnote_refs(tmp)
         suite_k047d_sentence_openers(tmp)
         suite_k047e_limiter_vocabulary(tmp)
+        suite_k100_fetch_precedent(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

@@ -67,6 +67,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`fetch-precedent` no longer calls the right decision «not the precedent you asked for».** A 1970 Board
+  decision downloaded from EOIR was refused «THIS IS NOT THE PRECEDENT YOU ASKED FOR - 1 criterion missing: --court»,
+  and the cause was taken for a scan. 130 downloads of EOIR's own decision PDFs (125 decisions, volumes 8-30, the
+  old ones first) through this command, each asked for by the name EOIR lists, the court in its citation and a word
+  every decision prints: 51 refusals of the right decision that way, 2 files scans. «BIA» stands in a decision
+  of volumes 8-22 only inside other decisions' citations or inside a word («Arabian») - those volumes name the
+  deciding body in a line of their own, «Decided by Board <date>» - so 36 of 100 such Board decisions had no «BIA»
+  at all (and the same coincidence passes «BIA» on a decision of another body; the citation's tribunal is `check`'s
+  to compare, against EOIR's list). The name typed as the help advised, «Smith, 12 I&N Dec. 205», stood in 3 of
+  the 130: a decision prints its caption and its citation apart. 98 of the 130 are an OCR layer over a scan, where
+  a name is what the OCR engine read (the listed name was not found in 21 of them - mostly letters the OCR misread, once a typo in EOIR's list). Now a criterion is read as `quote` reads a
+  page (curly and straight apostrophes, dashes, a line-break hyphen); a refusal names what the text prints instead -
+  the decision's own «Decided by …» or «Cite as … (BIA …)» line, the name standing without the citation - with
+  the re-run that would match, and says when the text is an OCR layer; «THIS IS NOT THE PRECEDENT YOU ASKED FOR»
+  stays for a miss in typeset text that nothing explains. A PDF with no usable text layer is named a scan, with the
+  OCR advice. The same 130 files through the new code: 77 kept as before, 2 more kept, 49 refused with the reason,
+  0 called another decision, the 2 scans named. Nothing refused is kept; the exit codes are unchanged. The
+  `--party` and `--court` help say the same.
+
 - **The reading list's limiter note names words that limit, and no longer names words that do not.** The note
   borrowed `check`'s list of limiting words, so it named «provided» wherever it stood - in a real matter's law library
   a proviso at most one time in three («as provided in», «information provided by», a U.S. Code note's «… Stat. 2080,

@@ -13,11 +13,14 @@ carried enough to distinguish them.
 The fix is not to trust any of those, it is to READ THE DOWNLOADED TEXT and require three
 distinctive tokens to appear in it BEFORE the file is kept:
 
-* ``--party``    the applicant or petitioner's name, ideally as a distinctive fragment ("Smith,
-                 12 I&N Dec. 205" is safer than "Smith"; a bare surname collides between cases)
+* ``--party``    the applicant or petitioner's name as the decision's own caption prints it - a
+                 distinctive fragment of a longer name beats a bare surname, which collides between
+                 cases; never the citation: a decision prints its caption and its citation apart,
+                 and I&N Dec. volumes 8-22 print no citation of their own at all (K100)
 * ``--subject``  the legal issue ("adjustment of status", "removal proceedings", "hardship
                  waiver") - a word the opinion body itself uses
-* ``--court``    the deciding body ("BIA", "AAO", "Board of Immigration Appeals",
+* ``--court``    the deciding body as the decision prints it ("Decided by Board" - the line I&N
+                 Dec. volumes 8-22 name it in -, "BIA" in a later volume's «Cite as» line, "AAO",
                  "Ninth Circuit", "Supreme Court")
 
 If any of the three is missing from the extracted body, the download is deleted from the inbox
@@ -65,11 +68,77 @@ SEARCH_HEAD_BYTES = 200_000
 
 
 def _normalise_for_search(text):
-    """Lower-case, whitespace-collapsed. Case matters nowhere in a legal caption, and line
-    wrapping is a rendering choice this check must not be sensitive to."""
+    """Lower-case, whitespace-collapsed, read as `quote` reads a page. Case matters nowhere in a
+    legal caption, and line wrapping is a rendering choice this check must not be sensitive to.
+
+    K100: typography too (`normalize.normalise` - curly quotes and apostrophes, dashes, no-break
+    spaces, a line-break hyphen). A company's name printed with a curly apostrophe in an EOIR PDF
+    and typed with a straight one from the list was «not the precedent you asked for»."""
     if not text:
         return ""
-    return re.sub(r"\s+", " ", text.lower())
+    from .normalize import normalise
+    return re.sub(r"\s+", " ", normalise(text).lower())
+
+
+# 🔴 K100: A REFUSAL SAYS WHAT THE TEXT PRINTS INSTEAD - «NOT THE PRECEDENT» ONLY WHEN NOTHING EXPLAINS IT.
+#
+# A 1970 BIA decision fetched from justice.gov was refused «THIS IS NOT THE PRECEDENT YOU ASKED FOR - 1
+# criterion missing: --court» and the cause was taken for a scan. A census of EOIR's own PDFs through this
+# command (2026-12-05; volumes 8-30, the old ones first) found no scan - every file carried text, typeset or
+# an OCR layer - and found what does send a user off to look for another file:
+# * «BIA», the court as a citation names it, stands in a decision of I&N Dec. volumes 8-22 only inside
+#   OTHER decisions' citations «(BIA 1975)» or inside a word («Arabian», «Columbia»): those volumes name
+#   the deciding body in a line of their own, «Decided by Board <date>». The right decision was refused
+#   whenever it cited no «(BIA …)» case - and the same coincidence passed «BIA» on a decision of another
+#   body (the citation's tribunal is `check`'s to compare, against EOIR's own list - K043b);
+# * the party in the form this command's help advised, «Smith, 12 I&N Dec. 205», stood in none of them:
+#   a decision prints its caption and its citation apart, and volumes 8-22 print no citation at all;
+# * a curly apostrophe on the page, a straight one typed (fixed in `_normalise_for_search`).
+# So a refusal names, for each criterion it did not find, what the text prints instead - the decision's
+# own deciding-body line, the name standing without the citation - and keeps the strong line for the case
+# it was written for (AOS R79 §5, «another Smith»): a criterion missing with nothing to explain it.
+_CITED_AT = re.compile(
+    r"[,\s]*\b\d{1,4}\s+(?:I\.?\s*&\s*N\.?\s*Dec\.?|U\.\s*S\.|S\.\s*Ct\.|F\.\s*(?:2d|3d|4th)|"
+    r"F\.\s*Supp\.(?:\s*[23]d)?)\s*\d+\b.*$", re.I)
+_DECIDED_BY = re.compile(r"(?i)\bdecided\s+by\s+[^\n]{2,80}")
+_DECIDED_BODY = re.compile(
+    r"(?i)^decided\s+by\s+((?:the\s+)?[a-z][a-z.\- ]*?)\s*(?=\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|"
+    r"nov|dec)[a-z]*\.?[\s,]|\d|[,;(]|$)")
+_CITE_AS = re.compile(r"(?i)\bcite\s+as\s+\d+\s+I\s*&\s*N\s+Dec\.?\s+\d+\s*\(([^)\n]{2,40})\)")
+_HEAD_LINES = 6000           # the deciding-body line stands in a decision's first page
+
+
+def _deciding_body(text):
+    """The decision's own words for who decided it: `(line, body)` from «Decided by <body> <date>», else from
+    «Cite as N I&N Dec. P (<body> <year>)»; `(None, None)` when the text prints neither."""
+    head = (text or "")[:_HEAD_LINES]
+    m = _DECIDED_BY.search(head)
+    if m:
+        line = re.sub(r"\s+", " ", m.group(0)).strip()
+        b = _DECIDED_BODY.match(line)
+        body = b.group(1).strip() if b else ""
+        return line, ("Decided by " + body if body else None)
+    m = _CITE_AS.search(head)
+    if m:
+        body = re.sub(r"\s*\d{4}\s*$", "", m.group(1)).strip()
+        return re.sub(r"\s+", " ", m.group(0)).strip(), (body or None)
+    return None, None
+
+
+def _explain(text, head, label, value):
+    """Why a criterion the user typed is missing, from the text itself: `(why, retry)` or `(None, None)`."""
+    if label == "party":
+        m = _CITED_AT.search(value or "")
+        name = (value or "")[:m.start()].strip(" ,") if m else ""
+        if name and _normalise_for_search(name) in head:
+            return ("«%s» stands in the text; the citation does not stand beside it - a decision prints its "
+                    "caption and its citation apart (I&N Dec. volumes 8-22 print no citation at all)"
+                    % name, name)
+    if label == "court":
+        line, body = _deciding_body(text)
+        if line:
+            return ("the decision names its deciding body in its own words: «%s»" % line[:100], body)
+    return None, None
 
 
 def verify_criteria(text, party, subject, court):
@@ -92,6 +161,33 @@ def verify_criteria(text, party, subject, court):
         if needle not in head:
             missing.append((label, value or ""))
     return (not missing, missing)
+
+
+def _scan_why(path, text):
+    """K100: why a downloaded PDF's text layer is unusable (`readers.pdf_text_verdict`: no text at all, page
+    furniture over scanned pages, an OCR layer that read almost nothing), or "" - any other file: ""."""
+    if not path.lower().endswith(".pdf"):
+        return ""
+    from .readers import pdf_text_verdict
+    try:
+        bad, why = pdf_text_verdict(path)
+    except Exception:                                                   # noqa: BLE001
+        return "" if (text or "").strip() else "no text at all"
+    return (why or "no usable text") if bad else ""
+
+
+def _ocr_note(path):
+    """K100 / K024: the line a refusal adds when the text it compared is an OCR layer, or ""."""
+    from .readers import text_layer, ocr_pages_cell
+    try:
+        lay = text_layer(path)
+    except Exception:                                                   # noqa: BLE001
+        return ""
+    if not lay or lay.get("class") not in ("ocr", "mixed"):
+        return ""
+    return ("OCR TEXT LAYER (%s): the text compared is what an OCR engine read from a scanned image - a "
+            "name or a word can be missing because it was misread; compare the page image"
+            % ocr_pages_cell(lay))
 
 
 def _refuse_bad_criteria(party, subject, court, printer):
@@ -185,27 +281,65 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
         return False, None, {"stage": "read", "reason": "extraction failed",
                              "error": type(exc).__name__}
 
+    scan_why = _scan_why(inbox_path, text)
+    if scan_why:
+        # K100: a scan is no wrong decision - nothing was compared. Said so, with the OCR advice (K098c).
+        from .readers import OCR_HOW
+        printer("🔴 the downloaded PDF has no usable text layer - %s. Its words are pictures, so the party, "
+                "the subject and the court were never compared: this says nothing about whether it is the "
+                "decision you asked for. Nothing kept (`krokai fetch <URL>` saves the same bytes in the inbox)."
+                % scan_why)
+        printer("   %s." % OCR_HOW)
+        _delete_from_inbox(inbox_path, printer)
+        return False, None, {"stage": "read", "reason": "no usable text layer", "why": scan_why}
     if not (text or "").strip():
-        printer("🔴 the downloaded file has NO extractable text - a scan, a JS-only page, or a "
-                "reader missing an engine. Nothing kept.")
+        printer("🔴 the downloaded file has NO extractable text - a page its scripts fill in, or an "
+                "empty body. Nothing kept.")
         _delete_from_inbox(inbox_path, printer)
         return False, None, {"stage": "read", "reason": "no extractable text"}
 
     ok, missing = verify_criteria(text, party, subject, court)
     if not ok:
+        head = _normalise_for_search(text[:SEARCH_HEAD_BYTES])
+        rows = [(label, value) + _explain(text, head, label, value) for label, value in missing]
+        explained = all(why for _l, _v, why, _r in rows)
+        ocr_note = _ocr_note(inbox_path)
         printer("")
-        printer("🔴 THIS IS NOT THE PRECEDENT YOU ASKED FOR - %d criteri%s missing from the "
-                "first %d KB of extracted text:"
-                % (len(missing), "on" if len(missing) == 1 else "a",
-                   SEARCH_HEAD_BYTES // 1000))
-        for label, value in missing:
+        if explained:
+            printer("🔴 NOT KEPT - %d criteri%s not in the first %d KB of extracted text the way you "
+                    "typed %s; what the text prints instead:"
+                    % (len(missing), "on" if len(missing) == 1 else "a", SEARCH_HEAD_BYTES // 1000,
+                       "it" if len(missing) == 1 else "them"))
+        elif ocr_note:
+            # K100: 26 of 26 such refusals of the RIGHT decision in the census stood in an OCR layer - the name
+            # misread by the OCR engine: there a miss is no evidence of another decision.
+            printer("🔴 NOT KEPT - %d criteri%s not found in the first %d KB of an OCR text layer - an OCR "
+                    "misreading or another decision; compare the page image:"
+                    % (len(missing), "on" if len(missing) == 1 else "a", SEARCH_HEAD_BYTES // 1000))
+        else:
+            printer("🔴 THIS IS NOT THE PRECEDENT YOU ASKED FOR - %d criteri%s missing from the "
+                    "first %d KB of extracted text:"
+                    % (len(missing), "on" if len(missing) == 1 else "a",
+                       SEARCH_HEAD_BYTES // 1000))
+        for label, value, why, retry in rows:
             printer("   --%-8s %s" % (label, value))
+            if why:
+                printer("              %s" % why)
+            if retry:
+                printer('              if that is the %s you meant, re-run with --%s "%s"'
+                        % ("name" if label == "party" else "body", label, retry))
+        if ocr_note:
+            printer("   🟡 %s" % ocr_note)
         printer("")
-        printer("   AOS measured: an assistant saved 'another Smith' from the same volume; the "
-                "'wrong file' shape lives in exactly this window. Nothing kept.")
+        if explained:
+            printer("   Nothing kept.")
+        else:
+            printer("   AOS measured: an assistant saved 'another Smith' from the same volume; the "
+                    "'wrong file' shape lives in exactly this window. Nothing kept.")
         _delete_from_inbox(inbox_path, printer)
         return False, None, {"stage": "verify", "reason": "criteria not found",
-                             "missing": missing}
+                             "missing": missing,
+                             "explained": [label for label, _v, why, _r in rows if why]}
 
     # ---- everything passed: move into the precedents folder, stamp the meta ---------------
     dest_root = dest_dir or os.path.join(root, "precedents")
