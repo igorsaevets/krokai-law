@@ -10,7 +10,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.29.0] - 2026-12-05
+
+The largest release so far: everything below reached `main` after 0.28.0, and most of it changes a verdict
+about the sources an immigration filing cites. Re-run `krokai check` on any draft 0.28.0 graded before it is
+filed - REPORT.md names the version that graded it. How to update: «Upgrading from 0.28.0» at the end of this
+section. What changes for you, in short:
+
+- A Policy Manual page saved from uscis.gov is only its own chapter. A quotation of a chapter you never
+  downloaded no longer reads «the cited source IS on disk and these words are not in it» (the shape a
+  fabrication makes) but «not in your sources folder - download it», and words of one chapter cited under
+  another chapter's address no longer read as a match. Parts past L («8 USCIS-PM O.6») are addresses.
+- A correct quotation of GPO's U.S. Code / CFR text or of a Federal Register PDF, typed with ordinary
+  quotation marks and dashes, verifies instead of reading PUNCTUATION; so does one of a law page saved in
+  windows-1252 (the Foreign Affairs Manual's pages) and one in a UTF-16 draft (Windows PowerShell's `>`).
+- `check` reads every «I&N Dec.» citation against EOIR's own list of published decisions, offline, and names
+  a wrong tribunal, year or name; it lists an unfilled «[filing date]» in a filed draft, and `close`
+  refuses while one stands.
+- A real .gov site is no longer refused as a lookalike; `fetch-precedent` no longer refuses the right
+  decision; `doctor` ends `STATUS: LIMITED`, with the one command that fixes it, on an install that cannot
+  download law or read a .docx or a PDF - a bare `pip install krokai`.
 
 ### Added
 
@@ -406,6 +425,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   decision. A BIA decision's sentence cited to a decision it cites read `verified` with the address
   matched; it now reads `found elsewhere`. `bank add` refuses the citing decision's file under the cited
   decision's address, where it used to accept it.
+
+### Upgrading from 0.28.0
+
+Measured on Windows on throwaway installs of 0.28.0 from PyPI, with pipx 1.19.2 and uv 0.13.10:
+
+- Installed with pip: run `python -m krokai upgrade` (or `pip install -U krokai`). `krokai upgrade` run
+  through the install's `krokai.exe` stops before pip, changes nothing and prints that command - with
+  Windows' TEMP folder on the install's drive and on another drive; nothing is left half-installed.
+- Installed with pipx or uv: `krokai upgrade` runs `pipx upgrade krokai` / `uv tool upgrade krokai`, and
+  the install is 0.29.0 afterwards. The `krokai.exe` it was started from cannot be replaced while it
+  runs, so pipx warns that the file «does not match» and uv prints «Failed to install entrypoint»; that
+  old `krokai.exe` keeps working and starts 0.29.0. You can also run `pipx upgrade krokai` or `uv tool
+  upgrade krokai` yourself. A uv install pinned to a version (`uv tool install krokai==0.28.0`) stays on
+  it, as uv's hint says; `uv tool install krokai@latest` takes the new release.
+- The assistant block 0.28.0 wrote into a matter's CLAUDE.md is the one 0.29.0 writes: nothing to refresh.
+- After the update a bare install (`pip install krokai`, no extras) ends `doctor` with `STATUS: LIMITED`
+  and the one command that adds the missing readers: that is the new check speaking, not a failed update.
+- An installed 0.28.0 states this release by itself once it has been 24 hours on PyPI (one check a day at
+  most; off with `KROKAI_UPDATE_CHECK=0`).
 
 ## [0.28.0] - 2026-11-30
 
