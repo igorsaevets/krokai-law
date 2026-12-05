@@ -10241,6 +10241,81 @@ def suite_k099c_footnote_refs(tmp):
        "PUNCTUATION" in out and "(footnote omitted)" in out, out[:800])
 
 
+def suite_k047e_limiter_vocabulary(tmp):
+    """K047e (2026-12-05): the reading list's limiter note reads its OWN vocabulary - `LIMITER_RE`'s words plus
+    limiting phrasings it had no word for («limited to», «solely», «so long as», «in no event» …), minus the uses that
+    limit nothing: a MENTION of a phrase (8 CFR 245.1(d)(2): «The parenthetical phrase other than … shall be limited
+    to:»), «provided» that is no proviso («information provided by», «as provided in», a U.S. Code note's «Stat. …,
+    provided that:»), a list «not limited to», «not only … but also», «may or may not», «as if», «absent from»,
+    USCIS's SAVE. `LIMITER_RE` itself - `check`'s truncation verdicts - keeps its words. Order of part 2 only."""
+    from krokai import reading as R
+    from krokai.normalize import normalise
+    from krokai.verify import LIMITER_RE
+
+    def note(law, quote):
+        """The limiter note the product writes for `quote` in `law` (normalised as the corpus is), or ''."""
+        text, q = normalise(law), normalise(quote)
+        i = text.find(q)
+        if i < 0:
+            return "QUOTE NOT IN THE FIXTURE"
+        facts = R.signals({"quote": q, "near": ["x"], "verdict": "VERIFIED"}, R.passage(text, [(i, i + len(q))]), [])
+        return next((x for n, x in facts if n == "limiter"), "")
+
+    LATER = "in the source: «%s» later in their own sentence"
+    got = note("(2) The parenthetical phrase other than through no fault of his or her own or for technical reasons "
+               "shall be limited to: (i) Inaction of another individual or organization designated by regulation; or "
+               "(ii) A technical violation resulting from inaction of the Service. The officer decides each case.",
+               "A technical violation resulting from inaction of the Service")
+    ok("k047e: «The parenthetical phrase other than …» is a mention - the lead-in's real limit «limited to» is named",
+       got == "in the source: «limited to» earlier in the quoted words' own sentence, before the first item of the "
+       "list they stand in", got)
+    got = note("The information provided by the applicant is considered as provided in paragraph (b), provided that "
+               "the applicant signs the form. The officer decides each case.", "is considered")
+    ok("k047e: «information provided by» / «as provided in» are participles - the proviso «, provided that» is named",
+       got == LATER % "provided", got)
+    for name, law, quote in (
+            ("«provided that:» opening a quoted text (the law stated)",
+             "Section 308 of the Act, as amended, provided that: the amendments made by this section shall take effect "
+             "on the date of the enactment of this Act. The officer decides.",
+             "the amendments made by this section shall take effect"),
+            ("a U.S. Code note's «… 124 Stat. 2080, provided that the amendment …» (a statute citation is the subject)",
+             "Pub. L. 111-203, title X, July 21, 2010, 124 Stat. 2080, provided that the amendment made by section 1082 is "
+             "effective on July 21, 2010. The officer decides.", "the amendment made by section 1082 is effective"),
+            ("«include, but is not limited to,» (it widens the list)",
+             "Evidence may include, but is not limited to, tax returns and pay statements filed with the Service. The "
+             "officer weighs it.", "tax returns and pay statements"),
+            ("«not only … but also»",
+             "The rule covers not only the principal alien but also the spouse who accompanies the alien. The officer "
+             "decides.", "the spouse who accompanies the alien"),
+            ('a short quoted fragment («by striking "(but only"»)',
+             "Section 303(b) is amended by striking \"(but only\" and all that follows through \"terms)\". The officer "
+             "decides.", "and all that follows through"),
+            ("«absent from», «may or may not», «as if», USCIS's «SAVE»",
+             "The alien who has been absent from the United States may or may not be treated as if admitted, by SAVE. "
+             "The officer decides.", "be treated")):
+        got = note(law, quote)
+        ok("k047e: %s names no limiter" % name, got == "", got)
+    got = note("(3) Such term does not include any Federal public benefit described in section 1611(c) of this title. "
+               "The officer decides.", "any Federal public benefit described in section 1611(c)")
+    ok("k047e: «Such term does not include» is the definition's own limit, not a mention - named",
+       got == "in the source: «does not» earlier in the quoted words' own sentence", got)
+    for words, named in (("if the alien was inspected and admitted", "if"), ("unless the alien is barred", "unless"),
+                         (", except as provided in paragraph (c)", "except"),
+                         (", provided that the alien files on time", "provided"),
+                         ("only if the alien files on time", "only"), ("solely for the purpose of study", "solely"),
+                         ("so long as the alien files on time", "so long as")):
+        got = note("The alien may adjust status%s%s. The officer decides each case."
+                   % ("" if words.startswith(",") else " ", words), "The alien may adjust status")
+        ok("k047e: «%s» after the quoted words is named" % named, got == LATER % named, got)
+    got = note("The alien may adjust status in the manner described in this part. In no event may the alien work. The "
+               "officer decides.", "The alien may adjust status")
+    ok("k047e: «In no event» opening the next sentence is named", got == "in the source: «In no event» opening the "
+       "next sentence", got)
+    ok("k047e: `LIMITER_RE` (check's truncation verdicts) keeps its words - «provided» and «save» in, «limited to» out",
+       bool(LIMITER_RE.match("provided by the State")) and bool(LIMITER_RE.match("save resources"))
+       and not LIMITER_RE.match("limited to the following"), LIMITER_RE.pattern)
+
+
 def suite_k047d_sentence_openers(tmp):
     """K047d (2026-12-05): a heading starts a sentence of its own in the reading list. The corpus text is flat and the
     splitter ends a sentence at a stop only, so a markdown «## heading», a whole-line «*Special Considerations*», a
@@ -14543,6 +14618,7 @@ def main():
         suite_k136_dash_line_end(tmp)
         suite_k099c_footnote_refs(tmp)
         suite_k047d_sentence_openers(tmp)
+        suite_k047e_limiter_vocabulary(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

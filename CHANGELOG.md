@@ -67,6 +67,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **The reading list's limiter note names words that limit, and no longer names words that do not.** The note
+  borrowed `check`'s list of limiting words, so it named «provided» wherever it stood - in a real matter's law library
+  a proviso at most one time in three («as provided in», «information provided by», a U.S. Code note's «… Stat. 2080,
+  provided that:») - named «but» in «including, but not limited to», «only» in «not only … but also», and the «other
+  than» of a regulation that MENTIONS the phrase («The parenthetical phrase other than through no fault … shall be
+  limited to:»), while «limited to», «solely», «exclusively», «so long as», «must not» and «in no event» had no word
+  at all. The reading list now reads a vocabulary of its own: those words added, and a word skipped when the sentence
+  around it shows it limits nothing - a mentioned phrase, a «provided» that is no proviso, a list «not limited to»,
+  «not only», «may or may not», «as if», «absent from», USCIS's SAVE. Read on every sentence of two law libraries, its
+  middle third «quoted» (229 514 quotations): 56 of the changed notes drawn at random were read, 55 right, 1 arguable.
+  On six real papers: 3 notes of a filed petition now name «limited to» instead of the mentioned «other than», one
+  «including, but not limited to» is no longer named, and no verdict, report line or exit code moved. `check`'s
+  truncation verdicts keep their list unchanged.
 - **The reading list no longer names a limiting word from another sentence across a heading.** The source text is
   read flat, and a sentence ended only at a full stop - so a markdown «## heading», a line that is one «*…*» /
   «**…**» run (a Policy Manual «*Special Considerations*»), or a short title line of a text without punctuation glued

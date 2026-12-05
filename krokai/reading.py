@@ -408,7 +408,47 @@ def claim(body, a, b):
 
 
 # ---------------------------------------------------------------------------------------------------- the facts
-_LIMITS = re.compile(r"(?:^|[\s,;:(\[—–-])" + LIMITER_RE.pattern.lstrip("^"), re.I)
+# 🔴 K047e (2026-12-05): THE READING LIST READS ITS OWN VOCABULARY. `LIMITER_RE` (verify.py) also decides `check`'s
+# truncation verdicts and stays as it is; the limiter note reads its words, adds limiting phrasings it has no word for,
+# and skips the uses of its words that limit nothing (`_not_a_limit`). Every match of the old vocabulary was classed
+# by its context on two law shelves - the indexed text of a real matter's 309 law files and 437 files fetched from
+# their publishers: «provided» 5 528 / 5 237 times, at most 1 789 / 599 of them a proviso - the rest «as provided in»,
+# «information provided by», «commenters provided», or the U.S. Code's notes «Pub. L. …, 124 Stat. 2080, provided
+# that: …» (a verb: the law stated); «including, but not limited to» and «is not limited to» 464 / 650 (they WIDEN a
+# list); «not only … but also» 287 / 333; «may or may not» 18 / 45; «absent» an adjective («has been absent from»)
+# 28 / 67; «save» 33 / 118 times, the verb or USCIS's SAVE program on all but 1 / 2. On a filed petition two notes
+# named the «other than» of
+# 8 CFR 245.1(d)(2), «The parenthetical phrase other than through no fault of his or her own or for technical reasons
+# shall be limited to: (i) …» - a MENTION of the phrase, with no quotation marks in the indexed text - while the
+# sentence's real limit, «limited to», had no word. A looser count of what the old vocabulary never saw: «limited to»
+# with no «not» before it 212 / 411, «solely» 558 / 858, «exclusively» 61 / 79, «restricted to» 21 / 48, «insofar as»
+# 51 / 30, «must not» 65 / 195, «with the exception of» 58 / 128, «in no event / case» 42 / 72. Left out on purpose:
+# quantities («not more than», «not to exceed», «at least» - the «numbers» fact names digits), «will / should not»
+# (an agency's forecast or advice: 1 526 / 2 114 and 589 / 574 times), «need not» and «as long as» (it also measures
+# time), «subject to» a liability («subject to removal», «subject to change»: no closed list of such nouns). The same
+# shelves read with this module's splitter, every sentence of 12+ words «quoted» in its middle third (86 664 / 142 850
+# quotations): the words named before the quoted words 17 206 -> 16 108 / 24 385 -> 23 406, after them 10 121 -> 9 277
+# / 13 483 -> 12 455, opening the next sentence 4 594 -> 4 617 / 6 809 -> 6 842; «provided» left out 1 995 / 2 427
+# times; of 56 changes drawn at random and read, 55 right, 1 arguable («instead of solely projecting the profits»).
+_LIMIT_WORDS = LIMITER_RE.pattern[2:-3]
+assert LIMITER_RE.pattern == "^(" + _LIMIT_WORDS + r")\b", "K047e reads LIMITER_RE's words: its shape changed"
+_MORE_LIMITS = ("limited to|restricted to|solely|exclusively|insofar as|in so far as|so long as|must not|"
+                "with the exception of|in no event|in no case|on condition that|on the condition that|conditioned on|"
+                "conditioned upon|contingent on|contingent upon")
+_LIMITS = re.compile(r"(?:^|[\s,;:(\[—–-])(" + _LIMIT_WORDS + "|" + _MORE_LIMITS + r")\b", re.I)
+_NEGATIONS = frozenset(("does not", "do not", "shall not", "may not", "cannot", "is not", "are not", "must not"))
+_MENTION_FRAME = re.compile(r"\b(?:the|this|that|such)\s+(?:\w+\s+)?(?:terms?|phrases?|words?|expressions?)\s*[\"']?\s*$",
+                            re.I)
+_NOT_BEFORE = re.compile(r"\bnot\s+(?:be\s+)?(?:necessarily\s+)?$", re.I)
+_WIDENS = re.compile(r"\s+(?:be\s+)?(?:necessarily\s+)?(?:limited|restricted)\s+to\b|\s+only\b", re.I)
+_BUT_WIDENS = re.compile(r"\s*,?\s*(?:(?:(?:is|are)\s+)?not\s+(?:be\s+)?(?:necessarily\s+)?(?:limited|restricted)\s+to|also)\b",
+                         re.I)
+_CLAUSE_BREAK = re.compile(r"(?:^|[,;:(—–-])\s*(?:(?:and|or|but)\s+)?$", re.I)
+_STAT_CITE = re.compile(r"\bStat\.\s*[\d-]+\s*,\s*$")
+_PROVISO_AFTER = re.compile(r"\s*,?\s*(?:that|however|further)\b(?!\s*:)|\s*,?\s+(?:the|a|an|such|each|any|no|he|she|it|"
+                            r"they|his|her|its|their|this|these|those|all|both|either|neither|there)\b", re.I)
+_BE_BEFORE = re.compile(r"\b(?:is|are|was|were|be|been|being|remain|remains|remained|remaining)\s+$", re.I)
+_SAVE_AFTER = re.compile(r"\s+(?:as|that|where|when|insofar|in so far|to the extent|in the case|for)\b", re.I)
 _ENUM = re.compile(r"^[\s\"'“(\[]*(?:\([A-Za-z0-9]{1,4}\)\s*)*")
 _PERMIT = re.compile(r"\b(may(?!\s+not\b)|can(?!not\b)(?!\s+not\b)|generally|ordinarily|usually|typically)\b", re.I)
 _OBLIGE = re.compile(r"\b(must|shall|required|requires|mandatory|entitled|always|automatically|necessarily)\b",
@@ -514,14 +554,69 @@ def bearing_parts(sent, a, b):
     return before, after, head, flush
 
 
+def _mentioned(sent, s, e):
+    """K047e: the word sent[s:e] is MENTIONED, not used - right after «the term / phrase / words» (8 CFR 245.1(d)(2):
+    «The parenthetical phrase other than through no fault …», no quotation marks in the indexed text), or inside a
+    quoted fragment of at most four words («by striking "(but only"», «"child only" TANF benefits»). A negation or
+    «only» after the frame is the term's own predicate - «Such term does not include …» limits the definition - so
+    the frame never makes those a mention (4 of 5 frame skips read on the first census run were such predicates)."""
+    w = sent[s:e].lower()
+    if w not in _NEGATIONS and w != "only" and _MENTION_FRAME.search(sent, max(0, s - 50), s):
+        return True
+    o, c = sent.rfind('"', max(0, s - 60), s), sent.find('"', e, e + 60)
+    if o < 0 or c < 0:
+        return False
+    opens = (o == 0 or sent[o - 1] in " ([—–-") and not sent[o + 1:o + 2].isspace()
+    closes = not sent[c - 1:c].isspace() and (c + 1 == len(sent) or sent[c + 1] in " .,;:)]!?'—–-")
+    return opens and closes and len(sent[o + 1:c].split()) <= 4
+
+
+def _not_a_limit(sent, s, e):
+    """K047e: True when the `_LIMITS` word sent[s:e] limits nothing (the comment above `_LIMITS` has the counts): a
+    mention; «provided» that is no proviso; a list that is «not limited to» or a «not only … but also»; «may or may
+    not»; «as if» / «as though»; «absent» an adjective; «save» the verb or USCIS's SAVE. The sentence around the word
+    decides, never a list of what may follow it."""
+    w = sent[s:e].lower()
+    if _mentioned(sent, s, e):
+        return True
+    if w == "provided":                     # a proviso: after a clause break, before «that» / «however» / «further» or
+        lo = max(0, s - 40)                 # a determiner; «that:» opens a quoted text and a statute citation is the
+        return not (_CLAUSE_BREAK.search(sent, lo, s) and not _STAT_CITE.search(sent, lo, s)    # subject of a verb
+                    and _PROVISO_AFTER.match(sent, e))
+    if w == "but":
+        return bool(_BUT_WIDENS.match(sent, e))
+    if w in _NEGATIONS and _WIDENS.match(sent, e):
+        return True
+    if w in ("only", "solely", "exclusively", "limited to", "restricted to") and _NOT_BEFORE.search(sent, max(0, s - 30),
+                                                                                                  s):
+        return True
+    if w == "may not" and re.search(r"\bor\s+$", sent[max(0, s - 10):s], re.I):
+        return True
+    if w in ("if", "though") and re.search(r"\bas\s+$", sent[max(0, s - 10):s], re.I):
+        return True
+    if w == "absent":
+        return bool(_BE_BEFORE.search(sent, max(0, s - 20), s) or re.match(r"\s+from\b", sent[e:e + 10], re.I))
+    if w == "save":
+        return sent[s:e].isupper() or not _SAVE_AFTER.match(sent, e)
+    return False
+
+
 def first_limit(sent, spans):
-    """(word, position) of the first `_LIMITS` match in the `spans` of `sent`, read in order, or None. Each span is
-    searched as a string of its own: a flush «unless» opening one matches as at the start of a sentence."""
+    """(word, position) of the first `_LIMITS` match in the `spans` of `sent` that limits something (`_not_a_limit`),
+    read in order, or None. Each span is searched as a string of its own: a flush «unless» opening one matches as at
+    the start of a sentence; whether a word limits is read in the whole sentence around it."""
     for x, y in spans:
-        m = _LIMITS.search(sent[x:y])
-        if m:
-            return m.group(1), x + m.start(1)
+        for m in _LIMITS.finditer(sent[x:y]):
+            if not _not_a_limit(sent, x + m.start(1), x + m.end(1)):
+                return m.group(1), x + m.start(1)
     return None
+
+
+def next_limit(nxt):
+    """K047e: the `_LIMITS` word that opens the sentence `nxt` and limits something, or None."""
+    s = _ENUM.sub("", nxt)
+    m = _LIMITS.match(s)
+    return m.group(1) if m and not _not_a_limit(s, m.start(1), m.end(1)) else None
 
 
 def _beyond(gap, past, shown, side):
@@ -582,9 +677,9 @@ def signals(row, pas, claims):
             found.append("«%s» later in their own sentence%s%s" % (
                 w, ", after the last item of the list they stand in" if flush is not None and p >= flush and not cut_b
                 else "", _beyond(p - b, p + len(w) - b, pas.get("after"), "after")))
-        m = LIMITER_RE.match(_ENUM.sub("", nxt))
-        if m:
-            found.append("«%s» opening the next sentence" % m.group(1))
+        w = next_limit(nxt)
+        if w:
+            found.append("«%s» opening the next sentence" % w)
         if found:
             out.append(("limiter", "in the source: " + "; ".join(found)))
         gaps = [t for t, quoted in pas["pieces"] if not quoted]
