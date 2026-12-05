@@ -101,6 +101,12 @@ _STRIP = ".,;:()[]\"'`«»‘’“”"
 # not a letter or digit. Distinct from `_STRIP`, which trims token EDGES only.
 _ALNUM_ONLY = re.compile(r"[^0-9a-z]+")
 
+# K136: a hyphen that does not stand between two letters or digits is a DASH, and a dash parts two words whether or not
+# a space follows it - «In general.-The Secretary» typed closed and «In general.- The Secretary» (the dash ended the
+# line on the page) hold the same words. One between two letters («non-immigrant») stays inside its token, as the
+# boundary check below forgives it.
+_DASH_EDGE_RE = re.compile(r"(?<!\w)-|-(?!\w)")
+
 # 🔴 Cite-token guard. `_STRIP` includes `(` and `)`, so `(b)(16)(i)` reaches `word_diff` as
 # `b)(16)(i` — every character is still correct, but the digit rule below would promote it to
 # OPERATOR by shape. That is the exact noise the digit rule exists to prevent from swallowing
@@ -869,9 +875,10 @@ def _check_inner(quote, corpus, keep_tags=False):
                 # SPACES moved. Intra-token punctuation («non-immigrant» vs «nonimmigrant»)
                 # is forgiven - both project to one token - or the common style variant
                 # would come back as a loud false alarm.
-                qtoks = [t for t in (_ALNUM_ONLY.sub("", w.lower()) for w in n.split()) if t]
+                # K136: a dash is a word boundary on both sides (`_DASH_EDGE_RE`).
+                qtoks = [t for t in (_ALNUM_ONLY.sub("", w.lower()) for w in _DASH_EDGE_RE.sub(" ", n).split()) if t]
                 stoks = [t for t in (_ALNUM_ONLY.sub("", w.lower())
-                                     for w in src[start:end].split()) if t]
+                                     for w in _DASH_EDGE_RE.sub(" ", src[start:end]).split()) if t]
                 if qtoks != stoks:
                     changed, hitwords, unaligned = word_diff(n, src[start:end])
                     if not unaligned:

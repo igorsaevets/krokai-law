@@ -9457,11 +9457,11 @@ def suite_k099b_typography(tmp):
             dq + "the term " + ap + "alien" + ap + dq + " ends",
             "put in place to " + dq + ap + "target" + ap + dq + " it",
             "(b) Exclusion.-The term",
-            "is amended- (1) by striking"]
+            "is amended-(1) by striking"]                  # K136: no space between a dash and the «(» after it
     ok("k099b: GPO's marks fold to the ones a drafter types - a pair of backticks or of apostrophes is a double mark, a "
        "lone backtick an apostrophe, three apostrophes the nested close, three backticks the nested open, «--» one "
-       "hyphen AFTER the line-end rule: a lead-in's «--» at a line end keeps the break as a space, so a copy re-flowed "
-       "onto one line still matches",
+       "hyphen AFTER the line-end rule: a lead-in's «--» at a line end is never glued like a broken word, so a copy "
+       "re-flowed onto one line still matches",
        got == want and got[4] == _nm("is amended-- (1) by striking"), repr(got))
     curly = [_nm(lq * 2 + "alien" + rq * 2),
              _nm("is " + lq * 3 + "longstanding" + rq + " and"),
@@ -9943,6 +9943,134 @@ def suite_k135_detached_accent(tmp):
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
     out = (r.stdout or "") + (r.stderr or "")
     ok("k135: `krokai quote` with «fiancé(e)» typed says VERIFIED", nl + "VERIFIED" in out, out[:600])
+
+
+def suite_k136_dash_line_end(tmp):
+    """K136: a statute's lead-in ends its line with a dash and the next line opens the paragraph («is amended—» /
+    «(1) by striking»). A correct quotation verifies pasted with the break, re-flowed onto one line or typed closed - for
+    an em dash, GPO's «--» and the U.S. Code's one hyphen; in the alphanumeric branch a dash is a word boundary, a hyphen
+    inside a word is not. What must not move: a word broken at a line end, a suspended «pre- and post-», a typed
+    «word—word» across a wrap, a changed paragraph number or an inserted «not», «no -table» quoted from «not able»."""
+    import json
+    import subprocess as _sp
+    from krokai.config import load as _load
+    from krokai.normalize import normalise as _nm
+    from krokai.run import corpus_for
+    from krokai.verdicts import CLEAN
+    from krokai.verify import check
+
+    em, en, nl, dq, sect = chr(0x2014), chr(0x2013), chr(10), chr(34), chr(0xA7)
+    spellings = (em, "--", "-", en)
+
+    def three(d, nxt):
+        return [_nm("is amended" + d + nl + nxt), _nm("is amended" + d + " " + nxt), _nm("is amended" + d + nxt)]
+
+    par = {d: three(d, "(1) by striking") for d in spellings}
+    ok("k136: a dash that ends a line before a paragraph («is amended—» + line end + «(1) by striking») normalises like "
+       "the sentence re-flowed onto one line («— (1)») and typed closed («—(1)») - an em dash, GPO's «--», the U.S. "
+       "Code's one hyphen, an en dash",
+       all(len(set(x)) == 1 for x in par.values()), repr(par))
+    qm = {d: three(d, dq + "(C) the fixture") + three(d, sect + " 212 of the Act") for d in spellings}
+    ok("k136: the same before a quotation mark and a section sign («by inserting—» + line end + «\"(C)», «§ 212»)",
+       all(len(set(x[:3])) == 1 and len(set(x[3:])) == 1 for x in qm.values()), repr(qm))
+    keep = [_nm("The inadmis-" + nl + "sibility"), _nm("pre- and post-production"), _nm("the alien" + em + nl + "who"),
+            _nm("the alien" + em + "who"), _nm("Pub. L. 104-" + nl + "208"), _nm("In general." + em + nl + "The")]
+    ok("k136: what the rule leaves alone - a word broken at a line end still joins, a suspended hyphen keeps its space, "
+       "a typed «word—word» across a wrap reads as on one line, a dash before a capital keeps the line break's space",
+       keep == ["The inadmis-sibility", "pre- and post-production", "the alien-who", "the alien-who",
+                "Pub. L. 104-208", "In general.- The"], repr(keep))
+    from krokai.reading import bearing_parts
+    s = _nm("An alien may adjust status if" + em + nl + "(1) the alien was inspected; (2) the alien is admissible, "
+            "unless waived; and (3) the alien pays the fee.")
+    bp = bearing_parts(s, s.index("(3)"), len(s) - 1)
+    rg = _nm("as listed in paragraphs (i)-(iii) of this section, the officer decides; (iv) the officer notes it.")
+    br = bearing_parts(rg, rg.index("the officer decides"), rg.index("decides") + 7)
+    ok("k136: a lead-in whose dash ended the line («if—» / «(1) …», read «if-(1)») still opens the list for the reading "
+       "order - the lead-in and the item's own words bear on it, the sibling item's «unless» does not; a range "
+       "«(i)-(iii)» opens no list",
+       bp[2] == s.index("(1)") and "unless" not in "".join(s[x:y] for x, y in bp[0] + bp[1]) and br[2] is None,
+       repr((s[:40], bp, br)))
+
+    root = os.path.join(tmp, "k136m")
+    law, case = os.path.join(root, "law"), os.path.join(root, "case")
+    os.makedirs(law)
+    os.makedirs(case)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+        "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+        "citation_packs": ["us-immigration", "us-federal"], "cache_dir": "cache"}))
+
+    def fill(tag, n=6):
+        return ["Filler line %d of the %s page keeps this fixture above every reader threshold." % (k, tag)
+                for k in range(n)]
+
+    PL = ["Section 212(a)(9) of the Fixture Act is amended" + em,
+          "(1) by striking the fixture date and inserting the notice date; and",
+          "(2) by adding at the end the following new fixture clause.",
+          "(b) Definitions.--For purposes of this section, the term fixture notice means--",
+          "(A) a notice served in writing on the fixture applicant; or",
+          "(B) a notice published in the fixture register.",
+          "(c) In general." + em,
+          "The Secretary shall serve each fixture notice within 30 days after the fixture date.",
+          "(e) Exception." + em + "An officer may extend the fixture period once for good cause shown in writing.",
+          "When the officer is not able to serve the notice before the hearing begins, the hearing is reset.",
+          "The inadmis-",
+          "sibility of the fixture applicant is waived for the non-immigrant, fixture visa holder named in the notice."]
+    io.open(os.path.join(law, "PL-119-k136-fixture.txt"), "w", encoding="utf-8").write(
+        nl.join(fill("lead") + PL + fill("tail")) + nl)
+    USC = ["(d) Records", "", "Each fixture agency shall-", "",
+           "(A) establish a fixture system to maintain the records of every notice it serves; and", "",
+           "(B) publish the system in the fixture register."]
+    io.open(os.path.join(law, "8-USC-1399-k136-fixture.md"), "w", encoding="utf-8").write(
+        "# 8 U.S.C. 1399 fixture" + nl + nl + " ".join(fill("a")) + nl + nl + nl.join(USC) + nl + nl
+        + " ".join(fill("b")) + nl)
+    corp = corpus_for(_load(root))
+
+    def v(q):
+        return check(q, corp)[0]
+
+    LEAD = "Section 212(a)(9) of the Fixture Act is amended"
+    BODY = "(1) by striking the fixture date and inserting the notice date"
+    got = [v(LEAD + em + " " + BODY), v(LEAD + em + BODY), v(LEAD + em + nl + BODY)]
+    ok("k136: a correct quotation of a lead-in and its first paragraph verifies re-flowed onto one line, typed closed and "
+       "pasted with the line break - the re-flowed copy read ALTERED / OPERATOR", got == ["VERIFIED"] * 3, repr(got))
+    TERM, A = "the term fixture notice means", "(A) a notice served in writing on the fixture applicant"
+    g = [v(TERM + "-- " + A), v(TERM + em + A), v(TERM + em + " " + A)]
+    ok("k136: GPO's «--» at a line end - the quotation typed with an em dash closed («means—(A)») verifies too, not only "
+       "the re-flowed copy («means-- (A)») K099b kept", g == ["VERIFIED"] * 3, repr(g))
+    SHALL, EST = "Each fixture agency shall", "(A) establish a fixture system to maintain the records of every notice"
+    u = [v(SHALL + "- " + EST), v(SHALL + em + " " + EST), v(SHALL + em + EST), v(SHALL + "-" + EST)]
+    ok("k136: the U.S. Code's lead-in dash printed as one hyphen («shall-» / «(A) establish») - re-flowed, typed with an "
+       "em dash spaced or closed, typed with the hyphen closed: all verify", u == ["VERIFIED"] * 4, repr(u))
+    RUN = "(c) In general." + em + "The Secretary shall serve each fixture notice within 30 days after the fixture date"
+    r1 = check(RUN, corp)
+    ok("k136: a run-in heading whose dash ended the line, typed closed («In general.—The Secretary») - the same words: a "
+       "clean verdict, never «same letters, different word boundaries»",
+       r1[0] in CLEAN and "word boundaries" not in (r1[2] or ""), repr(r1))
+    EXC = "(e) Exception." + em + " An officer may extend the fixture period once for good cause shown in writing"
+    r2 = check(EXC, corp)
+    ok("k136: a run-in heading the page prints closed («Exception.—An»), typed with a space after the dash - the same "
+       "words on both sides of the dash: clean", r2[0] in CLEAN and "word boundaries" not in (r2[2] or ""), repr(r2))
+    neg = [v(LEAD + em + " " + BODY.replace("(1)", "(2)")), v(LEAD + em + BODY.replace("by striking", "by not striking")),
+           v(TERM + em + A.replace("(A)", "(B)")), v(SHALL + em + " " + EST.replace("establish", "not establish"))]
+    ok("k136: a changed paragraph number or an inserted «not» is never clean - re-flowed or closed",
+       not any(x in CLEAN for x in neg), repr(neg))
+    lau = check("When the officer is no -table to serve the notice before the hearing begins, the hearing is reset", corp)
+    ok("k136: a dash is a word boundary, not a licence - «no -table» quoted from «not able» stays loud",
+       lau[0] not in CLEAN, repr(lau))
+    wr = [v("The inadmissibility of the fixture applicant is waived for the non-immigrant, fixture visa holder"),
+          v("the fixture applicant is waived for the nonimmigrant fixture visa holder named in the notice")]
+    ok("k136: a word broken at a line end still heals and a hyphen inside a word stays inside its token - «inadmis-» / "
+       "«sibility» quoted whole, «non-immigrant,» quoted «nonimmigrant»: both clean",
+       all(x in CLEAN for x in wr), repr(wr))
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = _sp.run([sys.executable, "-m", "krokai", "quote", LEAD + em + " " + BODY, "--dir", root, "--quiet"], cwd=repo,
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    out = (r.stdout or "") + (r.stderr or "")
+    ok("k136: `krokai quote` with the lead-in re-flowed onto one line says VERIFIED", nl + "VERIFIED" in out, out[:600])
 
 
 def suite_k049_pairing(tmp):
@@ -14110,6 +14238,7 @@ def main():
         suite_k099b_typography(tmp)
         suite_k134_charset(tmp)
         suite_k135_detached_accent(tmp)
+        suite_k136_dash_line_end(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

@@ -114,7 +114,8 @@ _LIGATURES = (
 # publishers' shelf). Folded first, the line-end rule read «amended-» as a broken word and glued «amended-(1)»: in the
 # first after-run 18 of 154 sampled VERBATIM copies (the line break re-flowed to a space, as a paste does) went from
 # PUNCTUATION / VERIFIED to ALTERED or OPERATOR - «same letters, different word boundaries». So the break after «--»
-# stays a space, as it always did. (An em dash at a line end is still joined like a broken word - a separate item.)
+# stays a space, as it always did. (K136: a space between any dash and the punctuation mark after it now goes - see
+# the note above ``_DASH_GAP_RE``.)
 _QUOTE_RUNS = (
     ("\u2018\u2018\u2018", "\"'"), ("\u2019\u2019\u2019", "'\""),   # three curly marks: two quotations
     ("\u2018\u2018", '"'), ("\u2019\u2019", '"'),                         # a Federal Register PDF's double mark
@@ -127,6 +128,21 @@ _LOOKALIKES = (
 )
 _GPO_RUNS = (("'''", "'\""), ("``", '"'), ("''", '"'), ("`", "'"))
 _DASH_RUN_RE = re.compile(r"-{2,}")
+
+# 🔴 K136 (2026-12-05): A LINE THAT ENDS WITH A DASH BEFORE A PARAGRAPH - THE BREAK IS NEITHER A SPACE NOR NO SPACE.
+# A statute's lead-in ends its line with a dash and the next line opens the paragraph: «is amended—» / «(1) by
+# striking», GPO's «means--» / «"(C) …», and the U.S. Code's text and XML print the same dash as ONE hyphen («each agency
+# shall-» / «(A) establish»). The line-end rule above glued a hyphen after a word to the next line («amended-(1)»), GPO's
+# «--» kept a space (K099b), and a drafter who copies the sentence either re-flows the break into a space («amended—
+# (1)») or types it closed («amended—(1)»): whichever the source's spelling disagreed with read ALTERED or OPERATOR -
+# «same letters, different word boundaries» on a correct quotation. On two law shelves (a real matter's and the
+# publishers') this shape - a dash after a word, the next line opening with «(», a quotation mark or «§» - stands 2 008 /
+# 1 813 times (em dash 238 / 966, GPO's «--» 1 224 / 812, the U.S. Code's hyphen 546 / 35), a word broken at a line end
+# 4 560 / 15 229 times. So: a space between a dash and the punctuation mark after it never counts - removed on BOTH
+# sides, wherever it stands, because the quotation has no line ends to tell a re-flowed break from a typed space. Not
+# before a letter or a digit: a hyphen that ends a word is followed by a word («pre- and post-production», «inadmis-» /
+# «sibility»), and those keep the rules above.
+_DASH_GAP_RE = re.compile(r"-\s+(?=[^\w\s])")
 
 # 🔴 K135 (2026-12-05): A PDF CAN DRAW AN ACCENT AS A MARK OF ITS OWN - AND ITS TEXT THEN READS «fiance´», NOT «fiancé».
 #
@@ -325,6 +341,9 @@ def normalise(s: str) -> str:
     6. **The law's ASCII and look-alike typography** (K099b). GPO's backtick-and-apostrophe quotation marks and
        «--», a PDF's doubled curly marks, the hyphens, primes and fraction slash a drafter types plainly. See the
        note above ``_QUOTE_RUNS``.
+
+    7. **A dash before a paragraph** (K136). «is amended—» at a line end, «(1) by striking» on the next: the space
+       between a dash and a punctuation mark after it never counts. See the note above ``_DASH_GAP_RE``.
     """
     if not s:
         return ""
@@ -342,6 +361,9 @@ def normalise(s: str) -> str:
     s = strip_invisibles(s)
     # Trap 2 - ONLY at a physical line end.
     s = re.sub(r"(\w)-[ \t]*\r?\n[ \t]*", r"\1-", s)
+    # K136: no space between a dash and a punctuation mark after it (see the note above ``_DASH_GAP_RE``) - before
+    # the run fold, so «--» + a line end + «(1)» and «- -» end as one hyphen.
+    s = _DASH_GAP_RE.sub("-", s)
     # K099b: GPO's «--» becomes one hyphen only now - AFTER the line-end rule (see the note above ``_QUOTE_RUNS``).
     s = _DASH_RUN_RE.sub("-", s)
     # Trap 1 - line wrapping and double spaces.

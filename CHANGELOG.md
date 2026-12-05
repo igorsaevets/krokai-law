@@ -67,6 +67,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A lead-in that ends its line with a dash no longer turns a correct quotation of the next paragraph into
+  ALTERED.** Statutes end a lead-in with a dash and open the paragraph on the next line («is amended—» / «(1) by
+  striking»; GPO's text prints the dash as «--», the U.S. Code's text and XML as one hyphen). krokai glued a hyphen at
+  a line end to the next line («amended-(1)») but kept a space after GPO's «--», and a drafter either re-flows the
+  break into a space («amended— (1)») or types it closed («amended—(1)») - whichever the source's spelling disagreed
+  with read ALTERED or OPERATOR, «same letters, different word boundaries». On two law shelves (a real immigration
+  matter's and one fetched from the publishers) the re-flowed copy read loud in 26 of 192 and 29 of 156 sampled
+  sentences, the typed one in 146 of 192 and 96 of 156. A space between a dash and the punctuation mark after it no
+  longer counts - removed on both sides, since a quotation has no line ends to tell the two apart - so the pasted, the
+  re-flowed and the typed copy all read VERIFIED (190 of 192, 152 of 156; the rest were loud pasted too). In the
+  word-boundary check a hyphen that does not stand between two letters or digits is a dash and parts two words, so
+  a run-in heading typed «In general.—The Secretary» where the page breaks the line after the dash is no longer
+  ALTERED; a hyphen inside a word («non-immigrant») stays inside its token as before, a word broken at a line end
+  still joins, «pre- and post-» keeps its space, and a changed digit or an inserted «not» stays loud. The reading
+  list's list-item rule follows: a lead-in's dash now reads «if-(1)», and that still opens the list (a range
+  «(i)-(iii)» does not).
 - **A Federal Register PDF that draws an accent as a mark of its own reads «fiancé(e)», not «fiance´(e)».** The
   Federal Register's PDFs print «é» as the letter «e» plus an acute accent glyph placed over it, and both PDF engines -
   and PDFium, the engine of Chrome's and Edge's PDF viewer - read the pair as «e´». On a shelf fetched from the

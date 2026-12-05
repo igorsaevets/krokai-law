@@ -257,9 +257,11 @@ NAMES = {"ocr": "an OCR layer", "speaker": "another speaker", "headnote": "the h
 # verdict, a REPORT.md line or the exit code - and `LIMITER_RE` (verify.py) is untouched: it also drives `check`'s
 # truncation verdicts.
 # An item starts at «(x)» / «( x )» (a letter, a roman numeral, a number) after «;», «:», «--», «—» or a single «-»
-# followed by a space («if- (1)»; never the range «(i)-(iii)»), «and» / «or» between them allowed; or at a «*» / «•».
+# that does not follow a closing bracket («if- (1)», «if-(1)»; never the range «(i)-(iii)»), «and» / «or» between them
+# allowed; or at a «*» / «•». K136: `normalise` drops the space between a dash and the «(» after it, so the lead-in's
+# dash reads «if-(1)» - the space can no longer tell it from a range; the bracket before the hyphen does.
 _TOK = re.compile(r"\(( ?)([a-z]{1,2}|[ivx]{1,5}|[A-Z]{1,2}|[IVX]{1,5}|\d{1,3})( ?)\)")
-_ITEM = re.compile(r"(?:(?<=[;:])|(?<=--)|(?<=—)|(?<=[^-]-)(?=\s))\s*(?:(?:and|or)\s+)?(?=" + _TOK.pattern + r"\s)"
+_ITEM = re.compile(r"(?:(?<=[;:])|(?<=--)|(?<=—)|(?<=[^-)\]]-))\s*(?:(?:and|or)\s+)?(?=" + _TOK.pattern + r"\s)"
                    r"|(?:(?<=^)|(?<=\s))(?=[*•]\s)")
 _FLUSH = re.compile(r";\s+(?=[a-z])")
 _ROMAN = frozenset("i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split())
