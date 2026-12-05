@@ -9594,6 +9594,138 @@ def suite_k099b_typography(tmp):
        nl + "VERIFIED" in out, out[:600])
 
 
+def suite_k134_charset(tmp):
+    """K134 (2026-12-05): a law page that declares its charset was read as UTF-8 - every byte of a windows-1252 page
+    above ASCII became U+FFFD. fam.state.gov serves the Foreign Affairs Manual as Word's filtered HTML declaring
+    charset=iso-8859-1: on a publishers' shelf 8 copies of three 9 FAM chapters read 6 058 no-break spaces and 3 «é» as
+    U+FFFD, a real matter's 9 FAM 302.8 386, three undeclared text files there 33 (§, ·, a soft hyphen). A correct
+    quotation across a no-break space read PUNCTUATION in 20 of 20 sampled sentences per shelf, one holding the «é»
+    ALTERED. The order now: a byte-order mark; bytes that are valid UTF-8 read as UTF-8, exactly as before (a page whose
+    meta lies over UTF-8 bytes too); only the bytes that are NOT UTF-8 read in the single-byte encoding the file
+    declares, else windows-1252 - one byte at a time, so a UTF-8 page with one stray byte keeps its UTF-8."""
+    import json
+    import subprocess as _sp
+    from krokai import readers as R
+    from krokai.config import load as _load
+    from krokai.run import corpus_for
+    from krokai.verdicts import CLEAN
+    from krokai.verify import check, page_of
+
+    nl, crlf, ap = chr(10), chr(13) + chr(10), chr(39)
+    NB, SECT, EAC, RSQ, LDQ, RDQ, FFFD = chr(0xA0), chr(0xA7), chr(0xE9), chr(0x2019), chr(0x201C), chr(0x201D), chr(0xFFFD)
+
+    def w1252(s):
+        return s.encode("cp1252")
+
+    # --- what each kind of file decodes to ----------------------------------------------------------------------------
+    meta = '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">'
+    t = R._decode_text(w1252("<html><head>" + meta + "<title>fixture</title></head><body><p>The officer" + NB + "must "
+                             "refuse a fianc" + EAC + "(e) visa under INA " + SECT + NB + "214(b) when the applicant" + RSQ
+                             + "s form is missing.</p></body></html>"))
+    ok("k134: a page that declares charset=iso-8859-1 reads in windows-1252 - its no-break space, «é», «§» and 0x92 «’» "
+       "come through, no U+FFFD and no C1 control (0x92 is «’» by the Encoding Standard, a control in Python's latin-1)",
+       NB in t and EAC in t and SECT in t and RSQ in t and FFFD not in t and chr(0x92) not in t, repr(t[-90:]))
+    cyr = "".join(chr(c) for c in (0x41F, 0x440, 0x438, 0x432, 0x435, 0x442))
+    tr = R._decode_text(('<meta charset="windows-1251"><p>' + cyr + " " + SECT + " 1</p>").encode("cp1251"))
+    tk = R._decode_text(('<?xml version="1.0" encoding="KOI8-R"?><a>' + cyr + "</a>").encode("koi8-r"))
+    ok("k134: a declared single-byte encoding other than windows-1252 is honoured - windows-1251 by a meta, KOI8-R by an "
+       "XML declaration (the same Cyrillic word both ways)", cyr + " " + SECT in tr and cyr in tk, repr((tr[-16:], tk[-12:])))
+    tu = R._decode_text(w1252("8 CFR " + SECT + " 245.1 " + chr(0xB7) + " adjust" + chr(0xAD) + "ment of status"))
+    ok("k134: a text file that declares nothing and is not UTF-8 reads its bytes in windows-1252 (§, ·, a soft hyphen)",
+       tu == "8 CFR " + SECT + " 245.1 " + chr(0xB7) + " adjust" + chr(0xAD) + "ment of status", repr(tu))
+    tl = R._decode_text(('<meta charset="iso-8859-1"><p>INA ' + SECT + " 214(b) fianc" + EAC + "</p>").encode("utf-8"))
+    tl2 = R._decode_text(w1252('<meta charset="utf-8"><p>INA ' + SECT + NB + "214(b) fianc" + EAC + "</p>"))
+    ok("k134: a page that LIES reads as what its bytes are - iso-8859-1 declared over UTF-8 bytes stays UTF-8 (no «Â§» / "
+       "«Ã©»), UTF-8 declared over windows-1252 bytes reads them in windows-1252",
+       "INA " + SECT + " 214(b) fianc" + EAC in tl and chr(0xC2) not in tl and chr(0xC3) not in tl
+       and "INA " + SECT + NB + "214(b) fianc" + EAC in tl2, repr((tl[-28:], tl2[-28:])))
+    ts = R._decode_text((LDQ + "fixture" + RDQ + " under " + SECT + " 1 - the applicant").encode("utf-8") + bytes([0x92])
+                        + b"s form")
+    ok("k134: UTF-8 with one stray windows-1252 byte keeps its UTF-8 - the curly marks and «§» stay, the stray byte reads "
+       "«’», nothing turns into «â€œ» (a whole-file re-read would)",
+       ts == LDQ + "fixture" + RDQ + " under " + SECT + " 1 - the applicant" + RSQ + "s form", repr(ts))
+    c1 = R._decode_text(bytes([0x61, 0x81, 0x8D, 0x8F, 0x90, 0x9D, 0x80]))
+    sj = R._decode_text(b'<meta charset="shift_jis"><p>' + w1252("fianc" + EAC) + b"</p>")
+    bogus = R._decode_text(b'<meta charset="x-no-such-charset">' + w1252(SECT))
+    ok("k134: bytes windows-1252 leaves undefined read as their C1 code points (the Encoding Standard's index), never an "
+       "error; a label that is not single-byte (shift_jis) or that no codec knows falls back to windows-1252",
+       c1 == "a" + "".join(chr(b) for b in (0x81, 0x8D, 0x8F, 0x90, 0x9D)) + chr(0x20AC)
+       and sj.endswith("fianc" + EAC + "</p>") and bogus.endswith(SECT), repr((c1, sj[-12:], bogus[-4:])))
+    t16 = R._decode_text(bytes([0xFF, 0xFE]) + (meta + "<p>fianc" + EAC + "</p>").encode("utf-16-le"))
+    good = (LDQ + "fixture" + RDQ + " " + SECT + " " + FFFD + " fianc" + EAC).encode("utf-8")
+    bom8 = bytes([0xEF, 0xBB, 0xBF]) + good
+    ok("k134 green: a UTF-16 page with a byte-order mark reads by its mark although its meta says iso-8859-1 (K113b), and "
+       "valid UTF-8 reads exactly as before - its own U+FFFD and a UTF-8 byte-order mark included",
+       t16.endswith("<p>fianc" + EAC + "</p>") and R._decode_text(good) == good.decode("utf-8")
+       and R._decode_text(bom8) == bom8.decode("utf-8"), repr(t16[-12:]))
+
+    # --- end to end: a 9 FAM page and a GPO text as their publishers served them -------------------------------------
+    root = os.path.join(tmp, "k134m")
+    law, case = os.path.join(root, "law"), os.path.join(root, "case")
+    os.makedirs(law)
+    os.makedirs(case)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+        "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+        "citation_packs": ["us-immigration", "us-federal"], "cache_dir": "cache"}))
+
+    def fill(tag, n=6):
+        return ["Filler line %d of the %s page keeps this fixture above every reader threshold." % (k, tag)
+                for k in range(n)]
+
+    FAM_A = ("a. (U) The consular officer" + NB + "must refuse a student visa when the applicant" + RSQ + "s school has "
+             "not issued the fixture form, and the officer" + NB + "may not waive this requirement under INA" + NB + SECT
+             + NB + "214(b).")
+    FAM_B = ("b. (U) A fianc" + EAC + "(e) visa applicant must present the fixture petition approval notice at the visa "
+             "interview.")
+    body = "".join("<p class=MsoNormal>" + x + "</p>" + crlf for x in fill("a") + [FAM_A] + fill("b") + [FAM_B]
+                   + fill("c"))
+    fam = "09FAM040205-k134-fixture.html"
+    with open(os.path.join(law, fam), "wb") as fh:
+        fh.write(w1252("<html>" + crlf + "<head>" + crlf + meta + crlf + '<meta name="Generator" content="Microsoft '
+                       'Word 15 (filtered)">' + crlf + "<title>9 FAM 402.5 fixture &#8211; F, M, AND J VISAS</title>"
+                       + crlf + "</head><body>" + crlf + body + "</body></html>"))
+    GPO_A = ("(a) The fixture officer shall apply " + SECT + NB + "214.2 of this chapter to every fixture notice and "
+             "shall serve the notice in writing.")
+    GPO_B = "(b) A notice under paragraph (a) shall be served within 30 days of the fixture date."
+    gpo = "91FR77950-k134-fixture.txt"
+    with open(os.path.join(law, gpo), "wb") as fh:
+        fh.write(w1252("[Federal Register Volume 91, Number 203 (Thursday, October 22, 2026)]" + nl + "[Rules and "
+                       "Regulations]" + nl + "[Pages 77950-77951]" + nl + nl + nl.join(fill("lead")) + nl + GPO_A + nl
+                       + "[[Page 77951]]" + nl + GPO_B + nl + nl.join(fill("77951")) + nl))
+    corp = corpus_for(_load(root))
+
+    def ask(q):
+        v, w, d = check(q, corp)
+        label = (page_of(q, w, corp) or {}).get("label", "") if w else ""
+        return v, os.path.basename(w or ""), label, d or ""
+
+    TA = FAM_A[7:].replace(NB, " ").replace(RSQ, ap)          # «The consular officer must refuse ...», typed plainly
+    TB = FAM_B[7:]                                             # «A fiancé(e) visa applicant ...»
+    a, b = ask(TA), ask(TB)
+    ok("k134: a correct quotation of a 9 FAM page saved as its publisher served it (charset=iso-8859-1) verifies - typed "
+       "with plain spaces over its no-break spaces (PUNCTUATION before), and with its «é» (ALTERED before)",
+       a[0] == "VERIFIED" and a[1] == fam and b[0] == "VERIFIED" and b[1] == fam, "%s | %s" % (a, b))
+    dig, word = ask(TA.replace("214(b)", "215(b)")), ask(TA.replace("must refuse", "must not refuse"))
+    ok("k134: a digit or a word changed in it is never clean", dig[0] not in CLEAN and word[0] not in CLEAN,
+       "%s | %s" % (dig, word))
+    g = ask(GPO_A.replace(NB, " ") + " " + GPO_B)
+    ok("k134: a windows-1252 GPO text that declares nothing verifies across its page marker and names both printed pages "
+       "- the marker table re-reads the file with the same decoding and still adds up",
+       g[0] == "VERIFIED" and g[1] == gpo and g[2] == "printed pages 77950-77951 (by the source's own page markers)",
+       str(g))
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    plain = TA[:TA.index(" has not")]                          # ASCII only: the no-break space typed as a space
+    r = _sp.run([sys.executable, "-m", "krokai", "quote", plain, "--dir", root, "--quiet"], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    out = (r.stdout or "") + (r.stderr or "")
+    ok("k134: `krokai quote` with a plain-typed quotation of the 9 FAM page says VERIFIED", nl + "VERIFIED" in out,
+       out[:600])
+
+
 def suite_k049_pairing(tmp):
     """K049: quotation marks are PAIRED before the length filter (extract._pairs).
 
@@ -13757,6 +13889,7 @@ def main():
         suite_k091_derived(tmp)
         suite_k099_ligatures(tmp)
         suite_k099b_typography(tmp)
+        suite_k134_charset(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

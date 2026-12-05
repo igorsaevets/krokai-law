@@ -6,6 +6,7 @@ verification tool that reads 90% of a document reports the other 10% as fabricat
 """
 from __future__ import annotations
 
+import codecs
 import hashlib
 import html
 import io
@@ -1141,17 +1142,110 @@ def read_any(path, cache_dir=None, strict=False):
     return _text_finish(raw, low)
 
 
+# 🔴 K134 (2026-12-05): A LAW PAGE IN WINDOWS-1252 WAS READ AS UTF-8 - every byte of it above ASCII became «�».
+#
+# fam.state.gov serves the Foreign Affairs Manual as Word's «filtered» HTML with `<meta http-equiv="Content-Type"
+# content="text/html; charset=iso-8859-1">`: on a publishers' shelf 8 copies of three 9 FAM chapters read 6 058 no-break
+# spaces and 3 «é» as U+FFFD, 9 FAM 302.8 on a real matter's shelf 386, and three text files there that declare nothing
+# 33 more (§, ·, a soft hyphen). A quotation across one of them read PUNCTUATION at best, one holding the «é» or the
+# «§» could not verify, and nobody saw it - a browser shows the page right. Census of both shelves (private record
+# K134): those 12 files are windows-1252 throughout (not one valid multi-byte UTF-8 sequence in any of them); the other
+# 392 text files are valid UTF-8.
+#
+# The order (HTML Standard, «Determining the character encoding»; Encoding Standard, the labels): a byte-order mark
+# decides (K113b). Bytes that are valid UTF-8 ARE UTF-8 - «Files from the local file system that contain bytes with
+# values greater than 0x7F which match the UTF-8 pattern are very likely to be UTF-8, while documents with byte
+# sequences that do not match it are very likely not» - so every file that read right before reads exactly the same,
+# and a page whose meta still says iso-8859-1 over UTF-8 bytes reads right too (a browser would show that one as
+# mojibake). Only the bytes that are NOT UTF-8 are read in the single-byte encoding the file declares - its XML
+# declaration, else the first `<meta charset>` / http-equiv Content-Type in its first 1024 bytes (the Standard's
+# prescan window) - and in windows-1252 when it declares none, declares UTF-8, or declares an encoding that is not
+# single-byte. «iso-8859-1», «latin1» and «ascii» are LABELS of windows-1252: 0x92 is «’», where Python's own latin-1
+# gives a C1 control. Such bytes are read one at a time, never the whole file over again: a UTF-8 page with one pasted
+# windows-1252 byte keeps its UTF-8 (a whole-file re-read would turn each of its «§» into «Â§»).
+_W1252_LABELS = frozenset((        # https://encoding.spec.whatwg.org/encodings.json, every label of windows-1252
+    "ansi_x3.4-1968", "ascii", "cp1252", "cp819", "csisolatin1", "ibm819", "iso-8859-1", "iso-ir-100", "iso8859-1",
+    "iso88591", "iso_8859-1", "iso_8859-1:1987", "l1", "latin1", "us-ascii", "windows-1252", "x-cp1252"))
+_XML_DECL = re.compile(rb"""\s*<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)["']""")
+_META_TAG = re.compile(rb"<meta\b([^>]*)>", re.I)
+_META_ATTR = re.compile(rb"""([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]*))?""")
+_CHARSET_IN = re.compile(rb"""charset\s*=\s*["']?([^\s"';]+)""", re.I)
+_FALLBACK = {}                     # codec -> str.translate table for the bytes «surrogateescape» kept
+
+
+def _declared_label(data):
+    """The charset label a text file declares for itself, lower case, or «»: an XML declaration at its start, else the
+    first `<meta charset>` / http-equiv Content-Type in its first 1024 bytes."""
+    head = data[:1024]
+    if head.startswith(b"\xef\xbb\xbf"):
+        head = head[3:]
+    m = _XML_DECL.match(head)
+    if m:
+        return m.group(1).decode("ascii", "replace").strip().lower()
+    for tag in _META_TAG.finditer(head):
+        attrs = {}
+        for a in _META_ATTR.finditer(tag.group(1)):
+            attrs.setdefault(a.group(1).lower(), (a.group(2) or b"").strip(b"\"'"))
+        label = attrs.get(b"charset")
+        if not label and attrs.get(b"http-equiv", b"").strip().lower() == b"content-type":
+            c = _CHARSET_IN.search(attrs.get(b"content", b""))
+            label = c.group(1) if c else None
+        if label:
+            return label.decode("ascii", "replace").strip().lower()
+    return ""
+
+
+def _fallback_codec(label):
+    """The codec for the bytes of a text file that are not UTF-8: the single-byte encoding it declares, else
+    windows-1252."""
+    if not label or label in _W1252_LABELS:
+        return "windows-1252"
+    try:
+        name = codecs.lookup(label).name
+        whole = bytes(range(256)).decode(name, "replace")
+    except (LookupError, TypeError, UnicodeError):
+        return "windows-1252"
+    if name in ("iso8859-1", "ascii") or name.startswith("utf"):
+        return "windows-1252"
+    if len(whole) != 256 or whole[:128] != "".join(map(chr, range(128))):
+        return "windows-1252"          # a multi-byte or not ASCII-compatible encoding: no byte can be read alone
+    return name
+
+
+def _fallback_table(label):
+    codec = _fallback_codec(label)
+    table = _FALLBACK.get(codec)
+    if table is None:
+        table = {}
+        for b in range(128, 256):
+            try:
+                table[0xDC00 + b] = bytes([b]).decode(codec)
+            except UnicodeDecodeError:
+                # the Encoding Standard's index-windows-1252 gives 0x81 0x8D 0x8F 0x90 0x9D their C1 code points;
+                # Python's cp1252 leaves them undefined
+                table[0xDC00 + b] = chr(b) if codec == "windows-1252" else chr(0xFFFD)
+        _FALLBACK[codec] = table
+    return table
+
+
 def _decode_text(data):
     """Bytes of a text file -> str. 🔴 K113b: UTF-16 with a byte-order mark - what Windows PowerShell 5.1 writes for
     `>` and `Out-File`, and Word / Notepad under «Unicode» - was decoded as UTF-8: every letter kept beside a NUL, and
     a curly quotation mark became a control character, so a quotation in “ ” was never extracted («0 distinct
     quotations», exit 0; Word's own export happened to read because it writes straight quotes). The mark decides the
-    byte order and is dropped. Everything else reads as before: UTF-8 with «replace», and universal newlines - the
-    text mode `io.open` this replaced turned \\r\\n and a lone \\r into \\n, and every reader downstream expects that."""
+    byte order and is dropped. 🔴 K134: bytes that are valid UTF-8 read as UTF-8, exactly as before; the bytes of a
+    file that are not UTF-8 read in the single-byte encoding it declares, else windows-1252 (the comment above).
+    Universal newlines - the text mode `io.open` this replaced turned \\r\\n and a lone \\r into \\n, and every reader
+    downstream expects that."""
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         text = data.decode("utf-16", "replace")
     else:
-        text = data.decode("utf-8", "replace")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            # «surrogateescape» keeps each byte that is not UTF-8 as U+DC80..U+DCFF (valid UTF-8 never decodes to a
+            # lone surrogate), and the table reads each one alone
+            text = data.decode("utf-8", "surrogateescape").translate(_fallback_table(_declared_label(data)))
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 

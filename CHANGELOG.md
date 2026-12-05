@@ -67,6 +67,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A law page saved in windows-1252, as its publisher served it, reads with its no-break spaces and accented letters,
+  not «�».** The Foreign Affairs Manual's pages (fam.state.gov) are HTML that declares `charset=iso-8859-1`, and
+  krokai read every text file as UTF-8: each byte of such a page above ASCII became U+FFFD. On a shelf fetched from the
+  publishers that was 6 058 no-break spaces and 3 «é» in 8 copies of three 9 FAM chapters; on a copy of a real
+  matter's shelf, 386 in 9 FAM 302.8 and 33 more («§», «·», a soft hyphen) in three text files that declare no
+  encoding at all. A correct quotation across a no-break space read PUNCTUATION in 20 of 20 sampled sentences on each
+  shelf, and one holding the «é» read ALTERED - and nobody could see why, because a browser shows the page right. Now
+  bytes that are valid UTF-8 read as UTF-8, exactly as before (each of the other 412 text files on the two shelves
+  reads byte for byte the same, and a page whose meta still says iso-8859-1 over UTF-8 bytes reads as the UTF-8 it
+  is); only the bytes that are not UTF-8 are read in the single-byte encoding the file declares - its XML declaration,
+  or a `<meta>` charset in its first 1024 bytes - and in windows-1252 when it declares none. By the Encoding Standard
+  «iso-8859-1», «latin1» and «ascii» are labels of windows-1252, so 0x92 is «’», not a control character. Those bytes
+  are read one at a time, so a UTF-8 page with one stray windows-1252 byte keeps its UTF-8. After, on the same sampled
+  sentences: the no-break-space quotations read VERIFIED in 40 of 40, printed and typed with a plain space, and so did
+  the «é» ones (5 of 5); of 26 sentences with «§», «·» or a soft hyphen, 23 read VERIFIED (11 already did, from the
+  PDF copy of the same memo), 1 TYPESETTING (was ALTERED) and 2 keep the TRUNCATED_OPENING they had; no clean verdict
+  became loud, and a digit or a word changed in them is never clean. `fetch` still stores the bytes the publisher
+  sent, unchanged.
+
 - **A correct quotation of GPO's text or of a Federal Register PDF, typed with ordinary quotation marks and dashes,
   verifies.** GPO's text files print a double quotation as two backticks and two apostrophes (a quotation inside it
   as one backtick and one apostrophe) and an em dash as «--»; a Federal Register PDF prints a double quotation as two
