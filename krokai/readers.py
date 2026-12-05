@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-from .normalize import alnum, normalise, strip_scrape_artifacts, _PAGE_MARK_RE
+from .normalize import alnum, normalise, strip_scrape_artifacts, _PAGE_MARK_RE, SPACING_ACCENTS, compose_accent
 from . import _pdfengine
 from .repair import is_broken_type3
 
@@ -223,7 +223,7 @@ PICTURE_ADVICE = ("their words are in a picture (a scan, a photo or a screenshot
 # key, because a downloaded statute never changes and `mtime` alone therefore cannot notice that
 # the reader got better - the fix would ship, the suite would pass, and every sidecar already on
 # disk would stay exactly as wrong as before.
-EXTRACTOR_VERSION = "3"
+EXTRACTOR_VERSION = "4"            # 4: K135 - a detached accent joined to its letter
 
 # 🔴 K024: AN OCR TEXT LAYER IS NOT TYPESET TEXT - AND UNTIL 0.22.0 NOTHING SAID SO.
 #
@@ -488,7 +488,7 @@ def _measure_pages(path, at):
     """K018: the pages of a PDF whose text cache was written before the pages file existed:
     re-read it page by page and keep the first engine whose pages add up to `at`. PyMuPDF first -
     the faster one; the cached text may have come from either."""
-    fields, tried, fp = bool(_form_values(path)), [], None
+    fields, tried, fp, plans = bool(_form_values(path)), [], None, None
     try:
         fitz = _pdfengine.load()
     except ImportError:
@@ -497,7 +497,7 @@ def _measure_pages(path, at):
         try:
             d = fitz.open(path)
             try:
-                fp = [pg.get_text() for pg in d]
+                fp, plans = _fitz_pages(fitz, d)        # K135: the same joins `read_pdf` made
             finally:
                 d.close()
             got = _page_facts(fp, "PyMuPDF", fields)
@@ -508,7 +508,7 @@ def _measure_pages(path, at):
             pass
     try:
         import pypdf
-        got = _page_facts([(pg.extract_text() or "") for pg in pypdf.PdfReader(path).pages],
+        got = _page_facts(_pypdf_joined([(pg.extract_text() or "") for pg in pypdf.PdfReader(path).pages], plans),
                           "pypdf", fields, also=fp)
         if page_check(got, at)[0] is not None:
             return got
@@ -800,6 +800,123 @@ def _form_values(path):
     return "[FORM FIELDS: %d filled]\n" % len(out) + "\n".join(out)
 
 
+# 🔴 K135 (2026-12-05): A DETACHED ACCENT IS JOINED TO ITS LETTER ONLY WHERE THE PAGE'S GEOMETRY PROVES IT SITS ON IT.
+#
+# A Federal Register PDF prints «é» as «e» plus an acute accent glyph drawn over it, and the text of the page then reads
+# «fiance´(e)» (the measurement is in the note above `normalize.SPACING_ACCENTS`). Only the page knows whether a «´» is
+# half of a letter: PDFs also print it as an apostrophe, a backtick as a quotation mark, a cedilla glyph as a comma, and
+# an OCR layer reads specks as «~». PyMuPDF gives each glyph's box (`rawdict`, read with the plain text's own flags: its
+# glyph sequence equals the plain text's on all 213 pages of the two shelves that carry one of these marks); pypdf
+# gives none. The rule is poppler's (TextWord::addCombining): a spacing accent is the half of the letter next to it when
+# the centres of the two glyphs stand closer than a share of the letter's width and their baselines closer than 0.4 of
+# the size. poppler's share is 0.3. Measured: all 59 detached accents on the two shelves within 0.001 of the letter's
+# width; everything else at least 0.323 away - a comma that a court opinion's font prints as a cedilla glyph («New
+# York¸ 588 U.S.», its glyph widths inflated) one hair over 0.3, every OCR tilde and backtick quotation mark 0.73 or
+# more. A wrong join changes a letter («Yorķ»); a missed one keeps today's text. So the share here is half poppler's.
+# pypdf's text gets the joins PyMuPDF's geometry proved on the SAME page, each found by the letters around it (spaces
+# aside, the engines space a line differently); with PyMuPDF missing nothing is joined - the text then reads as before.
+# Bumped EXTRACTOR_VERSION: a cache written before this keeps «fiance´».
+_ACCENT_MID = 0.15
+_ACCENT_BASE = 0.4
+_ACCENT_CTX = 8
+
+
+def _accent_key(seq, lo, hi):
+    """The letters around a letter-and-accent pair at `seq[lo:hi + 1]` (a page's characters without spaces)."""
+    return seq[max(0, lo - _ACCENT_CTX):lo], seq[lo:hi + 1], seq[hi + 1:hi + 1 + _ACCENT_CTX]
+
+
+def _accent_joins(fitz, pg, text):
+    """K135: `(text, plan)` - PyMuPDF's text of the page `pg` with every accent its geometry proves composed onto its
+    letter, and `plan` (each joined pair's `_accent_key` with its count, None when nothing was joined) for
+    `_apply_joins`."""
+    if not any(ord(c) in SPACING_ACCENTS for c in text):
+        return text, None
+    try:
+        raw = pg.get_text("rawdict", flags=fitz.TEXTFLAGS_TEXT)
+    except Exception:                                   # noqa: BLE001 - the plain text stands
+        return text, None
+    glyphs = [(ch.get("c", ""), ch["bbox"], ch["origin"], sp.get("size") or 0.0)
+              for b in raw.get("blocks", ()) for ln in b.get("lines", ()) for sp in ln.get("spans", ())
+              for ch in sp.get("chars", ())]
+    gk = [k for k, g in enumerate(glyphs) if g[0] and not g[0].isspace()]
+    tk = [i for i, c in enumerate(text) if not c.isspace()]
+    if len(gk) != len(tk) or any(glyphs[k][0] != text[i] for k, i in zip(gk, tk)):
+        return text, None                               # the two views of the page disagree: join nothing
+    at = {k: n for n, k in enumerate(gk)}               # glyph index -> its place among the page's non-space characters
+    seq = "".join(text[i] for i in tk)
+    joins = {}                                          # place of the accent -> place of its letter
+    for k, (c, bb, org, size) in enumerate(glyphs):
+        if ord(c) not in SPACING_ACCENTS:
+            continue
+        for j in (k - 1, k + 1):                        # the letter drawn before it first - every measured accent's
+            if not 0 <= j < len(glyphs) or j not in at:
+                continue
+            c2, bb2, org2, size2 = glyphs[j]
+            w2 = bb2[2] - bb2[0]
+            if (c2.isalpha() and ord(c2) not in SPACING_ACCENTS and w2 > 0
+                    and abs((bb[0] + bb[2]) / 2 - (bb2[0] + bb2[2]) / 2) < _ACCENT_MID * w2
+                    and abs(org[1] - org2[1]) < _ACCENT_BASE * max(size, size2, 1e-6)):
+                joins[at[k]] = at[j]
+                break
+    if not joins:
+        return text, None
+    chars, plan = list(text), {}
+    for a, l in joins.items():
+        chars[tk[l]] = compose_accent(text[tk[l]], text[tk[a]])
+        chars[tk[a]] = ""
+        key = _accent_key(seq, min(a, l), max(a, l))
+        plan[key] = plan.get(key, 0) + 1
+    return "".join(chars), plan
+
+
+def _apply_joins(text, plan):
+    """K135: pypdf's text of a page with the joins PyMuPDF's geometry proved on the same page (`_accent_joins`): an
+    accent next to a letter is composed onto it only where the letters around the pair match a proven one."""
+    if not plan or not any(ord(c) in SPACING_ACCENTS for c in text):
+        return text
+    tk = [i for i, c in enumerate(text) if not c.isspace()]
+    seq = "".join(text[i] for i in tk)
+    left = dict(plan)
+    chars = list(text)
+    for a, c in enumerate(seq):
+        if ord(c) not in SPACING_ACCENTS:
+            continue
+        for l in (a - 1, a + 1):
+            if (not 0 <= l < len(seq) or not seq[l].isalpha() or ord(seq[l]) in SPACING_ACCENTS
+                    or not chars[tk[l]]):
+                continue
+            key = _accent_key(seq, min(a, l), max(a, l))
+            if left.get(key):
+                left[key] -= 1
+                chars[tk[l]] = compose_accent(chars[tk[l]], c)
+                chars[tk[a]] = ""
+                # the geometry proved the mark sits ON the letter (no glyph between them in PyMuPDF's view), so a space
+                # pypdf puts between the two («Fiance ´(e)», once on the publishers' shelf) is its own artifact
+                for i in range(min(tk[a], tk[l]) + 1, max(tk[a], tk[l])):
+                    chars[i] = ""
+                break
+    return "".join(chars)
+
+
+def _fitz_pages(fitz, d):
+    """K135: PyMuPDF's page texts of the open document `d`, the accents its geometry proves composed, and per page
+    the plan for pypdf's text of the same page (`_apply_joins`)."""
+    pages, plans = [], []
+    for pg in d:
+        t, plan = _accent_joins(fitz, pg, pg.get_text())
+        pages.append(t)
+        plans.append(plan)
+    return pages, plans
+
+
+def _pypdf_joined(pparts, plans):
+    """K135: pypdf's page texts with PyMuPDF's proven joins, when both engines read the same number of pages."""
+    if not plans or not any(plans) or len(plans) != len(pparts):
+        return pparts
+    return [_apply_joins(t, p) for t, p in zip(pparts, plans)]
+
+
 def _choose_extraction(primary, alt):
     """Which of two extractions of the SAME pages to keep, and why. Returns `(text, reason)`.
 
@@ -921,7 +1038,7 @@ def read_pdf(path, cache_dir=None):
         except Exception:
             primary = ""
 
-    alt = ""
+    alt, plans = "", None
     try:
         fitz = _pdfengine.load()
     except ImportError:
@@ -930,7 +1047,7 @@ def read_pdf(path, cache_dir=None):
         have_engine = True
         try:
             d = fitz.open(path)
-            fpages = [pg.get_text() for pg in d]
+            fpages, plans = _fitz_pages(fitz, d)        # K135: a detached accent joined where the geometry proves it
             alt = "\n".join(fpages)
             if counts is None:              # K024: no pypdf count - the same one from PyMuPDF
                 try:
@@ -940,6 +1057,11 @@ def read_pdf(path, cache_dir=None):
             d.close()
         except Exception:
             alt = ""
+
+    if pparts and plans:                            # K135: pypdf's text gets the joins PyMuPDF's geometry proved
+        joined = _pypdf_joined(pparts, plans)
+        if joined is not pparts:
+            primary, pparts = "\n".join(joined), joined
 
     if not have_engine:
         from .engines import command_for       # K089: the command for THIS Python and install layout

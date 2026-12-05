@@ -16,7 +16,8 @@ import re
 import unicodedata
 
 from .normalize import (normalise, alnum, dehyph, editorial_marks, ellipsis_parts,
-                        prepare_quote, source_marks, strip_all_marks, ELLIPSIS_RE)
+                        prepare_quote, source_marks, strip_all_marks, ELLIPSIS_RE, SPACING_ACCENTS,
+                        compose_spacing_accents)
 from .verdicts import CLEAN
 from .readers import printed_span, PRINTED_BETWEEN, MARK_LEAD
 
@@ -1057,6 +1058,25 @@ def check(quote, corpus, *a, **kw):
                       % ", ".join(kept[:4]))
             # Provenance tags were still stripped on the winning pass; only they get the note.
             marks = [m for m in marks if m not in kept]
+    # 🔴 K135: A QUOTATION PASTED FROM A PDF VIEWER CARRIES THE PDF'S DETACHED ACCENT. A Federal Register PDF prints «é»
+    # as «e» plus an accent glyph of its own, and PDFium (Chrome's and Edge's viewer) copies «fiance´(e)» exactly as
+    # pypdf and PyMuPDF read it. `readers` now joins such an accent to its letter where the page's geometry proves it, so
+    # the corpus reads «fiancé(e)» - and a pasted «fiance´(e)», which matched the old text verbatim, would differ in a
+    # letter. It gets a second reading with the accent composed; the win set is the clean verdicts and the two
+    # truncations, a VERIFIED becomes PUNCTUATION (the quotation's own text still carries a stray mark the page does not
+    # print), and the detail names the mark. Never a first reading: «´» typed as an apostrophe («employee´s») composes
+    # into «employeés», so it is asked only of a quotation the first reading did not find clean.
+    if verdict not in CLEAN:
+        q2 = compose_spacing_accents(quote)
+        if q2 != quote:
+            v2, w2, d2 = _check_inner(q2, corpus, *a, **kw)
+            if v2 in CLEAN or v2 in ("TRUNCATED_CONDITION", "TRUNCATED_OPENING"):
+                mk = next(c for i, c in enumerate(quote) if ord(c) in SPACING_ACCENTS
+                          and (quote[i - 1:i].isalpha() or quote[i + 1:i + 2].isalpha()))
+                verdict, where = ("PUNCTUATION" if v2 == "VERIFIED" else v2), w2
+                detail = ("our quotation writes the accent as a mark of its own («%s» U+%04X %s, as a PDF viewer "
+                          "copies a Federal Register PDF) where the source prints the accented letter"
+                          % (mk, ord(mk), unicodedata.name(mk, "")) + (" - " + d2 if d2 else ""))
     if marks:
         detail = ((detail + "; " if detail else "")
                   + "editorial/provenance mark(s) stripped before comparison: %s"
@@ -1128,8 +1148,9 @@ def _occurrences(quote, where, corpus, cap=6):
     lo, hi = span
     aj = corpus.ajoined
     found = []
-    for keep in (False, True):
-        n = normalise(prepare_quote(quote, keep_tags=keep))
+    q2 = compose_spacing_accents(quote)                 # K135: a pasted detached accent - see `check`
+    for q, keep in ((quote, False), (quote, True)) + (((q2, False),) if q2 != quote else ()):
+        n = normalise(prepare_quote(q, keep_tags=keep))
         pieces = [alnum(p) for p in (ellipsis_parts(n, 10) if ELLIPSIS_RE.search(n) else [n])]
         pieces = [p for p in pieces if p]
         if not pieces:

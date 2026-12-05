@@ -67,6 +67,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A Federal Register PDF that draws an accent as a mark of its own reads «fiancé(e)», not «fiance´(e)».** The
+  Federal Register's PDFs print «é» as the letter «e» plus an acute accent glyph placed over it, and both PDF engines -
+  and PDFium, the engine of Chrome's and Edge's PDF viewer - read the pair as «e´». On a shelf fetched from the
+  publishers that was 54 acute accents in 8 Federal Register files («fiance´(e)», «naivete´», «Medellı´n» with a
+  dotless i), 3 small tildes («Pen˜ a») and 2 graves («vis-a`-vis»), every one drawn over the letter before it. A
+  correct quotation that writes «fiancé(e)» differs from «fiance» in a letter, and it read loud (ALTERED, PARTIAL,
+  OPERATOR, NOT FOUND) in 41 of 41 sampled sentences. krokai now joins such a mark to its letter where PyMuPDF's glyph
+  geometry proves it sits on it - poppler's rule (the extractor behind pdftotext) at half its tolerance, because a
+  court opinion's font prints a comma as a cedilla glyph that poppler's tolerance would turn into «ķ» - and gives
+  pypdf's text of the same page the same joins. A mark in a place of its own (an apostrophe drawn as «´», a backtick
+  quotation mark, an OCR layer's tildes) is left as it was, and with PyMuPDF not installed nothing is joined. After, on
+  the same sentences: «fiancé(e)» typed reads clean in 41 of 41 (31 VERIFIED), a digit or a word changed is never
+  clean, and 263 control sentences on two shelves did not move. A quotation pasted from a PDF viewer still carries
+  «fiance´(e)»: it is now read a second time with the accent composed and comes back PUNCTUATION, naming the mark; one
+  that drops the accent («fiance(e)») now reads as it reads against every copy of the law that prints «fiancé(e)».
+  Each PDF's text is extracted once more (extractor version 4).
 - **A law page saved in windows-1252, as its publisher served it, reads with its no-break spaces and accented letters,
   not «�».** The Foreign Affairs Manual's pages (fam.state.gov) are HTML that declares `charset=iso-8859-1`, and
   krokai read every text file as UTF-8: each byte of such a page above ASCII became U+FFFD. On a shelf fetched from the

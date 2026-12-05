@@ -9726,6 +9726,225 @@ def suite_k134_charset(tmp):
        out[:600])
 
 
+def suite_k135_detached_accent(tmp):
+    """K135 (2026-12-05): a Federal Register PDF prints «é» as «e» plus an accent glyph drawn over it, and both PDF
+    engines - and PDFium, the engine of Chrome's and Edge's viewer - read the pair as «fiance´(e)»: on a publishers' shelf
+    54 acute accents, 3 tildes and 2 graves in 11 files, every one over the letter before it. A drafter writes
+    «fiancé(e)», which differs in a letter, so a correct quotation of the K-1 rules read as altered or not found.
+    `readers` now joins such an accent to its letter where PyMuPDF's glyph geometry proves the mark sits on it
+    (poppler's rule at half its tolerance) and gives pypdf's text of the same page the same joins; what the geometry
+    leaves alone - an apostrophe drawn as «´», a comma drawn as a cedilla, an OCR layer's tildes - reads as before. A
+    quotation pasted from a PDF viewer («fiance´(e)») gets a second reading with the accent composed: clean, named."""
+    import hashlib
+    import json
+    import subprocess as _sp
+    from krokai import readers as R
+    from krokai import normalize as N
+    from krokai.config import load as _load
+    from krokai.run import corpus_for
+    from krokai.verdicts import CLEAN
+    from krokai.verify import check, page_of
+
+    nl = chr(10)
+    ACU, TIL, GRV, CED, DLI = chr(0xB4), chr(0x2DC), chr(0x60), chr(0xB8), chr(0x131)
+    E_A, N_T, A_G, I_A, C_C = chr(0xE9), chr(0xF1), chr(0xE0), chr(0xED), chr(0xE7)
+    comp = getattr(N, "compose_accent", None)
+    comps = getattr(N, "compose_spacing_accents", None)
+
+    # --- the composition -----------------------------------------------------------------------------------------------
+    got = [comp(b, a) for b, a in (("e", ACU), ("n", TIL), ("a", GRV), ("c", CED), (DLI, ACU))] if comp else None
+    ok("k135: a spacing accent composes onto its letter - e+´ é, n+˜ ñ, a+` à, c+¸ ç, and a DOTLESS ı under ´ is í (a "
+       "typesetter's «Medellı´n»), never ı with a combining mark", got == [E_A, N_T, A_G, C_C, I_A], repr(got))
+    q2 = comps("for a fiance" + ACU + "(e) and " + ACU + "e") if comps else None
+    ok("k135: a quotation's second reading composes the mark onto the letter before it, else after it",
+       q2 == "for a fianc" + E_A + "(e) and " + E_A, repr(q2))
+    # K135b: pypdf 6 reads a mark drawn over its letter with a space before it («fiance ´(e)», measured once on the
+    # publishers' shelf), pypdf 7.2 reads none - and CI installs the newest pypdf, where the PDF fixture below has no
+    # such space to remove. So the join's removal of it is pinned on the text itself, with no PDF engine at all.
+    aj, ak = getattr(R, "_apply_joins", None), getattr(R, "_accent_key", None)
+    t6 = "The K-1 visa for a fiance " + ACU + "(e) of O" + ACU + "Brien."
+    s6 = "".join(t6.split())
+    e6 = s6.index("fiance") + 5
+    got6 = aj(t6, {ak(s6, e6, e6 + 1): 1}) if aj and ak else None
+    ok("k135: pypdf's own space between a letter and its proven mark («fiance ´(e)», pypdf 6) goes with the join, and a "
+       "mark the page did not prove stays as printed («O´Brien») - on the text, no PDF engine needed",
+       got6 == "The K-1 visa for a fianc" + E_A + "(e) of O" + ACU + "Brien.", repr(got6))
+
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k135 PDF fixture pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+    try:
+        import pypdf
+    except ImportError:
+        pypdf = None
+
+    # --- a Federal Register-like page: marks drawn ON letters, and marks in a place of their own ----------------------
+    root = os.path.join(tmp, "k135m")
+    law, case = os.path.join(root, "law"), os.path.join(root, "case")
+    os.makedirs(law)
+    os.makedirs(case)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+        "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+        "citation_packs": ["us-immigration", "us-federal"], "cache_dir": "cache"}))
+
+    def draw(path, lines, size=10):
+        d = fz.open()
+        pg = d.new_page()
+        font = fz.Font("helv")
+        tw = fz.TextWriter(pg.rect)
+        y = 72
+        for parts in lines:
+            x, last = 60.0, " "
+            for n_, (kind, s) in enumerate(parts):
+                nxt = parts[n_ + 1][1][:1] if n_ + 1 < len(parts) else " "
+                w = font.text_length(s, fontsize=size)
+                lw = font.text_length(last, fontsize=size)
+                if kind == "t":                     # text on the line
+                    tw.append((x, y), s, font=font, fontsize=size)
+                    x, last = x + w, s[-1]
+                elif kind == "on":                  # a mark centred over the letter before it, the pen back at its end
+                    tw.append((x - lw + (lw - w) / 2, y), s, font=font, fontsize=size)
+                elif kind == "pre":                 # a mark drawn FIRST, centred over the letter that follows it
+                    nw = font.text_length(nxt, fontsize=size)
+                    tw.append((x + (nw - w) / 2, y), s, font=font, fontsize=size)
+                elif kind == "own":                 # a mark in a place of its own
+                    tw.append((x, y), s, font=font, fontsize=size)
+                    x += w
+                elif kind == "into":                # kerned into the letter: centre 0.22 of its width off the letter's
+                    x0 = x - lw / 2 + 0.22 * lw - w / 2
+                    tw.append((x0, y), s, font=font, fontsize=size)
+                    x = x0 + w
+            y += 16
+        tw.write_text(pg)
+        d.save(path)
+        d.close()
+
+    S1 = ("The K-1 visa for a fianc", "e", "(e) of a United States citizen is issued under INA 101(a)(15)(K).")
+    S2 = ("The officer may weigh the applicant's naivet", "e", " about the process as a discretionary factor.")
+    S3 = ("Adarand Constructors, Inc. v. Pe", "n", "a, 515 U.S. 200 (1995), is cited for the fixture rule.")
+    S4 = ("The officer acts vis-", "a", "-vis the consular post under the fixture rule.")
+    S5 = ("The fixture notice is posted at the caf", "e where the applicant waits.")
+    O1 = ("Under this rule the employee", "s file and the record of O", "Brien stay with the officer.")
+    O2 = ("See Department of Commerce v. New York", " 588 U.S. 752 (2019), for the fixture rule.")
+    O3 = ("The court in Matter of Namio", " 14 I&N Dec. 412 (BIA 1973), applied the fixture rule.")
+    fill = [[("t", "Filler line %d of the fixture page keeps it above every reader threshold here." % k)]
+            for k in range(6)]
+    pdf = os.path.join(law, "2026-15000-k135-fixture.pdf")
+    draw(pdf, [[("t", S1[0]), ("t", S1[1]), ("on", ACU), ("t", S1[2])],
+               [("t", S2[0]), ("t", S2[1]), ("on", ACU), ("t", S2[2])],
+               [("t", S3[0]), ("t", S3[1]), ("on", TIL), ("t", S3[2])],
+               [("t", S4[0]), ("t", S4[1]), ("on", GRV), ("t", S4[2])],
+               [("t", S5[0]), ("pre", ACU), ("t", S5[1])],
+               [("t", O1[0]), ("own", ACU), ("t", O1[1]), ("own", ACU), ("t", O1[2])],
+               [("t", O2[0]), ("into", CED), ("t", O2[1])],
+               [("t", O3[0]), ("own", CED), ("t", O3[1])]] + fill)
+    io.open(os.path.join(law, "8CFR-299-k135-fixture.md"), "w", encoding="utf-8").write(
+        "# Sec. 299.9 Fixture rule.\n\nThe employee's file shall be kept by the officer for the whole fixture period.\n")
+    W1 = S1[0] + E_A + S1[2]
+    W2 = S2[0] + E_A + S2[2]
+    W3 = S3[0] + N_T + S3[2]
+    W4 = S4[0] + A_G + S4[2]
+    W5 = S5[0] + E_A + S5[1][1:]
+    T1 = O1[0] + ACU + O1[1] + ACU + O1[2]
+    T2 = O2[0] + CED + O2[1]
+    T3 = O3[0] + CED + O3[1]
+
+    # --- both engines read the page; the joins ---------------------------------------------------------------------------
+    d = fz.open(pdf)
+    raw_f = d[0].get_text()
+    fp, plans = R._fitz_pages(fz, d) if hasattr(R, "_fitz_pages") else ([raw_f], [None])
+    d.close()
+    raw_p = (pypdf.PdfReader(pdf).pages[0].extract_text() or "") if pypdf else ""
+    pp = (R._pypdf_joined([raw_p], plans)[0] if hasattr(R, "_pypdf_joined") else raw_p) if pypdf else ""
+
+    def flat(t):
+        return " ".join(t.split())
+
+    want = (W1, W2, W3, W4, W5)
+    ok("k135: both engines read the accents drawn ON a letter as the accented letter - PyMuPDF's text and pypdf's text of "
+       "the page (pypdf 6 reads «fianc" + "e " + ACU + "(e)», a space before the mark, pypdf 7.2 «fianc" + "e" + ACU
+       + "(e)»; either way it gets PyMuPDF's joins); a mark drawn BEFORE its letter («caf´e») too",
+       "fiance" + ACU in raw_f and all(x in flat(fp[0]) for x in want)
+       and (not pypdf or (ACU in raw_p and all(x in flat(pp) for x in want))), repr((flat(fp[0])[:200], flat(pp)[:200])))
+    # pypdf 6 spaces a mark kerned back into its letter («York ¸ 588»), with or without K135; pypdf 7.2 does not - the
+    # mark itself must stay
+    kept = [t for t in ([flat(fp[0])] + ([flat(pp)] if pypdf else []))]
+    ok("k135 green: what the geometry leaves alone reads as before - an apostrophe drawn as «´» in its own place, a name "
+       "(O´Brien), a comma drawn as a cedilla, even one kerned into the «k» (0.22 of its width off, a hair inside "
+       "poppler's tolerance): no «ķ», no combining cedilla",
+       all(T1 in t and T3 in t and "York" + CED in t.replace(" " + CED, CED) for t in kept)
+       and not any(chr(0x137) in t or chr(0x327) in t for t in kept), repr([t[-330:-150] for t in kept]))
+
+    # --- the comparison --------------------------------------------------------------------------------------------------
+    corp = corpus_for(_load(root))
+
+    def ask(q):
+        v, w, dd = check(q, corp)
+        label = (page_of(q, w, corp) or {}).get("label", "") if w else ""
+        return v, os.path.basename(w or ""), label, dd or ""
+
+    a = [ask(x) for x in want]
+    ok("k135: a correct quotation that writes «fiancé(e)» verifies against the PDF that draws the accent over the «e» - and "
+       "«naiveté», «Peña», «vis-à-vis», «café» (ALTERED / NOT FOUND before)",
+       all(x[0] == "VERIFIED" and x[1] == os.path.basename(pdf) for x in a), str(a))
+    dig, word = ask(W1.replace("101(a)", "102(a)")), ask(W1.replace("is issued", "is not issued"))
+    ok("k135: a digit or a word changed in it is never clean", dig[0] not in CLEAN and word[0] not in CLEAN,
+       "%s | %s" % (dig, word))
+    g = [ask(x) for x in (T1, T2, T3)] + [ask("The employee" + ACU + "s file shall be kept by the officer for the whole "
+                                              "fixture period.")]
+    ok("k135 green: quotations of the marks the geometry left alone stay clean as printed (the kerned comma: pypdf 6's own "
+       "space), and «´» typed as an apostrophe against a page that prints «'» stays clean - the second reading never "
+       "runs on a clean first one",
+       g[0][0] == "VERIFIED" and g[2][0] == "VERIFIED" and g[1][0] in CLEAN and g[3][0] in CLEAN
+       and g[3][0] != "VERIFIED", str(g))
+    pasted = ask(S1[0] + S1[1] + ACU + S1[2])
+    ok("k135: a quotation pasted from a PDF viewer («fiance´(e)», as PDFium copies it) is read a second time with the "
+       "accent composed - PUNCTUATION naming U+00B4, never loud, and its page is named",
+       pasted[0] == "PUNCTUATION" and "U+00B4" in pasted[3] and pasted[2].startswith("PDF page 1"), str(pasted))
+
+    # --- PyMuPDF missing: nothing is joined; a cache of the previous extractor is not served --------------------------------
+    if pypdf:
+        keep = R._pdfengine.load
+
+        def gone():
+            raise ImportError("hidden by the k135 pin")
+        R._pdfengine.load = gone
+        try:
+            alone = R.read_pdf(pdf)
+        finally:
+            R._pdfengine.load = keep
+        # K135b: pypdf 6 puts a space before such a mark («fiance ´(e)»), pypdf 7.2 none («fiance´(e)») - so the pin
+        # asserts the mark beside its letters and no composed letter, never the engine's spacing
+        ok("k135: with PyMuPDF missing nothing is joined - pypdf alone keeps every mark as printed, the apostrophe drawn as "
+           "«´» included (without the geometry it cannot be told from an accent), and the page still reads",
+           T1 in flat(alone) and "fiance" + ACU + "(e)" in flat(alone).replace(" " + ACU, ACU)
+           and "fianc" + E_A not in alone and "fixture rule" in alone,
+           repr(flat(alone)[:240]))
+    cdir = os.path.join(root, "stale-cache")
+    os.makedirs(cdir)
+    st = os.stat(pdf)
+    key3 = "%s|%d|%d|v%s" % (os.path.abspath(pdf).lower(), st.st_size, int(st.st_mtime), "3")
+    io.open(os.path.join(cdir, hashlib.sha1(key3.encode("utf-8")).hexdigest() + ".txt"), "w", encoding="utf-8").write(
+        "STALE TEXT of extractor 3: The K-1 visa for a fiance" + ACU + "(e). " * 20)
+    fresh = R.read_pdf(pdf, cdir)
+    ok("k135: a text cache written by the previous extractor (version 3) is not served - it still reads «fiance´(e)»",
+       "STALE" not in fresh and W1 in " ".join(fresh.split()), repr(fresh[:120]))
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = _sp.run([sys.executable, "-m", "krokai", "quote", W1, "--dir", root, "--quiet"], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    out = (r.stdout or "") + (r.stderr or "")
+    ok("k135: `krokai quote` with «fiancé(e)» typed says VERIFIED", nl + "VERIFIED" in out, out[:600])
+
+
 def suite_k049_pairing(tmp):
     """K049: quotation marks are PAIRED before the length filter (extract._pairs).
 
@@ -13890,6 +14109,7 @@ def main():
         suite_k099_ligatures(tmp)
         suite_k099b_typography(tmp)
         suite_k134_charset(tmp)
+        suite_k135_detached_accent(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

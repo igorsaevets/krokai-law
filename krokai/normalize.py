@@ -25,10 +25,12 @@ because it seemed sensible.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 __all__ = [
     "normalise", "alnum", "dehyph", "strip_markdown", "strip_scrape_artifacts",
     "prepare_quote", "ellipsis_parts", "latin_share", "is_mostly_cyrillic",
+    "compose_accent", "compose_spacing_accents",
     "strip_invisibles", "editorial_marks", "source_marks", "strip_all_marks",
 ]
 
@@ -125,6 +127,64 @@ _LOOKALIKES = (
 )
 _GPO_RUNS = (("'''", "'\""), ("``", '"'), ("''", '"'), ("`", "'"))
 _DASH_RUN_RE = re.compile(r"-{2,}")
+
+# 🔴 K135 (2026-12-05): A PDF CAN DRAW AN ACCENT AS A MARK OF ITS OWN - AND ITS TEXT THEN READS «fiance´», NOT «fiancé».
+#
+# The Federal Register's PDFs (govinfo, iText) draw «é» as the letter «e» plus a separate acute accent glyph placed over
+# it, and both PDF engines - and PDFium, the engine of Chrome's and Edge's PDF viewer, which is what a drafter copies
+# from - read the pair as «e» + U+00B4 ACUTE ACCENT. Measured on two law shelves (a copy of a real matter's, 100 indexed
+# PDFs, and 238 PDFs fetched from their publishers): 54 acute accents in 8 Federal Register files («fiance´(e)» x24,
+# «Fiance´» x12, «naivete´» x9, «Medellı´n» x3 - a DOTLESS i under the accent - «fiance´s», «Attache´»), 3 small tildes
+# («Pen˜ a» = Peña) and 2 graves («vis-a`-vis»), every one of them drawn over the letter BEFORE it. A drafter writes
+# «fiancé», and the letters then differ in a letter («fiance» against «fiancé»): a correct quotation of the K-1 rules
+# read as altered or not found. So the composing is not a fold: «´» is not punctuation to drop (a fold to «'» would
+# invent «fiance'») - it is the half of a letter the extraction split in two. `readers` joins the halves where the page's
+# geometry proves the mark sits on the letter (a PDF also prints «´» as an apostrophe, a backtick as a quotation mark, a
+# cedilla glyph as a comma - «New York¸ 588 U.S.» - and an OCR layer «ali~n»); a quotation pasted from such a PDF
+# carries the same «fiance´», and `verify.check` gives it a second reading with the accent composed.
+#
+# The table is poppler's (TextOutputDev.cc `combiningTable`, the text extractor behind pdftotext, Evince and Okular,
+# read 2026-12-05): the twelve spacing accents and the combining mark each one stands for.
+SPACING_ACCENTS = {
+    0x0060: 0x0300, 0x00A8: 0x0308, 0x00AF: 0x0304, 0x00B4: 0x0301, 0x00B8: 0x0327, 0x02C6: 0x0302,
+    0x02C7: 0x030C, 0x02D8: 0x0306, 0x02D9: 0x0307, 0x02DA: 0x030A, 0x02DC: 0x0303, 0x02DD: 0x030B,
+}
+_DOTLESS = {0x0131: "i", 0x0237: "j"}       # a typesetter draws «í» as a dotless i under «´»
+_MARKS_BELOW = (0x0327, 0x0328)             # a cedilla / an ogonek keeps the letter's dot
+
+
+def compose_accent(base: str, acc: str) -> str:
+    """The letter `base` with the spacing accent `acc` (a key of ``SPACING_ACCENTS``) on it, in NFC: «e» + «´» -> «é».
+    A dotless «ı» / «ȷ» under a mark above becomes «i» / «j» first - «ı» + «´» is «í», not «ı́» (no composed letter
+    exists for that). Where Unicode has no composed letter the letter and its combining mark stay two characters."""
+    mark = SPACING_ACCENTS[ord(acc)]
+    if mark not in _MARKS_BELOW:
+        base = _DOTLESS.get(ord(base), base)
+    return unicodedata.normalize("NFC", base + chr(mark))
+
+
+def compose_spacing_accents(s: str) -> str:
+    """Text only: each spacing accent of ``SPACING_ACCENTS`` with a letter before it (else after it) composed onto that
+    letter - «fiance´(e)» -> «fiancé(e)». For a QUOTATION's second reading only (`verify.check`): without the page's
+    geometry a «´» may be an apostrophe («employee´s») and a backtick a quotation mark, so this never runs on a source
+    and never replaces the first reading - it is asked only when the first one is not clean."""
+    if not s or not any(ord(c) in SPACING_ACCENTS for c in s):
+        return s
+    out, i, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if ord(c) in SPACING_ACCENTS:
+            if out and out[-1][:1].isalpha() and ord(out[-1][0]) not in SPACING_ACCENTS:
+                out[-1] = compose_accent(out[-1][0], c) + out[-1][1:]
+                i += 1
+                continue
+            if i + 1 < n and s[i + 1].isalpha() and ord(s[i + 1]) not in SPACING_ACCENTS:
+                out.append(compose_accent(s[i + 1], c))
+                i += 2
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 # 🔴 THE SOFT HYPHEN, U+00AD, IS INVISIBLE - AND THAT IS WHAT MAKES IT EXPENSIVE.
 #
