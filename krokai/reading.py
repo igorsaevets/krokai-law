@@ -42,7 +42,8 @@ import re
 from .extract import _alnum_projection, _occurrences
 from .facts import _ABBR
 from .normalize import normalise, prepare_quote, ellipsis_parts
-from .readers import ocr_label
+from .normalize import alnum, strip_scrape_artifacts
+from .readers import ocr_label, read_any
 from .verdicts import CLEAN, label, meaning
 from .verify import LIMITER_RE, _alnum_span
 
@@ -62,21 +63,190 @@ _BOUND = re.compile(r"[.!?][\"'”’)\]]*\s+(?=[\"'“(\[]*[A-Z0-9§(\[])")
 _WORD_BEFORE = re.compile(r"([A-Za-z][A-Za-z.'&]*)\.[\"'”’)\]]*$")
 
 
-def sentence_spans(text):
+def sentence_spans(text, cuts=()):
     """[(start, end)] of the sentences of `text`: a stop followed by a capital, a digit, «§» or a bracket ends one,
     unless the full stop closes an abbreviation, a single letter or a dotted word («U.S.», «C.F.R.»). K047 checked it
-    against K037's splitter (another word list, other code): no extra boundary inside 67 of 68 own-sentence parts."""
+    against K037's splitter (another word list, other code): no extra boundary inside 67 of 68 own-sentence parts.
+    K047d: `cuts` - positions where a sentence starts that no stop marks (a heading, a markdown block - `_cuts`)."""
     out, start = [], 0
+    pend = sorted(c for c in cuts if 0 < c < len(text))
+    ci = 0
     for m in _BOUND.finditer(text):
+        while ci < len(pend) and pend[ci] <= m.start():
+            if pend[ci] > start:
+                out.append((start, pend[ci]))
+                start = pend[ci]
+            ci += 1
         if text[m.start()] == ".":
             w = _WORD_BEFORE.search(text[max(start, m.start() - 40):m.start() + 1])
             if w and (w.group(1).lower() in ABBR or len(w.group(1)) == 1 or "." in w.group(1)):
                 continue
-        out.append((start, m.end()))
-        start = m.end()
+        if m.end() > start:
+            out.append((start, m.end()))
+            start = m.end()
+    for c in pend[ci:]:
+        if c > start:
+            out.append((start, c))
+            start = c
     if start < len(text):
         out.append((start, len(text)))
     return out or [(0, len(text))]
+
+
+# 🔴 K047d (2026-12-05): WHERE A NEW SENTENCE STARTS THAT NO FULL STOP MARKS. The indexed text is flat - `normalise`
+# folds every line break - and `sentence_spans` ends a sentence at a stop only. A heading has none, so it glued the
+# sentence before it to the one after it: on a filed petition 5 of 27 limiter words this list named came from ANOTHER
+# sentence (K047b), and on a copy of a matter's law shelf none of 818 markdown «#» headings and of ~1 200 lines that
+# open and close with «*» / «_» started a sentence (K047d census). The line structure is read BEFORE the fold: the raw text is
+# cut where a line starts a new unit, each piece is cleaned exactly as the corpus cleans a whole file, and the pieces'
+# letters and digits must add up to the indexed text (`readers.zone_table`'s invariant) - or no cut is used at all.
+#   markdown: a heading («#», a setext underline, a line that is ONE emphasis run - CommonMark 0.31.2 calls that line a
+#     paragraph, the scraped pages print it as a sub-heading) is a unit of its own («head»), and a block after a blank
+#     line starts a sentence («block») - CommonMark ends a paragraph at a blank line - except a list item: K047c reads a
+#     list as the items of the sentence before it (its lead-in governs every item), so a list item never starts one.
+#     UAX #29 (rev. 49, Unicode 18.0) SB4 breaks a sentence after EVERY line feed: right for a markdown block, wrong for
+#     a hard-wrapped page - hence the shape rule below.
+#   hard-wrapped text (.txt, a PDF): a short line with no closing punctuation, standing between a sentence's end and a
+#     capital - «… academic year.» / «Summary of March 2020 Guidance» / «As stated …» - ends where its line ends;
+#     «block» only, never «head»: a PDF's running header has the same shape and must not end the passage shown. Read
+#     on both shelves (60 cuts): 56 a heading, a caption, a header or a table cell; 4 inside a sentence - three at a
+#     court PDF's page break (a header or a footer printed mid-sentence), one a short wrapped line. A line before it
+#     that ends with an abbreviation («Cir.») is no sentence end, and a «X v. Y» line is a running head, not a title.
+_BC_ATX = re.compile(r"[ \t]{0,3}#{1,6}(?:[ \t]|$)")
+_BC_SETEXT = re.compile(r"[ \t]{0,3}(?:=+|-+)[ \t]*$")
+_BC_EMPH = re.compile(r"[ \t]*(?:\*{1,3}(?=[^\s*])[^*]*?(?<=[^\s*])\*{1,3}|_{1,3}(?=[^\s_])[^_]*?(?<=[^\s_])_{1,3})[ \t]*$")
+_BC_LIST = re.compile(r"[ \t]*(?:[*+•-]|\d{1,3}[.)])[ \t]+\S")
+_BC_ENDS = re.compile(r"[.!?:;,–—-][\"'”’)\]*_]*$")
+_BC_STOP = re.compile(r"[.!?][\"'”’)\]*_]*$")      # not «:» - the lines after a lead-in are its list
+_BC_CAPTION = re.compile(r"\sv\.\s")
+_BC_JOIN = frozenset("a an and as at by for from in of on or the to with that which who whose under".split())
+TITLE_SHARE = 0.6           # a title line is at most this share of the file's long lines (their 80th percentile)
+TITLE_WORDS = 12
+
+
+def _opens_sentence(s):
+    s = s.lstrip(" \t\"'“‘([*_")
+    return bool(s) and (s[0].isupper() or s[0].isdigit() or s[0] == "§")
+
+
+def _ends_sentence(s):
+    """A line that ends a sentence to `sentence_spans`: a stop, not one that closes an abbreviation («Cir.», «U.S.»)."""
+    m = _BC_STOP.search(s)
+    if not m:
+        return False
+    if s[m.start()] == ".":
+        w = _WORD_BEFORE.search(s[max(0, m.start() - 40):m.start() + 1])
+        if w and (w.group(1).lower() in ABBR or len(w.group(1)) == 1 or "." in w.group(1)):
+            return False
+    return True
+
+
+def block_cuts(path, at, cache_dir=None):
+    """[(offset in `at`, kind)] for the source `path` whose indexed letters-and-digits text is `at` - where a heading
+    («head») or another unit no stop marks («block») starts; [] for a file with none, None when the pieces do not add
+    up to `at` (nothing is guessed). The comment above says which lines."""
+    low = path.lower()
+    md, wrapped = low.endswith((".md", ".markdown")), low.endswith((".txt", ".pdf"))
+    if not (md or wrapped):
+        return []
+    raw = read_any(path, cache_dir)
+    if not isinstance(raw, str) or not raw.strip():
+        return []
+    lines = raw.split("\n")
+    offs, o = [], 0
+    for ln in lines:
+        offs.append(o)
+        o += len(ln) + 1
+    cuts = {}
+    if md:
+        prev_blank, after_head, pending_ul = True, False, False
+        for k, ln in enumerate(lines):
+            s = ln.rstrip("\r")
+            if not s.strip():
+                prev_blank = True
+                continue
+            if pending_ul:                  # the underline of a setext heading: the line after it is the body
+                pending_ul, after_head, prev_blank = False, True, False
+                continue
+            nxt = lines[k + 1].rstrip("\r") if k + 1 < len(lines) else ""
+            head = bool(_BC_ATX.match(s) or _BC_EMPH.match(s))
+            if not head and nxt.strip() and _BC_SETEXT.match(nxt) and prev_blank and not _BC_LIST.match(s):
+                head, pending_ul = True, True
+            if k and head:
+                cuts[offs[k]] = "head"
+            elif k and (prev_blank or after_head) and not _BC_LIST.match(s):
+                cuts[offs[k]] = "block"
+            after_head, prev_blank = head and not pending_ul, False
+    else:
+        nonblank = [k for k, ln in enumerate(lines) if ln.strip()]
+        lens = sorted(len(lines[k].strip()) for k in nonblank)
+        width = lens[int(len(lens) * 0.8)] if lens else 0
+        for i, k in enumerate(nonblank):
+            s = lines[k].strip()
+            if (i == 0 or i + 1 >= len(nonblank) or not width or len(s) > TITLE_SHARE * width
+                    or len(s.split()) > TITLE_WORDS or _BC_ENDS.search(s) or not _opens_sentence(s)
+                    or s.split()[-1].lower() in _BC_JOIN or _BC_CAPTION.search(" " + s + " ")):
+                continue
+            if not (nonblank[i - 1] < k - 1 or _ends_sentence(lines[nonblank[i - 1]].strip())):
+                continue
+            if _opens_sentence(lines[nonblank[i + 1]]):
+                cuts[offs[nonblank[i + 1]]] = "block"
+    if not cuts:
+        return []
+    bounds = [0] + sorted(cuts) + [len(raw)]
+    al = [alnum(normalise(strip_scrape_artifacts(raw[a:b]))) for a, b in zip(bounds, bounds[1:])]
+    if "".join(al) != at:
+        return None
+    out, n = [], len(al[0])
+    for c, piece in zip(bounds[1:-1], al[1:]):
+        if not out or out[-1][0] != n:
+            out.append((n, cuts[c]))
+        elif cuts[c] == "head":
+            out[-1] = (n, "head")
+        n += len(piece)
+    return out
+
+
+# Here the letters-and-digits offsets become positions in the indexed text, moved back over the line's own opening
+# marks («## », «**», «_», «> »), so a heading's marks open its own unit instead of closing the sentence before it.
+_LEAD_MARKS = "*_\"'“‘([`"
+
+
+def _cuts(text, path, cache_dir=None):
+    """{position in `text`: «head» | «block»} for the source `path` whose indexed text is `text`."""
+    try:
+        got = block_cuts(path, alnum(text), cache_dir)
+    except Exception:                                   # noqa: BLE001 - advisory: the list reads as before
+        return {}
+    if not got:
+        return {}
+    offs, where, n = [], [], 0
+    for k, ch in enumerate(text):
+        if ch.isalnum():
+            offs.append(n)
+            where.append(k)
+            n += len(ch.lower())
+    out = {}
+    for off, kind in got:
+        i = bisect.bisect_left(offs, off)
+        if i >= len(where):
+            continue
+        p = where[i]
+        while p > 0 and text[p - 1] in _LEAD_MARKS:
+            p -= 1
+        while True:                                     # a token of marks alone before it: «##», «>»
+            q = p
+            while q > 0 and text[q - 1] == " ":
+                q -= 1
+            r = q
+            while r > 0 and text[r - 1] in "#>":
+                r -= 1
+            if r == q or (r > 0 and not text[r - 1].isspace()):
+                break
+            p = r
+        if 0 < p and (out.get(p) != "head"):
+            out[p] = kind
+    return out
 
 
 def _at(spans, pos):
@@ -126,17 +296,29 @@ def locate(quote, verdict, path, corpus):
     return sorted(out) or None
 
 
-def passage(text, segs, n=SENTENCES, cap=CAP):
+def _window(cuts, lo, hi):
+    """`cuts` ({position: kind} in the whole text) for the window text[lo:hi], and the window's heading starts."""
+    cw = {p - lo: k for p, k in (cuts or {}).items() if lo < p < hi}
+    return cw, {p for p, k in cw.items() if k == "head"}
+
+
+def passage(text, segs, n=SENTENCES, cap=CAP, cuts=None):
     """The quoted words in their source with `n` sentences on each side. `pieces` = [(text, quoted?)] - the words
     an ellipsis left out are the unquoted pieces; `own_before` / `own_after` = the rest of the quoted words' own
     sentence; `own_cut` = (does that sentence run on before / after the window read here?) and, when it does,
-    `own_whole` = `_whole_sentence`; `next` = the sentence after it."""
+    `own_whole` = `_whole_sentence`; `next` = the sentence after it. K047d: `cuts` (`_cuts`) start sentences no stop
+    marks, and the passage stops at a heading - the one above the words opens it, the next one is not shown and is
+    no «next sentence»."""
     a, b = segs[0][0], max(y for _x, y in segs)
     lo, hi = max(0, a - 8000), min(len(text), b + 8000)
     win = text[lo:hi]
-    sp = sentence_spans(win)
+    cw, heads = _window(cuts, lo, hi)
+    sp = sentence_spans(win, cw)
     ia, ib = _at(sp, a - lo), _at(sp, max(a - lo, b - lo - 1))
-    s0, s1 = sp[max(0, ia - n)][0], sp[min(len(sp) - 1, ib + n)][1]
+    k0 = next((k for k in range(ia, max(0, ia - n) - 1, -1) if sp[k][0] in heads), max(0, ia - n))
+    k1 = next((k - 1 for k in range(ib + 1, min(len(sp) - 1, ib + n) + 1) if sp[k][0] in heads),
+              min(len(sp) - 1, ib + n))
+    s0, s1 = sp[k0][0], sp[k1][1]
     before, after = win[s0:a - lo], win[b - lo:s1]
     pieces, end = [], a
     for x, y in segs:
@@ -150,14 +332,14 @@ def passage(text, segs, n=SENTENCES, cap=CAP):
             "cut_after": len(after) > cap or (s1 == len(win) and hi < len(text)),
             "pieces": pieces,
             "own_before": win[sp[ia][0]:a - lo], "own_after": win[b - lo:sp[ib][1]],
-            "own_cut": own_cut, "own_whole": _whole_sentence(text, a, b) if any(own_cut) else None,
-            "next": win[sp[ib + 1][0]:sp[ib + 1][1]] if ib + 1 < len(sp) else ""}
+            "own_cut": own_cut, "own_whole": _whole_sentence(text, a, b, cuts) if any(own_cut) else None,
+            "next": win[sp[ib + 1][0]:sp[ib + 1][1]] if ib + 1 < len(sp) and sp[ib + 1][0] not in heads else ""}
 
 
 WHOLE = 256000          # characters read on each side, at most, to find the ends of a sentence the window cuts
 
 
-def _whole_sentence(text, a, b):
+def _whole_sentence(text, a, b, cuts=None):
     """K047c: (sentence, a, b, next sentence) - the sentence(s) holding text[a:b] read whole, past the window
     `passage` reads: the window doubles until the sentence starts and ends inside it. None when it still runs on at
     WHOLE characters a side. A list longer than the window - 8 U.S.C. 1101(a)(15) is one sentence of classes (A)
@@ -168,11 +350,12 @@ def _whole_sentence(text, a, b):
     while True:
         lo, hi = max(0, a - w), min(len(text), b + w)
         win = text[lo:hi]
-        sp = sentence_spans(win)
+        cw, heads = _window(cuts, lo, hi)
+        sp = sentence_spans(win, cw)
         ia, ib = _at(sp, a - lo), _at(sp, max(a - lo, b - lo - 1))
         if not ((sp[ia][0] == 0 and lo > 0) or (sp[ib][1] == len(win) and hi < len(text))):
             return (win[sp[ia][0]:sp[ib][1]], a - lo - sp[ia][0], b - lo - sp[ia][0],
-                    win[sp[ib + 1][0]:sp[ib + 1][1]] if ib + 1 < len(sp) else "")
+                    win[sp[ib + 1][0]:sp[ib + 1][1]] if ib + 1 < len(sp) and sp[ib + 1][0] not in heads else "")
         if w >= WHOLE:
             return None
         w *= 2
@@ -432,7 +615,7 @@ def build(res):
     rows arrive sorted that way), then the clean ones by `order_key`."""
     corpus = res.get("corpus")
     bodies = {rel: body for t, rel, body, _m in (res.get("docs") or []) if str(t)[:1] == TIER}
-    proj, entries = {}, []
+    proj, entries, cuts = {}, [], {}
     for k, r in enumerate(res.get("rows") or []):
         files = sorted({s["file"] for s in r.get("sites") or () if str(s.get("tier"))[:1] == TIER})
         if not files:
@@ -445,7 +628,12 @@ def build(res):
                 proj[rel] = _alnum_projection(bodies[rel])
             places += [(rel, claim(bodies[rel], a, b)) for a, b in _occurrences(proj[rel], r["quote"])]
         segs = locate(r["quote"], r["verdict"], r.get("where_abs"), corpus)
-        pas = passage(corpus.text_of(r["where_abs"]), segs) if segs else None
+        pas = None
+        if segs:
+            src, where = corpus.text_of(r["where_abs"]), r["where_abs"]
+            if where not in cuts:
+                cuts[where] = _cuts(src, where, getattr(corpus, "cache_dir", None))
+            pas = passage(src, segs, cuts=cuts[where])
         flagged = r["verdict"] not in CLEAN
         entries.append({"row": r, "index": k, "flagged": flagged, "places": places, "passage": pas,
                         "signals": [] if flagged else signals(r, pas, [c for _f, c in places])})

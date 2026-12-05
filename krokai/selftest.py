@@ -10241,6 +10241,140 @@ def suite_k099c_footnote_refs(tmp):
        "PUNCTUATION" in out and "(footnote omitted)" in out, out[:800])
 
 
+def suite_k047d_sentence_openers(tmp):
+    """K047d (2026-12-05): a heading starts a sentence of its own in the reading list. The corpus text is flat and the
+    splitter ends a sentence at a stop only, so a markdown «## heading», a whole-line «*Special Considerations*», a
+    stopless title line of a hard-wrapped text glued the sentences around them, and the limiter note named a word of
+    ANOTHER sentence (K047b: 5 of 27 on a filed petition). `reading.block_cuts` reads the raw lines, `reading._cuts`
+    places them; the passage stops at a heading. A list after its lead-in, an abbreviation and a running head do not
+    cut. Order of part 2 only - no verdict changes. The new functions are read by `getattr`, so the code before
+    reports red pins instead of crashing."""
+    import json
+    from krokai import config as _config
+    from krokai import reading as R
+    from krokai.normalize import alnum
+    from krokai.readers import corpus_text
+    from krokai.run import scan_matter, write_report
+
+    cuts_of, bc = getattr(R, "_cuts", None), getattr(R, "block_cuts", None)
+    d = os.path.join(tmp, "k047d")
+    os.makedirs(d)
+
+    def put(name, body):
+        p = os.path.join(d, name)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(body)
+        return p
+
+    def note(path, quote, cut=True):
+        """(the limiter note the product writes for `quote` in the source `path`, the passage)."""
+        text = corpus_text(path)
+        i = text.find(quote)
+        if i < 0:
+            return "QUOTE NOT IN THE FIXTURE", {}
+        cm = cuts_of(text, path) if (cut and cuts_of) else {}
+        pas = R.passage(text, [(i, i + len(quote))], cuts=cm) if cm else R.passage(text, [(i, i + len(quote))])
+        facts = R.signals({"quote": quote, "near": ["x"], "verdict": "VERIFIED"}, pas, [])
+        return next((x for n, x in facts if n == "limiter"), ""), pas
+
+    page = put("dos-iv-pause-2026.md",
+               "# Immigrant Visa Processing Updates (fixture)\n\n**Last Updated: February 2, 2026**\n\n"
+               "Effective January 21, 2026, the Department paused visa issuance to applicants from the listed "
+               "countries. The pause applies to every immigrant visa category.\n\n"
+               "## Frequently Asked Questions\n\n"
+               "**Does the pause apply only if the applicant is outside the United States?**\n\n"
+               "A dual national is not covered unless the applicant travels on the passport of a listed country.\n\n"
+               "*Special Considerations*\nThe consular officer will review each case on its merits.\n\n"
+               "The officer may approve the application only if:\n\n* the applicant is admissible; and\n"
+               "* the applicant has a sponsor.\n")
+    QA = "The pause applies to every immigrant visa category"
+    old_a, _p = note(page, QA, cut=False)
+    got_a, pas_a = note(page, QA)
+    ok("k047d: a «## heading» ends the sentence before it - the FAQ question under it («only») is no longer named "
+       "as later in the quoted words' own sentence, and the passage stops at the heading",
+       "«only»" in old_a and got_a == "" and "Frequently" not in (pas_a.get("after") or "")
+       and (pas_a.get("next") or "") == "", "old %r / new %r / after %r" % (old_a, got_a, (pas_a.get("after") or "")[:80]))
+    QB = "The consular officer will review each case on its merits"
+    old_b, _p = note(page, QB, cut=False)
+    got_b, pas_b = note(page, QB)
+    ok("k047d: a whole-line «*Special Considerations*» opens a unit of its own - the sentence above it («not … "
+       "unless») is no longer named as earlier in the quoted words' own sentence; the passage opens at that heading",
+       "earlier in the quoted words' own sentence" in old_b and got_b == ""
+       and (pas_b.get("before") or "").startswith("*Special Considerations*"),
+       "old %r / new %r / before %r" % (old_b, got_b, (pas_b.get("before") or "")[-80:]))
+    got_c, _p = note(page, "the applicant has a sponsor")
+    ok("k047d: a list after its lead-in stays ONE sentence (K047c reads it by items) - the lead-in's «only» is still "
+       "named, before the first item",
+       "«only»" in got_c and "before the first item of the list they stand in" in got_c, got_c)
+    memo = put("sevp-bcm-fixture.txt",
+               "who were enrolled at a U.S. school on March 9, 2020, and are otherwise complying with the terms of\n"
+               "their status, whether from inside the United States or abroad. A summary of the guidance is below.\n"
+               "Summary of March 2020 Guidance\n"
+               "As stated in the March 2020 guidance, students will be permitted to count online classes if they\n"
+               "are enrolled in a program of study that meets the requirements stated in the regulations.\n")
+    QD = "Summary of March 2020 Guidance"
+    old_d, _p = note(memo, QD, cut=False)
+    got_d, _p = note(memo, QD)
+    ok("k047d: a short stopless title line of a hard-wrapped text ends where its line ends - the body's «if» is no "
+       "longer named as later in the title's own sentence",
+       "«if» later in their own sentence" in old_d and got_d == "", "old %r / new %r" % (old_d, got_d))
+    green = put("court-order-fixture.txt",
+                "The court so held in a case decided by the D.C. Circuit, see 100 F.3d 1 (D.C. Cir.\n"
+                "Annual Report Volume Two\nThe officer reads the whole record before deciding the case on its facts.\n"
+                "The officer then writes a decision that explains each finding in plain words for the parties.\n"
+                "SMITH v. JONES\nThe parties agree on the facts of the case as they were stated in the record.\n")
+    try:
+        gc = bc(green, alnum(corpus_text(green))) if bc else "NO block_cuts"
+    except Exception as exc:                                # noqa: BLE001
+        gc = "CRASH %r" % exc
+    ok("k047d: no title cut after a line that ends with an abbreviation («Cir.») or at a «X v. Y» running head",
+       gc == [], repr(gc))
+    t = "See 8 U.S.C. 1255(k) and Id. at 5, and § 212(a)(9)(B). The rule applies."
+    try:
+        sp, sp0 = R.sentence_spans(t, {}), R.sentence_spans(t)
+    except TypeError as exc:
+        sp, sp0 = "NO cuts (%s)" % exc, None
+    ok("k047d: with no cut the splitter reads as before - «U.S.», «Id.» and «§ 212(a)» end no sentence",
+       sp == sp0 and len(sp0 or ()) == 2, repr(sp))
+    setx = put("overview-fixture.md", "Intro text of the page.\n\nOverview\n--------\nThe body of the section.\n")
+    html = put("page-fixture.html", "<h2>Heading</h2><p>The body of the page.</p>")
+    try:
+        kinds = [k for _o, k in (bc(setx, alnum(corpus_text(setx))) or [])] if bc else "NO block_cuts"
+        lost = (bc(page, "x"), cuts_of("unrelated text", page), bc(html, alnum(corpus_text(html))))
+    except Exception as exc:                                # noqa: BLE001
+        kinds, lost = "CRASH %r" % exc, None
+    ok("k047d: a setext heading is a head and its body a block; pieces that do not add up give no cut (None -> {}); "
+       "an HTML page gets none (not read here)",
+       kinds == ["head", "block"] and lost == (None, {}, []), "%r / %r" % (kinds, lost))
+    # --- end to end: `check`'s own pipeline writes READING-LIST.md; the verdict does not move ---------------------
+    root = os.path.join(tmp, "k047d-m")
+    os.makedirs(os.path.join(root, "law"))
+    os.makedirs(os.path.join(root, "case"))
+    shutil.copy(page, os.path.join(root, "law", "dos-iv-pause-2026.md"))
+    io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(
+        'The Department\'s page says "%s".\n\nIt adds that "%s".\n' % (QA, QB))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+        "citation_packs": ["us-immigration", "us-federal"]}))
+    res = scan_matter(_config.load(root), quiet=True, printer=lambda *a: None)
+    out = os.path.join(tmp, "k047d-o")
+    if res:
+        write_report(res, _config.load(root), out)
+    try:
+        md = io.open(os.path.join(out, R.FILE), encoding="utf-8").read()
+    except OSError:
+        md = ""
+    verdicts = {r["quote"]: r["verdict"] for r in (res or {}).get("rows") or ()}
+    blocks = {q: next((b for b in re.split(r"^### \d+\. ", md, flags=re.M)[1:] if "**Quoted:**\n> %s" % q in b), "")
+              for q in (QA, QB)}
+    ok("k047d: end to end - READING-LIST.md names no limiter from across a heading, the passage stops at «## "
+       "Frequently Asked Questions», and both quotations stay VERIFIED",
+       verdicts.get(QA) == "VERIFIED" and verdicts.get(QB) == "VERIFIED" and all(blocks.values())
+       and "in the source:" not in blocks[QA] and "in the source:" not in blocks[QB]
+       and "Frequently Asked Questions" not in blocks[QA],
+       "%r / %s" % (verdicts, (blocks[QA] or md)[:700]))
+
+
 def suite_k049_pairing(tmp):
     """K049: quotation marks are PAIRED before the length filter (extract._pairs).
 
@@ -14408,6 +14542,7 @@ def main():
         suite_k135_detached_accent(tmp)
         suite_k136_dash_line_end(tmp)
         suite_k099c_footnote_refs(tmp)
+        suite_k047d_sentence_openers(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

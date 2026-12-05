@@ -67,6 +67,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **The reading list no longer names a limiting word from another sentence across a heading.** The source text is
+  read flat, and a sentence ended only at a full stop - so a markdown «## heading», a line that is one «*…*» /
+  «**…**» run (a Policy Manual «*Special Considerations*»), or a short title line of a text without punctuation glued
+  the sentence above it to the one below, and the limiter note said «earlier / later in the quoted words' own
+  sentence» about a word of a different provision (on a filed petition: 3 of 23 notes). The raw lines are read before
+  the text is flattened: a markdown heading is a unit of its own, a markdown block after a blank line starts a
+  sentence (a list item does not - its lead-in still governs every item), and a short title line of a hard-wrapped
+  text ends at its line end (not after an abbreviation such as «Cir.», not at a «X v. Y» running head). The passage
+  shown stops at a heading: the one above the quoted words opens it, the next one is not shown and is no «next
+  sentence». The cuts are used only when the file's pieces add up to the indexed text letter for letter. Order of
+  part 2 only - no verdict, REPORT.md line or exit code changes.
 - **A correct quotation that leaves out a footnote reference the page prints no longer reads OPERATOR or SCATTERED.**
   A court's PDF prints a small raised «3» after «statute.», a Policy Manual page «[1]», a GPO text «\1\»; a drafter
   leaves the reference out, as legal style does, and krokai read the missing digit as a changed word («the rule may be
