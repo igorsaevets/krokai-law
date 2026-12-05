@@ -9306,9 +9306,10 @@ def suite_k099_ligatures(tmp):
        _nm("certi\ufb01ed a\ufb03davit \ufb02oor e\ufb00ect su\ufb04e \ufb05 \ufb06") ==
        "certified affidavit floor effect suffle st st" and _al(_nm("Certi\ufb01ed")) == "certified",
        repr(_nm("certi\ufb01ed a\ufb03davit \ufb02oor e\ufb00ect su\ufb04e \ufb05 \ufb06")))
-    keep = "USCIS\u00b3 may \u00bd \u2122 \u00b5 \u0133 \u017f \u2011 \u2033 \u00aa"
+    keep = "USCIS\u00b3 may \u00bd \u2122 \u00b5 \u0133 \u017f \u00aa"
     ok("k099: nothing else a compatibility fold would change is folded - a footnote «³», «½», «™», «µ», «\u0133», «\u017f», a "
-       "non-breaking hyphen, an inch mark, «ª» stay as the source prints them (NFKC would glue «3» to the word)",
+       "feminine ordinal «ª» stay as the source prints them (NFKC would glue «3» to the word; the non-breaking hyphen "
+       "and the inch mark fold since K099b, as typography)",
        _nm(keep) == keep, repr(_nm(keep)))
     ok("k099: `alnum` stays one character in, one character out (the draft's projections map offsets through it); "
        "the fold is `normalise`'s", _al("certi\ufb01ed") == "certi\ufb01ed" and len(_al("a\ufb03x")) == 3,
@@ -9424,6 +9425,173 @@ def suite_k099_ligatures(tmp):
     out = (r.stdout or "") + (r.stderr or "")
     ok("k099: `krokai quote` with plain letters says VERIFIED and names the PDF page of a ligature source",
        "\nVERIFIED" in out and "PDF page 2 of 2" in out and "NOT FOUND" not in out, out[:600])
+
+
+def suite_k099b_typography(tmp):
+    """K099b (2026-12-05): typography a drafter types plainly where the law prints something else. GPO's text prints a
+    double quotation as two backticks and two apostrophes (a quotation inside it as a backtick and an apostrophe) and an
+    em dash as «--»; a Federal Register PDF prints a double quotation as two single curly marks; pages print U+2010 /
+    U+2011 / U+2015 for a hyphen, U+2033 for an inch mark, U+2044 for «/», and an invisible U+2060 WORD JOINER.
+    Measured on two law shelves: a correct quotation typed with ordinary marks read PUNCTUATION 15-19 times in 20
+    sampled sentences per class, and so did a VERBATIM copy of a GPO sentence - `strip_markdown` deleted every backtick
+    from the quotation while the corpus kept them. `normalise` folds them on both sides, a backtick comes off a
+    quotation only as a code span's delimiter, and a look-alike the fold leaves is named by its code point. A digit or
+    a word changed beside a folded mark is never clean."""
+    import json
+    import subprocess as _sp
+    from krokai.config import load as _load
+    from krokai.normalize import alnum as _al, normalise as _nm, prepare_quote as _pq, strip_invisibles as _si
+    from krokai.run import corpus_for
+    from krokai.verdicts import CLEAN
+    from krokai.verify import check, page_of
+
+    bt, ap, dq, nl = chr(96), chr(39), chr(34), chr(10)
+    lq, rq, em = chr(0x2018), chr(0x2019), chr(0x2014)
+
+    got = [_nm("the term " + bt * 2 + "alien" + ap * 2 + " means"),
+           _nm(bt * 2 + "the term " + bt + "alien" + ap * 3 + " ends"),
+           _nm("put in place to " + bt * 3 + "target" + ap * 3 + " it"),
+           _nm("(b) Exclusion.--The term"),
+           _nm("is amended--" + nl + "(1) by striking")]
+    want = ["the term " + dq + "alien" + dq + " means",
+            dq + "the term " + ap + "alien" + ap + dq + " ends",
+            "put in place to " + dq + ap + "target" + ap + dq + " it",
+            "(b) Exclusion.-The term",
+            "is amended- (1) by striking"]
+    ok("k099b: GPO's marks fold to the ones a drafter types - a pair of backticks or of apostrophes is a double mark, a "
+       "lone backtick an apostrophe, three apostrophes the nested close, three backticks the nested open, «--» one "
+       "hyphen AFTER the line-end rule: a lead-in's «--» at a line end keeps the break as a space, so a copy re-flowed "
+       "onto one line still matches",
+       got == want and got[4] == _nm("is amended-- (1) by striking"), repr(got))
+    curly = [_nm(lq * 2 + "alien" + rq * 2),
+             _nm("is " + lq * 3 + "longstanding" + rq + " and"),
+             _nm("to " + lq * 3 + "target" + rq * 3 + " it"),
+             _nm("on-the-job " + lq + "training." + rq + " " + rq * 2 + " Instead")]
+    ok("k099b: a Federal Register PDF's two curly single marks are one double mark; three open as outer double + inner "
+       "single and three close as inner single + outer double - as the GPO text of the same rule prints them",
+       curly == [dq + "alien" + dq, "is " + dq + ap + "longstanding" + ap + " and",
+                 "to " + dq + ap + "target" + ap + dq + " it",
+                 "on-the-job " + ap + "training." + ap + " " + dq + " Instead"]
+       and curly[2] == got[2].replace("put in place to", "to"), repr(curly))
+    looks = _nm("Form I" + chr(0x2010) + "360, Form I" + chr(0x2011) + "20, G" + chr(0x2011) + "1" + chr(0x2015)
+                + "Department of State, 8 1" + chr(0x2044) + "2 by 11" + chr(0x2033) + ", a 6" + chr(0x2032)
+                + " wall, the alien" + chr(0x02bc) + "s status, In general." + chr(0x2060) + "-The")
+    ok("k099b: the look-alikes a page prints where a drafter types plainly fold - U+2010 / U+2011 / U+2015 to a hyphen, "
+       "U+2032 / U+2033 to an apostrophe / a double mark, U+02BC to an apostrophe, U+2044 to a slash, U+2060 dropped",
+       looks == ("Form I-360, Form I-20, G-1-Department of State, 8 1/2 by 11" + dq + ", a 6" + ap + " wall, the alien"
+                 + ap + "s status, In general.-The"), repr(looks))
+    ok("k099b: U+02BC is a LETTER for isalnum - folded, the alnum projection of both sides agrees; U+2060 leaves the "
+       "sidecar's text too (`strip_invisibles`)",
+       _al(_nm("alien" + chr(0x02bc) + "s")) == _al(_nm("alien" + ap + "s")) == "aliens"
+       and _si("In general." + chr(0x2060) + "-The") == "In general.-The",
+       repr(_al(_nm("alien" + chr(0x02bc) + "s"))))
+    leave = " ".join(chr(c) for c in (0x00d7, 0x203a, 0x201f, 0x00b4, 0xfffd, 0x00a7))
+    ok("k099b: the marks the census left alone stay as the source prints them - the multiplication sign (typed as the "
+       "letter x), a breadcrumb's U+203A, U+201F (one PDF's apostrophe), a detached acute accent (a letter is missing), "
+       "U+FFFD (a decoding defect), the section sign", _nm(leave) == leave, repr(_nm(leave)))
+    pq = [_pq("under " + bt + "8 CFR 214.2(f)" + bt + " a student"),
+          _pq("the terms " + bt * 2 + "A" + ap * 2 + " and " + bt * 2 + "B" + ap * 2 + " mean"),
+          _pq("the term " + bt + "bank service company" + ap + " and " + bt + "agency" + ap + " mean"),
+          _pq(bt + "don" + ap + "t" + bt + " stop")]
+    ok("k099b: a backtick comes off a quotation only as a code span's delimiter - GPO's two pairs of double marks "
+       "(CommonMark reads the text between them as code) and its nested single marks stay; a code span holding a word's "
+       "apostrophe is still code",
+       pq == ["under 8 CFR 214.2(f) a student",
+              "the terms " + bt * 2 + "A" + ap * 2 + " and " + bt * 2 + "B" + ap * 2 + " mean",
+              "the term " + bt + "bank service company" + ap + " and " + bt + "agency" + ap + " mean",
+              "don" + ap + "t stop"], repr(pq))
+
+    root = os.path.join(tmp, "k099bm")
+    law, case = os.path.join(root, "law"), os.path.join(root, "case")
+    os.makedirs(law)
+    os.makedirs(case)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+        "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+        "citation_packs": ["us-immigration", "us-federal"], "cache_dir": "cache"}))
+
+    def fill(tag, n=6):
+        return ["Filler line %d of the %s page keeps this fixture above every reader threshold." % (k, tag)
+                for k in range(n)]
+
+    GPO_A = ("(b) Definitions.--For purposes of this section, the terms " + bt * 2 + "fixture officer" + ap * 2
+             + " and " + bt * 2 + "fixture notice" + ap * 2 + " have the meanings given them in paragraph (a), and the "
+             "term " + bt + "qualifying fixture" + ap + " means a notice the applicant" + chr(0x02bc)
+             + "s officer served in writing.")
+    GPO_B = "(c) Exception.--A notice under paragraph (b) shall be served within 30 days of the fixture date."
+    gpo = "91FR77800-k099b-fixture.txt"
+    io.open(os.path.join(law, gpo), "w", encoding="utf-8").write(
+        "[Federal Register Volume 91, Number 201 (Tuesday, October 20, 2026)]" + nl + "[Rules and Regulations]" + nl
+        + "[Pages 77800-77801]" + nl + nl + nl.join(fill("lead")) + nl + GPO_A + nl + "[[Page 77801]]" + nl + GPO_B
+        + nl + nl.join(fill("77801")) + nl)
+    CURLY = ("For purposes of this part, the term " + lq * 2 + "fixture filing" + rq * 2 + " means a filing made on or "
+             "after the fixture date, and a filing described as " + lq * 3 + "timely fixture" + rq * 3
+             + " is reserved to the agency.")
+    curly_f = "91FR77900-k099b-fixture.txt"
+    io.open(os.path.join(law, curly_f), "w", encoding="utf-8").write(
+        "[Federal Register Volume 91, Number 202 (Wednesday, October 21, 2026)]" + nl + "[Proposed Rules]" + nl
+        + "[Pages 77900-77901]" + nl + nl + nl.join(fill("pdf-a")) + nl + CURLY + nl + nl.join(fill("pdf-b")) + nl)
+    LOOK = ("Submit Form I" + chr(0x2010) + "360 with Form I" + chr(0x2011) + "20 on paper 8 1" + chr(0x2044) + "2 by 11"
+            + chr(0x2033) + " for the G" + chr(0x2011) + "1" + chr(0x2015) + "Department of State designation. In "
+            "general." + chr(0x2060) + em + "The officer reviews every fixture petition in the order received.")
+    PLAIN = ("The applicant" + ap + "s 6" + ap + " wall permit and Form I-20 were filed with the fixture office on the "
+             "same day.")
+    NAMED = ("The Service" + chr(0x201f) + "s fixture regulations require a written notice before any denial is issued "
+             "to the petitioner.")
+    fam = "9-FAM-402-k099b-fixture.md"
+    io.open(os.path.join(law, fam), "w", encoding="utf-8").write(
+        "# 9 FAM 402 fixture" + nl + nl + " ".join(fill("a")) + nl + nl + LOOK + nl + nl + " ".join(fill("b")) + nl + nl
+        + PLAIN + nl + nl + " ".join(fill("c")) + nl + nl + NAMED + nl + nl + " ".join(fill("d")) + nl)
+
+    corp = corpus_for(_load(root))
+
+    def ask(q):
+        v, w, d = check(q, corp)
+        label = (page_of(q, w, corp) or {}).get("label", "") if w else ""
+        return v, os.path.basename(w or ""), label, d or ""
+
+    TYPED = ("the terms " + dq + "fixture officer" + dq + " and " + dq + "fixture notice" + dq + " have the meanings "
+             "given them in paragraph (a), and the term " + ap + "qualifying fixture" + ap + " means a notice the "
+             "applicant" + ap + "s officer served in writing. (c) Exception." + em + "A notice under paragraph (b) "
+             "shall be served within 30 days of the fixture date.")
+    VERBATIM = GPO_A[GPO_A.index("the terms"):]
+    t, vb = ask(TYPED), ask(VERBATIM)
+    ok("k099b: a correct quotation of a GPO text typed with ordinary quotation marks and an em dash verifies across the "
+       "text's page marker and names both printed pages - the marker table still adds up with U+02BC folded",
+       t[0] == "VERIFIED" and t[1] == gpo and t[2] == "printed pages 77800-77801 (by the source's own page markers)",
+       str(t))
+    ok("k099b: a VERBATIM copy of a GPO sentence, its own backticks and apostrophes kept, verifies (it read PUNCTUATION: "
+       "the quotation lost every backtick, the corpus kept them)", vb[0] == "VERIFIED" and vb[1] == gpo, str(vb))
+    dig = ask(TYPED.replace("30 days", "31 days"))
+    word = ask(TYPED.replace("shall be served", "shall not be served"))
+    ok("k099b: a digit or a word changed beside the folded marks is never clean",
+       dig[0] not in CLEAN and word[0] not in CLEAN, "%s | %s" % (dig, word))
+    cv = ask("the term " + dq + "fixture filing" + dq + " means a filing made on or after the fixture date, and a "
+             "filing described as " + dq + ap + "timely fixture" + ap + dq + " is reserved to the agency.")
+    ok("k099b: a correct quotation of a Federal Register PDF's text (two curly single marks for a double, three for a "
+       "nested pair) typed with ordinary marks verifies", cv[0] == "VERIFIED" and cv[1] == curly_f, str(cv))
+    lv = ask("Submit Form I-360 with Form I-20 on paper 8 1/2 by 11" + dq + " for the G-1-Department of State "
+             "designation. In general." + em + "The officer reviews every fixture petition in the order received.")
+    ok("k099b: a quotation typed with plain hyphens, a slash and an inch mark where the page prints U+2010 / U+2011 / "
+       "U+2015 / U+2044 / U+2033 and an invisible WORD JOINER verifies", lv[0] == "VERIFIED" and lv[1] == fam, str(lv))
+    pasted = PLAIN.replace("t" + ap + "s", "t" + chr(0x02bc) + "s").replace("6" + ap, "6" + chr(0x2032)).replace(
+        "I-20", "I" + chr(0x2011) + "20")
+    rv, rd = ask(pasted), ask(pasted.replace("I" + chr(0x2011) + "20", "I" + chr(0x2011) + "21"))
+    ok("k099b: a quotation pasted WITH U+02BC, U+2032 and U+2011 verifies against a source that prints the plain marks "
+       "(U+02BC read PARTIAL / ALTERED / OPERATOR before); a digit changed beside them is not clean",
+       rv[0] == "VERIFIED" and rv[1] == fam and rd[0] not in CLEAN and pasted != PLAIN, "%s | %s" % (rv, rd))
+    nv = ask(NAMED.replace(chr(0x201f), ap))
+    ok("k099b: a look-alike the fold leaves alone is NAMED in the punctuation detail by its code point - U+201F used "
+       "as an apostrophe", nv[0] == "PUNCTUATION" and "(U+201F DOUBLE HIGH-REVERSED-9 QUOTATION MARK)" in nv[3], str(nv))
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = _sp.run([sys.executable, "-m", "krokai", "quote", VERBATIM, "--dir", root, "--quiet"], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    out = (r.stdout or "") + (r.stderr or "")
+    ok("k099b: `krokai quote` with a verbatim GPO copy (backticks and apostrophes) says VERIFIED",
+       nl + "VERIFIED" in out, out[:600])
 
 
 def suite_k049_pairing(tmp):
@@ -13588,6 +13756,7 @@ def main():
         suite_k047c_limiter_items(tmp)
         suite_k091_derived(tmp)
         suite_k099_ligatures(tmp)
+        suite_k099b_typography(tmp)
         suite_k061b_judge(tmp)
         suite_k094_condition_cuts(tmp)
         suite_k049_pairing(tmp)

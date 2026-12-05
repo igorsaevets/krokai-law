@@ -76,6 +76,56 @@ _LIGATURES = (
     ("\ufb05", "st"), ("\ufb06", "st"),
 )
 
+# 🔴 K099b (2026-12-05): THE LAW'S OWN TEXT FILES PRINT QUOTATION MARKS AND DASHES IN ASCII, AND A DRAFTER TYPES THEM
+# THE ORDINARY WAY.
+#
+# GPO's text renditions (the Federal Register's and a Public Law's .htm, the U.S. Code's text) print a double quotation
+# as two backticks ... two apostrophes, a quotation inside it as one backtick ... one apostrophe, and an em dash as
+# «--»; a Federal Register PDF prints a double quotation as two single curly marks. Measured on two law shelves (a copy
+# of a real matter's, 309 indexed files, and 437 files fetched from their publishers): 6 687 / 27 114 «''», 9 885 /
+# 6 332 «``», 765 / 450 lone backticks and 14 030 / 5 434 «--» in the indexed text. A correct quotation typed with
+# ordinary quotation marks read PUNCTUATION 15-19 times in 20 sampled sentences per class - and a VERBATIM copy of a
+# GPO sentence did too (18 of 20), because `strip_markdown` deleted every backtick from the quotation while the corpus
+# kept them (see `_CODE_SPAN_RE`). The same demotion hit the marks a PDF or a web page prints where a drafter types
+# «-», «"» or «/»: U+2010 HYPHEN, U+2011 NON-BREAKING HYPHEN, U+2015 HORIZONTAL BAR, U+2033 DOUBLE PRIME (an inch
+# mark), U+2044 FRACTION SLASH; and the other way round, a quotation pasted with U+2032 PRIME or U+02BC MODIFIER LETTER
+# APOSTROPHE (the apostrophe of the Ukrainian keyboard layouts) where the source prints «'». The targets are CLDR's
+# Latin-ASCII transform's. Every entry was found on a shelf or in a pasted quotation; none is here because it seemed
+# sensible, so the marks the same census found and left are NOT folded: «×» (typed as the LETTER «x»), «›» (a
+# breadcrumb), one PDF's U+201F used as an apostrophe, «´» (a PDF's detached accent - a letter is missing, not a mark).
+#
+# 🔴 U+02BC is a LETTER for `str.isalnum` (category Lm): the one fold here that changes the `alnum` projection. Both
+# sides change alike, and the page / page-marker / zone tables add up `alnum(normalise(piece))`, so a pages file
+# written before the fold no longer adds up for a text that carries one and is measured again
+# (`readers.page_table_facts`), as after K099's ligatures. Neither shelf's sources carry one; 24 of 24 quotations
+# pasted with one read PARTIAL, ALTERED, OPERATOR or NOT FOUND.
+#
+# 🔴 ORDER. A run of three marks is two quotation marks, and which one is outer sets their order. GPO opens with
+# backticks and closes with apostrophes, so «```» is an opening (outer double, inner single) and «'''» a closing
+# (inner single, outer double); three opening curly marks open and three closing ones close. Measured on both
+# shelves: every run of three sits where its direction says (12 + 7 curly runs, 9 ASCII «'''», all closings). So the
+# curly runs fold BEFORE `_TYPOGRAPHY` makes every single curly mark one «'», and «'''» before «''».
+#
+# 🔴 A run of hyphens becomes ONE hyphen AFTER the line-end rule, never before. GPO ends a lead-in with «--» at the end
+# of its line and opens the next line with the paragraph («is amended--» / «(1) by striking ...»): of 2 112 such line
+# ends on a real matter's shelf 2 076 open the next line with «(», a quotation mark or a capital (1 378 of 1 388 on the
+# publishers' shelf). Folded first, the line-end rule read «amended-» as a broken word and glued «amended-(1)»: in the
+# first after-run 18 of 154 sampled VERBATIM copies (the line break re-flowed to a space, as a paste does) went from
+# PUNCTUATION / VERIFIED to ALTERED or OPERATOR - «same letters, different word boundaries». So the break after «--»
+# stays a space, as it always did. (An em dash at a line end is still joined like a broken word - a separate item.)
+_QUOTE_RUNS = (
+    ("\u2018\u2018\u2018", "\"'"), ("\u2019\u2019\u2019", "'\""),   # three curly marks: two quotations
+    ("\u2018\u2018", '"'), ("\u2019\u2019", '"'),                         # a Federal Register PDF's double mark
+)
+_LOOKALIKES = (
+    ("\u2010", "-"), ("\u2011", "-"), ("\u2015", "-"),     # hyphen, non-breaking hyphen, horizontal bar
+    ("\u2032", "'"), ("\u2033", '"'),                        # prime, double prime (feet, inches)
+    ("\u02bc", "'"),                                          # modifier letter apostrophe
+    ("\u2044", "/"),                                          # fraction slash
+)
+_GPO_RUNS = (("'''", "'\""), ("``", '"'), ("''", '"'), ("`", "'"))
+_DASH_RUN_RE = re.compile(r"-{2,}")
+
 # 🔴 THE SOFT HYPHEN, U+00AD, IS INVISIBLE - AND THAT IS WHAT MAKES IT EXPENSIVE.
 #
 # A discretionary hyphen renders as a hyphen only where the renderer chooses to break the
@@ -126,6 +176,16 @@ _TAG_RE = re.compile(r"\s*\[(?:%s|%s)\]" % (_PROVENANCE_PAT, _EDITORIAL_PAT), re
 
 # `[text](url)` -> `text`.  A model turns a citation into a link; the link is not part of the text.
 _MD_LINK_RE = re.compile(r"\[([^\]\n]{1,200})\]\((?:https?:|/|#)[^)\n]*\)")
+
+# 🔴 K099b (2026-12-05): A BACKTICK IN A QUOTATION IS USUALLY GPO'S QUOTATION MARK, NOT CODE. `strip_markdown` deleted
+# every backtick from the quotation while the corpus kept them, so a VERBATIM copy of a GPO sentence read PUNCTUATION
+# (18 of 20 sampled). CommonMark's own rule - a code span is a backtick string closed by one of the SAME length - is
+# not enough: GPO's «the terms ``A'' and ``B''» holds two double-backtick strings and CommonMark reads «A'' and » as
+# code; 6 236 of the 10 147 sentences with a backtick on a real matter's shelf hold two such strings (4 463 of 6 427 on
+# the publishers' shelf). So only a SINGLE-backtick pair whose content has no GPO closing apostrophe comes off as code
+# formatting (an apostrophe inside a word, «don't», is not one); every other backtick stays in the quotation, and
+# `normalise` folds it on both sides alike.
+_CODE_SPAN_RE = re.compile(r"(?<!`)`(?!`)((?:[^`']|(?<=\w)'(?=\w))+?)`(?!`)")
 
 # Footnote markers left behind by a web scraper, MID-SENTENCE.
 #
@@ -201,12 +261,20 @@ def normalise(s: str) -> str:
 
     5. **Ligatures** (K099). A PDF's «fi» drawn as one glyph is one character in its text; the
        letters are the same, so they are spelled out. See the note above ``_LIGATURES``.
+
+    6. **The law's ASCII and look-alike typography** (K099b). GPO's backtick-and-apostrophe quotation marks and
+       «--», a PDF's doubled curly marks, the hyphens, primes and fraction slash a drafter types plainly. See the
+       note above ``_QUOTE_RUNS``.
     """
     if not s:
         return ""
+    for a, b in _QUOTE_RUNS:            # K099b: before `_TYPOGRAPHY` folds a single curly mark to «'»
+        s = s.replace(a, b)
     for a, b in _TYPOGRAPHY:
         s = s.replace(a, b)
     for a, b in _LIGATURES:
+        s = s.replace(a, b)
+    for a, b in _LOOKALIKES + _GPO_RUNS:
         s = s.replace(a, b)
     s = _PAGE_MARK_RE.sub(" ", s)
     # Trap 4 - the soft hyphen, both together and then alone. Before the whitespace collapse,
@@ -214,6 +282,8 @@ def normalise(s: str) -> str:
     s = strip_invisibles(s)
     # Trap 2 - ONLY at a physical line end.
     s = re.sub(r"(\w)-[ \t]*\r?\n[ \t]*", r"\1-", s)
+    # K099b: GPO's «--» becomes one hyphen only now - AFTER the line-end rule (see the note above ``_QUOTE_RUNS``).
+    s = _DASH_RUN_RE.sub("-", s)
     # Trap 1 - line wrapping and double spaces.
     return " ".join(s.split())
 
@@ -239,7 +309,9 @@ def strip_invisibles(s: str) -> str:
         return ""
     s = _SOFT_BREAK_RE.sub("", s)
     s = _SOFT_RE.sub("", s)
-    for z in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+    # K099b: U+2060 WORD JOINER renders as nothing too - uscode.house.gov's pages print it between a heading's full
+    # stop and its dash (341 on the publishers' shelf), where no quotation and no hand search carries it.
+    for z in ("\u200b", "\u200c", "\u200d", "\ufeff", "\u2060"):
         s = s.replace(z, "")
     return s
 
@@ -248,7 +320,8 @@ def strip_markdown(s: str, keep_tags: bool = False) -> str:
     """Remove formatting a drafter applied *inside* a quotation, plus provenance tags.
 
     A model bolds a word inside a quoted span for emphasis. That is presentation, and it makes the
-    span unfindable in the source. So `**`, `__`, `*`, backticks and link syntax come off.
+    span unfindable in the source. So `**`, `__`, `*`, a code span's backticks and link syntax come off (K099b:
+    never GPO's backtick quotation marks - see ``_CODE_SPAN_RE``).
 
     Then the wrappers. A blockquote line frequently already carries its own quotation marks
     (`> "text"`), so both extractors fire and the wrapped copy fails to match. Symmetric wrappers
@@ -290,7 +363,8 @@ def strip_markdown(s: str, keep_tags: bool = False) -> str:
 
     s = _OMIT_RE.sub(_hold, s)
     s = _MD_LINK_RE.sub(r"\1", s)
-    s = re.sub(r"\*\*|__|\*|`", "", s)
+    s = re.sub(r"\*\*|__|\*", "", s)
+    s = _CODE_SPAN_RE.sub(r"\1", s)       # K099b: a backtick comes off only as a code span's delimiter
     s = _PROVENANCE_RE.sub("", s) if keep_tags else _TAG_RE.sub("", s)
     s = re.sub(r"(?m)^\s*>\s?", "", s)
     s = s.strip()

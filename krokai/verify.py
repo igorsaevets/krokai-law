@@ -13,6 +13,7 @@ import bisect
 import difflib
 import os
 import re
+import unicodedata
 
 from .normalize import (normalise, alnum, dehyph, editorial_marks, ellipsis_parts,
                         prepare_quote, source_marks, strip_all_marks, ELLIPSIS_RE)
@@ -219,6 +220,15 @@ def _alnum_span(quote_n, path, corpus):
     return start, end, src
 
 
+def _mark(c):
+    """One punctuation mark as `_punctuation_detail` names it. K099b: a non-ASCII mark also gets its code point and
+    name. A high-reversed quotation mark beside a «"», or a multiplication sign beside an «x», looks like the same mark
+    on a screen - and the look-alikes `normalise` leaves alone are exactly the ones this branch still reports."""
+    if ord(c) < 128:
+        return "`%s`" % c
+    return "`%s` (U+%04X %s)" % (c, ord(c), unicodedata.name(c, "unnamed"))
+
+
 def _punctuation_detail(quote_n, path, corpus):
     """Say WHAT the punctuation difference is.
 
@@ -240,9 +250,9 @@ def _punctuation_detail(quote_n, path, corpus):
     missing = sorted(set(qp) - set(sp))
     bits = []
     if extra:
-        bits.append("the source also has %s" % " ".join("`%s`" % c for c in extra[:6]))
+        bits.append("the source also has %s" % " ".join(_mark(c) for c in extra[:6]))
     if missing:
-        bits.append("our quotation adds %s" % " ".join("`%s`" % c for c in missing[:6]))
+        bits.append("our quotation adds %s" % " ".join(_mark(c) for c in missing[:6]))
     if not bits:
         bits.append("spacing only")
     return "; ".join(bits)

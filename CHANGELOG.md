@@ -67,6 +67,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A correct quotation of GPO's text or of a Federal Register PDF, typed with ordinary quotation marks and dashes,
+  verifies.** GPO's text files print a double quotation as two backticks and two apostrophes (a quotation inside it
+  as one backtick and one apostrophe) and an em dash as «--»; a Federal Register PDF prints a double quotation as two
+  single curly marks. Measured on two law shelves (a copy of a real matter's, and 437 files fetched from their
+  publishers), thousands of sentences each: such a quotation typed the ordinary way read PUNCTUATION («the punctuation
+  drifted») 15-19 times in 20 sampled sentences per class - and so did a VERBATIM copy of a GPO sentence (18 of 20),
+  because the quotation lost every backtick while the corpus kept them. The same demotion hit a plain hyphen, «/» or
+  inch mark where a page prints U+2010 / U+2011 / U+2015, U+2044 or U+2033, and an invisible U+2060 WORD JOINER; a
+  quotation pasted with U+02BC (the apostrophe of the Ukrainian keyboard layouts) read PARTIAL / ALTERED / OPERATOR -
+  24 of 24. The normaliser now folds these on both sides of every comparison (CLDR's Latin-ASCII targets; letters and
+  digits unchanged); GPO's «--» is folded after the line-end rule, so a lead-in's line break («is amended--» / «(1)
+  by striking …») stays a space. A backtick comes off a quotation only as a code span's delimiter - CommonMark's rule
+  alone would read GPO's two quoted terms in one sentence as code. A look-alike that is still reported is named by its
+  code point in the PUNCTUATION detail («(U+201F DOUBLE HIGH-REVERSED-9 QUOTATION MARK)»). After, on the same sampled
+  sentences: 135 of 156 GPO / Federal Register quotations typed the ordinary way read VERIFIED (1 before; 15 now get
+  the exact match's WRONG_SPEAKER advisory, 6 keep TRUNCATED_OPENING); the look-alike classes and the U+02BC pastes
+  verify; no clean verdict became loud, and a digit or a word changed beside a folded mark is never clean. Left as
+  the source prints them, each for a reason: «×» (typed as the letter «x»), «›» (a breadcrumb), a PDF's detached «´»
+  (a missing letter, not a mark), U+FFFD (a decoding defect).
+
 - **`check-exhibits` reads the exhibit lists and list mentions it still left half-read.** Measured on a copy of a
   real matter, four shapes:
   - A list that opens with a range: «(Exhibits Y89–Y99, Y102)» read the range and stopped there, so Y-102's file
