@@ -11515,12 +11515,15 @@ def suite_k146_gate_reads(tmp):
 
     # text stays text: other encodings, and markup is never stripped
     for name, data in (("bom.txt", note.encode("utf-16")), ("nobom.txt", note.encode("utf-16-le")),
+                       ("strays.html", ("<html><p>%s</p>\x00\x00<p>%s</p></html>" % (plain[0] * 20, note))
+                        .encode("utf-8")),
                        ("link.md", ("See [the link](https://example.com/dl?X-Amz-Credential=%s%%2F2026)." % key)
                         .encode("utf-8"))):
         open(os.path.join(d, name), "wb").write(data)
         code, out = gate_cli(os.path.join(d, name))
-        ok("k146: %s BLOCKS - UTF-16 with or without a byte-order mark, a Markdown link's target kept" % name,
-           code == 2, "code=%s %s" % (code, out[:200]))
+        ok("k146: %s BLOCKS read as text - UTF-16 with or without a byte-order mark, a Markdown link's target kept, "
+           "a few stray zero bytes in a saved page" % name, code == 2 and "NOT READ" not in out
+           and "[raw bytes]" not in out, "code=%s %s" % (code, out[:200]))
 
     # a PDF's text layer, its stream compressed so the bytes alone cannot show the key
     body = ("BT /F1 10 Tf 50 760 Td (%s) Tj ET" % note).encode("latin-1")

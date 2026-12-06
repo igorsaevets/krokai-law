@@ -81,7 +81,12 @@ def sniff(head, name=""):
 
 def _as_text(data):
     """Bytes -> str when they ARE text, else None. A byte-order mark decides; UTF-16 without one is recognised by its
-    zero bytes standing on one side (Word's «Unicode» .txt saved without a mark); any other zero byte means binary."""
+    zero bytes standing on one side (Word's «Unicode» .txt saved without a mark).
+
+    🔴 A FEW zero bytes do not make a file binary. The first build said so, and the noise census on a real matter's
+    copy (`private` record K146) turned 15 saved web pages and text files - 4 to 18 stray zero bytes in 26 KB-1.8 MB,
+    personal identifiers the old byte read had found - into NOT READ. Up to 1 % of the bytes they read as spaces;
+    more is binary (a picture or a package is named by its magic bytes before this is asked)."""
     from .readers import _decode_text
     if data[:2] in (b"\xff\xfe", b"\xfe\xff") or data[:3] == b"\xef\xbb\xbf":
         return _decode_text(data)
@@ -93,7 +98,9 @@ def _as_text(data):
                     return data[: len(data) - len(data) % 2].decode(enc).replace("\r\n", "\n").replace("\r", "\n")
                 except UnicodeDecodeError:
                     return None
-        return None
+        if data.count(0) > 0.01 * len(data):
+            return None
+        data = data.replace(b"\x00", b" ")
     text = _decode_text(data)
     printable = sum(1 for ch in text[:4096] if ch.isprintable() or ch in "\n\t\r\f\v")
     return text if printable >= 0.95 * len(text[:4096]) else None
