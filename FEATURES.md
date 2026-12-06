@@ -650,6 +650,21 @@ The URLs are kept in **one home**: `krokai/suggest.py`. `library.RECIPES` is the
 recipe list, `suggest.template_for(...)` is the machine-facing one; a self-test pins that both
 point at the same publishing endpoints.
 
+### `library --refresh` — which law files have a newer edition at the publisher (opt-in, network)
+
+A matter's law folder is a snapshot: a quotation of text the publisher has since revised still read
+VERIFIED. The command downloads again every law file the register has a download record for —
+robots.txt of each host first, read the RFC 9309 way with krokai's own client, a random pause
+between two requests to one host and longer where the host asks — into a staging folder, never the
+inbox, and it compares the publisher's **text**, not its bytes: a Policy Manual chapter's bytes
+change with no change in the text, and the site menu and the manual-wide «Current as of» stamp move
+on every chapter. Each file is named UNCHANGED, NEW EDITION (with the words that changed), STALE
+COPY, REVIEW (it looks like another document — never taken in by `--apply`), URL DEAD, REFUSED or
+NOT CHECKED (and why). `--apply` takes each new edition in through `intake` and keeps the old
+edition, marked SUPERSEDED — so a quotation of the old text reads SUPERSEDED EDITION instead of
+vanishing. The words of the two texts must be equal before UNCHANGED: a change inside a short
+fragment, a repeated sentence or a sentence shaped like a publisher's date stamp is still a change.
+
 ---
 
 ## appendix — the legal appendix from the bank, with fresh verification (0.15.0)
@@ -1251,6 +1266,23 @@ read.
 **Miss classification.** A `NOT_FOUND` is labelled *evidentiary* (no legal citation nearby — a
 reference letter, a news article), *legal and the source is on disk* 🔴, or *legal but the authority is
 not in the corpus* 🟡. The three need separate piles, or the big pile buries the dangerous one.
+
+**`check --courtlistener` — a federal case citation that names no decision is named before anything
+is filed (opt-in, network).** Every 2026 sanctions order for AI-assisted filings starts with a case
+citation that names no decision at all, and a federal reporter citation (`U.S.`, `S. Ct.`, `F.` to
+`F.4th`, `F. Supp.`, `F. App'x` …) was checked by nothing here — the words of a decision you never
+downloaded cannot be compared against disk. With the flag, `check` asks CourtListener's citation
+lookup whether a decision sits at each one and whether it carries the name the draft gives; a
+citation it knows nothing about, or a real citation under another decision's name, gets a red line.
+Only the citation numbers leave the machine, never the draft's words; the token is the user's own
+(`krokai keys --how`); answers are cached in the matter so a re-run asks nothing again; the
+service's published limits are kept. A refusal, a throttle or a dead service reads NOT CHECKED,
+never a finding, and nothing here changes the exit code — a run's network weather must not flip a
+scripted `check`. A page inside a decision is never a verified citation: a 🟡 line names the page
+the decision starts at. Captions written the way practitioners write them — an agency's initials
+(«INS v. Cardoza-Fonseca»), the Bluebook's abbreviations, an Attorney General as a party — are read
+against CourtListener's spelled-out names. «I&N Dec.» citations stay with the offline EOIR index on
+purpose: CourtListener cannot tell the Board from the AAO.
 
 ---
 

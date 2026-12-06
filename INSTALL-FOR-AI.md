@@ -229,6 +229,27 @@ Not checked: whether any rule is still in force, and whether any quotation is ap
 
 ---
 
+## Optional — a CourtListener token for `check --courtlistener`
+
+`krokai check --courtlistener` is opt-in and networked: it asks CourtListener's free citation
+lookup whether each federal reporter citation in the drafts names a real decision, and whether it
+carries the name the draft gives. Only the citation numbers leave the machine, never the draft's
+words. It needs a token from the user's **own** free CourtListener account, read from
+`COURTLISTENER_API_TOKEN` (or `COURTLISTENER_TOKEN`).
+
+```bash
+python ~/tools/krokai/krokai keys --how
+```
+
+prints, for each key this tool reads, the exact command for this system — and tells the user to
+type it **themselves**, because a token pasted into the chat is in the conversation from then on.
+The token is personal: it identifies the user to CourtListener, so never create an account for
+them, never ask for the value, and never store it in the matter folder. Without a token the flag
+still runs and prints NOT CHECKED with that recipe; it never invents a finding and never changes
+the exit code.
+
+---
+
 ## What to tell the user afterwards, in their words
 
 - **`krokai check`** before anything is filed.

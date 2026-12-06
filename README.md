@@ -174,11 +174,17 @@ a citator's job (Westlaw's KeyCite, Lexis's Shepard's).
 
 ### Does it catch fake case citations?
 
-Partly. `krokai fetch-precedent` keeps a downloaded decision only if the party, subject and court you
-name appear in its text, so a case that does not exist cannot be fetched into your sources, and a
-quotation attributed to it comes back `not found` — unless the words are real and come from another
-decision you have (the [example above](#example-the-quotation-the-ninth-circuit-sanctioned) is that
-case). It does not look a citation up in a case-law database.
+Yes, three ways. Offline, `check` reads every «I&N Dec.» citation against EOIR's own list of
+published decisions and names a wrong tribunal, year or name. Opt-in, `check --courtlistener` asks
+CourtListener's free citation lookup about every federal reporter citation (`U.S.`, `S. Ct.`, `F.`
+to `F.4th`, `F. Supp.`, `F. App'x` …): a citation that names no decision at all — the failure every
+2026 sanctions order for AI-assisted filings starts with — or one that carries another decision's
+name gets a red line, and only the citation numbers leave your machine, never the draft's words
+(a free CourtListener token; `krokai keys --how`). And `krokai fetch-precedent` keeps a downloaded
+decision only if the party, subject and court you name appear in its text, so a case that does not
+exist cannot be fetched into your sources, and a quotation attributed to it comes back `not found` —
+unless the words are real and come from another decision you have (the
+[example above](#example-the-quotation-the-ninth-circuit-sanctioned) is that case).
 
 ### I write my EB-2 NIW or EB-1A petition with ChatGPT or Claude. What does this check?
 
@@ -190,7 +196,9 @@ the petition's merits or whether the evidence meets the criteria.
 
 No. The check runs locally. Only the optional second-opinion commands (`krokai review`,
 `krokai check --judge`) send text out, to the models you choose, and an outbound gate stops
-credentials and personal identifiers first.
+credentials and personal identifiers first. The opt-in `check --courtlistener` sends the citation
+numbers only — never the draft's words — and the opt-in `library --refresh` downloads law from its
+publishers and sends nothing of yours.
 
 ### How is it different from Westlaw Quick Check or BriefCatch RealityCheck?
 

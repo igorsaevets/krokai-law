@@ -10,7 +10,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.30.0] - 2026-12-06
+
+Take this update even if you skip most: on every earlier version `gate` — the outbound check run
+before a draft or a note is pasted into another AI — reads a Word file as the bytes of its ZIP
+package, so a credential or a personal identifier inside a .docx leaves as «clean». What else
+changes for you, in short:
+
+- `check --courtlistener` (opt-in, network): every federal reporter citation is asked of
+  CourtListener's citation lookup — a citation that names no decision, or one under another
+  decision's name, is named before anything is filed. Only the citation numbers leave the machine.
+- `library --refresh` (opt-in, network): names which law files have a newer edition at the
+  publisher; `--apply` takes them in and a quotation of the old text reads SUPERSEDED EDITION.
+- `gate`, `coverage`, `quote --file`, `brief` and `review` read Word files and PDFs as the
+  documents they are; a file that cannot be read is NOT READ, loudly — never «clean».
+- A USCIS Policy Manual chapter gets the `krokai fetch` command that downloads it.
 
 ### Fixed
 
