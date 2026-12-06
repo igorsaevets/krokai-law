@@ -161,6 +161,10 @@ Read the output before you summarise it:
   file carries its reason. If it is right, move the file. **If it is wrong — if it excluded a real
   statute — say so loudly** and name the file in `"keep_sources"` in `casefile.json`. A wrongly
   excluded source is invisible from then on.
+- **`law/INDEX.md` left out** → expected: the library index (`"library_index"`) is the list of what is
+  downloaded, never a source, so no quotation is graded against it; `library` and `close` still read it.
+  A real law file saved under that name: move it, or point `"library_index"` elsewhere — `"keep_sources"`
+  does not bring the index back.
 - **Files indexed although the name rule would leave them out** → each name's word is the document's
   own official title, printed by its own page (a USCIS Policy Manual chapter such as «Discretionary
   Analysis»). If one of them is the user's own writing, give its name a word of their own (`…-notes`)

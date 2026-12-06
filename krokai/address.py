@@ -37,7 +37,7 @@ from __future__ import annotations
 import os
 import sys                                # R77 minor: address rule failures print to stderr.
 
-from .corpus import STAMPED
+from .corpus import NEVER_A_SOURCE
 from .normalize import normalise, alnum, dehyph, ellipsis_parts, prepare_quote
 from .verdicts import CLEAN
 from .verify import elision_verdict, leading_cut, truncated_condition
@@ -130,7 +130,7 @@ def _excluded_match(keys, corpus, packs):
               "If it IS the official text, add it to `keep_sources` in casefile.json and run again; if it is "
               "notes or a summary about it, download the official text.",
               [(p, why.get(p, "")) for p in getattr(corpus, "excluded_derived", ())
-               if why.get(p) != STAMPED]))
+               if why.get(p) not in NEVER_A_SOURCE]))         # K053: the library index is never «our writing to keep»
     out = []
     for what, advice, items in pools:
         for p, arg in items:

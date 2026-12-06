@@ -104,7 +104,8 @@ def corpus_for(cfg, quiet=True):
                   cache_dir=cfg.cache, quiet=quiet, sentinel=SENTINELS,
                   superseded=superseded_paths(cfg.root, cfg.abs(cfg["library_index"])),   # K113
                   keep=cfg.get("keep_sources") or (), keep_root=cfg.root,    # K091: the user's lever
-                  own_titles=load_packs(cfg["citation_packs"]).own_titles)   # K132: a name that IS its own title
+                  own_titles=load_packs(cfg["citation_packs"]).own_titles,   # K132: a name that IS its own title
+                  index=cfg.abs(cfg["library_index"]))                       # K053: the library index is no source
 
 
 def _is_tool_output(path):
@@ -134,6 +135,14 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         printer("   sources configured: %s" % ", ".join(cfg["sources"]))
         for kind, p in cfg.missing_paths():
             printer("   missing %s folder: %s" % (kind, p))
+        # 🔴 K053: until the library index left the corpus, this branch never ran on a matter `init` made - the index
+        # alone kept the corpus non-empty, and with nothing downloaded every quotation came back NOT FOUND against it.
+        # Now it runs there, and «a path problem» is half the story: name what was left out, and why.
+        dwhy = getattr(corpus, "derived_why", {})
+        for p in corpus.excluded_derived[:10]:
+            printer("   left out: %s - %s" % (_rel_to(p, cfg.root), dwhy.get(p, "")))
+        if len(corpus.excluded_derived) > 10:
+            printer("   ... and %d more left out" % (len(corpus.excluded_derived) - 10))
         return None
 
     # --- collect every quotation from our own writing ----------------------------------------
@@ -1161,10 +1170,14 @@ def write_report(res, cfg, out_dir, lang="en"):
 
     if c.excluded_derived:
         dwhy = getattr(c, "derived_why", {})                          # K091: the reason, per file
+        from .corpus import LIBRARY_INDEX, INDEX_COPY
+        # K053: the library index is in this list on every matter `init` made - `keep_sources` is not its lever (its
+        # own line names the lever), so the advice stands only above files a rule may have taken for ours.
+        keepable = [p for p in c.excluded_derived if dwhy.get(p) not in (LIBRARY_INDEX, INDEX_COPY)]
         md += ["## Excluded from the corpus as our own derived text", "",
-               'A primary source in this list? Name it in `"keep_sources"` in casefile.json (a file name or a '
-               "glob) - it is then indexed and listed below as kept. A quotation of a file left out here comes "
-               "back NOT_FOUND.", ""]
+               ('A primary source in this list? Name it in `"keep_sources"` in casefile.json (a file name or a '
+                "glob) - it is then indexed and listed below as kept. " if keepable else "")
+               + "A quotation of a file left out here comes back NOT_FOUND.", ""]
         md += ["* `%s`%s" % (os.path.relpath(p, cfg.root), " - %s" % dwhy[p] if dwhy.get(p) else "")
                for p in c.excluded_derived] + [""]
     if getattr(c, "kept", None):

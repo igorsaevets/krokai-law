@@ -32,6 +32,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   module `krokai/pincite.py` (stdlib only); `PackSet.find_positions(..., ends=True)` and
   `extract.citation_sites` share `citation_window`'s one locate-and-ring walk.
 
+### Fixed
+
+- **The library index is no longer graded as a source (K053).** `krokai init` writes the library's index
+  (`law/INDEX.md`, casefile.json `"library_index"`) into the sources folder, and the corpus read it as law: a draft that
+  quoted an index row's «What it is» description as the regulation's words came back VERIFIED - or FOUND_ELSEWHERE,
+  with the index named as the other source when the regulation itself was on disk - and the index's own prose read
+  PUNCTUATION. With a bank entry, `close` [6] and `library --bank` counted the index as a downloaded source no bank
+  entry covers, so [6] could never clear. Now the file `"library_index"` names is left out of the corpus whatever it
+  holds, and so is a copy of the index (a file that opens with the index's own heading and table - an old index left
+  behind after the setting moved). Both are named as left out with the reason - the console's corpus lines, REPORT.md,
+  result.json - and are never offered as «perhaps a source»: `keep_sources` does not bring them back. A law file saved
+  under the index's name is moved, or the setting is pointed elsewhere. `library` and `close` read the index as before.
+  No rule on the word «index» in a name: a folder of law can hold a publisher's own index (EOIR's topical index), and a
+  page saved from an address that ends in «/» is named `index.html`.
+
 ## [0.30.0] - 2026-12-06
 
 Take this update even if you skip most: on every earlier version `gate` — the outbound check run

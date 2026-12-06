@@ -82,7 +82,8 @@ TEMPLATE = {
                   "[F-012]; `check` holds the sentence's dates, amounts and numbers to the slice. Outside the draft "
                   "folders on purpose: the slices are evidence text, not law.",
     "fact_bank": "facts/FACT-BANK.md",
-    "_library_index": "One line per downloaded source. Checked BEFORE any web search.",
+    "_library_index": "One line per downloaded source. Checked BEFORE any web search. It is the list, never a source: "
+                      "check and quote leave this file out of the corpus.",
     "library_index": "law/INDEX.md",
 
     "_citation_packs": "Which bodies of law you cite. Run `krokai packs` to list what ships.",

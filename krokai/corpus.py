@@ -91,6 +91,48 @@ DERIVED_DEFAULT = (_NOT_LETTER_BEFORE + r"(?:(?:ANALYS[EI]S|SUMMAR(?:Y|IES)|DIGE
 # looked into again (K091b: it quotes the drafts it checked, so its words prove nothing).
 STAMPED = "stamped as this toolkit's own output"
 
+# 🔴 K053 (2026-12-06): THE LIBRARY'S OWN INDEX IS BOOKKEEPING, NEVER A SOURCE. `krokai init` writes the index into the
+# sources folder (`law/INDEX.md`, casefile.json «library_index»), and nothing above caught it: the walk indexed its rows
+# as law. On a fresh matter the corpus was the one law file plus INDEX.md, a quotation of the index's own prose read
+# PUNCTUATION «found in: law\INDEX.md», and a draft that quoted a row's «What it is» description as the regulation's
+# words came back VERIFIED - the description someone typed graded as the rule (re-measured on the main of
+# 2026-12-06). With a bank entry, `close` [6] and `library --bank` listed the index as a source no bank entry covers,
+# for ever. K027 had taken it out of `library.orphans` only. Two rules, neither by a word of the name: a folder of
+# law can hold a publisher's own index (EOIR publishes a topical index of its decisions, «Topics A - E» / «F - Z»),
+# and wget saves any page whose address ends in «/» as «index.html» (its manual, `--default-page`). (1) The file casefile.json names is the index, whatever it holds - the
+# lever for a law file saved there is the setting, never `keep_sources`. (2) A file that opens with the index's own
+# heading and table is a copy of it (an old index left after the setting moved, a «… - Copy.md»).
+LIBRARY_INDEX = ("the library's own index (casefile.json «library_index») - the list of what is downloaded, never a "
+                 "source; a law file saved under this name: move it, or point «library_index» elsewhere")
+INDEX_COPY = ("a copy of the library's own index (it opens with the index's heading and table) - the list of what is "
+              "downloaded, never a source")
+_INDEX_HEADING = re.compile(r"#{1,6}[ \t]*Law library index\b", re.I)
+_INDEX_TABLE = re.compile(r"\|\s*Citation\s*\|\s*What it is\s*\|\s*File\s*\|", re.I)
+
+
+def is_index_copy(text):
+    """K053: True when `text` is the library index - its heading opens the text and its table header follows."""
+    t = (text or "").lstrip(chr(0xFEFF) + " \t\r\n")
+    return bool(_INDEX_HEADING.match(t) and _INDEX_TABLE.search(t[:4000]))
+
+
+# Left out because they are THIS toolkit's own text - never offered as «perhaps a source» (the left-out view, the
+# address twin), and `keep_sources` never brings one back.
+NEVER_A_SOURCE = (STAMPED, LIBRARY_INDEX, INDEX_COPY)
+
+
+def _same_file(p, target, target_key):
+    """K053: is `p` the file at `target`? The spelling first; on a name that differs only in case (a case-insensitive
+    disk that is not Windows, where `normcase` changes nothing), or an 8.3 alias, the disk decides."""
+    if os.path.normcase(os.path.abspath(p)) == target_key:
+        return True
+    if os.path.basename(p).lower() != os.path.basename(target).lower() and "~" not in p:
+        return False
+    try:
+        return os.path.samefile(p, target)
+    except OSError:
+        return False
+
 
 def _own_title(path, drx, own_titles, cache_dir):
     """K132: ``(text or None, why)`` for a file the name rule would leave out - ``why`` says the file is a primary
@@ -289,7 +331,8 @@ class Corpus(object):
 
     def __init__(self, roots, exts=DEFAULT_EXT, derived_re=DERIVED_DEFAULT,
                  skip_dirs=(), cache_dir=None, quiet=False, sentinel=None,
-                 superseded=(), files=None, keep=(), keep_root=None, own_titles=None):
+                 superseded=(), files=None, keep=(), keep_root=None, own_titles=None, index=None):
+        # K053: `index` - the library index (casefile.json «library_index», `run.corpus_for`): left out whatever it holds.
         # K046: `files` - index exactly these files instead of walking `roots` (`facts add` reads ONE exhibit with the
         # corpus's own reader, OCR-layer facts, picture pages and page index; a walk would read the whole folder).
         # K091: `keep` - casefile.json `keep_sources`: name / glob patterns (a file name, or a path from `keep_root`,
@@ -337,7 +380,12 @@ class Corpus(object):
                 rel = base
             return any(fnmatch.fnmatchcase(base, k) or fnmatch.fnmatchcase(rel, k) for k in keep)
 
+        index_key = os.path.normcase(os.path.abspath(index)) if index else None
         for p in (list(files) if files is not None else walk(roots, exts, skip_dirs)):
+            if index_key and _same_file(p, index, index_key):
+                self.excluded_derived.append(p)      # K053: the library's own index - before the name rule and `keep`
+                self.derived_why[p] = LIBRARY_INDEX
+                continue
             nm = drx.search(os.path.basename(p)) if drx else None
             t = None
             if nm:
@@ -365,6 +413,10 @@ class Corpus(object):
             if any(s in t[:2000] for s in sents):
                 self.excluded_derived.append(p)      # stamped as this toolkit's own output
                 self.derived_why[p] = STAMPED
+                continue
+            if derived_re and is_index_copy(t):     # K053: a copy of the index, by its own heading and table
+                self.excluded_derived.append(p)
+                self.derived_why[p] = INDEX_COPY
                 continue
             # K091: a file named as an I&N decision whose head prints none of a decision's caption lines (a model's
             # summary under the decision's name was the shelf's only copy of it) - out, loudly, unless kept.
@@ -479,10 +531,16 @@ class Corpus(object):
     # -- reporting ------------------------------------------------------------------------------
     def print_build(self):
         print("corpus: %d files, %.1f MB of text" % (len(self.paths), len(self.joined) / 1e6))
-        if self.excluded_derived:
+        dwhy = getattr(self, "derived_why", {})
+        # K053: the library index on its own lines - `keep_sources` is not its lever, so it is not in that list.
+        for p in [p for p in self.excluded_derived if dwhy.get(p) in (LIBRARY_INDEX, INDEX_COPY)]:
+            print("  LEFT OUT: %s" % p)
+            print("         (%s)" % dwhy[p])
+        rest = [p for p in self.excluded_derived if dwhy.get(p) not in (LIBRARY_INDEX, INDEX_COPY)]
+        if rest:
             print("  EXCLUDED as derived (our own writing inside a sources directory) - %d:"
-                  % len(self.excluded_derived))
-            for p in self.excluded_derived:
+                  % len(rest))
+            for p in rest:
                 print("     %s" % p)
                 if getattr(self, "derived_why", {}).get(p):
                     print("         (%s)" % self.derived_why[p])
@@ -631,7 +689,8 @@ class Corpus(object):
         Three things never enter this view, each a way to name the wrong file:
           * this toolkit's own output - it quotes the drafts it checked, so every flagged quotation would be «found»
             in last run's REPORT.md (the name rule catches «REPORT» before the stamp test, so the stamp is asked
-            again here, of the text);
+            again here, of the text); the library index and its copies too (K053) - a list of what is downloaded,
+            whose words prove nothing about the law and which `keep_sources` never brings back;
           * the drafts themselves (`skip`: the draft folders) - a draft named «…-draft.md» inside a sources folder
             is left out by its name and holds every quotation it makes;
           * a file left out as a stub, a placeholder, empty or unreadable - there is no text to ask.
@@ -646,7 +705,7 @@ class Corpus(object):
             q = os.path.normcase(os.path.abspath(p))
             return any(q == k or q.startswith(k.rstrip("\\/") + os.sep) for k in key)
         why = getattr(self, "derived_why", {})
-        files = [p for p in self.excluded_derived if why.get(p) != STAMPED and not under(p)]
+        files = [p for p in self.excluded_derived if why.get(p) not in NEVER_A_SOURCE and not under(p)]   # K053: + index
         memo[key] = Corpus([], files=files, derived_re=None, cache_dir=self.cache_dir, quiet=True,
                            sentinel=getattr(self, "sentinels", ())) if files else None
         return memo[key]

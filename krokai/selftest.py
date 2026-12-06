@@ -12145,6 +12145,11 @@ def suite_k043c_courtlistener(tmp):
     try:
         with contextlib.redirect_stdout(io.StringIO()):
             cli_main(["init", m])
+        # K053: one law file - the library index `init` writes is no longer a source, and with nothing else in `law/`
+        # `check` stops at «The corpus is EMPTY» before it reads a citation (this suite had stood on the index alone).
+        io.open(os.path.join(m, "law", "fixture-statute-a.md"), "w", encoding="utf-8").write(
+            "# Fixture statute\n\nSection 1. This fixture text keeps the corpus of the matter non-empty; it holds "
+            "none of the words the letter cites.\n")
         io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8").write(
             "# Letter\n\nSee Alder v. Holder, 811 F.3d 222 (2d Cir. 2013); Smith v. Jones, 999 F.4th 99999 (9th Cir. "
             "2025).\n\nThe court in Brown v. Board, 576 U.S. 644 (2015), and Kamalthas v. INS, 251 F.3d 1279 (9th Cir. "
@@ -16547,6 +16552,187 @@ def suite_k111b_pincite(tmp):
        "🔴 PINCITE, tiers A+B: 2 quotation(s)" in p_txt and p_rc == 0, p_txt[-500:])
 
 
+def suite_k053_index(tmp):
+    """K053 (2026-12-06): the library's own index (casefile.json «library_index», `law/INDEX.md` on every matter `init`
+    made) was walked as a primary source - `init` writes it into the sources folder and no rule left it out. A draft that
+    quoted an index row's «What it is» description as the regulation came back VERIFIED, found in the index; the index's
+    own prose read PUNCTUATION; with a bank entry `close` [6] counted the index as a source no entry covers. Synthetic
+    fixtures only. Every pin red on 44d8184 but four: three keep what worked (named «still» / «stay»), and the left-out
+    view's - there the index was never left out, so nothing could offer it."""
+    import json
+    import subprocess as _sp
+    from krokai.config import load as _load
+    from krokai.run import corpus_for as _cf
+    from krokai.library import add_entry as _add, INDEX_HEADER as _HDR
+    from krokai.verdicts import CLEAN
+    try:
+        from krokai.corpus import is_index_copy as _isc, LIBRARY_INDEX as _LI, INDEX_COPY as _IC
+    except ImportError as exc:
+        ok("k053: the index rule exists (krokai.corpus is_index_copy, LIBRARY_INDEX, INDEX_COPY)", False, repr(exc))
+        _isc, _LI, _IC = None, "the library's own index", "a copy of the library's own index"
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def cli(*args):
+        p_ = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env,
+                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p_.returncode, (p_.stdout or "") + (p_.stderr or "")
+
+    def slash(p):
+        return p.replace(chr(92), "/")
+
+    def write(path, text):
+        d_ = os.path.dirname(path)
+        if not os.path.isdir(d_):
+            os.makedirs(d_)
+        io.open(path, "w", encoding="utf-8", newline="\n").write(text)
+
+    def casefile(m, **kv):
+        cfp = os.path.join(m, "casefile.json")
+        cf = json.load(io.open(cfp, encoding="utf-8"))
+        cf.update(kv)
+        json.dump(cf, io.open(cfp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+    law_line = ("A student who completes a program of study may remain in the United States for sixty days to "
+                "prepare for departure from the country.")
+    row_what = "a sixty-day grace period for a student who completes a program of study and then departs"
+    m1 = os.path.join(tmp, "k053-m1")
+    cli("init", m1)
+    idx = os.path.join(m1, "law", "INDEX.md")
+    write(os.path.join(m1, "law", "8CFR-part-214.md"), "# 8 CFR 214.2(f)(5)(i)\n\n" + law_line + "\n")
+    _add(idx, citation="8 CFR 214.2(f)(5)(i)", what=row_what, filename="8CFR-part-214.md")
+    write(os.path.join(m1, "case", "letter.md"),
+          "# Letter\n\nThe rule gives \"%s\" (8 CFR 214.2(f)(5)(i)).\n\nIt reads: \"%s\" (8 CFR 214.2(f)(5)(i)).\n"
+          % (row_what, law_line))
+    o1 = os.path.join(tmp, "k053-o1")
+    _rc, c_out = cli("check", "--dir", m1, "--out", o1)
+    try:
+        res = json.load(io.open(os.path.join(o1, "result.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        res = {}
+    rows = res.get("rows") or []
+    r_row = ([r for r in rows if row_what[:40] in (r.get("quote") or "")] or [{}])[0]
+    r_law = ([r for r in rows if law_line[:40] in (r.get("quote") or "")] or [{}])[0]
+    ok("k053: a draft that quotes an index ROW's description as the rule is not graded against the index (it read "
+       "FOUND_ELSEWHERE beside the cited file, VERIFIED without one - found in law/INDEX.md)",
+       bool(r_row) and r_row.get("verdict") not in CLEAN and "INDEX" not in str(r_row.get("where") or ""),
+       "%s %s | %s" % (r_row.get("verdict"), r_row.get("where"), c_out[-300:]))
+    ok("k053: the law file beside it still verifies - the corpus still reads the sources",
+       r_law.get("verdict") == "VERIFIED" and "8CFR-part-214" in str(r_law.get("where")),
+       "%s %s" % (r_law.get("verdict"), r_law.get("where")))
+    ok("k053: the left-out view never offers the index - the row names no «on disk, but LEFT OUT» file",
+       bool(r_row) and r_row.get("verdict") not in CLEAN
+       and not any("INDEX" in str(h.get("file")) for h in r_row.get("left_out") or []), str(r_row.get("left_out")))
+    der = [slash(p) for p in res.get("corpus_derived") or []]
+    dwhy = {slash(k): v for k, v in (res.get("corpus_derived_why") or {}).items()}
+    ok("k053: result.json - the corpus is the law file alone; law/INDEX.md is left out as the library's own index",
+       res.get("corpus_files") == 1 and der == ["law/INDEX.md"] and dwhy.get("law/INDEX.md") == _LI,
+       "%s %s %s" % (res.get("corpus_files"), der, dwhy))
+    try:
+        rep = io.open(os.path.join(o1, "REPORT.md"), encoding="utf-8").read()
+    except OSError:
+        rep = ""
+    head = "## Excluded from the corpus as our own derived text"
+    sec = rep.split(head, 1)[1].split("\n## ", 1)[0] if head in rep else ""
+    ok("k053: REPORT.md names law/INDEX.md as left out, with why, and no `keep_sources` advice above it alone",
+       "INDEX.md" in sec and "the library's own index" in sec and "keep_sources" not in sec, sec[:400])
+    prose = "Look here before searching the web. Everything listed is already on disk, in full text."
+    _rc, q_out = cli("quote", "--dir", m1, prose)
+    ok("k053: `quote` of the index's own prose is not found in the index (it read PUNCTUATION, found in "
+       "law/INDEX.md), and its corpus lines name the index as left out",
+       not re.search(r"found in: \S*INDEX\.md", q_out) and re.search(r"LEFT OUT: \S*INDEX\.md", q_out) is not None,
+       q_out[:600])
+    _rc, l_out = cli("library", "--dir", m1)
+    _rc, k_out = cli("close", "--dir", m1)
+    ok("k053: `library` and `close` still read the index as the index - its row stands, nothing unindexed, [2] OK",
+       "0 file(s) on disk but NOT in the index" in l_out and "0 index row(s) whose file is gone" in l_out
+       and "[2] library index: 0 unindexed file(s), 0 dead row(s)  OK" in k_out, (l_out + k_out)[-500:])
+    write(os.path.join(m1, "case", "QUOTE-BANK.md"),
+          "# Quote bank\n\nEvery quotation below has been opened in the primary source by a person.\n\n## For us\n\n"
+          "### P-1 Grace period\n> " + law_line + "\n\n| | |\n|---|---|\n"
+          "| **Address** | 8 CFR 214.2(f)(5)(i) |\n| **On disk** | `8CFR-part-214.md` |\n"
+          "| **How to re-check** | krokai quote ... |\n| **Verified** | fixture, 2026-12-06 |\n"
+          "| **Used in** | letter |\n| **Neighbours** | before - ... after - ... |\n"
+          "| **What this does NOT prove** | Not an extension of status. |\n")
+    _rc, b_out = cli("library", "--dir", m1, "--bank")
+    _rc, k6_out = cli("close", "--dir", m1)
+    inv = b_out.split("corpus <-> bank inventory", 1)[-1]
+    ok("k053: with a bank entry, `library --bank` and `close` [6] no longer count the index as a source no bank entry "
+       "covers (it was there for ever, a [6] that could not clear)",
+       "1 corpus file(s), 1 matched by a bank entry, 0 not" in inv and "INDEX.md" not in inv
+       and "[6] corpus <-> bank: 0 source(s) with no bank entry" in k6_out, (inv[:300] + " | " + k6_out[-300:]))
+
+    # A matter `init` made with nothing downloaded yet: the guard against «every quotation NOT FOUND» never fired there.
+    m0 = os.path.join(tmp, "k053-m0")
+    cli("init", m0)
+    write(os.path.join(m0, "case", "letter.md"), "# Letter\n\nIt reads: \"%s\" (8 CFR 214.2(f)(5)(i)).\n" % law_line)
+    e_rc, e_out = cli("check", "--dir", m0, "--out", os.path.join(tmp, "k053-o0"))
+    ok("k053: a matter with nothing downloaded yet - `check` stops at «The corpus is EMPTY» and names the index as left "
+       "out (it graded every quotation against the index alone, NOT FOUND - the shape a fabrication makes)",
+       e_rc == 2 and "The corpus is EMPTY" in e_out and re.search(r"left out: \S*INDEX\.md - the library's own index",
+                                                                    e_out) is not None, "rc %s %s" % (e_rc, e_out[-400:]))
+
+    # A matter that moved its index, with a law file named INDEX.md in a sub-folder and a publisher's own «Index».
+    m2 = os.path.join(tmp, "k053-m2")
+    cli("init", m2)
+    casefile(m2, library_index="law/00-LIBRARY.md")
+    _add(os.path.join(m2, "law", "00-LIBRARY.md"), citation="8 CFR 214.2(f)(5)(i)", what=row_what,
+         filename="8CFR-part-214.md")
+    write(os.path.join(m2, "law", "8CFR-part-214.md"), "# 8 CFR 214.2(f)(5)(i)\n\n" + law_line + "\n")
+    write(os.path.join(m2, "law", "eoir", "INDEX.md"), "# Index of decisions, by topic\n\nAbandonment of lawful "
+          "permanent residence: a long absence alone does not decide it; the intent of the trip does.\n")
+    write(os.path.join(m2, "law", "EOIR-Topical-Index-A-E.md"), "Topical index, Topics A - E.\n\nAdjustment of status: "
+          "the applicant must be admissible, and the decision is discretionary.\n")
+    c2 = _cf(_load(m2))
+    w2 = {slash(os.path.relpath(p, m2)): c2.derived_why.get(p) for p in c2.excluded_derived}
+    names = sorted(slash(os.path.relpath(p, m2)) for p in c2.paths)
+    ok("k053: a matter that moved its index - the file casefile.json names is left out, and the INDEX.md left behind "
+       "is left out as a copy, by its own heading and table", w2.get("law/00-LIBRARY.md") == _LI
+       and w2.get("law/INDEX.md") == _IC, str(w2))
+    ok("k053: a law file saved as INDEX.md in a sub-folder, and a publisher's «…-Index-…» file, stay sources",
+       "law/eoir/INDEX.md" in names and "law/EOIR-Topical-Index-A-E.md" in names, str(names))
+
+    # A law file saved AT the configured path: the setting names the index, `keep_sources` is not the lever, the setting is.
+    m3 = os.path.join(tmp, "k053-m3")
+    cli("init", m3)
+    write(os.path.join(m3, "law", "INDEX.md"), "# 8 CFR 214.2(f)(5)(i)\n\n" + law_line + "\n")
+    casefile(m3, keep_sources=["INDEX.md"])
+    c3 = _cf(_load(m3))
+    out3 = [p for p in c3.excluded_derived if os.path.basename(p) == "INDEX.md"]
+    kept3 = [p for p, _w in c3.kept if os.path.basename(p) == "INDEX.md"]
+    casefile(m3, library_index="law/LIBRARY-INDEX.md")
+    c3b = _cf(_load(m3))
+    ok("k053: a law file AT the configured path is left out with the setting named, `keep_sources` does not bring it "
+       "back, and pointing library_index elsewhere does",
+       len(out3) == 1 and c3.derived_why.get(out3[0]) == _LI and not kept3
+       and any(os.path.basename(p) == "INDEX.md" for p in c3b.paths),
+       "%s %s %s" % ([c3.derived_why.get(p) for p in out3], kept3, [os.path.basename(p) for p in c3b.paths]))
+
+    # The index saved as «index.md» while casefile.json says «INDEX.md». Where the disk folds case it is the same file -
+    # and on macOS `normcase` changes nothing, so the disk is asked (`os.path.samefile`); where it does not (Linux) it is
+    # another file, left out as a copy by its own heading and table.
+    m4 = os.path.join(tmp, "k053-m4")
+    cli("init", m4)
+    os.remove(os.path.join(m4, "law", "INDEX.md"))
+    write(os.path.join(m4, "law", "index.md"), _HDR)
+    write(os.path.join(m4, "law", "8CFR-part-214.md"), "# 8 CFR 214.2(f)(5)(i)\n\n" + law_line + "\n")
+    folds = os.path.exists(os.path.join(m4, "law", "INDEX.md"))
+    c4 = _cf(_load(m4))
+    w4 = [c4.derived_why.get(p) for p in c4.excluded_derived if os.path.basename(p).lower() == "index.md"]
+    ok("k053: the index saved as «index.md» while casefile.json says «INDEX.md» - the index itself where the disk folds "
+       "case, a copy of it where it does not", w4 == ([_LI] if folds else [_IC]), "%s folds=%s" % (w4, folds))
+
+    u = None
+    if _isc is not None:
+        u = [_isc(_HDR), _isc(chr(0xFEFF) + "\n" + _HDR + "| 8 CFR 1 | a rule | `a.md` | 2026-12-06 | - | |\n"),
+             _isc("Section 1.\n\n# Law library index\n\n| Citation | What it is | File |\n"),
+             _isc("# Law library index\n\nNo table here."),
+             _isc("Topical index, Topics A - E.\n\n| Topic | Decision |\n"), _isc("")]
+    ok("k053: is_index_copy - the index's heading and table (after a BOM too) yes; the heading mid-text, the heading "
+       "alone, a publisher's index, an empty text no", u == [True, True, False, False, False, False], str(u))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -16636,6 +16822,7 @@ def main():
         suite_k007_ocr(tmp)
         suite_k052_placeholders(tmp)
         suite_k111b_pincite(tmp)
+        suite_k053_index(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
