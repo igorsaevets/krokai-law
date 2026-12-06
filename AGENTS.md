@@ -36,6 +36,10 @@ check --judge <channel>    opt-in: an HTTP channel's model reads each clean file
                            of READING-LIST.md. Order only - never a verdict, a REPORT.md
                            line or the exit code, never a label beside a quotation; the
                            draft's sentences leave the machine, each through `gate`
+check --courtlistener      network, opt-in: each federal reporter citation (U.S., F.,
+                           S. Ct. ...) asked of CourtListener - a citation that names no
+                           decision, or another decision's name, is named; the citation
+                           numbers only leave; a free token (`krokai keys --how`)
 bank add                   write a bank entry: the quotation is SLICED from the source
                            between your --from/--to anchors, never typed, and verified
                            BEFORE the write. Dry-run by default; --apply writes

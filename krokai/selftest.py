@@ -12037,6 +12037,252 @@ def suite_k088d_refresh_hotfix(tmp):
             sys.modules.pop("requests", None)
 
 
+def suite_k043c_courtlistener(tmp):
+    """K043c: `check --courtlistener` - federal reporter citations asked of CourtListener's citation lookup. No network:
+    a stand-in `requests` answers as the vendor's code does (per citation 200 / 300 / 404 / 400, a 429 with
+    `wait_until`, a 401). Pins what leaves the machine (the citation numbers only, the token in one header), the
+    wording (404 is «knows no decision», never «does not exist»), NOT CHECKED on every failure, the cache, the
+    throttle, and the exit code (never)."""
+    import contextlib
+    import json as _json
+    import time
+    import types
+    from krokai import courtlistener as CL
+    from krokai.cli import main as cli_main
+
+    base = os.path.join(tmp, "k043c")
+    os.makedirs(base)
+    TOK = "-".join(("k043c", "stand", "in", "value"))       # built, so no secret screen reads a key here
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    # --- the reader, offline ------------------------------------------------------------------------------------------
+    apos = chr(0x2019)
+    view = ("See Alder v. Holder, 811 F. 3d 222 (2d Cir. 2013); Obergefell v. Hodges, 576 U.S. 644, 135 S.Ct. 2584 "
+            "(2015); Doe v. Roe, 88 F.Supp.2d 45; 9 F. App" + apos + "x 12; 1 F.4th 2. Not these: 8 U.S.C. 1101, "
+            "2019 U.S. Dist. LEXIS 5, 25 I&N Dec. 799, 576 U.S. at 650, 576 U.S. ___ (2015).")
+    fed = CL.scan([("A", "case/x.md", view, 0)])
+    got = [(c["cite"], c["name"]) for c in fed["cites"]]
+    chk("k043c: the reader takes U.S., S. Ct., F.3d, F. Supp. 2d, F. App'x, F.4th in their spellings - never U.S.C., "
+        "U.S. Dist. LEXIS, I&N Dec. (the EOIR twin's), a short form «at» or a blank page",
+        lambda: ([c for c, _ in got] == ["811 F.3d 222", "576 U.S. 644", "135 S. Ct. 2584", "88 F. Supp. 2d 45",
+                                         "9 F. App'x 12", "1 F.4th 2"], got))
+    chk("k043c: a parallel citation carries the name before the first («Obergefell v. Hodges, 576 U.S. 644, 135 S.Ct. "
+        "2584»); a signal word stays out of the comparison", lambda: (got[1][1] == got[2][1] == "Obergefell v. Hodges"
+                                                                     and CL.names_agree(got[0][1], ["Alder v. Holder"]),
+                                                                     got))
+    chk("k043c: names - «Smith v. Holder» is not «Alder v. Holder» (a shared Attorney General is no agreement); a "
+        "misspelling agrees; «United States v. X» compares X",
+        lambda: (CL.names_agree("Smith v. Holder", ["Alder v. Holder"]) is False
+                 and CL.names_agree("Kamaltas v. INS", ["Kamalthas v. Immigration & Naturalization Service"]) is True
+                 and CL.names_agree("United States v. Lopez", ["United States v. Lopez"]) is True
+                 and CL.names_agree("United States v. Morrison", ["United States v. Lopez"]) is False, ""))
+
+    # --- a stand-in CourtListener -------------------------------------------------------------------------------------
+    world = {"811 F.3d 222": (200, ["Alder v. Holder"]), "576 U.S. 644": (200, ["Obergefell v. Hodges"]),
+             "733 F.3d 501": (400, []),
+             "251 F.3d 1279": (300, ["Kamalthas v. Immigration & Naturalization Service", "Another v. Case"]),
+             "1 F.4th 2": ("skip", [])}
+    calls, plan = [], []
+
+    class _Resp(object):
+        def __init__(self, code, body):
+            self.status_code, self.content = code, body if isinstance(body, bytes) else _json.dumps(body).encode()
+
+    def answer(text):
+        out, pos = [], 0
+        for c in text.split(";\n"):
+            st, names = world.get(c, (404, []))
+            if st != "skip":
+                out.append({"citation": c, "normalized_citations": [c], "start_index": pos, "end_index": pos + len(c),
+                            "status": st, "error_message": "" if st in (200, 300) else "x",
+                            "clusters": [{"id": i + 1, "case_name": n, "absolute_url": "/opinion/%d/x/" % (i + 1)}
+                                         for i, n in enumerate(names)] if st in (200, 300) else []})
+            pos += len(c) + 2
+        return out
+
+    def _post(url, data=None, headers=None, timeout=None, allow_redirects=True):
+        calls.append({"url": url, "text": (data or {}).get("text", ""), "headers": dict(headers or {}),
+                      "allow_redirects": allow_redirects})
+        step = plan.pop(0) if plan else None
+        if isinstance(step, Exception):
+            raise step
+        if step is not None:
+            return step
+        return _Resp(200, answer((data or {}).get("text", "")))
+
+    class _ConnErr(Exception):
+        pass
+    fake = types.ModuleType("requests")
+    fake.post = _post
+    fake.get = lambda *a, **k: _Resp(404, b"")
+
+    m = os.path.join(base, "m")
+    saved = {k: os.environ.get(k) for k in ("KROKAI_KEY_DIR",) + CL.TOKEN_ENV}
+    real_mod = sys.modules.get("requests")
+    os.environ["KROKAI_KEY_DIR"] = os.path.join(base, "keys")
+    for k in CL.TOKEN_ENV:
+        os.environ.pop(k, None)
+    sys.modules["requests"] = fake
+
+    def check(*extra):
+        buf = io.StringIO()
+        out = os.path.join(base, "out-%d" % len(os.listdir(base)))
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(["check", "--dir", m, "--out", out] + list(extra))
+        rep = os.path.join(out, "REPORT.md")
+        return rc, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else "", out
+
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m])
+        io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8").write(
+            "# Letter\n\nSee Alder v. Holder, 811 F.3d 222 (2d Cir. 2013); Smith v. Jones, 999 F.4th 99999 (9th Cir. "
+            "2025).\n\nThe court in Brown v. Board, 576 U.S. 644 (2015), and Kamalthas v. INS, 251 F.3d 1279 (9th Cir. "
+            "2001). Also Cedar v. Holder, 733 F.3d 501, and Roe v. Wade, 1 F.4th 2 (2021). Under 8 U.S.C. 1101.\n")
+        rc0, out0, rep0, _ = check()
+        chk("k043c: without --courtlistener nothing is sent and one line says the federal citations are checked by "
+            "nothing offline", lambda: (not calls and "checked by nothing offline" in out0
+                                        and "krokai check --courtlistener" in out0, out0[-600:]))
+        rc1, out1, _, _ = check("--courtlistener")
+        chk("k043c: --courtlistener with no token -> NOT CHECKED naming the variable and `krokai keys --how`; nothing "
+            "is sent", lambda: (not calls and "not checked - no CourtListener token - set COURTLISTENER_API_TOKEN"
+                                in out1 and "krokai keys --how" in out1 and "🔴" not in out1.split("Federal")[-1]
+                                .split("verdict")[0], out1[-700:]))
+        os.environ["COURTLISTENER_API_TOKEN"] = TOK
+        rc2, out2, rep2, o2 = check("--courtlistener")
+        blk = out2.split("Federal reporter citations")[-1].split("\nverdict")[0]
+        chk("k043c: a citation CourtListener has no decision for -> 🔴 «knows no decision at this citation», never "
+            "«does not exist» or «fabricated»", lambda: ("🔴 999 F.4th 99999 - CourtListener knows no decision at this "
+                                                        "citation" in blk and "does not exist" not in out2.lower()
+                                                        and "fabricat" not in out2.lower(), blk))
+        chk("k043c: a real citation under another decision's name -> 🔴 with CourtListener's name and the draft's",
+            lambda: ("🔴 576 U.S. 644 - CourtListener's decision here is «Obergefell v. Hodges»; the draft names "
+                     "«Brown v. Board»" in blk, blk))
+        chk("k043c: a real citation with its own name (one decision or several) stays silent - counted under ✓",
+            lambda: ("811 F.3d 222 -" not in blk and "251 F.3d 1279 -" not in blk
+                     and "✓ 2 citations name a decision CourtListener has - the name compared and agreeing in 2" in blk,
+                     blk))
+        chk("k043c: a reporter CourtListener does not know, and a citation missing from its answer -> ⚪ not checked, "
+            "never 🔴", lambda: ("not checked - CourtListener does not know this reporter: 733 F.3d 501" in blk
+                                 and "not checked - CourtListener did not read it as a citation: 1 F.4th 2" in blk
+                                 and blk.count("🔴") == 2, blk))
+        c0 = calls[0] if calls else {}
+        chk("k043c: ONE request, to the lookup URL, with the citation numbers only, the token in one header, no "
+            "redirect followed", lambda: (len(calls) == 1 and c0["url"] == CL.API and c0["text"] ==
+                                          ";\n".join(["811 F.3d 222", "999 F.4th 99999", "576 U.S. 644",
+                                                      "251 F.3d 1279", "733 F.3d 501", "1 F.4th 2"])
+                                          and c0["headers"].get("Authorization") == "Token " + TOK
+                                          and c0["allow_redirects"] is False, calls))
+        cache_txt = io.open(os.path.join(m, CL.CACHE), encoding="utf-8").read()
+        res_txt = io.open(os.path.join(o2, "result.json"), encoding="utf-8").read()
+        chk("k043c: the token is nowhere - console, REPORT.md, result.json, the cache", lambda: (
+            all(TOK not in t for t in (out2, rep2, res_txt, cache_txt)), ""))
+        chk("k043c: never in the exit code - 🔴 lines with the flag exit as the run without it",
+            lambda: (rc2 == rc0 == rc1, (rc0, rc1, rc2)))
+        chk("k043c: REPORT.md carries the section with the 🔴 line",
+            lambda: ("## Federal reporter citations (CourtListener, K043c)" in rep2
+                     and "- 🔴 999 F.4th 99999 - CourtListener knows no decision" in rep2, rep2[-900:]))
+        n = len(calls)
+        rc3, out3, _, _ = check("--courtlistener")
+        chk("k043c: a re-run asks nothing again - found / none / unknown come from the cache; only the unread one is "
+            "asked", lambda: (len(calls) == n + 1 and calls[-1]["text"] == "1 F.4th 2" and "4 from the cache"
+                              not in out3 and "5 from the cache" in out3, (calls[-1:], out3[-500:])))
+        # --- failures: NOT CHECKED, never a finding -------------------------------------------------------------------
+        os.environ["COURTLISTENER_API_TOKEN"] = TOK
+        for label, step, want in (
+                ("401 with the token echoed", _Resp(401, {"detail": "Invalid token " + TOK}),
+                 "CourtListener refused the token (HTTP 401: Invalid token [token])"),
+                ("429 wait_until", _Resp(429, {"error_message": "x", "wait_until": "2026-12-06T07:00:00+00:00"}),
+                 "CourtListener asks for fewer requests (HTTP 429) until 2026-12-06T07:00:00+00:00"),
+                ("429 wait_util (the docs' spelling)", _Resp(429, {"wait_util": "2026-12-06T08:00:00+00:00"}),
+                 "until 2026-12-06T08:00:00+00:00"),
+                ("503", _Resp(503, b"<html>down</html>"), "CourtListener answered HTTP 503"),
+                ("302", _Resp(302, b""), "CourtListener answered HTTP 302 (a redirect, not followed)"),
+                ("200 not JSON", _Resp(200, b"<html>maintenance</html>"), "an answer krokai cannot read"),
+                ("a raised ConnectionError", _ConnErr("boom"), "CourtListener could not be reached (_ConnErr)")):
+            cp = os.path.join(m, CL.CACHE)
+            if os.path.exists(cp):
+                os.remove(cp)
+            plan[:] = [step]
+            rcx, outx, _, _ = check("--courtlistener")
+            bx = outx.split("Federal reporter citations")[-1].split("\nverdict")[0]
+            chk("k043c: %s -> ⚪ not checked (%s), no 🔴, exit code unchanged" % (label, want),
+                lambda: (want in bx and "🔴" not in bx and rcx == rc0 and TOK not in outx, bx[:700]))
+        # --- the throttle and the batch ---------------------------------------------------------------------------------
+        root2 = os.path.join(base, "lk")
+        os.makedirs(root2)
+        many = ["%d F.3d %d" % (100 + i, 1 + i) for i in range(130)]
+        t = [1790000000.0]
+        slept = []
+        del calls[:]
+        plan[:] = []
+
+        def _sleep(s):
+            slept.append(s)
+            t[0] += s
+        ans, run = CL.lookup(many, root2, TOK, printer=lambda *_: None, requests_mod=fake, sleep=_sleep,
+                             clock=lambda: t[0])
+        sizes = [len(c["text"].split(";\n")) for c in calls]
+        chk("k043c: 130 citations -> 3 requests of at most 60, at least 61 s apart (60 a minute is the lookup's "
+            "throttle)", lambda: (sizes == [60, 60, 10] and len(slept) == 2 and all(s >= 61 for s in slept)
+                                  and run["asked"] == 130, (sizes, slept, run)))
+        del calls[:]
+        os.remove(os.path.join(root2, CL.CACHE))
+        plan[:] = [None, _Resp(429, {"wait_until": "2026-12-06T07:00:00+00:00"})]
+        ans, run = CL.lookup(many, root2, TOK, printer=lambda *_: None, requests_mod=fake, sleep=_sleep,
+                             clock=lambda: t[0])
+        nc = [c for c in many if ans[c]["status"] == "not checked"]
+        chk("k043c: a 429 ends the run - no third request; the 70 left are not checked, the 60 answered are kept",
+            lambda: (len(calls) == 2 and len(nc) == 70 and run["problem"] == "throttled"
+                     and all(ans[c]["status"] == "none" for c in many[:60]), (len(calls), len(nc), run)))
+        # the cache's ages: a found decision is never asked again, a «none» after 7 days
+        old = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t[0] - 8 * 86400))
+        CL.save_cache(root2, {"1 F.3d 1": {"status": "none", "asked": old},
+                              "2 F.3d 2": {"status": "found", "names": ["A v. B"], "asked": old},
+                              "3 F.3d 3": {"status": "none",
+                                           "asked": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t[0] - 3600))}})
+        del calls[:]
+        plan[:] = []
+        ans, run = CL.lookup(["1 F.3d 1", "2 F.3d 2", "3 F.3d 3"], root2, TOK, printer=lambda *_: None,
+                             requests_mod=fake, sleep=_sleep, clock=lambda: t[0])
+        chk("k043c: the cache - a found decision is never asked again; «none» is asked again after 7 days, not before",
+            lambda: ([c["text"] for c in calls] == ["1 F.3d 1"] and run["cached"] == 2, (calls, run)))
+        world["7 F.3d 7"] = (429, [])
+        del calls[:]
+        ans, run = CL.lookup(["7 F.3d 7"], root2, TOK, printer=lambda *_: None, requests_mod=fake, sleep=_sleep,
+                             clock=lambda: t[0])
+        chk("k043c: a citation's own status 429 (past 250 in one request) -> not checked, never cached",
+            lambda: (ans["7 F.3d 7"]["status"] == "not checked" and "250" in ans["7 F.3d 7"]["why"]
+                     and "7 F.3d 7" not in CL.load_cache(root2)[0], ans))
+        sys.modules["requests"] = None
+        ans, run = CL.lookup(["8 F.3d 8"], root2, TOK, printer=lambda *_: None)
+        sys.modules["requests"] = fake
+        chk("k043c: no `requests` installed -> not checked with the install command", lambda: (
+            run["problem"] == "no requests" and 'pip install "krokai[fetch]"' in ans["8 F.3d 8"]["why"], ans))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli_main(["keys"])
+        chk("k043c: `krokai keys` lists the CourtListener token's variable (set, by its length only)",
+            lambda: ("COURTLISTENER_API_TOKEN" in buf.getvalue() and TOK not in buf.getvalue(), buf.getvalue()[-600:]))
+    finally:
+        if real_mod is not None:
+            sys.modules["requests"] = real_mod
+        else:
+            sys.modules.pop("requests", None)
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def suite_k041_pm_fetch(tmp):
     """K041: a Policy Manual chapter gets `krokai fetch` and the intake that files it; the browser is the way out a
     REFUSAL names. Before: `suggest` built no URL («uscis.gov answers 403 to plain requests», verified 2026-09-01) and
@@ -15884,6 +16130,7 @@ def main():
         suite_k041_pm_fetch(tmp)
         suite_k088b_refresh(tmp)
         suite_k088d_refresh_hotfix(tmp)
+        suite_k043c_courtlistener(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)

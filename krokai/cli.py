@@ -246,6 +246,8 @@ def cmd_check(a):
     print_editions(res)                         # K028
     from .eoir import print_block
     print_block(res.get("decisions"))           # K043b: I&N citations vs EOIR's lists - never in the exit code
+    from .courtlistener import check_pass
+    check_pass(a, cfg, res)                     # K043c: federal reporter citations - opt-in network; never in the exit code
     bad, unknown = print_summary(res, cfg["language"])
     out = a.out or os.path.join(cfg.root, "reports",
                                 "check-" + __import__("time").strftime("%Y-%m-%d-%H%M"))
@@ -1174,6 +1176,9 @@ def cmd_keys(a):
         for var in (ch.get("key_env"), ch.get("key_env_fallback")):
             if var and not any(v == var for v, _ in wanted):
                 wanted.append((var, name))
+    from .courtlistener import TOKEN_ENV
+    if not any(v == TOKEN_ENV[0] for v, _ in wanted):
+        wanted.append((TOKEN_ENV[0], "courtlistener"))      # K043c: `check --courtlistener`, not a review channel
 
     if a.setup:
         d = key_dir()
@@ -1852,6 +1857,10 @@ def build_parser():
                         "citation and the source passage, through `gate` - to the HTTP channel CHANNEL of "
                         "channels.json, and put the ones the model doubts first in part 2 of READING-LIST.md. "
                         "Changes only that order: never a verdict, REPORT.md or the exit code")
+    p.add_argument("--courtlistener", action="store_true",
+                   help="network, opt-in: ask CourtListener whether each federal reporter citation (U.S., F., "
+                        "S. Ct. ...) names a decision, and whether it carries the name the draft gives. Sends the "
+                        "citation numbers only; needs a free token (krokai keys --how); never in the exit code")
     p.set_defaults(fn=cmd_check)
 
     p = common(sub.add_parser("quote", help="check ONE quotation, right now"))
