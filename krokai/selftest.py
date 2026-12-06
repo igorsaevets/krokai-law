@@ -16804,6 +16804,9 @@ def suite_k089b_not_read(tmp):
     r_pdf, r_doc, r_md = row(s_pdf), row(s_doc), row(s_md)
     nr = res.get("corpus_not_read") or []
     cmd_pdf, cmd_doc = _E.command_for("pdf"), _E.command_for("docx")
+    # the CLI output above is read with its backslashes turned into «/» - so is the command it is compared with: an
+    # installed Windows leg prints the venv's python by its full path (CI 47716011753, installed-all windows 3.15)
+    cps, cds = cmd_pdf.replace(chr(92), "/"), cmd_doc.replace(chr(92), "/")
     ok("k089b: result.json `corpus_not_read` names both unread sources, each with the reader's why and its own action",
        sorted(d.get("file", "").replace(chr(92), "/") for d in nr) == ["law/8CFR-part-214.pdf", "law/fixture-rule-300.docx"]
        and any("no PDF engine" in d.get("why", "") and d.get("do") == "Install one:  " + cmd_pdf for d in nr)
@@ -16827,7 +16830,7 @@ def suite_k089b_not_read(tmp):
     head = "## 🟡 Sources this install could not read - 2"
     ok("k089b: REPORT.md - the unread sources have their own section ABOVE the verdict table, with why and the command",
        head in rep and "| verdict |" in rep and rep.index(head) < rep.index("| verdict |")
-       and "`law/8CFR-part-214.pdf` is a PDF and no PDF engine is installed" in rep and ("Install one:  " + cmd_pdf) in rep,
+       and "`law/8CFR-part-214.pdf` is a PDF and no PDF engine is installed" in rep and ("Install one:  " + cps) in rep,
        rep[:700])
     sec = rep.split("## not found - ", 1)[1].split(nl + "## ", 1)[0] if "## not found - " in rep else ""
     ok("k089b: REPORT.md - the NOT FOUND section opens with a 🟡 line and its row names the unread files",
@@ -16836,7 +16839,7 @@ def suite_k089b_not_read(tmp):
     tail = out1.split("🟡 NOT READ by this install, tiers A+B: ", 1)
     ok("k089b: the console - one 🟡 line names the unread files and the commands; the corpus build's «!! unreadable» "
        "line is followed by the reader's why and action",
-       len(tail) == 2 and "law/8CFR-part-214.pdf" in tail[1][:500] and cmd_doc in tail[1][:700]
+       len(tail) == 2 and "law/8CFR-part-214.pdf" in tail[1].split(nl, 1)[0] and cds in tail[1].split(nl, 1)[0]
        and ("8CFR-part-214.pdf (MissingReader)" + nl + "     is a PDF and no PDF engine is installed") in out1,
        out1[-900:])
 
@@ -16844,7 +16847,7 @@ def suite_k089b_not_read(tmp):
     blk = oq.split("🟡 NOT READ by this install:", 1)[-1] if "🟡 NOT READ by this install:" in oq else ""
     ok("k089b: `quote` - under a NOT FOUND a 🟡 block names each unread source with the reader's why and its command",
        rq == 1 and "so this NOT FOUND is not yet the shape a fabrication makes" in blk
-       and "law/8CFR-part-214.pdf is a PDF and no PDF engine is installed" in blk and ("Install one:  " + cmd_pdf) in blk
+       and "law/8CFR-part-214.pdf is a PDF and no PDF engine is installed" in blk and ("Install one:  " + cps) in blk
        and "law/fixture-rule-300.docx is a .docx and `mammoth` is not installed" in blk, oq[-900:])
     rq2, oq2 = cli("quote", "--dir", m1, s_md)
     ok("k089b: `quote` - a VERIFIED quotation still gets no NOT READ block (green path)",
@@ -16864,7 +16867,7 @@ def suite_k089b_not_read(tmp):
     ok("k089b: `quote` on a corpus of only unread sources gives no verdict - the EMPTY block names the file and its "
        "command, exit 2",
        rq3 == 2 and "The corpus is EMPTY: 1 source file(s) are on disk, but this install could not read them" in oq3
-       and "not read: law/8CFR-part-214.pdf is a PDF" in oq3 and ("Install one:  " + cmd_pdf) in oq3
+       and "not read: law/8CFR-part-214.pdf is a PDF" in oq3 and ("Install one:  " + cps) in oq3
        and nf_meaning not in oq3, "rc=%s %s" % (rq3, oq3[-700:]))
     rc4, oc4 = cli("check", "--dir", m2, "--out", os.path.join(tmp, "k089b-o2"))
     ok("k089b: `check` on it - the same block, never «really a path problem» when the files are on disk and unread",
