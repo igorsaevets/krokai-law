@@ -11617,10 +11617,12 @@ def suite_k088b_refresh(tmp):
            repr(calls[:4]))
         us = [t for t, u in calls if "www.uscis.gov" in u]
         ok("k088b: two requests to www.uscis.gov stand at least its Crawl-delay (10 s) apart",
-           len(us) == 5 and min(b - a for a, b in zip(us, us[1:])) >= 10, repr(us))
+           # 1e-6: the stand-in clock adds each wait to «now» in floating point - CI's installed leg read a
+           # 9.9999999999999 s gap (run 47607658784); the product sleeps the whole wait
+           len(us) == 5 and min(b - a for a, b in zip(us, us[1:])) >= 10 - 1e-6, repr(us))
         ec = [t for t, u in calls if "www.ecfr.gov" in u]
         ok("k088b: ... and at least 3 s on a host that asks nothing", len(ec) == 3
-           and min(b - a for a, b in zip(ec, ec[1:])) >= 3, repr(ec))
+           and min(b - a for a, b in zip(ec, ec[1:])) >= 3 - 1e-6, repr(ec))
         ok("k088b: a path robots.txt disallows is never requested - NOT CHECKED, named",
            not any("/tools/" in u for _t, u in calls) and "robots.txt does not allow this path" in rtxt, rtxt[-1500:])
         ok("k088b: the eCFR URL is asked at today's date, and its same bytes read UNCHANGED",
