@@ -437,9 +437,10 @@ def cmd_quote(a):
         # 🔴 R79-F3 (G-E): the FIRST cause is "the source was never downloaded" - and the
         # toolkit has the information to name the exact command. Only fire when a citation is
         # actually next to the quotation AND its address kind has a stable URL (usc, fr,
-        # publaw, cfr). Kinds without a stable request-level URL (USCIS PM, FAM) are skipped
-        # here so the block does not become noise; those still print through the caveat when
-        # `library --suggest-fetches` runs. Silence is correct when nothing new can be added.
+        # publaw, cfr, an I&N decision EOIR lists, a Policy Manual chapter since K041). Kinds without
+        # one (a policy memorandum, FAM) are skipped here so the block does not become noise; those
+        # still print through the caveat when `library --suggest-fetches` runs. Silence is correct
+        # when nothing new can be added.
         from .citations import load_packs
         from .suggest import suggest_for_key
         try:

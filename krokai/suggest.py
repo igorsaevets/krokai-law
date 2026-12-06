@@ -27,7 +27,13 @@ reader does not think we forgot them:
 
   * `www.ecfr.gov/current/...`               -> 302 to `unblock.federalregister.gov`
   * `www.federalregister.gov/citation/...`   -> 302 to `unblock.federalregister.gov`
-  * `www.uscis.gov/policy-manual/...`        -> 403 Forbidden
+
+A third shape was named here until K041: `www.uscis.gov/policy-manual/...` -> 403 Forbidden (2026-09-01). On
+2026-12-06 `krokai fetch` - this package's own client and User-Agent - saved every Policy Manual page it was sent,
+OFFICIAL: a random sample of chapters from all twelve volumes, the volume pages, the updates page and two policy
+memoranda (private record K041). uscis.gov answers through a bot manager that scores the client and the network, so
+the answer can differ by network and by day: the Policy Manual gets its command, and the browser stays in its note as
+the way out when `fetch` prints a refusal (`fetch` prints the same way out itself).
 
 The `unblock.` host is the site's own anti-scrape wall, not a mirror. eCFR does publish an API
 that is not behind that wall (`api/versioner/...`), and this module suggests it - the API needs a
@@ -152,38 +158,52 @@ def _ina(key):
     return None, note, None
 
 
+PM_MEMORANDA = "https://www.uscis.gov/legal-resources/policy-memoranda"
+
+
+def pm_url(vol, part, chapter):
+    """The chapter's own page - the one address form USCIS prints for every chapter (K133: a part letter can be any
+    letter; the URL takes it in lower case)."""
+    return "https://www.uscis.gov/policy-manual/volume-%s-part-%s-chapter-%s" % (vol, part.lower(), chapter)
+
+
+def browser_way_out(address):
+    """K041: what to do when uscis.gov refuses `krokai fetch` - the sentence lives in `fetch.save_by_hand`, shared with
+    `fetch`'s own refusal so the two cannot drift."""
+    from .fetch import save_by_hand
+    return "if uscis.gov answers HTTP 403 or a bot wall, " + save_by_hand("the same address", address)
+
+
 def _pm(key):
     """USCIS Policy Manual chapter: `("pm", "7", "b", "8")` = 7 USCIS-PM B.8.
 
-    Verified 2026-09-01: the browser URL returns 403 Forbidden to plain `requests`, and USCIS
-    does not publish a machine-readable version of the Policy Manual. Every attempt to route
-    around this ends in the same anti-bot wall. So the honest answer is "open it in a browser
-    and save the chapter" - not a URL the caller thinks they can hand to `krokai fetch`.
+    🔴 K041: until 2026-12-06 this returned no URL - «403 Forbidden to plain `requests`», verified 2026-09-01 - and sent
+    every user to a browser. Re-measured through `krokai fetch` itself (private record K041): a random sample of chapters
+    from all twelve volumes, OFFICIAL, then `intake` and `check` - VERIFIED. A dated claim about a publisher's behaviour
+    rotted in product code for three months (ledger E-1277), so the claim now lives in the record with its date and
+    client, and the browser is the way out the note names when the publisher refuses (`fetch` prints it too).
     """
     if len(key) < 4:
-        return None, "USCIS Policy Manual, but the address is incomplete", "browser_only"
+        return None, ("USCIS Policy Manual, but the address names no chapter - cite the chapter "
+                      "(«7 USCIS-PM A.1») to get its download command"), None
     _, vol, part, chapter = key[0], key[1], key[2], key[3]
-    browser = ("https://www.uscis.gov/policy-manual/volume-%s-part-%s-chapter-%s"
-               % (vol, part.lower(), chapter))
-    note = ("USCIS Policy Manual is behind an anti-bot layer (403 to plain requests). Open "
-            "%s in a browser, then File > Save As into your law/ folder and run "
-            "`krokai intake --address \"%s USCIS-PM %s.%s\"`"
-            % (browser, vol, part.upper(), chapter))
-    return None, note, "browser_only"
+    address = "%s USCIS-PM %s.%s" % (vol, part.upper(), chapter)
+    note = "then `krokai intake --address \"%s\"`; %s" % (address, browser_way_out(address))
+    return pm_url(vol, part, chapter), note, "intake"
 
 
 def _pmnum(key):
     """A numbered USCIS policy memorandum: `("pmnum", "602-0199")`.
 
-    The memoranda are indexed on USCIS's own site behind the same anti-bot layer as the Policy
-    Manual. A search URL exists but returns a bot wall to `requests`. So this is browser-only
-    for the same reason.
+    🔴 K041: the index this note named (`/laws-and-policy/other-resources/policy-memoranda`) answers HTTP 404 - USCIS
+    moved it to `PM_MEMORANDA`; `krokai fetch` saved that page and two memoranda PDFs linked from it, OFFICIAL
+    (2026-12-06). A memorandum's own PDF address carries words its number does not give, so there is still no URL to
+    build: the browser finds the link, `fetch` downloads it (a provenance record, unlike a Save As).
     """
     _, num = key[0], key[1]
-    browser = "https://www.uscis.gov/laws-and-policy/other-resources/policy-memoranda"
-    note = ("USCIS policy memoranda are indexed at %s (browser only - the site refuses automated "
-            "fetches). Open the page, search for PM-%s, save the PDF into law/ and run "
-            "`krokai intake --address \"PM-%s\"`" % (browser, num, num))
+    note = ("USCIS lists its policy memoranda at %s - open it in a browser, find PM-%s, then "
+            "`krokai fetch \"<the PDF's link>\"` and `krokai intake --address \"PM-%s\"`"
+            % (PM_MEMORANDA, num, num))
     return None, note, "browser_only"
 
 

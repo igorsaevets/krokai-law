@@ -198,6 +198,29 @@ def _name_from(url, ctype):
     return (stem[:110] + ext)[:120]
 
 
+def save_by_hand(where, address):
+    """K041: the browser way out, ONE sentence for `suggest`'s Policy Manual note and `fetch`'s refusal. A page saved by
+    hand goes into the INBOX, the folder `intake` reads - the advice before K041 said «Save As into your law/ folder and
+    run intake», and `intake` then found an empty inbox; it is filed stamped UNKNOWN, as nothing recorded the download."""
+    return ("open %s in a browser, save the page (Save As, HTML) into %s and run `krokai intake --address \"%s\"` - "
+            "a page saved by hand is filed UNKNOWN: there is no download record"
+            % (where, INBOX.replace(os.sep, "/"), address))
+
+
+def _address_in(url):
+    """K041: the Policy Manual citation a chapter's URL names («volume-7-part-b-chapter-8» -> «7 USCIS-PM B.8»), else a
+    placeholder for the user to fill in."""
+    m = re.search(r"/policy-manual/volume-(\d+)-part-([a-z])-chapter-(\d+)(?![\w-])", url or "", re.I)
+    return ("%s USCIS-PM %s.%s" % (m.group(1), m.group(2).upper(), m.group(3))) if m else "<citation>"
+
+
+def _refused(url, printer):
+    """K041: a refusal of THIS client (HTTP 401 / 403, a bot wall) - the browser is the way out, said where it applies
+    instead of in advance: uscis.gov answered `fetch` with 403 on 2026-09-01 and with every page on 2026-12-06."""
+    printer("   The publisher refused this client - %s. Note the refusal in SITE-ACCESS.md."
+            % save_by_hand(url, _address_in(url)))
+
+
 def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, printer=print):
     """Download one URL into the inbox, byte for byte. Returns the meta dict, or None.
 
@@ -273,6 +296,8 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
 
     if r.status_code != 200:
         printer("🔴 HTTP %d - nothing saved." % r.status_code)
+        if r.status_code in (401, 403):
+            _refused(final or url, printer)
         return None
 
     data = r.content
@@ -291,6 +316,7 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
             printer("🔴 HTTP 200, but the body says it is an error page, a bot wall or a loading "
                     "stub. Nothing saved.")
             printer("   %s" % " ".join(probe.split())[:160])
+            _refused(final or url, printer)
             return None
     if not data:
         printer("🔴 empty body - nothing saved.")

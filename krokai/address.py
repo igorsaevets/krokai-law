@@ -234,7 +234,8 @@ def _assembled_at_address(quote, addr, corpus, min_len=60):
 def _decision_fetch(keys, keymap):
     """K043b: «Download it» named no place - the drafter of a filed letter was sent to download an I&N decision with
     no word of where EOIR keeps it. For each cited I&N decision no file in the sources IS, the command for EOIR's own
-    PDF (`suggest`, from EOIR's list - never a URL built from the address). Other kinds keep the line as it was."""
+    PDF (`suggest`, from EOIR's list - never a URL built from the address). K041: a Policy Manual chapter gets its page's
+    `fetch` command and the intake that files it. Other kinds keep the line as it was."""
     from .eoir import download_notes
     from .suggest import suggest_for_key
     cmds = []
@@ -246,7 +247,17 @@ def _decision_fetch(keys, keymap):
             # written as the page was fetched with no word that the page was wrong.
             extra = download_notes(int(k[1]), int(k[2]))
             cmds.append(s.command + (" (%s)" % "; ".join(extra) if extra else ""))
-    return (" - EOIR's PDF: %s" % "; ".join(cmds[:3])) if cmds else ""
+    # K041: a Policy Manual chapter got the bare «Download it» while `fetch` saves its page (a random sample of every
+    # volume, OFFICIAL, 2026-12-06): the command, then the intake that files it under the cited address.
+    pm = []
+    for k in sorted(k for k in keys if k and k[0] == "pm" and len(k) >= 4 and not keymap.resolve(k)):
+        s = suggest_for_key(k)
+        if s and s.command and not any(c.startswith(s.command) for c in pm):
+            pm.append("%s, then krokai intake --address \"%s USCIS-PM %s.%s\""
+                      % (s.command, k[1], str(k[2]).upper(), k[3]))
+    return ((" - EOIR's PDF: %s" % "; ".join(cmds[:3])) if cmds else "") + (
+        (" - USCIS's page: %s (a 403 or a bot wall: save it from a browser into the inbox, `krokai fetch` prints "
+         "how)" % "; ".join(pm[:3])) if pm else "")
 
 
 def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):

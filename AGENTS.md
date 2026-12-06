@@ -47,8 +47,8 @@ coverage <draft ...>       bank <-> draft: mines (draft cites a rule the bank ma
 library --bank             corpus <-> bank inventory: what is downloaded and not
                            analysed, what is banked but has no file
 library --suggest-fetches  for every banked entry with no file on disk, print the
-                           ready-to-run download command (or the browser-only caveat
-                           for USCIS PM / policy memoranda)
+                           ready-to-run download command (a policy memorandum: where
+                           to find its PDF link)
 appendix                   build the legal appendix ("Нормативная база") from banked
                            entries with a FRESH check() at build time; excluded
                            entries are listed loudly, never silently dropped
@@ -100,8 +100,8 @@ flag on that command, on purpose.
 reach and which are behind an anti-bot layer. The first time you hit a `403` or a redirect to
 `unblock.federalregister.gov`, add a row — a note there costs seconds, and the next round pays
 for silence. `krokai library --suggest-fetches` prints ready-to-run download commands for
-every missing bank source (URL when the publisher has a stable one, browser-only caveat when
-it does not); `krokai doctor --probe-sites` tests the four known-good URLs on demand.
+every missing bank source (URL when the publisher has a stable one, where to find it when it
+does not); `krokai doctor --probe-sites` tests the four known-good URLs on demand.
 
 **A script's verdict is evidence; your hand search is not.** The pipeline strips soft hyphens,
 non-breaking spaces, line-wrap hyphenation and markdown, and spells out a PDF's ligatures (the

@@ -279,8 +279,9 @@ of the answer; the other half is *how to fetch that specific source*, and an ass
 has to hunt for the URL either invents one or gives up. `krokai library --suggest-fetches`
 prints a ready-to-run `krokai fetch <URL>` for every banked entry whose source is not on disk
 — for citation kinds whose publisher has a stable request-level URL (U.S. Code, Federal
-Register, Public Law, eCFR API). For the ones that are behind an anti-bot layer (USCIS Policy
-Manual, policy memoranda) it prints the browser-only fallback rather than inventing a URL.
+Register, Public Law, eCFR API, a USCIS Policy Manual chapter, an I&N decision EOIR lists). A
+policy memorandum's PDF address cannot be built from its number, so it prints where to find
+the link rather than inventing a URL.
 `krokai quote` prints the same command under the `NOT_FOUND` ladder when the citation next to
 the quotation names a supported publisher. `SITE-ACCESS.md` in the matter root records which
 publishers this environment can reach, updated the first time a fetch fails.

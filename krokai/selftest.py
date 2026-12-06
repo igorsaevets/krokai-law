@@ -4635,18 +4635,19 @@ def suite_r79_phase3(tmp):
     ok("r79.3 cfr suggestion caveat is requires_date",
        s is not None and s.caveat == "requires_date")
 
-    # pm / pmnum are browser-only: no URL, no command, an explicit caveat naming the site
-    # behaviour. The note carries the browser fallback so the caller has something to do.
+    # K041: a Policy Manual chapter gets its page's `krokai fetch` command (re-measured 2026-12-06; the 403 of
+    # 2026-09-01 is history) and a note naming the intake and the browser way out; a memorandum still needs a
+    # browser to FIND its PDF link, so it has no command (suite_k041_pm_fetch pins the wording).
     s = suggest.suggest_for_key(("pm", "7", "b", "8"))
-    ok("r79.3 pm returns no command (USCIS PM is anti-bot; browser only)",
-       s is not None and s.url is None and s.command is None
-       and s.caveat == "browser_only")
-    ok("r79.3 pm note names the browser URL AND the intake fallback",
-       s is not None and "policy-manual" in s.note and "krokai intake" in s.note)
+    ok("r79.3 pm returns the chapter's fetch command (K041)",
+       s is not None and s.url and s.command and s.command.startswith("krokai fetch ")
+       and "policy-manual/volume-7-part-b-chapter-8" in s.url)
+    ok("r79.3 pm note names the intake AND the browser way out",
+       s is not None and "krokai intake" in s.note and "browser" in s.note)
 
     s = suggest.suggest_for_key(("pmnum", "602-0199"))
-    ok("r79.3 pmnum is browser-only with a browser URL in the note",
-       s is not None and s.caveat == "browser_only"
+    ok("r79.3 pmnum has no URL to build - the note names the memoranda page",
+       s is not None and s.command is None and s.caveat == "browser_only"
        and "policy-memoranda" in s.note)
 
     # INA is the mapped kind - the coverage extractor emits a USC twin at parse time, so
@@ -4714,9 +4715,12 @@ def suite_r79_phase3(tmp):
     ok("r79.3 SITE-ACCESS.md lists the four known-good publishers",
        "govinfo.gov/link/uscode" in sa and "govinfo.gov/link/fr" in sa
        and "govinfo.gov/link/plaw" in sa and "ecfr.gov/api/versioner" in sa)
-    ok("r79.3 SITE-ACCESS.md names the three measured walls",
+    ok("r79.3 SITE-ACCESS.md names the two measured walls and the Policy Manual's 403 way out (K041)",
        "unblock.federalregister.gov" in sa and "403" in sa
-       and "uscis.gov/policy-manual" in sa)
+       and "uscis.gov/policy-manual" in sa and ".krokai/inbox" in sa)
+    ok("k041: SITE-ACCESS.md names the memoranda page USCIS serves now, the old address only as the one that 404s",
+       "uscis.gov/legal-resources/policy-memoranda" in sa
+       and "`/laws-and-policy/other-resources/...` address answers 404" in sa)
 
     # A re-run of `init` on the SAME matter must not overwrite a hand-edited SITE-ACCESS.md.
     io.open(os.path.join(matter, "SITE-ACCESS.md"), "a", encoding="utf-8").write(
@@ -11387,6 +11391,138 @@ def suite_k109b_coverage_reads(tmp):
        code == 3 and "not a file" in out and "missing.md" in out and "text.docx" in out, "code=%s %s" % (code, out[:300]))
 
 
+def suite_k041_pm_fetch(tmp):
+    """K041: a Policy Manual chapter gets `krokai fetch` and the intake that files it; the browser is the way out a
+    REFUSAL names. Before: `suggest` built no URL («uscis.gov answers 403 to plain requests», verified 2026-09-01) and
+    sent every user to a browser - on 2026-12-06 `krokai fetch` saved a random sample of chapters from all twelve
+    volumes, OFFICIAL (private record K041); the memoranda index the other note named answered 404."""
+    import contextlib
+    import json as _json
+    import types
+    from krokai import suggest
+    from krokai import fetch as F
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+
+    url8 = "https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-8"
+    s = suggest.suggest_for_key(("pm", "7", "b", "8"))
+    ok("k041: a PM chapter's suggestion is the chapter's page and its `krokai fetch` command",
+       s is not None and s.url == url8 and s.command == 'krokai fetch "%s"' % url8, repr(s and (s.url, s.command)))
+    ok("k041: its note names the intake under the cited address and the browser way out (403, the inbox, UNKNOWN)",
+       s is not None and s.caveat == "intake" and 'krokai intake --address "7 USCIS-PM B.8"' in s.note
+       and "403" in s.note and ".krokai/inbox" in s.note and "UNKNOWN" in s.note, s and s.note)
+    ok("k041: the note no longer says the site refuses plain requests",
+       s is not None and "anti-bot layer" not in s.note and "plain requests" not in s.note, s and s.note)
+    s = suggest.suggest_for_key(("pm", "8", "o", "6"))
+    ok("k041: a part past L (K133) - the page in lower case, the intake address in upper case",
+       s is not None and s.url == "https://www.uscis.gov/policy-manual/volume-8-part-o-chapter-6"
+       and 'intake --address "8 USCIS-PM O.6"' in s.note, s and (s.url, s.note))
+    s = suggest.suggest_for_key(("pm", "7", "a"))
+    ok("k041: an address that names no chapter gets no command - it is told to cite the chapter",
+       s is not None and s.command is None and "names no chapter" in s.note, s and s.note)
+    s = suggest.suggest_for_key(("pmnum", "602-0199"))
+    ok("k041: a memorandum's note names the memoranda page USCIS serves now, never the address that answers 404",
+       s is not None and "uscis.gov/legal-resources/policy-memoranda" in s.note and "other-resources" not in s.note,
+       s and s.note)
+    ok("k041: ... then `krokai fetch` for the PDF's link and the intake",
+       s is not None and 'krokai fetch "<the PDF' in s.note and 'intake --address "PM-602-0199"' in s.note,
+       s and s.note)
+
+    # --- fetch: a refusal prints the way out; a 404 and a saved page do not (a stand-in `requests`, no network) -----
+    class _Resp(object):
+        def __init__(self, final, body, status=200, ctype="text/html; charset=utf-8"):
+            self.url, self.status_code, self.content = final, status, body
+            self.headers = {"Content-Type": ctype}
+
+    page = ("<html><head><title>Chapter 7 - Fixture Chapter | USCIS</title></head><body>"
+            + "<p>An applicant must be admissible to adjust status, and the officer reviews each ground.</p>" * 300
+            + "</body></html>").encode("utf-8")
+    wall = ("<html><head><title>Just a moment...</title></head><body>Checking your browser before accessing the "
+            "site. Enable JavaScript and cookies to continue.</body></html>").encode("utf-8")
+    url_wall, url_404, url_ok = (url8.replace("chapter-8", c) for c in ("chapter-9", "chapter-99", "chapter-7"))
+    answers = {url8: _Resp(url8, b"<html><body>Access Denied</body></html>", 403), url_wall: _Resp(url_wall, wall),
+               url_404: _Resp(url_404, b"Not Found", 404), url_ok: _Resp(url_ok, page)}
+    fake = types.ModuleType("requests")
+    fake.get = lambda url, **kw: answers[url]
+    packs = load_packs(["us-federal", "us-immigration"])
+    real_mod = sys.modules.get("requests")
+    sys.modules["requests"] = fake
+    try:
+        froot = os.path.join(tmp, "k041fetch")
+        os.makedirs(froot)
+        got = {}
+        for u in (url8, url_wall, url_404, url_ok):
+            out = []
+            got[u] = (F.fetch_url(u, froot, packs=packs, printer=out.append), "\n".join(out))
+        r, txt = got[url8]
+        ok("k041: `fetch` refused with HTTP 403 names the browser way out under the address the URL names",
+           r is None and "HTTP 403" in txt and "refused this client" in txt and '"7 USCIS-PM B.8"' in txt
+           and ".krokai/inbox" in txt and "SITE-ACCESS.md" in txt, txt[-600:])
+        r, txt = got[url_wall]
+        ok("k041: a bot wall served with HTTP 200 names the same way out",
+           r is None and "bot wall" in txt and "refused this client" in txt and '"7 USCIS-PM B.9"' in txt, txt[-600:])
+        r, txt = got[url_404]
+        ok("k041: a 404 is not a refusal - no browser way out",
+           r is None and "HTTP 404" in txt and "refused this client" not in txt, txt[-400:])
+        r, txt = got[url_ok]
+        ok("k041: green - a chapter served whole is saved OFFICIAL and nothing names a browser",
+           bool(r) and r.get("trust_label") == "OFFICIAL" and "refused this client" not in txt
+           and "browser" not in txt, txt[-400:])
+    finally:
+        if real_mod is not None:
+            sys.modules["requests"] = real_mod
+        else:
+            sys.modules.pop("requests", None)
+
+    # --- check: «Download it» names the chapter's command and intake; the chapter on disk gets none ----------------
+    m = os.path.join(tmp, "k041check")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cli_main(["init", m, "--no-claude-md"])
+    cf = os.path.join(m, "casefile.json")
+    d = _json.load(io.open(cf, encoding="utf-8"))
+    d["citation_packs"] = ["us-federal", "us-immigration"]
+    io.open(cf, "w", encoding="utf-8").write(_json.dumps(d))
+    for sub in ("law", "case"):
+        os.makedirs(os.path.join(m, sub), exist_ok=True)
+    said = "The interview enables the fixture officer to verify important information about the applicant first."
+    io.open(os.path.join(m, "law", "volume-7-part-a-chapter-5.txt"), "w", encoding="utf-8").write(
+        "Home > Policy Manual > Volume 7 - Adjustment of Status > Part A - Adjustment of Status Policies and "
+        "Procedures > Chapter 5 - Interview Guidelines\n\nChapter 5 - Interview Guidelines\n\nA. Purpose\n\n%s The "
+        "fixture chapter goes on for a while about other things.\n" % said)
+    filler = ("The applicant entered lawfully and kept every appointment since then; the record shows years of "
+              "steady work and study, with letters that describe the same person in the same terms. ") * 2
+    io.open(os.path.join(m, "case", "brief.md"), "w", encoding="utf-8").write(
+        '# Brief\n\nThe manual says: "%s" 7 USCIS-PM A.5.\n\n%s\n\n%s\n\nAnd: "An officer may consider the totality '
+        'of the circumstances in every adjustment case before deciding it." 7 USCIS-PM B.8.\n' % (said, filler, filler))
+    with contextlib.redirect_stdout(buf):
+        cli_main(["check", "--dir", m, "--out", os.path.join(m, "report")])
+    rep = os.path.join(m, "report", "REPORT.md")
+    rtxt = io.open(rep, encoding="utf-8").read() if os.path.isfile(rep) else ""
+    ok("k041: «Download it» for a chapter not on disk names its page's command and the intake under its address",
+       ('krokai fetch "%s", then krokai intake --address "7 USCIS-PM B.8"' % url8) in rtxt, rtxt[-900:])
+    ok("k041: green - the chapter on disk is found and gets no download line",
+       bool(rtxt) and "policy-manual/volume-7-part-a-chapter-5" not in rtxt
+       and "USCIS-PM a.5 is not in your sources" not in rtxt, rtxt[-900:])
+    qbuf = io.StringIO()
+    with contextlib.redirect_stdout(qbuf):
+        cli_main(["quote", "An officer may consider the totality of the circumstances in every adjustment case "
+                  "before deciding it. 7 USCIS-PM B.8", "--dir", m])
+    q = qbuf.getvalue()
+    ok("k041: `quote`'s NOT FOUND ladder prints the chapter's fetch command and its intake",
+       ('krokai fetch "%s"' % url8) in q and 'intake --address "7 USCIS-PM B.8"' in q, q[-700:])
+    io.open(os.path.join(m, "case", "QUOTE-BANK.md"), "w", encoding="utf-8", newline="\n").write(
+        "# Quote bank\n\n## For us\n\n### §P-8 Totality\n> An officer may consider the totality of the "
+        "circumstances.\n\n| | |\n|---|---|\n| **Address** | 7 USCIS-PM B.8 |\n| **On disk** | `not-downloaded.html` |\n"
+        "| **Verified** | fixture, 2026-12-06 |\n| **Used in** | brief |\n| **What this does NOT prove** | nothing. |\n")
+    lbuf = io.StringIO()
+    with contextlib.redirect_stdout(lbuf):
+        cli_main(["library", "--dir", m, "--suggest-fetches"])
+    lo = lbuf.getvalue()
+    ok("k041: `library --suggest-fetches` prints the chapter's fetch command and its intake for a banked entry",
+       "§P-8" in lo and ('krokai fetch "%s"' % url8) in lo and 'intake --address "7 USCIS-PM B.8"' in lo, lo[-700:])
+
+
 def suite_k146_gate_reads(tmp):
     """K146: `krokai gate <file>` reads a file by what its bytes are. Measured before (private record K146): it read
     every file as UTF-8, so one note with an AWS-shaped key was BLOCKED as .md and «clean», exit 0, as .docx - and as
@@ -15099,6 +15235,7 @@ def main():
         suite_k109_unread(tmp)
         suite_k109b_coverage_reads(tmp)
         suite_k146_gate_reads(tmp)
+        suite_k041_pm_fetch(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)

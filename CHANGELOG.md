@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A Policy Manual chapter gets the command that downloads it, not a trip to the browser.** `suggest` built no URL
+  for a USCIS Policy Manual citation and said «uscis.gov answers 403 to plain requests» - measured in September and
+  not true now: `krokai fetch` saved every chapter of a random sample from all twelve volumes, the updates page and
+  two policy memoranda, each stamped OFFICIAL, and the downloaded chapter turned an invented sentence cited to it from
+  «not checked» into «the cited source IS on disk and these words are not in it». `check`'s «Download it» line,
+  `quote`'s NOT FOUND ladder and `library --suggest-fetches` now print `krokai fetch "<the chapter's page>"` and the
+  `krokai intake --address` that files it. The browser is the way out `fetch` itself names when a publisher refuses
+  it (HTTP 401 / 403 or a bot wall): save the page into `.krokai/inbox` and run the same intake - filed UNKNOWN, as no
+  download was recorded. The old advice said to save it into `law/`, where `intake` never looks.
+- **The policy memoranda page moved.** The address `suggest` and `SITE-ACCESS.md` named answers HTTP 404; both now
+  name `https://www.uscis.gov/legal-resources/policy-memoranda`, and a memorandum's PDF, found there, goes through
+  `krokai fetch`.
 - **`gate` reads a Word file, a PDF and every part of a package - never the bytes of a ZIP.** It opened every file
   as UTF-8 text, so a note holding an AWS-shaped access key read «outbound gate: clean», exit 0, as .docx where the
   same note as .md is BLOCKED - and so did the note as .xlsx, .pptx, .odt, a PDF's text and UTF-16 text (Notepad's
