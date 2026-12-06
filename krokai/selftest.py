@@ -11387,6 +11387,207 @@ def suite_k109b_coverage_reads(tmp):
        code == 3 and "not a file" in out and "missing.md" in out and "text.docx" in out, "code=%s %s" % (code, out[:300]))
 
 
+def suite_k146_gate_reads(tmp):
+    """K146: `krokai gate <file>` reads a file by what its bytes are. Measured before (private record K146): it read
+    every file as UTF-8, so one note with an AWS-shaped key was BLOCKED as .md and «clean», exit 0, as .docx - and as
+    .xlsx, .pptx, .odt, a PDF's text, UTF-16 text; a key in a comment, a tracked deletion, a link's target, the
+    properties, a header, a footnote, a text box, alt text or a document variable (0 of 11 Word-saved places); a
+    picture, a scan and a damaged .docx read «clean» too. Now a package is read part by part with the standard library
+    (a bare install reads Word), the place is named, and a file the gate cannot read is NOT READ, exit 4."""
+    import contextlib
+    import zlib
+    import zipfile as _zf
+    from importlib.util import find_spec
+    from krokai.cli import main as cli_main
+    from krokai.outbound import read_for_gate
+    from krokai.redact import gate as _gate
+
+    d = os.path.join(tmp, "k146")
+    os.makedirs(d)
+    key = "AK" + "IA" + "".join(chr(65 + (i * 7) % 26) for i in range(16))       # AWS key id SHAPE, built here
+    W = "http://schemas.openxmlformats.org/"
+    note = "Deployment note: access key id %s for the fixture bucket." % key
+    plain = ["Memorandum for the fixture application.", "Deployment note: the access key is kept elsewhere."]
+
+    def run_xml(t, bold=False):
+        return "<w:r>%s<w:t xml:space=\"preserve\">%s</w:t></w:r>" % ("<w:rPr><w:b/></w:rPr>" if bold else "", t)
+
+    def docx(name, paras, extra=None, body_xml=None):
+        body = body_xml or "".join("<w:p>%s</w:p>" % run_xml(p) for p in paras)
+        with _zf.ZipFile(os.path.join(d, name), "w", _zf.ZIP_DEFLATED) as z:
+            z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="%spackage/2006/content-types">'
+                       '<Default Extension="xml" ContentType="application/xml"/></Types>' % W)
+            z.writestr("word/document.xml", '<?xml version="1.0"?><w:document xmlns:w="%swordprocessingml/2006/main">'
+                       '<w:body>%s</w:body></w:document>' % (W, body))
+            for k, v in (extra or {}).items():
+                z.writestr(k, v)
+        return os.path.join(d, name)
+
+    def gate_cli(path, hide=False):
+        buf, saved = io.StringIO(), sys.modules.get("mammoth", d)           # `d`: a sentinel no module can be
+        if hide:
+            sys.modules["mammoth"] = None                   # `import mammoth` raises ImportError: a bare install
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                code = cli_main(["gate", path])
+        except Exception as exc:                            # noqa: BLE001 - a traceback is a failure to report
+            code = "raised %s" % type(exc).__name__
+        finally:
+            if hide and saved is d:
+                sys.modules.pop("mammoth", None)
+            elif hide:
+                sys.modules["mammoth"] = saved
+        return code, buf.getvalue()
+
+    # the green .md path and the same text as Word
+    md = os.path.join(d, "note.md")
+    io.open(md, "w", encoding="utf-8").write("\n\n".join([plain[0], note]) + "\n")
+    code, out = gate_cli(md)
+    ok("k146: green .md path - a key in the note BLOCKS (exit 2) and is named by kind and line", code == 2 and
+       "AWS_ACCESS_KEY" in out and "note.md:3" in out and key not in out, "code=%s %s" % (code, out[:200]))
+    code, out = gate_cli(docx("note.docx", [plain[0], note]))
+    ok("k146: the same note as .docx BLOCKS, in its body - never «clean» over ZIP bytes", code == 2 and
+       "note.docx [body]:2" in out and key not in out, "code=%s %s" % (code, out[:200]))
+    code, out = gate_cli(os.path.join(d, "note.docx"), hide=True)
+    ok("k146: a bare install (no mammoth) reads the Word file too - the gate's reader is the standard library",
+       code == 2 and "[body]" in out, "code=%s %s" % (code, out[:200]))
+    split = "<w:p>%s</w:p>" % "".join([run_xml("access key id "), run_xml(key[:6], True), run_xml(key[6:]),
+                                        run_xml(" for the bucket.")])
+    code, out = gate_cli(docx("runs.docx", [], body_xml=split))
+    ok("k146: a key Word split over two runs (a formatting change) is joined and BLOCKS on its own line - not only "
+       "through the wrapped-lines pass", code == 2 and "runs.docx [body]:1" in out and "unwrapped" not in out,
+       "code=%s %s" % (code, out[:200]))
+    code, out = gate_cli(docx("plain.docx", plain))
+    ok("k146: green Word path - a .docx with no key reads «clean», exit 0", code == 0 and "outbound gate: clean" in out,
+       "code=%s %s" % (code, out[:200]))
+
+    # the places a Word file keeps text its page does not show
+    places = [
+        ("comments", "comment.docx", {"word/comments.xml": '<w:comments xmlns:w="%swordprocessingml/2006/main"><w:comment '
+                                      'w:id="0"><w:p>%s</w:p></w:comment></w:comments>' % (W, run_xml(note))}, None),
+        ("deleted text, tracked changes", "deleted.docx", None,
+         '<w:p>%s<w:del w:id="1" w:author="A"><w:r><w:delText>%s</w:delText></w:r></w:del></w:p>' % (run_xml(plain[1]),
+                                                                                                  note)),
+        ("link targets, attributes", "link.docx",
+         {"word/_rels/document.xml.rels": '<Relationships xmlns="%spackage/2006/relationships"><Relationship Id="rId9" '
+                                          'Type="hyperlink" Target="https://example.com/dl?X-Amz-Credential=%s%%2F2026" '
+                                          'TargetMode="External"/></Relationships>' % (W, key)}, None),
+        ("document settings, attributes", "docvar.docx",
+         {"word/settings.xml": '<w:settings xmlns:w="%swordprocessingml/2006/main"><w:docVars><w:docVar w:name="Note" '
+                               'w:val="%s"/></w:docVars></w:settings>' % (W, note)}, None),
+        ("document properties", "props.docx",
+         {"docProps/core.xml": '<cp:coreProperties xmlns:cp="x" xmlns:dc="y"><dc:title>Memo</dc:title><dc:description>'
+                               '%s</dc:description></cp:coreProperties>' % note}, None)]
+    for label, name, extra, body_xml in places:
+        code, out = gate_cli(docx(name, plain, extra, body_xml))
+        ok("k146: a key only in the Word file's %s BLOCKS and the place is named" % label,
+           code == 2 and ("%s [%s]" % (name, label)) in out, "code=%s %s" % (code, out[:240]))
+    xl = os.path.join(d, "cells.xlsx")
+    with _zf.ZipFile(xl, "w", _zf.ZIP_DEFLATED) as z:
+        z.writestr("xl/sharedStrings.xml", '<sst xmlns="%sspreadsheetml/2006/main"><si><r><t>access key id %s</t></r>'
+                   '<r><rPr><b/></rPr><t>%s</t></r></si></sst>' % (W, key[:8], key[8:]))
+    code, out = gate_cli(xl)
+    ok("k146: an Excel cell whose rich text splits the key BLOCKS ([cell text])", code == 2 and "[cell text]:1" in out
+       and "unwrapped" not in out, "code=%s %s" % (code, out[:200]))
+    emb = docx("embedded.docx", plain, {"word/embeddings/Sheet1.xlsx": open(xl, "rb").read()})
+    code, out = gate_cli(emb)
+    ok("k146: a workbook embedded in the Word file is read too", code == 2 and "Sheet1.xlsx" in out,
+       "code=%s %s" % (code, out[:200]))
+
+    # what the gate cannot read is named, never «clean»
+    raw = open(os.path.join(d, "note.docx"), "rb").read()
+    unreadable = [("damaged.docx", raw[: len(raw) // 2], "damaged ZIP"),
+                  ("photo.png", b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4, "a picture")]
+    for name, data, why in unreadable:
+        open(os.path.join(d, name), "wb").write(data)
+        code, out = gate_cli(os.path.join(d, name))
+        ok("k146: %s is NOT READ (exit 4) with its reason - never «clean»" % name, code == 4 and "NOT READ" in out
+           and why in out and "outbound gate: clean" not in out, "code=%s %s" % (code, out[:240]))
+    code, out = gate_cli(os.path.join(d, "no-such-file.docx"))
+    ok("k146: a path that is not a file is NOT READ (exit 4), not a traceback", code == 4 and "not a file" in out,
+       "code=%s %s" % (code, out[:200]))
+    open(os.path.join(d, "legacy.doc"), "wb").write(bytes.fromhex("D0CF11E0A1B11AE1") + b"\x00" * 504 +
+                                                     note.encode("latin-1"))
+    code, out = gate_cli(os.path.join(d, "legacy.doc"))
+    ok("k146: a legacy .doc is NOT READ, and a key in its uncompressed bytes still BLOCKS (nothing the byte read "
+       "caught is lost)", code == 2 and "[raw bytes]" in out and "NOT READ legacy.doc" in out,
+       "code=%s %s" % (code, out[:300]))
+
+    # text stays text: other encodings, and markup is never stripped
+    for name, data in (("bom.txt", note.encode("utf-16")), ("nobom.txt", note.encode("utf-16-le")),
+                       ("link.md", ("See [the link](https://example.com/dl?X-Amz-Credential=%s%%2F2026)." % key)
+                        .encode("utf-8"))):
+        open(os.path.join(d, name), "wb").write(data)
+        code, out = gate_cli(os.path.join(d, name))
+        ok("k146: %s BLOCKS - UTF-16 with or without a byte-order mark, a Markdown link's target kept" % name,
+           code == 2, "code=%s %s" % (code, out[:200]))
+
+    # a PDF's text layer, its stream compressed so the bytes alone cannot show the key
+    body = ("BT /F1 10 Tf 50 760 Td (%s) Tj ET" % note).encode("latin-1")
+    stream = zlib.compress(body)
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R "
+            b">> >> >>", b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream) + stream + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    pdf, offs = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(pdf))
+        pdf += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(pdf)
+    pdf += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offs)
+    pdf += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    open(os.path.join(d, "note.pdf"), "wb").write(bytes(pdf))
+    code, out = gate_cli(os.path.join(d, "note.pdf"))
+    if find_spec("pypdf") or find_spec("pymupdf") or find_spec("fitz"):
+        ok("k146: a PDF's text layer is read - a key in a compressed page BLOCKS", code == 2 and "note.pdf [text]" in out,
+           "code=%s %s" % (code, out[:200]))
+    else:
+        ok("k146: with no PDF engine a PDF is NOT READ (exit 4) naming the install - never «clean»",
+           code == 4 and "NOT READ note.pdf" in out and "Install" in out, "code=%s %s" % (code, out[:300]))
+
+    # personal identifiers: the document's text, as for the text saved as .md (hard rule 5), not its properties
+    sur = ("Kowalczyk",)
+    who = "Counsel for Maria Kowalczyk asks the reviewer to confirm the statute text."
+    io.open(os.path.join(d, "who.md"), "w", encoding="utf-8").write(who + "\n")
+    rc_md = _gate(read_for_gate(os.path.join(d, "who.md"))[0], printer=lambda *_a: None, surnames=sur)
+    rc_doc = _gate(read_for_gate(docx("who.docx", [who]))[0], printer=lambda *_a: None, surnames=sur)
+    rc_prop = _gate(read_for_gate(docx("author.docx", plain, {"docProps/core.xml": '<cp:coreProperties xmlns:cp="x" '
+                                                              'xmlns:dc="y"><dc:creator>Maria Kowalczyk</dc:creator>'
+                                                              '</cp:coreProperties>'}))[0],
+                    printer=lambda *_a: None, surnames=sur)
+    ok("k146: a configured surname in a .docx body BLOCKS as in the .md (3, 3); in the properties alone it is not "
+       "looked for (0) - secrets only there", (rc_md, rc_doc, rc_prop) == (3, 3, 0), "%s" % ((rc_md, rc_doc, rc_prop),))
+    anum = "<w:p>%s</w:p>" % "".join([run_xml("Alien number "), run_xml("A-000-", True), run_xml("000-000.")])
+    rc_anum = _gate(read_for_gate(docx("anum.docx", [], body_xml=anum))[0], printer=lambda *_a: None)
+    ok("k146: an identifier Word split over runs is joined too - personal data has no wrapped-lines pass", rc_anum == 3,
+       "rc=%s" % rc_anum)
+
+    # the other two readers of a user's file: `brief --material` and `quote --file`
+    outp = os.path.join(d, "brief.md")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        code = cli_main(["brief", "What does the memorandum say?", "--material", os.path.join(d, "plain.docx"),
+                         "--out", outp])
+    made = io.open(outp, encoding="utf-8").read() if os.path.exists(outp) else ""
+    if find_spec("mammoth"):
+        ok("k146: `brief --material` carries a Word file's text, not its ZIP bytes", code == 0 and plain[0] in made
+           and "[Content_Types]" not in made, "code=%s %d chars" % (code, len(made)))
+    else:
+        ok("k146: `brief --material` with no Word reader names the file NOT READ (exit 2), builds nothing",
+           code == 2 and "NOT READ" in buf.getvalue(), "code=%s %s" % (code, buf.getvalue()[:200]))
+    buf = io.StringIO()
+    os.makedirs(os.path.join(d, "law"))
+    io.open(os.path.join(d, "casefile.json"), "w", encoding="utf-8").write(
+        '{"sources": ["law"], "citation_packs": ["us-federal"]}')
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            code = cli_main(["quote", "--dir", d, "--file", os.path.join(d, "photo.png")])
+        except SystemExit as exc:
+            code = "exit %s" % exc.code
+    ok("k146: `quote --file` on a picture names it NOT READ (exit 2) - no quotation read out of its bytes",
+       code == 2 and "NOT READ" in buf.getvalue(), "code=%s %s" % (code, buf.getvalue()[:200]))
+
+
 def suite_k049c_typography(tmp):
     """K049c: K049's pairing lost quotations 0.26.0 examined, on ordinary legal typography - a
     Bluebook parenthetical, a closing mark glued to a footnote number, punctuation on both sides of
@@ -14894,6 +15095,7 @@ def main():
         suite_k107_registry(tmp)
         suite_k109_unread(tmp)
         suite_k109b_coverage_reads(tmp)
+        suite_k146_gate_reads(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)

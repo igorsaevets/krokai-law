@@ -203,8 +203,9 @@ def name_patterns(surnames):
     return out
 
 
-def scan(text, name="payload", surnames=()):
-    """Return `[(severity, kind, name, line_number), ...]`. Never the matched value.
+def scan(text, name="payload", surnames=(), secrets_only=False):
+    """Return `[(severity, kind, name, line_number), ...]`. Never the matched value. `secrets_only` (K146): a part of
+    a file that is not the document's text - its properties, settings, link targets - is searched for secrets only.
 
     Line by line, because the report has to name a line. 🔴 That alone leaves a hole an
     outside reviewer named on 2026-08-03: **a real brief wraps**, and a key broken across
@@ -228,7 +229,7 @@ def scan(text, name="payload", surnames=()):
     naming both lines makes an unavoidable false positive checkable in five seconds.
     """
     out = []
-    pii = list(PII_PATTERNS) + name_patterns(surnames)
+    pii = [] if secrets_only else list(PII_PATTERNS) + name_patterns(surnames)
     lines = (text or "").splitlines()
     for lineno, line in enumerate(lines, 1):
         for kind, rx in SECRET_PATTERNS:
@@ -364,7 +365,7 @@ def scrub(text, surnames=()):
     return s
 
 
-def gate(parts, allow_pii=False, printer=print, surnames=()):
+def gate(parts, allow_pii=False, printer=print, surnames=(), unread=(), notes=()):
     """Preflight for anything about to leave the machine.
 
     `parts` is `[(name, text), ...]`. Returns 0 to proceed, non-zero to stop.
@@ -381,12 +382,37 @@ def gate(parts, allow_pii=False, printer=print, surnames=()):
     see it because every probe called `scan()` directly with surnames supplied - the
     probe shared the rule's assumption and verified only itself. The regression test for
     this one therefore goes through `cmd_gate`, end to end, never through `scan`.
+
+    🔴 K146: a part may carry a scope - `(name, text, scope)`: «all» (the default), «secrets» (a file's properties,
+    settings, link targets: secrets only) or «raw» (a file's bytes: secrets only, and only a KIND no other part of
+    the same file found - so the byte read the gate used to rely on still catches a key in a .doc, and adds no second
+    line for a key already named in its place). `unread` - `(name, why)` for a file whose text was not read: never
+    «clean» over it, exit 4, the reason named. `notes` - `(name, what)` inside a read file that was not read
+    (pictures, embedded objects), printed under «clean». `krokai.outbound.read_for_gate` builds all three.
     """
-    findings = []
-    for name, text in parts:
-        findings += scan(text, name, surnames=surnames)
+    findings, raw = [], []
+    for part in parts:
+        name, text = part[0], part[1]
+        scope = part[2] if len(part) > 2 else "all"
+        if scope == "raw":
+            raw.append((name, text))
+            continue
+        findings += scan(text, name, surnames=surnames, secrets_only=(scope == "secrets"))
+    for name, text in raw:
+        whose = name.split(" [")[0]
+        have = {f[1] for f in findings if f[0] == "SECRET" and f[2].split(" [")[0] == whose}
+        for f in scan(text, name + " [raw bytes]", secrets_only=True):
+            if f[1] not in have:
+                have.add(f[1])
+                findings.append(f)
     secrets = [f for f in findings if f[0] == "SECRET"]
     pii = [f for f in findings if f[0] == "PII"]
+
+    def _not_read():
+        printer("NOT READ: %d file(s) whose text the gate could not read - it does not call them clean."
+                % len(unread))
+        for name, why in unread:
+            printer("   NOT READ %s - %s" % (name, why))
 
     if secrets:
         printer("BLOCKED: %d secret-shaped value(s). Nothing was sent." % len(secrets))
@@ -396,6 +422,11 @@ def gate(parts, allow_pii=False, printer=print, surnames=()):
         printer("If one of these is real: ROTATE IT. Do not edit the transcript - a live key that "
                 "has been written to disk is compromised, and scrubbing the record does not "
                 "un-send it.")
+        if any(" [" in f[2] for f in secrets):
+            printer("A name in [brackets] is the place inside the file: a comment, a tracked deletion, a link's "
+                    "target or the document's properties leave with the file although the page does not show them.")
+        if unread:
+            _not_read()
         return 2
 
     if pii and not allow_pii:
@@ -404,7 +435,14 @@ def gate(parts, allow_pii=False, printer=print, surnames=()):
             printer("   %-8s %-20s %s:%d" % (sev, kind, name, ln))
         printer("Either tokenise them, or pass --allow-pii if the reviewer genuinely needs them.")
         printer("Sending IS publishing: whatever remains reaches the vendor and its logs.")
+        if unread:
+            _not_read()
+            return 4
         return 3
+
+    if unread:
+        _not_read()
+        return 4
 
     if pii and allow_pii:
         printer("--allow-pii: sending %d personal identifier(s) to an outside model." % len(pii))
@@ -419,6 +457,8 @@ def gate(parts, allow_pii=False, printer=print, surnames=()):
     if not surnames:
         printer("   note: no surnames configured, so no surname was looked for. "
                 "Add them to `surnames` in casefile.json.")
+    for name, what in notes:
+        printer("   note: %s - %s" % (name, what))
     return 0
 
 

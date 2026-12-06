@@ -340,7 +340,9 @@ def cmd_quote(a):
     cfg = load(a.dir)
     text = a.text
     if a.file:
-        text = io.open(a.file, encoding="utf-8", errors="replace").read()
+        text = _read_user_file(a.file)
+        if text is None:
+            return 2
     if not text:
         print("give a quotation as an argument, or --file")
         return 2
@@ -957,15 +959,47 @@ def _configured_surnames():
 
 
 def cmd_gate(a):
+    """🔴 K146: every file is read by what its bytes ARE (`outbound.read_for_gate`): a Word / Excel / PowerPoint /
+    OpenDocument package part by part, a PDF's text, text in its own encoding - never as UTF-8 over ZIP bytes, which
+    read a key in a .docx as «clean», exit 0. A file whose text was not read is NOT READ, exit 4, never «clean»."""
     from .redact import gate, self_test
+    from .outbound import read_for_gate
     if a.self_test:
         return 0 if self_test() else 1
-    parts = []
+    parts, unread, notes = [], [], []
     for p in a.files:
-        parts.append((os.path.basename(p), io.open(p, encoding="utf-8", errors="replace").read()))
-    if not parts:
+        pp, uu, nn = read_for_gate(p)
+        parts += pp
+        unread += uu
+        notes += nn
+    if not a.files:
         parts = [("stdin", sys.stdin.read())]
-    return gate(parts, allow_pii=a.allow_pii, surnames=_configured_surnames())
+    return gate(parts, allow_pii=a.allow_pii, surnames=_configured_surnames(), unread=unread, notes=notes)
+
+
+def _read_user_file(path):
+    """K146: the text of a file a user hands `quote --file`, `brief` / `review --file` / `--material`, or None after
+    a «NOT READ» line. They read it with `io.open(..., errors="replace")`: a .docx became ZIP bytes in the brief sent
+    to the reviewers (38 737 characters of them, the document's first sentence absent - `private` record K146). Text
+    stays text, markup and all, decoded as `check` decodes it; a Word file or a PDF reads through `read_any`, as
+    `check` reads a draft; a picture or another binary is named."""
+    from .outbound import sniff, _as_text, PICTURE_WHY, BINARY_WHY
+    from .readers import read_any, unread_reason, UnreadableDocument
+    try:
+        if not os.path.isfile(path):
+            raise UnreadableDocument("not a file")
+        with open(path, "rb") as fh:
+            data = fh.read()
+        kind = sniff(data[:4096], path)
+        text = _as_text(data) if kind == "text" else None
+        if text is None:
+            if kind in ("picture", "binary"):
+                raise UnreadableDocument(PICTURE_WHY if kind == "picture" else BINARY_WHY)
+            text = read_any(path, strict=True)
+        return text
+    except Exception as exc:                                         # noqa: BLE001 - named, never a traceback
+        print("🔴 NOT READ %s - %s" % (path, unread_reason(exc)))
+        return None
 
 
 # --------------------------------------------------------------------------------- brief
@@ -973,8 +1007,10 @@ def cmd_brief(a):
     from .prompts import build_brief, anchor_warnings, RESEARCH_SYSTEM, CANARY_NOTE
     question = a.question
     if a.file:
-        question = io.open(a.file, encoding="utf-8", errors="replace").read()
-    material = io.open(a.material, encoding="utf-8", errors="replace").read() if a.material else ""
+        question = _read_user_file(a.file)
+    material = _read_user_file(a.material) if a.material else ""
+    if question is None or material is None:
+        return 2
     text = build_brief(question, material, marker=a.marker, tools=not a.no_tools,
                        canary=CANARY_NOTE if a.canary else None)
 
@@ -1063,11 +1099,15 @@ def cmd_review(a):
 
     question = a.question
     if a.file:
-        question = io.open(a.file, encoding="utf-8", errors="replace").read()
+        question = _read_user_file(a.file)
+        if question is None:
+            return 2
     if not question:
         print("give a question, or --file, or --audit <folder>, or --channels")
         return 2
-    material = io.open(a.material, encoding="utf-8", errors="replace").read() if a.material else ""
+    material = _read_user_file(a.material) if a.material else ""
+    if material is None:
+        return 2
 
     # The gate runs here, on the brief AND the system prompt, before the registry is even consulted.
     surnames = _configured_surnames()

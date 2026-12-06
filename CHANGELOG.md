@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`gate` reads a Word file, a PDF and every part of a package - never the bytes of a ZIP.** It opened every file
+  as UTF-8 text, so a note holding an AWS-shaped access key read «outbound gate: clean», exit 0, as .docx where the
+  same note as .md is BLOCKED - and so did the note as .xlsx, .pptx, .odt, a PDF's text and UTF-16 text (Notepad's
+  «Unicode»). A Word, Excel, PowerPoint or OpenDocument file is now read part by part with the standard library, so a
+  bare install reads it too: the runs of a paragraph are joined, and a key in a comment, a tracked deletion, a link's
+  target, the document's properties or settings, a header, a footnote, a text box, alt text or an embedded workbook
+  is found and its place named (`note.docx [comments]:1`) - places the page does not show, which leave with the file.
+  Personal identifiers are looked for in the document's text, as for the same text saved as .md; secrets everywhere.
+  A PDF's text layer is read, and its metadata, links and annotations when PyMuPDF is installed. Text is decoded as
+  `check` decodes it (UTF-16 with or without a byte-order mark), its markup kept.
+- **A file `gate` cannot read is NOT READ, exit 4 - never «clean».** A picture, a scan with no text layer, a damaged
+  or encrypted package, a legacy .doc / .xls / .msg (its raw bytes are still searched for keys), a PDF on an install
+  with no PDF engine, a path that is not a file (a traceback before). `quote --file`, `brief --file` / `--material`
+  and `review --file` / `--material` read a Word file or a PDF as `check` does - a .docx reached the reviewers' brief
+  as some 38 000 characters of ZIP bytes - and name a file they cannot read (exit 2).
 - **`coverage` reads a Word draft as Word shows it.** It opened every draft as plain text, so a .docx - the format a
   petition is written in - was read as the bytes of its ZIP package: no citation was found, a rule the bank marks
   against you was never named as a mine, and `coverage --strict` exited 1 or 0 where the same text saved as .md

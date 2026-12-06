@@ -150,7 +150,10 @@ lists the files with no text layer; OCR belongs to an OCR engine run by a person
 
 **Nothing leaves the matter unchecked.** `gate <file>` before pasting into any other AI or web
 tool. It blocks credentials outright and personal identifiers unless overridden, reporting the
-kind and the line, never the value.
+kind and the line, never the value. It reads a Word, Excel, PowerPoint or PDF file as the file,
+comments, tracked deletions, link targets and properties included - they leave with an attachment.
+A file it cannot read (a picture, a scan, a damaged file, a .doc) is `NOT READ`, exit 4: that is
+not "clean" - convert the file, or look at it, before it leaves.
 
 **Name every NEW file and folder in Latin — `A-Za-z0-9._-` only.** No Cyrillic, no other
 scripts, avoid spaces. Non-ASCII names break the tooling around a matter in quiet ways, each one
