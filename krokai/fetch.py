@@ -222,7 +222,7 @@ def _refused(url, printer):
 
 
 def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, printer=print,
-              inbox_dir=None, outcome=None):
+              inbox_dir=None, outcome=None, redirects=True):
     """Download one URL into the inbox, byte for byte. Returns the meta dict, or None.
 
     Nothing here interprets, summarises or rewrites the body. The bytes that arrive are the bytes
@@ -232,6 +232,10 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
     folder, never the user's inbox); `outcome` - a dict this fills with WHY nothing was saved (`kind`: refused-host,
     no-requests, request-failed, http + `status`, bot-wall, empty, soft404 + `why`) or `saved` + `path`, so a caller
     can tell a dead URL from a refusal without reading the printed words.
+
+    K088d: `redirects=False` - a redirect answer is not followed; `outcome` gets `redirect` + `status` + `location`
+    (absolute). The refresh follows a redirect itself, one hop at a time, each hop asked of robots.txt and paced; a
+    person's `krokai fetch` follows them as before.
     """
     def _done(kind, **kw):
         if outcome is not None:
@@ -278,11 +282,19 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
         return _done("no-requests")
 
     try:
-        r = requests.get(url, timeout=timeout, allow_redirects=True,
+        r = requests.get(url, timeout=timeout, allow_redirects=redirects,
                          headers={"User-Agent": _UA})
     except Exception as exc:
         printer("🔴 the request failed: %s: %s" % (type(exc).__name__, exc))
         return _done("request-failed", error="%s: %s" % (type(exc).__name__, exc))
+
+    if not redirects and 300 <= r.status_code < 400:
+        where = (r.headers or {}).get("Location") or ""
+        if where:
+            from urllib.parse import urljoin
+            where = urljoin(url, where)
+            printer("🔴 HTTP %d - the publisher redirects to %s; not followed here" % (r.status_code, where))
+            return _done("redirect", status=r.status_code, location=where)
 
     final = r.url
     if final != url:

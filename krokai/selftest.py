@@ -11530,14 +11530,18 @@ def suite_k088b_refresh(tmp):
         def usc(rel, crumb, menu):
             return ("<html><body><div id=\"header\">The United States Code Online is current through Public Law %s"
                     "</div><div id=\"sidenav\">%s</div><div id=\"content\" class=\"page_content_internal section-page\">"
-                    "<nav class=\"section-nav\">Previous Browse / %s / § 1154 Next</nav><span>Text contains those "
+                    # K088d: the breadcrumb is LINKS, as on the real page (link text 0.74 of it, measured 2026-12-06) -
+                    # a <nav> is dropped only when it is mostly links now
+                    "<nav class=\"section-nav\"><a href=\"#p\">« Previous</a> <a href=\"#b\">Browse</a> / %s / § 1154 "
+                    "<a href=\"#n\">Next »</a></nav><span>Text contains those "
                     "laws in effect through Public Law %s</span>%s</div><div id=\"footer\">x</div></body></html>"
                     % (rel, menu, crumb, rel, "".join("<p>%s</p>" % s for s in BODY))).encode("utf-8")
         pa, pb = (os.path.join(base, "pairs", "usc-%s.html" % s) for s in ("old", "new"))
         with open(pa, "wb") as fh:
-            fh.write(usc("119-142 (November 10, 2026)", "Title 8", "Release point 119-142"))
+            fh.write(usc("119-142 (November 10, 2026)", "<a href=\"#t\">Title 8</a>", "Release point 119-142"))
         with open(pb, "wb") as fh:
-            fh.write(usc("119-150 (December 01, 2026)", "Title 8 / Chapter 12", "Release point 119-150"))
+            fh.write(usc("119-150 (December 01, 2026)", "<a href=\"#t\">Title 8</a> / <a href=\"#c\">Chapter 12</a>",
+                         "Release point 119-150"))
         v = R.compare(pa, pb, "https://uscode.house.gov/us/usc/t8/s1154/", "https://uscode.house.gov/us/usc/t8/s1154/")
         ok("k088b: uscode.house.gov - its content block, the breadcrumb <nav> out, both OLRC stamps masked -> UNCHANGED",
            v["verdict"] == "UNCHANGED" and "content block (uscode.house.gov)" in v["detail"], v)
@@ -11687,6 +11691,345 @@ def suite_k088b_refresh(tmp):
         ok("k088b: green - every file current -> exit 0, and no download is left in the staging folder",
            rc == 0 and "UNCHANGED    1 file(s)" in buf.getvalue() and not left, buf.getvalue() + repr(left))
     finally:
+        _time.sleep, _time.monotonic = real_sleep, real_clock
+        if real_mod is not None:
+            sys.modules["requests"] = real_mod
+        else:
+            sys.modules.pop("requests", None)
+
+
+def suite_k088d_refresh_hotfix(tmp):
+    """K088d: the K088b panel's confirmed findings on `library --refresh` (private triage K088c reproduced 26 on the
+    K088b build; seven outside voices + ocmimo26flashfree). Each pin below is red on that build, except the two named
+    green - the real stamp and link-list shapes that must stay masked / dropped. No network: a stand-in `requests`."""
+    import contextlib
+    import json as _json
+    import time as _time
+    import types
+    from krokai import fetch as F
+    from krokai import refresh as R
+    from krokai.cli import main as cli_main
+
+    base = os.path.join(tmp, "k088d")
+    os.makedirs(base)
+    seq = [0]
+
+    def chk(name, fn):
+        # a pin that RAISES on an older build is red, never the end of the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    LAW = ("<p>The applicant must show that the petition was properly filed with the agency on the required form. "
+           "An officer reviews the evidence of eligibility in the record and may request more evidence. "
+           "The officer then decides the case on the full record before the agency at the time of the decision.</p>")
+
+    def page(main, outside="", nav="<nav><a href='/'>Home</a> <a href='/pm'>Policy Manual</a></nav>"):
+        return ("<html><head><title>Chapter 8</title></head><body>%s<main id=\"main\">%s</main>%s"
+                "<footer>Footer</footer></body></html>" % (nav, main, outside)).encode("utf-8")
+
+    def cmp(old, new, url="https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-8"):
+        seq[0] += 1
+        a, b = (os.path.join(base, "p%d-%s.html" % (seq[0], s)) for s in ("old", "new"))
+        for p, data in ((a, old), (b, new)):
+            with open(p, "wb") as fh:
+                fh.write(data)
+        return R.compare(a, b, url, url, "7 USCIS-PM B.8")
+
+    # --- the change test: the words decide, not a set of long sentences ----------------------------------------------
+    v = cmp(page(LAW + "<p>Filing fee: $500.</p>"), page(LAW + "<p>Filing fee: $900.</p>"))
+    chk("k088d: «Filing fee: $500.» -> «$900.» (pieces the sentence diff drops) -> NEW EDITION with the edit",
+        lambda: (v["verdict"] == "NEW EDITION" and "«$500.» -> «$900.»" in v["detail"], v))
+    v2 = cmp(page(LAW + "<p>Applicant pays 465 dollars. No fee. The term agency means X.</p>"),
+             page(LAW + "<p>Applicant pays 465 dollars. The term agency means X.</p>"))
+    chk("k088d: a short sentence deleted («No fee.») -> NEW EDITION", lambda: (v2["verdict"] == "NEW EDITION", v2))
+    dup = "<p>This section applies to every pending application.</p>"
+    v3, v4 = cmp(page(LAW + dup + dup), page(LAW + dup)), cmp(page(LAW + dup), page(LAW + dup + dup))
+    chk("k088d: a repeated sentence deleted once, or repeated once more -> NEW EDITION (a set saw nothing)",
+        lambda: (v3["verdict"] == v4["verdict"] == "NEW EDITION", (v3, v4)))
+    v5 = cmp(page(LAW + "<p>Benefits are current as of January 1, 2025.</p>"),
+             page(LAW + "<p>Benefits are current as of January 1, 2026.</p>"))
+    v6 = cmp(page(LAW + "<p>The laws in effect through Public Law 119-142 (November 10, 2026) apply.</p>"),
+             page(LAW + "<p>The laws in effect through Public Law 119-143 (November 20, 2026) apply.</p>"))
+    chk("k088d: a stamp-shaped phrase INSIDE a law sentence is the law's text - its date change -> NEW EDITION",
+        lambda: (v5["verdict"] == v6["verdict"] == "NEW EDITION", (v5, v6)))
+
+    def pmstamp(day):
+        return ("<div class=\"current-date\"><span class=\"current-date__label\">Current as of</span>"
+                "<span class=\"current-date__value\"> %s</span></div>" % day)
+
+    def olrc(rel):
+        return ("<html><body><div id=\"content\" class=\"page_content_internal section-page\"><div class=\"contextHeader\">"
+                "<span class=\"contextHeadline\">8 U.S.C. 1154: Procedure for granting immigrant status</span><span "
+                "class=\"lawsInEffect\">Text contains those laws in effect through Public Law %s.</span></div>%s</div>"
+                "<div id=\"footer\">x</div></body></html>" % (rel, LAW * 3)).encode("utf-8")
+    v7 = cmp(page(pmstamp("August 06, 2026") + LAW), page(pmstamp("November 20, 2026") + LAW))
+    v8 = cmp(olrc("119-142 (November 10, 2026)"), olrc("119-149 (November 23, 2026)"),
+             "https://uscode.house.gov/view.xhtml?req=granuleid:USC-prelim-title8-section1154")
+    chk("k088d: green - the REAL stamps (PM's label + date spans in their own <div>, OLRC's span after «Text contains "
+        "those» beside the headline) stay masked -> UNCHANGED, each named",
+        lambda: (v7["verdict"] == "UNCHANGED" and "November 20, 2026" in v7["detail"]
+                 and v8["verdict"] == "UNCHANGED" and "119-149" in v8["detail"], (v7, v8)))
+    head = "<p>Notices of this site and its menu stay the same in every edition of the manual.</p>"
+    v9 = cmp(page(head, "<article>" + LAW + "<p>The fine for a late filing is $100.</p></article>"),
+             page(head, "<article>" + LAW + "<p>The fine for a late filing is $200.</p></article>"))
+    chk("k088d: law beside a <main> that holds a heading only -> the page is read whole -> NEW EDITION",
+        lambda: (v9["verdict"] == "NEW EDITION" and "holds too little" in v9["detail"], v9))
+    v10 = cmp(page("<p>Intro.</p><nav class=\"law\">" + LAW + "<p>The fine is $100 a day.</p></nav>"),
+              page("<p>Intro.</p><nav class=\"law\">" + LAW + "<p>The fine is $900 a day.</p></nav>"))
+    chk("k088d: law wrapped in a <nav> that is not a list of links -> its change -> NEW EDITION",
+        lambda: (v10["verdict"] == "NEW EDITION" and "$900" in v10["detail"], v10))
+    tabs = "<nav class=\"tabs\"><a href=\"#a\">Resources (%d)</a> <a href=\"#b\">Updates (%d)</a></nav>"
+    v11 = cmp(page(tabs % (3, 4) + LAW * 3), page(tabs % (5, 9) + LAW * 3))
+    chk("k088d: green - a <nav> of links inside <main> (the PM tabs' shape) is still dropped -> UNCHANGED",
+        lambda: (v11["verdict"] == "UNCHANGED", v11))
+    stub = b"<html><body>Loading...</body></html>"
+    v12 = cmp(stub, stub)
+    chk("k088d: identical bytes that hold no text (a stub) -> NOT CHECKED, never «current»",
+        lambda: (v12["verdict"] == "NOT CHECKED" and "identical bytes" in v12["detail"], v12))
+    v13 = cmp(page(LAW + "<p>A payment < $100 for any year > 2020 is exempt.</p>"),
+              page(LAW + "<p>A payment < $200 for any year > 2020 is exempt.</p>"))
+    chk("k088d: a literal «<» in the law no longer eats the text to the next «>» -> NEW EDITION",
+        lambda: (v13["verdict"] == "NEW EDITION" and "$200" in v13["detail"], v13))
+    chrome = "<div class='menu'>" + "".join("<a href='/c%d'>Volume %d Part %d Chapter %d of the manual</a> "
+                                            % (i, i % 12, i % 7, i) for i in range(400)) + "</div>"
+    other = ("<p>Tariff classification of imported merchandise follows the harmonized schedule of the customs service. "
+             "Each heading names goods by their material and use, and the general rules of interpretation decide the "
+             "heading when two seem to apply to one article.</p>")
+    v14 = cmp(page(LAW, chrome), page(other, chrome))
+    chk("k088d: another document inside <main>, a large shared menu around it -> REVIEW (the slices decide), never "
+        "NEW EDITION", lambda: (v14["verdict"] == "REVIEW", v14))
+    full = page(LAW + LAW.replace("applicant", "beneficiary") + "<p>The fee is $500.</p>")
+    v15 = cmp(full, full[:int(len(full) * 0.6)])
+    chk("k088d: a download cut at 60 % (its </main> lost: laid out differently) -> REVIEW, never NEW EDITION",
+        lambda: (v15["verdict"] == "REVIEW" and "laid out differently" in v15["detail"], v15))
+
+    # --- robots.txt ----------------------------------------------------------------------------------------------------
+    chk("k088d: robots - a group naming the LIBRARY (python-requests) only restricts: it never widens `*`",
+        lambda: R.parse_robots("User-agent: *\nDisallow: /\n\nUser-agent: python-requests\nAllow: /api\n")
+        .allows("https://h.gov/policy-manual/x") is False
+        and R.parse_robots("User-agent: krokai\nAllow: /\n\nUser-agent: python-requests\nDisallow: /x\n")
+        .allows("https://h.gov/x/1") is False)
+    chk("k088d: robots - a byte order mark before the first line hides no rule",
+        lambda: R.parse_robots(chr(0xFEFF) + "User-agent: *\nDisallow: /\n").allows("https://h.gov/x") is False)
+    chk("k088d: robots - «%2A» in a rule matches a literal «*» in the URL (RFC 9309 fig. 6)",
+        lambda: R.parse_robots("User-agent: *\nDisallow: /file-%2A.html\n").allows("https://h.gov/file-*.html") is False)
+    rb9 = R.parse_robots("User-agent: *\nCrawl-delay: 20\nDisallow: /p\n\nUser-agent: krokai\nAllow: /\n")
+    chk("k088d: robots - the `*` group's Crawl-delay is a floor even when a group of ours is chosen",
+        lambda: (rb9.delay == 20 and rb9.allows("https://h.gov/p") is True, repr(rb9.delay)))
+    chk("k088d: one origin, one key - EXAMPLE.gov, example.gov and example.gov:443 are one host",
+        lambda: len({R._host_base(u) for u in ("https://EXAMPLE.gov/a", "https://example.gov/b",
+                                                 "https://example.gov:443/c")}) == 1)
+
+    # --- eCFR and the HTTP answers ---------------------------------------------------------------------------------------
+    EC = "https://www.ecfr.gov/api/versioner/v1/full/%s/title-8.xml?part=204"
+    T = {"8": {"up_to_date_as_of": "2026-12-03"}}
+    chk("k088d: eCFR - a point-in-time URL with no download date -> NOT CHECKED, never moved to today",
+        lambda: R.ecfr_target(EC % "2025-03-01", "", T)[2][0] == "NOT CHECKED")
+    chk("k088d: DATED needs a person (exit 1): nothing was compared", lambda: "DATED" in R.NEEDS_A_PERSON)
+    chk("k088d: 404 / 410 URL DEAD; 408 / 425 NOT CHECKED (later); 451 REFUSED; another 4xx NOT CHECKED, named",
+        lambda: [R._classify({"kind": "http", "status": s})[0] for s in (404, 410, 408, 425, 451, 418)]
+        == ["URL DEAD", "URL DEAD", "NOT CHECKED", "NOT CHECKED", "REFUSED", "NOT CHECKED"])
+
+    class _Resp(object):
+        def __init__(self, url, body=b"", status=200, ctype="text/html; charset=utf-8", headers=None):
+            self.url, self.status_code, self.content = url, status, body
+            self.headers = dict({"Content-Type": ctype}, **(headers or {}))
+
+    now, calls, answers = [1000.0], [], {}
+
+    def _get(url, **kw):
+        calls.append((now[0], url))
+        a = answers.get(url)
+        if isinstance(a, Exception):
+            raise a
+        if isinstance(a, tuple):
+            st, loc = a
+            if kw.get("allow_redirects", True):
+                calls.append((now[0], loc))
+                b = answers.get(loc)
+                return _Resp(loc, b.content, b.status_code) if b is not None else _Resp(loc, b"Not Found", 404)
+            return _Resp(url, b"", st, headers={"Location": loc})
+        return a if a is not None else _Resp(url, b"Not Found", 404)
+
+    def _sleep(s):
+        now[0] += s
+
+    fake = types.ModuleType("requests")
+    fake.get = _get
+    real_mod, real_sleep, real_clock = sys.modules.get("requests"), _time.sleep, _time.monotonic
+    real_compare, real_fetch, real_apply, real_intake = R.compare, R.fetch_url, R._apply, R.intake
+    sys.modules["requests"] = fake
+    _time.sleep, _time.monotonic = _sleep, (lambda: now[0])
+
+    def matter(files):
+        seq[0] += 1
+        root = os.path.join(base, "m%d" % seq[0])
+        os.makedirs(os.path.join(root, "law"))
+        os.makedirs(os.path.join(root, "case"))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+            "citation_packs": ["us-federal", "us-immigration"], "library_index": "law/INDEX.md"}))
+        inbox = os.path.join(root, F.INBOX)
+        for addr, name, data, url, when in files:
+            os.makedirs(inbox, exist_ok=True)
+            with open(os.path.join(inbox, name), "wb") as fh:
+                fh.write(data)
+            io.open(os.path.join(inbox, name + ".meta.json"), "w", encoding="utf-8").write(_json.dumps({
+                "url": url, "sha256": F.sha256_of(data), "trust": "primary", "model_in_path": False,
+                "fetched_at": when}))
+            with contextlib.redirect_stdout(io.StringIO()):
+                cli_main(["intake", "--dir", root, "--address", addr])
+        return root
+
+    def run(root, *extra):
+        del calls[:]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(["library", "--refresh"] + list(extra) + ["--dir", root])
+        return rc, buf.getvalue()
+
+    PM = "https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-%d"
+    ROB = "https://www.uscis.gov/robots.txt"
+    old = page(LAW * 3 + "<p>The fee is $500.</p>")
+    WHEN = "2026-11-27T10:00:00"
+    try:
+        # --- redirects: robots.txt asked and the pace kept for every hop --------------------------------------------------
+        root = matter([("7 USCIS-PM B.%d" % c, "volume-7-part-b-chapter-%d.html" % c, old, PM % c, WHEN)
+                       for c in (8, 9, 10, 11)])
+        answers.clear()
+        answers.update({ROB: _Resp(ROB, b"User-agent: *\nCrawl-delay: 10\nDisallow: /private/\n", ctype="text/plain"),
+                        PM % 8: (301, "https://www.uscis.gov/private/chapter-8"),
+                        "https://www.uscis.gov/private/chapter-8": _Resp("https://www.uscis.gov/private/chapter-8", old),
+                        PM % 9: (302, "https://www.justice.gov/eoir/chapter-9"),
+                        "https://www.justice.gov/eoir/chapter-9": _Resp("https://www.justice.gov/eoir/chapter-9", old),
+                        PM % 10: (301, "/policy-manual/volume-7-part-b-chapter-10-new"),
+                        "https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-10-new":
+                            _Resp("https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-10-new", old),
+                        PM % 11: (302, "/")})
+        rc, out = run(root)
+        asked = [u for _t, u in calls]
+        chk("k088d: a redirect to a path robots.txt disallows is never requested - NOT CHECKED, named",
+            lambda: ("https://www.uscis.gov/private/chapter-8" not in asked
+                     and "a path its robots.txt does not allow" in out, out[-2500:]))
+        chk("k088d: a redirect to another host is never requested (nor its robots.txt) - NOT CHECKED with the command",
+            lambda: (not any("justice.gov" in u for u in asked)
+                     and 'krokai fetch "https://www.justice.gov/eoir/chapter-9"' in out, out[-2500:]))
+        us = [t for t, u in calls if "www.uscis.gov" in u]
+        chk("k088d: a same-host redirect is followed as its own request - asked, paced (Crawl-delay 10) and compared",
+            lambda: ("https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-10-new" in asked
+                     and min(b - a for a, b in zip(us, us[1:])) >= 10 - 1e-6
+                     and "UNCHANGED    1 file(s)" in out, repr(us) + out[-1500:]))
+        chk("k088d: a redirect to the host's home page -> URL DEAD",
+            lambda: ("URL DEAD     7 USCIS-PM B.11" in out and "home page" in out, out[-2500:]))
+
+        # --- a 429 stops the host; a failure keeps its evidence; a raise names its file --------------------------------------
+        root = matter([("7 USCIS-PM B.%d" % c, "volume-7-part-b-chapter-%d.html" % c, old, PM % c, WHEN) for c in (8, 9)])
+        answers.clear()
+        answers.update({ROB: _Resp(ROB, b"User-agent: *\nAllow: /\n", ctype="text/plain"),
+                        PM % 8: _Resp(PM % 8, b"busy", 429, headers={"Retry-After": "3600"}),
+                        PM % 9: _Resp(PM % 9, old)})
+        rc, out = run(root)
+        chk("k088d: after a 429 on one file the host is asked nothing more this run - both NOT CHECKED",
+            lambda: (PM % 9 not in [u for _t, u in calls] and out.count("NOT CHECKED  7 USCIS-PM") == 2, out[-1500:]))
+        answers[PM % 8] = _Resp(PM % 8, page(LAW * 3 + "<p>The fee is $9.</p>"))
+
+        def boom(*_a, **_k):
+            raise ValueError("extraction failed")
+        R.compare = boom
+        rc, out = run(root)
+        R.compare = real_compare
+        kept = [f for dp, _d, fs in os.walk(os.path.join(root, R.STAGING)) for f in fs if f.endswith(".html")]
+        chk("k088d: a comparison that fails keeps the download and names it",
+            lambda: (kept and "the new copy:" in out and "could not be compared" in out, repr(kept) + out[-1200:]))
+
+        def fetch_boom(url, *a, **k):
+            if url == PM % 8:
+                raise OSError("disk full")
+            return real_fetch(url, *a, **k)
+        R.fetch_url = fetch_boom
+        try:
+            rc, out = run(root)
+        except OSError as exc:      # the K088b build: the exception ended the whole run, every row after it unreported
+            rc, out = None, "the run raised %r" % exc
+        R.fetch_url = real_fetch
+        chk("k088d: a download that raises names its file (NOT CHECKED) and the run goes on to the next",
+            lambda: ("disk full" in out and PM % 9 in [u for _t, u in calls] and rc == 1, out[-1500:]))
+
+        def apply_boom(*_a, **_k):
+            raise RuntimeError("stopped part-way")
+        answers[PM % 8] = _Resp(PM % 8, page(LAW * 3 + "<p>The fee is $9.</p>"))
+        R._apply = apply_boom
+        try:
+            run(root, "--apply")
+        except RuntimeError:
+            pass
+        R._apply = real_apply
+        reps = sorted(os.path.join(dp, f) for dp, _d, fs in os.walk(os.path.join(root, R.STAGING)) for f in fs
+                      if f == "REFRESH.md")
+        chk("k088d: --apply writes the report BEFORE taking anything in - a run that stops still says what it found",
+            lambda: (any("stopped part-way" in io.open(x, encoding="utf-8").read() for x in reps), repr(reps)))
+
+        def intake_older(*_a, **_k):
+            return [("⚠️ OLDER EDITION", "f.html", "kept as a SUPERSEDED edition")]
+        R.intake = intake_older
+        rc, out = run(root, "--apply")
+        R.intake = real_intake
+        chk("k088d: --apply - intake's OLDER EDITION (it did file the download) -> REVIEW, never «did not take it»",
+            lambda: ("REVIEW       7 USCIS-PM B.8" in out and "OLDER edition" in out
+                     and "did not take it" not in out, out[-1500:]))
+
+        # --- eCFR per entry; DATED needs a person ----------------------------------------------------------------------------
+        xml = ("<?xml version=\"1.0\"?><DIV5 N=\"204\"><HEAD>PART 204</HEAD><P>%s</P></DIV5>" % LAW).encode("utf-8")
+        root = matter([("8 CFR 204", "title-8-part-204.xml", xml, EC % "2026-11-01", "2026-11-02T10:00:00"),
+                       ("8 CFR 214", "title-8-part-214.xml", xml + b" ", EC % "2026-11-01", "2026-12-03T10:00:00")])
+        er = "https://www.ecfr.gov/robots.txt"
+        answers.clear()
+        answers.update({er: _Resp(er, b"User-agent: *\nDisallow: /api/versioner/v1/full/\n", ctype="text/plain"),
+                        "https://www.ecfr.gov/api/versioner/v1/titles.json": _Resp(
+                            "https://www.ecfr.gov/api/versioner/v1/titles.json",
+                            _json.dumps({"titles": [{"number": 8, "up_to_date_as_of": "2026-12-03"}],
+                                         "meta": {"import_in_progress": False}}).encode(), ctype="application/json")})
+        rc, out = run(root)
+        chk("k088d: eCFR - each entry its own download date: one shared URL, 1 and 32 days after its day -> 8 CFR 214 "
+            "DATED with today's command, exit 1",
+            lambda: ("DATED        8 CFR 214" in out and EC % "2026-12-03" in out and rc == 1, out[-1500:]))
+        answers["https://www.ecfr.gov/api/versioner/v1/titles.json"] = _Resp(
+            "https://www.ecfr.gov/api/versioner/v1/titles.json",
+            _json.dumps({"titles": [{"number": 8, "up_to_date_as_of": "2026-12-03"}],
+                         "meta": {"import_in_progress": True}}).encode(), ctype="application/json")
+        chk("k088d: eCFR - titles.json meta.import_in_progress -> no titles this run (NOT CHECKED, named)",
+            lambda: R.read_titles("https://www.ecfr.gov")[0] is None
+            and "import" in R.read_titles("https://www.ecfr.gov")[1])
+
+        # --- a host `fetch` refuses gets no request; --refresh runs alone ---------------------------------------------------
+        root = matter([("7 USCIS-PM B.8", "volume-7-part-b-chapter-8.html", old, "https://law-mirror.example.org/x",
+                        WHEN)])
+        chk("k088d: (the fixture) an entry on a host the packs do not name is in the register",
+            lambda: any("example.org" in (e.get("url") or "") for e in F._registry(root).values()))
+        answers.clear()
+        rc, out = run(root)
+        chk("k088d: a host `krokai fetch` refuses gets no request at all - not even its robots.txt",
+            lambda: (not calls and "refuses this host" in out, repr(calls) + out[-800:]))
+        rc, out = run(root, "--bank")
+        chk("k088d: --refresh with --bank (or --recipes / --suggest-fetches) is refused before any request, exit 2",
+            lambda: (rc == 2 and not calls and "--refresh runs alone" in out, out))
+        answers.update({ROB: _Resp(ROB, b"slow down", 429)})
+        chk("k088d: robots.txt HTTP 429 -> the host is not checked this run (never «no rules»)",
+            lambda: R.read_robots("https://www.uscis.gov").reachable is False)
+        st = os.path.join(base, "stage-x")
+        outside = os.path.join(base, "not-the-stage")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "f.html"), "wb") as fh:
+            fh.write(b"x")
+        chk("k088d: a download every entry reads UNCHANGED is removed only inside this run's staging folder",
+            lambda: (R._settle_download(os.path.join(outside, "f.html"), [{"verdict": "UNCHANGED", "staged": ""}], st)
+                     or os.path.isfile(os.path.join(outside, "f.html"))))
+    finally:
+        R.compare, R.fetch_url, R._apply, R.intake = real_compare, real_fetch, real_apply, real_intake
         _time.sleep, _time.monotonic = real_sleep, real_clock
         if real_mod is not None:
             sys.modules["requests"] = real_mod
@@ -15540,6 +15883,7 @@ def main():
         suite_k146_gate_reads(tmp)
         suite_k041_pm_fetch(tmp)
         suite_k088b_refresh(tmp)
+        suite_k088d_refresh_hotfix(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)

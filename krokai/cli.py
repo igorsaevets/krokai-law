@@ -788,6 +788,13 @@ def cmd_library(a):
         print("--apply goes with --refresh: `krokai library --refresh --apply` downloads, compares, and takes the new editions in")
         return 2
     if getattr(a, "refresh", False):
+        # K088d: the refresh runs alone - with --recipes / --bank / --suggest-fetches beside it the K088b build ran the
+        # refresh and silently dropped them (ocmimo26flashfree). Refused before any request.
+        others = [f for f, on in (("--recipes", a.recipes), ("--bank", getattr(a, "bank", False)),
+                                  ("--suggest-fetches", getattr(a, "suggest_fetches", False))) if on]
+        if others:
+            print("--refresh runs alone (it downloads): run %s as its own `krokai library` command" % " / ".join(others))
+            return 2
         # K088b: the network, opt-in by the flag - nothing else in `library` reaches it.
         from .citations import load_packs
         from .refresh import refresh

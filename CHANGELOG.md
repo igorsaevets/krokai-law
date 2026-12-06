@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **`library --refresh` hardened before its first release (outside review of the new command).** A real change now
+  reads as one when it sits in a short fragment («Filing fee: $500.» -> «$900.»), in a repeated sentence, in a
+  sentence shaped like a publisher's date stamp, beside a `<main>` that holds only a heading, inside a `<nav>` that is
+  not a list of links, or after a literal «<»: the words of the two texts must be equal before UNCHANGED, and a stamp
+  is masked only when it fills its own element (measured on the saved pages: the Policy Manual's «Current as of» and
+  OLRC's «Text contains those laws in effect through …» each stand alone). Identical bytes of a page with no text are
+  NOT CHECKED; a page laid out anew (a cut download among them) and another document inside the same site menu read
+  REVIEW, so `--apply` never takes them in. Redirects are followed by the refresh itself, one hop at a time - robots.txt
+  asked and the pace kept for each; another host or a disallowed path is named with the command, never requested. A
+  robots.txt that answers 429 stops the host for the run, and so does a 429 / 503 on a file; a group naming the HTTP
+  library only restricts, a byte order mark no longer hides the rules, «%2A» in a rule matches a literal «*», and the
+  `*` group's Crawl-delay is a floor. eCFR: each entry's own download date decides, no date reads NOT CHECKED, DATED
+  needs a person (exit 1) and names today's command, and the titles list's `import_in_progress` stops the check. HTTP
+  408 / 425 are «later», 451 a refusal; a download that raises is named and the run goes on; the report is written
+  before `--apply` takes anything in; `--refresh` beside `--bank` / `--recipes` / `--suggest-fetches` is refused.
 - **`krokai library --refresh` names which law files have a newer edition at the publisher; `--apply` takes them in.**
   A matter's law folder is a snapshot: a quotation of text the publisher has since revised still read VERIFIED, and
   refreshing meant `krokai fetch` + `krokai intake` per norm. The command downloads again every law file the register
