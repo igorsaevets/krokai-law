@@ -1177,8 +1177,9 @@ def cmd_keys(a):
             if var and not any(v == var for v, _ in wanted):
                 wanted.append((var, name))
     from .courtlistener import TOKEN_ENV
-    if not any(v == TOKEN_ENV[0] for v, _ in wanted):
-        wanted.append((TOKEN_ENV[0], "courtlistener"))      # K043c: `check --courtlistener`, not a review channel
+    for var in TOKEN_ENV:       # K043c: `check --courtlistener`, not a review channel; K043c-c (T10): both names it reads
+        if not any(v == var for v, _ in wanted):
+            wanted.append((var, "courtlistener"))
 
     if a.setup:
         d = key_dir()
@@ -1221,6 +1222,11 @@ def cmd_keys(a):
                                        ln if is_set else "-"))
         if not is_set:
             missing.append(var)
+    # K043c-c (T10): either CourtListener name is enough; the second is only the other spelling, never «missing».
+    if any(status([v])[0][1] for v in TOKEN_ENV):
+        missing = [v for v in missing if v not in TOKEN_ENV]
+    else:
+        missing = [v for v in missing if v != TOKEN_ENV[1]]
 
     if missing and a.how:
         print("")
@@ -1237,6 +1243,14 @@ def cmd_keys(a):
         if len(missing) > 4:
             print("")
             print("  ... and %d more; the pattern is the same." % (len(missing) - 4))
+        if TOKEN_ENV[0] in missing:
+            # K043c-c (T10): CourtListener's terms (read 2026-12-06): «Do not share, resell, pool, or transfer your
+            # account credentials, API tokens»; the REST API docs: the token «is available on your CourtListener
+            # profile».
+            print("")
+            print("  %s: your own free token - sign in at www.courtlistener.com; the token is on your" % TOKEN_ENV[0])
+            print("  CourtListener profile. It is yours alone: CourtListener's terms forbid sharing, pooling or")
+            print("  transferring API tokens, so each person who runs `check --courtlistener` uses their own.")
         print("")
         print("Easier and slightly weaker: put them in the key file above (`krokai keys --setup`).")
     elif missing:

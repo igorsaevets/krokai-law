@@ -12,6 +12,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Fixed
+
+- `check --courtlistener` after its first live answers (K043c-c). A page inside a decision is no longer a verified
+  citation: CourtListener answers such a page with the decision that prints it as a star page, so a decision now
+  counts only when one of its own citations is the one asked - otherwise a 🟡 line names the page the decision starts
+  at (an answer cached by the previous build is asked again). Captions written the way practitioners write them no
+  longer read 🔴: an agency's initials («INS v. Cardoza-Fonseca», «DHS v. Thuraissigiam» - CourtListener spells the
+  agency out), the Bluebook's abbreviations («Dep't of Homeland Sec.», «Nat'l Ass'n»), an Attorney General or a
+  Secretary of Homeland Security as a party - a government party never decides, every other party must agree with
+  ONE decision; a two-letter surname counts («Ng v. Holder» is not «Nken v. Holder»). A short form after another
+  case's citation takes no name; a name across a line break, «IN RE», «In re:» and «eBay» are read. Reporters-db's
+  spellings are read («576 US 644», «Fed. Appx.», «S.Ct», «L.Ed.2d», «F.  4th», U.S. App. D.C., Vet. App.); «1,234»
+  is never a volume and a page «1,234» is 1234. The console shows 20 red lines and says how many more (REPORT.md
+  lists all); a cached answer names its date; the ✓ line names the citations with no name to compare. Requests: the
+  vendor's minute counted from each answer and kept across runs, answers saved after each request, a 429's
+  «Retry-After» read, a 5xx names the Thursday maintenance window. `krokai keys` lists COURTLISTENER_TOKEN and
+  `--how` says the token is the user's own.
+
 ### Added
 
 - **`check --courtlistener`: a federal case citation that names no decision is named before anything is filed.** Every 2026 sanctions order for AI-assisted filings starts with the same failure - a case citation that names no decision at all - and until now a federal reporter citation (`U.S.`, `S. Ct.`, `F.` to `F.4th`, `F. Supp.`, `F. App'x` ...) was checked by nothing. With the new opt-in flag, `check` asks CourtListener's citation lookup whether a decision sits at each one and whether it carries the name the draft gives; a citation it knows nothing about, or a real citation under another decision's name, gets a red line. Only the citation numbers leave the machine, never the draft's words; the token is the user's own (a free CourtListener account, kept where `krokai keys` keeps every key, never in the matter); answers are cached in the matter so a re-run asks nothing again; the service's limits are kept (60 citations a request, a minute apart, a 429 ends the run). A refusal, a throttle or a dead service reads NOT CHECKED, never a finding, and nothing here changes the exit code. Without the flag, `check` says how many federal citations it did not check.

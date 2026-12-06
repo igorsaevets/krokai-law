@@ -12102,7 +12102,10 @@ def suite_k043c_courtlistener(tmp):
             if st != "skip":
                 out.append({"citation": c, "normalized_citations": [c], "start_index": pos, "end_index": pos + len(c),
                             "status": st, "error_message": "" if st in (200, 300) else "x",
-                            "clusters": [{"id": i + 1, "case_name": n, "absolute_url": "/opinion/%d/x/" % (i + 1)}
+                            "clusters": [{"id": i + 1, "case_name": n, "absolute_url": "/opinion/%d/x/" % (i + 1),
+                                          # K043c-c: as live, each decision lists its own citations - here the one asked
+                                          "citations": [{"volume": int(c.split()[0]), "reporter": c.split(" ", 1)[1]
+                                                         .rsplit(" ", 1)[0], "page": int(c.rsplit(" ", 1)[1])}]}
                                          for i, n in enumerate(names)] if st in (200, 300) else []})
             pos += len(c) + 2
         return out
@@ -12245,7 +12248,8 @@ def suite_k043c_courtlistener(tmp):
         # the cache's ages: a found decision is never asked again, a «none» after 7 days
         old = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t[0] - 8 * 86400))
         CL.save_cache(root2, {"1 F.3d 1": {"status": "none", "asked": old},
-                              "2 F.3d 2": {"status": "found", "names": ["A v. B"], "asked": old},
+                              "2 F.3d 2": {"status": "found", "names": ["A v. B"], "asked": old,
+                                           "v": CL.CACHE_VERSION},
                               "3 F.3d 3": {"status": "none",
                                            "asked": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t[0] - 3600))}})
         del calls[:]
@@ -12281,6 +12285,264 @@ def suite_k043c_courtlistener(tmp):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+
+def suite_k043c_c_hotfix(tmp):
+    """K043c-c: `check --courtlistener` after its first live answers (2026-12-06) and the K043c panel - T1-T18 of the
+    triage, each pin red on 0118c77. The answers below are CourtListener's own as received: its names spell the
+    agency out, a page inside a decision is answered with that decision (a star page), one decision listed twice."""
+    import contextlib
+    import json as _json
+    from krokai import courtlistener as CL
+    from krokai.cli import main as cli_main
+
+    base = os.path.join(tmp, "k043c-c")
+    os.makedirs(base)
+    NA, STAMP, AP = CL.names_agree, "2026-12-06T07:51:17Z", "'"
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def names(text):
+        return dict((c["cite"], c["name"]) for c in CL.scan([("A", "d.md", text, 0)])["cites"])
+
+    def one(cite, name, rec):
+        return {"cites": [{"cite": cite, "name": name, "tier": "A", "file": "d.md"}], "asked": True,
+                "answers": {cite: rec}, "run": {"requests": 1, "asked": 1, "cached": 0}}
+
+    class R(object):
+        def __init__(self, code, body, headers=None):
+            self.status_code, self.content, self.headers = code, _json.dumps(body).encode(), headers or {}
+
+    class Net(object):
+        """Each citation asked is a decision's own first page; `plan` answers first; `cost` s per request."""
+        def __init__(self, t, plan=None, cost=0.0):
+            self.t, self.plan, self.cost, self.calls = t, list(plan or []), cost, []
+
+        def post(self, url, data=None, **kw):
+            self.calls.append(self.t[0])
+            self.t[0] += self.cost
+            step = self.plan.pop(0) if self.plan else None
+            if isinstance(step, BaseException):
+                raise step
+            if step is not None:
+                return step
+            out, pos = [], 0
+            for c in data["text"].split(";\n"):
+                v, rest = c.split(" ", 1)
+                rep, p = rest.rsplit(" ", 1)
+                out.append({"citation": c, "start_index": pos, "status": 200, "clusters": [
+                    {"id": pos + 1, "case_name": "A v. B", "absolute_url": "/opinion/%d/a/" % (pos + 1),
+                     "citations": [{"volume": int(v), "reporter": rep, "page": int(p)}]}]})
+                pos += len(c) + 2
+            return R(200, out)
+
+    def ask(cites, root, net, t, sleep=None):
+        return CL.lookup(cites, root, "x" * 40, printer=lambda *a: None, requests_mod=net,
+                         sleep=sleep or (lambda s: t.__setitem__(0, t[0] + s)), clock=lambda: t[0])
+
+    # --- T5: an agency's initials, the Bluebook's government words -----------------------------------------------
+    chk("k043c-c T5: «INS v. Cardoza-Fonseca» and «DHS v. Thuraissigiam» agree with CourtListener's spelled-out "
+        "agency (its names, live 2026-12-06); «INS v. Smith» does not",
+        lambda: (NA("INS v. Cardoza-Fonseca", ["Immigration & Naturalization Service v. Cardoza-Fonseca",
+                                               "Cardoza-Fonseca"]) is True
+                 and NA("DHS v. Thuraissigiam", ["Department of Homeland Security v. Thuraissigiam"]) is True
+                 and NA("INS v. Smith", ["Immigration & Naturalization Service v. Cardoza-Fonseca"]) is False, ""))
+    chk("k043c-c T5: the Bluebook's abbreviations agree - «Dep't of Homeland Sec. v. Regents of Univ. of Cal.», "
+        "«Nat'l Ass'n of Mfrs. v. Dep't of Def.»",
+        lambda: (NA("Dep" + AP + "t of Homeland Sec. v. Regents of Univ. of Cal.",
+                    ["Department of Homeland Security v. Regents of the University of California"]) is True
+                 and NA("Nat" + AP + "l Ass" + AP + "n of Mfrs. v. Dep" + AP + "t of Def.",
+                        ["National Association of Manufacturers v. Department of Defense"]) is True, ""))
+    # --- T6: a short form never takes the previous case's name -----------------------------------------------------
+    chk("k043c-c T6: a short form after another case - its full citation and a sentence, a bare name and a sentence, "
+        "«In re» - takes no name (it read «Smith v. Jones»: a false 🔴 on a real citation)",
+        lambda: (names("As the court explained in Smith v. Jones, 123 F.3d 456, the rule is clear. See Alder, 811 F.3d "
+                       "222 (2d Cir. 2013).")["811 F.3d 222"] == ""
+                 and names("Smith v. Jones. See Alder, 811 F.3d 222.")["811 F.3d 222"] == ""
+                 and names("In re Smith, 123 F.3d 456, the rule. See Alder, 811 F.3d 222.")["811 F.3d 222"] == "", ""))
+    chk("k043c-c T6 green path: a caption's own tail and the same case's parallel citations keep the name",
+        lambda: (names("Smith v. Acme, Inc., 123 F.3d 456.")["123 F.3d 456"] == "Smith v. Acme"
+                 and names("Obergefell v. Hodges, 576 U.S. 644, 650, 135 S. Ct. 2584 (2015).") ==
+                 {"576 U.S. 644": "Obergefell v. Hodges", "135 S. Ct. 2584": "Obergefell v. Hodges"}, ""))
+
+    # --- T1: a page inside a decision ---------------------------------------------------------------------------------
+    kam = {"id": 7, "case_name": "Navaratwam Kamalthas v. Immigration and Naturalization Service",
+           "absolute_url": "/opinion/7/k/", "citations": [{"volume": 251, "reporter": "F.3d", "page": 1279},
+                                                          {"volume": 2001, "reporter": "WL", "page": 604324}]}
+
+    def t1():
+        r = CL._rec({"citation": "251 F.3d 1281", "status": 200, "clusters": [kam, dict(kam)]}, STAMP,
+                    "251 F.3d 1281")
+        rows = CL.lines(one("251 F.3d 1281", "Kamalthas v. INS", r))[1]
+        return (r["status"] == "inside" and r["starts"] == ["251 F.3d 1279"] and r["ids"] == [7]
+                and rows[0][0] == "🟡" and "starts at 251 F.3d 1279" in rows[0][1]
+                and not any(m == "✓" for m, _x, _y in rows), (r, rows))
+    chk("k043c-c T1: a page inside a decision (the star-page answer) is «inside» - a 🟡 line naming where the "
+        "decision starts, never ✓; the decision listed twice counts once", t1)
+
+    def t1w():
+        r = CL._rec({"citation": "481 U.S. 421", "status": 200, "clusters": [
+            {"id": 9, "case_name": "Tull v. United States", "citations": [{"volume": 481, "reporter": "U.S.",
+                                                                           "page": 412}]}]}, STAMP, "481 U.S. 421")
+        rows = CL.lines(one("481 U.S. 421", "INS v. Cardoza-Fonseca", r))[1]
+        return rows[0][0] == "🔴" and "falls inside «Tull v. United States»" in rows[0][1], rows
+    chk("k043c-c T1: a wrong volume landing inside another decision under the draft's name -> 🔴 naming both", t1w)
+
+    def t1c():
+        root, t = os.path.join(base, "t1c"), [1790000000.0]
+        os.makedirs(root)
+        CL.save_cache(root, {"2 F.3d 2": {"status": "found", "names": ["A v. B"], "asked": STAMP}})
+        net = Net(t)
+        ask(["2 F.3d 2"], root, net, t)
+        return len(net.calls) == 1, net.calls
+    chk("k043c-c T1: a «found» kept by 0118c77 (no first-page check) is asked again", t1c)
+    # --- T2 / T3 / T4: names -------------------------------------------------------------------------------------------
+    chk("k043c-c T2: an officer's surname decides nothing - «Ng v. Holder» is not «Nken v. Holder», «United States v. "
+        "Holder» is not compared with «Alder v. Holder», «Garland v. Smith» is not «Garland v. Ming Dai»; a "
+        "substituted officer agrees («Nken v. Mukasey»), a petitioner's own surname counts («Wilkinson v. Garland»)",
+        lambda: (NA("Ng v. Holder", ["Nken v. Holder"]) is False
+                 and NA("United States v. Holder", ["Alder v. Holder"]) is None
+                 and NA("Garland v. Smith", ["Garland v. Ming Dai"]) is False
+                 and NA("Nken v. Mukasey", ["Nken v. Holder"]) is True
+                 and NA("Wilkinson v. Garland", ["Wilkinson v. Garland"]) is True, ""))
+
+    def t3():
+        rec = {"status": "several", "names": ["Louis v. Steamboat Buckeye", "Fell v. Parke"], "asked": STAMP,
+               "groups": [["Louis v. Steamboat Buckeye"], ["Fell v. Parke"]]}
+        rows = CL.lines(one("1 F. 150", "Louis v. Parke", rec))[1]
+        return (NA("Louis v. Parke", rec["groups"]) is False and rows[0][0] == "🔴" and "Fell v. Parke" in rows[0][1]
+                and "Steamboat Buckeye" in rows[0][1], rows)
+    chk("k043c-c T3: several decisions at one page - the draft agrees with ONE of them as a whole; the red line names "
+        "each", t3)
+
+    def t4():
+        got = {**names("See Alder v.\nHolder, 811 F.3d 222."), **names("IN RE GAULT, 387 U.S. 1 (1967)."),
+               **names("eBay v. Holder, 9 F.3d 9.")}
+        got2 = names("In re: Gault, 387 U.S. 1.")
+        fed = {"cites": [{"cite": "811 F.3d 222", "name": "", "tier": "A", "file": "d.md"},
+                         {"cite": "387 U.S. 1", "name": "In re Gault", "tier": "A", "file": "d.md"}], "asked": True,
+               "answers": {"811 F.3d 222": {"status": "found", "names": ["Alder v. Holder"]},
+                           "387 U.S. 1": {"status": "found", "names": ["In re Gault"]}},
+               "run": {"requests": 1, "asked": 2, "cached": 0}}
+        last = CL.lines(fed)[1][-1][1]
+        return (got == {"811 F.3d 222": "Alder v. Holder", "387 U.S. 1": "IN RE GAULT", "9 F.3d 9": "eBay v. Holder"}
+                and got2["387 U.S. 1"] == "In re: Gault" and "agreeing in 1; 1 with no name to compare" in last,
+                (got, got2, last))
+    chk("k043c-c T4: a name across a line break, «IN RE GAULT», «In re: Gault», «eBay v. Holder» are taken; the ✓ "
+        "line names the citations with no name to compare", t4)
+    # --- T7 / T8 / T9: the report -------------------------------------------------------------------------------------
+    def t7():
+        fed = {"cites": [{"cite": "%d F.4th 9" % i, "name": "", "tier": "A", "file": "d.md"} for i in range(1, 26)],
+               "asked": True, "answers": {"%d F.4th 9" % i: {"status": "none", "asked": STAMP} for i in range(1, 26)},
+               "run": {"requests": 1, "asked": 25, "cached": 0}}
+        con, md = CL.lines(fed)[1], CL.report_md(fed)
+        return (sum(1 for r in con if r[0] == "🔴" and "knows no decision" in r[1]) == 20
+                and any("5 more like these - REPORT.md lists every one" in r[1] for r in con)
+                and sum(1 for x in md if x.startswith("- 🔴") and "knows no decision" in x) == 25, (con[-2:], len(md)))
+    chk("k043c-c T7: 25 red lines - the console shows 20 and «5 more», REPORT.md lists all 25", t7)
+
+    def t89():
+        rec = {"status": "none", "asked": "2026-11-30T10:00:00Z", "cached": True}
+        row = CL.lines(one("811 F.3d 222", "Alder v. Holder", rec))[1][0]
+        text = row[1] + " " + " ".join(row[2])
+        return ("CourtListener's answer of 2026-11-30, from the cache" in text and "first page" in row[1], row)
+    chk("k043c-c T8 / T9: a cached answer names its date; the 404 line names a page that is not a first page", t89)
+    # --- T10: keys ----------------------------------------------------------------------------------------------------
+    saved = {k: os.environ.get(k) for k in ("KROKAI_KEY_DIR",) + CL.TOKEN_ENV}
+    try:
+        os.environ["KROKAI_KEY_DIR"] = os.path.join(base, "keys")
+        for k in CL.TOKEN_ENV:
+            os.environ.pop(k, None)
+        def keys_run(*extra):
+            b = io.StringIO()
+            with contextlib.redirect_stdout(b):
+                cli_main(["keys"] + list(extra))
+            m = re.search(r"(\d+) not set", b.getvalue())
+            return b.getvalue(), int(m.group(1)) if m else 0
+        how0, _n = keys_run("--how")
+        out0, n0 = keys_run()
+        os.environ[CL.TOKEN_ENV[1]] = "-".join(("k043cc", "stand", "in"))
+        out1, n1 = keys_run()
+        row = [x for x in out1.splitlines() if x.startswith(CL.TOKEN_ENV[1])]
+        chk("k043c-c T10: `krokai keys` lists COURTLISTENER_TOKEN when it is the name set, and then the other name is "
+            "not «missing»; `--how` says the token is the user's own (CourtListener's terms)",
+            lambda: (bool(row) and row[0].split()[2] == "yes" and "yours alone" in how0 and n1 == n0 - 1,
+                     (row, n0, n1, how0[-300:])))
+    finally:
+        for k, val in saved.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+    # --- T11 / T12: the reader ----------------------------------------------------------------------------------------
+    def t11():
+        got = [c["cite"] for c in CL.scan([("A", "d.md", "See X v. Y, 576 US 644; 9 Fed. Appx. 12; 9 F. Appx 12; 9 Fed. "
+                                            "App" + AP + "x 13; 1 F.  4th 2; 88 F.  Supp. 2d 45; 123 S. CT. 45; "
+                                            "12 L.Ed.2d 3; 1 U.S. App. D.C. 1; 12 Vet. App. 34.", 0)])["cites"]]
+        out = names("8 U.S.C. 1101; 8 USC 1101; 2019 U.S. Dist. LEXIS 5; 25 I&N Dec. 799; 576 U.S. at 650; "
+                    "576 U.S. ___; 83 Fed. Reg. 1234; 2024 WL 1234567; 45 P.3d 912.")
+        return (got == ["576 U.S. 644", "9 F. App'x 12", "9 F. App'x 12", "9 F. App'x 13", "1 F.4th 2",
+                        "88 F. Supp. 2d 45", "123 S. Ct. 45", "12 L. Ed. 2d 3", "1 U.S. App. D.C. 1",
+                        "12 Vet. App. 34"] and not out, (got, out))
+    chk("k043c-c T11: reporters-db's spellings are read and sent canonical; a statute, LEXIS, I&N, a short form, a "
+        "blank page, the Federal Register, WL and a state reporter are not", t11)
+    chk("k043c-c T12: «1,234 F.3d 567» is no citation, «123 F.3d 1,234» is page 1234",
+        lambda: (list(names("See 1,234 F.3d 567 and Alder v. Holder, 123 F.3d 1,234 (2d Cir. 2013).")) ==
+                 ["123 F.3d 1234"], names("See 1,234 F.3d 567 and Alder v. Holder, 123 F.3d 1,234.")))
+    # --- T13-T18: the request -----------------------------------------------------------------------------------------
+    cites = ["%d F.4th 9" % i for i in range(1, 121)]
+
+    def t13():
+        t, root = [1790000000.0], os.path.join(base, "t13")
+        net = Net(t, cost=5.0)
+        ask(cites, root, net, t)
+        return net.calls[1] - (net.calls[0] + 5.0) >= 61, net.calls
+    chk("k043c-c T13: a request that takes 5 s - the next one leaves 61 s after its ANSWER", t13)
+
+    def t14():
+        t, root, waits = [1790000000.0], os.path.join(base, "t14"), []
+        ask(cites[:60], root, Net(t), t)
+        t[0] += 10
+        ask(cites[60:], root, Net(t), t, sleep=lambda s: (waits.append(s), t.__setitem__(0, t[0] + s)))
+        return bool(waits) and waits[0] >= 50, waits
+    chk("k043c-c T14: a second run 10 s after a run of 60 citations waits the rest of the minute", t14)
+
+    def t15():
+        t, root = [1790000000.0], os.path.join(base, "t15")
+        ans, run = ask(["1 F.4th 9"], root, Net(t, [R(429, {"detail": "Request was throttled. Expected available in "
+                                                                       "30 seconds."}, {"Retry-After": "30"})]), t)
+        return "for 30 s" in run["detail"], run["detail"]
+    chk("k043c-c T15: the general throttle's 429 (Retry-After, DRF's «Expected available in N seconds») names its "
+        "wait", t15)
+
+    def t16():
+        t, root = [1790000000.0], os.path.join(base, "t16")
+        try:
+            ask(cites, root, Net(t, [None, KeyboardInterrupt()]), t)
+        except KeyboardInterrupt:
+            pass
+        kept = CL.load_cache(root)[0]
+        return len(kept) == 60, len(kept)
+    chk("k043c-c T16: Ctrl-C during the second request keeps the first request's 60 answers", t16)
+
+    def t17():
+        r = CL._rec({"status": "200", "clusters": [{"id": 1, "case_name": "A v. B", "absolute_url":
+                     CL.SITE + "/opinion/1/a-v-b/", "citations": [{"volume": 1, "reporter": "F.3d", "page": 1}]}]},
+                    STAMP, "1 F.3d 1")
+        return r["status"] == "found" and r["urls"] == [CL.SITE + "/opinion/1/a-v-b/"], r
+    chk("k043c-c T17: a status sent as the string «200» is read; a full absolute_url is kept", t17)
+
+    def t18():
+        t, root = [1790000000.0], os.path.join(base, "t18")
+        ans, run = ask(["1 F.4th 9"], root, Net(t, [R(503, {"detail": "x"})]), t)
+        return "maintenance window is Thursdays 21:00-23:59 Pacific" in run["detail"], run["detail"]
+    chk("k043c-c T18: a 5xx names CourtListener's weekly maintenance window", t18)
 
 
 def suite_k041_pm_fetch(tmp):
@@ -16131,6 +16393,7 @@ def main():
         suite_k088b_refresh(tmp)
         suite_k088d_refresh_hotfix(tmp)
         suite_k043c_courtlistener(tmp)
+        suite_k043c_c_hotfix(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)
