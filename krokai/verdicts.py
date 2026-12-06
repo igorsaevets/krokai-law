@@ -57,7 +57,10 @@ SIX_CAUSES = (
     "the source was never downloaded - the address beside the quotation names a file you do "
     "not have (when the address layer can prove this, the verdict is NO_SOURCE_ON_DISK) - or it is "
     "on disk and the corpus LEFT IT OUT as our own writing (the corpus build lists those files with "
-    "the reason; `keep_sources` in casefile.json keeps a primary source a rule caught)",
+    "the reason; `keep_sources` in casefile.json keeps a primary source a rule caught) - or it is on "
+    "disk and this install could not READ it (no PDF engine, no `mammoth`, a broken font OCR cannot "
+    "repair here: the line under the verdict names each such file and the command that makes it "
+    "readable)",
     "the source on disk is a different EDITION - revised, renumbered or superseded since the "
     "quotation was taken; see the revision report",
     "the corpus COPY is damaged or incomplete - no text layer, a PICTURE PAGE (a scan, a photo or a "

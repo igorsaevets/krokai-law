@@ -254,6 +254,16 @@ _INVISIBLE_TR = (3, 7)        # render modes that paint no glyph (7 only adds it
 OCR_CHECK = "check every number, date and name against the page image"
 _LAYER_MEMO = {}
 _OCR_SAID = set()       # K007: broken-font files whose «OCR cannot run» line this run already printed
+# 🔴 K089b: a broken-font PDF whose cipher was KEPT (OCR cannot run here, or its repair failed) - (why, do) per file, set
+# by every read of it, so the corpus can name the file beside each verdict it can change. The text stays indexed (the
+# file's other pages may read fine); measured on a bare-OCR install, a true quotation of such a file read «the cited
+# source IS on disk … and these words are not in it» - the loudest fabrication sentence the tool prints.
+_CIPHER = {}
+
+
+def cipher_kept(path):
+    """K089b: (why, do) when the last read of `path` kept a broken font's cipher; None otherwise."""
+    return _CIPHER.get(os.path.normcase(os.path.abspath(path)))
 
 # 🔴 K018: A PINCITE NAMES A PAGE, AND THE EXTRACTED TEXT HAD NONE.
 #
@@ -1244,6 +1254,8 @@ def read_pdf(path, cache_dir=None):
     nothing: the poisoned entry would be served until the FILE changed, which for a downloaded
     statute is never.
     """
+    ckey = os.path.normcase(os.path.abspath(path))
+    _CIPHER.pop(ckey, None)                     # K089b: every read decides again (a cipher is never cached)
     if cache_dir:
         cp = _cache_path(path, cache_dir)
         if os.path.exists(cp):
@@ -1340,6 +1352,10 @@ def read_pdf(path, cache_dir=None):
         ocr_gone = ocr_problems()
     if ocr_gone:
         repair_failed = True
+        from .engines import ocr_fix
+        _why, _do = ocr_fix(ocr_gone)
+        _CIPHER[ckey] = ("has a broken font (Type 3 with no Unicode map): its text is a cipher this install could not "
+                         "repair (%s)." % _why, _do)
         if path not in _OCR_SAID:
             _OCR_SAID.add(path)
             print("  !! %s has a broken font (Type 3 with no Unicode map): its text is a cipher, so a quotation from it "
@@ -1370,6 +1386,9 @@ def read_pdf(path, cache_dir=None):
             # cause that was the corpus's. The failure is now printed and the cache write is
             # skipped so the next read retries the repair.
             repair_failed = True
+            _CIPHER[ckey] = ("has a broken font (Type 3 with no Unicode map): its text is a cipher, and its OCR repair "
+                             "failed (%s)." % type(exc).__name__,
+                             "Repair it with `krokai fix-pdf`, put the repaired copy in its place, and run again.")
             print("  !! Type 3 repair FAILED for %s (%s: %s) - broken text kept for this run, "
                   "NOT cached; quotations from this file will misread until the PDF is repaired "
                   "(`krokai fix-pdf`)"

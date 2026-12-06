@@ -211,6 +211,9 @@ python ~/tools/krokai/krokai close
 library is missing: the lines under its library table name what this install cannot do and print the
 one command that adds it to the Python krokai runs on - run that command if the user allows installs,
 then `doctor` again; on a locked-down machine report the LIMITED line to the user word for word.
+On a LIMITED install `quote` and `check` name every source they could not read (a PDF with no PDF
+engine, a .docx without `mammoth`) beside each flagged verdict, with the same command: a NOT FOUND
+given while such a file stood unread is never evidence that a quotation was invented.
 🔴 If it prints `READY` or `LIMITED` and exits non-zero, that is a bug — report it. A status line that
 contradicts its own exit code teaches people to ignore both.
 

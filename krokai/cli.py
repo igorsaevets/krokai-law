@@ -352,6 +352,14 @@ def cmd_quote(a):
     # verified sidecars and superseded law green while `krokai check` flagged them (see
     # run.corpus_for, which is now the only constructor the CLI may use).
     corpus = corpus_for(cfg, quiet=a.quiet)
+    if not corpus.paths:
+        # 🔴 K089b: no verdict on an empty corpus - measured before K089b, a matter whose only sources were PDFs this
+        # install cannot read got «NOT FOUND - the shape a fabrication makes» from 0 files, while `check` stopped. The
+        # same block, the same exit code (2: nothing could be searched - grep's and ripgrep's «an error occurred»).
+        from .run import empty_lines
+        for line in empty_lines(corpus, cfg):
+            print(line)
+        return 2
     verdict, where, detail = check(text, corpus)
     lang = cfg["language"]
     print("\n%s" % label(verdict, lang).upper())
@@ -407,6 +415,19 @@ def cmd_quote(a):
                   % (_rel_to(p, cfg.root), why or "left out as our own writing"))
         if hits:
             print(textwrap.fill(LEFT_OUT_DO, width=96, initial_indent="     ", subsequent_indent="     "))
+        # 🔴 K089b: sources on disk this install could not read - the verdict above was given without them. Named HERE,
+        # under the verdict, because the corpus lines above it are not where a verdict is read (measured: a true sentence
+        # of an unread PDF read «the shape a fabrication makes» and nothing after it said why).
+        nr = corpus.not_read() if hasattr(corpus, "not_read") else []
+        if nr:
+            print("  🟡 NOT READ by this install: %d source file(s) on disk whose text this install could not read - these "
+                  "words may stand in one of them%s:" % (len(nr), ", so this NOT FOUND is not yet the shape a fabrication "
+                                                         "makes" if verdict == "NOT_FOUND" else ""))
+            for d in nr[:5]:
+                print("     %s %s" % (_rel_to(d["path"], cfg.root), d["why"]))
+                print("       %s" % d["do"])
+            if len(nr) > 5:
+                print("     ... and %d more (`krokai check` lists them all in REPORT.md)" % (len(nr) - 5))
 
     # 🔴 Shown for a quotation that PASSED, which is the whole reason it is here. A flagged quotation
     # already sends you to the source; a verified one is the one nobody opens again. The two

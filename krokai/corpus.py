@@ -30,7 +30,7 @@ import re
 from .normalize import alnum, dehyph
 from .readers import (corpus_text, no_text_layer, MIN_TEXT_LAYER, text_layer, page_table,  # noqa: F401
                       pdf_text_verdict, picture_pages, page_table_facts, marker_table, zone_table,
-                      decision_claim_unmet, OCR_HOW, footnote_refs)
+                      decision_claim_unmet, OCR_HOW, footnote_refs, cipher_kept)
 
 __all__ = ["Corpus", "walk", "copy_print", "COPY_SHARE", "COPY_LEN"]
 
@@ -340,6 +340,8 @@ class Corpus(object):
         # them out. Never a sentinel stamp: this toolkit's own output is never a source.
         self.paths, self.starts, self.astarts, self.hstarts = [], [], [], []
         self.excluded_derived, self.excluded_stub, self.unreadable = [], [], []
+        self.unreadable_msg = {}            # K089b: path in unreadable -> the reader's own message (why + what to do)
+        self.cipher, self.cipher_why = [], {}   # K089b: INDEXED PDFs whose text is a kept cipher -> (why, do)
         self.derived_why = {}               # K091: path in excluded_derived -> why it was left out
         self.kept = []                      # K091: [(path, why a rule would have left it out)] kept by `keep`
         # K132: `own_titles(path, text)` -> [(address label, title)] - the packs' `self_title` (`run.corpus_for` passes
@@ -404,6 +406,7 @@ class Corpus(object):
                 t = corpus_text(p, cache_dir) if t is None else t
             except Exception as exc:
                 self.unreadable.append((p, type(exc).__name__))
+                self.unreadable_msg[p] = str(exc)
                 continue
             # 🔴 R77 (#336, agy37flash): 2000, not 400. The stamp is read from EXTRACTED text,
             # whose head an extractor is free to pad - a long source basename in a sidecar's
@@ -508,6 +511,10 @@ class Corpus(object):
                     self.pictures[p] = picture_pages(p, cache_dir)
                 except Exception:                                   # noqa: BLE001 - advisory
                     self.pictures[p] = None
+            ck = cipher_kept(p)
+            if ck:                                  # K089b: indexed, and named beside every verdict it can change
+                self.cipher.append(p)
+                self.cipher_why[p] = ck
             self.paths.append(p)
             self.starts.append(pos)
             self.astarts.append(apos)
@@ -600,8 +607,11 @@ class Corpus(object):
             print("     Under %d characters. Either a real short provision - a definition, a "
                   "savings clause - or a placeholder you downloaded instead of the chapter. "
                   "It IS searchable either way; open it and decide." % MIN_TEXT_LAYER)
+        nr = {d["path"]: d for d in self.not_read()}
         for p, err in self.unreadable:
             print("  !! unreadable: %s (%s)" % (p, err))
+            if p in nr:                             # K089b: the reader's reason and its one command, never a bare name
+                print("     %s %s" % (nr[p]["why"], nr[p]["do"]))
         n_ocr = len(self.ocr_files())
         if n_ocr:
             print("  OCR text layer - %d indexed file(s): a match there is what an OCR engine read "
@@ -676,6 +686,35 @@ class Corpus(object):
         v._current_view = v
         self._current_view = v
         return v
+
+    def not_read(self):
+        """K089b: every source on disk whose text this install did not read - ``[{"path", "why", "do"}, ...]``: the
+        files a reader could not open (no PDF engine, no `mammoth`, a .doc, a damaged file), then the indexed PDFs whose
+        text is a broken font's cipher OCR could not repair here (`readers.cipher_kept`).
+
+        🔴 Measured on main before K089b with the PDF engines and `mammoth` hidden, as a bare `pip install krokai` meets
+        a matter: a TRUE sentence of an unread PDF or .docx came back NOT FOUND - «the shape a fabrication makes» - and
+        the file was named only in the corpus lines above the verdict, with no reason and no command; in `check` an
+        uncited one read «a corpus of statutes was never going to contain this». Every surface that gives a verdict the
+        corpus could not decide names these files beside it. Never a verdict and never the exit code: what the corpus
+        holds is graded as before. `why` is the reader's first line (the file name cut), `do` its last («Install one:
+        <the command for this install>», «Convert it once: …»)."""
+        out = []
+        msgs = getattr(self, "unreadable_msg", {})
+        for p, err in self.unreadable:
+            lines = [ln.strip() for ln in (msgs.get(p) or "").splitlines() if ln.strip()]
+            base = os.path.basename(p)
+            why = lines[0] if lines else ""
+            if why.startswith(base + " "):
+                why = why[len(base) + 1:]
+            elif why or not lines:
+                why = "could not be read (%s%s)" % (err, ": " + why[:160] if why else "")
+            out.append({"path": p, "why": why,
+                        "do": lines[-1] if len(lines) > 1 else "Repair or re-download it, and run again."})
+        for p in getattr(self, "cipher", ()):
+            why, do = self.cipher_why[p]
+            out.append({"path": p, "why": why, "do": do})
+        return out
 
     def left_out_view(self, skip=()):
         """K091b: the files this corpus LEFT OUT as our own writing - by the name rule or the decision test - indexed on

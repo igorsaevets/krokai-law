@@ -14435,9 +14435,10 @@ def suite_k091b_left_out(tmp):
     from krokai.citations import load_packs
     stub = type("C", (), {"unreadable": [(os.path.join(law, "8CFR-part-212-fixture.docx"), "MissingReader")]})()
     em = _excluded_match({("cfr", "8", "212")}, stub, load_packs(["us-federal"]))
+    from krokai.engines import command_for as _cmd_for     # K089b: this install's command, not «krokai[all]»
     ok("k091b: the address twin names a cited file its reader could not open as on disk, with the reader's error and "
        "the install advice - not «Download it»",
-       len(em) == 1 and em[0][1] == "a file its reader could not open (MissingReader)" and "krokai[all]" in em[0][2],
+       len(em) == 1 and em[0][1] == "a file its reader could not open (MissingReader)" and _cmd_for("docx") in em[0][2],
        str(em))
     named = sum(1 for r in rows1.values() if r.get("left_out"))
     ok("k091b: REPORT.md gives every such row its line, naming the file and the lever",
@@ -16733,6 +16734,237 @@ def suite_k053_index(tmp):
        "alone, a publisher's index, an empty text no", u == [True, True, False, False, False, False], str(u))
 
 
+def suite_k089b_not_read(tmp):
+    """K089b (2026-12-06): a source on disk this install could not read was named only in the corpus lines ABOVE a
+    verdict. Measured on 84e2a58 with the PDF engines and `mammoth` hidden, as a bare `pip install krokai` meets a
+    matter: a TRUE sentence of an unread PDF or .docx came back NOT FOUND - «the shape a fabrication makes» - from
+    `quote`; in `check` an uncited one read «evidentiary» and nothing on the row, in its section, in result.json or on
+    the console said a source was never read; a cited one got a hard-coded install command; a matter whose only sources
+    were unread PDFs got NOT FOUND from `quote` on 0 files and «really a path problem» from `check`; a broken-font PDF
+    whose OCR could not run read «the cited source IS on disk … and these words are not in it». The engines are hidden
+    in a CHILD process (`sys.modules[name] = None`), so every leg - bare or [all] - meets the same reader; the cipher is
+    a stubbed record (`corpus.cipher_kept`), and `read_pdf`'s own record is pinned where PyMuPDF exists. Synthetic
+    fixtures only. Every pin red on 84e2a58 but the green paths (named «still»)."""
+    import contextlib
+    import json
+    import subprocess as _sp
+    from krokai import corpus as _C, readers as _R, engines as _E
+    from krokai.config import load as _load
+    from krokai.verdicts import CLEAN, SIX_CAUSES, meaning as _meaning
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    nl = chr(10)
+    code = nl.join(["import sys", "for n in %r:" % (("fitz", "pymupdf", "pypdf", "mammoth"),), "    sys.modules[n] = None",
+                    "from krokai.cli import main", "sys.exit(main(sys.argv[1:]))"])
+
+    def cli(*args):
+        p_ = _sp.run([sys.executable, "-c", code] + list(args), cwd=repo, env=env, capture_output=True, text=True,
+                     encoding="utf-8", errors="replace", timeout=240)
+        return p_.returncode, ((p_.stdout or "") + (p_.stderr or "")).replace(chr(92), "/")
+
+    def write(path, text):
+        d_ = os.path.dirname(path)
+        if not os.path.isdir(d_):
+            os.makedirs(d_)
+        if isinstance(text, bytes):
+            io.open(path, "wb").write(text)
+        else:
+            io.open(path, "w", encoding="utf-8", newline=nl).write(text)
+
+    def flat(s):
+        return " ".join((s or "").split())
+
+    s_pdf = ("A student who completes a program of study may remain in the United States for sixty days to prepare "
+             "for departure from the country.")
+    s_doc = ("An officer reviewing the request shall consider whether the applicant maintained a lawful status "
+             "throughout the period.")
+    s_md = ("The applicant must establish eligibility at the time of filing and continue to be eligible through "
+            "adjudication.")
+    stand_in = b"%PDF-1.4 a stand-in this install cannot open"
+    m1 = os.path.join(tmp, "k089b-m1")
+    cli("init", m1)
+    write(os.path.join(m1, "law", "8CFR-part-214.pdf"), stand_in)
+    write(os.path.join(m1, "law", "fixture-rule-300.docx"), b"PK a stand-in this install cannot open")
+    write(os.path.join(m1, "law", "fixture-rule-245.md"), "# Rule 245" + nl * 2 + s_md + nl)
+    write(os.path.join(m1, "case", "letter.md"), nl.join([
+        "# Letter", "", 'The officer will look at this: "%s"' % s_doc, "", "Some words of our own in between.", "",
+        'Our own rule reads: "%s"' % s_md, "", "## The grace period", "", "More words of our own here.", "",
+        'The rule says: "%s" (8 CFR 214.2(f)(5)(i)).' % s_pdf, ""]))
+    o1 = os.path.join(tmp, "k089b-o1")
+    rc1, out1 = cli("check", "--dir", m1, "--out", o1)
+    try:
+        res = json.load(io.open(os.path.join(o1, "result.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        res = {}
+    rows = res.get("rows") or []
+
+    def row(s):
+        return ([r for r in rows if s[:40] in (r.get("quote") or "")] or [{}])[0]
+    r_pdf, r_doc, r_md = row(s_pdf), row(s_doc), row(s_md)
+    nr = res.get("corpus_not_read") or []
+    cmd_pdf, cmd_doc = _E.command_for("pdf"), _E.command_for("docx")
+    ok("k089b: result.json `corpus_not_read` names both unread sources, each with the reader's why and its own action",
+       sorted(d.get("file", "").replace(chr(92), "/") for d in nr) == ["law/8CFR-part-214.pdf", "law/fixture-rule-300.docx"]
+       and any("no PDF engine" in d.get("why", "") and d.get("do") == "Install one:  " + cmd_pdf for d in nr)
+       and any("`mammoth` is not installed" in d.get("why", "") and d.get("do") == "Install it:  " + cmd_doc for d in nr),
+       str(nr)[:500])
+    ok("k089b: an uncited true sentence of the unread .docx keeps its verdict and says how many sources stood unread",
+       r_doc.get("verdict") == "NOT_FOUND" and r_doc.get("sources_not_read") == 2,
+       "%s %s" % (r_doc.get("verdict"), r_doc.get("sources_not_read")))
+    ok("k089b: a clean row still carries no count - the corpus read what it verified (green path)",
+       r_md.get("verdict") in CLEAN and "sources_not_read" not in r_md, "%s %s" % (r_md.get("verdict"), sorted(r_md)))
+    d_pdf = r_pdf.get("detail") or ""
+    ok('k089b: a cited unread PDF - the twin\'s advice is the reader\'s own action with this install\'s command, not a '
+       'hard-coded `pip install "krokai[all]"`',
+       r_pdf.get("verdict") == "NO_SOURCE_ON_DISK" and ("Install one:  " + cmd_pdf) in d_pdf
+       and ('pip install "krokai[all]"' not in d_pdf or "krokai[all]" in cmd_pdf), d_pdf[:400])
+    ok("k089b: unread sources are never the exit code - `check` without --strict still exits 0", rc1 == 0, "rc=%s" % rc1)
+    try:
+        rep = io.open(os.path.join(o1, "REPORT.md"), encoding="utf-8").read().replace(chr(92), "/")
+    except OSError:
+        rep = ""
+    head = "## 🟡 Sources this install could not read - 2"
+    ok("k089b: REPORT.md - the unread sources have their own section ABOVE the verdict table, with why and the command",
+       head in rep and "| verdict |" in rep and rep.index(head) < rep.index("| verdict |")
+       and "`law/8CFR-part-214.pdf` is a PDF and no PDF engine is installed" in rep and ("Install one:  " + cmd_pdf) in rep,
+       rep[:700])
+    sec = rep.split("## not found - ", 1)[1].split(nl + "## ", 1)[0] if "## not found - " in rep else ""
+    ok("k089b: REPORT.md - the NOT FOUND section opens with a 🟡 line and its row names the unread files",
+       "🟡 2 source file(s) on disk were never read by this install" in sec
+       and "**Not read by this install:** `law/8CFR-part-214.pdf`, `law/fixture-rule-300.docx`" in sec, sec[:700])
+    tail = out1.split("🟡 NOT READ by this install, tiers A+B: ", 1)
+    ok("k089b: the console - one 🟡 line names the unread files and the commands; the corpus build's «!! unreadable» "
+       "line is followed by the reader's why and action",
+       len(tail) == 2 and "law/8CFR-part-214.pdf" in tail[1][:500] and cmd_doc in tail[1][:700]
+       and ("8CFR-part-214.pdf (MissingReader)" + nl + "     is a PDF and no PDF engine is installed") in out1,
+       out1[-900:])
+
+    rq, oq = cli("quote", "--dir", m1, s_doc)
+    blk = oq.split("🟡 NOT READ by this install:", 1)[-1] if "🟡 NOT READ by this install:" in oq else ""
+    ok("k089b: `quote` - under a NOT FOUND a 🟡 block names each unread source with the reader's why and its command",
+       rq == 1 and "so this NOT FOUND is not yet the shape a fabrication makes" in blk
+       and "law/8CFR-part-214.pdf is a PDF and no PDF engine is installed" in blk and ("Install one:  " + cmd_pdf) in blk
+       and "law/fixture-rule-300.docx is a .docx and `mammoth` is not installed" in blk, oq[-900:])
+    rq2, oq2 = cli("quote", "--dir", m1, s_md)
+    ok("k089b: `quote` - a VERIFIED quotation still gets no NOT READ block (green path)",
+       rq2 == 0 and "NOT READ by this install" not in oq2, oq2[-400:])
+    snip = io.open(os.path.join(data_dir("templates"), "CLAUDE.md.snippet"), encoding="utf-8").read()
+    rung1 = flat(snip.split("`NOT_FOUND` is not `INVENTED`", 1)[-1].split("2. **", 1)[0])
+    ok("k089b: the ladder's cause 1 names a source on disk this install could not READ - SIX_CAUSES, `quote`'s ladder "
+       "(derived) and the assistant snippet's rung 1",
+       "this install could not READ it" in SIX_CAUSES[0] and "this install could not READ it" in flat(oq)
+       and "this install could not read it" in rung1, SIX_CAUSES[0][-200:])
+
+    m2 = os.path.join(tmp, "k089b-m2")
+    cli("init", m2)
+    write(os.path.join(m2, "law", "8CFR-part-214.pdf"), stand_in)
+    rq3, oq3 = cli("quote", "--dir", m2, s_pdf)
+    nf_meaning = _meaning("NOT_FOUND", "en")
+    ok("k089b: `quote` on a corpus of only unread sources gives no verdict - the EMPTY block names the file and its "
+       "command, exit 2",
+       rq3 == 2 and "The corpus is EMPTY: 1 source file(s) are on disk, but this install could not read them" in oq3
+       and "not read: law/8CFR-part-214.pdf is a PDF" in oq3 and ("Install one:  " + cmd_pdf) in oq3
+       and nf_meaning not in oq3, "rc=%s %s" % (rq3, oq3[-700:]))
+    rc4, oc4 = cli("check", "--dir", m2, "--out", os.path.join(tmp, "k089b-o2"))
+    ok("k089b: `check` on it - the same block, never «really a path problem» when the files are on disk and unread",
+       rc4 == 2 and "not read: law/8CFR-part-214.pdf" in oc4 and "path problem" not in oc4, "rc=%s %s" % (rc4, oc4[-600:]))
+    m3 = os.path.join(tmp, "k089b-m3")
+    cli("init", m3)
+    rc5, oc5 = cli("check", "--dir", m3, "--out", os.path.join(tmp, "k089b-o3"))
+    rq5, oq5 = cli("quote", "--dir", m3, s_pdf)
+    ok("k089b: nothing downloaded at all - `check` still says «a path problem», and `quote` now says the same, exit 2",
+       rc5 == 2 and "really a path problem" in oc5 and rq5 == 2 and "really a path problem" in oq5
+       and nf_meaning not in oq5, "rc=%s/%s %s" % (rc5, rq5, oq5[-400:]))
+
+    # A kept cipher: the record `read_pdf` writes is stubbed (a bare leg cannot read a PDF at all); its own write is
+    # pinned below where PyMuPDF exists.
+    m4 = os.path.join(tmp, "k089b-m4")
+    cli("init", m4)
+    law4 = os.path.join(m4, "law", "8CFR-part-214.md")
+    write(law4, "# 8 CFR 214.2(f)(5)(i)" + nl * 2 + "Ciphered text that stands for the page of the rule." + nl)
+    write(os.path.join(m4, "case", "letter.md"), "# Letter" + nl * 2 + 'The rule says: "%s" (8 CFR 214.2(f)(5)(i)).' % s_pdf
+          + nl)
+    why_c = ("has a broken font (Type 3 with no Unicode map): its text is a cipher this install could not repair "
+             "(OCR cannot run here - onnxruntime is not installed).", "Add it:  a stand-in OCR command")
+    from krokai.run import scan_matter as _scan, write_report as _wr
+    real_ck = getattr(_C, "cipher_kept", None)
+    key4 = os.path.normcase(os.path.abspath(law4))
+
+    def run4(stub):
+        _C.cipher_kept = (lambda p: why_c if os.path.normcase(os.path.abspath(p)) == key4 else None) if stub else \
+            (real_ck or (lambda p: None))
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                cfg4 = _load(m4)
+                res4 = _scan(cfg4, quiet=True)
+                if res4:
+                    _wr(res4, cfg4, os.path.join(tmp, "k089b-o4-%d" % stub))
+        finally:
+            if real_ck is None:
+                delattr(_C, "cipher_kept")
+            else:
+                _C.cipher_kept = real_ck
+        r_ = ([r for r in (res4 or {}).get("rows", []) if s_pdf[:40] in r.get("quote", "")] or [{}])[0]
+        c_ = (res4 or {}).get("corpus")
+        return r_, c_, (c_.not_read() if c_ is not None and hasattr(c_, "not_read") else None)
+    r4, c4, nr4 = run4(True)
+    ok("k089b: a kept cipher stays INDEXED and is listed as not read, with the OCR why and command",
+       c4 is not None and law4 in c4.paths and [d["path"] for d in nr4 or []] == [law4] and nr4[0]["why"] == why_c[0]
+       and nr4[0]["do"] == why_c[1], str(nr4)[:300])
+    d4 = r4.get("detail") or ""
+    ok("k089b: a quotation cited to a cipher file keeps NOT_FOUND but no longer reads «these words are not in it» - the "
+       "detail names the broken font and the command",
+       r4.get("verdict") == "NOT_FOUND" and "these words are not in it" not in d4 and "has a broken font" in d4
+       and why_c[1] in d4, d4[:400])
+    r4b, c4b, nr4b = run4(False)
+    ok("k089b: the same file read as text still gets «the cited source IS on disk … and these words are not in it» - the "
+       "fabrication shape stays where the corpus did read the source (green path)",
+       r4b.get("verdict") == "NOT_FOUND" and "these words are not in it" in (r4b.get("detail") or "") and not nr4b,
+       str(r4b.get("detail"))[:300])
+
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k089b - read_pdf's own cipher record is not pinned on this leg (no PyMuPDF to build a PDF)")
+        return
+    from krokai import repair as _RP
+    pdf = os.path.join(tmp, "k089b-type3.pdf")
+    d_ = fz.open()
+    d_.new_page().insert_text((72, 72), "A stand-in for a text layer that is a cipher, long enough to be kept.")
+    d_.save(pdf)
+    d_.close()
+
+    def fake_fix(src, dest, **k):
+        shutil.copyfile(src, dest)
+        return 1, 0
+
+    def bad_fix(src, dest, **k):
+        raise RuntimeError("a stand-in failure")
+
+    def read_with(probs, fix):
+        real = (_R.is_broken_type3, _E.ocr_problems, _RP.fix_broken_pdf)
+        _R.is_broken_type3, _E.ocr_problems, _RP.fix_broken_pdf = (lambda p: p == pdf), (lambda: probs), fix
+        try:
+            getattr(_R, "_OCR_SAID", set()).clear()
+            _R._LAYER_MEMO.clear()
+            with contextlib.redirect_stdout(io.StringIO()):
+                _R.read_pdf(pdf)
+            return getattr(_R, "cipher_kept", lambda p: None)(pdf)
+        finally:
+            _R.is_broken_type3, _E.ocr_problems, _RP.fix_broken_pdf = real
+    ck1 = read_with((("onnxruntime", None),), fake_fix)
+    ck2 = read_with((), bad_fix)
+    ck3 = read_with((), fake_fix)
+    ok("k089b: read_pdf records a kept cipher - OCR cannot run (its why and command) or the repair failed - and a "
+       "repaired read records nothing",
+       bool(ck1) and "onnxruntime is not installed" in ck1[0] and ck1[1].startswith("Add it:")
+       and bool(ck2) and "OCR repair failed (RuntimeError)" in ck2[0] and ck3 is None, "%r | %r | %r" % (ck1, ck2, ck3))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -16823,6 +17055,7 @@ def main():
         suite_k052_placeholders(tmp)
         suite_k111b_pincite(tmp)
         suite_k053_index(tmp)
+        suite_k089b_not_read(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

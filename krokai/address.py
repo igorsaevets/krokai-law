@@ -122,9 +122,9 @@ def _excluded_match(keys, corpus, packs):
              ("a scan with no usable text layer (or a stub)", REFETCH,
               [(p, "") for p in getattr(corpus, "excluded_stub", ())]),
              ("an empty file", REFETCH, [(p, "") for p in getattr(corpus, "excluded_empty", ())]),
-             ("a file its reader could not open (%s)",
-              "Repair or re-download it - or, when its reader is missing (MissingReader), install it: pip install "
-              "\"krokai[all]\" - and run again.",
+             # K089b: the reader's own action - the one command for THIS install (`engines.command_for`), never a
+             # hard-coded `pip install "krokai[all]"` that a clone, a pipx or a uv install cannot run as typed.
+             ("a file its reader could not open (%s)", None,
               [(p, err) for p, err in getattr(corpus, "unreadable", ())]),
              ("our own writing (%s)",
               "If it IS the official text, add it to `keep_sources` in casefile.json and run again; if it is "
@@ -137,11 +137,34 @@ def _excluded_match(keys, corpus, packs):
             for k in keys:
                 try:
                     if packs.file_matches(k, p, ""):
-                        out.append((p, what % arg if "%s" in what else what, advice))
+                        out.append((p, what % arg if "%s" in what else what, advice or _read_advice(p, corpus)))
                         break
                 except Exception:
                     continue
     return out
+
+
+def _read_advice(path, corpus):
+    """K089b: what makes an unread file readable - the reader's own last line (`Corpus.not_read`), else the install
+    command for its format on this install."""
+    for d in (corpus.not_read() if hasattr(corpus, "not_read") else ()):
+        if d["path"] == path and d.get("do"):
+            return "%s - and run again." % d["do"].rstrip(".")
+    from .engines import command_for
+    from .readers import WORD_XML_EXT
+    low = path.lower()
+    extra = "pdf" if low.endswith(".pdf") else "docx" if low.endswith(WORD_XML_EXT) else None
+    return ("Repair or re-download it - or, when its reader is missing (MissingReader), install it:  %s - and run "
+            "again." % command_for(extra)) if extra else "Repair or re-download it, and run again."
+
+
+def _cipher_cited(a, corpus):
+    """K089b: (path, why, do) of a cited file whose INDEXED text is a broken font's cipher - None when there is none."""
+    files = set(a.get("expected_files") or ())
+    for d in (corpus.not_read() if hasattr(corpus, "not_read") else ()):
+        if d["path"] in files:
+            return d["path"], d["why"], d["do"]
+    return None
 
 
 def address_check(near_cites, found_path, keymap, packs):
@@ -305,8 +328,18 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
                                                     _decision_fetch(packs.keys(near_cites), keymap)), a)
             if a["status"] in ("MISMATCH", "MATCHED"):
                 names = a.get("keys") or []
-                detail = ("the cited source IS on disk (%s) and these words are not in it%s"
-                          % ("; ".join(names), (" - " + detail) if detail else ""))
+                cip = _cipher_cited(a, keymap.corpus)
+                if cip:
+                    # 🔴 K089b: the cited file IS indexed, but its text is a cipher OCR could not repair here - «these
+                    # words are not in it» was the loudest fabrication sentence the tool printed, for words that may
+                    # stand on its pages. The verdict stays (the corpus cannot prove them); the sentence does not.
+                    detail = ("the cited source IS on disk (%s), but %s %s These words may stand on its pages - NOT "
+                              "FOUND here is not the shape a fabrication makes until it is repaired. %s%s"
+                              % ("; ".join(names), os.path.basename(cip[0]), cip[1], cip[2],
+                                 (" - " + detail) if detail else ""))
+                else:
+                    detail = ("the cited source IS on disk (%s) and these words are not in it%s"
+                              % ("; ".join(names), (" - " + detail) if detail else ""))
                 # 🔴 K104c: a ring can hold TWO citations - the authority the drafter named (on disk, the words not in
                 # it) and a decision cited in the next sentence (not on disk). Probed (K104c, D7) once the Policy
                 # Manual's long form was read: «not checked: <the next sentence's decision> … Download it» became this line, and

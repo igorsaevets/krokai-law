@@ -213,6 +213,16 @@ def ocr_line(probs):
                                                                              "   and   ".join(cmds))) if cmds else "")
 
 
+def ocr_fix(probs):
+    """K089b: `ocr_line` as (why, do) - a broken-font PDF whose cipher was kept is named beside the verdicts it can
+    change, with what stops OCR and the command(s) that add the missing pieces."""
+    gone = [n for n, err in probs if err is None]
+    cmds = [c for c in (ocr_command(gone), command_for("pdf") if "PyMuPDF" in gone else "") if c]
+    return ("OCR cannot run here - %s" % ocr_why(probs),
+            ("Add %s:  %s" % ("them" if len(gone) > 1 else "it", "   and   ".join(cmds))) if cmds
+            else "Repair the OCR engine that does not load, and run again.")
+
+
 def ocr_doctor_lines(probs, python_version=None):
     """The doctor's OCR block under the library table - nothing at all when a repair runs."""
     if not probs:

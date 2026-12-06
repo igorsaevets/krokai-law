@@ -34,6 +34,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A source this install could not read is named beside the verdict it can change (K089b).** On a bare
+  `pip install krokai` (no PDF engine, no `mammoth`) a TRUE sentence of a PDF or Word source came back NOT FOUND -
+  «the shape a fabrication makes» - and the file was named only in the corpus lines above the verdict, with no reason
+  and no command; in `check` an uncited one read «evidentiary», and nothing on the row, in REPORT.md, in result.json or
+  on the console said a source was never read. A matter whose only sources were unread PDFs got NOT FOUND from `quote`
+  on 0 files and «really a path problem» from `check`; a broken-font PDF whose OCR cannot run here read «the cited
+  source IS on disk … and these words are not in it». Now `quote` prints a 🟡 block under any flagged verdict naming
+  each unread file with the reader's reason and the one command that makes it readable (a broken font: what stops OCR
+  and the command that adds it); `check` gives REPORT.md a section «Sources this install could not read» above the
+  verdict table, a 🟡 line under each flagged verdict section and a line on each flagged row, result.json
+  `corpus_not_read` (file, why, do) and a per-row `sources_not_read` count, and one 🟡 console line; the address twin's
+  advice for a cited unread file is the reader's own command for this install (it was a hard-coded
+  `pip install "krokai[all]"`), and a cited file whose text is a kept cipher no longer reads «these words are not in
+  it». An EMPTY corpus stops `quote` too, with `check`'s block and exit 2 (nothing could be searched - the code grep and
+  ripgrep give an error); when the files are on disk but unread the block names each and drops «a path problem». The
+  ladder's cause 1 and the assistant snippet's rung 1 name the case. Never a verdict and never the exit code: the
+  verdicts are what the files that WERE read can prove.
+
 - **The library index is no longer graded as a source (K053).** `krokai init` writes the library's index
   (`law/INDEX.md`, casefile.json `"library_index"`) into the sources folder, and the corpus read it as law: a draft that
   quoted an index row's «What it is» description as the regulation's words came back VERIFIED - or FOUND_ELSEWHERE,

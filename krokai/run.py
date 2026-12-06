@@ -108,6 +108,37 @@ def corpus_for(cfg, quiet=True):
                   index=cfg.abs(cfg["library_index"]))                       # K053: the library index is no source
 
 
+def empty_lines(corpus, cfg):
+    """The «corpus is EMPTY» block - one text for `check` and `quote` (K089b: `quote` gave a verdict on 0 files).
+
+    🔴 K053: until the library index left the corpus, this block never printed on a matter `init` made - the index alone
+    kept the corpus non-empty, and with nothing downloaded every quotation came back NOT FOUND against it. Now it prints
+    there, and «a path problem» is half the story: what was left out is named, with why. 🔴 K089b: and when the files
+    ARE on disk but this install could not read them (a bare `pip install krokai` has no PDF engine and no `mammoth`),
+    «a path problem» sent the user to check a path that was right - each unread file is named with its one command."""
+    nr = corpus.not_read() if hasattr(corpus, "not_read") else []
+    if nr:
+        out = ["\n🔴 The corpus is EMPTY: %d source file(s) are on disk, but this install could not read them - every "
+               "quotation would come back NOT FOUND, the shape a fabrication makes, for words that may stand there. No "
+               "verdict is given; make them readable and run again." % len(nr)]
+        for d in nr[:10]:
+            out += ["   not read: %s %s" % (_rel_to(d["path"], cfg.root), d["why"]), "      %s" % d["do"]]
+        if len(nr) > 10:
+            out.append("   ... and %d more not read" % (len(nr) - 10))
+    else:
+        out = ["\n🔴 The corpus is EMPTY. Every quotation will come back NOT FOUND, which looks "
+               "like catastrophe and is really a path problem."]
+    out.append("   sources configured: %s" % ", ".join(cfg["sources"]))
+    for kind, p in cfg.missing_paths():
+        out.append("   missing %s folder: %s" % (kind, p))
+    dwhy = getattr(corpus, "derived_why", {})
+    for p in corpus.excluded_derived[:10]:
+        out.append("   left out: %s - %s" % (_rel_to(p, cfg.root), dwhy.get(p, "")))
+    if len(corpus.excluded_derived) > 10:
+        out.append("   ... and %d more left out" % (len(corpus.excluded_derived) - 10))
+    return out
+
+
 def _is_tool_output(path):
     # 🔴 Deliberate near-twin of `exhibit_check._is_tool_output`: same window (SENTINEL_HEAD),
     # different admission gate. This one classifies ANY draft file; the exhibit-check version
@@ -130,19 +161,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
 
     corpus = corpus_for(cfg, quiet=quiet)
     if not corpus.paths:
-        printer("\n🔴 The corpus is EMPTY. Every quotation will come back NOT FOUND, which looks "
-                "like catastrophe and is really a path problem.")
-        printer("   sources configured: %s" % ", ".join(cfg["sources"]))
-        for kind, p in cfg.missing_paths():
-            printer("   missing %s folder: %s" % (kind, p))
-        # 🔴 K053: until the library index left the corpus, this branch never ran on a matter `init` made - the index
-        # alone kept the corpus non-empty, and with nothing downloaded every quotation came back NOT FOUND against it.
-        # Now it runs there, and «a path problem» is half the story: name what was left out, and why.
-        dwhy = getattr(corpus, "derived_why", {})
-        for p in corpus.excluded_derived[:10]:
-            printer("   left out: %s - %s" % (_rel_to(p, cfg.root), dwhy.get(p, "")))
-        if len(corpus.excluded_derived) > 10:
-            printer("   ... and %d more left out" % (len(corpus.excluded_derived) - 10))
+        for line in empty_lines(corpus, cfg):
+            printer(line)
         return None
 
     # --- collect every quotation from our own writing ----------------------------------------
@@ -294,6 +314,13 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         hits = left_out(r["quote"], corpus, drafts)
         if hits:
             r["left_out"] = [{"file": _rel_to(p, cfg.root), "why": why} for p, why in hits]
+    # 🔴 K089b: a flagged verdict given while sources on disk stood unread may be one of them - the row says how many
+    # (result.json `corpus_not_read` names them, with why and the command); the verdict stays what the corpus proves.
+    nrl = [{"file": _rel_to(d["path"], cfg.root), "why": d["why"], "do": d["do"]}
+           for d in (corpus.not_read() if hasattr(corpus, "not_read") else ())]
+    for r in (rows if nrl else ()):
+        if r["verdict"] not in CLEAN:
+            r["sources_not_read"] = len(nrl)
     fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
 
     rank = {s: i for i, s in enumerate(ORDER)}
@@ -319,6 +346,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     return {"rows": rows, "grid": grid, "per_file": per_file, "corpus": corpus, "splits": splits, "facts": fres,
             "docs": docs,                                         # K047: the drafts as read, for the reading list
             "not_examined": unexamined, "unread": unread, "min_len": cfg["min_quote_length"], "markers": marks,
+            "not_read": nrl,                                      # K089b: SOURCES this install could not read
             "placeholders": plc,                                  # K052
             "editions": eds, "decisions": decs, "federal": fed,
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
@@ -1078,6 +1106,20 @@ def print_summary(res, lang="en", printer=print):
                 "writing (%s) - REPORT.md names the file and why it was left out. %s"
                 % (len(lo), ", ".join(files[:3]) + (" and %d more" % (len(files) - 3) if len(files) > 3 else ""),
                    LEFT_OUT_DO))
+    # K089b: advisory as well - flagged verdicts given while sources on disk stood unread (a bare install, a cipher).
+    nrd = res.get("not_read") or []
+    fl = [r for r in res["rows"] if r.get("sources_not_read") and _tier_of(r) in ("A", "B")]
+    if nrd and fl:
+        dos = []
+        for d in nrd:
+            if d["do"] not in dos:
+                dos.append(d["do"])
+        files = [d["file"] for d in nrd]
+        printer("🟡 NOT READ by this install, tiers A+B: %d flagged quotation(s) were graded while %d source file(s) on "
+                "disk stood unread (%s) - their words may stand there; REPORT.md «Sources this install could not "
+                "read» says why for each. %s"
+                % (len(fl), len(nrd), ", ".join(files[:3]) + (" and %d more" % (len(files) - 3) if len(files) > 3
+                                                              else ""), "  ".join(dos[:2])))
     # K097: a quotation cut in two pieces that stand beside each other is graded as one.
     sp = res.get("splits") or []
     if sp:
@@ -1126,6 +1168,33 @@ def print_summary(res, lang="en", printer=print):
     return ab_bad, ab_unknown
 
 
+NOT_READ_HEAD = "Sources this install could not read"
+
+
+def _not_read_md(res, cap=60):
+    """K089b: the sources on disk whose text this install did not read - above the verdicts, because each flagged verdict
+    below was given without them."""
+    nr = res.get("not_read") or []
+    if not nr:
+        return []
+    md = ["## 🟡 %s - %d" % (NOT_READ_HEAD, len(nr)), "",
+          "These files are on disk, and their text was never read (or was read as a broken font's cipher), so the "
+          "verdicts below were given without them: a quotation of one of them reads NOT FOUND - the shape a fabrication "
+          "makes - although its words may stand there. Make them readable and run again; the verdicts themselves are "
+          "what the files that WERE read can prove.", ""]
+    md += ["* `%s` %s %s" % (d["file"], d["why"], d["do"]) for d in nr[:cap]]
+    if len(nr) > cap:
+        md += ["* … and %d more (`result.json` `corpus_not_read`)" % (len(nr) - cap)]
+    return md + [""]
+
+
+def _not_read_row(n, nr):
+    """K089b: the line under a flagged row - the unread files, by name, up to three."""
+    names = ", ".join("`%s`" % d["file"] for d in nr[:3]) + (" and %d more" % (n - 3) if n > 3 else "")
+    return ("**Not read by this install:** %s - these words may stand there (why, and the command that makes each "
+            "readable: «%s»)." % (names, NOT_READ_HEAD))
+
+
 def write_report(res, cfg, out_dir, lang="en"):
     os.makedirs(out_dir, exist_ok=True)
     c = res["corpus"]
@@ -1144,7 +1213,7 @@ def write_report(res, cfg, out_dir, lang="en"):
         "🔴 Tier **D** is this tool's own output and outside reviewers' answers. It is checked but "
         "never mixed with what you file: in one measured run a single archived report produced "
         "1 443 of 1 606 misses.", "",
-    ] + _unread_md(res) + [                                       # K109: above the verdicts, never below them
+    ] + _unread_md(res) + _not_read_md(res) + [                   # K109 / K089b: above the verdicts, never below them
         "| verdict | A filed | B guides | C research | D tool | what it means |",
         "|---|---|---|---|---|---|",
     ]
@@ -1236,6 +1305,10 @@ def write_report(res, cfg, out_dir, lang="en"):
             md += ["🟡 %d indexed file(s) have PICTURE PAGES (listed under «Indexed files with picture "
                    "pages»): a quotation of a picture's words reads NOT FOUND here - look at those pages "
                    "before calling a quotation invented." % len(pics), ""]
+        if res.get("not_read") and st not in CLEAN:                   # K089b: cause 1, live here
+            md += ["🟡 %d source file(s) on disk were never read by this install (listed under «%s»): a quotation of "
+                   "one of them reads %s here although its words may stand there - make them readable before calling "
+                   "a quotation invented." % (len(res["not_read"]), NOT_READ_HEAD, label(st, lang)), ""]
         for j, r in enumerate(sel, 1):
             md += ["### %d. [%s] %s" % (j, _tier_of(r),
                                         "; ".join(r["cites"]) if r["cites"] else
@@ -1252,6 +1325,8 @@ def write_report(res, cfg, out_dir, lang="en"):
                        ""]
             if r.get("left_out"):                                                     # K091b
                 md += ["**On disk, but LEFT OUT of the corpus:** %s" % left_out_line(r["left_out"]), ""]
+            if r.get("sources_not_read"):                                             # K089b
+                md += [_not_read_row(r["sources_not_read"], res.get("not_read") or []), ""]
             md += ["Used in %d file(s):" % len(r["sites"])]
             md += ["* `%s`" % s["file"] for s in r["sites"][:12]]
             if len(r["sites"]) > 12:
@@ -1278,6 +1353,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "grid": grid, "per_file": res["per_file"],
                "not_examined": res.get("not_examined") or [],
                "unread": res.get("unread") or [],                                          # K109
+               "corpus_not_read": res.get("not_read") or [],                               # K089b: SOURCES not read
                "markers": {k: (res.get("markers") or {}).get(k) or [] for k in ("open", "gone")},
                "placeholders": res.get("placeholders") or {},                              # K052
                "editions": res.get("editions") or {},
