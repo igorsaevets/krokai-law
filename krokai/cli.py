@@ -784,6 +784,15 @@ def cmd_library(a):
     from .library import orphans, RECIPES
     cfg = load(a.dir)
     idx = cfg.abs(cfg["library_index"])
+    if getattr(a, "apply", False) and not getattr(a, "refresh", False):
+        print("--apply goes with --refresh: `krokai library --refresh --apply` downloads, compares, and takes the new editions in")
+        return 2
+    if getattr(a, "refresh", False):
+        # K088b: the network, opt-in by the flag - nothing else in `library` reaches it.
+        from .citations import load_packs
+        from .refresh import refresh
+        _rows, code = refresh(cfg.root, cfg, load_packs(cfg["citation_packs"]), apply=a.apply)
+        return code
     if a.recipes:
         print("Retrieval recipes that were established by measurement:\n")
         for what, how, note in RECIPES:
@@ -1650,9 +1659,11 @@ def _probe_sites():
         except Exception as exc:                                          # noqa: BLE001
             print("   %-16s !!    %s: %s" % (label, type(exc).__name__, str(exc)[:120]))
 
-    # Then extract the latest_issue_date for title 8 as a bonus - this is what the CFR
+    # Then extract the up_to_date_as_of date for title 8 as a bonus - this is what the CFR
     # suggester's {DATE} needs, and printing it in the doctor is what makes the placeholder
-    # actionable without a second manual step.
+    # actionable without a second manual step. K088b: `up_to_date_as_of` is the day eCFR says the title is
+    # current through (ecfr.gov «Understanding eCFR Dates»); `latest_issue_date`, named here before, is the day of
+    # the title's last change of any kind - the same text, but a URL dated with it reads as an older edition.
     try:
         import json as _json
         r = requests.get("https://www.ecfr.gov/api/versioner/v1/titles.json", timeout=15,
@@ -1661,8 +1672,8 @@ def _probe_sites():
             data = _json.loads(r.content.decode("utf-8", "replace"))
             for row in (data.get("titles") or []):
                 if str(row.get("number")) == "8":
-                    d = row.get("latest_issue_date") or "?"
-                    print("   eCFR title 8   latest_issue_date = %s   (use this for {DATE})" % d)
+                    d = row.get("up_to_date_as_of") or "?"
+                    print("   eCFR title 8   up_to_date_as_of = %s   (use this for {DATE})" % d)
                     break
     except Exception:                                                     # noqa: BLE001
         pass
@@ -1965,6 +1976,15 @@ def build_parser():
     p.add_argument("--suggest-fetches", dest="suggest_fetches", action="store_true",
                    help="for every banked entry with no file on disk, print the ready-to-run "
                         "download command. Implies --bank")
+    p.add_argument("--refresh", action="store_true",
+                   help="network, opt-in: download again every law file the register has a download "
+                        "record for (robots.txt first, paced per host) and name which have a newer "
+                        "edition at the publisher, which URLs are dead or refused, and what was not "
+                        "checked. Report only")
+    p.add_argument("--apply", action="store_true",
+                   help="with --refresh: take each new edition in through intake (its revision "
+                        "report; the old edition is kept and marked SUPERSEDED) and record the check "
+                        "on the unchanged files")
     p.set_defaults(fn=cmd_library)
 
     p = common(sub.add_parser(

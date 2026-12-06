@@ -134,7 +134,7 @@ def _cfr(key):
     _, title, part = key[0], key[1], key[2]
     url = ("https://www.ecfr.gov/api/versioner/v1/full/{DATE}/title-%s.xml?part=%s"
            % (title, part))
-    note = ("eCFR versioner API for a whole part. Replace {DATE} with `latest_issue_date` from "
+    note = ("eCFR versioner API for a whole part. Replace {DATE} with `up_to_date_as_of` from "
             "https://www.ecfr.gov/api/versioner/v1/titles.json - the browser-facing eCFR site "
             "refuses automated fetches, the API does not")
     return url, note, "requires_date"

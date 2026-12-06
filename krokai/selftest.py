@@ -11391,6 +11391,307 @@ def suite_k109b_coverage_reads(tmp):
        code == 3 and "not a file" in out and "missing.md" in out and "text.docx" in out, "code=%s %s" % (code, out[:300]))
 
 
+def suite_k088b_refresh(tmp):
+    """K088b: `library --refresh [--apply]` names which law files have a newer edition at the publisher - no network
+    here (a stand-in `requests`, a stand-in clock). Measured before the rules (private record K088 part 1): a Policy
+    Manual chapter changes its bytes with no change in text, the menu and «Current as of» move on every chapter, eCFR's
+    recorded point-in-time URL returns the old text forever, and Python's own robots reader refused all of uscis.gov."""
+    import contextlib
+    import json as _json
+    import time as _time
+    import types
+    from krokai import fetch as F
+    from krokai import refresh as R
+    from krokai.cli import main as cli_main
+
+    # --- robots.txt, RFC 9309 - the same on every Python (gh-138907 reached the stdlib only in 3.13.14 / 3.14.5) -----
+    rb = R.parse_robots("User-agent: *\nDisallow: /core/\nAllow: /core/*.css$\nCrawl-delay: 10\n")
+    ok("k088b: robots - the LONGEST rule wins, not the first: /core/a.css allowed under an earlier «Disallow: /core/»",
+       rb.allows("https://h.gov/core/a.css") is True, repr(rb.rules))
+    ok("k088b: robots - `$` anchors the end: /core/a.css?v=1 and /core/a.js stay disallowed",
+       rb.allows("https://h.gov/core/a.css?v=1") is False and rb.allows("https://h.gov/core/a.js") is False)
+    ok("k088b: robots - Crawl-delay 10 read; a path no rule names is allowed",
+       rb.delay == 10 and rb.allows("https://h.gov/policy-manual/volume-7-part-b-chapter-8") is True, repr(rb.delay))
+    rb = R.parse_robots("Disallow: /\nUser-agent: *\nAllow: /x\nDisallow: /x/y\nUser-agent: Krokai-Law\nDisallow: /law/\n")
+    ok("k088b: robots - a group naming this client replaces `*` (case-insensitive); a rule before any user-agent binds "
+       "no one", rb.allows("https://h.gov/law/a") is False and rb.allows("https://h.gov/x/y") is True)
+    ok("k088b: robots - an Allow as long as the Disallow wins the tie",
+       R.parse_robots("User-agent: *\nDisallow: /a\nAllow: /a\n").allows("https://h.gov/a") is True)
+
+    class _Resp(object):
+        def __init__(self, url, body=b"", status=200, ctype="text/html; charset=utf-8"):
+            self.url, self.status_code, self.content = url, status, body
+            self.headers = {"Content-Type": ctype}
+
+    now, calls, sleeps, answers = [1000.0], [], [], {}
+
+    def _get(url, **_kw):
+        calls.append((now[0], url))
+        a = answers.get(url)
+        if isinstance(a, Exception):
+            raise a
+        return a if a is not None else _Resp(url, b"Not Found", 404)
+
+    def _sleep(s):
+        sleeps.append(s)
+        now[0] += s
+
+    fake = types.ModuleType("requests")
+    fake.get = _get
+    real_mod, real_sleep, real_clock = sys.modules.get("requests"), _time.sleep, _time.monotonic
+    sys.modules["requests"] = fake
+    _time.sleep, _time.monotonic = _sleep, (lambda: now[0])
+    try:
+        answers.update({"https://a.gov/robots.txt": _Resp("https://a.gov/robots.txt", b"Not Found", 404),
+                        "https://b.gov/robots.txt": _Resp("https://b.gov/robots.txt", b"down", 503),
+                        "https://c.gov/robots.txt": OSError("certificate verify failed"),
+                        "https://d.gov/robots.txt": _Resp("https://d.gov/robots.txt", b"no", 403)})
+        ra, rb5, rc, rd = (R.read_robots(h) for h in ("https://a.gov", "https://b.gov", "https://c.gov", "https://d.gov"))
+        ok("k088b: robots.txt 404 -> no rules, the site may be read (RFC 9309 2.3.1.3)",
+           ra.reachable and ra.allows("https://a.gov/anything"), ra.note)
+        ok("k088b: robots.txt 503 or a TLS failure -> complete disallow, the host is not checked (RFC 9309 2.3.1.4)",
+           not rb5.reachable and not rc.reachable and "OSError" in rc.note and not rc.allows("https://c.gov/x"),
+           rb5.note + " | " + rc.note)
+        ok("k088b: robots.txt 403 -> no rules - the answer Python's RobotFileParser.read() turns into «disallow all»",
+           rd.reachable and rd.allows("https://d.gov/policy-manual/x"), rd.note)
+
+        # --- eCFR: the recorded day moves to the title's up_to_date_as_of; a dated edition stays ---------------------
+        T = {"8": {"up_to_date_as_of": "2026-12-03"},
+             "22": {"up_to_date_as_of": "2026-12-03", "processing_in_progress": True}}
+        u = "https://www.ecfr.gov/api/versioner/v1/full/2026-11-24/title-8.xml?part=204"
+        t, note, prob = R.ecfr_target(u, "2026-11-27T10:00:00", T)
+        ok("k088b: eCFR - a point-in-time URL moves to the title's up_to_date_as_of",
+           t == u.replace("2026-11-24", "2026-12-03") and prob is None and "2026-12-03" in note, repr((t, note, prob)))
+        t, note, prob = R.ecfr_target(u.replace("2026-11-24", "2025-03-01"), "2026-11-27T10:00:00", T)
+        ok("k088b: eCFR - a day far older than its download is a dated edition (the law on a chosen day): kept",
+           t is None and prob and prob[0] == "DATED" and "2025-03-01" in prob[1], repr(prob))
+        t, note, prob = R.ecfr_target(u, "2026-11-27T10:00:00", None)
+        ok("k088b: eCFR - no titles list -> NOT CHECKED, never the old day's text graded current",
+           t is None and prob and prob[0] == "NOT CHECKED", repr(prob))
+        t, note, prob = R.ecfr_target(u.replace("title-8", "title-22"), "2026-11-27T10:00:00", T)
+        ok("k088b: eCFR - a title eCFR is reprocessing -> NOT CHECKED",
+           t is None and prob and prob[0] == "NOT CHECKED" and "reprocessing" in prob[1], repr(prob))
+        ok("k088b: eCFR - any other URL is downloaded as recorded",
+           R.ecfr_target("https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-8", "", T)[0]
+           == "https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-8")
+
+        # --- compare: the text in <main> with the publisher's stamp masked --------------------------------------------
+        base = os.path.join(tmp, "k088b")
+        os.makedirs(os.path.join(base, "pairs"))
+        BODY = ["Rule %d of this fixture chapter says the officer reviews ground number %d before any decision is "
+                "made." % (n, n) for n in range(40)]
+        MENU_OLD = "<ul><li>Teacher Training Sessions</li><li>Forms</li><li>News</li></ul>"
+        MENU_NEW = "<ul><li>Forms</li><li>News</li></ul>"
+
+        def pm(menu, stamp, body, extra=""):
+            return ("<html><head><title>Chapter 8 | USCIS</title></head><body><header>%s</header><main><p>Current as "
+                    "of %s</p>%s%s</main><footer>%s</footer></body></html>"
+                    % (menu, stamp, "".join("<p>%s</p>" % s for s in body), extra, menu)).encode("utf-8")
+
+        def pair(name, a, b):
+            pa, pb = (os.path.join(base, "pairs", "%s-%s.html" % (name, s)) for s in ("old", "new"))
+            for p, data in ((pa, a), (pb, b)):
+                with open(p, "wb") as fh:
+                    fh.write(data)
+            return R.compare(pa, pb, "https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-8",
+                             "https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-8", "7 USCIS-PM B.8")
+
+        old = pm(MENU_OLD, "August 06, 2026", BODY)
+        v = pair("same", old, old)
+        ok("k088b: identical bytes -> UNCHANGED", v["verdict"] == "UNCHANGED" and v["detail"] == "identical bytes", v)
+        v = pair("page", old, pm(MENU_NEW, "November 20, 2026", BODY))
+        ok("k088b: a new menu and a new «Current as of» around the same <main> text -> UNCHANGED, the stamp named",
+           v["verdict"] == "UNCHANGED" and "<main>" in v["detail"] and "August 06, 2026" in v["detail"]
+           and "November 20, 2026" in v["detail"], v)
+        b2 = list(BODY)
+        b2[5] = b2[5].replace("before any decision", "within 60 days of any decision")
+        v = pair("real", old, pm(MENU_NEW, "November 20, 2026", b2))
+        ok("k088b: a sentence of the law changed -> NEW EDITION with its word-level edit",
+           v["verdict"] == "NEW EDITION" and "1 sentence(s) gone, 1 new" in v["detail"]
+           and "«before» -> «within 60 days of»" in v["detail"], v)
+        b3 = list(BODY) + ["This chapter takes effect on August 06, 2026 for every pending application."]
+        b4 = list(BODY) + ["This chapter takes effect on November 20, 2026 for every pending application."]
+        v = pair("effective", pm(MENU_OLD, "August 06, 2026", b3), pm(MENU_OLD, "November 20, 2026", b4))
+        ok("k088b: a date in the law's own text (an effective date) is NOT masked - NEW EDITION",
+           v["verdict"] == "NEW EDITION" and "November 20, 2026" in v["detail"], v)
+        v = pair("stale", old, pm(MENU_OLD, "July 01, 2026", b2))
+        ok("k088b: a download whose publisher date is OLDER than the copy on disk -> STALE COPY, not taken",
+           v["verdict"] == "STALE COPY" and "2026-07-01" in v["detail"], v)
+        other = ["Section %d of an unrelated fixture statute concerns harbour dues and vessel tonnage." % n
+                 for n in range(40)]
+        v = pair("other", old, pm(MENU_OLD, "November 20, 2026", other))
+        ok("k088b: a download that is another document -> REVIEW (intake would refuse it), never NEW EDITION",
+           v["verdict"] == "REVIEW" and "DIFFERENT document" in v["detail"], v)
+        two = pm(MENU_OLD, "August 06, 2026", BODY).replace(b"<footer>", b"<main>x</main><footer>")
+        v = pair("twomain", two, pm(MENU_NEW, "August 06, 2026", BODY).replace(b"<footer>", b"<main>x</main><footer>"))
+        ok("k088b: a page with two <main> elements is read whole - its menu change counts (the rule is ONE <main>)",
+           v["verdict"] == "NEW EDITION" and "whole page" in v["detail"], v)
+
+        def usc(rel, crumb, menu):
+            return ("<html><body><div id=\"header\">The United States Code Online is current through Public Law %s"
+                    "</div><div id=\"sidenav\">%s</div><div id=\"content\" class=\"page_content_internal section-page\">"
+                    "<nav class=\"section-nav\">Previous Browse / %s / § 1154 Next</nav><span>Text contains those "
+                    "laws in effect through Public Law %s</span>%s</div><div id=\"footer\">x</div></body></html>"
+                    % (rel, menu, crumb, rel, "".join("<p>%s</p>" % s for s in BODY))).encode("utf-8")
+        pa, pb = (os.path.join(base, "pairs", "usc-%s.html" % s) for s in ("old", "new"))
+        with open(pa, "wb") as fh:
+            fh.write(usc("119-142 (November 10, 2026)", "Title 8", "Release point 119-142"))
+        with open(pb, "wb") as fh:
+            fh.write(usc("119-150 (December 01, 2026)", "Title 8 / Chapter 12", "Release point 119-150"))
+        v = R.compare(pa, pb, "https://uscode.house.gov/us/usc/t8/s1154/", "https://uscode.house.gov/us/usc/t8/s1154/")
+        ok("k088b: uscode.house.gov - its content block, the breadcrumb <nav> out, both OLRC stamps masked -> UNCHANGED",
+           v["verdict"] == "UNCHANGED" and "content block (uscode.house.gov)" in v["detail"], v)
+        v = R.compare(pa, pb, "https://other.house.gov/t8/s1154/", "https://other.house.gov/t8/s1154/")
+        ok("k088b: ... the content block is a MEASURED publisher's: the same page from another host is read whole",
+           v["verdict"] == "NEW EDITION" and "whole page" in v["detail"], v)
+
+        # --- the command, end to end through the CLI: a matter built through `intake` ---------------------------------
+        root = os.path.join(base, "m")
+        os.makedirs(os.path.join(root, "law"))
+        os.makedirs(os.path.join(root, "case"))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+            "citation_packs": ["us-federal", "us-immigration"], "library_index": "law/INDEX.md"}))
+        PM = "https://www.uscis.gov/policy-manual/volume-7-part-b-chapter-%d"
+        ECFR = "https://www.ecfr.gov/api/versioner/v1/full/%s/title-8.xml?part=204"
+        xml = ("<?xml version=\"1.0\"?><DIV5 N=\"204\" TYPE=\"PART\"><HEAD>PART 204</HEAD>%s</DIV5>"
+               % "".join("<P>%s</P>" % s for s in BODY)).encode("utf-8")
+        files = [("7 USCIS-PM B.8", "volume-7-part-b-chapter-8.html", old, PM % 8),
+                 ("7 USCIS-PM B.9", "volume-7-part-b-chapter-9.html", old, PM % 9),
+                 ("7 USCIS-PM B.10", "volume-7-part-b-chapter-10.html", old, PM % 10),
+                 ("7 USCIS-PM B.11", "volume-7-part-b-chapter-11.html", old, PM % 11),
+                 ("7 USCIS-PM B.12", "volume-7-part-b-chapter-12.html", old, "https://www.uscis.gov/tools/chapter-12"),
+                 ("8 CFR 204", "title-8-part-204.xml", xml, ECFR % "2026-11-24"),
+                 ("7 USCIS-PM B.13", "volume-7-part-b-chapter-13.html", old, "")]
+        inbox = os.path.join(root, F.INBOX)
+        for addr, name, data, url in files:
+            os.makedirs(inbox, exist_ok=True)
+            with open(os.path.join(inbox, name), "wb") as fh:
+                fh.write(data)
+            if url:
+                io.open(os.path.join(inbox, name + ".meta.json"), "w", encoding="utf-8").write(_json.dumps({
+                    "url": url, "sha256": F.sha256_of(data), "trust": "primary", "model_in_path": False,
+                    "fetched_at": "2026-11-27T10:00:00"}))
+            with contextlib.redirect_stdout(io.StringIO()):
+                cli_main(["intake", "--dir", root, "--address", addr])
+        reg0 = F._registry(root)
+        ok("k088b: the fixture matter took its seven law files in through intake",
+           len(reg0) == 7 and all(os.path.isfile(e["path"]) for e in reg0.values()), sorted(reg0))
+        with open(os.path.join(inbox, "my-own-download.html"), "wb") as fh:
+            # a READABLE page of the same chapter, saved by the user and not yet taken in: an `--apply` that read the
+            # user's inbox would file it as B.9's new edition (the first fixture, too short to read, hid that - M21)
+            fh.write(pm(MENU_NEW, "November 20, 2026", b2))
+        answers.clear()
+        answers.update({
+            "https://www.uscis.gov/robots.txt": _Resp("https://www.uscis.gov/robots.txt",
+                                                      b"User-agent: *\nCrawl-delay: 10\nDisallow: /tools/\n",
+                                                      ctype="text/plain"),
+            PM % 8: _Resp(PM % 8, pm(MENU_NEW, "November 20, 2026", BODY)),
+            PM % 9: _Resp(PM % 9, pm(MENU_NEW, "November 20, 2026", b2)),
+            PM % 11: _Resp(PM % 11, b"<html><body>Access Denied</body></html>", 403),
+            "https://www.ecfr.gov/api/versioner/v1/titles.json": _Resp(
+                "https://www.ecfr.gov/api/versioner/v1/titles.json",
+                _json.dumps({"titles": [{"number": 8, "up_to_date_as_of": "2026-12-03"}],
+                             "meta": {"date": "2026-12-03", "import_in_progress": False}}).encode("utf-8"),
+                ctype="application/json"),
+            ECFR % "2026-12-03": _Resp(ECFR % "2026-12-03", xml, ctype="text/xml")})
+        with open(os.path.join(root, F.REGISTRY), "rb") as fh:
+            reg_before = fh.read()
+        law_before = sorted(os.listdir(os.path.join(root, "law")))
+        del calls[:]
+        del sleeps[:]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(["library", "--refresh", "--dir", root])
+        txt = buf.getvalue()
+        rep = [os.path.join(dp, f) for dp, _d, fs in os.walk(os.path.join(root, R.STAGING)) for f in fs
+               if f == "REFRESH.md"]
+        rtxt = io.open(rep[0], encoding="utf-8").read() if rep else ""
+        ok("k088b: the run says what it will do before the first request (files, hosts, robots.txt first, the pace)",
+           txt.startswith("Checking 6 law file(s)") and "robots.txt of each host is read first" in txt, txt[:300])
+        hosts_first = {}
+        for _t, u in calls:
+            hosts_first.setdefault(u.split("/")[2], u)
+        ok("k088b: the first request to each host is its robots.txt",
+           sorted(hosts_first.values()) == ["https://www.ecfr.gov/robots.txt", "https://www.uscis.gov/robots.txt"],
+           repr(calls[:4]))
+        us = [t for t, u in calls if "www.uscis.gov" in u]
+        ok("k088b: two requests to www.uscis.gov stand at least its Crawl-delay (10 s) apart",
+           len(us) == 5 and min(b - a for a, b in zip(us, us[1:])) >= 10, repr(us))
+        ec = [t for t, u in calls if "www.ecfr.gov" in u]
+        ok("k088b: ... and at least 3 s on a host that asks nothing", len(ec) == 3
+           and min(b - a for a, b in zip(ec, ec[1:])) >= 3, repr(ec))
+        ok("k088b: a path robots.txt disallows is never requested - NOT CHECKED, named",
+           not any("/tools/" in u for _t, u in calls) and "robots.txt does not allow this path" in rtxt, rtxt[-1500:])
+        ok("k088b: the eCFR URL is asked at today's date, and its same bytes read UNCHANGED",
+           any(u == ECFR % "2026-12-03" for _t, u in calls) and "asked: " + ECFR % "2026-12-03" in rtxt, rtxt[-1500:])
+        ok("k088b: a chapter whose page and stamp moved and whose text did not -> UNCHANGED (never re-filed)",
+           "UNCHANGED    7 USCIS-PM B.8" in rtxt, rtxt[:1500])
+        ok("k088b: a changed chapter -> NEW EDITION with the edit and how to take it in",
+           "NEW EDITION  7 USCIS-PM B.9" in txt and "within 60 days of" in txt and "--refresh --apply" in txt, txt)
+        ok("k088b: HTTP 404 -> URL DEAD with the way to the new address",
+           "URL DEAD     7 USCIS-PM B.10" in txt and "find where the publisher put it now" in txt, txt)
+        ok("k088b: HTTP 403 -> REFUSED with the browser way out under its address",
+           "REFUSED      7 USCIS-PM B.11" in txt and "in a browser" in txt and '"7 USCIS-PM B.11"' in txt, txt)
+        ok("k088b: a file saved by hand -> NOT CHECKED, no download record", "no download record" in txt, txt)
+        ok("k088b: something needs a person -> exit 1", rc == 1, repr(rc))
+        with open(os.path.join(root, F.REGISTRY), "rb") as fh:
+            same_reg = fh.read() == reg_before
+        ok("k088b: report only - the register and the law folder are untouched, the user's inbox file is still there",
+           same_reg and sorted(os.listdir(os.path.join(root, "law"))) == law_before
+           and os.path.isfile(os.path.join(inbox, "my-own-download.html")), repr(same_reg))
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(["library", "--refresh", "--apply", "--dir", root])
+        txt = buf.getvalue()
+        reg1 = F._registry(root)
+        e9 = [e for e in reg1.values() if e.get("address") == "7 USCIS-PM B.9"][0]
+        sup = {os.path.normcase(os.path.abspath(p)) for p in F.superseded_paths(root)}
+        old9 = [e for e in reg0.values() if e.get("address") == "7 USCIS-PM B.9"][0]["path"]
+        ok("k088b: --apply takes the new edition in through intake - revision 2, the old edition SUPERSEDED",
+           "TAKEN IN     7 USCIS-PM B.9" in txt and e9.get("revision") == 2
+           and os.path.normcase(os.path.abspath(old9)) in sup, txt[-1200:])
+        e8 = [e for e in reg1.values() if e.get("address") == "7 USCIS-PM B.8"][0]
+        ok("k088b: --apply records the check on an unchanged file (checked_at, checked_how) and files nothing for it",
+           e8.get("checked_at") and "same text" in (e8.get("checked_how") or "") and e8.get("revision") == 1, repr(e8))
+        ok("k088b: --apply never touches the user's inbox", os.path.isfile(os.path.join(inbox, "my-own-download.html")))
+        ok("k088b: --apply still exits 1 while a dead, refused or unchecked file remains", rc == 1, repr(rc))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(["library", "--apply", "--dir", root])
+        ok("k088b: --apply alone is refused (exit 2) - the network is reached only by --refresh",
+           rc == 2 and "--apply goes with --refresh" in buf.getvalue(), buf.getvalue())
+
+        # green: a matter whose every law file is current -> exit 0, no download left behind
+        g = os.path.join(base, "g")
+        os.makedirs(os.path.join(g, "law"))
+        os.makedirs(os.path.join(g, "case"))
+        io.open(os.path.join(g, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal", "us-immigration"], "library_index": "law/INDEX.md"}))
+        gi = os.path.join(g, F.INBOX)
+        os.makedirs(gi)
+        with open(os.path.join(gi, "volume-7-part-b-chapter-8.html"), "wb") as fh:
+            fh.write(old)
+        io.open(os.path.join(gi, "volume-7-part-b-chapter-8.html.meta.json"), "w", encoding="utf-8").write(_json.dumps({
+            "url": PM % 8, "sha256": F.sha256_of(old), "trust": "primary", "model_in_path": False,
+            "fetched_at": "2026-11-27T10:00:00"}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["intake", "--dir", g, "--address", "7 USCIS-PM B.8"])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(["library", "--refresh", "--dir", g])
+        left = [f for dp, _d, fs in os.walk(os.path.join(g, R.STAGING)) for f in fs if f != "REFRESH.md"]
+        ok("k088b: green - every file current -> exit 0, and no download is left in the staging folder",
+           rc == 0 and "UNCHANGED    1 file(s)" in buf.getvalue() and not left, buf.getvalue() + repr(left))
+    finally:
+        _time.sleep, _time.monotonic = real_sleep, real_clock
+        if real_mod is not None:
+            sys.modules["requests"] = real_mod
+        else:
+            sys.modules.pop("requests", None)
+
+
 def suite_k041_pm_fetch(tmp):
     """K041: a Policy Manual chapter gets `krokai fetch` and the intake that files it; the browser is the way out a
     REFUSAL names. Before: `suggest` built no URL («uscis.gov answers 403 to plain requests», verified 2026-09-01) and
@@ -15236,6 +15537,7 @@ def main():
         suite_k109b_coverage_reads(tmp)
         suite_k146_gate_reads(tmp)
         suite_k041_pm_fetch(tmp)
+        suite_k088b_refresh(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)

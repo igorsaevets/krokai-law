@@ -281,7 +281,9 @@ prints a ready-to-run `krokai fetch <URL>` for every banked entry whose source i
 — for citation kinds whose publisher has a stable request-level URL (U.S. Code, Federal
 Register, Public Law, eCFR API, a USCIS Policy Manual chapter, an I&N decision EOIR lists). A
 policy memorandum's PDF address cannot be built from its number, so it prints where to find
-the link rather than inventing a URL.
+the link rather than inventing a URL. When a publisher revises a law you already have, `krokai library --refresh`
+names which files changed - the publisher's text, not its bytes or its page menu - and `--apply` takes the new
+editions in, each with its revision report.
 `krokai quote` prints the same command under the `NOT_FOUND` ladder when the citation next to
 the quotation names a supported publisher. `SITE-ACCESS.md` in the matter root records which
 publishers this environment can reach, updated the first time a fetch fails.

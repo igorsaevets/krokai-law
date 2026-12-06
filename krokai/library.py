@@ -81,7 +81,8 @@ RECIPES = [
      "`2024-06657`."),
     ("eCFR, a whole part",
      "https://www.ecfr.gov/api/versioner/v1/full/{date}/title-{n}.xml?part={part}",
-     "🔴 Take {date} from `/api/versioner/v1/titles.json` (`latest_issue_date`) or you get a 404. "
+     "🔴 Take {date} from `/api/versioner/v1/titles.json` (`up_to_date_as_of`, the day the title is current "
+     "through) or you get a 404. "
      "The browser-facing site refuses automated fetches; this API does not. Strip tags, unescape "
      "entities, collapse whitespace, and it greps verbatim."),
     ("Federal court opinions",

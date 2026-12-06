@@ -12,6 +12,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Added
+
+- **`krokai library --refresh` names which law files have a newer edition at the publisher; `--apply` takes them in.**
+  A matter's law folder is a snapshot: a quotation of text the publisher has since revised still read VERIFIED, and
+  refreshing meant `krokai fetch` + `krokai intake` per norm. The command downloads again every law file the register
+  has a download record for - robots.txt of each host first, read the RFC 9309 way with krokai's own client (Python's
+  own reader refused every page of uscis.gov, and before 3.13.14 / 3.14.5 it reads rules first-match), a random 3-11 s
+  between two requests to one host and longer where the host asks (uscis.gov: 10 s) - into a staging folder, never
+  your inbox. It compares the publisher's TEXT, not its bytes: a Policy Manual chapter's bytes changed with no change
+  in text (14 of 14 chapters, nine days apart), and the site menu and the manual-wide «Current as of» date move on
+  every chapter (9 of 27 chapters that looked changed were not). So it reads the page's single `<main>`
+  (uscode.house.gov: its content block, the breadcrumb left out), masks only the publisher's edition stamps - a date
+  in the law's own text stays a change - and names each file: UNCHANGED, NEW EDITION (with the words that changed),
+  STALE COPY, REVIEW (it looks like another document), URL DEAD (with a download to try), REFUSED (the browser way
+  out), or NOT CHECKED (and why). An eCFR point-in-time URL moves to the day eCFR says the title is current through
+  (`up_to_date_as_of`) - the recorded URL returns its own day's text forever; eCFR's robots.txt asks automated
+  clients not to fetch `/api/versioner/v1/full/`, so those files are named with the command for a download you ask
+  for yourself. `--apply` takes each new edition in through `intake` (its revision report; the old edition is kept
+  and marked SUPERSEDED, so a quotation of the old text reads SUPERSEDED EDITION) and records the check on the
+  unchanged files. Exit 0 means every file was checked and is current. `suggest`, the recipes and
+  `doctor --probe-sites` now name `up_to_date_as_of` for eCFR's `{DATE}`.
+
 ### Fixed
 
 - **A Policy Manual chapter gets the command that downloads it, not a trip to the browser.** `suggest` built no URL

@@ -49,6 +49,9 @@ library --bank             corpus <-> bank inventory: what is downloaded and not
 library --suggest-fetches  for every banked entry with no file on disk, print the
                            ready-to-run download command (a policy memorandum: where
                            to find its PDF link)
+library --refresh          network, opt-in: which law files have a newer edition at the
+                           publisher - robots.txt first, paced per host, the text
+                           compared (never the bytes); --apply takes them in via intake
 appendix                   build the legal appendix ("Нормативная база") from banked
                            entries with a FRESH check() at build time; excluded
                            entries are listed loudly, never silently dropped

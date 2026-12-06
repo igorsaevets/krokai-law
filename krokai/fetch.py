@@ -221,12 +221,23 @@ def _refused(url, printer):
             % save_by_hand(url, _address_in(url)))
 
 
-def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, printer=print):
+def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, printer=print,
+              inbox_dir=None, outcome=None):
     """Download one URL into the inbox, byte for byte. Returns the meta dict, or None.
 
     Nothing here interprets, summarises or rewrites the body. The bytes that arrive are the bytes
     written.
+
+    K088b (`library --refresh`): `inbox_dir` - another folder under the matter for the download (the refresh's staging
+    folder, never the user's inbox); `outcome` - a dict this fills with WHY nothing was saved (`kind`: refused-host,
+    no-requests, request-failed, http + `status`, bot-wall, empty, soft404 + `why`) or `saved` + `path`, so a caller
+    can tell a dead URL from a refusal without reading the printed words.
     """
+    def _done(kind, **kw):
+        if outcome is not None:
+            outcome.update(kind=kind, **kw)
+        return None
+
     # 🔴 THE REFUSAL COMES FIRST, BEFORE ANY DEPENDENCY CHECK.
     #
     # The first version imported `requests` at the top of this function and returned early when it
@@ -242,11 +253,11 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
         printer("🔴 REFUSED before any request was made. %s" % _lookalike_why(url, cfg, packs))
         printer("   There is no flag for this one. A typosquat serving plausible text is the "
                 "single worst thing that can enter a law library: it verifies.")
-        return None
+        return _done("refused-host", why="a lookalike host")
     if kind == "unknown" and not allow_unknown:
         from .consult import host_of
         if _zone_stop(host_of(url), printer):
-            return None
+            return _done("refused-host", why="a .gov host no citation pack takes")
         printer("🔴 STOPPED. This tool knows nothing about this host - which is NOT the same as it "
                 "being fine.")
         printer("   The lookalike test staying quiet is a detector not firing, never a vouch. A "
@@ -254,7 +265,7 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
                 "into its law library under a PRIMARY SOURCE header.")
         printer("   If you have looked at it and you are sure: --allow-unknown-source. The file "
                 "will be stamped UNKNOWN either way.")
-        return None
+        return _done("refused-host", why="a host this tool knows nothing about")
 
     try:
         import requests
@@ -264,14 +275,14 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
         from .engines import command_for
         printer("`requests` is not installed, so nothing can be downloaded - it is the only network dependency in "
                 "this package, on purpose. Add it:  %s" % command_for("fetch"))
-        return None
+        return _done("no-requests")
 
     try:
         r = requests.get(url, timeout=timeout, allow_redirects=True,
                          headers={"User-Agent": _UA})
     except Exception as exc:
         printer("🔴 the request failed: %s: %s" % (type(exc).__name__, exc))
-        return None
+        return _done("request-failed", error="%s: %s" % (type(exc).__name__, exc))
 
     final = r.url
     if final != url:
@@ -284,21 +295,21 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
         if fkind == "lookalike":
             printer("🔴 REFUSED: the redirect lands on a lookalike host. Nothing was saved. %s"
                     % _lookalike_why(final, cfg, packs))
-            return None
+            return _done("refused-host", why="the redirect lands on a lookalike host")
         if fkind == "unknown" and not allow_unknown:
             from .consult import host_of
             if _zone_stop(host_of(final), printer):
                 printer("   (the redirect landed there; nothing was saved)")
-                return None
+                return _done("refused-host", why="the redirect lands on a .gov host no citation pack takes")
             printer("🔴 STOPPED: the redirect lands on a host this tool knows nothing about.")
-            return None
+            return _done("refused-host", why="the redirect lands on a host this tool knows nothing about")
         kind, head, why = fkind, fhead, fwhy
 
     if r.status_code != 200:
         printer("🔴 HTTP %d - nothing saved." % r.status_code)
         if r.status_code in (401, 403):
             _refused(final or url, printer)
-        return None
+        return _done("http", status=r.status_code)
 
     data = r.content
     ctype = r.headers.get("Content-Type", "")
@@ -317,16 +328,16 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
                     "stub. Nothing saved.")
             printer("   %s" % " ".join(probe.split())[:160])
             _refused(final or url, printer)
-            return None
+            return _done("bot-wall")
     if not data:
         printer("🔴 empty body - nothing saved.")
-        return None
+        return _done("empty")
     why404 = soft404_reason(url, final, ctype, data)                    # K016
     if why404:
         printer("🔴 HTTP 200, but %s. Nothing saved." % why404)
-        return None
+        return _done("soft404", why=why404)
 
-    inbox = os.path.join(root, INBOX)
+    inbox = os.path.join(root, inbox_dir or INBOX)
     os.makedirs(inbox, exist_ok=True)
     name = _name_from(final, ctype)
     dest = os.path.join(inbox, name)
@@ -361,6 +372,8 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
     printer("")
     printer("It is in the INBOX, which is not a sources directory and is not searched. Look at it, "
             "then:  krokai intake --address \"<citation>\"")
+    if outcome is not None:
+        outcome.update(kind="saved", path=dest)
     return meta
 
 
@@ -868,17 +881,19 @@ def _address_keys(address, packs):
 
 
 def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False, printer=print,
-           allow_low_overlap=False):
+           allow_low_overlap=False, inbox_dir=None):
     """Move everything in the inbox into the library, keyed by its citation address.
 
     Returns a list of `(status, filename, note)`. `allow_low_overlap` (K026) is the user's word that a
     newcomer sharing little text with the current edition IS its new edition - after reading both.
+    `inbox_dir` (K088b): `library --refresh --apply` hands each new edition over from its own staging
+    folder, one file at a time, so the user's inbox is never read or emptied by a refresh.
     """
     from .readers import read_any
     # K028: first make every older edition the register knows visibly old in the index - this also
     # repairs an index written before the marks existed, with nothing in the inbox.
     out = _mark_chains(root, cfg)
-    inbox = os.path.join(root, INBOX)
+    inbox = os.path.join(root, inbox_dir or INBOX)
     if not os.path.isdir(inbox):
         printer("nothing in the inbox (%s does not exist yet)" % INBOX)
         return out
