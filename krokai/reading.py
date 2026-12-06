@@ -43,6 +43,7 @@ from .extract import _alnum_projection, _occurrences
 from .facts import _ABBR
 from .normalize import normalise, prepare_quote, ellipsis_parts
 from .normalize import alnum, strip_scrape_artifacts
+from .pincite import signal as pin_signal
 from .readers import ocr_label, read_any
 from .verdicts import CLEAN, label, meaning
 from .verify import LIMITER_RE, _alnum_span
@@ -457,8 +458,11 @@ _EDGE_OPEN = re.compile(r"^[\s\"'“(\[]*(?:\.\.\.|…)")
 _EDGE_CLOSE = re.compile(r"(?:\.\.\.|…)[\s\"'”.)\]]*$")
 # K018c: «headnote» - the words stand only in a decision's headnote (`verify.zone_of`): not the authority's own words,
 # so it ranks with «another speaker».
-PRIORITY = ("ocr", "speaker", "headnote", "modal", "limiter", "omitted", "uncited", "digits")
-NAMES = {"ocr": "an OCR layer", "speaker": "another speaker", "headnote": "the headnote only", "modal": "may against must",
+# K111b: «pin» - the citation's pincite names a printed page the words are not on (`pincite.signal`): the reader who
+# follows it finds other words, so it ranks right after the zone facts.
+PRIORITY = ("ocr", "speaker", "headnote", "pin", "modal", "limiter", "omitted", "uncited", "digits")
+NAMES = {"ocr": "an OCR layer", "speaker": "another speaker", "headnote": "the headnote only",
+         "pin": "a pincite to another page", "modal": "may against must",
          "limiter": "a limiter next to the words", "omitted": "words left out", "uncited": "no citation beside it",
          "digits": "numbers"}
 
@@ -641,6 +645,9 @@ def signals(row, pas, claims):
     if (row.get("zone") or {}).get("zone") == "headnote":
         out.append(("headnote", "the words stand only in the decision's headnote - the summary added above the opinion "
                     "when it was published - and nowhere in the opinion itself"))
+    pin = pin_signal(row)                                   # K111b
+    if pin:
+        out.append(("pin", pin))
     pm = _PERMIT.search(q)
     if pm:
         for c in claims:

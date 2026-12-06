@@ -16326,6 +16326,227 @@ def suite_k052_placeholders(tmp):
        and "[8] unfilled placeholders in filed documents (tier A): 0 in 0 file(s)  OK" in out4, out4[-600:])
 
 
+def suite_k111b_pincite(tmp):
+    """K111b (2026-12-06): the draft's pincite against the printed page of the match. Before: `check` named the printed
+    page («PDF page 2 of 5, printed page 297») and nothing compared it with the pincite beside the quotation, so the
+    right words under a pincite to another page read VERIFIED and silent (a filed petition quoted a decision's headnote
+    under the opinion's page - private record K111). Synthetic fixtures only. Every pin red on 28e5ca2."""
+    import json
+    import subprocess as _sp
+    try:
+        from krokai import pincite as P
+    except ImportError as exc:
+        ok("k111b: the pincite reader exists (krokai.pincite)", False, repr(exc))
+        P = None
+    if P is not None:
+        en = chr(0x2013)
+        g = [P.read_pins(s)[0] for s in (", 376 (BIA 2010)", ", 375-76 (BIA 2010)", ", 805" + en + "06 (AAO 2012)",
+                                         ", 99-101.", ", 375 & n.3, 380.", ", at 376.", ", 375-\n76 (BIA 2010)",
+                                         ", 72934 and 72936 (Oct. 1, 2023)")]
+        ok("k111b: a pincite is read - one page, a span with the dropped digits spliced back («375-76», «805-06»), a "
+           "full span, a footnote, several pins, «at», a span broken at a line end, two pages joined by «and»",
+           g == [[(376, 376)], [(375, 376)], [(805, 806)], [(99, 101)], [(375, 375), (380, 380)], [(376, 376)],
+                 [(375, 376)], [(72934, 72934), (72936, 72936)]], str(g))
+        n = [P.read_pins(s)[0] for s in (", 3 CFR, 1959-1963 Comp.", ", 26 I&N Dec. 1 (BIA 2013)", ", 4 70",
+                                         ", 8/1975", ", 376\nThe Board", ", attorney fees")]
+        ok("k111b: what is not a pincite stays out - a CFR title, the next citation's volume, a PDF's split digits, a "
+           "date, a number running into the next word", n == [[]] * 6, str(n))
+        o = [P.read_pins(s)[0] for s in (", 103054 (Dec. 18, 2024)", ", *5 (BIA 2010)", ", passim.")]
+        ok("k111b: a six-digit Federal Register page is one pin; a star page and «passim» are read, never compared",
+           o == [[(103054, 103054)], ["*"], ["passim"]], str(o))
+        j = [P.judge([(376, 376)], 369, [(369, 369)])[0], P.judge([(376, 376)], 369, [(376, 376)])[0],
+             P.judge([(375, 375)], 369, [(375, 376)])[0], P.judge([], 369, [(372, 372)])[0],
+             P.judge([], 369, [(369, 369)])[0], P.judge([(36, 36)], 369, [(372, 372)])[0],
+             P.judge([(376, 376)], 369, [None])[0], P.judge(["*"], 369, [(372, 372)])[0]]
+        ok("k111b: the states - mismatch, holds, runs on, no pin, a first-page quotation holds without one, below the "
+           "first page, printed page unknown, a star page",
+           j == ["mismatch", "holds", "runs on", "no pin", "holds", "below first page", "not compared", "not compared"],
+           str(j))
+        far = P.judge([(905, 905)], 884, [(890, 890)], (884, 899))
+        ok("k111b: a pincite outside the pages the file prints says so", far[0] == "mismatch"
+           and "page 905 is not a page of this file; it prints 884-899" in far[1], str(far))
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def cli(*args):
+        p_ = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env,
+                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p_.returncode, (p_.stdout or "") + (p_.stderr or "")
+
+    def fill(tag):
+        return "\n".join("Filler line %d of the %s page keeps this fixture above every reader floor." % (i, tag)
+                         for i in range(6))
+
+    def matter(name):
+        root = os.path.join(tmp, name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+            "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+            "citation_packs": ["us-immigration", "us-federal"]}))
+        return root
+
+    FX = "The Secretary may extend the period of admission for good cause shown in each fixture case."
+    FY = "Each extension granted under this fixture rule shall be published within thirty days of the grant."
+    FZ = "An applicant who files late must show that the delay was reasonable and beyond the applicant's control."
+    FW = "The agency will not accept a request filed more than one year after the period of admission ended."
+    FS = "The notice explains how a petitioner may request expedited processing of a pending fixture benefit."
+    FT = "Requests that do not include supporting evidence will be denied without further notice to the requester."
+    FV = "A copy of every notice issued under this fixture part shall be kept in the record of the proceeding."
+    FY2 = "The period of admission may be extended only once under this fixture provision for each applicant."
+    FQ = "Nothing in this fixture rule limits the authority of an officer to request additional evidence."
+
+    def law_fr(root):
+        io.open(os.path.join(root, "law", "91FR41299-fixture-rule.txt"), "w", encoding="utf-8").write(
+            "[Federal Register Volume 91, Number 99 (Monday, May 4, 2026)]\n[Rules and Regulations]\n"
+            "[Pages 41299-41303]\n\nThe lead paragraph of this fixture rule stands before the first page marker.\n%s\n\n"
+            "[[Page 41300]]\n\n%s\n%s\n%s\n\n[[Page 41301]]\n\n%s\n%s\n%s\n\n[[Page 41302]]\n\n%s\n%s\n%s\n%s\n\n"
+            "[[Page 41303]]\n\n%s\n%s\n" % (fill("lead"), fill("41300"), FX, FV, fill("41301"), FY, FY2, fill("41302"),
+                                            FZ, FW, FV, fill("41303"), FQ))
+        io.open(os.path.join(root, "law", "89FR103050-fixture-notice.txt"), "w", encoding="utf-8").write(
+            "[Federal Register Volume 89, Number 244 (Wednesday, December 18, 2024)]\n[Notices]\n"
+            "[Pages 103050-103055]\n\nThe lead paragraph of this fixture notice stands before its first marker.\n%s\n\n"
+            "[[Page 103051]]\n\n%s\n\n[[Page 103054]]\n\n%s\n%s\n\n[[Page 103055]]\n\n%s\n%s\n"
+            % (fill("lead"), fill("103051"), fill("103054"), FS, fill("103055"), FT))
+
+    root = matter("k111bm")
+    law_fr(root)
+    io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(
+        'Under 91 Fed. Reg. 41299, 41300 (May 4, 2026), "%s"\n\n'
+        'The rule says, 91 FR 41299, 41302, that "%s"\n\n'
+        'As 91 FR 41299 (May 4, 2026) explains, "%s"\n\n'
+        'The rule, 91 Fed. Reg. 41299, 3 CFR, 1959-1963 Comp. (2026), says: "%s"\n\n'
+        'See 89 FR 103050, 103054 (Dec. 18, 2024): "%s"\n\n'
+        'And 89 FR 103050, 103054: "%s"\n\n'
+        'The record rule, 91 FR 41299, 41302, says "%s"\n\n'
+        'Under 91 FR 41299, 41301, "%s" (see also 91 FR 41299, 41303).\n\n'
+        'The rule, 91 FR 41299, 41300, is long, and this sentence keeps the citation far from the quotation that '
+        'follows it - more than a hundred and forty characters away: "%s"\n'
+        % (FX, FY.replace("within thirty", "within, thirty"), FZ, FW, FS, FT, FV, FY2, FQ))
+    out_dir = os.path.join(tmp, "k111bo")
+    rc, out = cli("check", "--dir", root, "--out", out_dir, "--strict")
+
+    def read(d, name):
+        p_ = os.path.join(d, name)
+        return io.open(p_, encoding="utf-8").read() if os.path.exists(p_) else ""
+
+    rows = (json.loads(read(out_dir, "result.json") or "{}")).get("rows", [])
+
+    def pins(marker, rs=None):
+        r = next((r for r in (rows if rs is None else rs) if marker in r["quote"]), {})
+        return [(p.get("state"), p.get("pin")) for p in r.get("pin") or ()], r
+
+    st = {k: pins(m) for k, m in (("X", "good cause shown in each"), ("Y", "published within"),
+                                  ("Z", "files late"), ("W", "more than one year"), ("S", "expedited"),
+                                  ("T", "supporting evidence"))}
+    ok("k111b: a Federal Register pincite against the page markers - holds, a pincite to another page, no pincite on a "
+       "later page", st["X"][0] == [("holds", "41300")] and st["Y"][0] == [("mismatch", "41302")]
+       and st["Z"][0] == [("no pin", "")], str({k: v[0] for k, v in st.items()}) + " || " + out[-400:])
+    ok("k111b: «, 3 CFR, 1959-1963 Comp.» after a Federal Register citation is no pincite - the words on a later page "
+       "read «no pin», never «below the first page»", st["W"][0] == [("no pin", "")], str(st["W"][0]))
+    ok("k111b: six-digit Federal Register pages - one holds, one names the page the words are not on in full",
+       st["S"][0] == [("holds", "103054")] and st["T"][0] == [("mismatch", "103054")]
+       and "page 103054; the words stand on printed page 103055" in (st["T"][1].get("pin") or [{}])[0].get("note", ""),
+       str((st["S"][0], st["T"][0])))
+    more = {k: pins(m)[0] for k, m in (("V", "kept in the record"), ("Y2", "extended only once"),
+                                       ("Q", "limits the authority"))}
+    ok("k111b: words a source prints on two pages hold under a pincite to the SECOND; a second pincite to the same "
+       "file in the same paragraph (the next sentence's) yields to the one that holds; a citation outside the near "
+       "ring pins nothing", more == {"V": [("holds", "41302")], "Y2": [("holds", "41301")], "Q": []}, str(more))
+    ok("k111b: a pincite mismatch is never a verdict - the VERIFIED row stays VERIFIED, the flagged one keeps its own "
+       "verdict", st["T"][1].get("verdict") == "VERIFIED" and st["Y"][1].get("verdict") == "PUNCTUATION",
+       str((st["T"][1].get("verdict"), st["Y"][1].get("verdict"))))
+    ok("k111b: ONE console line for the filed tiers, and the exit code of `--strict` unchanged",
+       "🔴 PINCITE, tiers A+B: 2 quotation(s) cite a printed page their words are not on" in out
+       and out.count("PINCITE, tiers A+B") == 1 and rc == 0, "rc=%s || %s" % (rc, out[-700:]))
+    md, rl = read(out_dir, "REPORT.md"), read(out_dir, "READING-LIST.md")
+    ok("k111b: REPORT.md - the section names the VERIFIED row with both numbers; the flagged row's «Found in» line "
+       "carries the pincite state; the softer states in their own section",
+       "## 🔴 Pincite and printed page disagree - 2" in md and "89 FR 103050, 103054 - VERIFIED" in md
+       and "the draft's pincite: page 103054; the words stand on printed page 103055" in md
+       and "· pincite: 91 FR 41299, 41302 - mismatch" in md
+       and "## 🟡 Pincite to check, tiers A+B - 2" in md, md[-1500:])
+    ok("k111b: READING-LIST.md - a clean quotation under a pincite to another page carries the `pin` fact (the "
+       "PUNCTUATION row is clean too)",
+       "a pincite to another page 2" in rl and "the draft cites 89 FR 103050, 103054" in rl, rl[:800])
+
+    # -- the green path: every pincite holds - no line, no section -------------------------------------------------
+    g_root = matter("k111bg")
+    law_fr(g_root)
+    io.open(os.path.join(g_root, "case", "petition.md"), "w", encoding="utf-8").write(
+        'Under 91 Fed. Reg. 41299, 41300 (May 4, 2026), "%s"\n\nSee 89 FR 103050, 103054: "%s"\n' % (FX, FS))
+    g_out = os.path.join(tmp, "k111bgo")
+    g_rc, g_txt = cli("check", "--dir", g_root, "--out", g_out)
+    g_rows = (json.loads(read(g_out, "result.json") or "{}")).get("rows", [])
+    ok("k111b: green path - pincites that hold print no line and no section, and result.json says «holds»",
+       "PINCITE" not in g_txt and "Pincite and printed page disagree" not in read(g_out, "REPORT.md")
+       and sorted(s for r in g_rows for s, _p in pins(r["quote"][:30], g_rows)[0]) == ["holds", "holds"]
+       and g_rc == 0, g_txt[-500:])
+
+    # -- a decision PDF with printed numbers (PyMuPDF builds it; a bare leg skips) ---------------------------------
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k111b decision-PDF pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+    D0 = "An applicant for this fixture benefit must establish eligibility by a preponderance of the evidence."
+    D1 = "A petitioner who seeks the fixture classification bears the burden of proof in these proceedings."
+    D2 = "The director must consider the totality of the evidence submitted in support of the fixture petition."
+    D3 = "Evidence that is relevant, probative, and credible may be sufficient to meet the fixture standard here."
+    D4 = "The Board will not disturb the director's findings of fact unless they are clearly erroneous here."
+    D6 = "This order closes the fixture proceedings and returns the record to the service center for action."
+    p_root = matter("k111bp")
+    doc = fz.open()
+    for lines in (["369", "Matter of FIXTURE", "In Visa Petition Proceedings", D0, D1], ["370", D2], ["371", D3],
+                  ["372", D4], ["373", "The closing page of the fixture decision."], [D6]):
+        pg = doc.new_page()
+        for k, ln in enumerate(lines + ["Filler line %d of this decision page keeps it above every reader floor." % i
+                                        for i in range(6)]):
+            pg.insert_text((50, 60 + 14 * k), ln, fontsize=9)
+    doc.save(os.path.join(p_root, "law", "Matter-of-Fixture-27-IN-Dec-369.pdf"))
+    doc.close()
+    cite = "Matter of Fixture, 27 I&N Dec. 369"
+    io.open(os.path.join(p_root, "case", "petition.md"), "w", encoding="utf-8").write(
+        '%s (BIA 2026): "%s"\n\n%s, 372 (BIA 2026): "%s"\n\n%s, 370 (BIA 2026): "%s"\n\n'
+        '%s (BIA 2026), held: "%s" 27 I&N Dec. at 371.\n\n%s, 36 (BIA 2026): "%s"\n\n%s, 371 (BIA 2026): "%s"\n'
+        % (cite, D0, cite, D1, cite, D2, cite, D3, cite, D4, cite, D6))
+    io.open(os.path.join(p_root, "case", "letter.md"), "w", encoding="utf-8").write(
+        '%s, 372 (BIA 2026): "%s"\n\nSee 91 Fed. Reg. 41299, 41300: "%s"\n\n%s (BIA 2026): "%s" 27 I&N Dec. at 999.\n'
+        % (cite, D2, D4, cite, D3))
+    p_out = os.path.join(tmp, "k111bpo")
+    p_rc, p_txt = cli("check", "--dir", p_root, "--out", p_out)
+    p_rows = (json.loads(read(p_out, "result.json") or "{}")).get("rows", [])
+
+    def by_file(marker):
+        r = next((r for r in p_rows if marker in r["quote"]), {})
+        return sorted((p["file"].replace(chr(92), "/").split("/")[-1], p["state"], p["pin"]) for p in r.get("pin") or ())
+
+    d = {k: by_file(m) for k, m in (("0", "preponderance"), ("1", "burden of proof"), ("2", "totality"),
+                                    ("3", "probative"), ("4", "clearly erroneous"), ("6", "closes the fixture"))}
+    ok("k111b: a decision PDF - words on its first page under a later page's pincite (the headnote shape) named; a "
+       "first-page quotation without a pincite holds; an exact pincite holds",
+       d["1"] == [("petition.md", "mismatch", "372")] and d["0"] == [("petition.md", "holds", "")]
+       and ("petition.md", "holds", "370") in d["2"], str(d) + " || " + p_txt[-400:])
+    ok("k111b: one quotation in two files under two pincites - two answers, one per file",
+       d["2"] == [("letter.md", "mismatch", "372"), ("petition.md", "holds", "370")], str(d["2"]))
+    ok("k111b: a short form «27 I&N Dec. at 371» bound by the full citation's volume answers for it (the full "
+       "citation's «no pin» dropped); one outside the pages the file prints is not compared",
+       ("petition.md", "holds", "371") in d["3"] and not any(s == "no pin" and f == "petition.md" for f, s, _p in d["3"])
+       and not any(p_ == "999" for _f, _s, p_ in d["3"]), str(d["3"]))
+    ok("k111b: a pincite before the decision's first page is «below first page»; an address naming another document "
+       "is not compared; a page that prints no number is not compared",
+       d["4"] == [("petition.md", "below first page", "36")] and d["6"] == [("petition.md", "not compared", "371")],
+       str((d["4"], d["6"])))
+    ok("k111b: the decision PDF run prints the console line for its two mismatches and exits 0",
+       "🔴 PINCITE, tiers A+B: 2 quotation(s)" in p_txt and p_rc == 0, p_txt[-500:])
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -16414,6 +16635,7 @@ def main():
         suite_k089_engines(tmp)
         suite_k007_ocr(tmp)
         suite_k052_placeholders(tmp)
+        suite_k111b_pincite(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

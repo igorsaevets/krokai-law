@@ -10,6 +10,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Added
+
+- **`check` compares the pincite beside a quotation with the page the source prints (K111b).** `quote` and `check`
+  already named the printed page of every match («PDF page 2 of 5, printed page 297»), yet nothing compared it with
+  the pincite the draft writes («21 I&N Dec. 296, 299»): the right words under a pincite to another page read
+  VERIFIED and silent. Measured on six filed papers: 4 pincites could be compared and 1 was wrong - a decision's
+  headnote, printed on its first page, quoted under the page of the opinion. EOIR's citation rule (Policy Manual,
+  Part VII, Appendix G) asks for «the precise page number(s) on which the point appears». Now an I&N Dec. or Federal
+  Register citation in a quotation's near ring, whose address names the file the words were found in, has its pincite
+  read and compared per draft file: one `🔴 PINCITE` console line for tiers A+B, a REPORT.md section «Pincite and
+  printed page disagree» for EVERY verdict (VERIFIED included) with both numbers, a 🟡 section for a passage that runs
+  past its pincite, no pincite on a later page and a pincite before the first page, the state on a flagged row's
+  «Found in» line, `pin` in result.json and a `pin` fact in READING-LIST.md. Never a verdict and never the exit code:
+  a gate would reward deleting the pincite. The grammar was measured on 534 law files: spans with dropped digits
+  («375-76», «805-06» are spliced back), footnotes, «at», several pins, six-digit Federal Register pages, and a pin
+  must end at a terminator («, 3 CFR, 1959-1963 Comp.» is not one). A short form «21 I&N Dec. at 299» counts when its
+  volume is bound and its page is one the file prints; a pincite in another paragraph is not this quotation's. New
+  module `krokai/pincite.py` (stdlib only); `PackSet.find_positions(..., ends=True)` and
+  `extract.citation_sites` share `citation_window`'s one locate-and-ring walk.
+
 ## [0.30.0] - 2026-12-06
 
 Take this update even if you skip most: on every earlier version `gate` — the outbound check run

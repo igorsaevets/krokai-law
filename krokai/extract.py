@@ -242,32 +242,61 @@ def citation_window(body, quote, packs, near=140, far=400):
 
     🔴 K104d: both rings are counted in the characters the PAGE shows - see `_page`.
     """
+    return citation_sites(body, quote, packs, near, far)[:2]
+
+
+def citation_sites(body, quote, packs, near=140, far=400):
+    """`citation_window`'s two rings and, third, K111b's reading of the near ring: `[(citation, after)]` - each near
+    citation in page order with the page text written right after it (where a pincite stands: «21 I&N Dec. 296, 299»).
+    ONE walk for both - the R76 lesson: a second locate-and-ring for the pincite would drift from the address's."""
+    ring = _ring(body, quote, packs, far)
+    if ring is None:
+        return [], [], []
+    page, a, b, hits = ring
+    near_c, far_c, after = [], [], []
+    for text, pos, end in hits:
+        if text not in far_c:
+            far_c.append(text)
+        inside = a <= pos < b
+        if not inside and (a - near <= pos < b + near):
+            if text not in near_c:
+                near_c.append(text)
+            # K111b: a pincite in ANOTHER paragraph belongs to another sentence - the ring is 140 characters wide and
+            # crosses a paragraph break, so the next paragraph's «21 I&N Dec. 296, 299» would pin this quotation too.
+            if _PARA_BREAK.search(page[end:a] if end <= a else page[b:pos] if pos >= b else ""):
+                continue
+            cut = page[end: end + _AFTER_LEN]
+            if end + _AFTER_LEN >= len(page):
+                cut += "\n\n"                       # the page ends here: the end of the text ends a pincite too
+            after.append((text, cut))
+    return near_c, far_c, after
+
+
+_AFTER_LEN = 160    # K111b: «, 1012-15 & n.3, 1020 n.4» and more fit; a pincite never runs that far
+
+
+def _ring(body, quote, packs, far):
+    """Locate the quotation in the raw draft and read the citations around it on its page: `(page, a, b, hits)` -
+    `page` the text the offsets index (the rendered view, or the raw text when nothing renders away), `[a, b)` the
+    quotation's span there, `hits` `[(citation, start, end)]` in page offsets; None when the quotation is not there."""
     probe = quote[:60]
     idx = body.find(probe)
     qlen = len(quote)
     if idx < 0:
         idx, qlen = _alnum_locate(body, quote)
         if idx < 0:
-            return [], []
+            return None
     view, offs = _page(body)
     if offs is None:                    # nothing to render: the raw text IS the page - the old arithmetic, byte for byte
         a, b, lo = idx, idx + qlen, max(0, idx - far)
-        hits = packs.find_positions(body[lo: b + far])
+        hits = packs.find_positions(body[lo: b + far], ends=True)
+        page = body
     else:                               # the quotation's span on the page; both rings cut and counted there
         a, b = bisect.bisect_left(offs, idx), bisect.bisect_left(offs, idx + qlen)
         lo = max(0, a - far)
-        hits = packs.find_positions(view[lo: b + far], rendered=True)
-
-    near_c, far_c = [], []
-    for text, rel in hits:
-        if text not in far_c:
-            far_c.append(text)
-        pos = lo + rel
-        inside = a <= pos < b
-        if not inside and (a - near <= pos < b + near):
-            if text not in near_c:
-                near_c.append(text)
-    return near_c, far_c
+        hits = packs.find_positions(view[lo: b + far], rendered=True, ends=True)
+        page = view
+    return page, a, b, [(t, lo + s, lo + e) for t, s, e in hits]
 
 
 # 🔴 K104d (2026-12-01): THE RINGS AROUND A QUOTATION ARE COUNTED IN THE CHARACTERS ITS PAGE SHOWS, NOT RAW MARKDOWN.

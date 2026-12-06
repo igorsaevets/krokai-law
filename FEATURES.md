@@ -1425,7 +1425,7 @@ than the design.
 | 26 | A question containing a fragment of its expected answer; **five channels agreed** with the asker's own error | `anchor_warnings()` |
 | 27 | A policy refusal that still emitted the completion marker and passed every mechanical check | research framing + reading the answer |
 | 28 | A manual unchanged for two years while the programme was suspended by other means | the two-question rule |
-| 29 | Right words, wrong pincite — headnote quoted, opinion cited | **not caught**; needs a reader |
+| 29 | Right words, wrong pincite — headnote quoted, opinion cited | **named beside the verdict** where the file prints its pages (K111b); elsewhere needs a reader |
 | 30 | A verdict list where one verdict was both dangerous and clean | a self-test invariant |
 | 31 | The second opinion split into a separate program, taking four **trust** controls with it | `consult.py`; the line redrawn (three of the four returned; the record of what was sent was cut instead) |
 | 32 | A grader reading prose, marking FAILED the honest refusal its own brief asks for | machine codes + 5 negative controls |
@@ -1509,9 +1509,12 @@ than the design.
 - **The right words under a pincite to the wrong page of the right document** (incident 29). A
   published checklist quoted a decision's editorial *headnote* while citing the page of the *opinion*,
   where the sentence differs by one word that mattered. Both sentences are genuinely in the PDF. **No
-  string comparison can catch this, and this one never will.** It needs a reader — a person, or a
-  model given the source window and asked two specific questions: *is the address right* and *was a
-  condition excised*.
+  string comparison can catch this, and the verdict never will.** Since K111b a reader beside it does,
+  where the file proves its pages: an I&N Dec. or Federal Register citation whose address names the
+  file has its pincite compared with the printed page of the match (`check`: a console line and
+  REPORT.md «Pincite and printed page disagree», never the exit code). A file that prints no page
+  numbers, a section citation and «Id.» still need a reader — a person, or a model given the source
+  window and asked two specific questions: *is the address right* and *was a condition excised*.
 - **OCR.** Files without a text layer are listed for you to run through a real OCR engine. 🔴 Never a
   language model: it produces plausible text, plausible text becomes a quotation, and the quotation is
   then treated as the primary source.

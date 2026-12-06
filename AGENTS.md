@@ -137,7 +137,9 @@ verified there was verified against what the OCR engine read - check it against 
 name both: `PDF page 4 of 12, printed page 299`. The printed page is what the page itself shows - a
 reprint's own number, a GPO text's `[[Page 41300]]` marker - and it is named only where the file
 proves it; `printed page unknown` is an answer, not a gap to fill from the file name or by counting
-pages. A slip opinion prints its own pages, not the reporter's.
+pages. A slip opinion prints its own pages, not the reporter's. `check` compares an I&N Dec. or Federal
+Register pincite with the printed page of the match and names one that points elsewhere (`🔴 PINCITE`,
+REPORT.md «Pincite and printed page disagree») whatever the verdict: correct the pincite, never delete it.
 
 **A headnote is not the holding.** In an I&N Dec. decision `quote` and `check` name the zone of a match:
 `zone: the opinion`, `zone: the headnote only, not the opinion` (the summary EOIR adds when it publishes

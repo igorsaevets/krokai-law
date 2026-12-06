@@ -449,7 +449,11 @@ two that do). A Federal Register or Statutes at Large text from GPO is paged by 
 (`printed pages 41300-41301`, `110 STAT. 3009-546`). Where the source proves nothing - no numbers,
 two sequences, a page outside the numbered ones - the line says `printed page unknown` and why. It
 is the page the file prints: a reprint of the reporter prints the reporter's page, a slip opinion
-its own, so compare a pincite with it only when the file is the reporter's print.
+its own, so compare a pincite with it only when the file is the reporter's print. `check` makes that
+comparison itself for I&N Dec. and Federal Register citations whose address names the file the words
+were found in: `🔴 PINCITE` on the console and «Pincite and printed page disagree» in REPORT.md when
+the words stand on another page than the pincite names - whatever the verdict, VERIFIED included,
+and never in the exit code (fix the pincite; deleting it would only hide the point's page).
 
 **The zone of a decision.** In an I&N Dec. decision `quote` and `check` also name the part the words
 stand in: `zone: the opinion`; `zone: the headnote only, not the opinion` - the summary EOIR adds above
@@ -559,10 +563,12 @@ work than maintaining this.
 
 - **It does not know whether a rule is still in force.** It compares against the copy on your disk.
   A repealed regulation verifies perfectly.
-- **It cannot catch the right words under a pincite to the wrong page of the right document.** A
+- **It catches the right words under a pincite to the wrong page only where the page is printed.** A
   published checklist once quoted a decision's editorial headnote while citing the page of the
   opinion, where the sentence reads differently by one word that mattered. Both sentences are
-  genuinely in the PDF. This tool says *verified* about that, and always will.
+  genuinely in the PDF, so the verdict says *verified*, and always will; beside it, `check` names the
+  pincite when the file prints its page numbers (an I&N Dec. reprint, a GPO text's page markers). A
+  file that prints none, a section citation and «Id.» stay a human check.
 - **It is not a lawyer and gives no advice.** It answers one question: are these words in that
   document.
 - **A flag can mean the tool is wrong.** Your downloaded copy of a source may itself be incomplete —

@@ -34,7 +34,8 @@ from . import eoir as eoir_mod
 from . import facts as facts_mod
 from .citations import load_packs
 from .corpus import Corpus, walk
-from .extract import extract_quotes, citation_window, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
+from .extract import extract_quotes, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
+from . import pincite as pin_mod
 from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, left_out, page_of, split_join, zone_of
@@ -170,9 +171,10 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                                "cited": ne["cited"], "unpaired": ne["unpaired"]})
             for q in qs:
                 key = q.strip().lower()
-                rec = uniq.setdefault(key, {"quote": q, "sites": []})
-                near, far = citation_window(body, q, packs)
+                rec = uniq.setdefault(key, {"quote": q, "sites": [], "reads": []})
+                near, far, after = citation_sites(body, q, packs)
                 rec["sites"].append({"tier": t, "file": rel, "near": near, "far": far})
+                rec["reads"].append(pin_mod.read_site(after, packs))      # K111b: the pincites beside it, per site
 
     # 🔴 K109: a document a drafter may file in a format `check` does not read (a .pdf beside the drafts) was named
     # nowhere. Named now for tiers A and B (what `--strict` covers) and kept OUT of the exit code: the tool cannot tell
@@ -246,6 +248,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                    "reading_from": os.path.relpath(c["reading_from"], cfg.root)
                    if c["reading_from"] else ""}
                   for c in copies_check(rec["quote"], verdict, where, corpus)]
+        page = page_of(rec["quote"], where, corpus)
+        # K111b: each site's page-reporter pincite against the printed page of the match - never the verdict
+        pin = pin_mod.judge_row(rec["sites"], rec["reads"], where, page, keymap, corpus)
         rows.append({"verdict": verdict, "detail": detail, "quote": rec["quote"], "kind": kind,
                      "where": os.path.relpath(where, cfg.root) if where else "",
                      "where_abs": where or "",
@@ -254,10 +259,12 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                      # K024: the source text this verdict was read from is an OCR layer
                      "ocr_layer": corpus.ocr_layer(where), "ocr_cited": ocr_cited,
                      # K018: the PDF page(s) the words stand on, or why no page can be named
-                     "page": page_of(rec["quote"], where, corpus),
+                     "page": page,
                      # K018c: the zone of a decision the words stand in (headnote / opinion / separate)
                      "zone": zone_of(rec["quote"], where, corpus),
                      "copies": copies})
+        if pin:
+            rows[-1]["pin"] = pin
         if not quiet and i % 200 == 0:
             printer("   ...%d/%d (%.0f s)" % (i, len(uniq), time.time() - t1))
 
@@ -1068,6 +1075,10 @@ def print_summary(res, lang="en", printer=print):
         printer("ℹ SPLIT QUOTATIONS: %d quotation(s) are pieces of one source passage quoted right beside "
                 "each other - graded together (%d at every place they are used); REPORT.md «Split "
                 "quotations read together» lists them." % (len(sp), sum(1 for j in sp if j["places"] == j["of"])))
+    # K111b: a pincite naming a page the words are not on - its own line, whatever the verdict; never in the counts.
+    pl = pin_mod.console_line(res["rows"])
+    if pl:
+        printer(pl)
     # K046: sentences that cite the fact bank - a red one in tiers A+B counts in the exit code below.
     for ln in facts_mod.console_lines(res.get("facts")):
         printer(ln)
@@ -1142,6 +1153,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += _editions_md(res)
     md += eoir_mod.report_md(res.get("decisions"))                # K043b
     md += cl_mod.report_md(res.get("federal"))                    # K043c
+    md += pin_mod.report_md(res["rows"])                          # K111b: every verdict, VERIFIED included
     md += _ocr_md(res, cfg.root)                                  # K024
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
@@ -1232,9 +1244,10 @@ def write_report(res, cfg, out_dir, lang="en"):
             if len(r["sites"]) > 12:
                 md += ["* … and %d more" % (len(r["sites"]) - 12)]
             if r["where"]:
-                md += ["", "Found in: `%s`%s%s" % (r["where"], " - %s" % r["page"]["label"]
-                                                   if r.get("page") else "",
-                                                   " · %s" % r["zone"]["label"] if r.get("zone") else "")]
+                md += ["", "Found in: `%s`%s%s%s" % (r["where"], " - %s" % r["page"]["label"]
+                                                     if r.get("page") else "",
+                                                     " · %s" % r["zone"]["label"] if r.get("zone") else "",
+                                                     pin_mod.found_in(r))]                  # K111b
                 if r.get("ocr_layer"):
                     md += ["", "🟡 %s. The difference may be the OCR's misread, not the drafter's."
                            % ocr_label(r["ocr_layer"])]

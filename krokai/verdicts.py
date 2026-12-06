@@ -33,11 +33,16 @@ is not true.
 No string comparison can catch **the right words under a pincite to the wrong page of the right
 document**. Measured: a published checklist quoted a decision's editorial *headnote* while citing
 the page of the *opinion*, where the sentence reads differently by one word that matters. Both
-sentences are genuinely in the PDF, so this tool says VERIFIED and always will. String comparison
-cannot tell a *headnote* sentence from an *opinion* sentence on another page of the same file;
-that is a stated limit, not a missing detector. A second reader that checked pincite against page
-is not in this package. Until one exists, a headnote-shaped quotation under an opinion pincite is
-a human check, not a tool result.
+sentences are genuinely in the PDF, so the VERDICT says VERIFIED and always will. String comparison
+cannot tell a *headnote* sentence from an *opinion* sentence on another page of the same file.
+Since K111b a second reader stands BESIDE the verdict (`pincite.py`): an I&N Dec. or Federal
+Register citation whose address names the file the words were found in has its pincite compared
+with the printed page of the match - REPORT.md «Pincite and printed page disagree», a console line,
+never a verdict and never the exit code. It is still blind to a file that prints no page numbers
+(no reprint numbering, no GPO page markers), a section citation (CFR, U.S.C., the Policy Manual -
+no page to compare), «Id.» / «supra», and federal reporters; there a headnote-shaped quotation
+under an opinion pincite is a human check, not a tool result (the zone line helps: `zone: the
+headnote only`).
 """
 from __future__ import annotations
 

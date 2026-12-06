@@ -225,7 +225,7 @@ class Pack(object):
                 out.append(s)
         return out
 
-    def find_positions(self, text, rendered=False):
+    def find_positions(self, text, rendered=False, ends=False):
         """`(citation_string, start_offset)` for each hit. The offset is what lets a caller tell
         an address standing NEXT TO a quotation from a cross-reference standing INSIDE it.
 
@@ -234,13 +234,20 @@ class Pack(object):
         `text` is already the page (a slice of a view): it is read as it stands, never rendered a second time (an
         escaped asterisk, a literal one on the page, would read as emphasis again), and the offsets are its own."""
         view, offs = (text or "", None) if rendered else rendered_view(text or "")
-        return self._positions(view, offs)
+        return self._positions(view, offs, ends)
 
-    def _positions(self, view, offs):
+    def _positions(self, view, offs, ends=False):
+        """K111b: ``ends`` - each hit also carries where it ENDS (`(string, start, end)`), so a caller can read the
+        pincite written right after it; the string is whitespace-collapsed and its length is no measure of that."""
         out = []
         for _sh, rx in self._rx:
             for m in rx.finditer(view):
-                out.append((" ".join(m.group(0).split()), m.start() if offs is None else offs[m.start()]))
+                s = " ".join(m.group(0).split())
+                if offs is None:
+                    st, en = m.start(), m.end()
+                else:
+                    st, en = offs[m.start()], offs[max(m.start(), m.end() - 1)] + 1
+                out.append((s, st, en) if ends else (s, st))
         return sorted(out, key=lambda t: t[1])
 
     # -- turning a citation string into a comparable key ---------------------------------------
@@ -524,11 +531,11 @@ class PackSet(object):
                     out.append(c)
         return out
 
-    def find_positions(self, text, rendered=False):
+    def find_positions(self, text, rendered=False, ends=False):
         view, offs = (text or "", None) if rendered else rendered_view(text or "")       # K104d: see Pack's
         out = []
         for p in self.packs:
-            out.extend(p._positions(view, offs))
+            out.extend(p._positions(view, offs, ends))                                   # K111b: ends - see Pack's
         return sorted(out, key=lambda t: t[1])
 
     def keys(self, cites):
