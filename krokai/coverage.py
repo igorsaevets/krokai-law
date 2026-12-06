@@ -61,7 +61,7 @@ import re
 from .normalize import normalise, strip_markdown
 
 __all__ = ["parse_addresses", "parse_bank_entries", "related", "sub_levels",
-           "analyse", "render_report", "corpus_bank_inventory", "controls_pass",
+           "read_drafts", "DOC_FORMATS", "FORMAT_WHY", "analyse", "render_report", "corpus_bank_inventory", "controls_pass",
            "USC_TO_INA", "MINE", "UNAPPLIED", "PARAPHRASE", "UNPARSED", "AMBIGUOUS",
            "BASE_LEN", "SUB_THRESHOLD"]
 
@@ -466,6 +466,46 @@ def _quote_present_in_drafts(quote, drafts):
         if n in normalise(strip_markdown(text)).lower():
             return True
     return False
+
+
+# 🔴 K109b (2026-12-06): A WORD DRAFT WAS READ AS ITS ZIP BYTES. `cli.cmd_coverage` opened every draft as UTF-8 text, so
+# a .docx - the format a petition is written in - was compressed noise: the filed petition letter's and cover letter's
+# .docx copies gave 0 citations where their Google Docs .md twins give 2 and 25, the bank's mines were never named and
+# `--strict` exited 1 (unapplied only) where the .md exits 5. `check` has read drafts through `read_any(strict=True)`
+# since K109; this command was left behind. The same measurement (private record K109b): a .txt saved as Windows «ANSI»
+# lost every «§» citation (a U+FFFD where the mark stood), an .rtf too («\'a7»), a .pdf everything; and a Google .md
+# export escapes «-», «&», «!» ... (CommonMark §2.4), so 28 of the filed petition's 167 quotations of 60+ characters were
+# absent from its own text as this module compares it - a false PARAPHRASE whenever the bank holds one verbatim, which
+# the .docx twin does not give - and an italic «*8 C.F.R.* § 214.2» hides its citation.
+# So a draft is read as its reader sees it: through `check`'s own `run._read_draft` (Word as Word shows it, every text
+# decoded as `check` decodes it), a Markdown draft as its page renders (`citations.rendered_view`, the citation finder's
+# view since K104c). A document format `read_any` would read as something else is named, never read (`check` names the
+# same formats beside the drafts; reading a PDF draft is K109c's measurement). And a draft that cannot be read stops the
+# command: the findings are computed over the drafts you name as ONE set, so with one of them unread a mine in it is
+# missed and every entry it applies reads UNAPPLIED - a partial report would be wrong both ways.
+DOC_FORMATS = (".pdf", ".rtf", ".odt", ".wpd", ".pages")
+FORMAT_WHY = "`coverage` does not read %s files - give it the .docx, .md or .txt the document was made from"
+
+
+def read_drafts(paths, cache_dir=None):
+    """``(drafts, problems)`` - ``[(path, text)]`` for every draft read as its reader sees it, and ``[(path, why)]`` for
+    every path that is not a file or could not be read (K109b); ``why`` is «not a file» or `check`'s own reason."""
+    from .run import _read_draft
+    from .citations import rendered_view
+    drafts, problems = [], []
+    for p in paths:
+        low = p.lower()
+        if not os.path.isfile(p):
+            problems.append((p, "not a file"))
+        elif low.endswith(DOC_FORMATS):
+            problems.append((p, FORMAT_WHY % os.path.splitext(low)[1]))
+        else:
+            text, why = _read_draft(p, cache_dir)
+            if why is not None:
+                problems.append((p, why))
+            else:
+                drafts.append((p, rendered_view(text)[0] if low.endswith((".md", ".markdown")) else text))
+    return drafts, problems
 
 
 def analyse(drafts, bank_entries):

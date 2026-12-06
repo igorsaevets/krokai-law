@@ -11233,6 +11233,160 @@ def suite_k109_unread(tmp):
        code7 == 3 and ("case%slocked.md: NOT READ - it could not be opened" % sep) in text7, "code=%s" % code7)
 
 
+def suite_k109b_coverage_reads(tmp):
+    """K109b: `coverage` reads a draft as its reader sees it. Measured before the change (private record K109b): a .docx
+    was read as its ZIP bytes - 0 citations, the bank's mine never named, `--strict` 1 where the same text as .md exits
+    5 (the filed letters' .docx copies too); a Google Docs .md export's escapes («I\\&N», «safe\\-harbour») made a
+    verbatim bank quotation read PARAPHRASE and an italic «*8 C.F.R.*» hid its citation; a Windows «ANSI» .txt lost every
+    «§» citation. Now Word is read as `check` reads it, Markdown as its page renders, text as `check` decodes it - and a
+    draft that cannot be read is named with check's reason while NOTHING is analysed (exit 3)."""
+    import contextlib
+    import json as _json
+    import zipfile as _zf
+    from krokai.cli import main as cli_main
+
+    try:
+        import mammoth as _mam                              # noqa: F401
+        have_mam = True
+    except ImportError:
+        have_mam = False
+    base = os.path.join(tmp, "k109b")
+    case = os.path.join(base, "case")
+    for d in (case, os.path.join(base, "law")):
+        os.makedirs(d)
+    io.open(os.path.join(base, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal"], "bank": "case/QUOTE-BANK.md",
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}]}))
+    safe = ("A late filing of the extension is not by itself a ground to deny the I&N application under the "
+            "safe-harbour rule.")
+    rows = [("For us", "§P-1", "8 U.S.C. § 1255(k)", safe),
+            ("For us", "§P-2", "8 CFR 214.2(f)(8)(ii)",
+             "A student who is maintaining status may transfer to another school that the fixture rule authorizes."),
+            ("Against us", "§C-1", "8 CFR 214.2(f)(5)(i)",
+             "A student who has completed a course of study may remain for sixty days to prepare for departure.")]
+    bank = ["# Quote bank", ""]
+    for side in ("For us", "Against us"):
+        bank += ["## " + side, ""]
+        for s, eid, addr, q in rows:
+            if s == side:
+                bank += ["### %s Fixture entry" % eid, "> " + q, "", "| | |", "|---|---|",
+                         "| **Address** | %s |" % addr, "| **On disk** | `fixture.md` |",
+                         "| **How to re-check** | krokai quote ... |", "| **Verified** | fixture, 2026-12-06 |",
+                         "| **Used in** | the fixture draft |", "| **Neighbours** | before - ... · after - ... |",
+                         "| **What this does NOT prove** | Nothing about any matter. |", ""]
+    io.open(os.path.join(case, "QUOTE-BANK.md"), "w", encoding="utf-8", newline="\n").write("\n".join(bank))
+    mine = "8 C.F.R. § 214.2(f)(5)(i)"
+    paras = ["Memorandum for the fixture application.",
+             "The student may remain for sixty days to prepare for departure, see %s." % mine,
+             "Under 8 U.S.C. § 1255(k), a late filing is not by itself a ground to deny the application.",
+             "Nothing else here cites a rule."]
+    plain = "\n\n".join(paras) + "\n"
+    io.open(os.path.join(case, "plain.md"), "w", encoding="utf-8", newline="\n").write(plain)
+    with open(os.path.join(case, "ansi.txt"), "wb") as fh:
+        fh.write(plain.encode("cp1252"))                    # Notepad's «ANSI»: «§» is the byte 0xA7
+    io.open(os.path.join(case, "google.md"), "w", encoding="utf-8", newline="\n").write(
+        "The student may remain for sixty days to prepare for departure, see *8 C.F.R.* § 214.2(f)(5)(i).\n\n"
+        "Under 8 U.S.C. § 1255(k): «A late filing of the extension is not by itself a ground to deny the I\\&N "
+        "application under the safe\\-harbour rule\\.»\n")
+    with open(os.path.join(case, "damaged.docx"), "wb") as fh:
+        fh.write(b"PK" + bytes([3, 4]) + bytes(range(256)) * 2)
+    io.open(os.path.join(case, "text.docx"), "w", encoding="utf-8").write(plain)
+    with open(os.path.join(case, "filed.pdf"), "wb") as fh:
+        fh.write(b"%PDF-1.4 " + bytes(range(256)))
+    W = "http://schemas.openxmlformats.org/"
+
+    def run_xml(text, italic=False):
+        return '<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>' % ("<w:rPr><w:i/></w:rPr>" if italic else "", text)
+
+    body = ""
+    for p in paras:                                         # the mine split over runs as Word splits them
+        if mine in p:
+            body += "<w:p>%s</w:p>" % "".join([run_xml(p.split(mine)[0] + "8 "), run_xml("C.F.R.", True),
+                                                run_xml(" § 214.2"), run_xml("(f)(5)(i)"), run_xml(".")])
+        else:
+            body += "<w:p>%s</w:p>" % run_xml(p)
+    with _zf.ZipFile(os.path.join(case, "draft.docx"), "w", _zf.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml",
+                   '<?xml version="1.0"?><Types xmlns="%spackage/2006/content-types"><Default Extension="xml" '
+                   'ContentType="application/xml"/><Default Extension="rels" ContentType="application/'
+                   'vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" '
+                   'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.'
+                   'main+xml"/></Types>' % W)
+        z.writestr("_rels/.rels",
+                   '<?xml version="1.0"?><Relationships xmlns="%spackage/2006/relationships"><Relationship '
+                   'Id="rId1" Type="%sofficeDocument/2006/relationships/officeDocument" '
+                   'Target="word/document.xml"/></Relationships>' % (W, W))
+        z.writestr("word/document.xml",
+                   '<?xml version="1.0"?><w:document xmlns:w="%swordprocessingml/2006/main"><w:body>%s'
+                   '</w:body></w:document>' % (W, body))
+
+    def cov(args, hide=False):
+        buf, saved = io.StringIO(), sys.modules.get("mammoth", base)     # `base`: a sentinel no module can be
+        if hide:
+            sys.modules["mammoth"] = None                   # `import mammoth` raises ImportError: a bare install
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                code = cli_main(["coverage", "--dir", base] + [a if a.startswith("--") else os.path.join(case, a)
+                                                               for a in args])
+        finally:
+            if hide and saved is base:
+                sys.modules.pop("mammoth", None)
+            elif hide:
+                sys.modules["mammoth"] = saved
+        return code, buf.getvalue()
+
+    def found(name):
+        code, out = cov([name, "--json"])
+        try:
+            rep = _json.JSONDecoder().raw_decode(out[out.index("{"):])[0]
+        except ValueError:
+            return code, None, out
+        return code, (sorted(m["id"] for m in rep["mines"]), sorted(u["id"] for u in rep["unapplied"]),
+                      sorted(p["id"] for p in rep["paraphrases"])), out
+
+    want = (["§C-1"], ["§P-2"], ["§P-1"])
+    code, got, out = found("plain.md")
+    strict = cov(["plain.md", "--strict"])[0]
+    ok("k109b green path: a .md draft names the mine, the unapplied entry and the paraphrase; --strict exits 5",
+       got == want and strict == 5, "got=%r strict=%s %s" % (got, strict, out[:200]))
+    code, got, out = found("draft.docx")
+    strict, sout = cov(["draft.docx", "--strict"])
+    if have_mam:
+        ok("k109b: a .docx draft (its citation split over runs, «C.F.R.» in italics) gives the .md's findings and "
+           "--strict exits 5 - it was read as ZIP bytes: no citation, no mine, exit 1",
+           got == want and strict == 5, "got=%r strict=%s %s" % (got, strict, sout[:200]))
+    else:
+        ok("k109b (no mammoth): a .docx draft is NOT READ with the command that installs its reader; nothing analysed",
+           strict == 3 and "NOT READ" in sout and "mammoth" in sout and "Install it" in sout
+           and "[A] MINES" not in sout, "strict=%s %s" % (strict, sout[:300]))
+    for args in (["draft.docx"], ["draft.docx", "--strict"]):
+        code, out = cov(args, hide=True)
+        ok("k109b: a bare install (no mammoth) names the .docx NOT READ with its install command, prints no report "
+           "and exits 3 (%s)" % " ".join(args), code == 3 and "NOT READ" in out and "draft.docx" in out
+           and "`mammoth` is not installed" in out and "Install it" in out and "Nothing was analysed" in out
+           and "[A] MINES" not in out, "code=%s %s" % (code, out[:300]))
+    code, got, out = found("google.md")
+    ok("k109b: a Google Docs .md export («I\\&N», «safe\\-harbour», an italic «*8 C.F.R.*») is read as its page renders "
+       "- the mine is named and the verbatim bank quotation is no PARAPHRASE",
+       got == (["§C-1"], ["§P-2"], []), "got=%r %s" % (got, out[:200]))
+    code, got, out = found("ansi.txt")
+    ok("k109b: a .txt saved as Windows «ANSI» (cp1252) keeps its «§» citations - the .md's findings",
+       got == want, "got=%r %s" % (got, out[:200]))
+    for name, why in (("damaged.docx", "a damaged ZIP package"), ("text.docx", "plain text, not a .docx package"),
+                      ("filed.pdf", "`coverage` does not read .pdf files")):
+        code, out = cov([name, "--strict"])
+        ok("k109b: %s is NOT READ with its reason (%s), nothing analysed, exit 3" % (name, why),
+           code == 3 and ("NOT READ" in out and name in out and why in out) and "[A] MINES" not in out,
+           "code=%s %s" % (code, out[:300]))
+    code, out = cov(["plain.md", "damaged.docx", "--strict"])
+    ok("k109b: one unreadable draft among readable ones stops the command - no partial report, exit 3",
+       code == 3 and "damaged.docx" in out and "[A] MINES" not in out and "Nothing was analysed" in out,
+       "code=%s %s" % (code, out[:300]))
+    code, out = cov(["missing.md", "text.docx"])
+    ok("k109b: every problem is named at once - a path that is not a file AND a draft that cannot be read",
+       code == 3 and "not a file" in out and "missing.md" in out and "text.docx" in out, "code=%s %s" % (code, out[:300]))
+
+
 def suite_k049c_typography(tmp):
     """K049c: K049's pairing lost quotations 0.26.0 examined, on ordinary legal typography - a
     Bluebook parenthetical, a closing mark glued to a footnote number, punctuation on both sides of
@@ -14739,6 +14893,7 @@ def main():
         suite_k049_pairing(tmp)
         suite_k107_registry(tmp)
         suite_k109_unread(tmp)
+        suite_k109b_coverage_reads(tmp)
         suite_k049c_typography(tmp)
         suite_k114_update(tmp)
         suite_k113_register_gaps(tmp)

@@ -10,6 +10,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Fixed
+
+- **`coverage` reads a Word draft as Word shows it.** It opened every draft as plain text, so a .docx - the format a
+  petition is written in - was read as the bytes of its ZIP package: no citation was found, a rule the bank marks
+  against you was never named as a mine, and `coverage --strict` exited 1 or 0 where the same text saved as .md
+  exits 5. Measured on the .docx copies of two filed letters: 0 citations, where their Markdown twins give 2 and 25.
+  A draft is now read as `check` reads it - a .docx, .docm, .dotx or .dotm through its Word reader, a text file in
+  the encoding it was saved in (a .txt saved as Windows «ANSI» lost every «§» citation), a Markdown draft as its
+  page shows (a Google Docs export's escapes such as `I\&N` and `safe\-harbour` made a quotation the bank holds
+  verbatim read PARAPHRASE, and `*8 C.F.R.*` in italics hid its citation). On both filed letters the .docx and its
+  Markdown twin now give the same mines, unapplied entries and paraphrases.
+- **A draft `coverage` cannot read is named, and nothing is analysed.** A .docx on an install without `mammoth`
+  (with the command that installs it), a damaged or password-protected .docx, a text file named .docx, a .doc, and
+  a .pdf, .rtf or .odt (give it the .docx, .md or .txt the document was made from) each print «NOT READ» with the
+  reason `check` gives, and `coverage` exits 3 with or without `--strict`. The findings cover the drafts you name
+  as one set, so a report over the readable ones only would miss a mine in the unread one and call every entry it
+  applies UNAPPLIED.
+
 ## [0.29.0] - 2026-12-05
 
 The largest release so far: everything below reached `main` after 0.28.0, and most of it changes a verdict

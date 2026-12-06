@@ -555,7 +555,8 @@ def cmd_coverage(a):
     holds for us is missing from the argument (B), whether the drafter summarised a rule the
     bank has the exact wording of (C), and whether a bank entry itself is missing the fields
     that let it be cited responsibly (D). Runs its own controls first - a zero from a broken
-    extractor is a statement about the extractor, not the world.
+    extractor is a statement about the extractor, not the world. A draft is read as `check` reads it
+    (K109b): one that cannot be read is named and nothing is analysed (exit 3).
     """
     from .config import load
     from .bank import read_bank
@@ -578,12 +579,18 @@ def cmd_coverage(a):
         print("   Bank at least one entry first: `krokai bank add ...`")
         return 3
 
-    drafts = []
-    for p in a.drafts:
-        if not os.path.isfile(p):
-            print("🔴 not a file: %s" % p)
-            return 3
-        drafts.append((p, io.open(p, encoding="utf-8", errors="replace").read()))
+    # 🔴 K109b: each draft as its reader sees it (coverage.read_drafts) - it was opened as UTF-8 text, so a .docx was
+    # ZIP noise with no citation in it. Every draft that is not a file or could not be read is named, and NOTHING is
+    # analysed: the findings cover the drafts named as one set. Exit 3 - `check --strict` over a NOT READ filed draft.
+    from .coverage import read_drafts
+    drafts, problems = read_drafts(a.drafts, cfg.cache)
+    for p, why in problems:
+        print("🔴 not a file: %s" % p if why == "not a file" else "🔴 NOT READ %s - %s" % (p, why))
+    if problems:
+        print("   Nothing was analysed: coverage compares the bank with the drafts you name as one set, so a mine in a "
+              "draft it could not read would be missed and every entry that draft applies would read UNAPPLIED. Fix "
+              "each one (or leave it out of the command) and run again.")
+        return 3
     if not drafts:
         print("give one or more draft files as arguments")
         return 2
@@ -1928,7 +1935,7 @@ def build_parser():
                    help="print the report as JSON as well (for a hook or CI)")
     p.add_argument("--strict", action="store_true",
                    help="exit non-zero on findings: 5 for mines/paraphrases, 1 for unapplied/"
-                        "missing-pieces only")
+                        "missing-pieces only (a draft that cannot be read exits 3 with or without it)")
     p.set_defaults(fn=cmd_coverage)
 
     p = common(sub.add_parser(
