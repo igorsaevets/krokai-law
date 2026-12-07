@@ -893,6 +893,28 @@ def _address_keys(address, packs):
     return packs.keys(packs.find(address or "")) if packs else set()
 
 
+def _packs_that_address(address, packs):
+    """K090 (2026-12-07): the packs this install ships that give `address` a key while the matter's own packs give
+    none. A law register's «Rev Proc 2014-11» has an address in `us-tax` and «CA Educ Code 94885» in `us-california`,
+    but a matter that loads `us-federal` + `us-immigration` heard only «give --address (or a citation the packs
+    recognise)» - a citation the tool DOES know, named as one it does not."""
+    if not packs or not address:
+        return []
+    from .citations import available_packs, load_packs
+    have = set(getattr(packs, "ids", None) or [])                # `PackSet.ids` is a property
+    out = []
+    for name in available_packs():
+        if name in have:
+            continue
+        try:
+            other = load_packs([name])
+        except Exception:                      # a broken pack file must not turn a refusal into a traceback
+            continue
+        if other.keys(other.find(address)):
+            out.append(name)
+    return out
+
+
 def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False, printer=print,
            allow_low_overlap=False, inbox_dir=None, progress=None):
     """Move everything in the inbox into the library, keyed by its citation address.
@@ -974,6 +996,13 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
             # 🔴 REFUSE rather than file it somewhere plausible. Putting a document in a law folder
             # is what makes it law here, so "put it wherever" IS issuing a certificate of primary
             # authority at random. The sister project reached the same conclusion independently.
+            other = _packs_that_address(addr, packs)
+            if other:
+                out.append(("NO ADDRESS", fn,
+                            "«%s» is a citation of the %s pack, which this matter does not load: add %s to "
+                            "\"citation_packs\" in casefile.json, then run intake again. Nothing was filed"
+                            % (addr, " / ".join(other), " or ".join('"%s"' % o for o in other))))
+                continue
             out.append(("NO ADDRESS", fn,
                         "give --address \"8 CFR 245.1\" (or a citation the packs recognise). "
                         "Refusing: a file placed in a sources folder becomes a primary source, so "

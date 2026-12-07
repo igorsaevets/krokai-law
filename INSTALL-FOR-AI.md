@@ -128,7 +128,7 @@ Now edit `casefile.json` to match reality:
 - `sources` — folders holding **only** primary sources. 🔴 Re-read point 2 above.
 - `drafts` — tier `A` for what gets filed, `B` for guides, `C` for research.
 - `citation_packs` — run `python ~/tools/krokai/krokai packs` and pick. `us-federal` is the base and belongs in
-  almost every list; add `us-immigration` or `us-tax` alongside it, not instead.
+  almost every list; add `us-immigration`, `us-tax` or `us-california` alongside it, not instead.
 - `language` — `en` or `ru`, for verdict labels.
 - `drop_cyrillic_quotes` — `true` when the user writes in Russian but the law is in English. It stops
   their own commentary being checked against a corpus of US statutes.

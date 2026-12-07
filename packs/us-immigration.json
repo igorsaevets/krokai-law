@@ -3,7 +3,7 @@
   "name": "US immigration: INA, USCIS Policy Manual, FAM, BIA precedent",
   "_doc": "Load ALONGSIDE us-federal, never instead of it. This pack adds the citation systems that are specific to immigration practice; the CFR and U.S. Code shapes those citations resolve into live in the base pack.",
 
-  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bVol(?:ume|\\.)?\\s*\\d{1,2}\\W{1,4}(?:Pt\\.?|Part)\\s*[A-Z]\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}",
+  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bVol(?:ume|\\.)?\\s*\\d{1,2}\\W{1,4}(?:Pt\\.?|Part)\\s*[A-Z]\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}|\\bPA[-\\s]\\s?20\\d{2}-\\d|\\bAFM\\b|Field\\s+Manual|SEVP\\s+Policy\\s+Guidance|\\bPG\\s?\\d{4}-\\d{2}",
 
   "_official_domains": "The agencies this pack's citations resolve to. Merged into the review grounding so `uscis.com` - the exact agency name in a foreign zone, measured walking past a labels-only detector - is flagged for a human. Registrable domains only: `travel.state.gov` is already covered by `state.gov` for suffix purposes, and deriving `travel` as a name would put a warning on `travel.com`. 🔴 `ice.gov` is left out ON PURPOSE: `ice` is an English word and a whole-label match on it would flag a commodities exchange and half of Iceland; ICE pages still classify as official through the `.gov` suffix - only the name-impersonation warning is not extended to it. K102: the bare zone `gov` below is what makes that true for `fetch` - until it, only `krokai review` (channels.json lists `.gov`) saw ICE as official, and `fetch` refused ice.gov and cdc.gov (the I-693 Technical Instructions) as lookalikes with no flag.",
   "official_domains": ["gov", "uscis.gov", "justice.gov", "state.gov", "dhs.gov", "cbp.gov"],
@@ -181,6 +181,106 @@
     {
       "_what": "HQDOMO 70/23.1-P — legacy headquarters memoranda, still cited and still controlling in places.",
       "regex": "\\bHQ[A-Z]{2,6}\\s*\\d{2,3}/[\\d.]+(?:-[A-Z])?"
+    },
+    {
+      "_what": "K090 (2026-12-07): PA-2026-09 - a USCIS Policy Alert, the notice that changes the Policy Manual. A matter's law register held five and the packs gave none an address: `intake` said NO ADDRESS and a quotation of an alert was tied to no file. Capitals only («PA-»): «pa» is no citation. AILA's library writes «PA 2025-16» (a space); a PDF's text layer can split «PA- 2026-05».",
+      "sample": "as USCIS Policy Alert PA-2026-09 explains",
+      "case_sensitive": true,
+      "regex": "\\bPA[-\\s]\\s?(20\\d{2})-(\\d{1,3})\\b",
+      "address": {
+        "kind": "pa",
+        "groups": [1, 2],
+        "label": "PA-%s-%s",
+        "file_match": [
+          {"_what": "K090: the number in the file NAME («PA-2025-16.pdf», «PA-2026-05-2026-08-05-Evidence.pdf») - unless the alert's own header names ANOTHER number: a law register named a copy of PA-2026-09 «PA-2026-18-public-charge-…», and USCIS's own file is named by date and subject (20250819-DiscretionaryFactors.pdf), so the body decides there.",
+           "where": "filename_flat", "all": ["pa-{g1}-{g2}"],
+           "reject_if_head_names": [{"scan": "\\bpa-\\s?(20\\d{2}-\\d{1,3})(?![0-9])\\W{0,4}(?:[a-z]{3,9}\\.?\\s+\\d{1,2},\\s+\\d{4}\\W{0,4})?policy\\s+alert", "expect": "{g1}-{g2}"}]},
+          {"_what": "K090: the alert's OWN header - its number before «Policy Alert», a date between them allowed («August 19, 2025 PA-2025-16 Policy Alert SUBJECT:», «PA- 2026-05 August 5, 2026 Policy Alert») - in the first 3 000 characters: one alert carried a court-order notice on its cover and its header began at character 1 683. Another alert is never named that way (a rescission reads «Policy Alert PA-2025-21»).",
+           "where": "body_top", "chars": 3000, "regex_all": [{"pattern": "\\bpa-\\s?{g1}-0*{g2}(?![0-9])\\W{0,4}(?:[a-z]{3,9}\\.?\\s+\\d{1,2},\\s+\\d{4}\\W{0,4})?policy\\s+alert", "min_count": 1}]}
+        ]
+      }
+    },
+    {
+      "_what": "K090 (2026-12-07): 9 USCIS-PM F - a Policy Manual PART, no chapter. USCIS cites a part that way itself (a policy alert's citation block: «Volume 8: Admissibility, Part G … [ 8 USCIS-PM G ]», read 2026-12-06), and a matter's law register held three (9 USCIS-PM F, G, I) with no address. «USCIS» is required and the case is kept: «9 PM F» can be a time of day. A letter followed by a chapter number is the chapter shape above, never this one. 🔴 A part page on uscis.gov lists its chapters and holds none of their text (Volume 9 Part F: title, menu, breadcrumb, «Resources», «Legal Authorities»), so the address of a part is the part page AND every chapter of that part on disk: a quotation cited to the part stands in one of its chapters.",
+      "sample": "the waiver [ 9 USCIS-PM F ] applies",
+      "case_sensitive": true,
+      "regex": "\\b(\\d{1,2})\\s*USCIS[-\\s]?PM\\s*([A-Z])\\b(?![.\\s]?\\s?\\d)",
+      "address": {
+        "kind": "pmpart",
+        "groups": [1, 2],
+        "label": "%s USCIS-PM %s",
+        "file_match": [
+          {"_what": "K090: the NAME of the part page or of one of its chapters - «9-USCIS-PM-F.html», «9-USCIS-PM-F.2-…», «9PM-F3»; a letter after the part letter is a word («9-USCIS-PM-Fraud»).",
+           "where": "filename_flat", "regex_all": [{"pattern": "(?<![0-9])0*{g1}(?:uscis)?pm\\.?{g2}(?:(?:ch(?:apter)?)?\\.?0*\\d{1,2}(?![0-9])|(?![a-z0-9]))", "min_count": 1}]},
+          {"_what": "K090: «volume-9-part-f.html», «vol9-partF-ch02-…».",
+           "where": "filename_flat", "regex_all": [{"pattern": "(?<![a-z])vol(?:ume)?\\.?0*{g1}(?:pt|part)\\.?{g2}(?:(?:ch|chapter)\\.?0*\\d{1,2}(?![0-9])|(?![a-z0-9]))", "min_count": 1}]},
+          {"_what": "K090: the file's OWN uscis.gov address, labelled as its own, in its first 2 000 characters - the part page or a chapter of the part.",
+           "where": "body_top", "chars": 2000, "regex_all": [{"pattern": "(?:source|url|canonical|saved from)[^\\n]{0,40}?uscis\\.gov/policy-manual/volume-0*{g1}-part-{g2}(?:-chapter-0*\\d{1,2})?(?![-a-z0-9])", "min_count": 1}]},
+          {"_what": "K090: the address as a TITLE LINE in the first 400 characters - «Volume 9, Part F», «Vol. 9, Pt. F, Ch. 2», «9 USCIS-PM F», «9 USCIS-PM F.2».",
+           "where": "body_top", "chars": 400, "regex_all": [{"pattern": "(?:(?<![a-z])vol(?:ume|\\.)?\\s*0*{g1}\\W{1,4}(?:pt\\.?|part)\\s*{g2}\\b|(?<![0-9])0*{g1}\\s*uscis-pm\\s*{g2}\\b)", "min_count": 1}]},
+          {"_what": "K090: the part PAGE - its breadcrumb «Volume 9 - <name> Part F - <name>» followed at once by its heading «Part F - <name>», the same words. The menu lists every part of the volume and never repeats one, so it cannot make this shape (K131's chapter rule, one level up).",
+           "where": "body_top", "chars": 12000, "regex_all": [{"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:]\\s*([^|]{2,150}?)\\s+part\\s*{g2}\\s*[-:]\\s*\\1", "min_count": 1}]},
+          {"_what": "K090: a CHAPTER page of the part - K131's breadcrumb «Volume 9 - … Part F - … Chapter C - <NAME>» followed by the heading «Chapter C - <NAME>», any chapter C.",
+           "where": "body_top", "chars": 12000, "regex_all": [{"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*(\\d{1,2})\\s*[-:]\\s*([^|]{2,150}?)\\s+chapter\\s*0*\\1\\s*[-:]\\s*\\2", "min_count": 1}]},
+          {"_what": "K090: a part page kept with its TITLE but no heading repeat (a web clipper) - «Part F - <name> | USCIS» in the first 300 characters AND the breadcrumb run «Volume 9 - <name> Part F -», which the menu makes only for the volume's FIRST part.",
+           "where": "body_top", "chars": 12000, "regex_all": [{"pattern": "\\A[\\s\\S]{0,300}?part\\s*{g2}\\s*[-:][^|]{1,160}\\|\\s*uscis\\b", "min_count": 1}, {"pattern": "volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:]", "min_count": 1}]},
+          {"_what": "K090: a chapter page of the part kept the same way - «Chapter C - <name> | USCIS» in the first 300 characters and then the breadcrumb run to the SAME chapter C (K132's second self-title pattern).",
+           "where": "body_top", "chars": 12000, "regex_all": [{"pattern": "\\A[\\s\\S]{0,300}?chapter\\s*0*(\\d{1,2})\\s*[-:][^|]{1,160}?\\|\\s*uscis\\b[\\s\\S]*?volume\\s*0*{g1}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,200}?part\\s*{g2}\\s*[-:](?:(?!volume\\s*\\d|part\\s+[a-z]\\b|chapter\\s*\\d)[\\s\\S]){0,300}?chapter\\s*0*\\1\\s*[-:]", "min_count": 1}]}
+        ]
+      }
+    },
+    {
+      "_what": "K090: the long form of a PART - «USCIS Policy Manual, Vol. 9, Pt. F», «Policy Manual, Volume 9, Part F» - only after «Policy Manual» (a bare «Volume 9, Part F» names a part of anything) and never followed by a chapter (the long chapter shape above).",
+      "sample": "see USCIS Policy Manual, Vol. 9, Pt. F on waivers",
+      "regex": "\\b(?:USCIS\\s+)?Policy\\s+Manual\\W{0,6}Vol(?:ume|\\.)?\\s*(\\d{1,2})\\W{1,4}(?:Pt\\.?|Part)\\s*([A-Z])\\b(?!\\.?\\W{1,4}(?:Ch\\.?|Chapter)\\s*\\d)",
+      "address": {"kind": "pmpart", "groups": [1, 2], "label": "%s USCIS-PM %s"}
+    },
+    {
+      "_what": "K090 (2026-12-07): AFM 40.9.2 - the Adjudicator's Field Manual, retired by USCIS in May 2020 (the Policy Manual replaced it) and still cited for unlawful presence: «AFM Chapter 40.9.2(b)(1)(E)», «Adjudicator’s Field Manual, Chapter 40.9.2». The address is the section - «40.9» - and the levels after it ride along, as a CFR subsection does; a matter's law register held «AFM 40.9» and two copies of «AFM 40.9.2» with no address.",
+      "sample": "under AFM Chapter 40.9.2(b)(1)(E) the period",
+      "regex": "\\b(?:AFM|Adjudicator['’]?s\\s+Field\\s+Manual)\\W{0,3}(?:\\(AFM\\)\\W{0,3})?(?:ch(?:apter)?\\.?\\s*|§+\\s*)?(\\d{1,2})\\.(\\d{1,2})(?:\\.\\d{1,2})*(?:\\([^()\\s]{1,8}\\))*",
+      "address": {
+        "kind": "afm",
+        "groups": [1, 2],
+        "label": "AFM %s.%s",
+        "file_match": [
+          {"_what": "K090: the NAME - «AFM-40.9.pdf», «AFM-40.9.2-…», or a file of the whole chapter («afm40-external.pdf», USCIS's own: chapter 40 holds 40.9).",
+           "where": "filename_flat", "regex_all": [{"pattern": "(?<![a-z])afm\\.?(?:ch(?:apter)?)?\\.?0*{g1}(?:\\.{g2}(?![0-9])|(?!\\.?[0-9]))", "min_count": 1}]},
+          {"_what": "K090: an AFM update memorandum's subject naming the section it adds, which closes with the update's own number - «… Chapter 30.1(d) as Chapter 40.9 (AFM Update AD 08-03)» (USCIS, 2009-05-06); the old number before «as» is not the address.",
+           "where": "body_top", "chars": 2000, "regex_all": [{"pattern": "chapter\\s+0*{g1}\\.{g2}(?![0-9])\\W{0,4}\\(\\s*afm\\s?update\\b", "min_count": 1}]},
+          {"_what": "K090: the address as a TITLE LINE in the first 400 characters («AFM Chapter 40.9», «Adjudicator's Field Manual 40.9.2»).",
+           "where": "body_top", "chars": 400, "regex_all": [{"pattern": "(?:\\bafm|adjudicator['’]?s\\s+field\\s+manual)\\W{0,12}(?:ch(?:apter)?\\.?\\s*)?0*{g1}\\.{g2}(?![0-9])(?!\\S*\\s+as\\s+chapter)", "min_count": 1}]}
+        ]
+      }
+    },
+    {
+      "_what": "K090: the AFM named AFTER the number - «Chapter 40.9.2(a)(2) of the Adjudicator's Field Manual».",
+      "sample": "see Chapter 40.9.2(a)(2) of the Adjudicator's Field Manual for",
+      "regex": "\\bCh(?:apter|\\.)\\s*(\\d{1,2})\\.(\\d{1,2})(?:\\.\\d{1,2})*(?:\\([^()\\s]{1,8}\\))*\\s+of\\s+the\\s+Adjudicator['’]?s\\s+Field\\s+Manual",
+      "address": {"kind": "afm", "groups": [1, 2], "label": "AFM %s.%s"}
+    },
+    {
+      "_what": "K090 (2026-12-07): SEVP Policy Guidance 1408-01 / S7.2 - ICE's Student and Exchange Visitor Program guidance, two numbering systems: «SEVP Policy Guidance for Adjudicators 1408-01» (year and month, then a sequence) and the topic series «SEVP Policy Guidance S7.2» (also S1.2.6, S13.1). A matter's law register held one of each with no address. «SEVP» is required: «policy guidance 2014-11» is prose.",
+      "sample": "under SEVP Policy Guidance 1408-01 an academic year",
+      "regex": "\\bSEVP\\s+Policy\\s+Guidance(?:\\s+for\\s+Adjudicators)?\\s*(?:No\\.?\\s*)?(\\d{4}-\\d{2}|S\\d{1,2}(?:\\.\\d{1,2}){0,2})(?![0-9])",
+      "address": {
+        "kind": "sevppg",
+        "groups": [1],
+        "label": "SEVP Policy Guidance %s",
+        "file_match": [
+          {"_what": "K090: the number in the file NAME («SEVP-Policy-Guidance-1408-01-…», ICE's own «sevp-PG1408-01.pdf»).",
+           "where": "filename_flat", "all": ["{g1}"], "any": ["sevp", "pg", "guidance"]},
+          {"_what": "K090: the guidance's OWN title - the FIRST «Policy Guidance» of the text names it («SEVP Policy Guidance for Adjudicators 1408-01: Academic Year», «SEVP Policy Guidance S7.2: Pathway Programs …»), or its page header «PG 1408-01» opens the text. A «Supersedes:» line and the footnotes naming other guidance come after the title.",
+           "where": "body_top", "chars": 600, "regex_all": [{"pattern": "(?:\\A(?:(?!policy\\s+guidance)[\\s\\S]){0,300}?sevp\\s+policy\\s+guidance(?:\\s+for\\s+adjudicators)?\\s*{g1}\\s*:|\\A\\W{0,5}pg\\s?{g1}(?![0-9]))", "min_count": 1}]}
+        ]
+      }
+    },
+    {
+      "_what": "K090: ICE's page header «PG 1408-01» as a citation - capitals only.",
+      "sample": "see PG 1408-01 on the academic year",
+      "case_sensitive": true,
+      "regex": "\\bPG\\s?(\\d{4}-\\d{2})(?![0-9])",
+      "address": {"kind": "sevppg", "groups": [1], "label": "SEVP Policy Guidance %s"}
     }
   ]
 }

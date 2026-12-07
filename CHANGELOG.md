@@ -14,6 +14,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **Seven more kinds of document a petition cites have a citation address (K090).** USCIS Policy Alerts
+  (`PA-2026-09`), a Policy Manual part with no chapter (`9 USCIS-PM F`, `USCIS Policy Manual, Vol. 9, Pt. F` - its
+  address is the part page and every chapter of that part on disk), the retired Adjudicator's Field Manual
+  (`AFM 40.9.2`, `Chapter 40.9.2 of the Adjudicator's Field Manual`), SEVP policy guidance (`SEVP Policy Guidance
+  1408-01`, `S7.2`, `PG 1408-01`), Public Laws written `Public Law 104-208`, `P.L. 104-208` or `PL 104-208`,
+  `Revenue Procedure 2014-11` spelled out (`us-tax`), and a new pack `us-california` for the California Education
+  Code (`Cal. Educ. Code § 94885`). Measured on a real matter's law register: 17 of its 79 norms had no address, so
+  `intake` refused each with NO ADDRESS and a quotation of one was never tied to its file; now all 79 have one, the
+  files bind by their own header or name, and a quotation of each reads MATCHED. A file NAMED for one Policy Alert
+  whose own header names another is that other alert - the register had filed a copy of PA-2026-09 as «PA-2026-18».
+- **`intake` names the pack that knows a citation the matter does not load** - «"Rev. Proc. 2014-11" is a citation
+  of the us-tax pack, which this matter does not load: add "us-tax" to "citation_packs" …» - instead of «give
+  --address (or a citation the packs recognise)». Nothing is filed.
+
+### Fixed
+
+- **A file that only mentions a Public Law or a revenue procedure is no longer that document (K090).** The rules read
+  the whole text, so a policy alert that cites Pub. L. 104-208 «was» the Act, and a revenue procedure that modifies
+  Rev. Proc. 2013-9 «was» 2013-9; a file is now one by its own header (govinfo's «[104th Congress Public Law 208]»,
+  IRS's «Rev. Proc. 2024-40 SECTION 1») or its name. The official copy of Rev. Proc. 2014-11 - named
+  «Rev-Proc-2014-11-…», headed «Revenue Procedure 2014-11» - bound to no address before.
+
 - **`check` compares the pincite beside a quotation with the page the source prints (K111b).** `quote` and `check`
   already named the printed page of every match («PDF page 2 of 5, printed page 297»), yet nothing compared it with
   the pincite the draft writes («21 I&N Dec. 296, 299»): the right words under a pincite to another page read

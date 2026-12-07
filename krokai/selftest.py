@@ -17114,6 +17114,268 @@ def suite_k089b_not_read(tmp):
        and bool(ck2) and "OCR repair failed (RuntimeError)" in ck2[0] and ck3 is None, "%r | %r | %r" % (ck1, ck2, ck3))
 
 
+def suite_k090_addresses(tmp):
+    """K090 (2026-12-07): a matter's law register held 79 norms and the packs gave 17 of them no address - USCIS
+    Policy Alerts (PA-2025-16 …), Policy Manual PARTS («9 USCIS-PM F»), the retired Adjudicator's Field Manual
+    («AFM 40.9.2»), Public Laws written «PL 104-208» / «Public Law 104-208», SEVP policy guidance («1408-01», «S7.2»),
+    «Rev Proc 2014-11» (us-tax, which the matter does not load) and «CA Educ Code 94885» (no pack at all). `intake`
+    said NO ADDRESS for each, so none could be filed under its citation and a quotation of one was tied to no file -
+    while filed papers cite Policy Alerts and Public Laws by number. Each class now has an address whose
+    file binds by its OWN header or name, never a mention (E-1178): the Public Law and revenue-procedure rules read the
+    whole text before and bound any file that mentions the Act. A part binds the part page AND its chapters (the page
+    holds none of their text). `intake` names the pack that knows a citation the matter's packs do not. Fixtures are
+    SYNTHETIC, on the layouts measured on the publishers' copies (2026-12-06). Pins red on 7cc9f63/d7e6875 but the
+    green paths (named «still»)."""
+    import contextlib
+    import json as _json
+    from krokai import fetch as F
+    from krokai.citations import available_packs, load_packs
+    from krokai.cli import main as cli_main
+    from krokai.readers import corpus_text
+
+    have = set(available_packs())
+    P = load_packs([n for n in ("us-federal", "us-immigration", "us-tax", "us-california") if n in have])
+    base = os.path.join(tmp, "k090")
+    lib = os.path.join(base, "lib")
+    os.makedirs(lib)
+
+    def keys(s):
+        return sorted("|".join(k) for k in P.keys(P.find(s)))
+
+    new = [("PA-2026-09", ["pa|2026|09"]), ("PA 2025-16", ["pa|2025|16"]), ("PA- 2026-05", ["pa|2026|05"]),
+           ("[ 8 USCIS-PM G ]", ["pmpart|8|g"]), ("9 USCIS-PM F", ["pmpart|9|f"]),
+           ("8 USCIS-PM G. The officer", ["pmpart|8|g"]), ("USCIS Policy Manual, Vol. 9, Pt. F", ["pmpart|9|f"]),
+           ("AFM 40.9.2", ["afm|40|9"]), ("AFM Chapter 40.9.2(b)(1)(E)", ["afm|40|9"]),
+           ("Adjudicator’s Field Manual, Chapter 40.9.2", ["afm|40|9"]),
+           ("Chapter 40.9.2(a)(2) of the Adjudicator's Field Manual (AFM)", ["afm|40|9"]),
+           ("PL 104-208", ["publaw|104|208"]), ("P.L. 104-208", ["publaw|104|208"]),
+           ("Public Law 117-103", ["publaw|117|103"]), ("PUBLIC LAW 104–208", ["publaw|104|208"]),
+           ("SEVP Policy Guidance 1408-01", ["sevppg|1408-01"]),
+           ("SEVP Policy Guidance for Adjudicators 1408-01", ["sevppg|1408-01"]),
+           ("SEVP Policy Guidance S7.2", ["sevppg|s7.2"]), ("PG 1408-01", ["sevppg|1408-01"]),
+           ("Revenue Procedure 2014-11", ["revguide|proc|2014|11"]), ("Revenue Ruling 99-6", ["revguide|rul|99|6"]),
+           ("Cal. Educ. Code § 94885", ["caleduc|94885"]), ("CA Educ Code 94885", ["caleduc|94885"]),
+           ("California Education Code section 94885", ["caleduc|94885"])]
+    still = [("PM-602-0199", ["pmnum|602-0199"]), ("9 USCIS-PM F.2", ["pm|9|f|2"]),
+             ("1 USCIS-PM E.8 LIVE r52", ["pm|1|e|8"]), ("USCIS Policy Manual, Vol. 6, Pt. F, Ch. 5", ["pm|6|f|5"]),
+             ("Pub. L. No. 107-56", ["publaw|107|56"]), ("Rev. Proc. 2014-11", ["revguide|proc|2014|11"]),
+             ("Rev. Rul. 99-6", ["revguide|rul|99|6"]), ("Philadelphia, PA 19103", []), ("pa-2025-16", []),
+             ("at 9 PM F", []), ("9 PM E.S.T.", []), ("AFM 40", []), ("pl 104-208", []),
+             ("policy guidance 1408-01", []), ("pg 1408-01", []), ("Tex. Educ. Code § 29.001", []),
+             ("Educ. Code § 94885", []), ("Ed. Code, § 94885", [])]
+    bad = [(s, keys(s)) for s, w in new if keys(s) != w]
+    ok("k090: Policy Alerts, Manual parts, the AFM, «PL» / «Public Law», SEVP guidance, «Revenue Procedure» and the "
+       "California Education Code read as addresses (%d spellings)" % len(new), not bad, str(bad[:4]))
+    bad = [(s, keys(s)) for s, w in still if keys(s) != w]
+    ok("k090: still - a chapter, a memo number, «Pub. L.», «Rev. Proc.» keep their keys; a ZIP code, a clock time, a "
+       "lower-case «pa-» / «pl» / «pg», a bare «Educ. Code» and Texas's code read as no address", not bad, str(bad[:4]))
+
+    def fill(tag, n=30):
+        return " ".join("The fixture officer weighs fixture factor %s number %d on the whole record." % (tag, k)
+                        for k in range(n))
+
+    texts = {}
+
+    def put(name, text, folder=lib):
+        p = os.path.join(folder, name)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+        texts[p] = corpus_text(p)
+        return p
+
+    def binds(p, *ks):
+        return [k for k in ks if P.file_matches(tuple(k.split("|")), p, texts[p])]
+
+    head = ("U.S. Department of Homeland Security U.S. Citizenship and Immigration Services Office of the Director "
+            "Camp Springs, MD 20588-0009 ")
+    pa16 = put("20250819-FixtureFactors.txt", head + "August 19, 2025 PA-2025-16 Policy Alert SUBJECT: Fixture "
+               "Factors Purpose %s Footnotes See PA-2024-07 and PA-2025-21." % fill("a16"))
+    pa26 = put("20251127-FixtureImpact.txt", "On June 5, 2026, a fixture court issued an order. %s %sNovember 27, "
+               "2025 PA-2025-26 Policy Alert SUBJECT: Fixture Impact Purpose %s" % (fill("cover", 22), head,
+                                                                                  fill("a26")))
+    pa05 = put("20260805-FixtureEvidence.txt", head + "PA- 2026-05 August 5, 2026 Policy Alert SUBJECT: Fixture "
+               "Evidence %s" % fill("a05"))
+    pa11 = put("20261201-FixtureRescission.txt", head + "December 1, 2026 PA-2026-11 Policy Alert SUBJECT: "
+               "Rescission of Policy Alert PA-2025-21 %s" % fill("a11"))
+    pa18 = put("PA-2026-18-fixture-charge.txt", head + "August 18, 2026 PA-2026-09 Policy Alert SUBJECT: Fixture "
+               "Public Charge %s" % fill("a09"))
+    pamen = put("fixture-chapter-eight.txt", "Chapter 8 - Fixture Discretion %s As updated by PA-2025-16 Policy "
+                "Alert on the fixture factors." % fill("ch8", 60))
+    ok("k090: a Policy Alert binds by its OWN header - number, an optional date, «Policy Alert» (the header after a "
+       "court notice at ~1 700 characters too, and a PDF's «PA- 2026-05»)",
+       (binds(pa16, "pa|2025|16"), binds(pa26, "pa|2025|26"), binds(pa05, "pa|2026|05"))
+       == (["pa|2025|16"], ["pa|2025|26"], ["pa|2026|05"]), "")
+    ok("k090: an alert a file only NAMES - in footnotes, a rescission's subject, a chapter's text past its top - is "
+       "not that file", binds(pa16, "pa|2024|7", "pa|2025|21") + binds(pa11, "pa|2025|21")
+       + binds(pamen, "pa|2025|16") == [], "")
+    ok("k090: a file NAMED for one alert whose header is ANOTHER is that other alert, not its name (a law register "
+       "named PA-2026-09 «PA-2026-18-…»)", binds(pa18, "pa|2026|18", "pa|2026|09") == ["pa|2026|09"],
+       binds(pa18, "pa|2026|18", "pa|2026|09"))
+
+    vols = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"]
+
+    def pm_page(v, p, c, title=True, repeat=True, own=""):
+        menu = ["Table of Contents"]                 # a volume's NAME never holds «Volume N» (the live manual's)
+        for i in range(1, len(vols) + 1):
+            menu.append("Volume %d - Fixture Volume %s" % (i, vols[i - 1]))
+            if i == v:
+                for x in "ABCDEFGH":
+                    menu.append("Part %s - Fixture Topic %s" % (x, x))
+                    if x == p:
+                        menu.extend("Chapter %d - Fixture Subject %s %d" % (k, x, k) for k in range(1, 5))
+        crumb = ["Volume %d - Fixture Volume %s" % (v, vols[v - 1]), "Part %s - Fixture Topic %s" % (p, p)]
+        hd = "Part %s - Fixture Topic %s" % (p, p)
+        if c:
+            crumb.append("Chapter %d - Fixture Subject %s %d" % (c, p, c))
+            hd = crumb[-1]
+        return "\n".join(([hd + " | USCIS"] if title else []) + ["Skip to main content An official website"] + menu
+                         + ["Breadcrumb", "Home", "Policy Manual"] + crumb + ([hd] if repeat else [])
+                         + ["Content navigation tabs Guidance Resources (20)", fill("pm%d%s%d" % (v, p, c or 0)), own])
+
+    part = put("uscis-part-landing-fixture.html.txt", pm_page(9, "F", 0))
+    ch2 = put("uscis-chapter-fixture-two.txt", pm_page(9, "F", 2))
+    clip = put("uscis-part-clip-fixture.txt", pm_page(9, "F", 0, repeat=False))
+    a1 = put("uscis-chapter-fixture-a1.txt", pm_page(9, "A", 1))
+    nmd = put("9-USCIS-PM-F.3-fixture.md", fill("named"))
+    nwd = put("9-USCIS-PM-Fraud-fixture.md", fill("word"))
+    ok("k090: a Manual PART binds its own page (breadcrumb + the repeated heading, or a clipper's title + breadcrumb) "
+       "and every chapter of it (a chapter page, a chapter's file name)",
+       [binds(x, "pmpart|9|f") for x in (part, ch2, clip, nmd)] == [["pmpart|9|f"]] * 4,
+       str([binds(x, "pmpart|9|f") for x in (part, ch2, clip, nmd)]))
+    ok("k090: a part is not the volume's FIRST part the menu runs into, nor a neighbour part, nor a word after the "
+       "part letter in a name", binds(part, "pmpart|9|a", "pmpart|9|g", "pmpart|8|f") + binds(ch2, "pmpart|9|a")
+       + binds(a1, "pmpart|9|f") + binds(nwd, "pmpart|9|f") == [],
+       str(binds(part, "pmpart|9|a", "pmpart|9|g", "pmpart|8|f") + binds(ch2, "pmpart|9|a") + binds(a1, "pmpart|9|f")
+           + binds(nwd, "pmpart|9|f")))
+    ok("k090: still - a chapter page binds its chapter (K131) and no other", binds(ch2, "pm|9|f|2", "pm|9|f|1")
+       == ["pm|9|f|2"], binds(ch2, "pm|9|f|2", "pm|9|f|1"))
+
+    afn = put("AFM-40.9.txt", fill("afm"))
+    afw = put("afm40-external.txt", fill("afm40"))
+    memo = put("interoffice-fixture-2009.txt", "Interoffice Memorandum To: Field Leadership Subject: Consolidation of "
+               "Fixture Guidance; Revision to and Re-designation of Adjudicator's Field Manual (AFM) Chapter 30.1(d) "
+               "as Chapter 40.9 (AFM Update AD 08-03) 1. Purpose %s" % fill("memo"))
+    amen = put("fixture-alert-afm.txt", "%s This update replaces AFM Chapter 40.9.2 on the fixture period." % fill("am"))
+    ok("k090: an AFM section binds by its name, a whole-chapter file, or an AFM update's subject that ADDS it",
+       (binds(afn, "afm|40|9", "afm|40|6"), binds(afw, "afm|40|9", "afm|40|6"), binds(memo, "afm|40|9", "afm|30|1"))
+       == (["afm|40|9"], ["afm|40|9", "afm|40|6"], ["afm|40|9"]),
+       str((binds(afn, "afm|40|9", "afm|40|6"), binds(afw, "afm|40|9", "afm|40|6"), binds(memo, "afm|40|9", "afm|30|1"))))
+    ok("k090: an AFM section a file only mentions is not that file", binds(amen, "afm|40|9") == [], "")
+
+    gpo = put("omnibus-fixture.htm", "[104th Congress Public Law 208] [From the U.S. Government Publishing Office] "
+              "[DOCID: f:publ208.104] Public Law 104-208 104th Congress An Act Making fixture appropriations. %s"
+              % fill("pl"))
+    plaw = put("PLAW-104publ208.htm", fill("plaw"))
+    plmen = put("fixture-alert-law.txt", "%s As amended by Pub. L. 104-208, the fixture rule applies." % fill("pm"))
+    pln = put("PL-104-208.txt", fill("pln"))
+    ok("k090: a Public Law binds by its own header (govinfo's) or govinfo's package name", (binds(gpo, "publaw|104|208"),
+       binds(plaw, "publaw|104|208")) == (["publaw|104|208"], ["publaw|104|208"]), "")
+    ok("k090: a file that MENTIONS «Pub. L. 104-208» is not the Act (the old rule read the whole text)",
+       binds(plmen, "publaw|104|208") == [], "")
+    ok("k090: still - «PL-104-208.txt» binds by its name", binds(pln, "publaw|104|208") == ["publaw|104|208"], "")
+
+    sevp = put("academic-year-fixture.txt", "PG 1408-01 Fixture Year 1 U.S. Immigration and Customs Enforcement Student "
+               "and Exchange Visitor Program SEVP Policy Guidance for Adjudicators 1408-01: Fixture Year Issue Date: "
+               "October 10, 2014 Supersedes: SEVP Policy Guidance 1306-02: Fixture Vacation Status: Final %s"
+               % fill("pg"))
+    s72 = put("pathway-fixture.txt", "1 SEVP Policy Guidance S7.2: Fixture Pathway Programs Issue Date: October 28, "
+              "2016 %s" % fill("s72"))
+    ok("k090: SEVP guidance binds by its own title (either series), never the guidance its «Supersedes:» names",
+       (binds(sevp, "sevppg|1408-01", "sevppg|1306-02"), binds(s72, "sevppg|s7.2")) == (["sevppg|1408-01"],
+                                                                                       ["sevppg|s7.2"]), "")
+
+    rp40 = put("guidance-fixture-2024.txt", "Part III Administrative, Procedural, and Miscellaneous 26 CFR 601.201: "
+               "Fixture rulings. Rev. Proc. 2024-40 SECTION 1. PURPOSE .01 This revenue procedure modifies Rev. Proc. "
+               "2013-9, section 1.01, on the fixture point. %s" % fill("rp"))
+    rpn = put("Rev-Proc-2014-11-501c3-fixture.txt", fill("rpn"))
+    rpw = put("reinstatement-fixture.txt", "Applicable Sections: 26 CFR 1.6033-2. Fixture returns. Revenue Procedure "
+              "2014-11 SECTION 1. PURPOSE .01 This revenue procedure provides fixture procedures. %s" % fill("rpw"))
+    ok("k090: a revenue procedure binds by its heading spelled out and by a name «Rev-Proc-2014-11-…» (glued digits)",
+       binds(rpn, "revguide|proc|2014|11") + binds(rpw, "revguide|proc|2014|11") == ["revguide|proc|2014|11"] * 2, "")
+    ok("k090: a revenue procedure it MODIFIES («Rev. Proc. 2013-9, section 1.01») is not the file",
+       binds(rp40, "revguide|proc|2013|9") == [], "")
+    ok("k090: still - «Rev. Proc. 2024-40 SECTION 1» binds its own procedure", binds(rp40, "revguide|proc|2024|40")
+       == ["revguide|proc|2024|40"], "")
+
+    leg = put("leginfo-fixture.html.txt", "California Code, EDC 94885 skip to content home accessibility %s 94885. (a) "
+              "The fixture bureau shall adopt fixture standards." % fill("ca"))
+    can = put("CA-Educ-Code-94885-fixture.xml.txt", fill("can"))
+    ok("k090: a California Education Code section binds by leginfo's title or its name, not the next section",
+       (binds(leg, "caleduc|94885", "caleduc|94886"), binds(can, "caleduc|94885")) == (["caleduc|94885"],
+                                                                                      ["caleduc|94885"]), "")
+
+    # End to end: file each class through `intake`, then `check` a quotation of each under its citation.
+    m = os.path.join(base, "m")
+    for d in ("law", "case", F.INBOX):
+        os.makedirs(os.path.join(m, d))
+    io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    qpa = "The fixture officer considers every discretionary fixture factor before granting the fixture benefit here."
+    qpm = "A fixture waiver of the fraud ground requires a qualifying fixture relative and a showing of fixture hardship."
+    qpl = "The fixture appropriation remains available until expended for the fixture purposes of this fixture Act."
+    qsv = "An academic year at a fixture school is at least eight fixture months of full fixture instruction time."
+    qaf = "Unlawful fixture presence accrues from the day after the fixture stay authorized by the fixture officer ends."
+    qms = "The fixture public charge ground looks at the totality of the fixture circumstances of each fixture alien."
+    put("20250819-FixtureFactors.txt", head + "August 19, 2025 PA-2025-16 Policy Alert SUBJECT: Fixture Factors %s %s"
+        % (qpa, fill("e1")), os.path.join(m, "law"))
+    put("uscis-chapter-fixture-two.txt", pm_page(9, "F", 2, own=qpm), os.path.join(m, "law"))
+    put("PA-2026-18-fixture-charge.txt", head + "August 18, 2026 PA-2026-09 Policy Alert SUBJECT: Fixture Charge %s "
+        "%s" % (qms, fill("e2")), os.path.join(m, "law"))
+    rows = []
+    for name, addr, text in (("omnibus-fixture.htm", "Public Law 104-208",
+                              "[104th Congress Public Law 208] Public Law 104-208 104th Congress An Act. %s %s"
+                              % (qpl, fill("e3"))),
+                             ("academic-year-fixture.txt", "SEVP Policy Guidance 1408-01",
+                              "PG 1408-01 SEVP Policy Guidance for Adjudicators 1408-01: Fixture Year %s %s"
+                              % (qsv, fill("e4"))),
+                             ("unlawful-presence-fixture.txt", "AFM 40.9.2", "AFM Chapter 40.9 Fixture Unlawful "
+                              "Presence %s %s" % (qaf, fill("e5")))):
+        io.open(os.path.join(m, F.INBOX, name), "w", encoding="utf-8").write(text)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            cli_main(["intake", "--dir", m, "--address", addr])
+        rows.append(("NO ADDRESS" not in buf.getvalue(), os.path.isfile(os.path.join(m, "law", name))))
+    ok("k090: `intake --address` files a Public Law, SEVP guidance and an AFM section under their citations",
+       rows == [(True, True)] * 3, str(rows))
+    gap = ("\n\nThe fixture record in this matter was long, and the parties briefed every fixture issue at length "
+           "before the fixture panel heard the argument. Nothing in this paragraph cites any fixture source at all.") * 3
+    io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8").write((gap + "\n\n").join([
+        'As USCIS Policy Alert PA-2025-16 explains, "%s"' % qpa, 'Under 9 USCIS-PM F, "%s"' % qpm,
+        'Section 101 of Public Law 104-208 provides that "%s"' % qpl, 'SEVP Policy Guidance 1408-01 says "%s"' % qsv,
+        'Under AFM Chapter 40.9.2(b), "%s"' % qaf, 'Policy Alert PA-2026-18 states that "%s"' % qms]) + "\n")
+    out = os.path.join(m, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", m, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+
+    def status(words):
+        r = next((x for x in rs if words[:40] in x.get("quote", "")), None) or {}
+        return (r.get("address") or {}).get("status")
+
+    got = [status(q) for q in (qpa, qpm, qpl, qsv, qaf)]
+    ok("k090: `check` ties a quotation of an alert, a Manual part (its chapter on disk), a Public Law, SEVP guidance "
+       "and an AFM section to the file at its address - MATCHED", got == ["MATCHED"] * 5, str(got))
+    ok("k090: a quotation under the WRONG alert number (the file's header names PA-2026-09) is not MATCHED",
+       status(qms) not in (None, "MATCHED"), str(status(qms)))
+
+    # The pack that knows a citation the matter does not load is NAMED (nothing filed).
+    io.open(os.path.join(m, F.INBOX, "rp-14-11.txt"), "w", encoding="utf-8").write(
+        "Revenue Procedure 2014-11 SECTION 1. PURPOSE %s" % fill("e6"))
+    said = []
+    for addr in ("Rev. Proc. 2014-11", "Cal. Educ. Code § 94885", "Fixture Code 12"):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            cli_main(["intake", "--dir", m, "--address", addr])
+        said.append(buf.getvalue())
+    left = os.path.isfile(os.path.join(m, F.INBOX, "rp-14-11.txt"))
+    ok("k090: `intake` names the pack that knows the citation - «us-tax» for a revenue procedure, «us-california» "
+       "for the Education Code - and files nothing", "NO ADDRESS" in said[0] and "\"us-tax\"" in said[0]
+       and "\"us-california\"" in said[1] and left, said[0][-300:])
+    ok("k090: still - a citation no pack knows keeps the old advice", "give --address" in said[2]
+       and "citation_packs" not in said[2], said[2][-200:])
+
+
 def suite_k107c_held_files(tmp):
     """K107c (2026-12-07): on Windows `os.replace` fails while another handle is open on the target (WinError 5,
     whatever the holder's share mode) or a handle without delete sharing is open on the source (WinError 32) - an
@@ -17465,6 +17727,7 @@ def main():
         suite_k089b_not_read(tmp)
         suite_k128_word_breaks(tmp)
         suite_k107c_held_files(tmp)
+        suite_k090_addresses(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

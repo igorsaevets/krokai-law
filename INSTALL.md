@@ -155,8 +155,8 @@ statute, fix the pattern — do not ignore it.
 python ~/tools/krokai/krokai packs
 ```
 
-`us-federal` is the base and belongs in almost every configuration. Add `us-immigration` or `us-tax`
-**alongside** it, not instead — specialist citations resolve into the Code and the CFR, and the base
+`us-federal` is the base and belongs in almost every configuration. Add `us-immigration`, `us-tax` or
+`us-california` (the California Education Code) **alongside** it, not instead — specialist citations resolve into the Code and the CFR, and the base
 pack is what knows those.
 
 Adding your own body of law is a JSON file, not a code change. See

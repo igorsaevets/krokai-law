@@ -3,7 +3,7 @@
   "name": "US federal tax: Internal Revenue Code, Treasury regulations, IRS guidance, Tax Court",
   "_doc": "Shipped as the second worked example, so that 'packs are pluggable' is a demonstrated claim and not a promise. It is also the body of law a founder is most likely to be arguing about. Load ALONGSIDE us-federal.",
 
-  "primary_hint": "I\\.?R\\.?C|26\\s*U\\.?\\s?S\\.?\\s?C|Treas\\.?\\s?Reg|26\\s*C\\.?\\s?F\\.?\\s?R|Rev\\.?\\s?(?:Rul|Proc)|T\\.?\\s?C\\.?\\s|\\bPLR\\b|Notice\\s+\\d{4}-\\d",
+  "primary_hint": "I\\.?R\\.?C|26\\s*U\\.?\\s?S\\.?\\s?C|Treas\\.?\\s?Reg|26\\s*C\\.?\\s?F\\.?\\s?R|Rev\\.?\\s?(?:Rul|Proc)|Revenue\\s+(?:Ruling|Procedure)|T\\.?\\s?C\\.?\\s|\\bPLR\\b|Notice\\s+\\d{4}-\\d",
 
   "_official_domains": "Merged into the review grounding by `krokai review`; teaches the lookalike detector the names worth impersonating (`irs.com` is a live commercial site that is NOT the agency). K102: plus the bare zone `gov` - a .gov publisher this list does not name is a U.S. government body's own host, official to `fetch`, never a «lookalike».",
   "official_domains": ["gov", "irs.gov", "ustaxcourt.gov", "treasury.gov"],
@@ -11,7 +11,10 @@
   "aliases": {
     "_doc": "IRC § 162 IS 26 U.S.C. § 162 — the same provision under two names, exactly like INA/8 U.S.C. No map is needed because the section numbers are identical; only the title prefix is added. Absence of a `map` key means pass the captured value straight through.",
     "irc": {"to_kind": "usc", "to_prefix": ["26"], "on": 0},
-    "treasreg": {"to_kind": "cfr", "to_prefix": ["26"], "on": 0}
+    "treasreg": {"to_kind": "cfr", "to_prefix": ["26"], "on": 0},
+    "revguide": {"_doc": "K090: «Revenue Procedure» spelled out is «Rev. Proc.» - one key, the word folded.",
+                 "to_kind": "revguide", "on": 0,
+                 "map": {"proc": "proc", "procedure": "proc", "rul": "rul", "ruling": "rul"}}
   },
 
   "shapes": [
@@ -30,15 +33,19 @@
     {
       "_what": "Rev. Rul. 99-6 / Rev. Proc. 2024-12 — published IRS guidance.",
       "sample": "the treatment in Rev. Rul. 99-6 controls",
-      "regex": "\\bRev\\.?\\s?(Rul|Proc)\\.?\\s*(\\d{2,4})-(\\d{1,3})",
+      "_what_k090": "K090 (2026-12-07): also spelled out - «Revenue Procedure 2014-11», «Revenue Ruling 99-6» (the alias table above folds the word into «proc» / «rul»). IRS cites a two-digit year before 2000 («Rev. Proc. 98-25») and four digits since; the year is kept as written. 🔴 The official copy of Rev. Proc. 2014-11 bound to no address: its name «Rev-Proc-2014-11-501c3-….pdf» flattens to «…201411501c3…», where the glued rule cannot see 201411 as a number, and its heading spells «Revenue Procedure» out; and the body rule read the WHOLE text, so a revenue procedure that modifies Rev. Proc. 2013-9 «was» 2013-9 (E-1178's class). A file is a revenue ruling / procedure by its name or by its own heading: the number followed by its first section in capitals («Rev. Proc. 2024-40 SECTION 1. PURPOSE», «Rev. Rul. 99-6 ISSUE»), in its first 2 500 characters.",
+      "regex": "\\bRev(?:enue)?\\.?\\s?(Rul(?:ing)?|Proc(?:edure)?)\\.?\\s*(\\d{2,4})-(\\d{1,3})",
       "address": {
         "kind": "revguide",
         "groups": [1, 2, 3],
         "label": "Rev. %s. %s-%s",
         "file_match": [
           {"where": "filename_flat", "all": ["{g2}{g3}"], "any": ["rev", "rul", "proc"]},
-          {"where": "body", "regex_all": [
-            {"pattern": "Rev\\.?\\s?{g1}\\.?\\s*{g2}-{g3}", "min_count": 1}]}
+          {"_what": "K090: the number with its dash, as the name writes it («Rev-Proc-2014-11-…»), and IRS's own «rp-98-25.pdf» / «rr-99-6.pdf».",
+           "where": "filename_flat", "all": ["{g2}-{g3}"], "any": ["rev", "rul", "proc", "rp", "rr"]},
+          {"_what": "K090: the guidance's OWN heading - the heading words in capitals, so «… Rev. Proc. 2013-9, section 1.01 …» in a text that modifies it is no heading.",
+           "where": "body_top", "chars": 2500, "regex_all": [
+            {"pattern": "\\brev(?:enue)?\\.?\\s?{g1}[a-z]*\\.?\\s*{g2}-0*{g3}(?![0-9])\\W{0,12}(?-i:SECTION\\s+1\\b|ISSUES?\\b|PURPOSE\\b)", "min_count": 1}]}
         ]
       }
     },
