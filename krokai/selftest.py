@@ -17275,17 +17275,23 @@ def suite_k107c_held_files(tmp):
            e is None and text(dst) == "new text" and dt >= 0.25, "%r %.2f s" % (e, dt))
 
         dst, tmp9 = put("p9/INDEX.md"), put("p9/INDEX.md.tmp", "new text")
-        child = _sp.Popen([sys.executable, "-c", "import sys,time;f=open(sys.argv[1],'rb');print('held',flush=True);"
-                           "time.sleep(30)", dst], stdout=_sp.PIPE, text=True)
+        # The child prints its OWN pid: a venv's python.exe on Windows is a launcher that starts the real interpreter as
+        # ITS child, so Popen's pid is not the holder's (CI's installed leg, 47726780973). It exits when stdin closes.
+        child = _sp.Popen([sys.executable, "-c", "import os,sys;f=open(sys.argv[1],'rb');print(os.getpid(),flush=True);"
+                           "sys.stdin.read()", dst], stdin=_sp.PIPE, stdout=_sp.PIPE, text=True)
         try:
-            child.stdout.readline()
+            holder_pid = child.stdout.readline().strip()
             with windows(wait=0.3):
                 e, dt = attempt(lambda: H.replace(tmp9, dst, temp=True))
         finally:
-            child.kill()
-            child.wait()
+            child.stdin.close()
+            try:
+                child.wait(timeout=20)
+            except _sp.TimeoutExpired:
+                child.kill()
+                child.wait()
         ok("k107c: a holder past WAIT is named with its pid (Windows' Restart Manager)",
-           is_held(e) and ("pid %d" % child.pid) in str(e) and text(dst) == "old text", repr(e))
+           is_held(e) and ("pid %s)" % holder_pid) in str(e) and text(dst) == "old text", "%s | %r" % (holder_pid, e))
 
     # --- the commands ------------------------------------------------------------------------------------------
     law_text = ("Paragraph %d of this fixture regulation states a rule that the intake files under its own "
