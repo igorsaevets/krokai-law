@@ -31,6 +31,7 @@ from . import __version__
 from . import address as addr_mod
 from . import courtlistener as cl_mod
 from . import eoir as eoir_mod
+from . import exhibit_quote as exq_mod
 from . import facts as facts_mod
 from .citations import load_packs
 from .corpus import Corpus, walk
@@ -219,7 +220,8 @@ def miss_kind(sites, packs, keymap):
         return ("evidentiary - attached to Exhibit %s (%s), not to a legal citation: a corpus of law was never going "
                 "to contain it. Check it against that exhibit - `krokai facts add --exhibit %s --from \"<its first "
                 "words>\" --to \"<its last words>\"` (a dry run: it shows what the exhibit holds between them), or "
-                "list the exhibit folder among the matter's sources and run `check` again"
+                "name the exhibit folder in casefile.json «exhibits» - `check` then asks the words of that exhibit "
+                "(K183; never among the sources: evidence there joins the law's corpus and its addresses)"
                 % (eid, _UNIT.get(att.get("unit"), "beside it"), eid)), []
     return "evidentiary - no legal citation anywhere near it; a corpus of statutes was never going to contain this", []
 
@@ -385,6 +387,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     for r in (rows if nrl else ()):
         if r["verdict"] not in CLEAN:
             r["sources_not_read"] = len(nrl)
+    # 🔴 K183: a NOT_FOUND attached to an exhibit is asked of that exhibit's own file(s) under «exhibits» - an advisory
+    # beside its kind (`exhibit_quote` says why); the verdict, the exit code, the corpus and the address stay as they are.
+    exq = exq_mod.compare(rows, cfg, printer=printer, quiet=quiet)
     fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
 
     rank = {s: i for i, s in enumerate(ORDER)}
@@ -412,6 +417,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "not_examined": unexamined, "unread": unread, "min_len": cfg["min_quote_length"], "markers": marks,
             "not_read": nrl,                                      # K089b: SOURCES this install could not read
             "placeholders": plc,                                  # K052
+            "exhibit_quotes": exq,                                # K183
             "editions": eds, "decisions": decs, "federal": fed,
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
@@ -1162,6 +1168,9 @@ def print_summary(res, lang="en", printer=print):
         printer("🟡 PICTURE PAGES: %d indexed file(s) have pages whose words are in a picture, not in "
                 "the text - %d NOT FOUND may quote one of them (REPORT.md lists the pages)."
                 % (len(pics), nf))
+    # K183: advisory as well - what the exhibit attached to each NOT FOUND quotation says of its words.
+    for line in exq_mod.console_lines(res.get("exhibit_quotes"), [r for r in res["rows"] if _tier_of(r) in ("A", "B")]):
+        printer(line)
     # K091b: advisory as well - a flagged quotation whose words stand in a file the corpus left out as our own writing.
     lo = [r for r in res["rows"] if r.get("left_out") and _tier_of(r) in ("A", "B")]
     if lo:
@@ -1300,6 +1309,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
     md += facts_mod.report_md(res.get("facts"))                   # K046
+    md += exq_mod.report_md(res.get("exhibit_quotes"), res["rows"])   # K183
 
     if c.excluded_derived:
         dwhy = getattr(c, "derived_why", {})                          # K091: the reason, per file
@@ -1382,6 +1392,8 @@ def write_report(res, cfg, out_dir, lang="en"):
                 md += ["**Difference:** %s" % r["detail"], ""]
             if r.get("kind"):
                 md += ["**Kind of miss:** %s" % r["kind"], ""]
+            for x in r.get("exhibit") or ():                                         # K183
+                md += ["**Asked of its exhibit:** %s" % exq_mod.entry_text(x), ""]
             a = r.get("address")
             if a and a["status"] != "MATCHED":
                 md += ["**Address:** %s%s" % (a["status"],
@@ -1420,6 +1432,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "corpus_not_read": res.get("not_read") or [],                               # K089b: SOURCES not read
                "markers": {k: (res.get("markers") or {}).get(k) or [] for k in ("open", "gone")},
                "placeholders": res.get("placeholders") or {},                              # K052
+               "exhibit_quotes": res.get("exhibit_quotes") or {},                          # K183
                "editions": res.get("editions") or {},
                "decisions": res.get("decisions") or {},                                     # K043b
                "federal": res.get("federal") or {},                                         # K043c

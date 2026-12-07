@@ -17252,6 +17252,139 @@ def suite_k179_attached(tmp):
        "attached to it" in SIX_CAUSES[4] and "exhibit" in SIX_CAUSES[4], SIX_CAUSES[4])
 
 
+def suite_k183_exhibit_quote(tmp):
+    """K183: a NOT_FOUND quotation attached to an exhibit (K179b) is asked of that exhibit's own file(s) under
+    casefile.json «exhibits» - each file on its own, the most favourable answers and is named; a file with no text is
+    «not compared», never «not in it»; only the attached exhibits are read; the verdict and the exit code never move.
+    Before it the row read the same calm «evidentiary» whether its exhibit held the words or not."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+
+    cfr = "8 C.F.R. § 204.5(h)(3)"
+    gap = "\n\n" + ("The fixture record in this matter was long, and the parties briefed every fixture issue at length "
+                    "before the fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    fill = (" This fixture document was prepared for an invented fixture matter only. It describes invented fixture "
+            "events on an invented coast, and none of its people or places are real. The fixture clerk kept it with "
+            "the other invented fixture papers of that season.") * 2
+    q = {"verified": "the fixture society honoured her work with its silver lantern award for coastal fixture research",
+         "altered": "her fixture surveys of the northern estuary changed how the regional board counts migrating birds",
+         "operator": "the fixture board may grant the lantern award to a researcher of any coastal region each season",
+         "two": "the fixture gazette named her the most cited estuary fixture scholar of her generation in its list",
+         "nofile": "the fixture museum displayed her estuary fixture maps for three invented fixture seasons in a row",
+         "notext": "the fixture harbour office used her estuary maps every invented fixture season since the survey",
+         "notin": "the fixture council thanked her for the invented fixture lectures she gave at the winter school",
+         "law": "a petitioner must show sustained fixture acclaim by at least four invented fixture criteria of this rule",
+         "found": "must be accompanied by evidence that the alien has sustained national or international acclaim"}
+    eid = {"verified": "Q-7", "altered": "Q-8", "operator": "Q-9", "two": "Q-10", "nofile": "Q-11", "notext": "Q-12",
+           "notin": "Q-13"}
+    sites = ["The fixture society wrote that \"%s.\" (Exhibit %s)" % (q[k], eid[k]) for k in eid]
+    sites += ["The rule says \"%s\" %s." % (q["law"], cfr),
+              "Under %s a petition must show acclaim.\n\nThe fixture handbook repeats it (Exhibit Q-14): \"%s\""
+              % (cfr, q["found"])]
+    root = os.path.join(tmp, "k183", "matter")
+    for d in ("law", "case", "exhibits"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+        "sustained national or international acclaim and that his or her achievements have been recognized in the "
+        "field of expertise.\n")
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(gap.join(sites) + "\n")
+    ex = {"Q-7 Fixture society newsletter.md": q["verified"],
+          "Q-8 Fixture estuary report.md": q["altered"].replace("northern estuary", "southern estuary"),
+          "Q-9 Fixture board rules.md": q["operator"].replace(" may ", " must "),
+          "Q-10 a Fixture gazette clipping.md": q["two"].replace("most cited", "most quoted"),
+          "Q-10 b Fixture gazette full issue.md": q["two"],
+          "Q-13 Fixture council minutes.md": "the fixture council met twice in the invented winter and adjourned early",
+          "Q-14 Fixture handbook.md": q["found"],
+          "Q-99 Unrelated fixture survey.md": "an unrelated fixture survey of invented dunes, cited by nothing here"}
+    for fn, said in ex.items():
+        io.open(os.path.join(root, "exhibits", fn), "w", encoding="utf-8").write(
+            "# %s\n\nThe fixture text says: %s.%s\n" % (fn[:-3], said, fill))
+    # a file with no text at all (a scan with no text layer reads the same way: nothing indexed)
+    io.open(os.path.join(root, "exhibits", "Q-12 Fixture harbour letter.md"), "w", encoding="utf-8").write("\n")
+
+    def run(folder, tag):
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": [folder],
+            "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+        out, buf = os.path.join(root, "out-" + tag), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out])
+            except SystemExit as e:
+                rc = e.code
+        p = os.path.join(out, "result.json")
+        res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return rc, res, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else ""
+
+    rc1, res1, con1, rep1 = run("exhibits", "with")
+    rc2, res2, con2, _rep2 = run("no-exhibits-here", "without")
+
+    def row(name, res=None):
+        return next((x for x in (res or res1).get("rows") or [] if q[name][:40] in x.get("quote", "")), None) or {}
+
+    def ent(name):
+        e = row(name).get("exhibit") or [{}]
+        return e[0]
+
+    e = ent("verified")
+    ok("k183: a NOT_FOUND attached to Exhibit Q-7, whose file holds the words - asked of it: VERIFIED, the file named",
+       row("verified").get("verdict") == "NOT_FOUND" and e.get("state") == "compared" and e.get("verdict") == "VERIFIED"
+       and e.get("file") == "exhibits/Q-7 Fixture society newsletter.md", e)
+    ok("k183: ... and REPORT.md says so under the row's kind", "**Asked of its exhibit:** ✓ Exhibit Q-7" in rep1,
+       rep1[:200])
+    e = ent("altered")
+    ok("k183: the exhibit's file holds the words with one changed - a difference (neither clean nor «not in it»), named",
+       e.get("state") == "compared" and e.get("verdict") not in ("VERIFIED", "PUNCTUATION", "NOT_FOUND", "")
+       and bool(e.get("detail")), e)
+    e = ent("operator")
+    ok("k183: the exhibit's file says «must» where the quotation says «may» - OPERATOR", e.get("verdict") == "OPERATOR"
+       and "may" in e.get("detail", ""), e)
+    e = ent("two")
+    ok("k183: two files carry Q-10 - one altered, one verbatim: each is asked, the verbatim one answers and is named",
+       e.get("verdict") == "VERIFIED" and e.get("files") == 2 and e.get("file", "").endswith("Q-10 b Fixture gazette "
+                                                                                             "full issue.md"), e)
+    e = ent("nofile")
+    ok("k183: no file carries Q-11 - «no file», not compared", e.get("state") == "no file" and not e.get("verdict"), e)
+    e = ent("notext")
+    ok("k183: Q-12's only file has no text - «no text», never «not in it»", e.get("state") == "no text"
+       and e.get("verdict") != "NOT_FOUND", e)
+    e = ent("notin")
+    ok("k183: Q-13's file does not hold the words - asked: NOT_FOUND in its text", e.get("state") == "compared"
+       and e.get("verdict") == "NOT_FOUND", e)
+    ok("k183: a law quotation (🔴, attached to its citation) is not asked of any exhibit (green)",
+       row("law").get("verdict") == "NOT_FOUND" and "exhibit" not in row("law"), row("law"))
+    ok("k183: a quotation the law corpus holds, attached to Exhibit Q-14, is not asked of it - only NOT_FOUND rows (green)",
+       row("found").get("verdict") == "VERIFIED" and "exhibit" not in row("found"), row("found"))
+    ok("k183: only the attached exhibits' files are read - 7 of the folder's 10 (not Q-14, not Q-99)",
+       (res1.get("exhibit_quotes") or {}).get("files_read") == 7, res1.get("exhibit_quotes"))
+    ok("k183: the verdicts and the exit code are the same with the exhibit folder and without it (green)",
+       rc1 == rc2 and sorted((x["quote"], x["verdict"]) for x in res1.get("rows") or [])
+       == sorted((x["quote"], x["verdict"]) for x in res2.get("rows") or []) and bool(res1.get("rows")), (rc1, rc2))
+    ok("k183: the console counts what the exhibits said - 7 asked, DIFFER 2, not compared 2",
+       "ATTACHED EXHIBITS, tiers A+B: 7 NOT FOUND" in con1 and "DIFFER 2" in con1 and "not compared 2" in con1,
+       [ln for ln in con1.splitlines() if "ATTACHED" in ln])
+    ok("k183: with no exhibit folder on disk the console names «exhibits» and compares nothing",
+       "no exhibit folder is on disk (casefile.json «exhibits»: no-exhibits-here)" in con2
+       and not any(x.get("exhibit") for x in res2.get("rows") or []), [ln for ln in con2.splitlines() if "ATTACH" in ln])
+    k = row("verified").get("kind", "")
+    ok("k183: the kind tells the drafter to name the exhibit folder in «exhibits», no longer among the sources",
+       "casefile.json «exhibits»" in k and "among the matter's sources" not in k, k)
+    try:
+        from krokai.exhibit_quote import entry_text
+        t = entry_text({"id": "Q-1", "state": "compared", "verdict": "ALTERED", "file": "exhibits/x.md", "files": 1,
+                        "detail": "", "ocr": True, "pictures": True})
+    except ImportError as err:
+        t = repr(err)
+    ok("k183: a difference read from a picture page or an OCR layer says so beside it", "PICTURE" in t and
+       "OCR layer" in t, t)
+    ok("k183: every row attached to an exhibit keeps its verdict NOT_FOUND (green)",
+       all(row(n).get("verdict") == "NOT_FOUND" for n in eid), [row(n).get("verdict") for n in eid])
+
+
 def suite_k090_addresses(tmp):
     """K090 (2026-12-07): a matter's law register held 79 norms and the packs gave 17 of them no address - USCIS
     Policy Alerts (PA-2025-16 …), Policy Manual PARTS («9 USCIS-PM F»), the retired Adjudicator's Field Manual
@@ -17873,6 +18006,7 @@ def main():
         suite_k107c_held_files(tmp)
         suite_k090_addresses(tmp)
         suite_k179_attached(tmp)
+        suite_k183_exhibit_quote(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

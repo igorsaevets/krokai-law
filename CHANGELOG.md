@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A quotation `check` cannot find in the law, attached to an exhibit, is asked of that exhibit (K183).** Since
+  K179b the row says «evidentiary - attached to Exhibit X» - and compared the words with nothing, so a quotation its
+  own exhibit does not hold read as calmly as one it holds word for word. Now each such quotation is asked of the
+  exhibit's own file(s) in the folders casefile.json «exhibits» names (found by the file name, as `facts add` finds
+  them; only the exhibits attached to a NOT_FOUND quotation are read): each file on its own, the most favourable
+  answer wins and its file is named - the words stand there, they DIFFER (ALTERED, OPERATOR, FRAGMENTS …, the
+  difference shown), or they are not in its text; a picture page or an OCR layer is named beside a difference, and a
+  file with no text is «not compared», never «not in it». REPORT.md prints it under the row's kind and in its own
+  section, result.json as each row's `exhibit` and `exhibit_quotes`, the console one advisory line. The verdict, the
+  exit code, the law corpus and the address never move; the kind's advice now points to «exhibits», no longer to
+  listing the exhibits among the sources (evidence there joins the law's corpus and its addresses).
+
 - **Seven more kinds of document a petition cites have a citation address (K090).** USCIS Policy Alerts
   (`PA-2026-09`), a Policy Manual part with no chapter (`9 USCIS-PM F`, `USCIS Policy Manual, Vol. 9, Pt. F` - its
   address is the part page and every chapter of that part on disk), the retired Adjudicator's Field Manual
