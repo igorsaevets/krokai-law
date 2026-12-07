@@ -42,6 +42,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A quotation whose first or last word differs is compared with the source's word in its place (K185).** `check`
+  and `quote` compare a quotation with a window of the source that runs past it on both sides. When the first or last
+  word differed, the whole overhang was taken as changed: every «and», «or», «not», «only» and section number of the
+  next (or previous) sentence was named as an operator word the quotation changed - OPERATOR («the rule may be
+  inverted») over words the quotation never held. Measured on 160 quotations of a law shelf with one edge word
+  replaced: 148 read so (a word added at the end: 151). Worse and silent: a first word replaced by a common word
+  («the») could align with that word in the previous sentence, the source's own first word dropped out of the
+  comparison, and the quotation read TYPESETTING - clean - 71 times in 155; «No alien shall …» quoted as «The alien
+  shall …» read clean in 27 of 42 such reversals. Now the words before the first and after the last aligned run are
+  compared with as many source words next to it: a changed edge word reads ALTERED / PARTIAL, a reversed operator word
+  at an edge reads OPERATOR naming that word (40 of those 42; a last operator word replaced by «the» 38 of 38, was 6),
+  and no changed edge reads clean. An exhibit's answer (K183) is the same comparison. Left: a word ADDED at an edge is
+  compared with the source word next to it, so an «and» right after the quotation can still be named (26 of 160).
 - **A source line under a quotation now names its source (K184).** Since K179b the kind of a quotation `check` cannot
   find is read from the reference attached to it - and a «Source: …» or «Link: <URL>» line right under the words was
   not read, so the citation or exhibit entry it holds attached nothing: a fabricated law quotation over «Source:

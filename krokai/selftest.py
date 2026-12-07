@@ -17986,6 +17986,61 @@ def suite_k107c_held_files(tmp):
     ok("k107c: no krokai module replaces, renames or moves a file past krokai/held.py", not direct, str(direct))
 
 
+def suite_k185_operator_edge(tmp):
+    """K185 (2026-12-07): a quotation that differs at its EDGE is compared with the source words next to it, never with
+    the window's overhang - the next (or previous) sentences' «and», «or», «not» and section numbers were named as
+    changed operator words the quotation never held (K183 saw it on an exhibit; on a law shelf 148 of 160 quotations
+    with the last word replaced read so). A true operator change at an edge stays OPERATOR, naming that word."""
+    from krokai.verify import check, word_diff
+    from krokai.corpus import Corpus
+    from krokai.verdicts import DANGEROUS
+    d = os.path.join(tmp, "k185")
+    os.makedirs(d, exist_ok=True)
+    io.open(os.path.join(d, "rule-text.md"), "w", encoding="utf-8").write(
+        "Section 9. The Coastal Survey Office counts migrating geese at the northern station each spring. "
+        "And only the regional office or its delegate may certify the count, and no count may be certified "
+        "without the signature of the director under paragraph (b)(2) of this section.\n\n"
+        "Section 10. No vessel shall be registered under this part unless the owner is eligible under "
+        "paragraph (c) of this section, and the fee is paid before the end of the academic year 2021. "
+        "Any owner may appeal the denial within thirty days of the notice.\n")
+    c = Corpus([d], quiet=True)
+
+    def named(det):
+        return [x.strip().lower() for x in (det or "").split(",") if x.strip()]
+
+    geese = "The Coastal Survey Office counts migrating geese at the northern station each spring"
+    vessel = "No vessel shall be registered under this part unless the owner is eligible"
+    fee = "the fee is paid before the end of the academic year 2021"
+    ok("k185: the same quotations verbatim read VERIFIED (green twin)",
+       [check(q, c)[0] for q in (geese, vessel, fee)] == ["VERIFIED"] * 3,
+       str([check(q, c)[:3] for q in (geese, vessel, fee)]))
+
+    v, _p, det = check(geese.replace("spring", "autumn"), c)[:3]
+    ok("k185: a quotation whose LAST word differs is not OPERATOR over the next sentence's words",
+       v in DANGEROUS and v != "OPERATOR" and not set(named(det)) & {"and", "only", "or", "may", "no", "without"},
+       "%s | %s" % (v, det))
+    v, _p, det = check(geese.replace("The Coastal", "A Coastal"), c)[:3]
+    ok("k185: a quotation whose FIRST word differs is not OPERATOR over a section number before it",
+       v in DANGEROUS and v != "OPERATOR" and "9" not in named(det), "%s | %s" % (v, det))
+    v, _p, det = check(vessel.replace("is eligible", "is resident"), c)[:3]
+    ok("k185: an operator word of the source replaced at the quotation's END stays OPERATOR, naming that word only",
+       v == "OPERATOR" and named(det) == ["eligible"], "%s | %s" % (v, det))
+    v, _p, det = check(vessel.replace("No vessel", "The vessel"), c)[:3]
+    ok("k185: «No» replaced by «The» at the quotation's START stays OPERATOR, naming «no» only",
+       v == "OPERATOR" and named(det) == ["no"], "%s | %s" % (v, det))
+    v, _p, det = check(fee.replace("2021", "2020"), c)[:3]
+    ok("k185: a year changed at the quotation's end stays OPERATOR naming the two years only",
+       v == "OPERATOR" and sorted(named(det)) == ["2020", "2021"], "%s | %s" % (v, det))
+    v, _p, det = check("And only the regional office or its delegate shall certify the count", c)[:3]
+    ok("k185: a modal changed mid-quotation stays OPERATOR (green twin)",
+       v == "OPERATOR" and set(named(det)) == {"may", "shall"}, "%s | %s" % (v, det))
+    changed, hits, unaligned = word_diff(
+        "the officer shall approve the application in every case today",
+        "the officer shall approve the application in every case tomorrow and only if the director agrees")
+    ok("k185: word_diff compares a changed last word with ONE source word, not the overhang",
+       not unaligned and sorted(changed) == ["today", "tomorrow"] and not hits, "%s | %s" % (changed, hits))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -18083,6 +18138,7 @@ def main():
         suite_k179_attached(tmp)
         suite_k183_exhibit_quote(tmp)
         suite_k184_source_line(tmp)
+        suite_k185_operator_edge(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

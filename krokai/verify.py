@@ -156,7 +156,9 @@ def word_diff(quote, src):
     the QUOTATION's own tail - the single most valuable diagnosis this tool produces. All four
     reviewers stated the bug too broadly ("blind to changes at the start"); running the test showed
     the start is caught and only the **tail** is invisible. So: an out-of-span difference is kept
-    when it consumes QUOTATION tokens, and dropped only when it is pure source overhang.
+    when it consumes QUOTATION tokens, and dropped only when it is pure source overhang - and since K185 the
+    quotation's words outside the anchors are compared with as many source words next to the anchor (the rest of the
+    window is overhang).
     """
     a = [w.strip(_STRIP).lower() for w in quote.split()]
     b = [w.strip(_STRIP).lower() for w in src.split()]
@@ -168,14 +170,33 @@ def word_diff(quote, src):
 
     changed = []
     for k, (tag, i1, i2, j1, j2) in enumerate(ops):
-        if tag == "equal":
-            continue
-        if (k < lo or k > hi) and i2 == i1:
-            continue                       # pure source overhang outside the alignment: not ours
+        if tag == "equal" or k < lo or k > hi:
+            continue                       # outside the anchors: the edges, compared below
         ins = " ".join(b[j1:j2])
         if i2 == i1 and FOOTNOTE_RE.match(ins):
             continue                       # a footnote welded into the sentence by the extractor
         changed += [w for w in a[i1:i2] + b[j1:j2] if w and any(c.isalnum() for c in w)]
+
+    # 🔴 K185 (2026-12-07): the quotation's EDGES - its words before the first anchor and after the last - are compared
+    # with AS MANY source words next to the anchor, never with difflib's alignment of the whole window. `check` hands
+    # this function a window that runs ~120 characters before and ~220 after the located passage, and difflib put a
+    # changed first or last word in one op with ALL of that overhang: every «and», «or», «not» and section number of the
+    # next (or previous) sentences was named as a changed operator word the quotation never held. Measured on 160
+    # quotations of a law shelf, each with ONE word changed: the last word replaced read OPERATOR naming such words on
+    # 148, a word added at the end 151, the first word replaced 139, a word added at the start 146 (after: 10 / 26 / 22 /
+    # 46 - what remains is mostly a word ADDED at an edge, compared with the source word next to it). The mirror was
+    # worse and silent: a first word replaced by a COMMON word aligned with that word in the previous sentence and the
+    # source's own first word fell into a skipped insert - with «the» it read TYPESETTING (clean) on 71 of 155, and on 27
+    # of the 42 whose first word was an operator («No alien shall …» quoted «The alien shall …», the rule reversed);
+    # after: clean 0, and 40 of those 42 OPERATOR naming the word (a last operator word replaced by «the»: 6 of 38
+    # before, 38 of 38 after). Not «the quotation's words only» at the edges: that lost every true edge change - an edge
+    # word is still compared with the source word in its place.
+    i_lo, j_lo = ops[lo][1], ops[lo][3]
+    i_hi, j_hi = ops[hi][2], ops[hi][4]
+    for qa, sb in ((a[:i_lo], b[max(0, j_lo - i_lo):j_lo]), (a[i_hi:], b[j_hi:j_hi + len(a) - i_hi])):
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, qa, sb, autojunk=False).get_opcodes():
+            if tag != "equal":
+                changed += [w for w in qa[i1:i2] + sb[j1:j2] if w and any(c.isalnum() for c in w)]
 
     hits = {w for w in changed if w in OPERATORS}
     span = " ".join(changed)
