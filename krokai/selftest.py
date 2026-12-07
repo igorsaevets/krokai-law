@@ -17359,16 +17359,22 @@ def suite_k090_addresses(tmp):
     ok("k090: a quotation under the WRONG alert number (the file's header names PA-2026-09) is not MATCHED",
        status(qms) not in (None, "MATCHED"), str(status(qms)))
 
-    # The pack that knows a citation the matter does not load is NAMED (nothing filed).
-    io.open(os.path.join(m, F.INBOX, "rp-14-11.txt"), "w", encoding="utf-8").write(
+    # The pack that knows a citation the matter does not load is NAMED (nothing filed). A matter of its own: an inbox
+    # holding the files the pins above left there would refuse ONE --address for several files (K026) instead.
+    m2 = os.path.join(base, "m2")
+    for d in ("law", F.INBOX):
+        os.makedirs(os.path.join(m2, d))
+    io.open(os.path.join(m2, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "drafts": []}))
+    io.open(os.path.join(m2, F.INBOX, "rp-14-11.txt"), "w", encoding="utf-8").write(
         "Revenue Procedure 2014-11 SECTION 1. PURPOSE %s" % fill("e6"))
     said = []
     for addr in ("Rev. Proc. 2014-11", "Cal. Educ. Code § 94885", "Fixture Code 12"):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
-            cli_main(["intake", "--dir", m, "--address", addr])
+            cli_main(["intake", "--dir", m2, "--address", addr])
         said.append(buf.getvalue())
-    left = os.path.isfile(os.path.join(m, F.INBOX, "rp-14-11.txt"))
+    left = os.path.isfile(os.path.join(m2, F.INBOX, "rp-14-11.txt"))
     ok("k090: `intake` names the pack that knows the citation - «us-tax» for a revenue procedure, «us-california» "
        "for the Education Code - and files nothing", "NO ADDRESS" in said[0] and "\"us-tax\"" in said[0]
        and "\"us-california\"" in said[1] and left, said[0][-300:])
