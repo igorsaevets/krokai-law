@@ -17327,6 +17327,107 @@ def suite_k184_source_line(tmp):
        r[0] == "VERIFIED" and r[1] == "MATCHED", r)
 
 
+def suite_k192_default_packs(tmp):
+    """K192: `init` writes every shipped pack, and a matter that does not load one is told so. Until K192 a new matter
+    loaded `us-federal` alone - in a USCIS petition every I&N Dec. / Policy Manual citation was a string no pack knew: a
+    miss attached to one read «not attached - <a federal citation> stands near it» or «evidentiary - no legal citation
+    anywhere near it», and nothing named the pack (measured on six filed papers, private record K192)."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    from krokai.config import DEFAULTS, TEMPLATE
+    from krokai.citations import available_packs
+
+    ok("k192: the default packs are every pack that ships, us-federal first (a new pack is a decision)",
+       sorted(DEFAULTS["citation_packs"]) == sorted(available_packs()) and DEFAULTS["citation_packs"][:1] == ["us-federal"]
+       and TEMPLATE["citation_packs"] == DEFAULTS["citation_packs"], (DEFAULTS["citation_packs"], available_packs()))
+    q = {"att": "a fixture petitioner must show the invented fixture acclaim through sustained national recognition here",
+         "far": "the fixture witness described the invented fixture survey as the most careful one the region had seen",
+         "none": "the fixture gazette praised the invented estuary survey as a model of patient and careful field work",
+         "law": "must be accompanied by evidence that the alien has sustained national or international acclaim"}
+    filler = ("The fixture record in this matter was long, and the parties briefed every fixture issue at length before "
+              "the fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3
+    letter = ("The Board said that \"%s\" (Matter of Fixture, 21 I&N Dec. 296, 299 (BIA 2010)).\n\n%s\n\n"
+              "The witness wrote that \"%s\".\n\nThe record holds more fixture letters. See also 23 I&N Dec. 411.\n\n%s\n\n"
+              "%s\n\nThe gazette wrote that \"%s\".\n\n%s\n\n%s\n\nThe rule reads \"%s\" (8 C.F.R. § 204.5(h)(3)).\n"
+              % (q["att"], filler, q["far"], filler, filler, q["none"], filler, filler, q["law"]))
+    law = ("PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+           "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+           "sustained national or international acclaim and that his or her achievements have been recognized in the "
+           "field of expertise.\n")
+
+    def matter(name, packs, text):
+        root = os.path.join(tmp, "k192", name)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            cli_main(["init", root, "--no-claude-md"])
+        cp = os.path.join(root, "casefile.json")
+        cfg = _json.loads(io.open(cp, encoding="utf-8").read())
+        written = list(cfg.get("citation_packs") or [])
+        if packs is not None:
+            cfg["citation_packs"] = packs
+            io.open(cp, "w", encoding="utf-8").write(_json.dumps(cfg))
+        io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(law)
+        io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(text)
+        out, buf = os.path.join(root, "out"), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            cli_main(["check", "--dir", root, "--out", out])
+        rp, mp = os.path.join(out, "result.json"), os.path.join(out, "REPORT.md")
+        res = _json.loads(io.open(rp, encoding="utf-8").read()) if os.path.exists(rp) else {}
+        md = io.open(mp, encoding="utf-8").read() if os.path.exists(mp) else ""
+        dbuf = io.StringIO()
+        with contextlib.redirect_stdout(dbuf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                cli_main(["doctor", "--dir", root])
+            except SystemExit:
+                pass
+        return written, res, md, buf.getvalue(), dbuf.getvalue()
+
+    def kind(res, name):
+        r = next((x for x in res.get("rows") or [] if q[name][:40] in x.get("quote", "")), None) or {}
+        return r.get("verdict"), r.get("kind") or ""
+
+    written, res, md, con, doc = matter("federal-only", ["us-federal"], letter)
+    ok("k192: `init` writes every shipped pack into casefile.json", sorted(written) == sorted(available_packs()), written)
+    pnl = res.get("packs_not_loaded") or []
+    imm = next((d for d in pnl if d.get("pack") == "us-immigration"), {})
+    ok("k192: a matter loading us-federal alone - result.json names us-immigration, the I&N citations of its kind and "
+       "the quotations near one", imm.get("cites", 0) >= 2 and imm.get("quotations", 0) >= 2
+       and "21 I&N Dec. 296" in (imm.get("examples") or []), pnl)
+    ok("k192: ... one console line says to add it", "PACK NOT LOADED: us-immigration" in con
+       and 'Add "us-immigration" to "citation_packs"' in con, con[-600:])
+    ok("k192: ... REPORT.md has the section above the verdicts",
+       "## 🟡 Citation packs this matter does not load - 1" in md and md.find("Citation packs this matter does not load")
+       < md.find("| verdict |"), md[:300])
+    v, k = kind(res, "att")
+    ok("k192: a miss ATTACHED to an I&N citation the matter's packs do not know names it and the pack (was «not "
+       "attached - 8 C.F.R. … stands near it»)", v == "NOT_FOUND" and k.startswith("🟡 attached to a citation - «")
+       and "21 I&N Dec. 296" in k and "(us-immigration)" in k, (v, k[:160]))
+    v, k = kind(res, "far")
+    ok("k192: a miss with only such a citation near it names it (was «evidentiary - no legal citation anywhere near it»)",
+       v == "NOT_FOUND" and k.startswith("🟡 a citation near it - «23 I&N Dec. 411»"), (v, k[:160]))
+    v, k = kind(res, "none")
+    ok("k192: a miss with no citation of any pack near it stays evidentiary (green)",
+       v == "NOT_FOUND" and k.startswith("evidentiary - no legal citation anywhere near it"), (v, k[:120]))
+    ok("k192: ... the verdicts do not move: the law quotation VERIFIED (green)", kind(res, "law")[0] == "VERIFIED",
+       kind(res, "law"))
+    ok("k192: `doctor` names the shipped packs the matter does not load", "shipped but not loaded: us-california, "
+       "us-immigration, us-tax" in doc, doc[-400:])
+
+    _w, res2, md2, con2, doc2 = matter("every-pack", None, letter)
+    ok("k192: the same drafts in a matter `init` made (every pack) - no pack named anywhere (green)",
+       not res2.get("packs_not_loaded") and "PACK NOT LOADED" not in con2 and "does not load" not in md2
+       and "shipped but not loaded" not in doc2, (res2.get("packs_not_loaded"), con2[-200:]))
+    v, k = kind(res2, "att")
+    ok("k192: ... there the I&N citation is the address: the miss is no longer NOT_FOUND (green)",
+       v != "NOT_FOUND" and not k.startswith("🟡 attached to a citation"), (v, k[:120]))
+    fed_only = ("The rule reads \"%s\" (8 C.F.R. § 204.5(h)(3)).\n\n%s\n\nThe gazette wrote that \"%s\".\n"
+                % (q["law"], filler, q["none"]))
+    _w, res3, md3, con3, _d = matter("federal-drafts", ["us-federal"], fed_only)
+    ok("k192: a us-federal matter whose drafts cite federal law only - nothing named (green)",
+       not res3.get("packs_not_loaded") and "PACK NOT LOADED" not in con3 and "does not load" not in md3,
+       res3.get("packs_not_loaded"))
+
+
 def suite_k183_exhibit_quote(tmp):
     """K183: a NOT_FOUND quotation attached to an exhibit (K179b) is asked of that exhibit's own file(s) under
     casefile.json «exhibits» - each file on its own, the most favourable answers and is named; a file with no text is
@@ -18139,6 +18240,7 @@ def main():
         suite_k183_exhibit_quote(tmp)
         suite_k184_source_line(tmp)
         suite_k185_operator_edge(tmp)
+        suite_k192_default_packs(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

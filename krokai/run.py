@@ -33,7 +33,7 @@ from . import courtlistener as cl_mod
 from . import eoir as eoir_mod
 from . import exhibit_quote as exq_mod
 from . import facts as facts_mod
-from .citations import load_packs
+from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk
 from .extract import extract_quotes, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
 from . import pincite as pin_mod
@@ -179,7 +179,52 @@ def _legal_class(cites, packs, keymap):
     return "notin"
 
 
-def miss_kind(sites, packs, keymap):
+def unloaded_packs(packs):
+    """K192: ``{name: PackSet}`` - every pack this install ships that the matter does not load. A broken or missing pack
+    file is skipped: a notice must never stop a check (`load_packs` exits on a missing file)."""
+    have = set(getattr(packs, "ids", None) or [])
+    out = {}
+    for n in available_packs():
+        if n in have:
+            continue
+        try:
+            out[n] = load_packs([n])
+        except (Exception, SystemExit):                    # noqa: BLE001
+            continue
+    return out
+
+
+def _pack_of(cite, unloaded):
+    """K192: the first unloaded pack whose shapes read `cite` (a citation string another pack set found)."""
+    for n, ps in unloaded.items():
+        if ps.find(cite):
+            return n
+    return None
+
+
+def packs_not_loaded(docs, unloaded, packs, recs):
+    """K192: for each shipped pack the matter does not load - the citations of its kind in the drafts (tiers A-C), and how
+    many quotations stand near one (`site["unloaded"]`). `[]` when the matter loads every pack or the drafts cite none.
+
+    🔴 Until K192 a matter `init` made loaded `us-federal` alone, and in a USCIS petition every I&N Dec. and Policy
+    Manual citation was a string no pack knew: the quotation beside it got no address, a miss beside it read «evidentiary
+    - no legal citation anywhere near it», and nothing said a shipped pack knows that citation. A new matter now loads
+    every pack (config.DEFAULT_PACKS); a matter made before keeps its own list, and this is what tells it."""
+    out = []
+    for n, ps in unloaded.items():
+        cites = set()
+        for t, _rel, body, _m in docs:
+            if t in ("A", "B", "C") and body:
+                cites.update(c for c in ps.find(body) if not packs.find(c))
+        if not cites:
+            continue
+        near = sum(1 for rec in recs if any(_pack_of(c, {n: ps}) for s in rec["sites"] for c in s.get("unloaded") or ()))
+        out.append({"pack": n, "what": ps.packs[0].name if ps.packs else n, "cites": len(cites),
+                    "examples": sorted(cites, key=lambda c: (len(c), c))[:3], "quotations": near})
+    return out
+
+
+def miss_kind(sites, packs, keymap, unloaded=None):
     """The kind of a NOT_FOUND: `(text, the legal citations a 🔴 rests on)`. A site attached to a legal citation (or
     to a law exhibit) runs the legal ladder over THOSE citations; a site attached to an exhibit is evidence; a site
     attached to nothing runs the ladder over its ±400 ring, where a 🔴 becomes «not attached»."""
@@ -201,6 +246,20 @@ def miss_kind(sites, packs, keymap):
         if best is None or _MISS_ORDER.index(c) < _MISS_ORDER.index(best[0]):
             best = (c, att, cites)
     c, att, cites = best or ("evidentiary", {}, [])
+    # 🔴 K192: a citation of a kind this matter's packs do not know (an I&N Dec. decision in a matter that loads
+    # us-federal alone) was invisible here - a miss ATTACHED to one read «not attached - 8 CFR … stands near it» (the
+    # nearest citation the loaded packs could see), one with only such citations around it «evidentiary - no legal
+    # citation anywhere near it». A 🔴 the loaded packs prove stays 🔴.
+    ua = [x for s in sites for x in s.get("unloaded_attached") or ()]
+    near_u = [x for s in sites for x in s.get("unloaded") or ()]
+    if (ua and c != "red") or (near_u and c == "evidentiary"):
+        other = ua or near_u
+        names = sorted({_pack_of(x, unloaded or {}) or "?" for x in other})
+        return ("🟡 %s %s - is of a kind a pack this install ships knows (%s), but this matter does not load it: its "
+                "address and kind were not decided. Add %s to «citation_packs» in casefile.json and run again"
+                % ("attached to a citation -" if ua else "a citation near it -",
+                   "; ".join("«%s»" % x for x in other[:2]), ", ".join(names),
+                   " and ".join('"%s"' % n for n in names))), []
     if c == "red":
         return "🔴 legal, and the source IS on this disk", red
     if c == "notin":
@@ -232,6 +291,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     packs = load_packs(cfg["citation_packs"])
     if not quiet:
         printer("citation packs: %s" % ", ".join(packs.ids))
+    unloaded = unloaded_packs(packs)                    # K192: shipped packs this matter does not load
+    allp = PackSet(packs.packs + [p for ps in unloaded.values() for p in ps.packs]) if unloaded else None
 
     corpus = corpus_for(cfg, quiet=quiet)
     if not corpus.paths:
@@ -276,7 +337,17 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                 key = q.strip().lower()
                 rec = uniq.setdefault(key, {"quote": q, "sites": [], "reads": []})
                 near, far, after, att = citation_sites(body, q, packs)
-                rec["sites"].append({"tier": t, "file": rel, "near": near, "far": far, "attached": att})
+                site = {"tier": t, "file": rel, "near": near, "far": far, "attached": att}
+                if allp is not None:                    # K192: a citation only a pack the matter does not load knows
+                    _n2, far2, _a2, att2 = citation_sites(body, q, allp)
+                    oth = [c for c in far2 if not packs.find(c)]
+                    if oth:
+                        site["unloaded"] = oth
+                    if att2.get("to") in ("legal", "law exhibit"):       # attached to one: it decides the kind
+                        ua = [c for c in att2.get("cites") or () if not packs.find(c)]
+                        if ua:
+                            site["unloaded_attached"] = ua
+                rec["sites"].append(site)
                 rec["reads"].append(pin_mod.read_site(after, packs))      # K111b: the pincites beside it, per site
 
     # 🔴 K109: a document a drafter may file in a format `check` does not read (a .pdf beside the drafts) was named
@@ -323,7 +394,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         kind = ""
         ocr_cited = []
         if verdict == "NOT_FOUND":
-            kind, red_cites = miss_kind(rec["sites"], packs, keymap)
+            kind, red_cites = miss_kind(rec["sites"], packs, keymap, unloaded)
             if red_cites:
                 # K024: a cited source whose text is an OCR layer puts cause 3 (an OCR misread)
                 # ahead of fabrication - one wrong digit there hides a correct quotation.
@@ -416,6 +487,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "docs": docs,                                         # K047: the drafts as read, for the reading list
             "not_examined": unexamined, "unread": unread, "min_len": cfg["min_quote_length"], "markers": marks,
             "not_read": nrl,                                      # K089b: SOURCES this install could not read
+            "packs_not_loaded": packs_not_loaded(docs, unloaded, packs, list(uniq.values())),     # K192
             "placeholders": plc,                                  # K052
             "exhibit_quotes": exq,                                # K183
             "editions": eds, "decisions": decs, "federal": fed,
@@ -1179,6 +1251,12 @@ def print_summary(res, lang="en", printer=print):
                 "writing (%s) - REPORT.md names the file and why it was left out. %s"
                 % (len(lo), ", ".join(files[:3]) + (" and %d more" % (len(files) - 3) if len(files) > 3 else ""),
                    LEFT_OUT_DO))
+    # K192: advisory - a shipped pack this matter does not load knows citations in the drafts.
+    for d in res.get("packs_not_loaded") or []:
+        printer("🟡 PACK NOT LOADED: %s (%s) - %d citation(s) of its kind stand in your drafts (%s); %d quotation(s) stand "
+                "near one - their address and kind were decided without it. Add \"%s\" to \"citation_packs\" in casefile.json and run "
+                "again (REPORT.md «%s»)." % (d["pack"], d["what"], d["cites"], ", ".join("«%s»" % c for c in d["examples"]),
+                                             d["quotations"], d["pack"], PACKS_HEAD))
     # K089b: advisory as well - flagged verdicts given while sources on disk stood unread (a bare install, a cipher).
     nrd = res.get("not_read") or []
     fl = [r for r in res["rows"] if r.get("sources_not_read") and _tier_of(r) in ("A", "B")]
@@ -1244,6 +1322,26 @@ def print_summary(res, lang="en", printer=print):
 NOT_READ_HEAD = "Sources this install could not read"
 
 
+PACKS_HEAD = "Citation packs this matter does not load"
+
+
+def _packs_md(res):
+    """K192: the shipped packs this matter does not load whose citations stand in the drafts - above the verdicts, because
+    the address and the kind of a quotation near one were given without that pack."""
+    pl = res.get("packs_not_loaded") or []
+    if not pl:
+        return []
+    md = ["## 🟡 %s - %d" % (PACKS_HEAD, len(pl)), "",
+          "Your drafts cite law of a kind a pack this install ships knows, and this matter does not load that pack "
+          "(casefile.json «citation_packs»; `krokai init` now writes every shipped pack, and a matter made before "
+          "that keeps its own list). A quotation near such a citation got its address and kind without it (a miss "
+          "attached to one is named in its row). Add the pack and run again - nothing else changes:", ""]
+    md += ['* **%s** (%s): %d citation(s) in the drafts, e.g. %s; %d quotation(s) near one. Add `"%s"`.'
+           % (d["pack"], d["what"], d["cites"], ", ".join("«%s»" % c for c in d["examples"]), d["quotations"], d["pack"])
+           for d in pl]
+    return md + [""]
+
+
 def _not_read_md(res, cap=60):
     """K089b: the sources on disk whose text this install did not read - above the verdicts, because each flagged verdict
     below was given without them."""
@@ -1286,7 +1384,7 @@ def write_report(res, cfg, out_dir, lang="en"):
         "🔴 Tier **D** is this tool's own output and outside reviewers' answers. It is checked but "
         "never mixed with what you file: in one measured run a single archived report produced "
         "1 443 of 1 606 misses.", "",
-    ] + _unread_md(res) + _not_read_md(res) + [                   # K109 / K089b: above the verdicts, never below them
+    ] + _unread_md(res) + _not_read_md(res) + _packs_md(res) + [  # K109 / K089b / K192: above the verdicts, never below
         "| verdict | A filed | B guides | C research | D tool | what it means |",
         "|---|---|---|---|---|---|",
     ]
@@ -1430,6 +1528,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "not_examined": res.get("not_examined") or [],
                "unread": res.get("unread") or [],                                          # K109
                "corpus_not_read": res.get("not_read") or [],                               # K089b: SOURCES not read
+               "packs_not_loaded": res.get("packs_not_loaded") or [],                      # K192
                "markers": {k: (res.get("markers") or {}).get(k) or [] for k in ("open", "gone")},
                "placeholders": res.get("placeholders") or {},                              # K052
                "exhibit_quotes": res.get("exhibit_quotes") or {},                          # K183

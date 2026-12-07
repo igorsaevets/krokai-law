@@ -10,6 +10,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Changed
+- **A new matter loads every citation pack that ships.** `krokai init` wrote `"citation_packs": ["us-federal"]`, so
+  in a USCIS petition every I&N Dec., USCIS Policy Manual and Policy Alert citation was a string no pack knew: a
+  quotation beside one got no address, a miss beside one read «not attached» or «evidentiary - no legal citation
+  anywhere near it», and Policy Manual pages that print their own official title left the corpus as notes. `init`
+  now writes `us-federal`, `us-immigration`, `us-tax` and `us-california`; a casefile.json without the key gets the
+  same. Measured on six real filed papers (801 quotations): under `us-federal` alone 108 of them moved against
+  `us-federal` + `us-immigration` (42 addresses lost, six «🔴 legal, the source IS on this disk» misses filed as
+  evidence); all four packs instead of those two moved none and took the same time.
+
+### Added
+- **A matter that does not load a shipped pack is told so.** An existing casefile.json keeps the list it was
+  written with. When the drafts cite law of a kind a shipped pack knows and the matter does not load it, `check`
+  prints one `PACK NOT LOADED` line per pack, REPORT.md opens with «Citation packs this matter does not load»
+  (the pack, how many such citations, how many quotations stand near one) and result.json carries
+  `packs_not_loaded`; a miss attached to such a citation names it and the pack instead of «not attached» /
+  «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
+
 ## [0.31.0] - 2026-12-07
 
 Take this update if you quote law: on 0.30.0 a quotation whose first word is replaced by a common

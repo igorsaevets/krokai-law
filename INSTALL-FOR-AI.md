@@ -127,8 +127,10 @@ Now edit `casefile.json` to match reality:
 
 - `sources` — folders holding **only** primary sources. 🔴 Re-read point 2 above.
 - `drafts` — tier `A` for what gets filed, `B` for guides, `C` for research.
-- `citation_packs` — run `python ~/tools/krokai/krokai packs` and pick. `us-federal` is the base and belongs in
-  almost every list; add `us-immigration`, `us-tax` or `us-california` alongside it, not instead.
+- `citation_packs` — `init` writes every pack that ships (`python ~/tools/krokai/krokai packs` lists them). Leave
+  them all unless one binds something it should not; `us-federal` is the base the others resolve into. A matter
+  made by an older `init` keeps its own list: `check` and `doctor` name a shipped pack it does not load once the
+  drafts cite its kind — add that pack to the list.
 - `exhibits` — folders holding the evidence, each exhibit file named by its id («K-4 Offer letter.pdf»).
   `krokai facts add` slices facts from them, and `check` asks a quotation it cannot find in the law,
   attached to an exhibit, of that exhibit's own file there — an advisory beside the verdict, never the

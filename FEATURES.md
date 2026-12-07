@@ -445,13 +445,20 @@ accusations are false teaches the reader to skim.
 
 `krokai/citations.py` + `packs/*.json` — how the toolkit recognises the address of a rule.
 
-Three ship: **`us-federal`** (CFR, U.S. Code, Federal Register, federal courts, public laws),
+What ships (`krokai packs` lists it): **`us-federal`** (CFR, U.S. Code, Federal Register, federal courts, public laws),
 **`us-immigration`** (INA, USCIS Policy Manual, FAM, I&N Dec., *Matter of*, numbered policy memos,
 legacy HQ memoranda), **`us-tax`** (IRC, Treasury regulations, revenue rulings and procedures,
 notices, Tax Court, private letter rulings).
 
 `us-tax` ships as a second worked example so that *"packs are pluggable"* is a demonstrated claim and
-not a promise.
+not a promise; `us-california` (the California Education Code) ships beside them.
+
+**Every shipped pack is loaded by default (K192).** `krokai init` wrote `us-federal` alone, and a USCIS petition's
+I&N Dec. and Policy Manual citations were then strings no pack knew — no address, a miss filed as «evidentiary».
+`init` now writes every pack that ships (a self-test pins the list to the packs directory, so a new pack is a
+decision). A matter made earlier keeps its own list; `check` names each shipped pack it does not load whose
+citations stand in the drafts (console, REPORT.md, result.json `packs_not_loaded`), a miss attached to such a
+citation says so in its row, and `doctor` lists the packs not loaded. Advisory only: no verdict, no exit code.
 
 ### The alias table
 

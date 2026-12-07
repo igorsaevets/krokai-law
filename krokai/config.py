@@ -25,6 +25,18 @@ __all__ = ["Config", "find_config", "load", "DEFAULTS", "TEMPLATE"]
 
 CONFIG_NAME = "casefile.json"
 
+# 🔴 K192 (2026-12-07): EVERY SHIPPED PACK IS LOADED BY DEFAULT. Until K192 `init` wrote `["us-federal"]` alone, while the
+# stated use is USCIS petitions: in such a matter every I&N Dec., USCIS Policy Manual and Policy Alert citation was
+# unknown - a quotation beside one got no address and nothing said why, and seven Policy Manual pages that print their
+# own official title («Discretionary Analysis») left the corpus as our own notes. Measured on six filed papers (801
+# rows) against «federal + immigration»: 108 rows moved - 42 MATCHED addresses lost, six «🔴 legal, and the source IS
+# on this disk» misses read «evidentiary - no legal citation anywhere near it», four pincite checks fell silent, seven
+# Policy Manual pages left the corpus; K142's own release smoke fell into it. All four packs instead of «federal +
+# immigration»: 0 of 801 rows moved, the same corpus and run time, 0 of 71 law-list hosts classed otherwise. A matter
+# made before K192 keeps its own list - `check` and `doctor` name a shipped pack it does not load once the drafts cite
+# its kind. A selftest pins this list to the packs that ship: a new pack is a decision.
+DEFAULT_PACKS = ["us-federal", "us-immigration", "us-tax", "us-california"]
+
 DEFAULTS = {
     "sources": ["law"],
     "drafts": [{"tier": "A", "label": "filed, and what it rests on", "path": "case"},
@@ -36,7 +48,7 @@ DEFAULTS = {
     "exhibits": ["exhibits"],
     "fact_bank": "facts/FACT-BANK.md",
     "library_index": "law/INDEX.md",
-    "citation_packs": ["us-federal"],
+    "citation_packs": list(DEFAULT_PACKS),
     "surnames": [],
     "language": "en",
     "min_quote_length": 45,
@@ -86,8 +98,11 @@ TEMPLATE = {
                       "check and quote leave this file out of the corpus.",
     "library_index": "law/INDEX.md",
 
-    "_citation_packs": "Which bodies of law you cite. Run `krokai packs` to list what ships.",
-    "citation_packs": ["us-federal"],
+    "_citation_packs": "Which bodies of law the citations in your drafts come from - every pack that ships, by default. "
+                       "A pack teaches `check` a kind of citation (an I&N Dec. decision, a Policy Manual chapter, a "
+                       "revenue procedure): a quotation beside a citation no loaded pack knows gets no address. Run "
+                       "`krokai packs` to list what ships; remove one only when it binds something it should not.",
+    "citation_packs": list(DEFAULT_PACKS),
 
     "_surnames": "🔴 The family names the outbound gate must never send. NO PATTERN CAN TELL A "
                  "SURNAME FROM A GIVEN NAME, and one that guesses cuts the wrong token in a "

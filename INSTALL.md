@@ -155,9 +155,11 @@ statute, fix the pattern — do not ignore it.
 python ~/tools/krokai/krokai packs
 ```
 
-`us-federal` is the base and belongs in almost every configuration. Add `us-immigration`, `us-tax` or
-`us-california` (the California Education Code) **alongside** it, not instead — specialist citations resolve into the Code and the CFR, and the base
-pack is what knows those.
+`krokai init` loads every pack that ships: `us-federal` (the base), `us-immigration`, `us-tax` and
+`us-california` (the California Education Code). Keep them all unless one binds a citation it should not — specialist
+citations resolve into the Code and the CFR, and the base pack is what knows those. A casefile.json written by an
+older `init` keeps its own list; `check` names a shipped pack it does not load once your drafts cite its kind
+(«PACK NOT LOADED», and a REPORT.md section), and `doctor` lists them — add the pack to `citation_packs`.
 
 Adding your own body of law is a JSON file, not a code change. See
 [FEATURES.md](FEATURES.md#citation-packs).

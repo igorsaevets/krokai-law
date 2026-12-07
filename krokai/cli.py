@@ -1586,6 +1586,13 @@ def cmd_doctor(a):
             print("   🔴 configured %s folder missing: %s" % (kind, p))
         print("   sources: %s" % ", ".join(cfg["sources"]))
         print("   packs:   %s" % ", ".join(cfg["citation_packs"]))
+        # K192: a matter `init` made before K192 keeps the list it wrote then (`us-federal` alone) - name what it misses.
+        from .citations import available_packs
+        _off = [n for n in available_packs() if n not in cfg["citation_packs"]]
+        if _off:
+            print("   🟡 shipped but not loaded: %s - citations of their kind get no address here; `krokai packs` says "
+                  "what each knows, add the ones your drafts cite to \"citation_packs\" in casefile.json"
+                  % ", ".join(_off))
 
         # The two things that keep working AFTER the client's next /compact - reported as facts,
         # with the exact command when absent, because "minimum manual setup" means the tool names
