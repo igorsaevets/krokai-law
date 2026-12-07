@@ -73,7 +73,8 @@ SIX_CAUSES = (
     "a placeholder was saved instead of the chapter - a bot wall or an error page passed the "
     "download and holds no law at all",
     "the quotation is not of LAW - press releases, FAQ pages and news are not in a corpus of "
-    "statutes by construction (the `evidentiary` kind of miss)",
+    "statutes by construction (the `evidentiary` kind of miss: no legal citation near it, or the reference "
+    "attached to it - on its line, in its paragraph - is an exhibit; check it against that exhibit)",
     "the quotation was rewritten in OUR file - normalisation cannot bridge reworded text, a "
     "silent splice, or a paraphrase presented as a quotation",
 )

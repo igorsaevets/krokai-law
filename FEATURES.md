@@ -1264,8 +1264,11 @@ layer, 2 excluded as your own writing"* lets you notice that the folder you mean
 read.
 
 **Miss classification.** A `NOT_FOUND` is labelled *evidentiary* (no legal citation nearby — a
-reference letter, a news article), *legal and the source is on disk* 🔴, or *legal but the authority is
-not in the corpus* 🟡. The three need separate piles, or the big pile buries the dangerous one.
+reference letter, a news article — or the reference attached to it is an exhibit), *legal and the source is
+on disk* 🔴, or *legal but the authority is not in the corpus* 🟡. The three need separate piles, or the big
+pile buries the dangerous one. The label is read from the reference ATTACHED to the quotation — on its line,
+in its paragraph, in a lead-in ending in «:», or heading the paragraph under a block — never from a citation
+that merely stands nearby: a quotation attached to nothing beside a law on disk reads 🟡 *not attached*.
 
 **`check --courtlistener` — a federal case citation that names no decision is named before anything
 is filed (opt-in, network).** Every 2026 sanctions order for AI-assisted filings starts with a case

@@ -247,11 +247,12 @@ def citation_window(body, quote, packs, near=140, far=400):
 
 def citation_sites(body, quote, packs, near=140, far=400):
     """`citation_window`'s two rings and, third, K111b's reading of the near ring: `[(citation, after)]` - each near
-    citation in page order with the page text written right after it (where a pincite stands: «21 I&N Dec. 296, 299»).
-    ONE walk for both - the R76 lesson: a second locate-and-ring for the pincite would drift from the address's."""
+    citation in page order with the page text written right after it (where a pincite stands: «21 I&N Dec. 296, 299»);
+    fourth, K179b's ATTACHMENT - which reference the drafter attached to the quotation (`_attachment`). ONE walk for
+    all - the R76 lesson: a second locate-and-ring for the pincite would drift from the address's."""
     ring = _ring(body, quote, packs, far)
     if ring is None:
-        return [], [], []
+        return [], [], [], _nothing_attached()
     page, a, b, hits = ring
     near_c, far_c, after = [], [], []
     for text, pos, end in hits:
@@ -269,10 +270,140 @@ def citation_sites(body, quote, packs, near=140, far=400):
             if end + _AFTER_LEN >= len(page):
                 cut += "\n\n"                       # the page ends here: the end of the text ends a pincite too
             after.append((text, cut))
-    return near_c, far_c, after
+    return near_c, far_c, after, _attachment(page, a, b, hits, packs, near, far)
 
 
 _AFTER_LEN = 160    # K111b: «, 1012-15 & n.3, 1020 n.4» and more fit; a pincite never runs that far
+
+
+# 🔴 K179 / K179b (2026-12-07): A MISS'S KIND AND A QUOTATION'S ADDRESS ARE ASKED OF THE REFERENCES ATTACHED TO IT.
+# Until K179b any legal citation within ±400 characters made a NOT_FOUND «🔴 legal, and the source IS on this disk», and
+# any within ±140 was its address. Measured on six real filed papers (private record K179), most of the quotations that
+# carried the label were quotations of EVIDENCE - an article, an agency web page, a certificate - each named by an
+# exhibit id on its own line; the law citation that condemned them stood in the next exhibit-list entry or in another
+# paragraph, and most of them stand word for word in their exhibits. The worst label the tool prints was false on most
+# of the rows it got. Citation practice attaches a citation to what it identifies: «directly following the sentence they
+# support or the quotation they identify» (Cornell LII, Basic Legal Citation § 6-200, Principle 2); an introductory
+# clause («Under 8 C.F.R. …, the petitioner must:») puts it before; a block quotation's citation stands under the block.
+# So the references are searched in steps - the quotation's own LINE; if none, its PARAGRAPH; if none, a lead-in
+# paragraph ending in «:» right before a quotation that opens its paragraph, and the paragraph under it when it STARTS
+# with a reference - and the NEAREST attached reference decides; a tie goes to the legal citation. A reference inside the
+# quoted words never attaches (it is what the source cites - the near ring's own rule). An exhibit whose own entry line
+# carries a legal citation is a printout of that law and counts as it. Everything is cut inside the ±400 ring, so a miss
+# can leave 🔴 this way, never enter it. Rejected, measured on the same rows: «an exhibit reference nearer than the law»
+# (a list header's citations stand nearer than the exhibit's own id), «a paragraph break cuts the ring» (an exhibit list
+# with no blank lines is one paragraph), «the first citation after it» (the authority a sentence is about stands before).
+_OPENS = re.compile(r"[\s>*_\"'`" + chr(0x201C) + chr(0x201D) + chr(0x2018) + chr(0x2019) + chr(0xAB) + chr(0xBB)
+                    + r"\-]*")                       # what may stand between a paragraph's start and the quotation it opens
+_HEADS = re.compile(r"[\s(\[*_" + chr(0x2014) + r"\-]*")   # ... and before the reference that heads the paragraph under it
+_ENTRY = re.compile(r"[\s>*+|#\-]*(?:\d+[.)]\s*)?[(\[]?")  # a list's entry line: markup, then the id
+
+
+def _nothing_attached():
+    return {"unit": "", "to": "", "exhibit": "", "cites": [], "near": []}
+
+
+def _para_start(page, pos):
+    """Where the paragraph holding `pos` starts: right after the last `_PARA_BREAK` that ends at or before `pos` -
+    walked back line by line from `pos`, never from the top of a long draft."""
+    j = page.rfind("\n", 0, pos)
+    while j >= 0:
+        k = page.rfind("\n", 0, j)
+        if k < 0:
+            return 0
+        if not page[k + 1: j].strip(" \t\r\f\v"):
+            return j + 1
+        j = k
+    return 0
+
+
+def _caption(page, s, e, refs):
+    """K179b: a paragraph that is nothing but legal citations and list numbering («## 9. 7 USCIS-PM B.8») is the
+    caption of the quotation opening the paragraph under it. Measured on a real filed petition: its law quotations are
+    listed that way, a heading per citation and the quoted block under it - read as no lead-in, a fabricated one there
+    would have read «not attached». A word or an exhibit id makes it no caption (an exhibit list's header has both)."""
+    if not refs or any(r[2] != "legal" for r in refs):
+        return False
+    rest, i = [], s
+    for r in sorted(refs):
+        rest.append(page[i:r[0]])
+        i = max(i, r[1])
+    rest.append(page[i:e])
+    return not re.search(r"[^\W\d_]{2,}", "".join(rest))
+
+
+def _attachment(page, a, b, hits, packs, near, far):
+    """The reference ATTACHED to the quotation `[a, b)` on its page (see the K179 note above): `{"unit": "line" |
+    "paragraph" | "lead-in" | "under" | "", "to": "legal" | "exhibit" | "law exhibit" | "", "exhibit": its id,
+    "cites": the attached legal citations (a law exhibit's: those on its entry line), "near": those of them inside the
+    near ring - the quotation's address}`. Nothing attached: every field empty."""
+    from .exhibit_check import text_ids     # here: exhibit_check reads files, extract is a text module
+    lo, hi = max(0, a - far), min(len(page), b + far)
+    refs = [(s, e, "legal", t) for t, s, e in hits if not (a <= s < b) and packs.is_primary(t)]
+    exh = [(lo + m.start(), lo + m.end(), "exhibit", eid) for eid, m in text_ids(page[lo:hi])]
+    exh = [r for r in exh if not (a <= r[0] < b)]
+    refs += exh
+    ls = page.rfind("\n", 0, a) + 1
+    le = page.find("\n", b)
+    le = len(page) if le < 0 else le
+    unit, att = "line", [r for r in refs if ls <= r[0] < le]
+    ps = _para_start(page, a)
+    brk = _PARA_BREAK.search(page, b)
+    if not att:
+        unit, att = "paragraph", [r for r in refs if ps <= r[0] < (brk.start() if brk else len(page))]
+    if not att:
+        unit = ""                            # a lead-in or the paragraph under it - named below by the nearest
+        if _OPENS.fullmatch(page[ps:a]):     # the quotation opens its paragraph: a lead-in ending in «:» before it
+            e = ps
+            while e > 0 and page[e - 1] in " \t\r\f\v\n":
+                e -= 1
+            pps = _para_start(page, e)
+            lead = [r for r in refs if pps <= r[0] < e]
+            if page[pps:e].endswith(":") or _caption(page, pps, e, lead):
+                att += lead
+        if brk:                              # the paragraph under it, when a reference heads it
+            ns = brk.end()
+            nxt = _PARA_BREAK.search(page, ns)
+            ne = nxt.start() if nxt else len(page)
+            head = ns + len(_HEADS.match(page, ns).group(0))
+            if any(ns <= r[0] < ne and r[0] <= head + 1 for r in refs):
+                att += [r for r in refs if ns <= r[0] < ne]
+    if not att:
+        return _nothing_attached()
+
+    def gap(r):
+        return a - r[1] if r[1] <= a else r[0] - b
+    first = min(att, key=lambda r: (gap(r), r[2] != "legal"))
+    if not unit:
+        unit = "lead-in" if first[0] < a else "under"
+    out = _nothing_attached()
+    out["unit"] = unit
+    if first[2] == "exhibit":
+        out["exhibit"] = first[3]
+        cites = []
+        # Its entry line: a line of the ring that opens with this id - never the quotation's own line, where the
+        # nearest reference has already been weighed against a citation standing on it («Exhibit Q-8: "…" - as the
+        # board noted later under 8 C.F.R. …» quotes the exhibit).
+        for s, _e, _k, eid in exh:
+            els = page.rfind("\n", 0, s) + 1
+            if eid != first[3] or ls <= s < le or not _ENTRY.fullmatch(page[els:s]):
+                continue
+            ele = page.find("\n", s)
+            ele = len(page) if ele < 0 else ele
+            cites += [r for r in refs if r[2] == "legal" and els <= r[0] < ele]
+        if not cites:
+            out["to"] = "exhibit"
+            return out
+        out["to"] = "law exhibit"
+    else:
+        out["to"] = "legal"
+        cites = [r for r in att if r[2] == "legal"]
+    for s, _e, _k, t in sorted(cites):
+        if t not in out["cites"]:
+            out["cites"].append(t)
+        if a - near <= s < b + near and t not in out["near"]:
+            out["near"].append(t)
+    return out
 
 
 def _ring(body, quote, packs, far):

@@ -152,6 +152,78 @@ def _is_tool_output(path):
         return False
 
 
+# 🔴 K179b: the kind of a NOT_FOUND is read site by site from the reference ATTACHED to the quotation
+# (`extract._attachment` - the incident is there) and the worst site names the row, in this order. Before K179b one
+# ladder ran over every citation within ±400 characters of every site.
+_MISS_ORDER = ("red", "notin", "short", "unattached", "exhibit", "evidentiary")
+_UNIT = {"line": "on its own line", "paragraph": "in its paragraph", "lead-in": "in the lead-in before it",
+         "under": "at the head of the paragraph under it"}
+
+
+def _legal_class(cites, packs, keymap):
+    if not cites:
+        return "evidentiary"
+    keys = packs.keys(cites)
+    # 🔴 K104c: a legal citation that names no document - since K104c the short form «26 I&N Dec. at 890» (its number
+    # is a pincite, no longer a first page), a bare «§ 1255», a reporter cite alone - has no key, and «not in the corpus
+    # at all» was a claim with nothing looked up behind it.
+    if not keys:
+        return "short"
+    # 🔴 R76 (orgemini37flash): this used to test `c in corpus.joined` - the citation STRING as the drafter formatted
+    # it, searched in the source BODY text. Downloads rarely contain their own Bluebook form («8 U.S.C. § 1255(k)» vs
+    # a uslm XML), so the 🔴 branch almost never fired and confirmed fabrications drifted into the 🟡 «probably a gap»
+    # comfort. The honest question is the keymap's: does any cited key RESOLVE to a file on this disk?
+    if any(keymap.resolve(k) for k in keys):
+        return "red"
+    return "notin"
+
+
+def miss_kind(sites, packs, keymap):
+    """The kind of a NOT_FOUND: `(text, the legal citations a 🔴 rests on)`. A site attached to a legal citation (or
+    to a law exhibit) runs the legal ladder over THOSE citations; a site attached to an exhibit is evidence; a site
+    attached to nothing runs the ladder over its ±400 ring, where a 🔴 becomes «not attached»."""
+    best, red = None, []
+    for s in sites:
+        att = s.get("attached") or {}
+        if att.get("to") in ("legal", "law exhibit"):
+            cites = att.get("cites") or []
+            c = _legal_class(cites, packs, keymap)
+        elif att.get("to") == "exhibit":
+            c, cites = "exhibit", []
+        else:
+            cites = [x for x in s.get("far") or () if packs.is_primary(x)]
+            c = _legal_class(cites, packs, keymap)
+            if c == "red":
+                c = "unattached"
+        if c == "red":
+            red += [x for x in cites if x not in red]
+        if best is None or _MISS_ORDER.index(c) < _MISS_ORDER.index(best[0]):
+            best = (c, att, cites)
+    c, att, cites = best or ("evidentiary", {}, [])
+    if c == "red":
+        return "🔴 legal, and the source IS on this disk", red
+    if c == "notin":
+        return ("🟡 legal, but the cited authority is not in the corpus at all - probably a gap in the library, not a "
+                "fabrication"), []
+    if c == "short":
+        return ("🟡 legal, but cited only in a form that names no document (a short form «… at P», a bare «§ N» or "
+                "reporter cite) - which source it means was not checked; add its full citation"), []
+    if c == "unattached":
+        on = [x for x in cites if any(keymap.resolve(k) for k in packs.keys([x]))]
+        return ("🟡 not attached to any citation - %s (its source IS on this disk) stands near it, but not on its line, "
+                "not in its paragraph and not in a lead-in ending in «:», so whether these words quote that law was "
+                "not decided: if they do, put the citation right after them; if they quote evidence, put the exhibit "
+                "reference after them" % "; ".join(on[:2] or cites[:2])), []
+    if c == "exhibit":
+        eid = att.get("exhibit") or "?"
+        return ("evidentiary - attached to Exhibit %s (%s), not to a legal citation: a corpus of law was never going "
+                "to contain it. Check it against that exhibit - `krokai facts add --exhibit %s --from \"<its first "
+                "words>\" --to \"<its last words>\"` (a dry run: it shows what the exhibit holds between them), or "
+                "list the exhibit folder among the matter's sources and run `check` again"
+                % (eid, _UNIT.get(att.get("unit"), "beside it"), eid)), []
+    return "evidentiary - no legal citation anywhere near it; a corpus of statutes was never going to contain this", []
+
+
 def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     """Returns a dict with rows, corpus facts and the tier grid."""
     t0 = time.time()
@@ -201,8 +273,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             for q in qs:
                 key = q.strip().lower()
                 rec = uniq.setdefault(key, {"quote": q, "sites": [], "reads": []})
-                near, far, after = citation_sites(body, q, packs)
-                rec["sites"].append({"tier": t, "file": rel, "near": near, "far": far})
+                near, far, after, att = citation_sites(body, q, packs)
+                rec["sites"].append({"tier": t, "file": rel, "near": near, "far": far, "attached": att})
                 rec["reads"].append(pin_mod.read_site(after, packs))      # K111b: the pincites beside it, per site
 
     # 🔴 K109: a document a drafter may file in a format `check` does not read (a .pdf beside the drafts) was named
@@ -234,6 +306,14 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         near = sorted({c for s in rec["sites"] for c in s["near"]})
         far = sorted({c for s in rec["sites"] for c in s["far"]})
         near_legal = [c for c in near if packs.is_primary(c)]
+        # 🔴 K179b: a quotation the corpus does not hold is addressed by the legal citations ATTACHED to it inside the
+        # near ring - a PM chapter cited in the next exhibit-list entry gave a quoted certificate «Address: MISMATCH»
+        # (private record K179); attached to an exhibit, or to nothing, it has no address. A FOUND quotation keeps the
+        # whole near ring: asked of the attached citations only, a real filed petition lost its MATCHED on most of its
+        # law quotations (their citation heads a list item or stands under a «Source» line) and a FOUND_ELSEWHERE that
+        # named a real misattribution - more than the one false FOUND_ELSEWHERE it removed (K179b record).
+        if not where:
+            near_legal = sorted({c for s in rec["sites"] for c in (s.get("attached") or {}).get("near") or ()})
 
         verdict, where, detail, address = addr_mod.fold(
             rec["quote"], verdict, where, detail, near_legal, corpus, keymap, packs)
@@ -241,35 +321,16 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         kind = ""
         ocr_cited = []
         if verdict == "NOT_FOUND":
-            far_legal = [c for c in far if packs.is_primary(c)]
-            if not far_legal:
-                kind = "evidentiary - no legal citation anywhere near it; a corpus of statutes was "\
-                       "never going to contain this"
-            # 🔴 K104c: a legal citation that names no document - since K104c the short form «26 I&N Dec. at 890» (its
-            # number is a pincite, no longer a first page), a bare «§ 1255», a reporter cite alone - has no key, and
-            # «not in the corpus at all» below was a claim with nothing looked up behind it.
-            elif not packs.keys(far_legal):
-                kind = "🟡 legal, but cited only in a form that names no document (a short form «… at P», a bare "\
-                       "«§ N» or reporter cite) - which source it means was not checked; add its full citation"
-            # 🔴 R76 (orgemini37flash): this used to test `c in corpus.joined` - the citation
-            # STRING as the drafter formatted it, searched in the source BODY text. Downloads
-            # rarely contain their own Bluebook form («8 U.S.C. § 1255(k)» vs a uslm XML), so
-            # the 🔴 branch almost never fired and confirmed fabrications drifted into the 🟡
-            # «probably a gap» comfort. The honest question is the keymap's: does any cited
-            # key RESOLVE to a file on this disk?
-            elif any(keymap.resolve(k) for k in packs.keys(far_legal)):
-                kind = "🔴 legal, and the source IS on this disk"
+            kind, red_cites = miss_kind(rec["sites"], packs, keymap)
+            if red_cites:
                 # K024: a cited source whose text is an OCR layer puts cause 3 (an OCR misread)
                 # ahead of fabrication - one wrong digit there hides a correct quotation.
                 ocr_cited = sorted({os.path.relpath(p, cfg.root)
-                                    for k in packs.keys(far_legal)
+                                    for k in packs.keys(red_cites)
                                     for p in (keymap.resolve(k) or ()) if corpus.ocr_layer(p)})
                 if ocr_cited:
                     kind += (" - but its text is an OCR layer (%s): rule out cause 3, an OCR "
                              "misread, first - %s" % ("; ".join(ocr_cited), OCR_CHECK))
-            else:
-                kind = "🟡 legal, but the cited authority is not in the corpus at all - probably a "\
-                       "gap in the library, not a fabrication"
 
         # K025: the same question asked of every other copy of that document (advisory)
         copies = [{"file": os.path.relpath(c["path"], cfg.root), "share": c["share"],
@@ -299,6 +360,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
 
     def fold_one(text, v, w, d, pieces):                         # K097: the address layer, joined
         near = sorted({c for row in pieces for c in row["near"] if packs.is_primary(c)})
+        if not w:                                                      # K179b: as above - not held, attached only
+            near = sorted({c for row in pieces for s in row["sites"]
+                           for c in (s.get("attached") or {}).get("near") or ()})
         v, w, d, _a = addr_mod.fold(text, v, w, d, near, corpus, keymap, packs)
         return v, w, d
     splits = split_pass(rows, docs, corpus, fold_one, cfg.root)

@@ -30,6 +30,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A quotation of an exhibit no longer reads «🔴 legal, and the source IS on this disk» because a law citation stands
+  nearby (K179b).** `check` decided that a quotation it cannot find quotes LAW when any legal citation stood within 400
+  characters of it, and took any within 140 as its address. On real filed papers most quotations under that label were
+  quotations of evidence - an article, an agency web page, a certificate - each named by an exhibit id on its own line,
+  condemned by a citation in the next exhibit-list entry or another paragraph, and most of them stand word for word in
+  their exhibits. Now the kind of miss and the address are asked of the reference ATTACHED to the quotation, as
+  citation practice places it (Cornell LII, Basic Legal Citation § 6-200: citations «directly following … the
+  quotation they identify»): its own line; else its paragraph; else a lead-in ending in «:» - or a heading that is
+  nothing but a citation («## 3. 8 C.F.R. § 204.5(h)(3)») - before a quotation that opens its paragraph, and the
+  paragraph under it when a reference heads it. A quotation the corpus HOLDS keeps its address from every citation
+  within 140 characters, as before: asked of the attached ones only, a real petition lost MATCHED on most of its law
+  quotations and one FOUND_ELSEWHERE that named a real misattribution. The nearest attached reference decides and
+  a tie goes to the legal citation; a citation inside the quoted words never attaches; an exhibit whose own entry line
+  carries a legal citation counts as that law. Attached to an exhibit, the miss reads «evidentiary - attached to
+  Exhibit X», with the way to check it there (`krokai facts add --exhibit X …`, or the exhibit folder among the
+  sources) and no address; attached to nothing while a legal citation on disk stands near, it reads the new «🟡 not
+  attached to any citation», which names that citation and both fixes. Everything stays inside the 400-character
+  ring, so a miss can leave 🔴 this way and never enter it; result.json carries each site's `attached` reference.
 - **A file that only mentions a Public Law or a revenue procedure is no longer that document (K090).** The rules read
   the whole text, so a policy alert that cites Pub. L. 104-208 «was» the Act, and a revenue procedure that modifies
   Rev. Proc. 2013-9 «was» 2013-9; a file is now one by its own header (govinfo's «[104th Congress Public Law 208]»,

@@ -17114,6 +17114,144 @@ def suite_k089b_not_read(tmp):
        and bool(ck2) and "OCR repair failed (RuntimeError)" in ck2[0] and ck3 is None, "%r | %r | %r" % (ck1, ck2, ck3))
 
 
+def suite_k179_attached(tmp):
+    """K179b: a NOT_FOUND's kind and its address are asked of the reference ATTACHED to the quotation - its own line,
+    else its paragraph, else a lead-in ending in «:» before a quotation that opens its paragraph and the paragraph under
+    it when a reference heads it; the nearest decides, a tie goes to the legal citation; a reference inside the quoted
+    words never attaches; an exhibit whose own entry line carries a legal citation is that citation; nothing attached
+    turns 🔴 into «not attached». Before it, any legal citation within ±400 characters made the miss «🔴 legal, and the
+    source IS on this disk» and any within ±140 its address - on real filed papers mostly quotations of exhibits."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    from krokai.verdicts import SIX_CAUSES
+
+    cfr = "8 C.F.R. § 204.5(h)(3)"
+    gap = "\n\n" + ("The fixture record in this matter was long, and the parties briefed every fixture issue at length "
+                    "before the fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    q = {"line": "the fixture society honoured her work with its silver lantern award for coastal fixture research",
+         "list": "her fixture surveys of the northern estuary changed how the regional board counts migrating birds",
+         "said": "the fixture gazette named her the most cited estuary fixture scholar of her generation in its list",
+         "law": "a petitioner must show sustained fixture acclaim by at least four invented fixture criteria of this rule",
+         "lead": "document at least five invented fixture criteria with dated records from independent fixture bodies",
+         "under": "the fixture director shall weigh every invented fixture criterion before the fixture record is closed",
+         "above": "evidence of invented fixture acclaim must come from two fixture bodies outside the fixture country",
+         "inside": "my fixture colleague meets the standard of 8 C.F.R. § 204.5(h) because her estuary surveys are cited",
+         "exh_near": "the fixture museum displayed her estuary fixture maps for three invented fixture seasons in a row",
+         "law_near": "every invented fixture criterion must be met by fixture evidence dated before the petition is filed",
+         "tie": "a fixture petitioner may submit comparable invented fixture evidence when a fixture criterion is absent",
+         "guard": "the fixture officer may require original invented fixture documents for each fixture criterion claimed",
+         "twice": "the fixture lantern award is given each year to one invented fixture researcher of the coastal region",
+         "wrap": "her fixture estuary maps are used by the fixture harbour office every invented fixture season since",
+         "caption": "the fixture adjudicator shall reject any invented fixture claim not proven by two fixture records",
+         "titled": "no invented fixture award counts unless the fixture body that grants it publishes its fixture rules",
+         "found": "must be accompanied by evidence that the alien has sustained national or international acclaim"}
+    sites = [
+        "Under %s the petitioner must show acclaim in the field.\n\nThe fixture society wrote that \"%s.\" (Exhibit Q-7)"
+        % (cfr, q["line"]),
+        "P-7 - Newsletter of the Fixture Society: \"%s\"\nP-8 - %s, printed from the fixture register" % (q["list"], cfr),
+        "The governing rule is %s.\n\nAccording to the Fixture Gazette:\n\n> \"%s\"" % (cfr, q["said"]),
+        "The rule says \"%s\" %s." % (q["law"], cfr),
+        "Under %s, the petitioner must:\n\n> \"%s\"" % (cfr, q["lead"]),
+        "> \"%s\"\n\n%s." % (q["under"], cfr),
+        "Under %s the petitioner must show more than one award.\n\n> \"%s\"" % (cfr, q["above"]),
+        "The fixture professor wrote in her letter: \"%s.\"" % q["inside"],
+        "Exhibit Q-8: \"%s\" - as the fixture board itself noted much later under %s." % (q["exh_near"], cfr),
+        "As the fixture register explains in Exhibit Q-9, the rule reads at %s: \"%s\"." % (cfr, q["law_near"]),
+        "Exhibit Q-10, \"%s\", %s." % (q["tie"], cfr),
+        "Exhibit P-9 - %s, the regulation as printed from the fixture register.\n\nThe regulation demands that \"%s\" "
+        "(Exhibit P-9)." % (cfr, q["guard"]),
+        "Under %s the board counts awards.\n\nThe society wrote that \"%s\" (Exhibit Q-11)." % (cfr, q["twice"]),
+        "The fixture board wrote under %s:\n\"%s\" as the fixture society later put it in its long newsletter, "
+        "Exhibit Q-12." % (cfr, q["wrap"]),
+        "## 3. %s\n\n> \"%s\"" % (cfr, q["caption"]),
+        "## The fixture rule on awards, %s\n\n> \"%s\"" % (cfr, q["titled"]),
+        "Under %s the petitioner must show more than one award.\n\n> \"%s\"" % (cfr, q["found"])]
+    root = os.path.join(tmp, "k179", "matter")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+        "sustained national or international acclaim and that his or her achievements have been recognized in the "
+        "field of expertise.\n")
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(gap.join(sites) + "\n")
+    io.open(os.path.join(root, "case", "second.md"), "w", encoding="utf-8").write(
+        gap + "The rule itself says \"%s\" %s.\n" % (q["twice"], cfr))
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", root, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+
+    def row(name):
+        r = next((x for x in rs if q[name][:40] in x.get("quote", "")), None) or {}
+        att = [(s.get("attached") or {}) for s in r.get("sites") or []]
+        return r.get("verdict"), (r.get("address") or {}).get("status"), r.get("kind") or "", att
+
+    red, unatt = "🔴 legal, and the source IS on this disk", "🟡 not attached to any citation"
+    r = row("line")
+    ok("k179: an exhibit id on the quotation's own line, a law citation in the paragraph before - evidentiary, "
+       "attached to that exhibit (was 🔴)", r[0] == "NOT_FOUND" and r[2].startswith("evidentiary - attached to Exhibit "
+                                                                                   "Q-7"), r)
+    ok("k179: ... and the kind says how to check it against the exhibit", "krokai facts add --exhibit Q-7" in r[2], r)
+    r = row("list")
+    ok("k179: an exhibit-list entry quoting its exhibit, a law citation in the NEXT entry - evidentiary, attached to "
+       "P-7 (was 🔴)", r[2].startswith("evidentiary - attached to Exhibit P-7") and r[3][:1] == [
+           {"unit": "line", "to": "exhibit", "exhibit": "P-7", "cites": [], "near": []}], r)
+    ok("k179: ... and the citation in the next entry is no longer its address (was MISMATCH)",
+       r[0] == "NOT_FOUND" and r[1] in (None, "NO_NEARBY_CITATION"), r)
+    r = row("said")
+    ok("k179: a block after «According to X:», the law citation two paragraphs up - 🟡 not attached, naming the "
+       "citation (was 🔴)", r[2].startswith(unatt) and cfr in r[2], r)
+    r = row("law")
+    ok("k179: law on the quotation's own line - 🔴 (green)", r[0] == "NOT_FOUND" and r[2].startswith(red), r)
+    ok("k179: ... and its address is still the citation: MISMATCH (green)", r[1] == "MISMATCH", r)
+    r = row("lead")
+    ok("k179: a lead-in «Under <citation>, the petitioner must:» and a block under it - 🔴 (lead-in)",
+       r[2].startswith(red) and r[3][:1] and r[3][0].get("unit") == "lead-in", r)
+    r = row("under")
+    ok("k179: a block with the citation heading the paragraph under it - 🔴 (green)",
+       r[2].startswith(red) and r[3][:1] and r[3][0].get("unit") == "under", r)
+    r = row("above")
+    ok("k179: a citation in the paragraph before a block, no colon - 🟡 not attached (was 🔴)", r[2].startswith(unatt), r)
+    r = row("inside")
+    ok("k179: a letter whose quoted words cite the regulation - the citation inside the quotation never attaches, "
+       "not 🔴 (was 🔴)", r[0] == "NOT_FOUND" and not r[2].startswith(red) and r[2].startswith(unatt), r)
+    r = row("exh_near")
+    ok("k179: one line, the exhibit nearer than a later law citation - evidentiary, and the line it opens is not read "
+       "as a law exhibit's entry (was 🔴)", r[2].startswith("evidentiary - attached to Exhibit Q-8"), r)
+    r = row("law_near")
+    ok("k179: one line, the law citation nearer than the exhibit - 🔴 (green)", r[2].startswith(red), r)
+    r = row("tie")
+    ok("k179: one line, an exhibit and a law citation equally near - the tie goes to the law: 🔴",
+       r[2].startswith(red) and r[3][:1] and r[3][0].get("to") == "legal", r)
+    r = row("guard")
+    ok("k179: a quotation attached to an exhibit whose own entry line cites a regulation - a printout of the law: 🔴",
+       r[2].startswith(red) and r[3][:1] and r[3][0].get("to") == "law exhibit" and r[3][0].get("exhibit") == "P-9"
+       and r[3][0].get("cites") == [cfr], r)
+    r = row("twice")
+    ok("k179: one quotation in two drafts, attached to an exhibit in one and to the law in the other - the worst site "
+       "names the row: 🔴", len(r[3]) == 2 and r[2].startswith(red)
+       and sorted(str(a.get("to")) for a in r[3]) == ["exhibit", "legal"], r)
+    r = row("wrap")
+    ok("k179: a hard-wrapped paragraph - the exhibit on the quotation's own line wins over a nearer citation on the "
+       "line above (the LINE unit): evidentiary (was 🔴)", r[2].startswith("evidentiary - attached to Exhibit Q-12"), r)
+    r = row("caption")
+    ok("k179: a heading that is nothing but a list number and a law citation, a block under it - its caption: 🔴",
+       r[2].startswith(red) and r[3][:1] and r[3][0].get("unit") == "lead-in", r)
+    r = row("titled")
+    ok("k179: a heading with words beside the citation is no caption - 🟡 not attached (green)", r[2].startswith(unatt), r)
+    r = row("found")
+    ok("k179: a quotation the corpus HOLDS keeps the whole near ring as its address - VERIFIED + MATCHED although the "
+       "citation stands in the paragraph before, no colon", r[0] == "VERIFIED" and r[1] == "MATCHED", r)
+    ok("k179: the NOT_FOUND ladder names the attached exhibit as the evidentiary cause",
+       "attached to it" in SIX_CAUSES[4] and "exhibit" in SIX_CAUSES[4], SIX_CAUSES[4])
+
+
 def suite_k090_addresses(tmp):
     """K090 (2026-12-07): a matter's law register held 79 norms and the packs gave 17 of them no address - USCIS
     Policy Alerts (PA-2025-16 …), Policy Manual PARTS («9 USCIS-PM F»), the retired Adjudicator's Field Manual
@@ -17734,6 +17872,7 @@ def main():
         suite_k128_word_breaks(tmp)
         suite_k107c_held_files(tmp)
         suite_k090_addresses(tmp)
+        suite_k179_attached(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
