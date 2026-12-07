@@ -158,7 +158,7 @@ def _is_tool_output(path):
 # ladder ran over every citation within ±400 characters of every site.
 _MISS_ORDER = ("red", "notin", "short", "unattached", "exhibit", "evidentiary")
 _UNIT = {"line": "on its own line", "paragraph": "in its paragraph", "lead-in": "in the lead-in before it",
-         "under": "at the head of the paragraph under it"}
+         "under": "at the head of the paragraph under it", "source": "in the source line under it"}   # K184: source
 
 
 def _legal_class(cites, packs, keymap):

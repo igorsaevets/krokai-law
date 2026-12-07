@@ -297,6 +297,18 @@ _OPENS = re.compile(r"[\s>*_\"'`" + chr(0x201C) + chr(0x201D) + chr(0x2018) + ch
                     + r"\-]*")                       # what may stand between a paragraph's start and the quotation it opens
 _HEADS = re.compile(r"[\s(\[*_" + chr(0x2014) + r"\-]*")   # ... and before the reference that heads the paragraph under it
 _ENTRY = re.compile(r"[\s>*+|#\-]*(?:\d+[.)]\s*)?[(\[]?")  # a list's entry line: markup, then the id
+# 🔴 K184 (2026-12-07): the paragraph right under a quotation also attaches when it is a SOURCE LINE - it opens with a
+# label naming where the words come from («Source:», «Link:», «URL:», «Citation:», «Available at», «Retrieved from»),
+# whatever reference it holds: a citation, a URL that prints one, an exhibit entry printing a law under the link.
+# Measured with found quotations as the oracle (a near citation whose document holds the words is their own; private
+# record K184): on six real papers the rule above found the own citation at most sites; of the quotations it missed,
+# some had a «Link: <URL>» paragraph under the words holding it - in the URL itself or in the exhibit entry under the
+# link. A signal before a citation under the block («See …», «Accord …», «Cf. …») is NOT a source line: a quotation's own
+# source takes no signal, «accord» introduces the sources NOT quoted, «See» one that does not state it directly (The
+# Indigo Book 2.0, R4.6.1 / R4.6.3 / R4.6.4) - on the same papers the one «Accord …» under a block cited a document that
+# does not hold the words.
+_SOURCE = re.compile(r"[\s(\[*_]*(?:(?:sources?|links?|url|citation)[\s*_]*:|available\s+at\b|retrieved\s+from\b)",
+                     re.I)
 
 
 def _nothing_attached():
@@ -334,9 +346,9 @@ def _caption(page, s, e, refs):
 
 def _attachment(page, a, b, hits, packs, near, far):
     """The reference ATTACHED to the quotation `[a, b)` on its page (see the K179 note above): `{"unit": "line" |
-    "paragraph" | "lead-in" | "under" | "", "to": "legal" | "exhibit" | "law exhibit" | "", "exhibit": its id,
-    "cites": the attached legal citations (a law exhibit's: those on its entry line), "near": those of them inside the
-    near ring - the quotation's address}`. Nothing attached: every field empty."""
+    "paragraph" | "lead-in" | "under" | "source" (K184: the source line under it) | "", "to": "legal" | "exhibit" |
+    "law exhibit" | "", "exhibit": its id, "cites": the attached legal citations (a law exhibit's: those on its entry
+    line), "near": those of them inside the near ring - the quotation's address}`. Nothing attached: every field empty."""
     from .exhibit_check import text_ids     # here: exhibit_check reads files, extract is a text module
     lo, hi = max(0, a - far), min(len(page), b + far)
     refs = [(s, e, "legal", t) for t, s, e in hits if not (a <= s < b) and packs.is_primary(t)]
@@ -351,6 +363,7 @@ def _attachment(page, a, b, hits, packs, near, far):
     brk = _PARA_BREAK.search(page, b)
     if not att:
         unit, att = "paragraph", [r for r in refs if ps <= r[0] < (brk.start() if brk else len(page))]
+    src = None                               # K184: the source line under it, when one attached
     if not att:
         unit = ""                            # a lead-in or the paragraph under it - named below by the nearest
         if _OPENS.fullmatch(page[ps:a]):     # the quotation opens its paragraph: a lead-in ending in «:» before it
@@ -366,7 +379,9 @@ def _attachment(page, a, b, hits, packs, near, far):
             nxt = _PARA_BREAK.search(page, ns)
             ne = nxt.start() if nxt else len(page)
             head = ns + len(_HEADS.match(page, ns).group(0))
-            if any(ns <= r[0] < ne and r[0] <= head + 1 for r in refs):
+            if _SOURCE.match(page, ns):      # K184: a source line under it - whatever reference it holds
+                src = (ns, ne)
+            if src or any(ns <= r[0] < ne and r[0] <= head + 1 for r in refs):
                 att += [r for r in refs if ns <= r[0] < ne]
     if not att:
         return _nothing_attached()
@@ -375,7 +390,7 @@ def _attachment(page, a, b, hits, packs, near, far):
         return a - r[1] if r[1] <= a else r[0] - b
     first = min(att, key=lambda r: (gap(r), r[2] != "legal"))
     if not unit:
-        unit = "lead-in" if first[0] < a else "under"
+        unit = "lead-in" if first[0] < a else "source" if src and src[0] <= first[0] < src[1] else "under"
     out = _nothing_attached()
     out["unit"] = unit
     if first[2] == "exhibit":

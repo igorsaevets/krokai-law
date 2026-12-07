@@ -42,6 +42,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A source line under a quotation now names its source (K184).** Since K179b the kind of a quotation `check` cannot
+  find is read from the reference attached to it - and a «Source: …» or «Link: <URL>» line right under the words was
+  not read, so the citation or exhibit entry it holds attached nothing: a fabricated law quotation over «Source:
+  <citation>» read «🟡 not attached» instead of «🔴 legal, and the source IS on this disk», and a quotation of an
+  exhibit over a link and its exhibit entry read «no legal citation anywhere near». Measured with the quotations the
+  corpus DOES hold as the oracle (a citation beside them whose document holds the words is their own): a link line was
+  where the rule missed the own citation of some of them. Now the paragraph right under a quotation attaches when it
+  opens with a source label («Source:», «Link:», «URL:», «Citation:», «Available at», «Retrieved from»), whatever it
+  holds - a citation, a URL that prints one, an exhibit entry (a law printout counts as its law); the row names it
+  «in the source line under it», and a NOT_FOUND attached to an exhibit there is asked of that exhibit (K183). Not
+  read as a source line: a signal before the citation («See …», «Accord …», «Cf. …» - support, not the source of a
+  quotation).
+
 - **A quotation of an exhibit no longer reads «🔴 legal, and the source IS on this disk» because a law citation stands
   nearby (K179b).** `check` decided that a quotation it cannot find quotes LAW when any legal citation stood within 400
   characters of it, and took any within 140 as its address. On real filed papers most quotations under that label were

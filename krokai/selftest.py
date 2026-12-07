@@ -17252,6 +17252,81 @@ def suite_k179_attached(tmp):
        "attached to it" in SIX_CAUSES[4] and "exhibit" in SIX_CAUSES[4], SIX_CAUSES[4])
 
 
+def suite_k184_source_line(tmp):
+    """K184: the paragraph right under a quotation attaches when it is a SOURCE LINE («Source: …», «Link: <URL>» …) -
+    whatever reference it holds, the law-exhibit guard included. Measured with found quotations as the oracle: a
+    «Link: <URL>» paragraph under the words held their own citation where K179b's rule (a reference HEADING the
+    paragraph under) found nothing. Not built, pinned green: a signal before the citation under the block («See …»
+    names support, not the source) and a caption two paragraphs up through a sub-heading line."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+
+    cfr = "8 C.F.R. § 204.5(h)(3)"
+    gap = "\n\n" + ("The fixture record in this matter was long, and the parties briefed every fixture issue at length "
+                    "before the fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    q = {"src_law": "the fixture director shall count only those invented fixture awards granted by a national body",
+         "link_exh": "the fixture gazette called her the most careful estuary surveyor working in the coastal region",
+         "link_law": "an invented fixture prize counts once for each fixture year in which the fixture body granted it",
+         "see": "her fixture surveys were adopted by three invented fixture boards as their standard field method",
+         "sublabel": "no invented fixture criterion may be met by fixture evidence produced after the petition date",
+         "found": "must be accompanied by evidence that the alien has sustained national or international acclaim"}
+    sites = [
+        "> \"%s\"\n\nSource: %s" % (q["src_law"], cfr),
+        "The fixture gazette wrote that \"%s.\"\n\nLink: https://www.example.org/fixture-gazette/profile\n"
+        "Exhibit Q-13 - Fixture Gazette profile, printed from the gazette's site" % q["link_exh"],
+        "> \"%s\"\n\nLink: https://www.example.gov/fixture-rule\nExhibit P-12 - %s, the regulation as printed"
+        % (q["link_law"], cfr),
+        "> \"%s\"\n\nSee %s (the fixture criterion)." % (q["see"], cfr),
+        "## 4. %s\n\n(iii) Fixture evidence.\n\n> \"%s\"" % (cfr, q["sublabel"]),
+        "> \"%s\"\n\nSource: %s" % (q["found"], cfr)]
+    root = os.path.join(tmp, "k184", "matter")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+        "sustained national or international acclaim and that his or her achievements have been recognized in the "
+        "field of expertise.\n")
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(gap.join(sites) + "\n")
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", root, "--out", out])
+    p = os.path.join(out, "result.json")
+    rs = _json.loads(io.open(p, encoding="utf-8").read()).get("rows") or [] if os.path.exists(p) else []
+
+    def row(name):
+        r = next((x for x in rs if q[name][:40] in x.get("quote", "")), None) or {}
+        att = [(s.get("attached") or {}) for s in r.get("sites") or []]
+        return r.get("verdict"), str((r.get("address") or {}).get("status")), r.get("kind") or "", att
+
+    red, unatt = "🔴 legal, and the source IS on this disk", "🟡 not attached to any citation"
+    r = row("src_law")
+    ok("k184: a block, then «Source: <citation>» under it - the source line attaches: 🔴 (was «not attached»)",
+       r[0] == "NOT_FOUND" and r[2].startswith(red) and r[3][:1] and r[3][0].get("unit") == "source"
+       and r[3][0].get("to") == "legal", r)
+    ok("k184: ... and the citation in the source line is its address: MISMATCH (was none)", r[1] == "MISMATCH", r)
+    r = row("link_exh")
+    ok("k184: «Link: <URL>» and an exhibit entry under the words - evidentiary, attached to that exhibit in the source "
+       "line (was «no legal citation anywhere near»)",
+       r[2].startswith("evidentiary - attached to Exhibit Q-13 (in the source line under it)"), r)
+    r = row("link_law")
+    ok("k184: «Link: <URL>» and an exhibit entry printing the regulation - a law exhibit: 🔴 (was «not attached»)",
+       r[2].startswith(red) and r[3][:1] and r[3][0].get("to") == "law exhibit" and r[3][0].get("cites") == [cfr], r)
+    r = row("see")
+    ok("k184: «See <citation>» under the block is a signal, not a source line - 🟡 not attached (green)",
+       r[0] == "NOT_FOUND" and r[2].startswith(unatt), r)
+    r = row("sublabel")
+    ok("k184: a caption two paragraphs up, a sub-heading line between - 🟡 not attached (green)",
+       r[0] == "NOT_FOUND" and r[2].startswith(unatt), r)
+    r = row("found")
+    ok("k184: a quotation the corpus HOLDS under a source line - VERIFIED + MATCHED (green)",
+       r[0] == "VERIFIED" and r[1] == "MATCHED", r)
+
+
 def suite_k183_exhibit_quote(tmp):
     """K183: a NOT_FOUND quotation attached to an exhibit (K179b) is asked of that exhibit's own file(s) under
     casefile.json «exhibits» - each file on its own, the most favourable answers and is named; a file with no text is
@@ -18007,6 +18082,7 @@ def main():
         suite_k090_addresses(tmp)
         suite_k179_attached(tmp)
         suite_k183_exhibit_quote(tmp)
+        suite_k184_source_line(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

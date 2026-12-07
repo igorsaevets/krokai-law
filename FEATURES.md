@@ -1267,8 +1267,10 @@ read.
 reference letter, a news article — or the reference attached to it is an exhibit), *legal and the source is
 on disk* 🔴, or *legal but the authority is not in the corpus* 🟡. The three need separate piles, or the big
 pile buries the dangerous one. The label is read from the reference ATTACHED to the quotation — on its line,
-in its paragraph, in a lead-in ending in «:», or heading the paragraph under a block — never from a citation
-that merely stands nearby: a quotation attached to nothing beside a law on disk reads 🟡 *not attached*.
+in its paragraph, in a lead-in ending in «:», heading the paragraph under a block, or in a source line under
+it («Source: …», «Link: <URL>») — never from a citation that merely stands nearby, nor from one a signal
+introduces («See …» names support, not the source): a quotation attached to nothing beside a law on disk
+reads 🟡 *not attached*.
 A quotation attached to an exhibit is then asked of that exhibit's own file(s) under casefile.json «exhibits» —
 the words stand there, they differ (and how), or they are not in its text — an advisory beside the label, never
 the verdict or the exit code.
