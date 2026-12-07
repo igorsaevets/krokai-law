@@ -61,6 +61,8 @@ import os
 import re
 import time
 
+from . import held
+
 __all__ = ["fetch_precedent", "verify_criteria", "SEARCH_HEAD_BYTES"]
 
 # The head of the extracted text that carries the caption, court and issue. See docstring.
@@ -351,7 +353,8 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
         stem, ext = os.path.splitext(base)
         dest = os.path.join(dest_root, "%s-%d%s" % (stem, n, ext))
         n += 1
-    os.replace(inbox_path, dest)
+    # K107c: a decision just downloaded is what an antivirus scans, and a user may have it open to read.
+    held.replace(inbox_path, dest)
 
     meta_out = dict(meta)
     meta_out["verified_criteria"] = {

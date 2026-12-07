@@ -63,6 +63,7 @@ import os
 import re
 import time
 
+from . import held
 from .bank import BANK_HEADER, read_bank, render_entry
 from .normalize import ELLIPSIS_RE, normalise, prepare_quote, strip_markdown
 from .verdicts import CLEAN, SIX_CAUSES, label, meaning
@@ -124,7 +125,7 @@ def _write_atomic(path, text):
         os.makedirs(d, exist_ok=True)
     tmp = path + ".krokai-tmp"
     io.open(tmp, "w", encoding="utf-8", newline="\n").write(text)
-    os.replace(tmp, path)
+    held.replace(tmp, path, temp=True)    # K107c: a bank another program holds for a moment is waited for
 
 
 # ------------------------------------------------------------------------------- source resolve

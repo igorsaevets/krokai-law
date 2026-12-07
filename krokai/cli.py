@@ -14,7 +14,7 @@ import json
 import os
 import sys
 
-from . import __version__
+from . import __version__, held
 from ._datadir import data_dir, data_file
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -139,7 +139,7 @@ def write_claude_block(root, printer=print):
     tmp_path = target + ".krokai-tmp"
     with io.open(tmp_path, "w", encoding="utf-8", newline="") as fh:
         fh.write(new.replace("\n", nl) if nl != "\n" else new)
-    os.replace(tmp_path, target)
+    held.replace(tmp_path, target, temp=True)     # K107c: an editor or a sync client holding it is waited for
     return target, action
 
 
@@ -939,13 +939,23 @@ def cmd_intake(a):
     from .fetch import intake
     cfg = load(a.dir)
     packs = load_packs(cfg["citation_packs"])
-    rows = intake(cfg.root, cfg, packs, address=a.address, dest_dir=a.into,
-                  allow_low_overlap=a.allow_low_overlap)
-    if not rows:
+    # 🔴 K107c: a file another program holds past held.WAIT stops the intake - and the user is shown what
+    # was filed before it (each one already in the register) and the file it stopped on, never a traceback.
+    rows, stopped = [], None
+    try:
+        intake(cfg.root, cfg, packs, address=a.address, dest_dir=a.into,
+               allow_low_overlap=a.allow_low_overlap, progress=rows)
+    except held.FileHeld as exc:
+        stopped = exc
+    if not rows and stopped is None:
         return 0
     print("")
     for status, name, note in rows:
         print("  %-14s %-46s %s" % (status, name[:46], note))
+    if stopped is not None:
+        print("  %-14s %-46s %s" % ("🔴 STOPPED", os.path.basename(stopped.path)[:46],
+                                     stopped.message.replace("🔴 ", "", 1)))
+        return 2
     # 🔴 The exit code has to see a revision and a refusal, or a hook wired to this command reads
     # both as success. A number a person can read and a machine cannot is half a signal - the same
     # correction NO_SOURCE_ON_DISK needed.
@@ -2229,6 +2239,11 @@ def main(argv=None):
         # or files a law stops before it does. 2 = could not run, as `check` returns when it cannot
         # scan; the message names the file, the reason and the repair.
         print(str(exc), file=sys.stderr)
+        return 2
+    except held.FileHeld as exc:
+        # K107c: a file another program held past held.WAIT, a read-only one, or a folder in the way - the
+        # message names the file, what holds it and what to do; never a traceback. 2 = could not run.
+        print(exc.message, file=sys.stderr)
         return 2
     finally:
         update_check.finish(chk)

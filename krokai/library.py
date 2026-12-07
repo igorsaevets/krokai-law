@@ -42,6 +42,8 @@ import os
 import re
 import time
 
+from . import held
+
 __all__ = ["INDEX_HEADER", "index_entries", "add_entry", "prove", "orphans", "RECIPES",
            "mark_superseded", "superseded_rows", "SUPERSEDED_TAG"]
 
@@ -148,7 +150,7 @@ def add_entry(path, citation, what, filename, edition="", notes="", when=None):
     lines.insert(last + 1, row)
     tmp = path + ".tmp"
     io.open(tmp, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
-    os.replace(tmp, path)             # atomic: a half-written index is a lost index
+    held.replace(tmp, path, temp=True)  # atomic: a half-written index is a lost index; K107c: a held one waits
     return row
 
 
@@ -206,7 +208,7 @@ def mark_superseded(path, old_files, current_file, dry_run=False):
     if changed and not dry_run:
         tmp = path + ".tmp"
         io.open(tmp, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
-        os.replace(tmp, path)
+        held.replace(tmp, path, temp=True)    # K107c
     return changed, sorted(olds - seen)
 
 

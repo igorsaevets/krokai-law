@@ -42,6 +42,8 @@ import re
 import time
 from collections import Counter
 
+from . import held
+
 __all__ = ["MARKER_RE", "STATE", "find_markers", "analyse", "load_state", "save_state",
            "gone_line", "count_line"]
 
@@ -308,7 +310,7 @@ def save_state(root, state):
     tmp = p + ".tmp"
     with io.open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(state, ensure_ascii=False, indent=1, sort_keys=True))
-    os.replace(tmp, p)
+    held.replace(tmp, p, temp=True)       # K107c
     return p
 
 

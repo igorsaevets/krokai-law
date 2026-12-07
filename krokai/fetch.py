@@ -63,6 +63,7 @@ import os
 import re
 import time
 
+from . import held
 from .corpus import looks_like_placeholder
 from .readers import MIN_TEXT_LAYER
 
@@ -544,7 +545,7 @@ def _write_registry(root, reg):
     out = {kid: _map_paths(e, lambda q: _store(root, q)) for kid, e in reg.items()}
     with io.open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(out, ensure_ascii=False, indent=2, sort_keys=True))
-    os.replace(tmp, p)
+    held.replace(tmp, p, temp=True)       # K107c: a register another program holds for a moment is waited for
 
 
 def _register_files(reg):
@@ -893,18 +894,21 @@ def _address_keys(address, packs):
 
 
 def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False, printer=print,
-           allow_low_overlap=False, inbox_dir=None):
+           allow_low_overlap=False, inbox_dir=None, progress=None):
     """Move everything in the inbox into the library, keyed by its citation address.
 
     Returns a list of `(status, filename, note)`. `allow_low_overlap` (K026) is the user's word that a
     newcomer sharing little text with the current edition IS its new edition - after reading both.
     `inbox_dir` (K088b): `library --refresh --apply` hands each new edition over from its own staging
     folder, one file at a time, so the user's inbox is never read or emptied by a refresh.
+    `progress` (K107c): a list the rows are appended to as they happen - when a file another program
+    holds stops the intake (`held.FileHeld`), the caller still has the rows of everything done before it.
     """
     from .readers import read_any
     # K028: first make every older edition the register knows visibly old in the index - this also
     # repairs an index written before the marks existed, with nothing in the inbox.
-    out = _mark_chains(root, cfg)
+    out = progress if progress is not None else []
+    out.extend(_mark_chains(root, cfg))
     inbox = os.path.join(root, inbox_dir or INBOX)
     if not os.path.isdir(inbox):
         printer("nothing in the inbox (%s does not exist yet)" % INBOX)
@@ -957,7 +961,7 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
                         "origin, delete %s.meta.json" % (sha[:12], str(meta["sha256"])[:12], fn)))
             continue
         meta["sha256"] = sha
-        kept = False
+        kept, drop = False, None
 
         if meta.get("model_in_path"):
             # There is no flag for this. A file whose text passed through a model is not a source.
@@ -1024,7 +1028,7 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
             # force was gone, every re-fetch threw it away again, and its quotations read ALTERED against
             # the older edition. They ARE the registered bytes (the digest is computed from the inbox file),
             # and nothing is under that name, so they go back where the register says they belong.
-            os.replace(src, cur_reg)
+            held.replace(src, cur_reg)        # K107c
             try:
                 os.remove(src + ".meta.json")
             except OSError:
@@ -1087,7 +1091,7 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
             # the arrival is older, the current edition stays current and the arrival joins the chain.
             older = edition_order(ed, prev_ed) == -1
             d = revision_diff(old_text, text)
-            os.replace(src, dest)
+            held.replace(src, dest)           # K107c
             rev_dir = os.path.join(root, REVISIONS)
             os.makedirs(rev_dir, exist_ok=True)
             report = os.path.join(rev_dir, "%s-rev%d.md" % (_SAFE.sub("-", kid), n))
@@ -1162,9 +1166,11 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
                         "it becomes the new edition. Otherwise rename one of the two"
                         % (_store(root, dest), addr, INBOX))))
                     continue
-                os.remove(src)
+                # K107c: the inbox copy goes only once the register knows the file (below) - an intake
+                # stopped before that leaves it in the inbox, and the next intake registers it again.
+                drop = src
             else:
-                os.replace(src, dest)
+                held.replace(src, dest)       # K107c
             reg[kid] = {"path": dest, "sha256": meta.get("sha256"), "address": addr,
                         "revision": 1, "url": meta.get("url", ""), "trust": meta.get("trust"),
                         "fetched_at": meta.get("fetched_at"),
@@ -1174,6 +1180,12 @@ def intake(root, cfg, packs, address=None, dest_dir=None, allow_unindexed=False,
                                        " - these exact bytes were already in the library under this "
                                        "name; the register now knows them" if kept else "")))
 
+        # 🔴 K107c: the register is written as soon as a file is filed. It used to be written once, after
+        # the whole inbox, so an intake stopped half way - a file another program held (K107: 4 crashes in
+        # ~54 suite runs on Windows) - left law files in the library that the register did not know.
+        _write_registry(root, reg)
+        if drop:
+            held.remove(drop)
         try:
             os.remove(src + ".meta.json")
         except OSError:

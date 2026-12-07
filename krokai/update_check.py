@@ -51,7 +51,7 @@ import threading
 import time
 import urllib.request
 
-from . import __version__
+from . import __version__, held
 
 __all__ = ["INDEX_URL", "switched_off", "state_path", "read_state", "refresh", "facts_from_index",
            "notice", "start", "finish", "session_facts", "doctor_lines", "remember_upgrade"]
@@ -119,14 +119,15 @@ def read_state(path=None):
 
 def _write_state(st, path=None):
     """Atomic: a temp file per process, then os.replace. A failed write is ignored - the check is a
-    convenience, and Windows refuses a replace while another process holds the file (E-245)."""
+    convenience, and Windows refuses a replace while another process holds the file (E-245). K107c: a
+    held file is waited for half a second at most - a convenience never holds a command up longer."""
     path = path or state_path()
     tmp = "%s.%d.tmp" % (path, os.getpid())
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with io.open(tmp, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(st, fh, sort_keys=True, indent=1)
-        os.replace(tmp, path)
+        held.replace(tmp, path, wait=0.5)
     except OSError:
         try:
             os.remove(tmp)

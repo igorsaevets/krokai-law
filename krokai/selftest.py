@@ -33,6 +33,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from ._datadir import data_dir, data_file
+from .held import replace as _held_replace      # K107c: the suites' own folder moves wait for a held file too
 
 PASS = []
 FAIL = []
@@ -10861,7 +10862,7 @@ def suite_k107_registry(tmp):
     # --- the register's paths belong to the matter: moved, copied, written by an older krokai ----
     mv = chain("to-move")
     moved = os.path.join(base, "moved")
-    os.rename(mv, moved)
+    _held_replace(mv, moved)
     ok("k107: a MOVED matter folder still grades the first edition SUPERSEDED_EDITION",
        verdicts(moved)[:2] == (SUP, "VERIFIED"), str(verdicts(moved)))
     leg = chain("legacy")
@@ -10875,7 +10876,7 @@ def suite_k107_registry(tmp):
     lm = chain("legacy-to-move")
     legacy(lm, lambda q: os.path.normpath(os.path.join(lm, q)))
     lmoved = os.path.join(base, "legacy-moved")
-    os.rename(lm, lmoved)
+    _held_replace(lm, lmoved)           # K107c: this move crashed once under load (WinError 5, K107)
     ok("k107: ... and after the matter folder MOVED",
        verdicts(lmoved)[:2] == (SUP, "VERIFIED"), str(verdicts(lmoved)))
     r = take(lmoved, 3)
@@ -10926,7 +10927,7 @@ def suite_k107_registry(tmp):
        and raw_entry(sm).get("path") == "law/" + NAME, str(r)[:300])
     dd = chain("renamed")
     if os.path.exists(os.path.join(dd, "law", REV2)):          # absent only when the chain itself broke
-        os.rename(os.path.join(dd, "law", REV2), os.path.join(dd, "law", "8-CFR-245-current.txt"))
+        _held_replace(os.path.join(dd, "law", REV2), os.path.join(dd, "law", "8-CFR-245-current.txt"))
     before_reg, before_law = reg_bytes(dd), law(dd)
     r = take(dd, 3)
     ok("k107: the register's current file renamed by hand - REFUSED; the chain and every law file kept",
@@ -17113,6 +17114,258 @@ def suite_k089b_not_read(tmp):
        and bool(ck2) and "OCR repair failed (RuntimeError)" in ck2[0] and ck3 is None, "%r | %r | %r" % (ck1, ck2, ck3))
 
 
+def suite_k107c_held_files(tmp):
+    """K107c (2026-12-07): on Windows `os.replace` fails while another handle is open on the target (WinError 5,
+    whatever the holder's share mode) or a handle without delete sharing is open on the source (WinError 32) - an
+    antivirus checking a file krokai just wrote, a sync client, a second krokai, a reader. K107 measured 4 crashes
+    in ~54 suite runs under copy load: a traceback, and an intake stopped half way left a law file in the library
+    the register did not know. Every replace / move now goes through `krokai.held`: waited for, then a message
+    naming the file (and the program, through the Restart Manager), exit 2. POSIX keeps one call, as before. The
+    cross-platform pins make `os.replace` fail as Windows does; three pins hold a REAL file and run on Windows
+    only. Every pin red on ace01ac but the green paths (named «still»)."""
+    import contextlib
+    import json as _json
+    import stat as _stat
+    import subprocess as _sp
+    import threading
+    import time as _time
+    from krokai import fetch as F
+    from krokai import update_check as U
+    from krokai.cli import main as cli_main
+    try:
+        from krokai import held as H
+    except ImportError:                                  # ace01ac has no krokai.held - those pins read red
+        H = None
+    base = os.path.join(tmp, "k107c")
+    os.makedirs(base)
+    real_replace, saved = os.replace, ((H.WINDOWS, H.WAIT) if H else None)
+    win = os.name == "nt"
+
+    def boom(code):
+        e = PermissionError(13, "Access is denied")
+        e.winerror = code                                # POSIX has no winerror: set it as Windows does
+        return e
+
+    class Flaky:
+        """`os.replace` failing like Windows for a source that contains `hit`: `n` times (None: always)."""
+
+        def __init__(self, n, code, hit):
+            self.n, self.code, self.hit, self.calls = n, code, hit, 0
+
+        def __call__(self, src, dst):
+            if self.hit in os.fspath(src):
+                self.calls += 1
+                if self.n is None or self.calls <= self.n:
+                    raise boom(self.code)
+            return real_replace(src, dst)
+
+    @contextlib.contextmanager
+    def windows(replace=None, wait=0.3, on=True):
+        if H:
+            H.WINDOWS, H.WAIT = on, wait
+        if replace:
+            os.replace = replace
+        try:
+            yield
+        finally:
+            os.replace = real_replace
+            if H:
+                H.WINDOWS, H.WAIT = saved
+
+    def put(name, text="old text"):
+        p = os.path.join(base, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return p
+
+    def text(p):
+        with io.open(p, encoding="utf-8") as fh:
+            return fh.read()
+
+    def attempt(fn):
+        """(the exception or None, seconds)."""
+        t0 = _time.monotonic()
+        try:
+            fn()
+            return None, _time.monotonic() - t0
+        except Exception as exc:                         # noqa: BLE001 - the pin reads the exception
+            return exc, _time.monotonic() - t0
+
+    def cli(*argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = cli_main(list(argv))
+            except SystemExit as exc:
+                rc = "SystemExit(%s)" % str(exc)[:60]
+            except Exception as exc:                     # noqa: BLE001 - the old code's traceback reads red
+                rc = "ERROR %s" % type(exc).__name__
+        return rc, out.getvalue(), err.getvalue()
+
+    def is_held(e):
+        return bool(H) and isinstance(e, H.FileHeld)
+
+    # --- the helper, as Windows answers it ----------------------------------------------------------------------
+    dst, tmp1 = put("p1/INDEX.md"), put("p1/INDEX.md.tmp", "new text")
+    f1 = Flaky(2, 32, "p1")
+    with windows(f1):
+        e, _dt = attempt(lambda: H.replace(tmp1, dst, temp=True))
+    ok("k107c: a replace another program holds for a moment is waited for and lands (WinError 32 twice)",
+       e is None and text(dst) == "new text" and f1.calls == 3, "%r calls %d" % (e, f1.calls))
+
+    dst, tmp2 = put("p2/INDEX.md"), put("p2/INDEX.md.tmp", "new text")
+    with windows(Flaky(None, 5, "p2")):
+        e, dt = attempt(lambda: H.replace(tmp2, dst, temp=True))
+    ok("k107c: held past WAIT -> FileHeld (a PermissionError) naming the file; the target untouched, the temp "
+       "file removed", is_held(e) and isinstance(e, PermissionError) and "INDEX.md" in str(e)
+       and text(dst) == "old text" and not os.path.exists(tmp2) and 0.25 <= dt < 2.0, "%r %.2f s" % (e, dt))
+
+    src, dst = put("p3/inbox/dl-p3.pdf"), os.path.join(base, "p3", "law", "dl-p3.pdf")
+    os.makedirs(os.path.dirname(dst))
+    with windows(Flaky(None, 32, "dl-p3")):
+        e, _dt = attempt(lambda: H.replace(src, dst))
+    ok("k107c: a MOVE held past WAIT keeps its source (the user's download) and says it is still there",
+       is_held(e) and os.path.exists(src) and not os.path.exists(dst) and "dl-p3.pdf" in str(e)
+       and "still where it was" in str(e), repr(e))
+
+    dst, tmp4 = put("p4/INDEX.md"), put("p4/INDEX.md.tmp", "new text")
+    f4 = Flaky(None, None, "p4")
+    with windows(f4):
+        e, _dt = attempt(lambda: (H.replace if H else os.replace)(tmp4, dst))
+    ok("k107c: still - a PermissionError that is not a sharing violation is raised at once, unchanged",
+       type(e) is PermissionError and f4.calls == 1, "%r calls %d" % (e, f4.calls))
+
+    dst, tmp5 = put("p5/INDEX.md"), put("p5/INDEX.md.tmp", "new text")
+    f5 = Flaky(None, 32, "p5")
+    with windows(f5, on=False):
+        e, dt = attempt(lambda: (H.replace if H else os.replace)(tmp5, dst))
+    ok("k107c: still - off Windows one os.replace call, the same exception, no waiting",
+       type(e) is PermissionError and f5.calls == 1 and dt < 0.2, "%r calls %d %.2f s" % (e, f5.calls, dt))
+
+    dst, tmp6 = os.path.join(base, "p6", "INDEX.md"), put("p6/INDEX.md.tmp", "new text")
+    os.makedirs(dst)
+    f6 = Flaky(None, 5, "p6")
+    with windows(f6, wait=3.0):
+        e, dt = attempt(lambda: H.replace(tmp6, dst, temp=True))
+    ok("k107c: a folder where the file should go is named at once - no waiting frees it",
+       is_held(e) and "is a folder" in str(e) and f6.calls == 1 and dt < 1.0, "%r %.2f s" % (e, dt))
+
+    # --- a REAL holder (Windows only) ----------------------------------------------------------------------------
+    if not win:
+        print("note: k107c real-hold pins (read-only, open(), a child process) run on Windows only")
+    else:
+        dst, tmp7 = put("p7/INDEX.md"), put("p7/INDEX.md.tmp", "new text")
+        os.chmod(dst, _stat.S_IREAD)
+        try:
+            with windows(wait=3.0):
+                e, dt = attempt(lambda: H.replace(tmp7, dst, temp=True))
+        finally:
+            os.chmod(dst, _stat.S_IREAD | _stat.S_IWRITE)
+        ok("k107c: a read-only target is named at once, no waiting (Windows)",
+           is_held(e) and "read-only" in str(e) and dt < 1.0 and text(dst) == "old text", "%r %.2f s" % (e, dt))
+
+        dst, tmp8 = put("p8/INDEX.md"), put("p8/INDEX.md.tmp", "new text")
+        fh = open(dst, "rb")                             # a second krokai reading the index holds it like this
+        threading.Timer(0.3, fh.close).start()
+        with windows(wait=3.0):
+            e, dt = attempt(lambda: H.replace(tmp8, dst, temp=True))
+        fh.close()
+        ok("k107c: a target another reader holds open is waited for, and the replace lands once it closes (Windows)",
+           e is None and text(dst) == "new text" and dt >= 0.25, "%r %.2f s" % (e, dt))
+
+        dst, tmp9 = put("p9/INDEX.md"), put("p9/INDEX.md.tmp", "new text")
+        child = _sp.Popen([sys.executable, "-c", "import sys,time;f=open(sys.argv[1],'rb');print('held',flush=True);"
+                           "time.sleep(30)", dst], stdout=_sp.PIPE, text=True)
+        try:
+            child.stdout.readline()
+            with windows(wait=0.3):
+                e, dt = attempt(lambda: H.replace(tmp9, dst, temp=True))
+        finally:
+            child.kill()
+            child.wait()
+        ok("k107c: a holder past WAIT is named with its pid (Windows' Restart Manager)",
+           is_held(e) and ("pid %d" % child.pid) in str(e) and text(dst) == "old text", repr(e))
+
+    # --- the commands ------------------------------------------------------------------------------------------
+    law_text = ("Paragraph %d of this fixture regulation states a rule that the intake files under its own "
+                "address and keeps unchanged. ")
+
+    def matter(name, files):
+        root = os.path.join(base, name)
+        os.makedirs(os.path.join(root, "law"))
+        os.makedirs(os.path.join(root, "case"))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+            "citation_packs": ["us-federal"], "library_index": "law/INDEX.md"}))
+        inbox = os.path.join(root, F.INBOX)
+        os.makedirs(inbox)
+        for k, (fn, addr) in enumerate(files):
+            with open(os.path.join(inbox, fn), "wb") as fh:
+                fh.write(("%s %s" % (fn, "".join(law_text % (n + 10 * k) for n in range(12)))).encode("utf-8"))
+            io.open(os.path.join(inbox, fn + ".meta.json"), "w", encoding="utf-8").write(
+                _json.dumps({"address": addr}))
+        return root, inbox
+
+    def registered(root, fn):
+        try:
+            reg = _json.loads(text(os.path.join(root, F.REGISTRY)))
+        except (OSError, ValueError):
+            return False
+        return any(str(v.get("path", "")).endswith(fn) for v in reg.values())
+
+    m, inbox = matter("stopped", [("a-law-245.txt", "8 CFR 245.1"), ("b-law-214.txt", "8 CFR 214.2")])
+    with windows(Flaky(None, 32, "b-law")):
+        rc, so, se = cli("intake", "--dir", m)
+    ok("k107c: intake - a download held past WAIT stops the intake: exit 2, a STOPPED row naming it, no traceback",
+       rc == 2 and "STOPPED" in so and "b-law-214.txt" in so and "Traceback" not in so + se, "%r | %s" % (rc, so[-300:]))
+    ok("k107c: intake - the file before it is filed AND in the register; the held one is still in the inbox",
+       os.path.exists(os.path.join(m, "law", "a-law-245.txt")) and registered(m, "a-law-245.txt")
+       and os.path.exists(os.path.join(inbox, "b-law-214.txt")) and not registered(m, "b-law-214.txt"),
+       str(os.listdir(os.path.join(m, "law"))))
+
+    m2, _inbox2 = matter("moment", [("c-law-245.txt", "8 CFR 245.1")])
+    with windows(Flaky(2, 32, "c-law")):
+        rc, so, se = cli("intake", "--dir", m2)
+    ok("k107c: intake - a download an antivirus holds for a moment is filed and registered as usual",
+       rc == 0 and os.path.exists(os.path.join(m2, "law", "c-law-245.txt")) and registered(m2, "c-law-245.txt"),
+       "%r | %s" % (rc, (so + se)[-300:]))
+
+    m4, inbox4 = matter("kept", [("k-law-245.txt", "8 CFR 245.1")])
+    shutil.copy2(os.path.join(inbox4, "k-law-245.txt"), os.path.join(m4, "law", "k-law-245.txt"))
+    with windows(Flaky(None, 5, "law_registry.json")):
+        rc, so, se = cli("intake", "--dir", m4)
+    ok("k107c: intake - the register held past WAIT: the inbox copy of bytes already in the library stays, so the "
+       "next intake registers them", rc == 2 and os.path.exists(os.path.join(inbox4, "k-law-245.txt"))
+       and "STOPPED" in so, "%r | %s" % (rc, (so + se)[-300:]))
+
+    r3 = os.path.join(base, "init-held")
+    put(os.path.join("init-held", "CLAUDE.md"), "# my own notes" + chr(10))
+    with windows(Flaky(None, 5, "CLAUDE.md.krokai-tmp")):
+        rc, so, se = cli("init", r3)
+    ok("k107c: any command - a held file past WAIT ends with exit 2 and the message, never a traceback; nothing "
+       "written over, no temp file left", rc == 2 and "CLAUDE.md" in se and "Traceback" not in so + se
+       and text(os.path.join(r3, "CLAUDE.md")).startswith("# my own notes")
+       and not os.path.exists(os.path.join(r3, "CLAUDE.md.krokai-tmp")), "%r | %s" % (rc, se[-300:]))
+
+    sp = put("upd/state.json", "{}")
+    with windows(Flaky(None, 5, "state.json"), wait=3.0):
+        e, dt = attempt(lambda: U._write_state({"checked": 1}, sp))
+    ok("k107c: still - the update check's state file held: given up silently within about half a second",
+       e is None and dt < 1.5 and text(sp) == "{}" and not [f for f in os.listdir(os.path.dirname(sp))
+                                                              if f.endswith(".tmp")], "%r %.2f s" % (e, dt))
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    direct = []
+    for fn in sorted(os.listdir(here)):
+        if fn.endswith(".py") and fn not in ("held.py", "selftest.py"):
+            with io.open(os.path.join(here, fn), encoding="utf-8") as fh:
+                for n, line in enumerate(fh, 1):
+                    if "os.replace(" in line or "os.rename(" in line or "shutil.move(" in line:
+                        direct.append("%s:%d" % (fn, n))
+    ok("k107c: no krokai module replaces, renames or moves a file past krokai/held.py", not direct, str(direct))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -17205,6 +17458,7 @@ def main():
         suite_k053_index(tmp)
         suite_k089b_not_read(tmp)
         suite_k128_word_breaks(tmp)
+        suite_k107c_held_files(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

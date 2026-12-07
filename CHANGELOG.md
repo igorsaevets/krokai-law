@@ -34,6 +34,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A file another program holds for a moment no longer stops a command on Windows (K107c).** Every write krokai
+  makes is a temp file replaced onto the real name, and an intake moves a download into the library the same way.
+  Windows refuses that while another program has the file open - an antivirus checking a file krokai wrote a
+  moment ago, a sync client, a second krokai run, a reader - and krokai stopped with a traceback; an intake stopped
+  half way left a law file in the library that the law register did not know. Now every replace, move and delete
+  waits up to 5 seconds for the file, then stops with a message that names the file and, where Windows can tell,
+  the program holding it (exit 2). A read-only file or a folder in the way is named at once. `intake` writes the
+  register as soon as each file is filed, shows what it filed before the file it stopped on, and keeps a download
+  in the inbox until the register knows it - the next intake takes it in. macOS and Linux are unchanged: a file
+  open elsewhere never blocks a rename there.
 - **A line break inside a Word paragraph no longer glues two words (K128).** A line break typed with Shift+Enter, a
   page or column break, a carriage return and an absolute-position tab vanished when krokai read a .docx - the Word
   engine's plain-text reading keeps text, tabs and paragraphs only - so «Title», a line break and «Location» read

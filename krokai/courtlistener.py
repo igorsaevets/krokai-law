@@ -54,6 +54,7 @@ import random
 import re
 import time
 
+from . import held
 from .eoir import _close, _fold
 
 API = "https://www.courtlistener.com/api/rest/v4/citation-lookup/"
@@ -333,7 +334,7 @@ def save_cache(root, answers, requests=None):
     tmp = p + ".krokai-tmp"
     with io.open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(doc, indent=1, ensure_ascii=False))
-    os.replace(tmp, p)
+    held.replace(tmp, p, temp=True)       # K107c
 
 
 def _fresh(rec, now):
