@@ -16734,6 +16734,151 @@ def suite_k053_index(tmp):
        "alone, a publisher's index, an empty text no", u == [True, True, False, False, False, False], str(u))
 
 
+def suite_k128_word_breaks(tmp):
+    """K128 (2026-12-07): mammoth's raw text keeps text, tabs and paragraphs only - a line break typed with Shift+Enter
+    (<w:br/>), a page or column break, a carriage return (<w:cr/>) and an absolute-position tab (<w:ptab/>) vanished and
+    the words on either side were glued («Title» + break + «Location» read «TitleLocation»): a quotation across one
+    could not match its source, a citation right after one lost its word boundary. The two stdlib readers of a .docx
+    (exhibit_check, the gate) dropped <w:cr/> / <w:ptab/> / <w:noBreakHyphen/> too. Synthetic packages only. The
+    mammoth pins need mammoth - CI's bare legs have none (E-1160) and say so; the stdlib pins run on every leg. Every
+    pin red on 4a48913 but the green paths (named «still»)."""
+    import importlib.util as _iu
+    import subprocess as _sp
+    import zipfile as _zf
+    from krokai import readers as _R, exhibit_check as _X, outbound as _O
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    WS = "http://purl.oclc.org/ooxml/wordprocessingml/main"
+    nl = chr(10)
+
+    def pkg(name, paras, pfx="w", uri=W):
+        """A minimal Word package whose body is `paras` (each a paragraph's run XML, prefix «{p}»)."""
+        p_ = os.path.join(tmp, "k128-" + name + ".docx")
+        t = (pfx + ":") if pfx else ""
+        decl = ('xmlns:%s="%s"' % (pfx, uri)) if pfx else ('xmlns="%s"' % uri)
+        body = "".join("<{p}p>%s</{p}p>".replace("{p}", t) % r.replace("{p}", t) for r in paras)
+        head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        with _zf.ZipFile(p_, "w") as z:
+            z.writestr("[Content_Types].xml", head + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+                       'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+                       'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override '
+                       'PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.'
+                       'wordprocessingml.document.main+xml"/></Types>')
+            z.writestr("_rels/.rels", head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+                       'relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/'
+                       '2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+            z.writestr("word/document.xml", head + '<%sdocument %s><%sbody>%s</%sbody></%sdocument>'
+                       % (t, decl, t, body, t, t))
+        return p_
+
+    def run(text):
+        return '<{p}r><{p}t xml:space="preserve">%s</{p}t></{p}r>' % text
+
+    # --- the stdlib readers: every leg ------------------------------------------------------------------------------
+    px = pkg("exhibits", [run("See Exhibit D") + "<{p}r><{p}noBreakHyphen/></{p}r>" + run("19") + "<{p}r><{p}cr/></{p}r>"
+                          + run("and Exhibit E-2") + '<{p}r><{p}ptab {p}relativeTo="margin" {p}alignment="right" '
+                          '{p}leader="none"/></{p}r>' + run("end")])
+    tx = _X._read_docx(px)
+    ok("k128: exhibit_check reads a no-break hyphen as «-», a carriage return and an absolute-position tab as a space",
+       "Exhibit D-19 and Exhibit E-2 end" in " ".join(tx.split()), repr(tx))
+    g = _O.xml_text('<w:document xmlns:w="%s"><w:body><w:p><w:r><w:t>non</w:t><w:noBreakHyphen/><w:t>citizen</w:t>'
+                    '<w:noBreakHyphen/><w:t>owned</w:t><w:ptab w:relativeTo="margin" w:alignment="right" '
+                    'w:leader="none"/><w:t>tail</w:t></w:r></w:p></w:body></w:document>' % W)[0]
+    ok("k128: the gate reads a no-break hyphen as «-» and an absolute-position tab as a tab",
+       "non-citizen-owned" + chr(9) + "tail" in g, repr(g))
+
+    if not _iu.find_spec("mammoth"):
+        print("note: k128 mammoth pins skipped - mammoth is not installed here (a .docx raises MissingReader, E-1160)")
+        return
+    import mammoth as _M
+
+    def raw(p_):
+        with open(p_, "rb") as fh:
+            return _M.extract_raw_text(fh).value
+
+    p1 = pkg("soft", [run("Title") + "<{p}r><{p}br/></{p}r>" + run("Location")])
+    t1 = _R.read_docx(p1)
+    ok("k128: a soft line break (<w:br/>, Shift+Enter) reads as a line end - the two words stay apart",
+       "Title" + nl + "Location" in t1 and "TitleLocation" not in t1, repr(t1[:80]))
+    p2 = pkg("kinds", [run("alpha1") + '<{p}r><{p}br {p}type="textWrapping"/></{p}r>' + run("beta1"),
+                       run("alpha2") + '<{p}r><{p}br {p}type="page"/></{p}r>' + run("beta2"),
+                       run("alpha3") + '<{p}r><{p}br {p}type="column"/></{p}r>' + run("beta3"),
+                       run("alpha4") + "<{p}r><{p}cr/></{p}r>" + run("beta4"),
+                       run("alpha5") + '<{p}r><{p}ptab {p}relativeTo="margin" {p}alignment="right" {p}leader="none"/>'
+                       '</{p}r>' + run("beta5")])
+    t2 = _R.read_docx(p2)
+    ok("k128: a textWrapping / page / column break and a carriage return read as a line end, an absolute-position tab "
+       "as a tab", all(("alpha%d" % i) + nl + ("beta%d" % i) in t2 for i in (1, 2, 3, 4))
+       and "alpha5" + chr(9) + "beta5" in t2, repr(t2))
+    t3 = [_R.read_docx(pkg("prefix-" + (k or "default"), [run("Title") + "<{p}r><{p}br/></{p}r>" + run("Location")],
+                           pfx=k, uri=u)) for k, u in (("x", W), ("", W), ("w", WS))]
+    ok("k128: another prefix, the default namespace and strict OOXML read the break the same way",
+       all("Title" + nl + "Location" in t for t in t3), repr([t[:40] for t in t3]))
+    paras4 = [run("Rule one") + "<{p}r><{p}br/></{p}r>" + run("continues") + "<{p}r><{p}tab/></{p}r>" + run("tabbed"),
+              '<{p}del {p}id="1" {p}author="a" {p}date="2026-01-01T00:00:00Z"><{p}r><{p}br/><{p}delText>gone'
+              '</{p}delText></{p}r></{p}del>' + run("kept") + '<{p}ins {p}id="2" {p}author="a" '
+              '{p}date="2026-01-01T00:00:00Z">' + run(" added") + "</{p}ins>",
+              "<{p}r><{p}br/><{p}br/></{p}r>" + run("after two breaks")]
+    p4 = pkg("nothing-else", paras4)
+    t4, r4 = _R.read_docx(p4), raw(p4)
+    ok("k128: one new line end per break outside a deletion, and nothing else moves - the text without its line ends is "
+       "mammoth's own, the tab and the deletion as before",
+       t4.replace(nl, "") == r4.replace(nl, "") and t4.count(nl) == r4.count(nl) + 3 and "gone" not in t4
+       and chr(9) + "tabbed" in t4, repr((t4, r4)))
+    p5 = pkg("plain", [run("No break at all here.")])
+    ok("k128 still: a document with no break is read exactly as mammoth reads it, with no copy of the package",
+       getattr(_R, "_with_breaks", lambda _p: None)(p5) is None and _R.read_docx(p5) == raw(p5), "")
+    keep = getattr(_R, "_word_breaks", None)
+
+    def _boom(data):
+        raise ValueError("a rewrite that fails")
+    _R._word_breaks = _boom
+    try:
+        t8 = _R.read_docx(p1)
+    finally:
+        if keep is None:
+            del _R._word_breaks
+        else:
+            _R._word_breaks = keep
+    ok("k128 still: a rewrite that fails never costs the document its text - the file is read as mammoth reads it",
+       t8 == raw(p1), repr(t8[:60]))
+
+    # --- through the product: a Word law source, a Word draft -----------------------------------------------------
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def cli(*args):
+        p_ = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env, capture_output=True,
+                     text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p_.returncode, (p_.stdout or "") + (p_.stderr or "")
+
+    m = os.path.join(tmp, "k128-m")
+    cli("init", m)
+    law = os.path.join(m, "law")
+    if not os.path.isdir(law):
+        os.makedirs(law)
+    src = pkg("rule", [run("An officer reviewing the request shall consider") + "<{p}r><{p}br/></{p}r>"
+                       + run("whether the applicant maintained a lawful status throughout the period."),
+                       run("Rule 300 governs the review of a request to extend a stay. The officer records the reasons "
+                           "for each decision in writing and gives the applicant a copy of the record."),
+                       run("A request filed after the period ends is considered only where the delay was caused by "
+                           "extraordinary circumstances beyond the control of the applicant, shown by evidence."),
+                       run("Nothing in this rule limits the authority of the agency to request further evidence "
+                           "before it decides, or to interview the applicant in person.")])
+    shutil.copy(src, os.path.join(law, "fixture-rule-300.docx"))
+    rc6, o6 = cli("quote", "--dir", m, "An officer reviewing the request shall consider whether the applicant "
+                  "maintained a lawful status throughout the period.")
+    ok("k128: a quotation across a soft line break in a Word source is VERIFIED",
+       rc6 == 0 and "VERIFIED" in o6, "rc=%s %s" % (rc6, " ".join(o6.split())[:300]))
+    from krokai import citations as _CI
+    packs = _CI.load_packs(["us-federal", "us-immigration"])
+    pd = pkg("draft", [run("The rule is plain. See") + "<{p}r><{p}br/></{p}r>"
+                       + run("8 C.F.R. § 214.2(f)(5)(i) for the grace period.")])
+    found = {s for s, _ in packs.find_positions(_R.read_any(pd, strict=True))}
+    ok("k128: a citation right after a soft line break keeps its word boundary - the draft's key is found",
+       any("214.2" in s for s in found), repr(sorted(found)))
+
+
 def suite_k089b_not_read(tmp):
     """K089b (2026-12-06): a source on disk this install could not read was named only in the corpus lines ABOVE a
     verdict. Measured on 84e2a58 with the PDF engines and `mammoth` hidden, as a bare `pip install krokai` meets a
@@ -17059,6 +17204,7 @@ def main():
         suite_k111b_pincite(tmp)
         suite_k053_index(tmp)
         suite_k089b_not_read(tmp)
+        suite_k128_word_breaks(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

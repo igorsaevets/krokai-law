@@ -158,10 +158,12 @@ def xml_text(s):
                         del stack[i:]
                         break
                 continue
-            if local in ("tab",):
+            if local in ("tab", "ptab"):                 # K128: Word's absolute-position tab is a tab too
                 emit("t", frame_of(), "\t")
             elif local in ("br", "cr", "line-break"):
                 emit("t", frame_of(), "\n")
+            elif local == "noBreakHyphen":               # K128: a word typed with no-break hyphens keeps them
+                emit("t", frame_of(), "-")
             elif local == "s" and stack and stack[-1][0] in ("p", "h", "span", "a"):
                 emit("t", frame_of(), " ")       # OpenDocument's <text:s/> is a space
             if not selfclose:

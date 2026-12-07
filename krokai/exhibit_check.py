@@ -588,8 +588,11 @@ def _read_docx(path):
             for el in p.iter():
                 if el.tag == ns + "t" and el.text:
                     pieces.append(el.text)
-                elif el.tag in (ns + "tab", ns + "br"):
+                elif el.tag in (ns + "tab", ns + "br", ns + "cr", ns + "ptab"):
+                    # K128: a carriage return and an absolute-position tab separate words as a break and a tab do
                     pieces.append(" ")
+                elif el.tag == ns + "noBreakHyphen":
+                    pieces.append("-")           # K128: «Exhibit D‑19» typed with Ctrl+Shift+- is still D-19
             return "".join(pieces)
 
         # 🔴 K045: a table row is ONE line «| a | b |» - the exhibit list of a Word petition is a table, and a row read

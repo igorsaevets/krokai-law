@@ -34,6 +34,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A line break inside a Word paragraph no longer glues two words (K128).** A line break typed with Shift+Enter, a
+  page or column break, a carriage return and an absolute-position tab vanished when krokai read a .docx - the Word
+  engine's plain-text reading keeps text, tabs and paragraphs only - so «Title», a line break and «Location» read
+  «TitleLocation»: a quotation across such a break could not match its source, and a citation right after one lost its
+  word boundary. Each of them now reads as a line end (a tab for the position tab), in every reader of a Word file: law
+  sources, drafts, `coverage`, the exhibit reconciliation and `gate`; the two standard-library readers also keep a
+  no-break hyphen as «-». Nothing else in the text changes - measured on 260 Word files (a real matter's own and four
+  libraries' test documents), where 262 of 645 break sites had glued two words.
+
 - **A source this install could not read is named beside the verdict it can change (K089b).** On a bare
   `pip install krokai` (no PDF engine, no `mammoth`) a TRUE sentence of a PDF or Word source came back NOT FOUND -
   «the shape a fabrication makes» - and the file was named only in the corpus lines above the verdict, with no reason

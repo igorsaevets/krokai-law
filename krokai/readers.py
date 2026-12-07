@@ -1439,6 +1439,82 @@ def read_pdf(path, cache_dir=None):
     return text
 
 
+# 🔴 K128 (2026-12-07): mammoth's raw text keeps text, tabs and paragraphs only (its `raw_text.py`, the same in 1.6.0 and
+# 1.13.1): a line break typed with Shift+Enter (<w:br/>), a page or column break, a carriage return (<w:cr/>, which
+# mammoth does not read at all) and an absolute-position tab (<w:ptab/>) vanished, and the words on either side were
+# glued («Title» + a line break + «Location» read «TitleLocation») - a filed petition letter glued two words at 7 of its
+# 19 line breaks, so a quotation across one could not match its source and a citation right after one lost its word
+# boundary. Measured 2026-12-07 on 260 Word files (a real matter's own and four libraries' test documents): 262 of 645
+# break sites (a run of breaks counted once) glued two words. Upstream will not fix it
+# (python-mammoth #159 closed, mammoth.js #252 open since 2020, no pull requests taken), so before mammoth reads the
+# package each such element becomes what its raw text keeps: a run text holding a line end, or a tab. Everything else
+# mammoth reads exactly as before - the new reading minus its new line ends equalled mammoth's own on all 260 files,
+# and equalled a walk over mammoth's own document tree that renders its Break as a line end.
+_WORD_NS = (b"http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+            b"http://purl.oclc.org/ooxml/wordprocessingml/main")
+_XMLNS_RE = re.compile(r"""xmlns(?::([A-Za-z_][\w.\-]*))?\s*=\s*["']([^"']*)["']""")
+
+
+def _word_breaks(data):
+    """`(bytes, n)`: one WordprocessingML part with each <w:br> (any type), <w:cr> and <w:ptab> rewritten as what
+    mammoth's raw text keeps - a run text holding a line end, or a <w:tab/>. Every prefix bound to the Word namespace
+    (transitional or strict) and the default namespace; nothing else in the part changes."""
+    s = data.decode("utf-8")
+    uris = {u.decode("ascii") for u in _WORD_NS}
+    n = 0
+    for pfx in sorted({p for p, u in _XMLNS_RE.findall(s) if u in uris}):
+        tag = (pfx + ":") if pfx else ""
+        t = re.escape(tag)
+        rx = re.compile(r"<%s(br|cr|ptab)\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*?(?:/>|>\s*</%s\1\s*>)" % (t, t))
+        s, k = rx.subn(lambda m: ("<%stab/>" % tag) if m.group(1) == "ptab"
+                       else '<%st xml:space="preserve">&#10;</%st>' % (tag, tag), s)
+        n += k
+    return s.encode("utf-8"), n
+
+
+def _with_breaks(path):
+    """The package at `path` with its breaks kept (`_word_breaks`), as an in-memory ZIP - or None when no part holds
+    one, and the file is read as it is."""
+    import zipfile
+    import warnings
+    with zipfile.ZipFile(path) as zin:
+        infos = zin.infolist()
+        new = {}
+        for info in infos:
+            if info.filename.lower().endswith(".xml"):
+                data = zin.read(info)
+                if any(u in data for u in _WORD_NS):
+                    data, k = _word_breaks(data)
+                    if k:
+                        new[info.filename] = data
+        if not new:
+            return None
+        buf = io.BytesIO()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")              # a package that repeats a part name: copied as it stands
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zout:
+                for info in infos:
+                    zout.writestr(info.filename, new[info.filename] if info.filename in new else zin.read(info))
+    buf.seek(0)
+    return buf
+
+
+def _mammoth_text(mammoth, path):
+    """mammoth's raw text of the .docx at `path`, its in-paragraph breaks kept (K128). The rewrite is ours: if it, or
+    mammoth on the rewritten package, fails, the file is read as it is - it never costs the document its text."""
+    try:
+        pkg = _with_breaks(path)
+    except Exception:                                    # noqa: BLE001 - a damaged package is mammoth's to judge
+        pkg = None
+    if pkg is not None:
+        try:
+            return mammoth.extract_raw_text(pkg).value
+        except Exception:                                # noqa: BLE001
+            pass
+    with open(path, "rb") as fh:
+        return mammoth.extract_raw_text(fh).value
+
+
 def read_docx(path, strict=False):
     """Body text **plus** a raw-XML pass over the package.
 
@@ -1474,8 +1550,7 @@ def read_docx(path, strict=False):
             "Install it:  %s"
             % (os.path.basename(path), os.path.splitext(path)[1].lower() or ".docx", command_for("docx")))
     try:
-        with open(path, "rb") as fh:
-            out.append(mammoth.extract_raw_text(fh).value)
+        out.append(_mammoth_text(mammoth, path))         # K128: a line break no longer glues two words
     except Exception:
         pass
     body_covered = bool(out and out[0].strip())
