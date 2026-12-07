@@ -10,7 +10,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.31.0] - 2026-12-07
+
+Take this update if you quote law: on 0.30.0 a quotation whose first word is replaced by a common
+word can read clean — «No alien shall …» quoted as «The alien shall …» reads TYPESETTING —
+and a first or last word that differs names the next sentence's «and», «or», «not» as operator words
+the quotation changed. What else changes for you, in short:
+
+- `check` compares the pincite beside an I&N Dec. or Federal Register quotation with the page the
+  source prints and names one that points elsewhere — never the verdict or the exit code.
+- A quotation `check` cannot find in the law is classed by the reference attached to it (its line,
+  its paragraph, a «Source:» line under it), no longer by any citation nearby; attached to an
+  exhibit, it is asked of that exhibit's own file(s) under casefile.json «exhibits».
+- More kinds of cited document have a citation address — Policy Alerts, a Policy Manual part, the
+  AFM, SEVP guidance, Public Laws written «P.L.» or «PL», Revenue Procedures spelled out — and a new
+  pack `us-california`.
+- A source this install could not read is named beside the verdict it can change, with the command
+  that makes it readable.
+- On Windows a file another program holds for a moment no longer stops a command; a line break
+  inside a Word paragraph no longer glues two words; the library index is never graded as a source.
 
 ### Added
 

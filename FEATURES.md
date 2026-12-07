@@ -350,6 +350,17 @@ anchor, to ignore the source window's overhang — which also hid every change i
 broadly ("blind to changes at the start"); **running the test showed the start is caught and only the
 tail is invisible.** Nobody separated those two cases by reasoning about it.
 
+🔴 **The overhang (K185).** Keeping the edges meant comparing the quotation's first or last words with
+the whole window the source runs past it. When an edge word differed, every «and», «or», «not» and
+section number of the next (or previous) sentence was named as an operator word the quotation changed —
+OPERATOR over words the quotation never held. Worse and silent: a first word replaced by a common word
+(«the») could align with that word in the previous sentence, the source's own first word dropped out of
+the comparison, and «No alien shall …» quoted as «The alien shall …» read TYPESETTING — clean. The
+words before the first and after the last aligned run are now compared with **as many** source words
+next to it: a changed edge word reads ALTERED / PARTIAL, a reversed operator word at an edge reads
+OPERATOR naming that word, and no changed edge reads clean. Left: a word *added* at an edge is compared
+with the source word next to it, so an «and» right after the quotation can still be named.
+
 🔴 **A changed token carrying a digit is never typography** — a date, a threshold, a paragraph
 number. `for the 2021-22 academic year` had been scored a minor difference.
 

@@ -129,6 +129,10 @@ Now edit `casefile.json` to match reality:
 - `drafts` — tier `A` for what gets filed, `B` for guides, `C` for research.
 - `citation_packs` — run `python ~/tools/krokai/krokai packs` and pick. `us-federal` is the base and belongs in
   almost every list; add `us-immigration`, `us-tax` or `us-california` alongside it, not instead.
+- `exhibits` — folders holding the evidence, each exhibit file named by its id («K-4 Offer letter.pdf»).
+  `krokai facts add` slices facts from them, and `check` asks a quotation it cannot find in the law,
+  attached to an exhibit, of that exhibit's own file there — an advisory beside the verdict, never the
+  verdict. Keep exhibits out of `sources`: evidence there joins the law's corpus and its addresses.
 - `language` — `en` or `ru`, for verdict labels.
 - `drop_cyrillic_quotes` — `true` when the user writes in Russian but the law is in English. It stops
   their own commentary being checked against a corpus of US statutes.
