@@ -12,11 +12,11 @@ import codecs
 import collections
 import hashlib
 import html
+import importlib.util
 import io
 import json
 import os
 import re
-import sys
 import tempfile
 
 from .normalize import alnum, normalise, strip_scrape_artifacts, _PAGE_MARK_RE, SPACING_ACCENTS, compose_accent
@@ -727,27 +727,71 @@ def _stat_key(path):
     return key
 
 
-def _engines_id():
-    """`pypdf=<version>,PyMuPDF=<version>` with `-` for an engine this run cannot import - part of every cache key.
+_REAL_IMPORT = builtins.__import__
+_ENGINE_MODULES = (("pypdf", ("pypdf",)), ("PyMuPDF", ("pymupdf", "fitz")))
 
-    Asked again whenever the import machinery or the loaded engine modules change (a test hides an engine by replacing
-    `__import__`); otherwise one dictionary lookup."""
-    sig = (builtins.__import__, sys.modules.get("pypdf"), sys.modules.get("pymupdf"), sys.modules.get("fitz"))
-    got = _ENGINES_MEMO.get(sig)
+
+def _engines_present():
+    """`(pypdf, PyMuPDF)`: the engines this run would read with, found WITHOUT importing them. 🔴 K190b: importing
+    PyMuPDF 2.0 takes ~1.1 s and loads onnxruntime, whose ~95 threads then share the CPU with the build - measured, a
+    warm build pinned to one core ran 55 s instead of 28 s on main, which never imports it on a warm build. Asked of the
+    import hook instead when one replaced `__import__` (a test hiding an engine)."""
+    hook = builtins.__import__
+    got = _ENGINES_MEMO.get(("present", hook))
     if got is None:
         out = []
-        for label, load in (("pypdf", lambda: __import__("pypdf")), ("PyMuPDF", _pdfengine.load)):
-            try:
-                mod = load()
-            except Exception:                                   # noqa: BLE001 - not importable here: not an engine
-                out.append(label + "=-")
-                continue
-            out.append("%s=%s" % (label, getattr(mod, "__version__", None) or getattr(mod, "VersionBind", "?")))
-        got = ",".join(out)
-        _ENGINES_MEMO.clear()
-        sig = (builtins.__import__, sys.modules.get("pypdf"), sys.modules.get("pymupdf"), sys.modules.get("fitz"))
-        _ENGINES_MEMO[sig] = got
+        for _label, names in _ENGINE_MODULES:
+            found = False
+            for n in names:
+                try:
+                    if hook is not _REAL_IMPORT:
+                        hook(n)
+                        found = True
+                    else:
+                        found = importlib.util.find_spec(n) is not None
+                except Exception:                               # noqa: BLE001 - not importable here: not an engine
+                    found = False
+                if found:
+                    break
+            out.append(found)
+        got = _ENGINES_MEMO[("present", hook)] = tuple(out)
     return got
+
+
+def _engines_id():
+    """`pypdf=<version>,PyMuPDF=<version>` with `-` for an engine this run cannot read with - part of every cache key.
+    The versions come from the installed distributions' metadata; nothing is imported (see `_engines_present`)."""
+    hook = builtins.__import__
+    got = _ENGINES_MEMO.get(("id", hook))
+    if got is None:
+        from importlib import metadata
+        out = []
+        for (label, _names), present in zip(_ENGINE_MODULES, _engines_present()):
+            version = "-"
+            if present:
+                version = "?"
+                for dist in (label, label.lower()):
+                    try:
+                        version = metadata.version(dist)
+                        break
+                    except Exception:                           # noqa: BLE001
+                        pass
+            out.append("%s=%s" % (label, version))
+        got = _ENGINES_MEMO[("id", hook)] = ",".join(out)
+    return got
+
+
+def _engines_loaded():
+    """`(pypdf, PyMuPDF)` as an import finds them now - asked only where a read has just imported them anyway, so that
+    nothing is cached under a key whose engines did not do the reading (an installed but broken engine)."""
+    out = []
+    for load in (lambda: __import__("pypdf"), _pdfengine.load):
+        try:
+            load()
+            out.append(True)
+        except Exception:                                       # noqa: BLE001
+            out.append(False)
+    return tuple(out)
 
 
 def _atomic_write(dst, data):
@@ -1375,6 +1419,7 @@ def read_pdf(path, cache_dir=None):
     # An empty text layer is a REAL and common answer here - a scanned statute - so it cannot be
     # turned into an error. The distinction has to be drawn at the import, not at the result.
     have_engine = False
+    used = [False, False]                       # K190b: (pypdf, PyMuPDF) that really read this file
 
     primary, pparts, fpages = "", [], []          # K018: the pages each engine's text came from
     counts = engine = None
@@ -1383,7 +1428,7 @@ def read_pdf(path, cache_dir=None):
     except ImportError:
         pass
     else:
-        have_engine = True
+        have_engine = used[0] = True
         try:
             r = pypdf.PdfReader(path)
             # K024: the render-mode count rides on this pass (see _TrCounter).
@@ -1405,7 +1450,7 @@ def read_pdf(path, cache_dir=None):
     except ImportError:
         pass
     else:
-        have_engine = True
+        have_engine = used[1] = True
         try:
             d = fitz.open(path)
             fpages, plans = _fitz_pages(fitz, d)        # K135: a detached accent joined where the geometry proves it
@@ -1533,7 +1578,7 @@ def read_pdf(path, cache_dir=None):
         # K190b: kept only when the file's key is the one read before the extraction - a file changed while it was
         # read may have given either version's text, so neither key may hold it (the next read extracts again).
         try:
-            same = _cache_path(path, cache_dir) == cp
+            same = _cache_path(path, cache_dir) == cp and tuple(used) == _engines_present()
         except OSError:
             same = False
         if same:
@@ -2206,7 +2251,8 @@ def _pdf_facts(path, cache_dir):
     form, pages = _form_values(path), _page_count(path)
     if fp:
         try:
-            same = _cache_path(path, cache_dir)[:-4] + ".facts.json" == fp     # unchanged while it was read
+            same = (_cache_path(path, cache_dir)[:-4] + ".facts.json" == fp     # unchanged while it was read,
+                    and _engines_loaded() == _engines_present())               # read by the engines the key names
         except OSError:
             same = False
         if same:

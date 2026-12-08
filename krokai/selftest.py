@@ -17695,6 +17695,18 @@ def suite_k190b_cache_and_build(tmp):
     facts = entries(cd, ".facts.json")
     ok("k190b: the facts sit under the text's own key, and another engine set gets its own entry",
        pf is not None and len(facts) == 2 and R._cache_path(p, cd)[:-4] + ".facts.json" in facts, facts)
+    # A warm read in a fresh interpreter: the cache key names the engines, and must not import them to do so - PyMuPDF
+    # 2.0's import loads onnxruntime and ~95 threads (a build pinned to one core ran 55 s, main's 28 s).
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(R.__file__)))
+    s1, s1c = os.path.join(dd, "k190b-s1.pdf"), os.path.join(dd, "cache-s1")
+    code = ("import sys; sys.path.insert(0, %r); from krokai import readers as R; R.read_pdf(%r, %r); "
+            "R.pdf_text_verdict(%r, %r); print(sorted(m for m in ('pymupdf', 'fitz', 'pypdf', 'onnxruntime') "
+            "if m in sys.modules))" % (root, s1, s1c, p, cd))
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
+    ok("k190b: a warm read imports no PDF engine (PyMuPDF 2.0 brings onnxruntime and ~95 threads with it)",
+       run.returncode == 0 and run.stdout.strip().endswith("[]"),
+       (run.returncode, run.stdout.strip()[-200:], run.stderr.strip()[-300:]))
 
 
 def suite_k183_exhibit_quote(tmp):

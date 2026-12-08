@@ -22,11 +22,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `us-federal` + `us-immigration` (42 addresses lost, six «🔴 legal, the source IS on this disk» misses filed as
   evidence); all four packs instead of those two moved none and took the same time.
 - **Every command that reads the corpus starts faster.** A warm build of a 437-file law shelf took 16.4 s and now
-  takes about 5 s; a 309-file case corpus 11.8 s, now about 7.5 s (one desktop, same files, the same three indexes
+  takes under 4 s (one `quote` 18.4 s -> 5 s); a 309-file case corpus 11.8 s, now about 7.5 s (one desktop, same files, the same three indexes
   byte for byte). The text with no link syntax in it is no longer scanned four times for links, letters and digits
   are folded at C speed (the same string over every Unicode code point, checked on every supported Python), a PDF's
   form fields and page count are kept beside its text instead of re-opening the PDF on every run, and the
-  letters-only and hyphen-healed indexes are built only when a lookup needs them.
+  letters-only and hyphen-healed indexes are built only when a lookup needs them. A run that reads its PDFs from the cache
+  no longer imports a PDF engine at all: PyMuPDF 2.0's import alone takes about a second and starts onnxruntime with
+  some ninety threads, which on a laptop's few cores slowed the whole run.
 
 ### Added
 - **A matter that does not load a shipped pack is told so.** An existing casefile.json keeps the list it was
