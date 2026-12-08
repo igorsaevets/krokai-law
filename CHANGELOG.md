@@ -52,6 +52,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   once** (for 437 law files about two minutes on a fast desktop) - the old entries are no longer read; delete the
   `krokai-corpus-cache` folder in your temp directory to reclaim the space.
 
+### Security
+- **The PDF, Word and download extras now require versions with no known advisory**: pypdf 6.21.4, mammoth 1.11,
+  requests 2.33; PyMuPDF skips 1.26.5 and 1.26.6. pip keeps an installed copy that still satisfies a minimum, so
+  until now upgrading krokai could leave, for example, a pypdf missing seven high-severity fixes - a crafted PDF in
+  a corpus or an exhibit folder could make a check loop forever or fill the memory. `pip install -U "krokai[all]"`
+  now brings the fixed versions along. A copy run from a clone keeps whatever is installed - upgrade the engines
+  there with `python -m pip install -U pypdf mammoth requests`. GitHub's Dependabot showed no alert for any of this:
+  with minimums and no lockfile it does not know which version you have.
+
 ## [0.31.0] - 2026-12-07
 
 Take this update if you quote law: on 0.30.0 a quotation whose first word is replaced by a common

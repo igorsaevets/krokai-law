@@ -76,11 +76,22 @@ classifiers = [
 # Empty on purpose. See the note at the top of this file.
 dependencies = []
 
+# 🔴 EACH FLOOR IS THE OLDEST RELEASE WITH NO KNOWN ADVISORY (K207, 2026-12-08). pip keeps an installed
+# copy that already satisfies a floor, so the floor is the only way `pip install -U "krokai[all]"` brings a
+# fixed engine along: under `pypdf>=4` a real install kept a pypdf missing seven high-severity fixes (a
+# crafted PDF can loop forever or fill the memory). Dependabot cannot see this by itself: with
+# floors and no lockfile its dependency graph records these packages WITHOUT a version, and GitHub raises
+# an alert only where the version can be determined from a manifest or a lockfile - the repository showed
+# 0 alerts while the old floors admitted 73 reviewed advisories (GitHub Advisory Database, OSV agreeing).
+# PyMuPDF's one advisory (its command-line `__main__`, which krokai never runs) hit 1.26.5 and 1.26.6 only:
+# those two are skipped and the floor stays, because `_pdfengine.py` still serves 1.24's `fitz` name.
+# Re-check every floor against both databases before a release; the K003 rule above still holds (every
+# package named here is pure Python or ships an sdist).
 [project.optional-dependencies]
-pdf = ["pypdf>=4", "pymupdf>=1.24"]
-docx = ["mammoth>=1.6"]
-fetch = ["requests>=2.28"]
-all = ["pypdf>=4", "pymupdf>=1.24", "mammoth>=1.6", "requests>=2.28"]
+pdf = ["pypdf>=6.21.4", "pymupdf>=1.24,!=1.26.5,!=1.26.6"]
+docx = ["mammoth>=1.11"]
+fetch = ["requests>=2.33"]
+all = ["pypdf>=6.21.4", "pymupdf>=1.24,!=1.26.5,!=1.26.6", "mammoth>=1.11", "requests>=2.33"]
 
 [project.scripts]
 krokai = "krokai.cli:main"
