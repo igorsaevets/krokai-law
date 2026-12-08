@@ -39,6 +39,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
 
 ### Fixed
+- **A fact-bank marker is no longer read as an exhibit.** A draft sentence cites a banked fact as `[F-004]`
+  (`krokai facts add` numbers its entries F-001, F-002 …), and the exhibit reader took «F-004» for exhibit F-4:
+  `check-exhibits` listed every marker from F-004 on as an exhibit cited with no file and missing from the exhibit
+  list, a file F-4 that no sentence cites counted as cited, `check` graded a sentence that carries a marker and names
+  no exhibit WRONG_EXHIBIT («the sentence cites F-10»), and a quotation with a marker on its line read «attached to
+  Exhibit F-5». The marker now has one syntax for both commands. An exhibit F-4 is still read after the word
+  («(Exhibit F-4)», «[Exhibit F-4]»), bare («(F-4)») and in a range. Measured on a synthetic benchmark matter: nine
+  phantom exhibit ids before, none after; real filed papers and their exhibit packages read the same before and after.
 - **The PDF text cache can no longer serve a text that a fresh read of the file would not give.** Every quotation
   is compared with the cached text of a PDF, and the cache could hand back the wrong one without a sign - each case
   reproduced before the fix: half a text after an interrupted write (the entry was written in place), the OLD text of

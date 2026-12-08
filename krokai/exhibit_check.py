@@ -254,14 +254,36 @@ def _chain(text, out, act):
         bisect.insort(ends, c.end())
 
 
+# 🔴 K178 (2026-12-08): the fact bank's MARKER is no exhibit citation. A draft sentence cites a banked fact as «[F-004]»
+# or «[F-001, F-002]» (K046: `facts add` numbers its entries F-001, F-002 …), and the bare-token rule read «F-004» as
+# exhibit F-4 - F is a default series. Measured on main through the CLI, on a copy of the K123 benchmark matter (series
+# A-H, its letters F-1 and F-2): markers made CITED-NO-FILE ids and a «CITED IN A SENTENCE, NOT IN THE EXHIBIT LIST»
+# range, a file F-4 that no sentence cites left FILE-NO-CITE, `check` graded a sentence carrying a marker and no exhibit
+# WRONG_EXHIBIT («F-010 is a slice of H-1, the sentence cites F-10»), and a quotation with a marker on its line read
+# «attached to Exhibit F-5». F-1 … F-3 were never read (NOT_EXHIBIT, visa codes). The syntax has ONE home, here: this
+# reader must refuse it, and `facts` - which already reads exhibit ids through this module - grades the spans it finds.
+# Still an exhibit: the word before the id («(Exhibit F-4) [F-004]», «[Exhibit F-4]»), a bare «(F-4)», another letter
+# in brackets («[B-4]»), a range («[F-4 - F-8]»), a lowercase «[f-004]» (no marker to `facts` either).
+FACT_MARKER_RE = re.compile(r"\[\s*(F-\d{1,4}(?:\s*[,;]\s*F-\d{1,4})*)\s*\]")
+
+
 def text_ids(text, series=None):
     """(canonical id, match) for every exhibit id `text` cites. After the word Exhibit / Exhibits / Ex. / Exh. any
     letter is an id (the word says so, codes included: «Exhibit J-1»), its dash optional («Exhibit O2» - K045d); a
     BARE token needs its dash and a letter of `series`, and must be neither a code (NOT_EXHIBIT) nor a bare form number
-    - or continue a list of ids (`_chain`). The memoranda series (DOC_SERIES) never count."""
+    - or continue a list of ids (`_chain`). The memoranda series (DOC_SERIES) never count, nor an id inside a fact-bank
+    marker (FACT_MARKER_RE - K178; a list continuation never reaches one: a marker opens with «[», and the list joint
+    `_CHAIN_GAP` holds separators only)."""
+    text = text or ""
     act = {s.upper() for s in (DEFAULT_SERIES if series is None else series)}
+    marks = [m.span() for m in FACT_MARKER_RE.finditer(text)] if "[" in text else []
+    mark_starts = [a for a, _b in marks]
     out = []
-    for m in _ID_TEXT_RE.finditer(text or ""):
+    for m in _ID_TEXT_RE.finditer(text):
+        if marks:
+            k = bisect.bisect_right(mark_starts, m.start()) - 1
+            if k >= 0 and m.start() < marks[k][1]:
+                continue                                     # K178: «[F-004]» cites a banked fact, not exhibit F-4
         letter = _fold(m.group("let"))
         eid = canon(letter, m.group("num"), m.group("suf"))
         if letter in DOC_SERIES:

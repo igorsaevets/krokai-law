@@ -17709,6 +17709,123 @@ def suite_k190b_cache_and_build(tmp):
        (run.returncode, run.stdout.strip()[-200:], run.stderr.strip()[-300:]))
 
 
+def suite_k178_fact_markers(tmp):
+    """K178 (2026-12-08): the fact bank's marker - a draft sentence cites a banked fact as «[F-004]» (K046) - is no
+    exhibit citation. The bare-token rule read «F-004» as exhibit F-4 (F is a default series): on a copy of the K123
+    benchmark matter `check-exhibits` named phantom CITED-NO-FILE ids and kept a file F-4 that no sentence cites out of
+    FILE-NO-CITE, `check` graded a sentence carrying a marker and no exhibit WRONG_EXHIBIT («the sentence cites F-10»),
+    and a quotation with a marker on its line read «attached to Exhibit F-5». One syntax, `FACT_MARKER_RE`: what
+    `facts` grades the exhibit reader refuses; the word, a bare «(F-4)», another letter, a range stay exhibits.
+    Fictional people only (E-1009)."""
+    import json
+    import subprocess as _sp
+    from krokai import exhibit_check as X
+    from krokai import facts as F
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k178")
+    AH = list("ABCDEFGH")                                    # a package that declares F (its letters F-1, F-2)
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def ids(s, ser=None):
+        return [e for e, _m in X.text_ids(s, ser)]
+
+    def touch(rel, text):
+        p = os.path.join(base, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    # --- the reader ------------------------------------------------------------------------------------------------
+    MARKERS = ["The award came in 2022 [F-004].", "Her salary is $178,000 [ F-010 ; F-011 ].",
+               "The prize came in 2022 [F-4].", "She chaired both panels [F-009, F-012]."]
+    chk("k178: a fact-bank marker is no exhibit id (the default series and a package that declares F)",
+        lambda: (all(ids(s) == [] and ids(s, AH) == [] for s in MARKERS),
+                 [(s, ids(s), ids(s, AH)) for s in MARKERS if ids(s) or ids(s, AH)]))
+    REAL = [("The letter (Exhibit F-4) says so.", ["F-4"]), ("The letter (F-4) says so.", ["F-4"]),
+            ("The letter [Exhibit F-4] says so.", ["F-4"]), ("The letter [Ex. F-4] says so.", ["F-4"]),
+            ("The letter [B-4] says so.", ["B-4"]), ("The letters [F-4 - F-8] agree.", ["F-4", "F-8"]),
+            ("Conferred in 2022 [f-004].", ["F-4"])]
+    chk("k178: a real F exhibit stays one - the word, a bare (F-4), [Exhibit F-4], [B-4], a range, a lowercase [f-004]",
+        lambda: (all(ids(s, AH) == want for s, want in REAL), [(s, ids(s, AH)) for s, want in REAL if ids(s, AH) != want]))
+    beside, listed = "A chapter (Exhibit F-4) in 2022 [F-004].", "See the letters (Exhibits F-1, F-2 [F-005])."
+    chk("k178: the word keeps exhibit F-4 beside its own marker, once; a worded list stops at a marker",
+        lambda: (ids(beside, AH) == ["F-4"] and sorted(ids(listed, AH)) == ["F-1", "F-2"],
+                 (ids(beside, AH), ids(listed, AH))))
+
+    class _Cfg(dict):
+        root = base
+
+        def abs(self, p):
+            return os.path.join(self.root, p)
+
+    def graded(s):
+        return [i for r in F.check_docs(_Cfg(fact_bank="facts/FACT-BANK.md"), [("A", "d.md", s, 0)])["refs"]
+                for i in r["ids"]]
+    # + a near-marker `facts` does not grade («[F-010 p. 2]»): the exhibit reader keeps it loud (exhibit F-10)
+    both = MARKERS + [s for s, _w in REAL] + ["Her salary is $178,000 [F-010 p. 2]."]
+    chk("k178: one syntax - what `facts` grades as a marker the exhibit reader refuses, and the reverse",
+        lambda: (all(bool(graded(s)) != bool(ids(s, AH)) for s in both),
+                 [(s, graded(s), ids(s, AH)) for s in both if bool(graded(s)) == bool(ids(s, AH))]))
+
+    # --- check-exhibits (the function the command calls) --------------------------------------------------------
+    for fn in ("F-1 Letter from Prof. Example.md", "F-2 Letter from Dr. Sample.md", "F-4 Letter from Dr. Extra.md",
+               "B-1 Award notice.md"):
+        touch(os.path.join("x", "exhibits", fn), "A fixture exhibit.\n")
+    pet = touch(os.path.join("x", "case", "letter.md"), "\n\n".join([
+        "Her letters (Exhibits F-1, F-2) praise the work.", "The award came in 2022 [F-004] (Exhibit B-1).",
+        "Her salary is $178,000 [F-010; F-011].", "She also edited a volume (Exhibit F-3) in 2023 [F-003].", ""]))
+    rx = X.reconcile([pet], [os.path.join(base, "x", "exhibits")])
+    chk("k178: check-exhibits names no phantom CITED-NO-FILE exhibit for the markers [F-010; F-011]",
+        lambda: (not {"F-10", "F-11"} & set(rx["cited_no_file"]), sorted(rx["cited_no_file"])))
+    chk("k178: a file F-4 that no sentence cites is FILE-NO-CITE even where a marker [F-004] carries its number",
+        lambda: ("F-4" in rx["file_no_cite"], sorted(rx["file_no_cite"])))
+    chk("k178: a missing exhibit F-3 cited by the word is CITED-NO-FILE beside the marker [F-003]",
+        lambda: ("F-3" in rx["cited_no_file"], sorted(rx["cited_no_file"])))
+
+    # --- check, through the CLI: the facts row and the quotation's attachment -----------------------------------------
+    root = os.path.join(base, "m")
+    touch(os.path.join("m", "law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(k) An alien who is a member of the "
+          "professions holding an advanced degree must show the degree.\n")
+    touch(os.path.join("m", "exhibits", "C-7 Salary letter.md"), "Human Resources. Dr. Ada Testperson has been "
+          "employed since August 2, 2021. Her current annual base salary is $178,000.\n")
+    touch(os.path.join("m", "case", "letter.md"), "Her current annual base salary is $178,000 [F-010].\n\nThe jury "
+          "wrote that her alloy work was \"a contribution no laboratory had attempted before her\" [F-005].\n")
+    touch(os.path.join("m", "casefile.json"), json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    rc_add, log_add = kro("facts", "add", "--exhibit", "C-7", "--from", "Her current", "--to", "is $178,000.",
+                          "--id", "F-010", "--apply")
+    out = os.path.join(base, "m-out")
+    rc_chk, log_chk = kro("check", "--out", out)
+    res = {}
+    if os.path.isfile(os.path.join(out, "result.json")):
+        res = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))
+    f010 = [f for f in res.get("facts") or () if "F-010" in (f.get("ids") or ())]
+    chk("k178: check grades a sentence carrying only its marker by the slice - SUPPORTED, never WRONG_EXHIBIT",
+        lambda: (rc_add == 0 and len(f010) == 1 and f010[0]["verdict"] == "SUPPORTED",
+                 (rc_add, log_add[-200:], [(f["verdict"], f.get("detail")) for f in f010], log_chk[-300:])))
+    row = [r for r in res.get("rows") or () if "no laboratory had attempted" in (r.get("quote") or "")]
+    chk("k178: a quotation with a marker on its line is attached to no exhibit F-n",
+        lambda: (len(row) == 1 and "Exhibit F-" not in (row[0].get("kind") or "") and not row[0].get("exhibit"),
+                 [(r["verdict"], (r.get("kind") or "")[:90], r.get("exhibit")) for r in row] or log_chk[-300:]))
+
+
 def suite_k183_exhibit_quote(tmp):
     """K183: a NOT_FOUND quotation attached to an exhibit (K179b) is asked of that exhibit's own file(s) under
     casefile.json «exhibits» - each file on its own, the most favourable answers and is named; a file with no text is
@@ -18523,6 +18640,7 @@ def main():
         suite_k185_operator_edge(tmp)
         suite_k192_default_packs(tmp)
         suite_k190b_cache_and_build(tmp)
+        suite_k178_fact_markers(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

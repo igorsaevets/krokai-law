@@ -146,9 +146,9 @@ def _after_stop(prefix):
     return not (w in _ABBR or len(w) == 1 or "." in w)
 
 
-# Spans that carry digits or capitals and are NOT facts about the evidence: the entry marker itself, exhibit ids,
+# Spans that carry digits or capitals and are NOT facts about the evidence: the entry marker itself (its one home is
+# `exhibit_check.FACT_MARKER_RE` - K178: the exhibit reader must refuse exactly what is graded here), exhibit ids,
 # legal citations, form numbers and visa classes, section signs, URLs, list markers.
-_MARKER_RE = re.compile(r"\[\s*F-\d{1,4}(?:\s*[,;]\s*F-\d{1,4})*\s*\]")
 _FORM_RE = re.compile(r"\b(?:Forms?\s+)?(?:I|G|N|DS|AR|ETA)\s?-\s?\d{2,5}[A-Z]?\b")
 _VISA_RE = re.compile(r"\b(?:EB|H|L|O|E|R|TN|F|J|K|P|B|M|Q)-\d[A-Z]?\b")
 _SECTION_RE = re.compile("§+\\s*\\d[\\w.–-]*(?:\\([\\w]+\\))*")
@@ -174,11 +174,11 @@ _VIEW_DROPS = chr(92) + "*_`"           # what `citations.rendered_view` can ren
 
 def _masked(text, packs=None):
     """`text` with every non-fact span blanked (same length, so offsets stay the sentence's own)."""
-    from .exhibit_check import ANCHORED_ID_RE, DEFAULT_SERIES, _K_RE, _build_id_re, id_spans
+    from .exhibit_check import ANCHORED_ID_RE, DEFAULT_SERIES, FACT_MARKER_RE, _K_RE, _build_id_re, id_spans
     s = text
     spans = []
     # K092: an id right after the word Exhibit is blanked whatever its letter («Exhibit Y-3»: the 3 is no fact).
-    for rx in (_MARKER_RE, _URL_RE, _CITE_RE, _SECTION_RE, _SUBSEC_RE, _FORM_RE, _build_id_re(DEFAULT_SERIES),
+    for rx in (FACT_MARKER_RE, _URL_RE, _CITE_RE, _SECTION_RE, _SUBSEC_RE, _FORM_RE, _build_id_re(DEFAULT_SERIES),
                ANCHORED_ID_RE, _K_RE, _VISA_RE, _EXH_WORD_RE, _LIST_RE):
         spans += [(m.start(), m.end()) for m in rx.finditer(s)]
     # 🔴 K045e: every id the exhibit reader takes, list continuations and ranges included - «see Exhibits Y42, Y43»
@@ -346,7 +346,6 @@ FACT_HEADER = (
 _ENTRY_RE = re.compile(r"(?m)^### (F-\d{1,4})[ \t]*$")
 _FIELD_RE = re.compile(r"(?m)^- ([A-Za-z0-9 ]+): (.*)$")
 _REV_RE = re.compile(r"(?m)^Fact bank revision: .*$")
-_REF_RE = re.compile(r"\[\s*(F-\d{1,4}(?:\s*[,;]\s*F-\d{1,4})*)\s*\]")
 
 
 def fid(s):
@@ -591,10 +590,10 @@ def _fmt(t, idx):
 def check_docs(cfg, docs, packs=None):
     """Every [F-nnn] reference in the drafts, graded against the fact bank. `docs` = run.scan_matter's
     (tier, rel, body, mtime) list. Returns {"refs": [...], "bank": rel path, "entries": n}."""
-    from .exhibit_check import ids_in_text
+    from .exhibit_check import FACT_MARKER_RE, ids_in_text
     refs = []
     for tier, rel, body, _mt in docs:
-        for m in _REF_RE.finditer(body or ""):
+        for m in FACT_MARKER_RE.finditer(body or ""):
             refs.append({"tier": tier, "file": rel, "line": body.count("\n", 0, m.start()) + 1,
                          "ids": [fid(x) for x in re.findall(r"F-\d{1,4}", m.group(1))],
                          "sentence": _sentence_at(body, m.start(), m.end())})
