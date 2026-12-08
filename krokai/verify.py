@@ -59,10 +59,47 @@ SCOPING = ["for purposes of", "within the meaning of", "as defined in", "subject
 # stop after a dangling «and» or a form label. Bare «if», not NARROWER_RE's «if the / an / a»: 4 of
 # those 7 continue «if such», «if each», «if otherwise», «if-». Cost on the filed petition's 67
 # clean quotations: 1 new alarm, a quotation whose condition the draft quotes separately right after.
-LIMITER_RE = re.compile(
-    r"^(but|however|unless|except|provided|notwithstanding|although|though|nor|only|"
-    r"other than|subject to|does not|do not|shall not|may not|cannot|is not|are not|"
-    r"absent|save|to the extent|if)\b", re.I)
+LIMITER_WORDS = (r"but|however|unless|except|provided|notwithstanding|although|though|nor|only|"
+                 r"other than|subject to|does not|do not|shall not|may not|cannot|is not|are not|"
+                 r"absent|save|to the extent|if")
+# 🔴 K182 (2026-12-08): the tail list lacked every condition that is not a conjunction. The Policy Manual's judging
+# example «Peer reviewing for a scholarly journal, as evidenced by a request from the journal to the person to do the
+# review, accompanied by proof that the review was actually completed» quoted up to «review» read VERIFIED - an
+# INVITATION to review laundered into evidence of judging. Measured before it shipped, on 437 law files fetched from
+# their publishers: 145 009 unique «, » / «; » boundaries, LIMITER_RE covered 6 201; every candidate's fires sampled
+# (12 each) and read - R narrows the quoted rule, F does not, X no drafter ends a quotation there: «accompanied by»
+# 32 fires, 11 R / 1 F; «as evidenced by» 44, 12 R; «supported by» 7, 6 R / 1 X; «together with» 36, 7 R / 5 X; «so
+# long as» 58 and «as long as» 56, 11 R / 1 X each; «until» 59, 10 R / 1 F / 1 X; «assuming» 13, 9 R / 3 X; «not to
+# exceed» 108, 12 R; «with the exception of» 9, 9 R; «excluding» 10, 7 R / 3 X; «solely» 17, 7 R / 1 F / 4 X; «in the
+# event» 17, 5 R / 7 X; «no / not later than» 16, 4 R / 8 X; «, and must / shall» 65, 12 R (a requirement conjoined to
+# the quoted one); «must not» 11, all X (the modal negations' family: «shall not», «may not» were here). NOT added,
+# each read: «along with» 1 R / 4 F, «in addition to» 1 R / 3 F, «as demonstrated by» 5 R / 5 F (a decision's own
+# description of a record), «given that» 0 R / 6 F (a reason, not a condition), «in the absence of» / «in the case of»
+# (they open the NEXT clause: «X, in the absence of Y, Z»), «upon» 2 R / 10 X, «within», «once», «at least», «without»,
+# «providing» (titles), «where / when / while» (K094: half F). On the six filed papers the added words change 0 rows.
+# The reading list (`reading._LIMITS`, K047e) keeps reading LIMITER_WORDS only: it searches a whole sentence, where
+# «as long as» also measures time and «not to exceed» is the numbers fact's - unmeasured there.
+TAIL_LIMITER_WORDS = (r"accompanied (?:by|with)|as evidenced by|supported by|together with|so long as|as long as|"
+                      r"until|assuming|not to exceed|with the exception of|excluding|solely|in the event|"
+                      r"(?:no|not) later than|and (?:must|shall)|must not")
+LIMITER_RE = re.compile(r"^(" + LIMITER_WORDS + "|" + TAIL_LIMITER_WORDS + r")\b", re.I)
+
+# 🔴 K182: a carve-out the source PARENTHESISES - «may perform the medical examination (except for limited exceptions
+# …)», «a graduate credential (other than a professional degree)» - was never read: the tail is stripped of « ,;:-»
+# (`normalise` folds a dash to «-»), never of «(». On the same shelf 610 unique «(» + a LIMITER_RE word: «other than»
+# 140 (7 read: 5 R / 2 X), «except» 59 (5 R / 1 F / 1 X), «unless» 28 (7 R), «but» 37 (4 R / 2 F / 1 X), «only» 43
+# (fee tables, R); «if» 258, mostly a form's «(if any)» / «(if applicable)» - 1 R / 6 F. So a two-word parenthesis is
+# an aside, never a limiter.
+_PAREN_ASIDE = re.compile(r"\(\s*[A-Za-z]+\s+[A-Za-z]+\s*\)")
+
+
+def limiter_opens(nxt):
+    """The LIMITER_RE match that opens `nxt` (a tail already stripped of marks and « ,;:-»), or None. A tail that opens
+    with «(» is asked about the words inside it, unless the parenthesis is a two-word aside («(if any)»)."""
+    m = LIMITER_RE.match(nxt)
+    if m or nxt[:1] != "(" or _PAREN_ASIDE.match(nxt):
+        return m
+    return LIMITER_RE.match(nxt[1:].lstrip())
 
 # Same idea for what an ellipsis swallows. Not every elision matters; these do.
 # 🔴 R76: this list drifted BELOW `LIMITER_RE` — «although/though/nor/absent/save/to the
@@ -372,7 +409,7 @@ def truncated_condition(quote_n, corpus, restrict_to=None):
         # «[sic]» between the quotation's end and «, unless …» made the tail start with `[`,
         # LIMITER_RE saw no limiter, and a silent truncation was graded VERIFIED.
         nxt = strip_all_marks(tail).lstrip(" ,;:-")
-        m = LIMITER_RE.match(nxt)
+        m = limiter_opens(nxt)
         if m:
             return path, m.group(0), " ".join(nxt.split()[:26])
     return None, None, None
@@ -882,7 +919,7 @@ def _check_inner(quote, corpus, keep_tags=False):
                 # two call sites that ask "does a limiter follow", and the R78 probe reddened
                 # both (the branch-counting lesson: a guard on one branch of two is half a guard).
                 nxt = strip_all_marks(src[end:end + 220]).lstrip(" ,;:-")
-                m = LIMITER_RE.match(nxt)
+                m = limiter_opens(nxt)
                 if m:
                     return ("TRUNCATED_CONDITION", hit,
                             "the source continues: «%s…»" % " ".join(nxt.split()[:26]))

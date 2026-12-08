@@ -39,6 +39,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
 
 ### Fixed
+- **A quotation that stops before «, accompanied by proof …», «, until …», «, not to exceed …» is a truncation.**
+  The Policy Manual's judging example reads «Peer reviewing for a scholarly journal, as evidenced by a request from
+  the journal to the person to do the review, accompanied by proof that the review was actually completed»; quoted up
+  to «review» it read VERIFIED - an invitation passed off as evidence of judging. The tail test knew conjunctions
+  («unless», «except», «if» …) and no other kind of condition. It now also stops a quotation before «accompanied by»,
+  «as evidenced by», «supported by», «together with», «so long as», «as long as», «until», «assuming», «not to
+  exceed», «with the exception of», «excluding», «solely», «in the event», «no / not later than», «, and must / shall»
+  and «must not» (TRUNCATED_CONDITION, the dropped words named), and before a carve-out in parentheses - «(other than
+  …)», «(except …)», «(unless …)» - which it did not read for any word; a two-word aside such as «(if any)» stays
+  clean. Each word was measured where a quotation can stop on 437 law files fetched from their publishers, and
+  sampled fires were read: words that mostly narrow nothing («along with», «in addition to», «as demonstrated by»,
+  «given that», «in the absence of», «without», «upon», «within») were left out. Six real filed papers: no quotation
+  moved. The reading list's limit notes keep their own words.
 - **A fact-bank marker is no longer read as an exhibit.** A draft sentence cites a banked fact as `[F-004]`
   (`krokai facts add` numbers its entries F-001, F-002 …), and the exhibit reader took «F-004» for exhibit F-4:
   `check-exhibits` listed every marker from F-004 on as an exhibit cited with no file and missing from the exhibit

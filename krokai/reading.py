@@ -46,7 +46,7 @@ from .normalize import alnum, strip_scrape_artifacts
 from .pincite import signal as pin_signal
 from .readers import ocr_label, read_any
 from .verdicts import CLEAN, label, meaning
-from .verify import LIMITER_RE, _alnum_span
+from .verify import LIMITER_RE, LIMITER_WORDS, _alnum_span
 
 FILE = "READING-LIST.md"
 TIER = "A"              # the filed tier: the list is about what leaves the office
@@ -431,8 +431,11 @@ def claim(body, a, b):
 # quotations): the words named before the quoted words 17 206 -> 16 108 / 24 385 -> 23 406, after them 10 121 -> 9 277
 # / 13 483 -> 12 455, opening the next sentence 4 594 -> 4 617 / 6 809 -> 6 842; «provided» left out 1 995 / 2 427
 # times; of 56 changes drawn at random and read, 55 right, 1 arguable («instead of solely projecting the profits»).
-_LIMIT_WORDS = LIMITER_RE.pattern[2:-3]
-assert LIMITER_RE.pattern == "^(" + _LIMIT_WORDS + r")\b", "K047e reads LIMITER_RE's words: its shape changed"
+# K182 (2026-12-08): `LIMITER_RE` also opens a tail with «accompanied by», «until», «not to exceed» … - words read only
+# where a quotation STOPS (verify.py, the counts there); this note searches a whole sentence, where «as long as» also
+# measures time and «not to exceed» is the numbers fact's, so it keeps the words it was measured with.
+_LIMIT_WORDS = LIMITER_WORDS
+assert LIMITER_RE.pattern.startswith("^(" + _LIMIT_WORDS + "|"), "K047e reads LIMITER_WORDS: LIMITER_RE's shape changed"
 _MORE_LIMITS = ("limited to|restricted to|solely|exclusively|insofar as|in so far as|so long as|must not|"
                 "with the exception of|in no event|in no case|on condition that|on the condition that|conditioned on|"
                 "conditioned upon|contingent on|contingent upon")

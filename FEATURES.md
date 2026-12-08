@@ -374,6 +374,16 @@ The quotation must **not** end at a sentence boundary, **and** what follows must
 Either alone cries wolf. Checked at **every** occurrence, because the same sentence lives in several
 preambles and the first hit is not necessarily the copy that was quoted.
 
+A limiter is not only a conjunction (K182). «Peer reviewing for a scholarly journal, as evidenced by a request from
+the journal to the person to do the review» stops before «, accompanied by proof that the review was actually
+completed» - the condition that makes an invitation evidence of judging. The tail words were measured where a
+quotation can stop on a law shelf fetched from its publishers, each candidate's fires read: conditions and proofs
+(«accompanied by», «as evidenced by», «so long as», «until» …), caps and carve-outs («not to exceed», «with the
+exception of», «excluding», «solely» …), a conjoined requirement («, and must …»). A carve-out the source puts in
+parentheses - «(other than …)», «(unless …)» - is read too; a two-word aside («(if any)») is not. Words whose fires
+mostly narrow nothing stay out: «along with», «in addition to», «as demonstrated by», «given that», «in the absence
+of» (it opens the NEXT clause), «upon», «within». The list and the counts live beside `LIMITER_RE` in `verify.py`.
+
 ### `leading_cut()` — two calibrations, both measured
 
 🔴 Accepting *any* operator, including `and` and `or`, produced **254 hits** — noise, not findings.

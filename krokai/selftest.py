@@ -17826,6 +17826,127 @@ def suite_k178_fact_markers(tmp):
                  [(r["verdict"], (r.get("kind") or "")[:90], r.get("exhibit")) for r in row] or log_chk[-300:]))
 
 
+def suite_k182_condition_tails(tmp):
+    """K182 (2026-12-08): a quotation that stops before a condition that is not a conjunction. The Policy Manual's
+    judging example ends «…, as evidenced by a request from the journal to the person to do the review, accompanied by
+    proof that the review was actually completed»; quoted up to «review» it read VERIFIED (the K123 benchmark's L02L
+    site) - an invitation laundered into evidence of judging. `LIMITER_RE` takes the tail words measured on a law shelf
+    (verify.py, the counts there), a carve-out in parentheses is read, and each measured non-limiter stays clean
+    (E-1072). The fixture sentences paraphrase public regulations and manuals."""
+    from krokai.corpus import Corpus
+    from krokai.verify import check
+    from krokai import reading as RD
+    d = os.path.join(tmp, "k182")
+    os.makedirs(d, exist_ok=True)
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    pm = ("Peer reviewing for a scholarly journal, as evidenced by a request from the journal to the person to do the "
+          "review, accompanied by proof that the review was actually completed")
+    cut = pm.split(", accompanied by")[0]
+    caught = [   # (word, the quoted words, what the source continues with)
+        ("as evidenced by", "The student's employer is enrolled in the electronic employment verification program",
+         ", as evidenced by a valid company identification number."),
+        ("supported by", "A party seeking to reopen the proceedings must state the new facts that the party intends to "
+         "establish", ", supported by affidavits or other evidentiary material."),
+        ("together with", "The applicant must submit a copy of the underlying application for relief",
+         ", together with evidence that the application has been filed."),
+        ("so long as", "The physician shall not be considered to be unlawfully present in the country",
+         ", so long as the physician is practicing medicine in accordance with the waiver."),
+        ("as long as", "A student may work as a volunteer or an unpaid intern at the hospital",
+         ", as long as this practice does not violate any labor laws."),
+        ("until", "Requests for extensions of stay may be granted in increments of not more than two years",
+         ", until the end of the transition period."),
+        ("assuming", "The worker may begin working under the changed terms upon the filing of the amended petition",
+         ", assuming all other requirements of eligibility are met."),
+        ("not to exceed", "The petition shall be valid for the period determined to be necessary to accomplish the event",
+         ", not to exceed three years."),
+        ("with the exception of", "Most applicants must maintain their status up until the date of filing",
+         ", with the exception of those adjusting as immediate relatives."),
+        ("excluding", "The student must resume a full course of study at the next available term",
+         ", excluding a summer session."),
+        ("solely", "The person will not accrue any period of unlawful presence under the statute",
+         ", solely on the basis of the revocation for a sixty-day period."),
+        ("in the event", "The report must state the plans for monitoring after the placement of the child",
+         ", in the event that the child will be adopted in the United States."),
+        ("no later than", "An alien may file one motion to reopen the proceedings before the court",
+         ", no later than ninety days after the entry of the final order."),
+        ("and must", "The statement must specify the name and address of the evaluating facility",
+         ", and must affirm that the facility agrees to evaluate the person."),
+        ("must not", "The student who requests the automatic extension of stay and employment",
+         " must not have violated the terms of the status."),
+    ]
+    clean = [    # measured: the dropped words narrow nothing the quoted words state
+        ("along with", "The officer may consider the approved petition and the supporting documents",
+         ", along with the filed application, as evidence that the offer remains valid."),
+        ("in addition to", "The agency uses the premium processing revenue to fund the reduction of its backlog",
+         ", in addition to any appropriations made for that purpose."),
+        ("as demonstrated by", "The petitioner's knowledge and record of success in related efforts",
+         ", as demonstrated by the publication history, are positive factors."),
+        ("given that", "The family members of these commuter students are not entitled to derivative status",
+         ", given that these students do not reside in the United States."),
+        ("in the absence of", "Because the agency relies almost entirely on the revenue of its fees",
+         ", in the absence of a schedule that recovers full cost, the agency could not sustain its services."),
+        ("without", "The final rule adopts the interim rule as final in every respect",
+         ", without any changes, after careful consideration of the comments."),
+    ]
+    paren_caught = [
+        ("except", "Only a doctor designated as a civil surgeon may perform the immigration medical examination",
+         " (except for limited exceptions for military physicians)."),
+        ("other than", "The term graduate student means a student enrolled in a program that awards a graduate "
+         "credential", " (other than a professional degree) upon completion of the program."),
+    ]
+    paren_clean = [
+        ("(if any)", "Type or print your name and your alien registration number", " (if any) at the top of each sheet."),
+        ("(ii)", "The beneficiary named in the petition must meet the following requirements",
+         ": (i) hold the degree; (ii) hold the license."),
+    ]
+    paras = [pm + ".", "A student may remain in the United States until the program end date and sixty days."]
+    paras += [q + t for table in (caught, clean, paren_caught, paren_clean) for _w, q, t in table]
+    with io.open(os.path.join(d, "k182-law.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n\n".join(paras) + "\n")
+    corpus = Corpus([d], quiet=True)
+
+    def v(q):
+        return check(q, corpus)[0]
+
+    r1 = check(cut, corpus)
+    chk("k182: the Policy Manual's judging example cut before «, accompanied by proof …» - TRUNCATED_CONDITION, the "
+        "dropped proof named", lambda: (r1[0] == "TRUNCATED_CONDITION"
+                                       and "accompanied by proof that the review was actually completed" in (r1[2] or ""),
+                                       r1))
+    chk("k182: the same cut ending in a full stop - TRUNCATED_CONDITION (the punctuation path asks too)",
+        lambda: (v(cut + ".") == "TRUNCATED_CONDITION", v(cut + ".")))
+    chk("k182: the whole judging example - VERIFIED", lambda: (v(pm) == "VERIFIED", v(pm)))
+    chk("k182: each measured tail word stops a quotation - TRUNCATED_CONDITION",
+        lambda: (lambda miss: (not miss, miss))([(w, v(q)) for w, q, _t in caught if v(q) != "TRUNCATED_CONDITION"]))
+    chk("k182: «until» with no comma before it - TRUNCATED_CONDITION (the tail is asked at any cut)",
+        lambda: (v("A student may remain in the United States") == "TRUNCATED_CONDITION",
+                 v("A student may remain in the United States")))
+    chk("k182: the measured non-limiters - «along with», «in addition to», «as demonstrated by», «given that», «in the "
+        "absence of», «without» - stay VERIFIED",
+        lambda: (lambda bad: (not bad, bad))([(w, v(q)) for w, q, _t in clean if v(q) != "VERIFIED"]))
+    chk("k182: a carve-out in parentheses - «(except …)», «(other than …)» - TRUNCATED_CONDITION",
+        lambda: (lambda miss: (not miss, miss))([(w, v(q)) for w, q, _t in paren_caught
+                                                 if v(q) != "TRUNCATED_CONDITION"]))
+    drift = paren_caught[0][1].replace("medical examination", "medical-examination")
+    chk("k182: the same carve-out quoted with a drifted hyphen (the alphanumeric branch) - TRUNCATED_CONDITION",
+        lambda: (v(drift) == "TRUNCATED_CONDITION", v(drift)))
+    chk("k182: a two-word aside «(if any)» and an enumeration «(ii)» after the quotation - VERIFIED",
+        lambda: (lambda bad: (not bad, bad))([(w, v(q)) for w, q, _t in paren_clean if v(q) != "VERIFIED"]))
+    chk("k182: the reading list's limit note keeps its own words - «as long as», «not to exceed», «accompanied by» are "
+        "no limit there", lambda: (not any(RD._LIMITS.search(" " + w + " x") for w in
+                                         ("as long as", "not to exceed", "accompanied by", "until")),
+                                   [w for w in ("as long as", "not to exceed", "accompanied by", "until")
+                                    if RD._LIMITS.search(" " + w + " x")]))
+
+
 def suite_k183_exhibit_quote(tmp):
     """K183: a NOT_FOUND quotation attached to an exhibit (K179b) is asked of that exhibit's own file(s) under
     casefile.json «exhibits» - each file on its own, the most favourable answers and is named; a file with no text is
@@ -18641,6 +18762,7 @@ def main():
         suite_k192_default_packs(tmp)
         suite_k190b_cache_and_build(tmp)
         suite_k178_fact_markers(tmp)
+        suite_k182_condition_tails(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
