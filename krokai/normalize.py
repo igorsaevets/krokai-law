@@ -547,10 +547,21 @@ def strip_scrape_artifacts(s: str) -> str:
     """
     if not s:
         return ""
+    if "](" not in s:
+        return s            # K190b: every pattern of _SCRAPE_PATTERNS needs a literal «](» (a selftest proves it)
     s = _FOOT_ANCHOR_RE.sub("", s)
     s = _FOOT_NUM_RE.sub("", s)
     s = _SCRAPE_LINK_RE.sub("", s)
     return _MD_LINK_RE.sub(r"\1", s)
+
+
+# K190b (2026-12-08): the four patterns above, each with a literal «](» in the sequence it must match - so a text with
+# no «](» is returned as it came, without four scans of it (6.2 s of a warm 16.9 s build of the 437-file shelf, K190).
+# A pattern added to `strip_scrape_artifacts` must be added here; the selftest fails while one there is missing here or
+# one here can match without «](».
+_SCRAPE_PATTERNS = (_FOOT_ANCHOR_RE, _FOOT_NUM_RE, _SCRAPE_LINK_RE, _MD_LINK_RE)
+_NOT_ALNUM_RE = re.compile(r"[\W_]+")
+_CAPITAL_SIGMA, _SMALL_SIGMA = chr(0x3A3), chr(0x3C3)
 
 
 def alnum(s: str) -> str:
@@ -563,8 +574,15 @@ def alnum(s: str) -> str:
 
     🔴 Known limitation, stated because a reviewer found it: this folding cannot distinguish
     ``no table`` from ``not able``. It is a locator of last resort, never a proof.
+
+    K190b (2026-12-08): the same string as ``"".join(ch.lower() for ch in s if ch.isalnum())``, at C speed. A str
+    pattern's ``\\w`` is defined as ``isalnum()`` plus «_» (the `re` docs; CPython tests both with the same Unicode
+    tables), so the regex keeps exactly the characters the old test kept; and ``lower()`` of the whole string differs
+    from lowering each character alone in one rule only - a capital sigma at the end of a word becomes the final
+    «ς» - so the capital sigma is turned into «σ» first, as lowering it alone does. A selftest compares the two over
+    every code point and in the sigma's contexts on each Python it runs on (the Unicode tables change with the version).
     """
-    return "".join(ch.lower() for ch in (s or "") if ch.isalnum())
+    return _NOT_ALNUM_RE.sub("", s or "").replace(_CAPITAL_SIGMA, _SMALL_SIGMA).lower()
 
 
 def dehyph(s: str) -> str:

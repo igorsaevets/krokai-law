@@ -338,7 +338,7 @@ class Corpus(object):
         # K091: `keep` - casefile.json `keep_sources`: name / glob patterns (a file name, or a path from `keep_root`,
         # «/» between folders) of PRIMARY sources indexed although the name rule or the decision test would leave
         # them out. Never a sentinel stamp: this toolkit's own output is never a source.
-        self.paths, self.starts, self.astarts, self.hstarts = [], [], [], []
+        self.paths, self.starts = [], []    # K190b: astarts / ajoined, hstarts / hjoined are built on first use
         self.excluded_derived, self.excluded_stub, self.unreadable = [], [], []
         self.unreadable_msg = {}            # K089b: path in unreadable -> the reader's own message (why + what to do)
         self.cipher, self.cipher_why = [], {}   # K089b: INDEXED PDFs whose text is a kept cipher -> (why, do)
@@ -370,8 +370,8 @@ class Corpus(object):
         sents = (sentinel,) if isinstance(sentinel, str) else tuple(sentinel or ())
         self.sentinels = sents              # K091b: the left-out view drops stamped files with the same test
 
-        buf, abuf, hbuf = [], [], []
-        pos = apos = hpos = 0
+        buf = []
+        pos = 0
         def kept_by(p):
             if not keep:
                 return False
@@ -501,7 +501,6 @@ class Corpus(object):
                 if p in self.short_sources:
                     self.short_sources.remove(p)
                 continue
-            at, ht = alnum(t), dehyph(t)
             if p.lower().endswith(".pdf"):
                 try:
                     self.layers[p] = text_layer(p, cache_dir)
@@ -517,23 +516,43 @@ class Corpus(object):
                 self.cipher_why[p] = ck
             self.paths.append(p)
             self.starts.append(pos)
-            self.astarts.append(apos)
-            self.hstarts.append(hpos)
             buf.append(t)
-            abuf.append(at)
-            hbuf.append(ht)
             pos += len(t) + len(self.SEP)
-            apos += len(at) + 1
-            hpos += len(ht) + len(self.SEP)
 
         self.texts = buf
         self.joined = self.SEP.join(buf)
-        self.ajoined = "\x00".join(abuf)
-        self.hjoined = self.SEP.join(hbuf)
         self.ends = [s + len(t) for s, t in zip(self.starts, self.texts)]
         self._index_of = {p: i for i, p in enumerate(self.paths)}
         if not quiet:
             self.print_build()
+
+    # -- K190b: the letters-and-digits and the hyphen-healed indexes, built on first use ----------------------------
+    # Each was built with the corpus: `alnum` and `dehyph` of every indexed text (4.1 s of a warm 16.9 s build of the
+    # 437-file shelf before `alnum` ran at C speed, K190), and a verbatim quotation needs neither. They are built from
+    # `texts` the first time anything asks for them - the same function over the same texts in the same order, so the
+    # same strings. Every view sets all four from its own texts or its base's (`current_view`, `only`, `footnote_view`).
+    def __getattr__(self, name):
+        if name in ("ajoined", "astarts"):
+            self._build_index("a")
+        elif name in ("hjoined", "hstarts"):
+            self._build_index("h")
+        else:
+            raise AttributeError(name)
+        return self.__dict__[name]
+
+    def _build_index(self, kind):
+        texts = self.__dict__.get("texts")
+        if texts is None:
+            raise AttributeError("%sjoined: the corpus has no texts yet" % kind)
+        fold, sep = (alnum, "\x00") if kind == "a" else (dehyph, self.SEP)
+        parts, starts, pos = [], [], 0
+        for t in texts:
+            f = fold(t)
+            starts.append(pos)
+            parts.append(f)
+            pos += len(f) + len(sep)
+        self.__dict__[kind + "starts"] = starts
+        self.__dict__[kind + "joined"] = sep.join(parts)
 
     # -- reporting ------------------------------------------------------------------------------
     def print_build(self):
@@ -681,6 +700,7 @@ class Corpus(object):
         v.joined = blank(self.joined, self.starts, len(self.SEP))
         v.ajoined = blank(self.ajoined, self.astarts, 1)
         v.hjoined = blank(self.hjoined, self.hstarts, len(self.SEP))
+        v.astarts, v.hstarts = self.astarts, self.hstarts   # K190b: built lazily - maybe after the copy above
         g = set(gone)
         v.texts = ["\x00" * len(t) if k in g else t for k, t in enumerate(self.texts)]
         v._current_view = v

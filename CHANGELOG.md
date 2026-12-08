@@ -21,6 +21,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   same. Measured on six real filed papers (801 quotations): under `us-federal` alone 108 of them moved against
   `us-federal` + `us-immigration` (42 addresses lost, six «🔴 legal, the source IS on this disk» misses filed as
   evidence); all four packs instead of those two moved none and took the same time.
+- **Every command that reads the corpus starts faster.** A warm build of a 437-file law shelf took 16.4 s and now
+  takes about 5 s; a 309-file case corpus 11.8 s, now about 7.5 s (one desktop, same files, the same three indexes
+  byte for byte). The text with no link syntax in it is no longer scanned four times for links, letters and digits
+  are folded at C speed (the same string over every Unicode code point, checked on every supported Python), a PDF's
+  form fields and page count are kept beside its text instead of re-opening the PDF on every run, and the
+  letters-only and hyphen-healed indexes are built only when a lookup needs them.
 
 ### Added
 - **A matter that does not load a shipped pack is told so.** An existing casefile.json keeps the list it was
@@ -29,6 +35,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   (the pack, how many such citations, how many quotations stand near one) and result.json carries
   `packs_not_loaded`; a miss attached to such a citation names it and the pack instead of «not attached» /
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
+
+### Fixed
+- **The PDF text cache can no longer serve a text that a fresh read of the file would not give.** Every quotation
+  is compared with the cached text of a PDF, and the cache could hand back the wrong one without a sign - each case
+  reproduced before the fix: half a text after an interrupted write (the entry was written in place), the OLD text of
+  a same-size edit made within the same second (the key held whole seconds), the text one engine extracted after a
+  second engine was installed (nothing in the key named the engines), a damaged entry with replacement characters in
+  it, and on Linux one entry for `A.pdf` and `a.pdf`. A lone surrogate in an extraction made the write raise: the
+  file was reported unreadable and, from the next run on, read as a PDF with no text at all. An entry now carries its
+  length and a SHA-256 and is moved into place in one step; a read that does not check out is a miss, never a text;
+  the key holds the nanosecond timestamp (and the inode-change time on Linux and macOS), the path as the file system
+  compares it, and the installed engines with their versions. **The first run after the upgrade extracts every PDF
+  once** (for 437 law files about two minutes on a fast desktop) - the old entries are no longer read; delete the
+  `krokai-corpus-cache` folder in your temp directory to reclaim the space.
 
 ## [0.31.0] - 2026-12-07
 

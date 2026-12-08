@@ -7,6 +7,7 @@ verification tool that reads 90% of a document reports the other 10% as fabricat
 from __future__ import annotations
 
 import bisect
+import builtins
 import codecs
 import collections
 import hashlib
@@ -15,9 +16,12 @@ import io
 import json
 import os
 import re
+import sys
+import tempfile
 
 from .normalize import alnum, normalise, strip_scrape_artifacts, _PAGE_MARK_RE, SPACING_ACCENTS, compose_accent
 from . import _pdfengine
+from . import held
 from .repair import is_broken_type3
 
 
@@ -447,8 +451,7 @@ def _repaired(pages):
 
 
 def _layer_key(path):
-    st = os.stat(path)
-    return "%s|%d|%d" % (os.path.abspath(path).lower(), st.st_size, int(st.st_mtime))
+    return "%s|%s" % (_stat_key(path), _engines_id())        # K190b: the same identity as the text cache's key
 
 
 def _layer_file(path, cache_dir):
@@ -456,12 +459,7 @@ def _layer_file(path, cache_dir):
 
 
 def _write_layer(lp, facts):
-    try:
-        os.makedirs(os.path.dirname(lp), exist_ok=True)
-        with io.open(lp, "w", encoding="utf-8") as fh:
-            json.dump(facts, fh)
-    except OSError:
-        pass
+    _atomic_write(lp, json.dumps(facts).encode("utf-8"))   # K190b: never half a file (json.dumps: ASCII only)
 
 
 def _page_facts(pages, engine, fields, also=None):
@@ -690,10 +688,113 @@ def _cache_path(path, cache_dir):
     # the OLD text under the NEW stamp. A downloaded statute's mtime never changes; without
     # the version in this key a bad extraction was cached forever. Old-version cache files
     # become unreferenced and are left to the cache dir's own lifetime.
-    st = os.stat(path)
-    key = "%s|%d|%d|v%s" % (os.path.abspath(path).lower(), st.st_size, int(st.st_mtime),
-                            EXTRACTOR_VERSION)
+    key = "%s|v%s|f%s|%s" % (_stat_key(path), EXTRACTOR_VERSION, CACHE_FORMAT, _engines_id())
     return os.path.join(cache_dir, hashlib.sha1(key.encode("utf-8")).hexdigest() + ".txt")
+
+
+# 🔴 K190b (2026-12-08): THE TEXT CACHE MUST NEVER SERVE A TEXT THAT A FRESH READ OF THE FILE WOULD NOT GIVE.
+#
+# A quotation is compared with the CACHED text of a PDF, so a cache entry is an input to every verdict: a stale or cut
+# entry reads a real quotation NOT_FOUND - this tool's word for an invented one - or a changed rule VERIFIED. K190's
+# panel named five ways the cache could do that, and each was reproduced on 1b4fd31 before this fix
+# (`k190b_repro.py`): (1) the entry was written in place, so an interrupted write left half the text, served for ever
+# (S1); (2) the key held WHOLE seconds, so a same-size edit inside one second served the old text (S2 - and on POSIX a
+# copy that keeps the timestamp, cp -p / rsync -t, needs the inode-change time below); (3) the key lowercased the path,
+# so A.pdf and a.pdf of a case-sensitive file system shared one entry (S3, Linux only); (4) nothing in the key said
+# which engines extracted the text, so a text cached by PyMuPDF alone was served after pypdf came back - which also
+# split the cached text from the live form-field and page-count facts (S4); (5) the read used errors="replace", so a
+# damaged entry was served with U+FFFD in it (S5). And one more, found by GLM 5.3 Flash: a lone surrogate in an
+# extraction made the UTF-8 write raise UnicodeEncodeError past `except OSError` - the file was filed unreadable, and the
+# EMPTY entry the failed write left behind read as a source with no text from the next run on (S6).
+#
+# So: the key is the normalised path (normcase: case folded only where the file system folds it), the size, the
+# modification time in nanoseconds (+ the inode-change time on POSIX), the extractor version, this format and the
+# engines installed (name + version); an entry is a header (format, byte count, sha256) + the text in UTF-8 with
+# surrogatepass, written to a temp file and moved into place with one replace; a read checks all of it, and anything
+# that does not check out is a MISS, never a text. Left: a same-size edit within a FAT (2 s) or exFAT (10 ms) timestamp
+# on Windows, where no change time is exposed - only a hash of the bytes could see it, and hashing every file of a
+# synced library downloads it (K190 panel, Grok Build); BACKLOG K204.
+CACHE_FORMAT = "2"
+_CACHE_HEAD = "krokai text cache %s %d %s\n"         # format, bytes of the text, sha256 of those bytes
+_ENGINES_MEMO = {}
+
+
+def _stat_key(path):
+    st = os.stat(path)
+    key = "%s|%d|%d" % (os.path.normcase(os.path.abspath(path)), st.st_size, st.st_mtime_ns)
+    if os.name != "nt":
+        key += "|%d" % st.st_ctime_ns       # POSIX: the inode-change time - no copy tool can set it back
+    return key
+
+
+def _engines_id():
+    """`pypdf=<version>,PyMuPDF=<version>` with `-` for an engine this run cannot import - part of every cache key.
+
+    Asked again whenever the import machinery or the loaded engine modules change (a test hides an engine by replacing
+    `__import__`); otherwise one dictionary lookup."""
+    sig = (builtins.__import__, sys.modules.get("pypdf"), sys.modules.get("pymupdf"), sys.modules.get("fitz"))
+    got = _ENGINES_MEMO.get(sig)
+    if got is None:
+        out = []
+        for label, load in (("pypdf", lambda: __import__("pypdf")), ("PyMuPDF", _pdfengine.load)):
+            try:
+                mod = load()
+            except Exception:                                   # noqa: BLE001 - not importable here: not an engine
+                out.append(label + "=-")
+                continue
+            out.append("%s=%s" % (label, getattr(mod, "__version__", None) or getattr(mod, "VersionBind", "?")))
+        got = ",".join(out)
+        _ENGINES_MEMO.clear()
+        sig = (builtins.__import__, sys.modules.get("pypdf"), sys.modules.get("pymupdf"), sys.modules.get("fitz"))
+        _ENGINES_MEMO[sig] = got
+    return got
+
+
+def _atomic_write(dst, data):
+    """Write the bytes `data` to `dst` through a temp file beside it and ONE replace: a reader sees the old entry or the
+    new one, never half of one. Best effort, as a cache is: any failure leaves no temp file and returns False."""
+    tmp = None
+    try:
+        folder = os.path.dirname(dst)
+        os.makedirs(folder, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".part", dir=folder)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        held.replace(tmp, dst, temp=True, wait=0)     # a held entry (another run reading it): skipped, not waited for
+        return True
+    except OSError:
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        return False
+
+
+def _cache_write(cp, text):
+    body = text.encode("utf-8", "surrogatepass")            # a lone surrogate round-trips; it no longer raises (S6)
+    head = (_CACHE_HEAD % (CACHE_FORMAT, len(body), hashlib.sha256(body).hexdigest())).encode("ascii")
+    return _atomic_write(cp, head + body)
+
+
+def _cache_read(cp):
+    """The text of the cache entry `cp`, or None: a missing, cut, damaged or foreign entry is a miss, never a text."""
+    try:
+        with io.open(cp, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return None
+    nl = data.find(b"\n")
+    head = data[:nl].decode("ascii", "replace").split(" ") if nl > 0 else []
+    body = data[nl + 1:]
+    if len(head) != 6 or head[:4] != ["krokai", "text", "cache", CACHE_FORMAT] or head[4] != str(len(body)):
+        return None
+    if hashlib.sha256(body).hexdigest() != head[5]:
+        return None
+    try:
+        return body.decode("utf-8", "surrogatepass")
+    except UnicodeDecodeError:
+        return None
 
 
 def _alpha_tokens(s):
@@ -1256,10 +1357,12 @@ def read_pdf(path, cache_dir=None):
     """
     ckey = os.path.normcase(os.path.abspath(path))
     _CIPHER.pop(ckey, None)                     # K089b: every read decides again (a cipher is never cached)
+    cp = None
     if cache_dir:
-        cp = _cache_path(path, cache_dir)
-        if os.path.exists(cp):
-            return io.open(cp, encoding="utf-8", errors="replace").read()
+        cp = _cache_path(path, cache_dir)       # K190b: the key BEFORE the read - see the write below
+        got = _cache_read(cp)
+        if got is not None:
+            return got
 
     # 🔴 "NO ENGINE IS INSTALLED" AND "THIS PDF HAS NO TEXT" MUST NOT LOOK THE SAME.
     #
@@ -1427,15 +1530,18 @@ def read_pdf(path, cache_dir=None):
         except OSError:
             pass
     if cache_dir and not repair_failed and len(text.strip()) >= MIN_TEXT_LAYER:
-        os.makedirs(cache_dir, exist_ok=True)
+        # K190b: kept only when the file's key is the one read before the extraction - a file changed while it was
+        # read may have given either version's text, so neither key may hold it (the next read extracts again).
         try:
-            io.open(_cache_path(path, cache_dir), "w", encoding="utf-8").write(text)
+            same = _cache_path(path, cache_dir) == cp
         except OSError:
-            pass
-        if facts is not None:
-            _write_layer(_layer_file(path, cache_dir), facts)
-        if pfacts is not None:
-            _write_layer(_pages_file(path, cache_dir), pfacts)
+            same = False
+        if same:
+            _cache_write(cp, text)
+            if facts is not None:
+                _write_layer(cp[:-4] + ".layer.json", facts)
+            if pfacts is not None:
+                _write_layer(cp[:-4] + ".pages.json", pfacts)
     return text
 
 
@@ -1912,13 +2018,13 @@ def pdf_text_verdict(path, cache_dir=None):
     """`(True, why)` when the PDF `path` has no usable text layer - a scan without OCR, a stamp or a
     label over a picture, a stub - and `(False, "")` when its text can be indexed; a short one is then
     indexed WITH the short-source warning, as a short text file is (K093 - see STAMP_BAND)."""
-    if _form_values(path):
+    form, pages = _pdf_facts(path, cache_dir)
+    if form:
         return False, ""
     text = read_pdf(path, cache_dir).strip()
     # 🔴 THE RATE, NOT ONLY THE TOTAL - see MIN_CHARS_PER_PAGE. A document-wide floor is passed by
     # any scan long enough, because per-page furniture accumulates: page numbers, a running header,
     # an OCR engine's empty-page marker. The longer the scan, the safer it looks.
-    pages = _page_count(path)
     if pages >= PAGES_BEFORE_RATE_APPLIES and len(text) / float(pages) < MIN_CHARS_PER_PAGE:
         return True, ("%d characters over %d pages - fewer than %d a page: page furniture over "
                       "scanned pages" % (len(text), pages, MIN_CHARS_PER_PAGE))
@@ -2072,6 +2178,40 @@ def picture_pages_cell(facts):
     if len(nums) > 1 and len(nums) == facts.get("pages"):
         return "all %d pages" % len(nums)
     return "page%s %s of %d" % ("s" if len(nums) > 1 else "", _ranges(nums), facts.get("pages") or 0)
+
+
+FACTS_VERSION = "1"         # K190b: bump when `_form_values` or `_page_count` change what they answer
+
+
+def _pdf_facts(path, cache_dir):
+    """K190b: `(form-field text, page count)` of the PDF `path`. `_form_values` and `_page_count` re-opened every PDF on
+    every build - 3.0 s of a warm 16.9 s on the 437-file shelf (K190). Kept beside the text cache under the SAME key
+    (the file's stat, the extractor version, the engines): a key stricter or looser than the text's would let the facts
+    and the text disagree (K190 panel, Grok Build: the split-brain)."""
+    fp = None
+    if cache_dir:
+        try:
+            fp = _cache_path(path, cache_dir)[:-4] + ".facts.json"
+        except OSError:
+            fp = None
+    if fp:
+        try:
+            with io.open(fp, encoding="utf-8") as fh:
+                got = json.load(fh)
+        except (OSError, ValueError):
+            got = None
+        if (isinstance(got, dict) and got.get("v") == FACTS_VERSION and isinstance(got.get("form"), str)
+                and type(got.get("pages")) is int):
+            return got["form"], got["pages"]
+    form, pages = _form_values(path), _page_count(path)
+    if fp:
+        try:
+            same = _cache_path(path, cache_dir)[:-4] + ".facts.json" == fp     # unchanged while it was read
+        except OSError:
+            same = False
+        if same:
+            _write_layer(fp, {"v": FACTS_VERSION, "form": form, "pages": pages})
+    return form, pages
 
 
 def _page_count(path):

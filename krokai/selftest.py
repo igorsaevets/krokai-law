@@ -17428,6 +17428,275 @@ def suite_k192_default_packs(tmp):
        res3.get("packs_not_loaded"))
 
 
+def suite_k190b_cache_and_build(tmp):
+    """K190b: the PDF text cache never serves a text a fresh read would not give, and the corpus build stops redoing
+    work whose inputs did not change. Until K190b the cache could serve half a text (an interrupted write), the old text
+    of a same-size edit inside one second, a text another engine set extracted, a damaged entry with U+FFFD in it, and
+    an EMPTY text after a lone surrogate made its write raise - each reproduced on 1b4fd31 (private record K190b)."""
+    import builtins as _b
+    import re as _re
+    from krokai import normalize as N
+    from krokai import readers as R
+    from krokai.corpus import Corpus as _C
+
+    # -- the exact rewrites: the same strings at C speed ------------------------------------------------------------
+    def slow(s):
+        return "".join(ch.lower() for ch in (s or "") if ch.isalnum())
+
+    every = "".join(chr(i) for i in range(0x110000))
+    ok("k190b: alnum is the per-character fold over every code point (this Python's Unicode tables)",
+       N.alnum(every) == slow(every), "Unicode %s" % __import__("unicodedata").unidata_version)
+    sig = chr(0x3A3)
+    cased = [chr(i) for i in range(0x110000) if chr(i).isalnum() and chr(i).lower() != chr(i)]
+    ctx = " ".join("A%s %s. %sa" % (c, c, c) for c in cased)
+    sigmas = [sig, "A" + sig, "A" + sig + " ", "A" + sig + ".", "A" + sig + "A", sig + "A", "A" + sig + "1",
+              chr(0x391) + sig, chr(0x391) + chr(0x313) + sig, sig + sig, "A" + sig + sig + " A", ctx]
+    bad = [s[:30] for s in sigmas if N.alnum(s) != slow(s)]
+    ok("k190b: a capital sigma at a word's end lowers as one character does (the final-sigma rule)", not bad, bad)
+    try:
+        guard = N.alnum(None) == "" and N.alnum("") == ""
+    except Exception as exc:                                    # noqa: BLE001
+        guard = False
+        bad = repr(exc)
+    ok("k190b: alnum keeps its None guard", guard, bad)
+
+    try:
+        from re import _parser as _sp
+    except ImportError:                                         # Python < 3.11
+        import sre_parse as _sp
+    pats = tuple(getattr(N, "_SCRAPE_PATTERNS", ()) or ())
+
+    def needs(rx):                      # «](» two literals in a row at the pattern's top level: every match holds it
+        items = list(_sp.parse(rx.pattern, rx.flags))
+        return any(a == (_sp.LITERAL, 93) and b == (_sp.LITERAL, 40) for a, b in zip(items, items[1:]))
+
+    ok("k190b: every scrape pattern needs a literal «](» in the sequence it must match",
+       bool(pats) and all(needs(rx) for rx in pats), [rx.pattern[:40] for rx in pats if not needs(rx)])
+    used = {n for n in N.strip_scrape_artifacts.__code__.co_names
+            if isinstance(getattr(N, n, None), type(_re.compile("")))}
+    ok("k190b: strip_scrape_artifacts uses exactly the patterns of _SCRAPE_PATTERNS",
+       bool(pats) and {getattr(N, n) for n in used} == set(pats), sorted(used))
+
+    def strip_old(s):
+        s = N._FOOT_ANCHOR_RE.sub("", s)
+        s = N._FOOT_NUM_RE.sub("", s)
+        s = N._SCRAPE_LINK_RE.sub("", s)
+        return N._MD_LINK_RE.sub(r"\1", s)
+
+    plain = "The officer [shall] decide (within 30 days) [Reserved] - see [b] (c) and [link] (here)."
+    linked = ("See [link](https://example.gov/x) and [the rule](https://example.gov/r) text[[14]]"
+              "(https://example.gov/p#footnote-14) end [x](#footnote-2) done.")
+    ok("k190b: a text without «](» comes back as it came; one with it is stripped as before",
+       N.strip_scrape_artifacts(plain) == plain == strip_old(plain)
+       and N.strip_scrape_artifacts(linked) == strip_old(linked) != linked, N.strip_scrape_artifacts(linked))
+
+    # -- the lazy indexes ------------------------------------------------------------------------------------------
+    from krokai.normalize import dehyph
+    d = os.path.join(tmp, "k190b-lazy")
+    os.makedirs(d, exist_ok=True)
+    texts = {"a-old.txt": "The superseded fixture edition said the fee is ten dollars, not twenty.\n" * 3,
+             "b-statute.txt": "The applicant shall file the fixture form within thirty (30) days; a well-\nknown "
+                              "rule applies.\n" * 3,
+             "c-rule.txt": "No vessel shall enter the fixture port. The co-\nordinator decides.\n" * 3}
+    for n, t in texts.items():
+        io.open(os.path.join(d, n), "w", encoding="utf-8").write(t)
+
+    def starts(parts, sep):
+        out, pos = [], 0
+        for p in parts:
+            out.append(pos)
+            pos += len(p) + len(sep)
+        return out
+
+    c = _C([d], quiet=True)
+    lazy = not any(k in c.__dict__ for k in ("ajoined", "astarts", "hjoined", "hstarts"))
+    ok("k190b: the letters-and-digits and hyphen-healed indexes are not built with the corpus", lazy,
+       sorted(k for k in c.__dict__ if k.endswith(("joined", "starts"))))
+    al, hl = [N.alnum(t) for t in c.texts], [dehyph(t) for t in c.texts]
+    ok("k190b: built on first use they equal the eager build",
+       len(c.paths) == 3 and c.ajoined == "\x00".join(al) and c.astarts == starts(al, "\x00")
+       and c.hjoined == c.SEP.join(hl) and c.hstarts == starts(hl, c.SEP), c.paths)
+    old = os.path.join(d, "a-old.txt")
+    c2 = _C([d], quiet=True, superseded=[old])
+    v = c2.current_view()                                       # first: the base's indexes are not built yet
+    k = v.ajoined.find(N.alnum("No vessel shall enter the fixture port"))
+    ok("k190b: a view made before the indexes were built keeps the base's starts and blanks the old edition",
+       v is not c2 and v.astarts == c2.astarts and v.hstarts == c2.hstarts and len(v.ajoined) == len(c2.ajoined)
+       and v.ajoined[:len(al[0])] == "\x00" * len(al[0]) and k >= 0
+       and v.paths[__import__("bisect").bisect_right(v.astarts, k) - 1].endswith("c-rule.txt"), (v.astarts, k))
+
+    # -- the PDF text cache ----------------------------------------------------------------------------------------
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+        import pypdf  # noqa: F401
+    except Exception:                                           # noqa: BLE001
+        print("note: k190b cache pins skipped - they need PyMuPDF and pypdf both")
+        return
+    dd = os.path.join(tmp, "k190b-pdf")
+    os.makedirs(dd, exist_ok=True)
+    real = _b.__import__
+
+    def hide(names):
+        def fake(name, *a, **kw):
+            if name.split(".")[0] in names:
+                raise ImportError("hidden by the self-test: %s" % name)
+            return real(name, *a, **kw)
+        return fake
+
+    def mkpdf(name, word, form=False):
+        p = os.path.join(dd, name)
+        doc = fz.open()
+        pg = doc.new_page()
+        for i in range(10):
+            pg.insert_text((72, 90 + 16 * i), "Line %d: the fixture officer %s the fixture application here." % (i, word))
+        if form:
+            w = fz.Widget()
+            w.field_name, w.field_type = "Pt1Line1_FixtureAnswer", fz.PDF_WIDGET_TYPE_TEXT
+            w.field_value, w.rect = "FIXTURE ANSWER", fz.Rect(72, 300, 300, 320)
+            pg.add_widget(w)
+        doc.save(p)
+        doc.close()
+        return p
+
+    def cache(tag):
+        cd = os.path.join(dd, "cache-" + tag)
+        os.makedirs(cd, exist_ok=True)
+        return cd
+
+    def entries(cd, ext=".txt"):
+        return sorted(os.path.join(cd, f) for f in os.listdir(cd) if f.endswith(ext) and not f.startswith("."))
+
+    p = mkpdf("k190b-s1.pdf", "granted")
+    cd = cache("s1")
+    full = R.read_pdf(p, cd)
+    ok("k190b: cached == recomputed - a warm read returns a fresh read's text", R.read_pdf(p, cd) == full ==
+       R.read_pdf(p, None) and len(entries(cd)) == 1, entries(cd))
+    e = entries(cd)[0]
+    raw = io.open(e, "rb").read()
+    io.open(e, "wb").write(raw[: len(raw) // 2])
+    got = R.read_pdf(p, cd)
+    ok("k190b: a half-written cache entry is a miss, never half a text", got == full, (len(got), len(full)))
+    raw = io.open(e, "rb").read()
+    mid = len(raw) - len(full) // 2
+    io.open(e, "wb").write(raw[:mid] + b"\xff\xfe\xfd" + raw[mid + 3:])
+    got = R.read_pdf(p, cd)
+    ok("k190b: a damaged cache entry is a miss, never a text with U+FFFD in it", got == full, chr(0xFFFD) in got)
+
+    word = "decided"
+    a, b = mkpdf("k190b-s2a.pdf", "granted"), mkpdf("k190b-s2b.pdf", word)
+    pad = os.path.getsize(a) - os.path.getsize(b)          # the same size: line ends after %%EOF, which readers skip
+    io.open(a if pad < 0 else b, "ab").write(b"\n" * abs(pad))
+    p = os.path.join(dd, "k190b-s2.pdf")
+    io.open(p, "wb").write(io.open(a, "rb").read())
+    os.utime(p, ns=(1700000000200000000, 1700000000200000000))
+    cd = cache("s2")
+    first = R.read_pdf(p, cd)
+    io.open(p, "wb").write(io.open(b, "rb").read())
+    os.utime(p, ns=(1700000000700000000, 1700000000700000000))
+    got = R.read_pdf(p, cd)
+    ok("k190b: a same-size edit inside the same second reads the new text",
+       os.path.getsize(a) == os.path.getsize(b) and "granted" in first and word in got and "granted" not in got,
+       (os.path.getsize(a), os.path.getsize(b), word))
+
+    d3 = os.path.join(dd, "s3")
+    os.makedirs(d3, exist_ok=True)
+    u, l = os.path.join(d3, "Fixture.pdf"), os.path.join(d3, "fixture.pdf")
+    io.open(u, "wb").write(io.open(a, "rb").read())
+    io.open(l, "wb").write(io.open(b, "rb").read())
+    if len(os.listdir(d3)) == 2:                        # a case-sensitive file system (Linux): two files
+        for x in (u, l):
+            os.utime(x, ns=(1700000000200000000, 1700000000200000000))
+        cd = cache("s3")
+        R.read_pdf(u, cd)
+        got = R.read_pdf(l, cd)
+        ok("k190b: case-distinct names keep one cache entry each (a case-sensitive file system)",
+           word in got and "granted" not in got)
+
+    p = mkpdf("k190b-s4.pdf", "granted")
+    cd = cache("s4")
+    _b.__import__ = hide({"pypdf"})
+    try:
+        one = R.read_pdf(p, cd)                         # PyMuPDF alone
+    finally:
+        _b.__import__ = real
+    got, fresh = R.read_pdf(p, cd), R.read_pdf(p, None)
+    ok("k190b: a text cached under another engine set is not served (the engines are in the key)",
+       got == fresh and len(entries(cd)) == 2, (len(one), len(got), len(fresh), len(entries(cd))))
+
+    p = mkpdf("k190b-s6.pdf", "granted")
+    cd = cache("s6")
+    orig = R._choose_extraction
+
+    def with_surrogate(primary, alt):
+        text, why = orig(primary, alt)
+        return text + " end" + chr(0xD800), why
+
+    R._choose_extraction = with_surrogate
+    try:
+        try:
+            t1, err = R.read_pdf(p, cd), None
+        except Exception as exc:                                # noqa: BLE001
+            t1, err = "", type(exc).__name__
+        try:
+            t2 = R.read_pdf(p, cd)
+        except Exception as exc:                                # noqa: BLE001 - a pin never raises (E-1153)
+            t2 = "raised " + type(exc).__name__
+        c6 = _C([os.path.dirname(p)], quiet=True, cache_dir=cache("s6c"), files=[p])
+    finally:
+        R._choose_extraction = orig
+    ok("k190b: a lone surrogate in an extraction is cached and read back exactly, the file indexed",
+       err is None and t2 == t1 and t1.endswith(chr(0xD800)) and not c6.unreadable and c6.paths == [p],
+       (err, len(t1), len(t2), c6.unreadable))
+
+    p = mkpdf("k190b-s7.pdf", "granted")
+    cd = cache("s7")
+
+    def touch(primary, alt):
+        st = os.stat(p)
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1000))
+        return orig(primary, alt)
+
+    R._choose_extraction = touch
+    try:
+        R.read_pdf(p, cd)
+    finally:
+        R._choose_extraction = orig
+    n1 = len(entries(cd))
+    R.read_pdf(p, cd)
+    ok("k190b: a file changed while it was read is cached under neither key; the next read caches it",
+       n1 == 0 and len(entries(cd)) == 1, (n1, len(entries(cd))))
+
+    # -- the PDF facts beside the text ------------------------------------------------------------------------------
+    p = mkpdf("k190b-form.pdf", "granted", form=True)
+    cd = cache("facts")
+    pf = getattr(R, "_pdf_facts", None)
+    live = (R._form_values(p), R._page_count(p))
+    cold = pf(p, cd) if pf else None
+    warm = pf(p, cd) if pf else None
+    ok("k190b: the PDF facts read from the cache equal a fresh read (form fields, page count, the text verdict)",
+       "FIXTURE ANSWER" in live[0] and live[1] == 1 and R.pdf_text_verdict(p, cd) == R.pdf_text_verdict(p, None)
+       and (pf is None or cold == warm == live), (live, cold, warm))
+    calls = []
+    fv, pc = R._form_values, R._page_count
+    R._form_values = lambda path: calls.append("form") or fv(path)
+    R._page_count = lambda path: calls.append("pages") or pc(path)
+    try:
+        R.pdf_text_verdict(p, cd)
+    finally:
+        R._form_values, R._page_count = fv, pc
+    ok("k190b: a warm build reads the PDF facts from the cache - no PDF re-opened for them", not calls, calls)
+    _b.__import__ = hide({"pypdf"})
+    try:
+        if pf:
+            pf(p, cd)
+    finally:
+        _b.__import__ = real
+    facts = entries(cd, ".facts.json")
+    ok("k190b: the facts sit under the text's own key, and another engine set gets its own entry",
+       pf is not None and len(facts) == 2 and R._cache_path(p, cd)[:-4] + ".facts.json" in facts, facts)
+
+
 def suite_k183_exhibit_quote(tmp):
     """K183: a NOT_FOUND quotation attached to an exhibit (K179b) is asked of that exhibit's own file(s) under
     casefile.json «exhibits» - each file on its own, the most favourable answers and is named; a file with no text is
@@ -18241,6 +18510,7 @@ def main():
         suite_k184_source_line(tmp)
         suite_k185_operator_edge(tmp)
         suite_k192_default_packs(tmp)
+        suite_k190b_cache_and_build(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
