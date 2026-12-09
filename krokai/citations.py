@@ -388,8 +388,17 @@ def _num_token(needle, hay):
     Known residual, stated rather than hidden: a name like `8CFR-214-f-16.xml` flattens to
     `8cfr214f16`, where "f" looks like a part suffix and the match is refused. Real downloads keep
     the dot (`214.2-f-16`), and the pack's other rules (body match, `part{g2}`) still apply.
+
+    🔴 K231 (2026-12-09): the digit-lookbehind guards a needle that STARTS with a digit («245» inside «1245»). A
+    needle that starts with a LETTER is bounded by that letter - a digit before it is the tail of ANOTHER token, never
+    a longer number: `krokai fetch` names an eCFR download «title-8-part-204-section-204.5.xml», flattened
+    «title8part204…», and the «8» of the title stood before «part204», so every file `fetch` saves from eCFR failed the
+    name rule (44 of 44 on the K101b shelf). A part file still bound by its body (three «204.x» mentions); a SECTION file
+    mentions its own number once or twice and bound to nothing (11 of 26) - a verbatim 8 CFR 204.5(k)(2) quotation
+    read «address not in the corpus», and FOUND_ELSEWHERE once a decision that cites § 204.5 was on disk.
     """
-    rx = re.compile(r"(?<![0-9])%s(?![0-9])(?![a-z](?![a-z]))" % re.escape(needle))
+    lead = r"(?<![0-9])" if needle[:1].isdigit() else ""
+    rx = re.compile(lead + r"%s(?![0-9])(?![a-z](?![a-z]))" % re.escape(needle))
     return rx.search(hay) is not None
 
 
@@ -458,9 +467,13 @@ def _rule_holds(rule, flat, sep, body, head, groups):
         #    needle (`602-0199` -> `602 0199`) meets a dashed name, and where `245` refuses
         #    `245a` because the file's own separators are still standing.
         n_sep = re.sub(r"[^0-9a-zа-яё]+", " ", n).strip()
-        if n_sep and re.search(r"(?<![0-9a-zа-яё])%s(?![0-9a-zа-яё])"
-                               % re.escape(n_sep), sep):
-            return True
+        # 🔴 K231: a needle that glues a WORD to its number («part{g2}» -> «part204») never met a name that separates
+        #    them («title-8-part-204-1.xml» -> «part 204»), so this form - the one built for separated names - failed
+        #    on every eCFR download `fetch` names. The word / number seam becomes a separator too; only letter -> digit:
+        #    a number's own letter suffix («245a») stays glued - part 245a is a different part from 245.
+        for form in dict.fromkeys((n_sep, re.sub(r"(?<=[a-zа-яё])(?=[0-9])", " ", n_sep))):
+            if form and re.search(r"(?<![0-9a-zа-яё])%s(?![0-9a-zа-яё])" % re.escape(form), sep):
+                return True
         # 2. WEAK: the flattened form, for names whose separators are simply gone (`8cfr214.xml`,
         #    `PM6020199…`). The NEEDLE is flattened the same way the filename was, or the two can
         #    never meet: a captured `602-0199` keeps its dash while the flattened name lost all of

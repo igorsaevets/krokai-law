@@ -92,6 +92,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
 
 ### Fixed
+- **An eCFR section downloaded with `krokai fetch` now answers to the citation it holds.** `fetch` names an eCFR
+  download `title-8-part-204-section-204.5.xml`, and the CFR name rule failed on every such name: the title's number
+  stood glued before «part204» in one form of the name, and the other form looked for «part204» where the name says
+  «part 204». A part file still bound by its text; a file holding ONE section writes its own number once and bound to
+  nothing - a verbatim quotation of 8 CFR 204.5(k)(2) read «address not in the corpus», a sentence in no file under
+  that citation read «not in your sources folder. Download it» about a regulation on disk, and once a decision citing
+  § 204.5 was in the sources too, the correct quotation read FOUND_ELSEWHERE, «points at» the decision. The name binds
+  now; words that stand only in another document under that citation are still named FOUND_ELSEWHERE, at the
+  regulation's file. Still open: a decision that names the part three times counts as a home of that part, so words
+  that stand only in it read MATCHED under the regulation's citation.
 - **A decision `fetch-precedent` verified is now compared by `check`.** It was saved into `<matter>/precedents/`, a
   folder no matter's `sources` named: the next `check` read none of it and called the decision just verified «not in
   your sources», and a new matter with nothing else on disk stopped at «The corpus is EMPTY». The verified decision

@@ -16744,6 +16744,96 @@ def suite_k232_precedents_in_sources(tmp):
        "OUTSIDE your sources" not in c and "corpus: 1 files" in c, c[:700])
 
 
+def suite_k231_cfr_file_names(tmp):
+    """K231 (2026-12-09): `krokai fetch` names an eCFR download «title-8-part-204-section-204.5.xml», and the CFR name
+    rule («part{g2}» + «title{g1}») failed on every such name - its flattened form had the title's «8» glued before
+    «part204» (`_num_token`'s digit-lookbehind), its separated form looked for «part204» in «part 204» - so a SECTION
+    file (its own number written once) bound to no address: a verbatim 8 CFR 204.5(k)(2) quotation read «address not in
+    the corpus», a sentence of nothing on disk «not in your sources folder. Download it», and once a decision that cites
+    § 204.5 three times sat beside it (it binds by the body rule) the true quotation read FOUND_ELSEWHERE (K230's demo).
+    The name binds now; a quotation that stands only in another document is still named. NOT covered here: words that
+    stand only in a decision which names the part three times still read MATCHED - the soft layer (BACKLOG K228)."""
+    import json
+    import subprocess as _sp
+    from krokai.citations import load_packs
+    from krokai.config import TEMPLATE
+    from krokai.library import INDEX_HEADER
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    packs = load_packs(["us-federal"])
+    fm = packs.file_matches
+    key = ("cfr", "8", "204")
+    ok("k231: an eCFR section download binds its part by NAME (title-8-part-204-section-204.5.xml)",
+       fm(key, "title-8-part-204-section-204.5.xml", "Section 204.5 Petitions for employment-based immigrants."))
+    ok("k231: a second download of a part binds by name - the separated form reads «part204» as «part 204»",
+       fm(key, "title-8-part-204-1.xml", ""))
+    ok("k231: a glued name binds - a digit before a WORD-led needle is another token's tail (title8part204...)",
+       fm(key, "title8part204section204.5.xml", ""))
+    ok("k231: a part with a letter suffix binds its own key (title-8-part-245a.xml -> 8 CFR part 245a)",
+       fm(("cfr", "8", "245a"), "title-8-part-245a.xml", ""))
+    for k2, name in ((("cfr", "8", "245"), "title-8-part-245a.xml"), (key, "title-8-part-2045.xml"),
+                     (key, "title-20-part-204-section-204.5.xml"), (("cfr", "8", "1"), "title-18-part-1.xml"),
+                     (key, "title-8-part-24-section-24.1.xml"), (("cfr", "8", "245"), "8CFR-1245.2-EOIR.xml")):
+        ok("k231: the name rule still refuses %s for %s" % (name, packs.label(k2)), not fm(k2, name, ""))
+
+    term = ("Qualified expertise in the listed fields means a level of skill clearly above the level ordinarily "
+            "found among practitioners of those fields.")
+    elsewhere = ("An officer weighs each piece of evidence for its relevance, its probative value and its "
+                 "credibility before reaching any conclusion on the record.")
+    nowhere = ("The petitioner may substitute any comparable evidence for every criterion listed in this "
+               "paragraph without explanation.")
+    reg = ('<?xml version="1.0" encoding="UTF-8"?>\n<SECTION><SECTNO>§ 204.5</SECTNO><SUBJECT>Petitions for '
+           'employment-based immigrants.</SUBJECT>\n<P>(k) <I>Members of the professions and persons of qualified '
+           'expertise.</I></P>\n<P>(2) <I>Definitions.</I> As used in this paragraph:</P>\n<P>' + term + '</P>\n'
+           '<P>(3) <I>Initial evidence.</I> The petition must be accompanied by the documentation this paragraph '
+           'describes, and by any other evidence the director requests in writing.</P>\n</SECTION>\n')
+    decision = ("Cite as 26 I&N Dec. 999 (AAO 2016)\nMatter of EXAMPLE-NAME, INC.\nDecided April 9, 2016\n"
+                "Administrative Appeals Office\nIn Visa Petition Proceedings\n"
+                "The petitioner relies on 8 C.F.R. § 204.5(k)(2), on 8 C.F.R. § 204.5(k)(3) and on 8 C.F.R. "
+                "§ 204.5(k)(4)(ii) for the waiver it requests.\n"
+                + "The record shows sustained work in the field across several years of practice.\n" * 3)
+    page = ("Policy page on evaluating evidence\n" + elsewhere + "\n"
+            + "Each request for evidence names the missing documents and the deadline to submit them.\n" * 3)
+
+    def matter(name, law):
+        m = os.path.join(tmp, "k231-" + name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(m, d))
+        io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps(dict(TEMPLATE)))
+        io.open(os.path.join(m, "law", "INDEX.md"), "w", encoding="utf-8", newline="\n").write(INDEX_HEADER)
+        for fname, text in law:
+            io.open(os.path.join(m, "law", fname), "w", encoding="utf-8", newline="\n").write(text)
+        for fname, q in (("letter.md", term), ("cover.md", elsewhere), ("second.md", nowhere)):
+            io.open(os.path.join(m, "case", fname), "w", encoding="utf-8", newline="\n").write(
+                'The regulation provides: "%s" 8 CFR 204.5(k)(2).\n' % q)
+        r = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", m, "--out", os.path.join(m, "out")], cwd=here,
+                    env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        try:
+            rows = json.load(io.open(os.path.join(m, "out", "result.json"), encoding="utf-8"))["rows"]
+        except (OSError, ValueError, KeyError):
+            rows = []
+        return {q: next((x for x in rows if x["quote"].startswith(q[:40])), {}) for q in (term, elsewhere, nowhere)}, \
+            ((r.stdout or "") + (r.stderr or ""))[-300:]
+
+    reg_file = ("title-8-part-204-section-204.5.xml", reg)
+    for label, law in (("the regulation alone", [reg_file, ("policy-page.txt", page)]),
+                       ("with a decision citing § 204.5 three times",
+                        [reg_file, ("3999.txt", decision), ("policy-page.txt", page)])):
+        rows, tail = matter("both" if "decision" in label else "reg", law)
+        t, e, n = rows[term], rows[elsewhere], rows[nowhere]
+        ok("k231: a verbatim quotation of the section file reads VERIFIED + MATCHED (%s)" % label,
+           t.get("verdict") == "VERIFIED" and (t.get("address") or {}).get("status") == "MATCHED",
+           "%s %s | %s" % (t.get("verdict"), (t.get("address") or {}).get("status"), tail if not t else ""))
+        ok("k231: words that stand only in another document under «8 CFR 204.5(k)(2)» are FOUND_ELSEWHERE, the "
+           "regulation file named (%s)" % label,
+           e.get("verdict") == "FOUND_ELSEWHERE" and reg_file[0] in (e.get("detail") or ""),
+           "%s | %s" % (e.get("verdict"), (e.get("detail") or "")[:160]))
+        ok("k231: words in no file under «8 CFR 204.5(k)(2)» are NOT_FOUND «the cited source IS on disk» - never "
+           "«download it» (%s)" % label,
+           n.get("verdict") == "NOT_FOUND" and "IS on disk" in (n.get("detail") or ""),
+           "%s | %s" % (n.get("verdict"), (n.get("detail") or "")[:160]))
+
+
 def suite_k225_close_record(tmp):
     """K225 (2026-12-09, Codex F-03): `close`'s last line read «ALL CLEAR» after a `check` that never ran, or stopped on
     an empty corpus (check --strict exit 2, close exit 0). Now every check leaves `.krokai/last_check.json` (the sha256
@@ -19324,6 +19414,7 @@ def main():
         suite_k182_condition_tails(tmp)
         suite_k225_close_record(tmp)
         suite_k232_precedents_in_sources(tmp)
+        suite_k231_cfr_file_names(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
