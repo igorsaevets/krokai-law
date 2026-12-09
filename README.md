@@ -2,120 +2,101 @@
 
 [![selftest](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml/badge.svg)](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml)
 
-**Check every quotation in your legal draft against the real source — before you file it.**
+**AI drafts the petition. KrokAI Law checks every quotation in it against the real source — before you file.**
+
+*English · [Русский](https://github.com/igorsaevets/krokai-law/blob/main/README.ru.md) · [简体中文](https://github.com/igorsaevets/krokai-law/blob/main/README.zh-CN.md) · [Español](https://github.com/igorsaevets/krokai-law/blob/main/README.es.md) · [हिन्दी](https://github.com/igorsaevets/krokai-law/blob/main/README.hi.md)*
 
 <div itemscope itemtype="https://schema.org/SoftwareApplication">
 
-An AI assistant — ChatGPT, Claude, Gemini — drafts a USCIS petition, an RFE response or a brief in
-minutes. Some of what it puts in quotation marks is not in the source (an AI "hallucination"): a
-sentence the court never wrote, a regulation with its condition quietly dropped, the right words under
-the wrong citation. <span itemprop="description"><strong itemprop="name">KrokAI Law</strong> is a free, open-source command-line tool that compares every quoted
-passage in your documents with the text of the law you downloaded, and tells you which quotations do
-not match and how. It runs on your computer: the draft is not uploaded anywhere, and no AI model
-decides the verdict.</span>
-
-*Русская версия: [README.ru.md](README.ru.md) · 简体中文: [README.zh-CN.md](README.zh-CN.md)*
+<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> is a free, open-source command-line tool that compares every quoted passage in your legal documents with the text of the law you downloaded, and tells you which quotations do not match and how. It runs on your computer: the draft is not uploaded anywhere, and no AI model decides the verdict.</span>
 
 | | |
 |---|---|
-| **The pain** | an invented or altered quotation looks exactly like a real one, and the person who signs pays for it |
-| **The fix** | every quotation compared word for word with the statute, regulation, Policy Manual chapter or decision on your disk |
-| **The result** | a list of what to fix, with the page each word stands on, before anything is filed |
+| **The pain** | ChatGPT, Claude or Gemini drafts a USCIS petition, an RFE response or a brief in minutes — and some of what it puts in quotation marks is not in the source (an AI "hallucination"). An invented or altered quotation looks exactly like a real one, and the person who signs pays for it |
+| **The problem** | checking by hand means opening the source for every quotation, and "is the case real?" checks miss the commonest defects: a condition cut off, `may` where the rule says `must`, the right words under the wrong citation |
+| **The value** | every quotation in what you file is confirmed word for word in your copy of the source — or named, with what differs and the page it stands on — before anything is filed |
+| **The solution** | keep the law you rely on in one folder (`krokai fetch` downloads it byte for byte, no AI model in between), write as usual, run `krokai check` |
 | **The price** | free, <a itemprop="license" href="https://github.com/igorsaevets/krokai-law/blob/main/LICENSE">MIT licence</a>, no account, no API key |
 
 </div>
 
----
+**"AI without hallucinations"?** No assistant can promise it. Legal research providers advertised their
+methods as "eliminating" hallucinations and guaranteeing "hallucination-free" legal citations; a study
+that tested the leading tools, titled *Hallucination-Free?*, found that those of LexisNexis and Thomson
+Reuters "each hallucinate between 17% and 33% of the time" ([Magesh et al.](https://arxiv.org/abs/2405.20362)).
+What you can have is a filing in which no quotation goes out unchecked. That is what this tool is for.
 
-## The problem: hallucinated quotations in legal filings
+## Use case: an EB-2 NIW petition drafted with AI
 
-**Invented quotations look exactly like real ones.** A model was asked to open a federal regulation
-and quote it. It opened the right page, attached a correct, working link — and invented the text of
-the rule, word for word, in quotation marks. Every "did the AI check its sources?" audit graded that
-answer clean, because those audits check that a page was *fetched*, not that the *words* are in it.
-
-> **A citation with a working link does not prove the quotation is real.**
-> Only comparing the words with the document does.
-
-**Courts now deal with this every week.** A public database of court decisions about AI-hallucinated
-filings counted **2,387** of them on 28 November 2026: 1,586 in the United States, 622 with false
-quotations, 968 where the AI was used by a lawyer
-([AI Hallucination Cases](https://www.damiencharlotin.com/hallucinations/)).
-
-**The person who signs pays — in immigration too.** In June 2026 the Ninth Circuit fined two attorneys
-in an immigration appeal $2,500 each and suspended them from practice before it for six months, for
-briefs with "multiple nonexistent cases, misattributed quotations, and gross misrepresentations of
-real cases" ([Lnu v. Blanche, No. 24-4790](https://cdn.ca9.uscourts.gov/datastore/opinions/2026/06/03/24-4790.pdf)).
-In October 2026 the Board of Immigration Appeals suspended one of them from practice before the Board,
-the Immigration Courts **and the Department of Homeland Security**, which USCIS is part of
-([Matter of Sethi, 30 I&N Dec. 112 (BIA 2026)](https://www.justice.gov/eoir/media/1463921/dl)).
-
-**"Is the case real?" is not enough.** The same order: a competent attorney "must do more than prompt
-generative AI, check that the citations provided by the AI are real and the subject matter roughly on
-point, and call it a day." One of the quotations it sanctioned was a real sentence — from a different
-case. Paid research tools are not immune: a study of the AI research tools of LexisNexis and Thomson
-Reuters found that they "each hallucinate between 17% and 33% of the time"
-([Magesh et al.](https://arxiv.org/abs/2405.20362), *Journal of Empirical Legal Studies*, 2025).
-
-**And it is not only the machine.** About half of the errors this tool was built to catch turned out to
-be human. In one audit of already-published work: a decision quoted under the footnote of a different
-decision; a clause dropped from the middle of a quotation; ten quotations marked "verified" that
-stopped one comma before the words that limited them (`..., but do not include instances where...`). A tired person at eleven at night makes
-these, and neither a spell-checker nor a re-read catches them.
-
-## The solution: check every quotation against its source
-
-1. **Keep the law you rely on in one folder.** Statutes, regulations, Policy Manual chapters,
-   decisions — `krokai fetch` downloads them from the publisher byte for byte, with no AI model between
-   the server and the file.
-2. **Write as usual** — with ChatGPT, Claude, Gemini or any other assistant, or by hand.
-3. **Run `krokai check`.** Every quotation in every draft gets a verdict: `verified`, `not found`,
-   `truncated condition` (exact, but the source goes on with `unless…`), `operator` (`may` where the
-   source says `must`), `found elsewhere` (the words are in another provision than the one you cite)
-   and others — with the PDF page and the page the source prints. What you file is reported apart from
-   notes and research.
-
-Optional hooks run the check every time your assistant writes a quotation, not when someone remembers.
-
-## Example: the quotation the Ninth Circuit sanctioned
-
-The order quotes a sentence the brief attributed to *Kamalthas v. INS*, 251 F.3d 1279, 1284 (9th Cir.
-2001) — "An adverse credibility determination is not necessarily a death knell to CAT protection." —
-and finds: "This quotation does not appear in Kamalthas." With that opinion in the sources folder
-(downloaded by `krokai fetch-precedent`), it takes one command (output shortened):
+A self-petitioner has an assistant draft the petition letter. Before filing, they save the two sources
+the letter relies on — 8 CFR 204.5 from eCFR and *Matter of Dhanasar*, 26 I&N Dec. 884 (AAO 2016), from
+EOIR — and run one command. A real run on a four-quotation demo letter (output shortened):
 
 ```text
-$ krokai quote "An adverse credibility determination is not necessarily a death knell to CAT protection."
-corpus: 2 files, 0.0 MB of text
+$ krokai check
+corpus: 2 files, 0.1 MB of text
 
-NOT FOUND
-  absent from the corpus, AND the cited source is one you have - so this is the shape a fabrication makes
+verdict                   A filed B guides C research  D tool
+!! truncated condition          1       0       0       0
+!! operator                     1       0       0       0
+!  not found                    1       0       0       0
+OK verified                     1       0       0       0
 
-🔴 NOT FOUND is not the same as INVENTED. Rule these out in order - only what
-   survives all of them is a defect in the quotation:
-     1. the source was never downloaded - ...
-     ...
-     6. the quotation was rewritten in OUR file - ...
+🔴 needs a human in tiers A+B: 3
 ```
 
-A sentence the opinion really contains:
+`REPORT.md` names what differs in each flagged quotation:
 
-```text
-$ krokai quote "the BIA has plainly overrelied on its prior adverse credibility finding against Kamalthas and failed to consider evidence of the relevant country conditions in the record"
-corpus: 2 files, 0.0 MB of text
+| the draft says | the check says |
+|---|---|
+| "The director may exempt the requirement of a job offer, and thus of a labor certification, for aliens of exceptional ability in the sciences, arts, or business." 8 CFR 204.5(k)(4)(ii) | **truncated condition** — the source continues: «if exemption would be in the national interest…» |
+| "the petition may be accompanied by at least three of the following:" 8 CFR 204.5(k)(3)(ii) | **operator** — `may`, `must` |
+| "an endeavor in a STEM field is presumed to have national importance for the purposes of the waiver." *Matter of Dhanasar* | **not found** — the cited source IS on disk and these words are not in it |
 
-VERIFIED
-  word for word in a file in your sources folder - which is not the same as 'in force today'
-  found in: law\251.F3d.1279.99-71081.html
+The fourth quotation, the first prong of *Dhanasar*, is in the decision word for word. Three lines to fix
+before filing. `krokai close`, the end-of-round check, says ALL CLEAR only when a `check` has read every
+filed document as it is now.
+
+## What it checks today
+
+- **The words of every quotation**, against the copies on your disk — after undoing what PDFs and web
+  pages do to text (ligatures, soft hyphens, line-wrap hyphenation, typographic quotes) — and what comes
+  right after them (`but`, `unless`, `if`, `provided that`). The verdict names what differs.
+- **The page.** The PDF page and the page the source prints; for I&N Dec. and Federal Register citations
+  `check` names a pincite that points at another page than the words stand on.
+- **The part of a decision.** In an I&N Dec. decision: the opinion, the headnote only, or a dissent.
+- **Citations that do not exist.** I&N Dec. citations against EOIR's own lists of published decisions,
+  offline; federal reporter citations through CourtListener, opt-in, sending only the citation numbers.
+- **Exhibits.** `check-exhibits` cross-checks the exhibits a petition cites with its exhibit list and the
+  files on disk; a quotation attributed to an exhibit is looked up in that exhibit's own file; `facts`
+  holds the dates, amounts and numbers a sentence cites as `[F-012]` to the exhibit they were sliced from.
+- **A filing left unfinished.** An unfilled template placeholder in a filed draft is named, and `close`
+  refuses on it.
+- **Your sources.** `fetch` and `fetch-precedent` download law byte for byte (a precedent is kept only if
+  the party, subject and court you name are in its text); `library --refresh` names the law files the
+  publisher has revised; `library --suggest-fetches` prints the download command for every missing source.
+- **Your argument against your own bank.** `coverage` names a draft that rests on a rule your bank marks
+  against you; `appendix` rebuilds the legal appendix with a fresh check of every entry.
+- **What leaves your computer.** `gate` stops credentials and personal identifiers before anything is
+  sent to an outside AI — reading a Word file, a PDF and every part of a package, comments and tracked
+  deletions included.
+- **A second opinion.** `review` asks several models and checks *their* quotations the same way;
+  `check --judge` (opt-in) lets a model reorder the reading list, never a verdict.
+- **Automation.** Hooks run the check when your assistant writes a quotation; `krokai upgrade` updates a
+  pip, pipx, uv tool or git install.
+
+## Start in a minute
+
+```bash
+pip install "krokai[all]"     # PDF, DOCX and web fetch included
+cd /path/to/your/matter
+krokai init .
+krokai check
 ```
 
-`krokai check` does the same for every quotation in every draft at once and writes `REPORT.md` (what
-to fix, and what differs) and `READING-LIST.md` (each filed quotation beside its source passage).
-The sanctioned sentence is itself real: *Shrestha v. Holder* (9th Cir. 2010) wrote it about Kamalthas,
-and the court held that "It makes no difference that the quotation does in fact appear in another
-case". If *Shrestha* is in your folder too (the court's slip opinion, `08-74751.pdf`), `check` grades
-the sentence `found elsewhere`: «found verbatim in «08-74751.pdf», but the address printed beside it
-(kamalthas v. ins) points at 251.F3d.1279.99-71081.html - and the string is NOT there».
+Or send your AI assistant this repository's link and say *"install this for me, including the
+hooks"* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) is written for the assistant. Every install method,
+and how to update: [below](#install-in-about-a-minute).
 
 ## Who it is for
 
@@ -143,20 +124,14 @@ quotations with the cited case in their own databases (see
   the same answer;
 - **is free and open source** (MIT), with no account and no API key.
 
-## Start in a minute
-
-```bash
-pip install "krokai[all]"     # PDF, DOCX and web fetch included
-cd /path/to/your/matter
-krokai init .
-krokai check
-```
-
-Or send your AI assistant this repository's link and say *"install this for me, including the
-hooks"* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) is written for the assistant. Every install method,
-and how to update: [below](#install-in-about-a-minute).
-
 ## Questions people ask
+
+### Is there an AI without hallucinations for legal writing?
+
+Not one you can take at its word: tools advertised as "hallucination-free" were measured
+hallucinating between 17% and 33% of the time (the study quoted at the top of this page). What works
+is a check after the model rather than a promise inside it: keep the sources, run `krokai check`, and
+file a quotation only when the check confirms it or a person has read the source.
 
 ### How do I check whether ChatGPT or Claude invented a quotation in my legal draft?
 
@@ -207,6 +182,84 @@ quotations with Westlaw Edge, BriefCatch checks cited cases and federal statutes
 runs on your computer and checks the copies you keep — the Policy Manual, regulations and agency
 decisions as well as court opinions. More in
 [what already exists](#things-that-already-exist-and-how-this-differs).
+
+---
+
+## The problem: hallucinated quotations in legal filings
+
+**Invented quotations look exactly like real ones.** A model was asked to open a federal regulation
+and quote it. It opened the right page, attached a correct, working link — and invented the text of
+the rule, word for word, in quotation marks. Every "did the AI check its sources?" audit graded that
+answer clean, because those audits check that a page was *fetched*, not that the *words* are in it.
+
+> **A citation with a working link does not prove the quotation is real.**
+> Only comparing the words with the document does.
+
+**Courts now deal with this every week.** A public database of court decisions about AI-hallucinated
+filings counted **2,387** of them on 28 November 2026: 1,586 in the United States, 622 with false
+quotations, 968 where the AI was used by a lawyer
+([AI Hallucination Cases](https://www.damiencharlotin.com/hallucinations/)).
+
+**The person who signs pays — in immigration too.** In June 2026 the Ninth Circuit fined two attorneys
+in an immigration appeal $2,500 each and suspended them from practice before it for six months, for
+briefs with "multiple nonexistent cases, misattributed quotations, and gross misrepresentations of
+real cases" ([Lnu v. Blanche, No. 24-4790](https://cdn.ca9.uscourts.gov/datastore/opinions/2026/06/03/24-4790.pdf)).
+In October 2026 the Board of Immigration Appeals suspended one of them from practice before the Board,
+the Immigration Courts **and the Department of Homeland Security**, which USCIS is part of
+([Matter of Sethi, 30 I&N Dec. 112 (BIA 2026)](https://www.justice.gov/eoir/media/1463921/dl)).
+
+**"Is the case real?" is not enough.** The same order: a competent attorney "must do more than prompt
+generative AI, check that the citations provided by the AI are real and the subject matter roughly on
+point, and call it a day." One of the quotations it sanctioned was a real sentence — from a different
+case. Paid research tools are not immune: a study of the AI research tools of LexisNexis and Thomson
+Reuters found that they "each hallucinate between 17% and 33% of the time"
+([Magesh et al.](https://arxiv.org/abs/2405.20362), *Journal of Empirical Legal Studies*, 2025).
+
+**And it is not only the machine.** About half of the errors this tool was built to catch turned out to
+be human. In one audit of already-published work: a decision quoted under the footnote of a different
+decision; a clause dropped from the middle of a quotation; ten quotations marked "verified" that
+stopped one comma before the words that limited them (`..., but do not include instances where...`). A tired person at eleven at night makes
+these, and neither a spell-checker nor a re-read catches them.
+
+## Example: the quotation the Ninth Circuit sanctioned
+
+The order quotes a sentence the brief attributed to *Kamalthas v. INS*, 251 F.3d 1279, 1284 (9th Cir.
+2001) — "An adverse credibility determination is not necessarily a death knell to CAT protection." —
+and finds: "This quotation does not appear in Kamalthas." With that opinion in the sources folder
+(downloaded by `krokai fetch-precedent`), it takes one command (output shortened):
+
+```text
+$ krokai quote "An adverse credibility determination is not necessarily a death knell to CAT protection."
+corpus: 2 files, 0.0 MB of text
+
+NOT FOUND
+  absent from the corpus, AND the cited source is one you have - so this is the shape a fabrication makes
+
+🔴 NOT FOUND is not the same as INVENTED. Rule these out in order - only what
+   survives all of them is a defect in the quotation:
+     1. the source was never downloaded - ...
+     ...
+     6. the quotation was rewritten in OUR file - ...
+```
+
+A sentence the opinion really contains:
+
+```text
+$ krokai quote "the BIA has plainly overrelied on its prior adverse credibility finding against Kamalthas and failed to consider evidence of the relevant country conditions in the record"
+corpus: 2 files, 0.0 MB of text
+
+VERIFIED
+  word for word in a file in your sources folder - which is not the same as 'in force today'
+  found in: law\251.F3d.1279.99-71081.html
+```
+
+`krokai check` does the same for every quotation in every draft at once and writes `REPORT.md` (what
+to fix, and what differs) and `READING-LIST.md` (each filed quotation beside its source passage).
+The sanctioned sentence is itself real: *Shrestha v. Holder* (9th Cir. 2010) wrote it about Kamalthas,
+and the court held that "It makes no difference that the quotation does in fact appear in another
+case". If *Shrestha* is in your folder too (the court's slip opinion, `08-74751.pdf`), `check` grades
+the sentence `found elsewhere`: «found verbatim in «08-74751.pdf», but the address printed beside it
+(kamalthas v. ins) points at 251.F3d.1279.99-71081.html - and the string is NOT there».
 
 ---
 

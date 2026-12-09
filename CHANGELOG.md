@@ -12,6 +12,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Documentation
+- **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),
+  an answer to «AI without hallucinations?» that quotes the study of tools sold as «hallucination-free», a use case
+  built from a real `check` run on an EB-2 NIW demo letter (8 CFR 204.5, *Matter of Dhanasar*), and «What it checks
+  today»; the evidence and the Ninth Circuit example follow the FAQ. New: `README.es.md` (Spanish) and
+  `README.hi.md` (Hindi); the Russian and Chinese versions follow the new order. The language links are absolute
+  URLs, because PyPI does not resolve a README's relative links. The documentation checks of `selftest` read the
+  two new translations too: the detector counts, placeholders, relative links, anchors, the one microdata item and
+  the set of outside links each must share with the English page.
+
 ### Changed
 - **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
   «ALL CLEAR» printed by eight mechanical checks (queue, index, sidecars, gate, bank ledger, inventory, markers,

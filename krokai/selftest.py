@@ -1465,8 +1465,9 @@ def suite_docs(root):
     """
     from krokai.redact import SECRET_PATTERNS, PII_PATTERNS
 
-    docs = [f for f in ("README.md", "README.ru.md", "README.zh-CN.md", "FEATURES.md", "INSTALL.md",
-                        "INSTALL-FOR-AI.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md")
+    docs = [f for f in ("README.md", "README.ru.md", "README.zh-CN.md", "README.es.md", "README.hi.md",
+                        "FEATURES.md", "INSTALL.md", "INSTALL-FOR-AI.md", "CHANGELOG.md",
+                        "CONTRIBUTING.md", "SECURITY.md")
             if os.path.exists(os.path.join(root, f))]
     if not docs:
         # Stated out loud rather than skipped silently: a check that quietly does not run reads
@@ -1488,18 +1489,26 @@ def suite_docs(root):
     # sentence the regex cannot see fails loudly instead of being silently uncovered.
     # K073c (2026-11-28): README.zh-CN.md writes «10 种凭据检测器 … 12 种个人身份信息检测器» - the
     # measure word 种 stands where English has «detectors for», so it is the optional prefix here.
+    # K230 (2026-12-09): README.es.md writes «10 detectores de credenciales … 12 de identificadores
+    # personales» (number first, «de» where English has «for»); README.hi.md names the class FIRST -
+    # «क्रेडेंशियल के लिए 10 … व्यक्तिगत पहचान-जानकारी के लिए 12» - so Hindi has a pass of its own.
     CLASS = {"credentials": "secret", "personal identifiers": "pii",
              "учётных данных": "secret", "персональных данных": "pii",
-             "凭据": "secret", "个人身份信息": "pii"}
+             "凭据": "secret", "个人身份信息": "pii",
+             "credenciales": "secret", "identificadores personales": "pii",
+             "क्रेडेंशियल": "secret", "व्यक्तिगत पहचान-जानकारी": "pii"}
     want = {"secret": len(SECRET_PATTERNS), "pii": len(PII_PATTERNS)}
 
     claims = []          # (file, class, claimed)
     for f, t in text.items():
-        for m in re.finditer(r"(\d+)\s+(?:detectors?\s+|детекторов\s+|种\s*)?(?:for\s+)?"
+        for m in re.finditer(r"(\d+)\s+(?:detectors?\s+|детекторов\s+|种\s*|detectores\s+)?"
+                             r"(?:for\s+|de\s+)?"
                              r"(credentials|personal identifiers|учётных данных|персональных данных"
-                             r"|凭据|个人身份信息)",
+                             r"|凭据|个人身份信息|credenciales|identificadores personales)",
                              t):
             claims.append((f, CLASS[m.group(2)], int(m.group(1))))
+        for m in re.finditer(r"(क्रेडेंशियल|व्यक्तिगत पहचान-जानकारी)\s+के\s+लिए\s+(\d+)", t):
+            claims.append((f, CLASS[m.group(1)], int(m.group(2))))
 
     bad = ["%s says %d for %s, the table has %d" % (f, c, k, want[k])
            for f, k, c in claims if c != want[k]]
@@ -1507,7 +1516,8 @@ def suite_docs(root):
 
     # Coverage, not just correctness: a document that states one count and not the other has a
     # sentence this check cannot see, and an unseen sentence is where the stale number lives.
-    for f in ("README.md", "README.ru.md", "README.zh-CN.md", "FEATURES.md"):
+    for f in ("README.md", "README.ru.md", "README.zh-CN.md", "README.es.md", "README.hi.md",
+              "FEATURES.md"):
         if f not in text:
             continue
         got = {k for g, k, _ in claims if g == f}
@@ -1569,7 +1579,8 @@ def suite_docs(root):
     # And the declaration is refused outright for the three files a reader copies commands out of.
     # A document may say "I discuss placeholders"; the install instructions may not.
     DECLARE = "KROKAI-SELFTEST: DISCUSSES-PLACEHOLDERS"
-    NEVER = ("README.md", "README.ru.md", "README.zh-CN.md", "INSTALL.md", "INSTALL-FOR-AI.md")
+    NEVER = ("README.md", "README.ru.md", "README.zh-CN.md", "README.es.md", "README.hi.md",
+             "INSTALL.md", "INSTALL-FOR-AI.md")
     abuse = [f for f in NEVER if DECLARE in text.get(f, "")]
     ok("docs: the placeholder exemption is refused to the files people copy commands from",
        not abuse, ", ".join(abuse))
@@ -1578,7 +1589,7 @@ def suite_docs(root):
     ok("docs: no placeholder survives in a shipped document", not holes, ", ".join(holes))
 
     # -- a link on the front page that 404s is the dead-button failure again -----------------------
-    READMES = ("README.md", "README.ru.md", "README.zh-CN.md")
+    READMES = ("README.md", "README.ru.md", "README.zh-CN.md", "README.es.md", "README.hi.md")
     for f in READMES:
         if f not in text:
             continue
@@ -1637,12 +1648,16 @@ def suite_docs(root):
            not (en - ru), "missing from README.ru.md: " + ", ".join(sorted(en - ru)))
         ok("docs: ...and cites nothing the English one does not",
            not (ru - en), "only in README.ru.md: " + ", ".join(sorted(ru - en)))
-        if "README.zh-CN.md" in text:
-            zh = outward(text["README.zh-CN.md"])
-            ok("docs: the Chinese README credits the same outside projects as the English one",
-               not (en - zh), "missing from README.zh-CN.md: " + ", ".join(sorted(en - zh)))
-            ok("docs: ...and the Chinese one cites nothing the English one does not",
-               not (zh - en), "only in README.zh-CN.md: " + ", ".join(sorted(zh - en)))
+        # K230 (2026-12-09): Spanish and Hindi joined; the same two directions for every translation.
+        for lf, lang in (("README.zh-CN.md", "Chinese"), ("README.es.md", "Spanish"),
+                         ("README.hi.md", "Hindi")):
+            if lf not in text:
+                continue
+            tr = outward(text[lf])
+            ok("docs: the %s README credits the same outside projects as the English one" % lang,
+               not (en - tr), "missing from %s: %s" % (lf, ", ".join(sorted(en - tr))))
+            ok("docs: ...and the %s one cites nothing the English one does not" % lang,
+               not (tr - en), "only in %s: %s" % (lf, ", ".join(sorted(tr - en))))
 
     # -- structured data on the GitHub page: only what GitHub's sanitiser keeps --------------------
     # K073c (2026-11-28), measured through GitHub's own renderer (`gh api markdown`, mode gfm):
