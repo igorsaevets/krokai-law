@@ -84,6 +84,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   some ninety threads, which on a laptop's few cores slowed the whole run.
 
 ### Added
+- **The subsection a citation names is read against the cited section on disk.** The address of a law citation
+  stopped at the CFR part, the U.S.C. section and the Policy Manual chapter, so the path after it - the part a model
+  most often invents - was never read: a quotation under an invented «§ 997.3(b)(99)», or under the existing but
+  wrong «(b)(1)(iv)», read VERIFIED and MATCHED. Now `check` reads every law citation with a path in a tier A / B
+  draft, quoted or not, against the section's own text (found by its own heading, never in a decision that quotes
+  it): a path no copy prints is named with the deepest part that stands, and a quotation whose words stand in
+  another subsection of the cited section is named with the subsection they stand in. A section with no copy on disk
+  is «not checked», never absent. The reader tries every occurrence of every marker (a table of contents printed
+  inside a section, eCFR's italic «( 1 )», «(i)» as a letter or a numeral, a stray sibling in running text,
+  irregular statutory levels) - measured on six filed papers, it called none of their cited paths absent. Advisory
+  like the pincite: one console line, REPORT.md «Subsection not in the cited section», result.json `subsections`;
+  never a verdict, never the exit code. Whether the cited subsection says what the sentence claims stays a human's
+  question.
 - **A figure a sentence states is held to the one exhibit it cites.** A sentence like «her salary is $178,000
   (Exhibit C-7)» was checked by nothing unless it carried a fact-bank marker `[F-nnn]` - and no real draft we
   measured carries one. Now `check` takes each sentence of a tier A / B draft that cites exactly one exhibit and

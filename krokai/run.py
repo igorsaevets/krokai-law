@@ -38,6 +38,7 @@ from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk
 from .extract import extract_quotes, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
 from . import pincite as pin_mod
+from . import subsections as sub_mod
 from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, left_out, page_of, split_join, zone_of
@@ -468,6 +469,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # 🔴 K180b: a sentence with no [F-nnn] that cites ONE exhibit has its dates, amounts and numbers held to that
     # exhibit's text - an advisory (`exhibit_figures` says why and what it cannot see), never a verdict or the exit code.
     exf = exf_mod.compare(docs, cfg, packs, printer=printer, quiet=quiet)
+    # 🔴 K198b: the subsection path a law citation names, read against the cited section's own text - an advisory
+    # (`subsections` says why and what it cannot see), never a verdict or the exit code.
+    subs = sub_mod.scan(docs, rows, packs, keymap, corpus, cfg.root)
 
     rank = {s: i for i, s in enumerate(ORDER)}
     rows.sort(key=lambda r: (rank.get(r["verdict"], 99), -len(r["sites"])))
@@ -497,6 +501,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "placeholders": plc,                                  # K052
             "exhibit_quotes": exq,                                # K183
             "exhibit_figures": exf,                               # K180b
+            "subsections": subs,                                  # K198b
             "editions": eds, "decisions": decs, "federal": fed,
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
@@ -1308,6 +1313,11 @@ def print_summary(res, lang="en", printer=print):
     pl = pin_mod.console_line(res["rows"])
     if pl:
         printer(pl)
+    # K198b: a cited subsection path the section does not print, a quotation under another subsection - its own line,
+    # whatever the verdict; never in the counts or the exit code (`subsections` says why).
+    sl = sub_mod.console_line(res.get("subsections"))
+    if sl:
+        printer(sl)
     # K046: sentences that cite the fact bank - a red one in tiers A+B counts in the exit code below.
     for ln in facts_mod.console_lines(res.get("facts")):
         printer(ln)
@@ -1430,6 +1440,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += eoir_mod.report_md(res.get("decisions"))                # K043b
     md += cl_mod.report_md(res.get("federal"))                    # K043c
     md += pin_mod.report_md(res["rows"])                          # K111b: every verdict, VERIFIED included
+    md += sub_mod.report_md(res.get("subsections"))               # K198b: every verdict as well
     md += _ocr_md(res, cfg.root)                                  # K024
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
@@ -1561,6 +1572,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "placeholders": res.get("placeholders") or {},                              # K052
                "exhibit_quotes": res.get("exhibit_quotes") or {},                          # K183
                "exhibit_figures": res.get("exhibit_figures") or {},                        # K180b
+               "subsections": res.get("subsections") or {},                                # K198b
                "editions": res.get("editions") or {},
                "decisions": res.get("decisions") or {},                                     # K043b
                "federal": res.get("federal") or {},                                         # K043c

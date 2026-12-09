@@ -18621,6 +18621,171 @@ def suite_k180b_exhibit_figures(tmp):
        == [r.get("verdict") for r in res2.get("rows") or []], (rc1, rc2))
 
 
+def suite_k198b_subsections(tmp):
+    """K198b: the subsection path a law citation names, read against the cited section's own text - an advisory,
+    never a verdict or the exit code. Before it a quotation under an invented paragraph, or under an existing but wrong
+    one, read VERIFIED and MATCHED, and nothing named the path (K198 part 1). Every law text below is INVENTED."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    try:
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+    root = os.path.join(tmp, "k198b", "matter")
+    for d in ("law", "case", "notes"):
+        os.makedirs(os.path.join(root, d))
+    law = {
+        "8CFR-part-997.md":
+            "PART 997 - HARBOR PILOT LICENSES\n\n§ 997.1 Scope of this part. (a) General. This part sets the rules for "
+            "harbor pilot licenses in the fixture port. (b) Other crews. Ferry crews and tug crews are licensed under "
+            "other rules.\n\n§ 997.3 Harbor pilot licenses. (a) Eligibility. A harbor pilot license may be issued to a "
+            "mariner who meets each of these conditions: (1) The mariner holds a master's certificate for vessels of "
+            "class (b) or larger, as the port defines them; (2) The mariner has completed two hundred transits of the "
+            "harbor under the supervision of a senior pilot; and (3) The mariner passes the local knowledge examination "
+            "given by the harbor board. (b) Evidence. ( 1 ) Initial evidence. A petition for a license must be "
+            "accompanied by: (i) The master's certificate itself; (ii) A log of the supervised transits, signed by the "
+            "senior pilot; (iii) Letters from two harbor masters describing the mariner's judgment in heavy weather; "
+            "(iv) Evidence of the mariner's participation, either alone or on a panel, as a judge of the examinations "
+            "of other pilots; and (v) Evidence of the mariner's original contributions of major significance to safe "
+            "navigation in the harbor. ( 2 ) Comparable evidence. If a standard does not readily apply, the mariner may "
+            "submit comparable evidence. (c) Publication. Every fee in this paragraph is published in the harbor "
+            "gazette before the season opens. (d) Fee schedule. Table 1 to Paragraph (d) - Paragraph Contents (1) "
+            "Docking fees (2) Mooring fees (3) Towage fees (1) Docking fees. (i) A vessel under one hundred meters pays "
+            "the base docking fee. (ii) A larger vessel pays twice the base fee. (2) Mooring fees. Mooring is charged "
+            "by the night. Every fee in this paragraph is published in the harbor gazette before the season opens. (3) "
+            "Towage fees. Towage is charged by the hour. (e) Renewal. A license is renewed every five years. (f) "
+            "Records. The harbor office keeps every license record. (g) Seals. Each license bears the harbor seal. (h) "
+            "Weather duty. (1) Storm standby. (i) A pilot on storm standby stays within reach of the harbor office. "
+            "(ii) A pilot on standby may decline a transit only for illness. (2) Fog duty. Pilots share fog duty by "
+            "turns. (i) Suspension. (1) Grounds. The harbor board may suspend a license for drunkenness on duty. (2) "
+            "Notice. The board gives written notice before a suspension takes effect. (j) Appeals. A suspended pilot "
+            "may appeal to the port authority.\n",
+        "8CFR-part-997a.md":
+            "PART 997a - HARBOR CHARTS\n\n§ 997a.2 Chart corrections. (a) Notices. The harbor office publishes chart "
+            "corrections every week. (b) Errors. A pilot who finds an error in a chart reports it the same day.\n",
+        "8USC-1399.md":
+            "§1399. Harbor tolls (a) In general. (1) Every vessel entering the fixture port pays a toll. (2) The toll "
+            "is set as follows: (A) A cargo vessel pays by tonnage. (B) A passenger vessel pays by berth, and (i) a "
+            "vessel with fewer than fifty berths pays half; (ii) a vessel described in this clause that also (a) "
+            "carries mail, or (b) carries pilots, pays nothing. (b) Collection. The harbor office collects the toll "
+            "at the pier.\n",
+        "8USC-1398-fixture-opinion.md":
+            "In this invented fixture opinion the harbor board read 8 U.S.C. § 1398. Pilot fees (a) In general. "
+            "Every pilot pays a yearly fee to the harbor office. The board held that the fee binds retired pilots "
+            "too, and it said so twice in the invented record.\n",
+        "5-USCIS-PM-Q-chapter-7.md":
+            "Chapter 7 - Fixture Harbor Permits\n\nA. Purpose and Background. This invented chapter explains fixture "
+            "harbor permits to officers. B. Eligibility. 1. General Requirements. The applicant must hold a fixture "
+            "permit, as Captain J. C. Brandt noted in the invented harbor history. 2. Weather Experience. The "
+            "applicant must show experience in heavy weather. C. Documentation. Officers review the applicant's log "
+            "of transits and the letters that support it.\n"}
+    for fn, text in law.items():
+        io.open(os.path.join(root, "law", fn), "w", encoding="utf-8").write(text)
+    q_iv = ("Evidence of the mariner's participation, either alone or on a panel, as a judge of the examinations of "
+            "other pilots")
+    q_v = "Evidence of the mariner's original contributions of major significance to safe navigation in the harbor"
+    S = {"P1": 'The rule asks for "%s" (8 C.F.R. § 997.3(b)(1)(iv)).' % q_iv,
+         "P2": 'The rule also asks for "%s" (8 C.F.R. § 997.3(b)(99)).' % q_v,
+         "P3": 'The same rule asks for "%s" (8 C.F.R. § 997.3(b)(1)(iv)).' % q_v,
+         "P4": "The petitioner also relies on 8 C.F.R. § 997.3(z)(42) and on 8 C.F.R. § 995.2, which govern this "
+               "license.",
+         "P5": "Under 8 C.F.R. § 997.3(b)(1)(iv), judging the examinations of other pilots is one of the listed kinds "
+               "of evidence.",
+         "P6": "Under 8 C.F.R. § 997.3(b)(1)(ii), judging the examinations of other pilots is one of the listed kinds "
+               "of evidence.",
+         "lead": 'The part states that "A harbor pilot license may be issued to a mariner who meets each of these '
+                 'conditions: (1) The mariner holds a master\'s certificate" (8 C.F.R. § 997.3(a)(1)).',
+         "twice": 'The board says that "Every fee in this paragraph is published in the harbor gazette before the '
+                  'season opens" (8 C.F.R. § 997.3(d)(2)).',
+         "two": 'The petition includes "Letters from two harbor masters describing the mariner\'s judgment in heavy '
+                'weather" (8 C.F.R. § 997.3(b)(1)(ii); 8 C.F.R. § 997.3(b)(1)(iii)).',
+         "fees": "Towage is set by 8 C.F.R. § 997.3(d)(3).",
+         "solo": '"A suspended pilot may appeal to the port authority" is all the part says about appeals.',
+         "paths": "Comparable evidence is allowed under 8 C.F.R. § 997.3(b)(2). A larger vessel pays twice under "
+                  "8 C.F.R. § 997.3(d)(1)(ii). The examination rule is 8 C.F.R. § 997.3(a)(3). Standby is set by "
+                  "8 C.F.R. § 997.3(h)(1)(ii), notice by 8 C.F.R. § 997.3(i)(2), and the year by "
+                  "8 C.F.R. § 997.3(a)(2)(2025). Charts: 8 C.F.R. § 997a.2(b). Tolls: 8 U.S.C. § 1399(a)(2)(B)(ii)(b). "
+                  "Permits: 5 USCIS-PM Q.7(B)(2).",
+         "bad": "Fog standby is said to stand in 8 C.F.R. § 997.3(h)(3), and the waiver under § 997.3(b)(7) excuses "
+                "the log. Tolls on ferries fall under 8 U.S.C. § 1399(c)(4); permits for tugs under "
+                "5 USCIS-PM Q.7(B)(5).",
+         "quiet": "The opinion reads 8 U.S.C. § 1398(a)(9). Old rules: § 994.6(a)(2) and 8 C.F.R. § 995.2(c)(4)."}
+    io.open(os.path.join(root, "case", "brief.md"), "w", encoding="utf-8").write(
+        "# Fixture petition for a harbor pilot license\n\n" + "\n\n".join(S.values()) + "\n")
+    io.open(os.path.join(root, "notes", "notes.md"), "w", encoding="utf-8").write(
+        "Working note: the tier C draft cites 8 C.F.R. § 997.3(q)(7) and is not read by this check.\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+        "drafts": [{"tier": "A", "label": "brief", "path": "case"}, {"tier": "C", "label": "notes", "path": "notes"}]}))
+    out, buf = os.path.join(root, "out"), io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            rc = cli_main(["check", "--dir", root, "--out", out])
+        except SystemExit as e:
+            rc = e.code
+    con = buf.getvalue()
+    p = os.path.join(out, "result.json")
+    res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    rep = io.open(os.path.join(out, "REPORT.md"), encoding="utf-8").read() if os.path.exists(
+        os.path.join(out, "REPORT.md")) else ""
+    sb = res.get("subsections") or {}
+    absent = {a["cite"]: a for a in sb.get("absent") or ()}
+    els = sb.get("elsewhere") or []
+    nchk = {e["section"]: e for e in sb.get("not_checked") or ()}
+    brief = os.path.join("case", "brief.md")
+    ok("k198b: an invented paragraph «(b)(99)» under a quotation is named, with the deepest part that stands (P2)",
+       (absent.get("8 C.F.R. § 997.3(b)(99)") or {}).get("deepest") == "(b)"
+       and absent["8 C.F.R. § 997.3(b)(99)"].get("file") == brief, sorted(absent))
+    ok("k198b: a bare invented path «(z)(42)» is named, «none of it» stands (P4)",
+       (absent.get("8 C.F.R. § 997.3(z)(42)") or {}).get("deepest") == "", absent.get("8 C.F.R. § 997.3(z)(42)"))
+    ok("k198b: the right words under the existing but wrong «(b)(1)(iv)» - the words' own «(b)(1)(v)» is named (P3)",
+       [(e["cite"], e["stands"], e["path"]) for e in els] == [("8 C.F.R. § 997.3(b)(1)(iv)", "(b)(1)(v)",
+                                                                "(b)(1)(iv)")], els)
+    ok("k198b: ... and only P3: the right words under the right path (P1), a lead-in running into the cited (a)(1), "
+       "words printed twice in the section, two attached citations with one right, a quotation with no citation of "
+       "its own after a paragraph that cites another path - all quiet", len(els) == 1, els)
+    ok("k198b: a paraphrase is never judged - under the right path (P5) or a wrong existing one (P6) - quiet",
+       (sb.get("exists") or 0) > 0 and not [a for a in absent if "(b)(1)(ii)" in a or a == "8 C.F.R. § 997.3(b)(1)(iv)"],
+       sorted(absent))
+    ok("k198b: a cited section with no copy on disk is «not checked», never absent - § 995.2 bare and with a path",
+       (nchk.get("8 CFR § 995.2") or {}).get("count") == 2 and not [a for a in absent if "995.2" in a], nchk)
+    ok("k198b: a decision QUOTING the statute's heading is no copy of it - «1398(a)(9)» not checked, not absent",
+       "8 U.S.C. § 1398" in str(sorted(nchk)) and not [a for a in absent if "1398" in a], (sorted(nchk), sorted(absent)))
+    exist = ["8 C.F.R. § 997.3(b)(2)", "8 C.F.R. § 997.3(d)(1)(ii)", "8 C.F.R. § 997.3(a)(3)",
+             "8 C.F.R. § 997.3(h)(1)(ii)", "8 C.F.R. § 997.3(i)(2)", "8 C.F.R. § 997.3(a)(2)(2025)",
+             "8 C.F.R. § 997a.2(b)", "8 U.S.C. § 1399(a)(2)(B)(ii)(b)", "5 USCIS-PM Q.7(B)(2)",
+             "8 C.F.R. § 997.3(b)(1)(iii)"]
+    unread = [c for c in exist if c in absent or any(c in e.get("cites", ()) for e in nchk.values())]
+    unread += [] if (sb.get("exists") or 0) >= len(exist) else ["the check read %s path(s)" % sb.get("exists")]
+    ok("k198b: real paths read past every trap of the measured walk - the italic «( 2 )», a table of contents inside "
+       "(d), a stray «(b) or» in (a)'s text, «(i)» the roman inside (h) and the letter after it, «(2025)» no marker, a "
+       "part «997a», an irregular statutory level «(ii)(b)», a manual's «B.» / «2.» past an initial «C.» - each READ "
+       "(neither absent nor «not checked»)", not unread, unread)
+    want = {"8 C.F.R. § 997.3(h)(3)": "(h)", "§ 997.3(b)(7)": "(b)", "8 U.S.C. § 1399(c)(4)": "",
+            "5 USCIS-PM Q.7(B)(5)": "(B)"}
+    ok("k198b: invented paths past those traps are refused - (h)(3), a short form «§ 997.3(b)(7)» inheriting its "
+       "section, a statute's (c)(4), a manual's (B)(5)",
+       all((absent.get(c) or {}).get("deepest") == d for c, d in want.items()), {c: absent.get(c) for c in want})
+    ok("k198b: a short form with no full citation of its section before it is not resolved - never named",
+       not [a for a in absent if "994.6" in a] and sb.get("not_resolved") == 1, (sorted(absent), sb.get("not_resolved")))
+    ok("k198b: tier C is not read - «(q)(7)» in the notes is not named",
+       (sb.get("cited") or 0) > 0 and not [a for a in absent if "(q)(7)" in a], sorted(absent))
+    ok("k198b: the console names both counts on one line; never the exit code (rc 0, every quotation VERIFIED)",
+       "🔴 SUBSECTION, tiers A+B: 6 citation(s)" in con and "1 quotation(s) stand in another subsection" in con
+       and rc == 0 and {r["verdict"] for r in res.get("rows") or ()} == {"VERIFIED"}, (rc, con[-600:]))
+    ok("k198b: REPORT.md «Subsection not in the cited section» lists the seven, P3 with its quotation and «(b)(1)(v)»",
+       "## 🔴 Subsection not in the cited section - 7" in rep and "the words stand in 8 CFR § 997.3(b)(1)(v)" in rep
+       and "the deepest that stands: (b)." in rep and "8 CFR § 995.2 (2)" in rep, rep[:400])
+    r = sub._Reader("(a) One. (b) Two. (1) Three (i) four.", 0, 37, sub._GRAMMAR["cfr"]) if sub else None
+    ok("k198b: the reader's own pins - «(b)(1)(i)» stands, «(c)» and «(b)(2)» do not, «(a)» spans to «(b)»",
+       r is not None and r.chain(("b", "1", "i")) is not None and r.chain(("c",)) is None
+       and r.chain(("b", "2")) is None and r.chain(("a",)) == (0, 9), r and (r.chain(("a",)), r.chain(("b", "1", "i"))))
+    ok("k198b: a citation string's path stops at a token that is no marker («(2025)», «(cleaned)»)",
+       sub is not None and sub.parse("8 C.F.R. § 997.3(a)(2)(2025)") == ("cfr", "997.3", ("a", "2"))
+       and sub.parse("8 U.S.C. § 1399(a)(cleaned)") == ("usc", "1399", ("a",)), sub and sub.parse("8 U.S.C. § 1399(a)"))
+
+
 def suite_k182_condition_tails(tmp):
     """K182 (2026-12-08): a quotation that stops before a condition that is not a conjunction. The Policy Manual's
     judging example ends «…, as evidenced by a request from the journal to the person to do the review, accompanied by
@@ -19563,6 +19728,7 @@ def main():
         suite_k232_precedents_in_sources(tmp)
         suite_k231_cfr_file_names(tmp)
         suite_k180b_exhibit_figures(tmp)
+        suite_k198b_subsections(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

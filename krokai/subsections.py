@@ -1,0 +1,613 @@
+"""K198b - the subsection path a law citation names, read against the cited section's own text on disk.
+
+🔴 K198 (2026-12-09): the address key of a law citation stops at the CFR part, the U.S.C. / INA section and the Policy
+Manual chapter (`citations.Pack.keys`), so the path a drafter writes after it - the part a model most often invents -
+was never read: a quotation under an invented paragraph «(h)(99)», or under an existing but wrong one, read VERIFIED
+and its address MATCHED, and a bare citation of an invented paragraph was listed only among «paragraphs citing the law
+with no quotation». Measured on six filed papers (private record K198): 146 subsection paths cited, every one real.
+A plain walk over the markers of the corpus text called 12 of 118 real ones of a filed petition absent - a table of
+contents printed inside the section, eCFR's italic markers extracted as «( 1 )», «(i)» read as the numeral after
+«(h)», a stray «(b)» quoted in running text - so the reader below is the one that measurement settled on: every
+structural occurrence of each marker is tried, «(i)» is a letter only when «(j)» comes before «(ii)», a sibling
+boundary must open like a heading or a sentence, and an irregular statutory level takes the marker's own type. It
+named none of the 146 absent and refused every invented path it was given.
+
+What is read, for tiers A and B:
+* S1 - every law citation the packs find (CFR, U.S.C., INA, the Policy Manual) whose string carries a path, quoted or
+  not. A short form («§ 245(k)(2)», «Section 214.2(f)») inherits the body of the last full citation of the same
+  section in the same draft; with none before it, it is not resolved (counted, never named). The cited section is
+  found by its OWN heading in the files `KeyMap.resolve` offers - «§ 204.5 Title. (a)» in a CFR part, «§1255. Title»
+  with its «(a)» close behind in a U.S.C. page - never by a decision or a memo that quotes it. No copy of the section
+  on disk: «not checked», never «absent». A Policy Manual path is read through the chapter's own headings («B.
+  Title», then «2. Title» before the next letter), two levels deep.
+* S2 - every quotation the corpus holds, at every place a filed draft writes it, against the paths of the citations
+  attached to that place (the same paragraph, within K023's near ring, and the product's own attachment of the first
+  place): when the cited section holds the words but none of the cited paths does - no occurrence of the words in any
+  copy overlaps the path or a descendant - the words' own subsection is named. Words outside the cited section are no
+  finding here: the source they come from is often named beside it (the address layer reads that).
+
+🔴 NEVER a verdict, never the exit code - K111's rule for the pincite: a gate here would reward deleting the path, the
+one thing that makes the point checkable. One console line, a REPORT.md section «Subsection not in the cited
+section», result.json `subsections`. And meaning stays a human's: «none of the sentence's words stand in the cited
+subsection» fired 34 times on the papers with 0 real errors (the drafter's own vocabulary, a parent's lead-in) and is
+not built, as a flag or as an ordering key.
+"""
+
+import os
+import re
+
+from .extract import _alnum_projection, _occurrences, _PARA_BREAK
+
+LOUD = ("absent", "elsewhere")
+TIERS = "AB"
+NEAR = 140                                   # K023's near ring: the citations a quotation's place is addressed by
+READINGS = 8                                 # readings of one path a quotation's place is held against (`_Reader`)
+
+# ----------------------------------------------------------------------------------------- the citation as written
+_P = r"((?:\([^()\s]{1,8}\))*)"
+_RX = (
+    ("cfr", re.compile(r"\b(\d{1,2})\s*C\.?\s?F\.?\s?R\.?\s*(?:§+\s*|Sections?\s+|Secs?\.\s*|Parts?\s+)?"
+                       r"(\d{1,4}[a-z]?)\.(\d{1,4}[a-z]?)" + _P, re.I)),
+    ("usc", re.compile(r"\b(\d{1,2})\s*U\.?\s?S\.?\s?C\.?\s*(?:§+\s*|Sections?\s+|Secs?\.\s*)?(\d{1,5}[A-Za-z]?)" + _P,
+                       re.I)),
+    ("ina", re.compile(r"\bINA\b\s*(?:§+\s*|Sections?\s+|Secs?\.\s*)?(\d{3}[A-Ca-c]?)(?![0-9])" + _P)),
+    ("ina", re.compile(r"(?:\bSections?\s+|\bSecs?\.\s*|§+\s*)(\d{3}[A-Ca-c]?)(?![0-9.])" + _P +
+                       r",?\s+of\s+the\s+(?:INA\b|Immigration\s+and\s+Nationality\s+Act\b)", re.I)),
+    ("pm", re.compile(r"\b(\d{1,2})\s*(?:USCIS[-\s]?)?PM\s*([A-Z])\.?\s?(\d{1,2})" + _P)),
+    ("bare", re.compile(r"(?:§+\s*|\bSections?\s+|\bSecs?\.\s*)(\d{1,4}[A-Za-z]?(?:\.\d{1,4}[a-z]?)?)(?![0-9])" + _P)),
+)
+# A path token is a marker («(a)», «(12)», «(iv)», «(B)», «(aa)»); «(2025)» or «(cleaned)» after a citation is not.
+_PATH_ITEM = re.compile(r"(?:[a-z]{1,2}|[0-9]{1,3}|[A-Z]{1,2}|[ivxlc]{1,7}|[IVXLC]{1,7})$")
+
+
+def _path(raw):
+    out = []
+    for t in re.findall(r"\(([^()\s]{1,8})\)", raw or ""):
+        if not _PATH_ITEM.match(t):
+            break
+        out.append(t)
+    return tuple(out)
+
+
+def parse(cite):
+    """`(body, section, path)` of one citation string the packs found - body «cfr» / «usc» / «ina» / «pm» / «bare»,
+    `section` as written («204.5», «1255», «245», «A.10»), `path` its markers; None when it names no section."""
+    for body, rx in _RX:
+        m = rx.search(cite)
+        if not m:
+            continue
+        g = m.groups()
+        if body == "cfr":
+            return body, "%s.%s" % (g[1], g[2]), _path(g[3])
+        if body == "usc":
+            return body, g[1], _path(g[2])
+        if body == "ina":
+            return body, g[0].lower(), _path(g[1])
+        if body == "pm":
+            return body, "%s.%s" % (g[1].upper(), g[2]), _path(g[3])
+        return body, g[0], _path(g[1])
+    return None
+
+
+def hits_of(body, packs):
+    """Every law citation in a draft that names a section: `[{"cite", "start", "end", "kind", "key", "sec", "path",
+    "how"}]` in page order - `kind` «cfr» / «usc» / «pm» (an INA section is its U.S.C. alias), `key` the address key,
+    `sec` the section id the corpus prints («204.5», «1255», «A.10»), `how` «full» / «inherited» / «not resolved»."""
+    found = packs.find_positions(body or "", ends=True)
+    found = [h for h in found if not any(o[1] <= h[1] and h[2] <= o[2] and (o[2] - o[1]) > (h[2] - h[1])
+                                         for o in found)]             # «§ 204.5(h)» inside «8 C.F.R. § 204.5(h)»
+    out, memory = [], {}
+    for cite, st, en in found:
+        p = parse(cite)
+        if p is None:
+            continue
+        body_k, sec, path = p
+        h = {"cite": cite, "start": st, "end": en, "path": path, "how": "full"}
+        if body_k == "bare":
+            mem = memory.get(sec)
+            if mem is None:
+                if path:
+                    h.update(kind="", key=None, sec=sec, how="not resolved")
+                    out.append(h)
+                continue
+            h.update(kind=mem[0], key=mem[1], sec=mem[2], how="inherited")
+            out.append(h)
+            continue
+        keys = sorted(k for k in packs.keys([cite]) if k and k[0] in ("cfr", "usc", "pm"))
+        if not keys:
+            continue
+        key = keys[0]
+        kind = key[0]
+        sid = sec if kind in ("cfr", "pm") else str(key[2])
+        h.update(kind=kind, key=key, sec=sid)
+        memory[sec] = (kind, key, sid)                                 # «INA § 245» -> «§ 245(k)» later
+        out.append(h)
+    return out
+
+
+# --------------------------------------------------------------------------------------- the section's own text
+_CFR_HEAD = re.compile(r"§\s?(\d{1,4}[a-z]?)\.(\d{1,4}[a-z]?)\s+[A-Z][^§]{2,400}?\.\s*(?=\(a\)|\[Reserved\]|[A-Z])")
+_USC_HEAD = re.compile(r"§\s?(\d{1,5}[a-z]?)\s?[.\-–—]\s*[A-Z]")
+_USC_END = re.compile(r"\(June 27, 1952|Editorial Notes|Statutory Notes|\bAmendments\s+\d{4}")
+_CITED_HERE = re.compile(r"(?:\bof|\bunder|\bin|\bsee|\band|\bto|\btitle|C\.?\s?F\.?\s?R\.?|U\.?\s?S\.?\s?C\.?)\s*$", re.I)
+
+
+def sections_in(text, kind):
+    """`{section id: (start, end)}` - each section whose OWN heading the text prints. A CFR heading is «§ 204.5 Title.»
+    followed by «(a)», «[Reserved]» or a capital; a U.S.C. heading «§1255. Title» with its «(a)» within 500 characters.
+    A heading cited in prose («under § 204.5», «8 U.S.C. § 1255. …» in a decision) is no heading. Of two headings of
+    one section the longer span is the section (a heading in a list of sections spans nothing)."""
+    out = {}
+    if kind == "cfr":
+        heads = [(m.group(1) + "." + m.group(2), m.start()) for m in _CFR_HEAD.finditer(text)
+                 if "(a)" in text[m.end():m.end() + 40] or text[m.end():m.end() + 1].isupper()]
+        heads = [h for h in heads if not _CITED_HERE.search(text[max(0, h[1] - 12):h[1]])]
+        for i, (sid, st) in enumerate(heads):
+            en = heads[i + 1][1] if i + 1 < len(heads) else len(text)
+            if sid not in out or (en - st) > (out[sid][1] - out[sid][0]):
+                out[sid] = (st, en)
+    elif kind == "usc":
+        for m in _USC_HEAD.finditer(text):
+            sid = m.group(1)
+            if sid in out or _CITED_HERE.search(text[max(0, m.start() - 12):m.start()]):
+                continue
+            if "(a)" not in text[m.end():m.end() + 500]:
+                continue
+            em = _USC_END.search(text, m.end())
+            out[sid] = (m.start(), em.start() if em else len(text))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ the marker chain
+_GRAMMAR = {"cfr": ("lower", "digit", "rlower", "upper", "digit", "rlower"),
+            "usc": ("lower", "digit", "upper", "rlower", "rupper", "dlower")}
+_TYPES = ("lower", "digit", "upper", "rlower", "rupper", "dlower")
+_ROM = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
+_MARK = re.compile(r"\( ?([a-z]{1,2}|[0-9]{1,3}|[A-Z]{1,2}|[ivxlc]{1,7}|[IVXLC]{1,7}) ?\)")      # eCFR italic «( 1 )»
+_STRONG = re.compile(r"(?:paragraphs?|subsections?|subparagraphs?|clauses?|subclauses?|items?|sections?|§+|through|"
+                     r"under|of|see|in|by|at|to the|described|title|and/or)\s*$", re.I)
+_OPENS = re.compile(r" ?(?:[A-Z\[]|\(\S{1,4}\) ?[A-Z])")
+
+
+def _toroman(n):
+    out = ""
+    for v, s in ((100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+        while n >= v:
+            out += s
+            n -= v
+    return out
+
+
+def _roman(t):
+    if not t or any(ch not in _ROM for ch in t):
+        return None
+    tot, prev = 0, 0
+    for ch in reversed(t):
+        v = _ROM[ch]
+        tot = tot - v if v < prev else tot + v
+        prev = max(prev, v)
+    return tot if tot > 0 and _toroman(tot) == t else None
+
+
+def _val(tok, typ):
+    if typ == "lower":
+        return ord(tok) - 96 if len(tok) == 1 and "a" <= tok <= "z" else None
+    if typ == "upper":
+        return ord(tok) - 64 if len(tok) == 1 and "A" <= tok <= "Z" else None
+    if typ == "digit":
+        return int(tok) if tok.isdigit() else None
+    if typ == "rlower":
+        return _roman(tok) if tok.islower() else None
+    if typ == "rupper":
+        return _roman(tok.lower()) if tok.isupper() else None
+    if typ == "dlower":
+        return ord(tok[0]) - 96 if len(tok) == 2 and tok[0] == tok[1] and tok.islower() else None
+    return None
+
+
+def _tok(v, typ):
+    if v is None or v < 1:
+        return None
+    if typ in ("lower", "upper", "dlower") and v > 26:
+        return None
+    return {"lower": lambda: chr(96 + v), "upper": lambda: chr(64 + v), "digit": lambda: str(v),
+            "rlower": lambda: _toroman(v), "rupper": lambda: _toroman(v).upper(),
+            "dlower": lambda: chr(96 + v) * 2}[typ]()
+
+
+def _structural(text, lo, s, e):
+    """Is the marker at text[s:e] a paragraph's own marker? A run «(f)(6)(i)» is judged by what stands before its
+    HEAD: a word, a digit («1255(k)(1)» - a citation) or a cross-reference word («paragraph (f)», «under (b)») is not."""
+    nx = text[e:e + 1]
+    if nx and nx not in " (":
+        return False
+    k = s
+    while k > lo and text[k - 1] == ")":
+        j = text.rfind("(", max(lo, k - 12), k - 1)
+        if j < 0:
+            break
+        k = j
+    if k > lo and text[k - 1].isalnum():
+        return False
+    return not _STRONG.search(text[max(lo, k - 30):k])
+
+
+class _Reader(object):
+    """The loose chain search over one section of one file (memoised - S1 and S2 ask the same section many times)."""
+
+    def __init__(self, text, lo, hi, gram):
+        self.text, self.lo, self.hi, self.gram = text, lo, hi, gram
+        self._occ, self._chain, self.proj = {}, {}, None
+
+    def occ(self, tok, a, b):
+        k = (tok, a, b)
+        if k not in self._occ:
+            self._occ[k] = [(m.start(), m.end()) for m in _MARK.finditer(self.text, a, b)
+                            if m.group(1) == tok and _structural(self.text, self.lo, m.start(), m.end())]
+        return self._occ[k]
+
+    def _typ(self, tok, level):
+        if _val(tok, self.gram[level]) is not None:
+            return self.gram[level]
+        for t in _TYPES:                                          # an irregular level (INA «(H)(i)(b)»)
+            if _val(tok, t) is not None:
+                return t
+        return None
+
+    def spans(self, toks):
+        """Every `(start, end)` the path `toks` can be read at - each marker structural, inside its parent; [] when
+        none. Every occurrence is tried: a table of contents printed inside the section is one reading, the paragraph
+        itself another, and only all of them together say where a quotation stands."""
+        return self._readings(toks, READINGS)
+
+    def chain(self, toks):
+        """The first reading of `toks`, or None - enough to say the path stands (the search stops at it)."""
+        sp = self._readings(toks, 1)
+        return sp[0] if sp else None
+
+    def _readings(self, toks, cap):
+        # K198b: ALL readings of a path are a search tree with no bound of its own (a long statute prints a «(A)» or an
+        # «(i)» at every depth, and each is tried). A guard, not a measured cost: the existence question stops at the
+        # first reading, the location question takes at most READINGS (on the six filed papers a run took as long
+        # either way, and as long as before this module).
+        toks = tuple(toks)
+        if not toks or len(toks) > len(self.gram):
+            return []
+        k = (toks, cap)
+        if k not in self._chain:
+            out = []
+            self._search(toks, 0, self.lo, self.hi, out, cap)
+            self._chain[k] = out
+        return self._chain[k]
+
+    def _search(self, toks, level, a, b, out, cap):
+        tok = toks[level]
+        typ = self._typ(tok, level)
+        if typ is None:
+            return
+        nxt = _tok(_val(tok, typ) + 1, typ)
+        for s, e in self.occ(tok, a, b):
+            if len(out) >= cap:
+                return
+            end = b
+            if nxt:
+                o = [x for x in self.occ(nxt, e, b) if _OPENS.match(self.text, x[1])]
+                alt = {"lower": "rlower", "rlower": "lower", "upper": "rupper", "rupper": "upper"}.get(typ)
+                if alt and _val(nxt, alt) is not None:     # «(i)» after «(h)»: the letter only if «(j)» comes first
+                    alt_next, own_next = _tok(_val(nxt, alt) + 1, alt), _tok(_val(nxt, typ) + 1, typ)
+                    keep = []
+                    for x in o:
+                        ao = self.occ(alt_next, x[1], b) if alt_next else []
+                        oo = self.occ(own_next, x[1], b) if own_next else []
+                        if ao and (not oo or ao[0][0] < oo[0][0]):
+                            continue
+                        keep.append(x)
+                    o = keep
+                if o:
+                    end = o[0][0]
+            if level == len(toks) - 1:
+                if (s, end) not in out:
+                    out.append((s, end))
+                continue
+            self._search(toks, level + 1, e, end, out, cap)
+
+    def deepest(self, toks):
+        """How many leading markers of `toks` stand (0: not even the first)."""
+        n = 0
+        while n < len(toks) and self.chain(toks[:n + 1]):
+            n += 1
+        return n
+
+    def locate(self, o):
+        """The deepest path whose span holds offset `o` (the words' own subsection), level by level."""
+        path = ()
+        for level in range(len(self.gram)):
+            hit = None
+            for n in range(1, 60):
+                tok = _tok(n, self.gram[level])
+                if tok is None:
+                    break
+                if any(a <= o < b for a, b in self.spans(path + (tok,))):
+                    hit = tok
+                    break
+            if hit is None:
+                break
+            path += (hit,)
+        return path
+
+
+# -------------------------------------------------------------------------------------------- the Policy Manual
+def _pm_heading(letter_or_num):
+    return re.compile(r"(?<![A-Za-z0-9.,$/])" + re.escape(letter_or_num) + r"\.\s*(?=[A-Z])")
+
+
+def _pm_deepest(text, path):
+    """How many of a Policy Manual path's two levels stand in a chapter's text («B. Title», then «2. Title» before the
+    next letter's heading); None when the path is not that shape. A boundary must follow a sentence end (an initial
+    «C.» in a name does not end section B)."""
+    if not path or len(path) > 2 or not (len(path[0]) == 1 and path[0].isupper()):
+        return None
+    if len(path) == 2 and not path[1].isdigit():
+        return None
+    heads = [m.start() for m in _pm_heading(path[0]).finditer(text)]
+    if not heads:
+        return 0
+    if len(path) == 1:
+        return 1
+    nxt = re.compile(r"(?:(?<=[a-z0-9][.:;!?])|(?<=[\])\"”’]))\s*" + chr(ord(path[0]) + 1) + r"\.\s*(?=[A-Z])")
+    sub = _pm_heading(path[1])
+    for h in heads:
+        m = nxt.search(text, h + 2)
+        if sub.search(text, h + 2, m.start() if m else len(text)):
+            return 2
+    return 1
+
+
+# ------------------------------------------------------------------------------------------------------ the scan
+def _fmt(path):
+    return "".join("(%s)" % t for t in path)
+
+
+def _label(h):
+    if h["kind"] == "cfr":
+        return "%s CFR § %s" % (h["key"][1], h["sec"])
+    if h["kind"] == "usc":
+        return "%s U.S.C. § %s" % (h["key"][1], h["sec"])
+    if h["kind"] == "pm":
+        return "%s USCIS-PM %s" % (h["key"][1], h["sec"])
+    return h["sec"]
+
+
+class _Sections(object):
+    """The copies of each cited section on disk, each with its reader - built on first use, once per scan."""
+
+    def __init__(self, corpus, keymap):
+        self.corpus, self.keymap = corpus, keymap
+        self._files, self._held, self._readers = {}, {}, {}
+
+    def _sections(self, path, kind):
+        k = (path, kind)
+        if k not in self._files:
+            self._files[k] = sections_in(self.corpus.text_of(path), kind)
+        return self._files[k]
+
+    def holders(self, h):
+        """`[(path, reader-or-text)]` - the files holding the section's own text (a PM chapter: the chapter's files)."""
+        k = (h["kind"], tuple(h["key"]), h["sec"])
+        if k in self._held:
+            return self._held[k]
+        out = []
+        for p in sorted(self.keymap.resolve(tuple(h["key"])) or ()):
+            if h["kind"] == "pm":
+                out.append((p, self.corpus.text_of(p)))
+                continue
+            sp = self._sections(p, h["kind"]).get(h["sec"])
+            if sp:
+                rk = (p, h["sec"], h["kind"])
+                if rk not in self._readers:
+                    self._readers[rk] = _Reader(self.corpus.text_of(p), sp[0], sp[1], _GRAMMAR[h["kind"]])
+                out.append((p, self._readers[rk]))
+        self._held[k] = out
+        return out
+
+
+def _rel(p, root):
+    try:
+        return os.path.relpath(p, root) if root else p
+    except ValueError:
+        return p
+
+
+def _existence(h, secs, root):
+    """S1 for one citation: `{"state": "exists" | "absent" | "not checked", ...}`."""
+    copies = secs.holders(h)
+    if not copies:
+        return {"state": "not checked", "why": "the cited section's own text is not in your corpus"}
+    if h["kind"] == "pm":
+        ds = [_pm_deepest(t, h["path"]) for _p, t in copies]
+        if any(d is None for d in ds):
+            return {"state": "not checked", "why": "a Policy Manual path deeper than a section and its numbered part"}
+        best = max(ds)
+    else:
+        best = max(r.deepest(h["path"]) for _p, r in copies)
+    if best == len(h["path"]):
+        return {"state": "exists"}
+    return {"state": "absent", "deepest": _fmt(h["path"][:best]), "copies": [_rel(p, root) for p, _r in copies]}
+
+
+def _words_at(r, quote):
+    """Every `(start, end)` where ALL the quotation's letters and digits stand in a row inside the reader's section -
+    punctuation, case and spacing aside, never a prefix. 🔴 K198b, measured on a filed petition: the first eight words
+    of a short phrase quoted from ANOTHER section stood in the cited section's text as well, and the quotation read
+    «stands in» a subsection it never came from - a phrase of the cited section is not the quotation."""
+    if r.proj is None:
+        r.proj = _alnum_projection(r.text[r.lo:r.hi])
+    return [(r.lo + s, r.lo + e) for s, e in _occurrences(r.proj, quote)]
+
+
+def _attached(hits, body, s, e):
+    """The citations addressing the quotation written at body[s:e]: outside it, within the near ring, in its paragraph."""
+    out = []
+    for h in hits:
+        if s <= h["start"] < e or not (s - NEAR <= h["start"] < e + NEAR):
+            continue
+        gap = body[h["end"]:s] if h["end"] <= s else body[e:h["start"]]
+        if _PARA_BREAK.search(gap):
+            continue
+        out.append(h)
+    return out
+
+
+def _placement(row, h, secs, root):
+    """S2 for one cited path: `("inside" | "elsewhere" | "outside" | "absent" | "not checked", detail)`."""
+    copies = secs.holders(h)
+    if not copies or h["kind"] == "pm":
+        return "not checked", None
+    where = row.get("where_abs") or ""
+    copies = sorted(copies, key=lambda c: c[0] != where)                # the file the verdict was read from first
+    seen, other = False, None
+    for p, r in copies:
+        sps = r.spans(h["path"])
+        if not sps:
+            continue
+        seen = True
+        for o, z in _words_at(r, row["quote"]):
+            if any(o < b and a < z for a, b in sps):                 # overlap: a lead-in running into the path counts
+                return "inside", None
+            if other is None:
+                other = (p, r.locate(o))
+    if not seen:
+        return "absent", None
+    if other is None:
+        return "outside", None
+    return "elsewhere", {"stands": _fmt(other[1]), "in": _rel(other[0], root)}
+
+
+def scan(docs, rows, packs, keymap, corpus, root=None, tiers=TIERS):
+    """K198b over one run: `{"cited", "exists", "absent", "elsewhere", "not_checked", "not_resolved"}` - `absent` /
+    `elsewhere` / `not_checked` are lists, grouped by draft file and citation. `docs` is `scan_matter`'s
+    `[(tier, rel, body, mtime)]`, `rows` its checked quotations."""
+    secs = _Sections(corpus, keymap)
+    res = {"cited": 0, "exists": 0, "absent": [], "elsewhere": [], "not_checked": [], "not_resolved": 0}
+    bodies, hits_by = {}, {}
+    absent, nchk = {}, {}
+    for t, rel, body, _m in docs:
+        if t[:1] not in tiers:
+            continue
+        hs = hits_of(body, packs)
+        bodies[rel], hits_by[rel] = body, hs
+        for h in hs:
+            if not h["path"]:
+                # no path to read - but a section with no copy on disk is named «not checked» all the same (an
+                # invented section number is the same class as an invented paragraph, and only a copy can answer)
+                ex = {"state": "exists"} if h["how"] == "not resolved" or secs.holders(h) else \
+                    {"state": "not checked", "why": "the cited section's own text is not in your corpus"}
+            elif h["how"] == "not resolved":
+                res["cited"] += 1
+                res["not_resolved"] += 1
+                continue
+            else:
+                res["cited"] += 1
+                ex = _existence(h, secs, root)
+            if not h["path"] and ex["state"] == "exists":
+                continue
+            if ex["state"] == "exists":
+                res["exists"] += 1
+            elif ex["state"] == "absent":
+                k = (rel, h["cite"])
+                if k not in absent:
+                    absent[k] = {"file": rel, "tier": t[:1], "cite": h["cite"], "section": _label(h),
+                                 "path": _fmt(h["path"]), "deepest": ex["deepest"], "copies": ex["copies"], "count": 0}
+                absent[k]["count"] += 1
+            else:
+                k = _label(h)
+                e = nchk.setdefault(k, {"section": k, "why": ex["why"], "cites": [], "count": 0})
+                e["count"] += 1
+                if h["cite"] not in e["cites"]:
+                    e["cites"].append(h["cite"])
+    res["absent"] = list(absent.values())
+    res["not_checked"] = sorted(nchk.values(), key=lambda e: e["section"])
+    for row in rows:
+        if not row.get("where_abs"):
+            continue
+        for site in row.get("sites") or ():
+            if site["tier"][:1] not in tiers or site["file"] not in bodies:
+                continue
+            body, hs = bodies[site["file"]], hits_by[site["file"]]
+            places = _occurrences(_alnum_projection(body), row["quote"])
+            first = min(places)[0] if places else None
+            att = (site.get("attached") or {})
+            att_cites = att.get("cites") or [] if att.get("to") == "legal" else []
+            for s, e in places:
+                cited = _attached(hs, body, s, e)
+                if s == first:
+                    for c in att_cites:                       # the product's attachment (a caption above, a list item)
+                        cand = [h for h in hs if h["cite"] == c and h not in cited]
+                        if cand:
+                            cited.append(min(cand, key=lambda h: abs(h["start"] - s)))
+                cited = [h for h in cited if h["path"] and h["how"] != "not resolved" and h["kind"] in ("cfr", "usc")]
+                if not cited:
+                    continue
+                found = [(h, _placement(row, h, secs, root)) for h in cited]
+                if any(st == "inside" for _h, (st, _d) in found):
+                    continue
+                for h, (st, d) in found:
+                    if st != "elsewhere":
+                        continue
+                    item = {"file": site["file"], "tier": site["tier"][:1], "cite": h["cite"], "section": _label(h),
+                            "path": _fmt(h["path"]), "stands": d["stands"], "in": d["in"],
+                            "quote": row["quote"][:300], "verdict": row.get("verdict", "")}
+                    if item not in res["elsewhere"]:
+                        res["elsewhere"].append(item)
+    return res
+
+
+def loud_count(res):
+    return len((res or {}).get("absent") or ()) + len((res or {}).get("elsewhere") or ())
+
+
+def console_line(res):
+    if not loud_count(res):
+        return ""
+    return ("🔴 SUBSECTION, tiers A+B: %d citation(s) name a subsection the cited section does not print, %d "
+            "quotation(s) stand in another subsection than the one cited - whatever the verdict; REPORT.md «Subsection "
+            "not in the cited section» names them. Not in the exit code: fix the path, never delete it."
+            % (len(res["absent"]), len(res["elsewhere"])))
+
+
+def report_md(res):
+    """REPORT.md: 🔴 every citation whose path no copy of the cited section prints, and every quotation whose words
+    stand in another subsection of the cited section than the one cited; then one line for the sections not on disk."""
+    res = res or {}
+    md = []
+    n = loud_count(res)
+    if n:
+        md += ["## 🔴 Subsection not in the cited section - %d" % n, "",
+               "The citation names a subsection path, and no copy of the cited section on disk prints it - or the "
+               "quotation's words stand in another subsection of the section than the one cited. Listed whatever the "
+               "verdict: a VERIFIED quotation under a path that is not there sends the reader to other words or to "
+               "nothing. Read against your copy - an amendment can renumber a paragraph. Not in the exit code: fix the "
+               "path, never delete it.", ""]
+        j = 0
+        for a in res.get("absent") or ():
+            j += 1
+            md += ["### %d. [%s] %s - no %s in %s" % (j, a["tier"], a["cite"], a["path"], a["section"]), "",
+                   "In `%s` (%d time%s): %s as %s prints it has no %s; the deepest that stands: %s." % (
+                       a["file"], a["count"], "" if a["count"] == 1 else "s", a["section"],
+                       ", ".join("`%s`" % c for c in a["copies"][:3]), a["path"],
+                       a["deepest"] or "none of it"), ""]
+        for e in res.get("elsewhere") or ():
+            j += 1
+            md += ["### %d. [%s] %s - the words stand in %s - %s" % (j, e["tier"], e["cite"], e["stands"] or "the "
+                                                                       "section's own lead-in", e["verdict"]), "",
+                   "> %s" % e["quote"].replace("\n", " "), "",
+                   "In `%s`: the words stand in %s%s of `%s`, not in the cited %s." % (
+                       e["file"], e["section"], e["stands"], e["in"], e["path"]), ""]
+    nc = res.get("not_checked") or []
+    if nc:
+        line = "; ".join("%s (%d)" % (e["section"], e["count"]) for e in nc[:12]) + (" …" if len(nc) > 12 else "")
+        if not n:
+            md += ["## Subsection paths not checked - %d" % sum(e["count"] for e in nc), ""]
+        md += ["Not checked - the cited section's own text is not in your corpus (or a Policy Manual path runs deeper "
+               "than its numbered part): %s." % line, ""]
+    return md
