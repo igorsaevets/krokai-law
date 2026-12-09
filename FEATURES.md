@@ -794,8 +794,8 @@ hash stable across days. Only READING the extracted text catches it.
 
 If any of the three is missing, the download is **deleted from the inbox immediately** and the
 command exits non-zero with the list of missing criteria. There is no `--force` flag: a file
-that lands in the precedents folder becomes a primary source, and forcing a wrong one in is the
-failure this module exists to catch.
+that lands in your sources becomes a primary source, and forcing a wrong one in is the failure
+this module exists to catch.
 
 ### Case-insensitive, whitespace-collapsed, first 200 KB
 
@@ -809,7 +809,7 @@ failure this module exists to catch.
 
 ### Exit codes
 
-- `0` — verified and saved to `<matter>/precedents/`.
+- `0` — verified and filed into the matter's sources (or the same bytes were already there).
 - `2` — empty criterion (a caller from Python passed an empty string; the CLI already refuses).
 - `3` — download refused (host classifier, HTTP, empty body).
 - `4` — extraction failed (no text layer, missing engine, corrupt file).
@@ -817,8 +817,13 @@ failure this module exists to catch.
 
 ### What lands on disk when it works
 
-The verified precedent is moved from the inbox into `<matter>/precedents/` (override with
-`--into`) and its `.meta.json` gains a `verified_criteria` block:
+The verified precedent is moved from the inbox into the matter's first sources folder (`law/`
+on every `init` matter), so the next `check` compares quotations with it; it gets its row in
+the library index, and its `.meta.json` gains a `verified_criteria` block. The same bytes
+already in the sources are not copied twice. `--into` saves elsewhere, and a folder outside
+`sources` is named as such, because `check` does not read it. An earlier krokai saved the
+decision into `<matter>/precedents/`, which no matter's `sources` named: `check` lists any file
+still there, with the `fetch-precedent` command that files it.
 
 ```json
 {

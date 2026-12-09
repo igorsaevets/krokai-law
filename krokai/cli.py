@@ -234,6 +234,8 @@ def cmd_check(a):
     cfg = load(a.dir)
     for kind, p in cfg.missing_paths():
         print("🔴 configured %s folder does not exist: %s" % (kind, p))
+    from .precedent import print_saved_outside
+    print_saved_outside(cfg)                    # K232: decisions an older fetch-precedent left outside «sources»
     res = scan_matter(cfg, only=a.only, tiers=a.tiers, quiet=a.quiet)
     from . import checkrecord
     if res is None:
@@ -2063,7 +2065,8 @@ def build_parser():
                    help="the deciding body as the decision prints it: 'Decided by Board' (I&N Dec. "
                         "volumes 8-22 print no 'BIA' of their own), 'BIA', 'AAO', 'Ninth Circuit'")
     p.add_argument("--into", metavar="DIR",
-                   help="destination folder for successful writes (default: <matter>/precedents)")
+                   help="destination folder for successful writes (default: the matter's first «sources» "
+                        "folder, law/ - where `check` reads; a folder outside «sources» is named as such)")
     p.add_argument("--allow-unknown-source", action="store_true",
                    help="the host is not on any list this tool knows; you have looked at it")
     p.add_argument("--timeout", type=int, default=45)

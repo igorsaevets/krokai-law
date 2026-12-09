@@ -92,6 +92,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
 
 ### Fixed
+- **A decision `fetch-precedent` verified is now compared by `check`.** It was saved into `<matter>/precedents/`, a
+  folder no matter's `sources` named: the next `check` read none of it and called the decision just verified «not in
+  your sources», and a new matter with nothing else on disk stopped at «The corpus is EMPTY». The verified decision
+  now goes into the matter's first sources folder (`law/`), with its row in the library index, so `close` does not
+  report it as unindexed; the same bytes already in the sources are not copied twice; a save outside `sources`
+  (`--into`) is named; and the command no longer tells you to `intake` the file it files itself. In a matter made
+  before this change, `check` names every file left in `precedents/` with the `fetch-precedent` command that files it.
+  A decision that fails the party / subject / court check is still kept nowhere.
 - **A quotation that stops before «, accompanied by proof …», «, until …», «, not to exceed …» is a truncation.**
   The Policy Manual's judging example reads «Peer reviewing for a scholarly journal, as evidenced by a request from
   the journal to the person to do the review, accompanied by proof that the review was actually completed»; quoted up

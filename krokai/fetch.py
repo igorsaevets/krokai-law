@@ -225,7 +225,7 @@ def _refused(url, printer):
 
 
 def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, printer=print,
-              inbox_dir=None, outcome=None, redirects=True):
+              inbox_dir=None, outcome=None, redirects=True, hint=True):
     """Download one URL into the inbox, byte for byte. Returns the meta dict, or None.
 
     Nothing here interprets, summarises or rewrites the body. The bytes that arrive are the bytes
@@ -384,9 +384,12 @@ def fetch_url(url, root, cfg=None, packs=None, allow_unknown=False, timeout=45, 
         json.dumps(meta, ensure_ascii=False, indent=2))
     printer("saved %d bytes -> %s" % (len(data), os.path.relpath(dest, root)))
     printer("sha256 %s" % meta["sha256"])
-    printer("")
-    printer("It is in the INBOX, which is not a sources directory and is not searched. Look at it, "
-            "then:  krokai intake --address \"<citation>\"")
+    if hint:
+        # K232: `fetch-precedent` passes hint=False - it files the verified decision itself a few lines later, and
+        # this line told its user to `intake` a file that was no longer in the inbox.
+        printer("")
+        printer("It is in the INBOX, which is not a sources directory and is not searched. Look at it, "
+                "then:  krokai intake --address \"<citation>\"")
     if outcome is not None:
         outcome.update(kind="saved", path=dest)
     return meta

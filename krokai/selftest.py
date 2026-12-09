@@ -16591,6 +16591,159 @@ def suite_k052_placeholders(tmp):
        and "[8] unfilled placeholders in filed documents (tier A): 0 in 0 file(s)  OK" in out4, out4[-600:])
 
 
+def suite_k232_precedents_in_sources(tmp):
+    """K232 (2026-12-09): `fetch-precedent` verified a decision and saved it into <matter>/precedents/, a folder no
+    matter's «sources» named - K230's demo: the next `check` read one file and called the decision «not in your
+    sources»; with nothing else on disk «The corpus is EMPTY». It now files the decision into the first sources folder
+    (law/) with its library-index row; the same bytes already there are not copied; a save outside «sources» (`--into`)
+    is named; `check` names what an older version left in precedents/ with the command that files it. A decision that
+    FAILED the identity check still lands nowhere. No network: a stand-in `requests` serves the bytes."""
+    import hashlib
+    import json
+    import subprocess as _sp
+    import types
+    from krokai import precedent
+    from krokai.citations import load_packs
+    from krokai.config import TEMPLATE, load
+    from krokai.fetch import fetch_url
+    from krokai.library import INDEX_HEADER, index_entries, orphans
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    packs = load_packs(["us-federal"])
+    sentence = ("The petitioner must show that the proposed endeavor has both substantial merit and "
+                "national importance for the waiver to be granted.")
+    body = ("Cite as 26 I&N Dec. 999 (AAO 2016)\nMatter of EXAMPLE-NAME, INC.\nDecided April 9, 2016\n"
+            "Administrative Appeals Office\nIn Visa Petition Proceedings\n" + (sentence + "\n") * 3
+            + "The petition is sustained on the national interest waiver question.\n" * 4).encode("utf-8")
+
+    class _Resp(object):
+        def __init__(self, url, data):
+            self.url, self.status_code, self.content = url, 200, data
+            self.headers = {"Content-Type": "text/plain"}
+
+    def matter(name, sources=None):
+        m = os.path.join(tmp, "k232-" + name)
+        os.makedirs(os.path.join(m, "law"))
+        os.makedirs(os.path.join(m, "case"))
+        cf = dict(TEMPLATE)
+        if sources:
+            cf["sources"] = sources
+        io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps(cf))
+        io.open(os.path.join(m, "law", "INDEX.md"), "w", encoding="utf-8", newline="\n").write(INDEX_HEADER)
+        io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(
+            'The AAO held that "%s" Matter of EXAMPLE-NAME, 26 I&N Dec. 999, 1000 (AAO 2016).\n' % sentence)
+        return m
+
+    def fetch(m, data, party="EXAMPLE-NAME", into=None, name="3999.txt"):
+        url = "https://www.justice.gov/eoir/vll/intdec/vol26/" + name
+        fake = types.ModuleType("requests")
+        fake.get = lambda u, **kw: _Resp(u, data)
+        real_mod = sys.modules.get("requests")
+        sys.modules["requests"] = fake
+        out = []
+        try:
+            res = precedent.fetch_precedent(url, party, "national interest", "Administrative Appeals Office", m,
+                                            cfg=load(m), packs=packs, dest_dir=into, printer=out.append)
+        finally:
+            if real_mod is not None:
+                sys.modules["requests"] = real_mod
+            else:
+                sys.modules.pop("requests", None)
+        return res, "\n".join(out)
+
+    def check(m):
+        r = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", m], cwd=here, env=env, capture_output=True,
+                    text=True, encoding="utf-8", errors="replace", timeout=240)
+        return (r.stdout or "") + (r.stderr or "")
+
+    def law_files(m):
+        return sorted(f for f in os.listdir(os.path.join(m, "law")) if not f.endswith(".meta.json"))
+
+    m = matter("fresh")
+    (okf, dest, meta), out = fetch(m, body)
+    law = os.path.join(m, "law")
+    rec = {}
+    if dest and os.path.exists(dest + ".meta.json"):
+        rec = json.load(io.open(dest + ".meta.json", encoding="utf-8")).get("verified_criteria") or {}
+    ok("k232: a verified decision is filed into the first sources folder (law/), not <matter>/precedents/",
+       okf and dest and os.path.dirname(os.path.abspath(dest)) == os.path.abspath(law)
+       and not os.path.exists(os.path.join(m, "precedents")) and "in your sources" in out, out[-500:])
+    ok("k232: ... with its library-index row (close [2] has nothing unindexed) and the verification record beside it",
+       dest and os.path.normcase(os.path.basename(dest)) in index_entries(os.path.join(law, "INDEX.md"))
+       and orphans([law], os.path.join(law, "INDEX.md")) == ([], []) and rec.get("party") == "EXAMPLE-NAME",
+       repr((orphans([law], os.path.join(law, "INDEX.md")), rec)))
+    ok("k232: fetch-precedent no longer tells its user to `intake` the file it is about to file itself",
+       "krokai intake --address" not in out, out[-500:])
+    c = check(m)
+    row = [ln for ln in c.splitlines() if ln.startswith("OK verified")]
+    ok("k232: the next `check` reads the decision - corpus 1 file, the quotation from it verified (end to end)",
+       "corpus: 1 files" in c and row and row[0].split()[2] == "1" and "OUTSIDE your sources" not in c, c[-900:])
+    (okf2, dest2, _m2), out2 = fetch(m, body)
+    ok("k232: the same bytes fetched again are not copied into the sources twice",
+       okf2 and dest2 and os.path.samefile(dest2, dest)
+       and len([f for f in law_files(m) if f.startswith("3999")]) == 1 and "already in your sources" in out2,
+       out2[-400:] + repr(law_files(m)))
+    before = law_files(m)
+    (okf3, dest3, info3), out3 = fetch(m, body, party="ANOTHER-NAME", name="4000.txt")
+    ok("k232: a decision that FAILED the identity check lands nowhere - not in the sources, not in the inbox",
+       not okf3 and dest3 is None and law_files(m) == before
+       and not [f for f in os.listdir(os.path.join(m, ".krokai", "inbox")) if f.startswith("4000")], out3[-400:])
+    (okf4, dest4, _m4), out4 = fetch(m, body.replace(b"999", b"998"), into=os.path.join(m, "elsewhere"),
+                                     name="3998.txt")
+    ok("k232: a save outside «sources» (--into) is named - `check` will not compare it - and gets no index row",
+       okf4 and "saved OUTSIDE your sources" in out4 and "law" in out4.split("OUTSIDE your sources")[1][:80]
+       and os.path.normcase(os.path.basename(dest4)) not in index_entries(os.path.join(law, "INDEX.md")),
+       out4[-400:])
+    # green path of the hint: `krokai fetch` alone still says the file waits in the inbox for `intake`
+    fake = types.ModuleType("requests")
+    fake.get = lambda u, **kw: _Resp(u, body)
+    real_mod = sys.modules.get("requests")
+    sys.modules["requests"] = fake
+    lines = []
+    try:
+        meta5 = fetch_url("https://www.justice.gov/eoir/vll/intdec/vol26/hint.txt", m, packs=packs,
+                          printer=lambda s="": lines.append(s))
+    finally:
+        if real_mod is not None:
+            sys.modules["requests"] = real_mod
+        else:
+            sys.modules.pop("requests", None)
+    ok("k232: `krokai fetch` alone still names the inbox and `intake` (the hint is off only for fetch-precedent)",
+       meta5 and "krokai intake --address" in "\n".join(lines), "\n".join(lines)[-300:])
+
+    old = matter("old")
+    pre = os.path.join(old, "precedents")
+    os.makedirs(pre)
+    io.open(os.path.join(pre, "3999.txt"), "wb").write(body)
+    io.open(os.path.join(pre, "3999.txt.meta.json"), "w", encoding="utf-8").write(json.dumps({
+        "url": "https://www.justice.gov/eoir/vll/intdec/vol26/3999.txt", "sha256": "x",
+        "verified_criteria": {"party": "EXAMPLE-NAME", "subject": "national interest",
+                              "court": "Administrative Appeals Office"}}))
+    io.open(os.path.join(pre, "notes-copy.txt"), "w", encoding="utf-8").write(sentence + "\n")
+    c = check(old)
+    ok("k232: an OLD matter - `check` names the decisions left in precedents/ (outside «sources»), with the command "
+       "that files each, and a file there with no verification record as never verified",
+       "precedents%s holds 2 files OUTSIDE your sources" % os.sep in c
+       and 'krokai fetch-precedent "https://www.justice.gov/eoir/vll/intdec/vol26/3999.txt" --party "EXAMPLE-NAME" '
+           '--subject "national interest" --court "Administrative Appeals Office"' in c
+       and "notes-copy.txt - no fetch-precedent record beside it" in c, c[:900])
+    real = json.load(io.open(os.path.join(pre, "3999.txt.meta.json"), encoding="utf-8"))
+    real["sha256"] = hashlib.sha256(body).hexdigest()
+    io.open(os.path.join(pre, "3999.txt.meta.json"), "w", encoding="utf-8").write(json.dumps(real))
+    io.open(os.path.join(old, "law", "copy-by-hand.txt"), "wb").write(body)
+    c = check(old)
+    ok("k232: ... and a copy whose bytes are already in the sources is named as such (delete it), no re-fetch",
+       "the same bytes are already in your sources as law%scopy-by-hand.txt" % os.sep in c
+       and "krokai fetch-precedent \"https" not in c, c[:900])
+    both = matter("both", sources=["law", "precedents"])
+    os.makedirs(os.path.join(both, "precedents"))
+    io.open(os.path.join(both, "precedents", "3999.txt"), "wb").write(body)
+    c = check(both)
+    ok("k232: a matter whose «sources» already names precedents/ gets no warning, and the decision is read "
+       "(green path of the warning)",
+       "OUTSIDE your sources" not in c and "corpus: 1 files" in c, c[:700])
+
+
 def suite_k225_close_record(tmp):
     """K225 (2026-12-09, Codex F-03): `close`'s last line read «ALL CLEAR» after a `check` that never ran, or stopped on
     an empty corpus (check --strict exit 2, close exit 0). Now every check leaves `.krokai/last_check.json` (the sha256
@@ -19170,6 +19323,7 @@ def main():
         suite_k178_fact_markers(tmp)
         suite_k182_condition_tails(tmp)
         suite_k225_close_record(tmp)
+        suite_k232_precedents_in_sources(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

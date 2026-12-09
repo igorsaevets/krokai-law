@@ -25,8 +25,19 @@ distinctive tokens to appear in it BEFORE the file is kept:
 
 If any of the three is missing from the extracted body, the download is deleted from the inbox
 and the command exits non-zero with the list of missing criteria. Nothing is kept unless every
-criterion is satisfied. There is no ``--force`` flag: a file that lands in the precedents folder
-becomes a primary source, and forcing a wrong one in is the failure this module exists to catch.
+criterion is satisfied. There is no ``--force`` flag: a file that lands in your sources becomes a
+primary source, and forcing a wrong one in is the failure this module exists to catch.
+
+🔴 K232 (2026-12-09): A VERIFIED DECISION IS FILED INTO THE MATTER'S SOURCES
+-----------------------------------------------------------------------------
+Until K232 it went into ``<matter>/precedents/``, a folder no matter's «sources» named: K230's demo
+verified and saved Matter of Dhanasar, and the next ``check`` read one file and called the decision
+«not in your sources» (a fresh matter with nothing else: «The corpus is EMPTY»). It now goes into
+the first «sources» folder (``law/`` on every ``init`` matter - the folder ``init`` tells you to put
+decisions in, and the one ``intake`` files into), with its row in the library index (a law file
+without one is «unindexed», and ``close`` stays red). A file with the same bytes already there is
+not copied again. A decision an older version left in ``precedents/`` is named by ``check`` with
+the command that files it (``saved_outside``).
 
 🔴 CASE-INSENSITIVE, WHITESPACE-COLLAPSED, MATCH IN THE FIRST 200 KB
 --------------------------------------------------------------------
@@ -63,7 +74,7 @@ import time
 
 from . import held
 
-__all__ = ["fetch_precedent", "verify_criteria", "SEARCH_HEAD_BYTES"]
+__all__ = ["fetch_precedent", "verify_criteria", "SEARCH_HEAD_BYTES", "saved_outside", "print_saved_outside"]
 
 # The head of the extracted text that carries the caption, court and issue. See docstring.
 SEARCH_HEAD_BYTES = 200_000
@@ -236,10 +247,13 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
     `reason_dict` holds `stage` (``fetch``|``read``|``verify``) and the details for that
     stage - the shape a hook or CI job needs to gate on which failure happened.
 
-    ``dest_dir`` defaults to ``<root>/precedents/``. Successful writes go there, not into the
-    same folder as ``law/``: precedents are a distinct kind of primary source (a decision,
-    not a statute), the intake path knows this distinction, and a mixed folder is what turned
-    a scraped headnote into a "verified" statute quotation in the sister project.
+    ``dest_dir`` defaults to the matter's first «sources» folder (``law/``), K232. It used to be
+    ``<root>/precedents/``, kept apart from ``law/`` because a mixed folder had turned a scraped
+    headnote into a "verified" statute quotation in the sister project - but the corpus reads
+    every sources folder as one pool, so the separate folder kept only the verified decision out
+    of ``check``. What keeps a wrong text out is the identity check above (and ``check``'s own
+    zones and address binding - a headnote is named, a statute quotation found only in a decision
+    reads FOUND_ELSEWHERE), never the folder.
     """
     if _refuse_bad_criteria(party, subject, court, printer):
         return False, None, {"stage": "refuse", "reason": "empty criterion"}
@@ -248,7 +262,7 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
     from .readers import read_any
 
     meta = fetch_url(url, root, cfg=cfg, packs=packs, allow_unknown=allow_unknown,
-                     timeout=timeout, printer=printer)
+                     timeout=timeout, printer=printer, hint=False)
     if not meta:
         return False, None, {"stage": "fetch", "reason": "download refused or failed"}
 
@@ -343,8 +357,27 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
                              "missing": missing,
                              "explained": [label for label, _v, why, _r in rows if why]}
 
-    # ---- everything passed: move into the precedents folder, stamp the meta ---------------
-    dest_root = dest_dir or os.path.join(root, "precedents")
+    # ---- everything passed: file it into the matter's sources (K232), stamp the meta --------
+    meta_out = dict(meta)
+    meta_out["verified_criteria"] = {
+        "party": party,
+        "subject": subject,
+        "court": court,
+        "verified_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "search_head_bytes": SEARCH_HEAD_BYTES,
+    }
+    dest_root, searched = _destination(root, cfg, dest_dir)
+    if searched:
+        # K232: the same bytes already in the sources (`fetch` + `intake` took this decision in, or a copy by hand)
+        # are not copied again - a second copy in the corpus is a second «source» for every quotation of it.
+        same = _same_bytes_in_sources(root, cfg, meta.get("sha256"), inbox_path)
+        if same:
+            _delete_from_inbox(inbox_path, printer)
+            printer("")
+            printer("✅ verified - these exact bytes are already in your sources: %s. Nothing new kept."
+                    % os.path.relpath(same, root))
+            _print_criteria(party, subject, court, printer)
+            return True, same, meta_out
     os.makedirs(dest_root, exist_ok=True)
     base = os.path.basename(inbox_path)
     dest = os.path.join(dest_root, base)
@@ -356,14 +389,7 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
     # K107c: a decision just downloaded is what an antivirus scans, and a user may have it open to read.
     held.replace(inbox_path, dest)
 
-    meta_out = dict(meta)
-    meta_out["verified_criteria"] = {
-        "party": party,
-        "subject": subject,
-        "court": court,
-        "verified_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "search_head_bytes": SEARCH_HEAD_BYTES,
-    }
+    # `.json` is no corpus extension: the record beside the decision is never read as a source.
     io.open(dest + ".meta.json", "w", encoding="utf-8", newline="\n").write(
         json.dumps(meta_out, ensure_ascii=False, indent=2))
     try:
@@ -372,7 +398,131 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
         pass
     printer("")
     printer("✅ verified and saved -> %s" % os.path.relpath(dest, root))
+    _print_criteria(party, subject, court, printer)
+    if searched:
+        _index_row(cfg, dest, meta_out, party, printer)
+        printer("   in your sources: `krokai check` compares quotations with it")
+    else:
+        printer("🔴 saved OUTSIDE your sources (casefile.json «sources»: %s) - `krokai check` does NOT compare it. "
+                "Move it into one of them, or add its folder to «sources»."
+                % (", ".join(_source_names(root, cfg)) or "none"))
+    return True, dest, meta_out
+
+
+def _print_criteria(party, subject, court, printer):
     printer("   party:   %s" % party)
     printer("   subject: %s" % subject)
     printer("   court:   %s" % court)
-    return True, dest, meta_out
+
+
+def _source_dirs(root, cfg):
+    """The folders `check` reads. No config (a library caller) -> `law/`, the folder `init` writes."""
+    if cfg is not None:
+        return list(cfg.source_dirs)
+    return [os.path.join(root, "law")]
+
+
+def _source_names(root, cfg):
+    return [os.path.relpath(d, root) if _inside(root, d) else d for d in _source_dirs(root, cfg)]
+
+
+def _inside(parent, p):
+    from .fetch import _inside as inside
+    return inside(parent, p)
+
+
+def _destination(root, cfg, dest_dir):
+    """K232: `(folder, searched)` - `--into` wins, else the first sources folder; `searched` = `check` reads it."""
+    srcs = _source_dirs(root, cfg)
+    dest_root = dest_dir or (srcs[0] if srcs else os.path.join(root, "law"))
+    return dest_root, any(_inside(s, dest_root) for s in srcs)
+
+
+def _same_bytes_in_sources(root, cfg, sha, path):
+    """A file in the sources with these bytes, or None. Only a file of the same size is hashed."""
+    from .corpus import walk, DEFAULT_EXT
+    from .fetch import sha256_of
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return None
+    skip = set(cfg["skip_dirs"]) if cfg is not None else set()
+    for p in walk(_source_dirs(root, cfg), DEFAULT_EXT, skip):
+        try:
+            if os.path.getsize(p) != size or _inside(p, path):
+                continue
+            with open(p, "rb") as fh:
+                if sha256_of(fh.read()) == sha:
+                    return p
+        except OSError:
+            continue
+    return None
+
+
+def _index_row(cfg, dest, meta, party, printer):
+    """K232: the library index row - a law file without one is «unindexed» (`library`, `close` [2])."""
+    if cfg is None or not cfg.get("library_index"):
+        return None
+    from .library import add_entry, index_entries
+    idx = cfg.abs(cfg["library_index"])
+    if os.path.normcase(os.path.basename(dest)) in index_entries(idx):
+        return None
+    try:
+        return add_entry(idx, citation=("«%s» - a decision" % party).replace("|", "/"),
+                         what=meta.get("trust_label", "UNKNOWN"), filename=os.path.basename(dest),
+                         notes=("from %s · fetch-precedent verified party, subject, court"
+                                % meta.get("url", "")).replace("|", "/")[:160],
+                         when=(meta.get("fetched_at") or "")[:10] or None)
+    except (OSError, ValueError) as exc:
+        printer("🟡 no row written to the library index (%s) - `krokai library` will list this file as unindexed"
+                % str(exc)[:160])
+        return None
+
+
+def saved_outside(cfg):
+    """K232: files an older `fetch-precedent` left in `<matter>/precedents/`, a folder «sources» does not name.
+
+    `[(path, meta or None, same_bytes_path or None)]` - `meta` only when it carries the verification record
+    (`verified_criteria`); a file without one was never verified here."""
+    old = os.path.join(cfg.root, "precedents")
+    if not os.path.isdir(old) or any(_inside(s, old) for s in cfg.source_dirs):
+        return []
+    out = []
+    for fn in sorted(os.listdir(old)):
+        p = os.path.join(old, fn)
+        if fn.endswith(".meta.json") or not os.path.isfile(p):
+            continue
+        try:
+            m = json.load(io.open(p + ".meta.json", encoding="utf-8"))
+        except (OSError, ValueError):
+            m = None
+        m = m if isinstance(m, dict) and isinstance(m.get("verified_criteria"), dict) else None
+        out.append((p, m, _same_bytes_in_sources(cfg.root, cfg, (m or {}).get("sha256"), p) if m else None))
+    return out
+
+
+def print_saved_outside(cfg, printer=print, limit=10):
+    """K232: `check` names the decisions an older version saved outside «sources» - never in the exit code."""
+    rows = saved_outside(cfg)
+    if not rows:
+        return 0
+    first = (_source_names(cfg.root, cfg) or ["law"])[0].rstrip("/" + os.sep) + os.sep
+    printer("🔴 precedents%s holds %d file%s OUTSIDE your sources - `check` does NOT compare %s. An earlier krokai "
+            "saved each decision `fetch-precedent` verified there; it now files them into %s. Fetch each again, "
+            "then delete the old copy:" % (os.sep, len(rows), "" if len(rows) == 1 else "s",
+                                         "it" if len(rows) == 1 else "them", first))
+    for p, m, same in rows[:limit]:
+        rel = os.path.relpath(p, cfg.root)
+        if same:
+            printer("   %s - the same bytes are already in your sources as %s: delete this copy"
+                    % (rel, os.path.relpath(same, cfg.root)))
+        elif m:
+            vc = m["verified_criteria"]
+            printer('   krokai fetch-precedent "%s" --party "%s" --subject "%s" --court "%s"'
+                    % (m.get("url", ""), vc.get("party", ""), vc.get("subject", ""), vc.get("court", "")))
+        else:
+            printer("   %s - no fetch-precedent record beside it: never verified here; read it before it goes "
+                    "into your sources" % rel)
+    if len(rows) > limit:
+        printer("   ... and %d more" % (len(rows) - limit))
+    return len(rows)
