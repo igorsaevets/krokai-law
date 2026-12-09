@@ -89,14 +89,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   on a real matter's filed papers, half of one paper's cited CFR sections carried a change eCFR lists after the copy
   the check read, one of them a removed section. `check --ecfr` asks eCFR's own lists (robots.txt first, a random
   3-11 s between requests; only title and part numbers leave the machine) and names, per cited section, what they list
-  after your copy: an amendment that took effect after the copy's date, a section listed as REMOVED, a non-substantive
-  revision or a correction issued after the copy was saved. A copy's date is the download register's (an eCFR
-  point-in-time URL) or one the publisher prints; with neither, the file's write time bounds it and the line says the
-  copy's own date is unknown - a date is never read from a file name. The newest copy of a section decides; a quotation
-  found only in an older copy is named with the changes after that copy. The answers are kept in `.krokai/ecfr.json`:
-  every later `check` repeats the lines offline with the list's age, and past a week never says «no change». Console,
-  REPORT.md «Cited regulations eCFR lists as changed after your copy», result.json `currency`; never a verdict or the
-  exit code - eCFR lists sections, not paragraphs, and the line says the cited paragraph may be untouched.
+  after your copy's date: a version whose amendment or issue date is later, a section whose newest version is a
+  REMOVAL (said even when the removal is older than the copy; a section listed again after it is not red), a
+  correction made later to an error the copy held. A copy's date is the download register's (an eCFR point-in-time
+  URL), one the publisher prints, or an annual print's own revision day (titles 1-16 January 1, 17-27 April 1, 28-41
+  July 1, 42-50 October 1, govinfo's cycle); with none, the file's write time bounds it and the line says the copy's own
+  date is unknown - a date is never read from a file name. The newest dated copy of a section decides, and an undated
+  copy saved later is named beside it; a quotation found only in an older copy is named with the changes after that
+  copy. Every page of a long versions list is read (eCFR answers 1 000 versions a page), and a list read in part, a
+  corrections list not asked, or eCFR's lists current through a day before the copy's date never read as «no change»;
+  a lettered part cited in upper case is matched to eCFR's lower case. A redirect, a refusal, a 429 or a server
+  error stops the run; a title eCFR is reprocessing is not asked. The answers are kept in `.krokai/ecfr.json`: every
+  later `check` repeats the lines offline with the lists' age, and past a week never says «no change». Console (with
+  eCFR's own words on verifying and on temporary rules), REPORT.md «Cited regulations against eCFR's change lists»,
+  result.json `currency`; never a verdict or the exit code, also when the cache cannot be written or the check itself
+  fails - eCFR lists sections, not paragraphs, and the line says the cited paragraph may be untouched.
 - **The subsection a citation names is read against the cited section on disk.** The address of a law citation
   stopped at the CFR part, the U.S.C. section and the Policy Manual chapter, so the path after it - the part a model
   most often invents - was never read: a quotation under an invented «§ 997.3(b)(99)», or under the existing but

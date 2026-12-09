@@ -17,10 +17,11 @@ Each rule was measured before it was written (private record K088 part 1, 2026-1
   * eCFR's recorded point-in-time URL returns the recorded day's text forever (4 of 4 identical bytes): it is moved to
     the title's `up_to_date_as_of`, the day eCFR says the title is current through (ecfr.gov «Understanding eCFR
     Dates»).
-  * A change list misses what its reader does not read: 8 CFR 204.5's «exectuve» -> «executive» stands in eCFR's
-    versioner list only as a NON-substantive version - its amendment date unchanged, a new issue date (K193 corrected
-    this note, which had called it absent from every list; `currency.py` reads both dates) - so nothing here trusts a
-    change list: the text is compared.
+  * A change list misses what its reader does not read: for 8 CFR 204.5, whose saved copy prints «exectuve», the only
+    version of part 204 eCFR issued after that copy was saved is a NON-substantive one - its amendment date unchanged,
+    a new issue date (K193 corrected this note, which had called the fix absent from every list; which edit that
+    version made is unproven - the texts that would show it are robots-forbidden, K193c; `currency.py` reads both
+    dates) - so nothing here trusts a change list: the text is compared.
   * Python's own robots.txt reader refused every path of www.uscis.gov (`read()` goes through urllib, whose default
     User-Agent `Python-urllib/3.x` gets HTTP 403 there, and reads that 403 as «disallow all»), and `can_fetch` follows
     RFC 9309 only from Python 3.13.14 / 3.14.5 (gh-138907, merged 2026-05-04) - first match and a literal `*` / `$`
@@ -461,14 +462,23 @@ def parse_robots(text, tokens=UA_TOKENS, library=LIBRARY_TOKENS):
                   extra=[r for g in lib for r in g["rules"]])
 
 
-def read_robots(base, timeout=30):
-    """A host's robots.txt through the product's client and User-Agent (`fetch._UA`) - never `RobotFileParser.read()`."""
+def read_robots(base, timeout=30, same_host=False):
+    """A host's robots.txt through the product's client and User-Agent (`fetch._UA`) - never `RobotFileParser.read()`.
+    `same_host`: a redirect to another host reads as unreachable (K193d)."""
     import requests
     try:
         r = requests.get(base + "/robots.txt", timeout=timeout, allow_redirects=True, headers={"User-Agent": _UA})
     except Exception as exc:                                                         # noqa: BLE001
         return Robots(note="robots.txt could not be read (%s) - RFC 9309: assume every path disallowed"
                            % type(exc).__name__, reachable=False)
+    final = urlparse(getattr(r, "url", "") or "").netloc.lower()
+    if same_host and final and final != urlparse(base).netloc.lower():
+        # K193d (F13): RFC 9309 follows a robots.txt redirect even across hosts, but a bot wall answers with one (the
+        # Federal Register's to unblock.federalregister.gov) and its page parsed as robots.txt names no rule - so
+        # `check --ecfr`, whose lists are never redirected, reads a move to another host as no robots.txt at all
+        # (panel K193b: grokbuild, ocmimo26flashgo, ochy4go, ocspark13go). Stricter than the RFC: never less safe.
+        return Robots(note="robots.txt redirected to another host (%s) - read as unreachable: a bot wall answers so"
+                           % final, reachable=False)
     code = r.status_code
     if 200 <= code < 300:
         rb = parse_robots((r.content or b"")[:512000].decode("utf-8-sig", "replace"))
@@ -494,7 +504,8 @@ def read_titles(base, timeout=30):
     """`({title number: titles.json row}, why)` - one request per run; `(None, why)` when it cannot be read."""
     import requests
     try:
-        r = requests.get(base + "/api/versioner/v1/titles.json", timeout=timeout,
+        # K193d (F13): no redirect followed - eCFR's bot wall answers a 302 (K193b's docstring said so; the call followed)
+        r = requests.get(base + "/api/versioner/v1/titles.json", timeout=timeout, allow_redirects=False,
                          headers={"User-Agent": _UA, "Accept": "application/json"})
         if r.status_code != 200:
             return None, "HTTP %d" % r.status_code

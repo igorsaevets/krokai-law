@@ -19071,7 +19071,14 @@ def suite_k193b_currency(tmp):
             "Logs. The dock office keeps a log of every permit it issues.\n",
         "8CFR-part-994.md": "PART 994 - FIXTURE HARBOR TOLLS\n\n§ 994.2 Toll rates. (a) Rate. Each vessel pays the toll "
                             "the harbor board sets. (b) Review. The board reviews the toll each spring.\n\n§ 994.5 Ferry "
-                            "tolls. (a) Ferries. A ferry pays half the toll.\n",
+                            "tolls. (a) Ferries. A ferry pays half the toll.\n\n§ 994.8 Toll receipts. (a) Receipts. "
+                            "The harbor office gives a receipt for every toll.\n",
+        os.path.join("old", "8CFR-part-994.md"):
+            "PART 994 - FIXTURE HARBOR TOLLS\n\n§ 994.2 Toll rates. (a) Rate. Each vessel pays the toll the harbor board "
+            "sets. (b) Review. The board reviews the toll each year.\n\n§ 994.5 Ferry tolls. (a) Ferries. A ferry pays "
+            "half the toll.\n",
+        "8CFR-part-996A.md": "PART 996A - FIXTURE CREW PASSES\n\n§ 996A.3 Crew passes. (a) Passes. A crew member shows "
+                             "a pass at the gate.\n",
         "8CFR-part-995.md": "PART 995 - FIXTURE PILOT FEES\n\n§ 995.1 Pilot fees. (a) Scope. This section sets pilot fees. "
                             "(b) Rate. A pilot fee is paid per transit. (c) Waiver. The board may waive a fee for a "
                             "vessel in distress.\n",
@@ -19085,7 +19092,7 @@ def suite_k193b_currency(tmp):
         "# Fixture petition for a dock permit\n\nThe rule says \"%s\" (8 C.F.R. § 993.4(a)).\n\nAn older text read \"%s\" "
         "(8 C.F.R. § 993.4(a)).\n\nLogs are kept under 8 C.F.R. § 993.7(a). Lamps: 8 C.F.R. § 993.9(a). Tolls: "
         "8 C.F.R. § 994.2(b). Ferries: 8 C.F.R. § 994.5(a). Fees: 8 C.F.R. § 995.1(c). Wharves: 20 C.F.R. § 991.3(a).\n"
-        % (q_new, q_old))
+        "\nReceipts: 8 C.F.R. § 994.8(a). Passes: 8 C.F.R. § 996A.3(a).\n" % (q_new, q_old))
     io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
         "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
         "drafts": [{"tier": "A", "label": "brief", "path": "case"}]}))
@@ -19098,7 +19105,8 @@ def suite_k193b_currency(tmp):
                       "edition_source": "eCFR point-in-time URL"}}))
     for fn, day in (("8CFR-part-993.md", "2025-03-14"), (os.path.join("old", "8CFR-part-993.md"), "2024-11-20"),
                     ("8CFR-part-994.md", "2025-02-06"), ("8CFR-part-995.md", "2025-01-10"),
-                    ("20CFR-part-991.md", "2025-02-20")):
+                    ("20CFR-part-991.md", "2025-02-20"), (os.path.join("old", "8CFR-part-994.md"), "2025-03-01"),
+                    ("8CFR-part-996A.md", "2025-02-10")):
         t = _cal.timegm(_time.strptime(day + " 12:00", "%Y-%m-%d %H:%M"))     # noon UTC: the same day from UTC-11 to +11
         os.utime(os.path.join(root, "law", fn), (t, t))
 
@@ -19108,13 +19116,22 @@ def suite_k193b_currency(tmp):
     vers = {("8", "993"): [V("993.4", "2022-04-01"), V("993.4", "2025-01-15"), V("993.7", "2022-04-01"),
                            V("993.7", "2025-05-09", r=True)],
             ("8", "994"): [V("994.2", "2021-05-01"), V("994.2", "2025-02-04"), V("994.2", "2025-06-30"),
-                           V("994.5", "2021-05-01")],
-            ("8", "995"): [V("995.1", "2023-06-01"), V("995.1", "2023-06-01", iss="2025-04-02", s=False)]}
+                           V("994.5", "2021-05-01"), V("994.8", "2021-05-01"),
+                           V("994.8", "2021-05-01", iss="2025-02-04", s=False)],
+            ("8", "995"): [V("995.1", "2023-06-01"), V("995.1", "2023-06-01", iss="2025-04-02", s=False)],
+            ("8", "996a"): [V("996a.3", "2021-01-01"), V("996a.3", "2025-04-04")]}
     corr8 = [{"cfr_references": [{"hierarchy": {"title": "8", "part": "995", "section": "995.1"}}],
-              "corrective_action": "(c)(2) revised", "error_corrected": "2025-03-03", "error_occurred": "2024-12-12",
+              "corrective_action": "(c)(2)   revised", "error_corrected": "2025-03-03", "error_occurred": "2024-12-12",
               "fr_citation": "90 FR 11111"},
              {"cfr_references": [{"hierarchy": {"title": "8", "part": "995"}}], "corrective_action": "(b) amended",
-              "error_corrected": "2024-06-06", "error_occurred": "2024-05-01", "fr_citation": "89 FR 22222"}]
+              "error_corrected": "2024-06-06", "error_occurred": "2024-05-01", "fr_citation": "89 FR 22222"},
+             {"cfr_references": [{"hierarchy": {"title": "8", "part": "995", "section": "995.1"}}],
+              "corrective_action": "(a) revised", "error_corrected": "2025-03-05", "error_occurred": "2025-02-01",
+              "fr_citation": "90 FR 33333"},
+             {"cfr_references": [{"hierarchy": {"title": "8", "part": "994"}}], "corrective_action": "(c) table amended",
+              "error_corrected": "2025-03-20", "error_occurred": "2025-01-01", "fr_citation": "90 FR 44444"},
+             {"cfr_references": [{"hierarchy": {"title": "8"}}], "corrective_action": "index amended",
+              "error_corrected": "2025-03-21", "error_occurred": "2025-01-02", "fr_citation": "90 FR 55555"}]
     B = "https://www.ecfr.gov"
     state = {"robots": b"User-agent: *\nDisallow: /api/versioner/v1/full/\nDisallow: /on/\n", "import": False}
     calls, sleeps = [], []
@@ -19153,12 +19170,201 @@ def suite_k193b_currency(tmp):
                 rc = cli_main(["check", "--dir", root, "--out", out] + list(extra))
             except SystemExit as e:
                 rc = e.code
+            except Exception as e:                      # K193d: a crash reads as an exit code no pin expects
+                rc = "crash %s" % type(e).__name__
         p = os.path.join(out, "result.json")
         res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
         rp = os.path.join(out, "REPORT.md")
         rep = io.open(rp, encoding="utf-8").read() if os.path.exists(rp) else ""
         cur = res.get("currency") or {}
         return rc, buf.getvalue(), {s["label"]: s for s in cur.get("sections") or ()}, cur, rep
+
+    # ---- K193d: the K193b panel's fixes, pinned one by one (F1-F15). A pin that calls the module directly is a thunk:
+    # on a build without it - or one that raises - it reads red, never a crash.
+    U = []
+    T0 = _time.time()
+    st0 = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(T0 - 3600))
+
+    def unit(name, thunk):
+        if cm is None:
+            U.append((name, False, "no krokai.currency"))
+            return
+        try:
+            cond, det = thunk()
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, det = False, "%s: %s" % (type(exc).__name__, exc)
+        U.append((name, cond, det))
+
+    def cpy(C="", F="2025-03-14", f="law/x.md"):
+        return {"C": C, "C_how": "a fixture date" if C else "", "F": F, "F_how": "file last written" if F else "",
+                "file": f}
+
+    def vv(a, i=None, s=True, r=False, sid="993.7"):
+        return {"id": sid, "a": a, "i": i or a, "s": s, "r": r}
+
+    def ev(copies, vers, corr=(), through="2025-07-01", tasked=None):
+        te = {"asked": tasked or st0, "v": cm.CACHE_VERSION, "up_to_date_as_of": through}
+        if corr is not None:
+            te["corrections"] = list(corr)
+        cache = {"parts": {"8/993": {"asked": st0, "v": cm.CACHE_VERSION, "versions": vers}}, "titles": {"8": te}}
+        s = {"title": "8", "section": "993.7", "part": "993", "label": "8 CFR § 993.7", "count": 1, "files": {},
+             "paths": {}, "copies": copies, "quotes": []}
+        cur = {"sections": [s]}
+        cm.evaluate(cur, cache, now=T0)
+        return s, "\n".join("%s %s" % (m, t) for m, t, _x in cm.lines(cur)[1])
+
+    def unit_net(cm, fake):
+        """The pins that drive `ask` through a fake HTTP layer, and the faults injected into a whole `check`."""
+        def resp(code, body, **hd):
+            r = _Resp(code, body)
+            r.headers = dict(hd)
+            return r
+
+        def robots_titles(url, titles):
+            if url.endswith("/robots.txt"):
+                return resp(200, b"User-agent: *\nDisallow: /on/\n")
+            if url.endswith("/titles.json"):
+                return resp(200, {"titles": titles, "meta": {}})
+            return None
+
+        hits = []
+
+        def pages(total, fail=None):
+            def _g(url, **_kw):
+                hits.append(url)
+                r = robots_titles(url, [{"number": 40, "up_to_date_as_of": "2025-07-01"}])
+                if r is not None:
+                    return r
+                if "/corrections/" in url:
+                    return resp(200, {"ecfr_corrections": []})
+                m = re.search(r"&page=(\d+)$", url)
+                pg = int(m.group(1)) if m else 1
+                if pg == fail:
+                    return resp(503, b"busy")
+                rows = [{"identifier": "60.9" if pg == total else "60.1", "amendment_date": "2020-01-01",
+                         "issue_date": "2020-01-01", "substantive": True, "removed": False}] * (500 if pg == total else
+                                                                                               1000)
+                return resp(200, {"content_versions": rows, "meta": {"title": "40", "part": "60", "per_page": "1000",
+                                                                     "total_pages": total,
+                                                                     "result_count": 1000 * (total - 1) + 500}})
+            return _g
+
+        sec60 = {"title": "40", "part": "60", "section": "60.9", "label": "40 CFR § 60.9"}
+
+        def f1():
+            fake.get = pages(3)
+            ca, _ra = cm.ask({"sections": [sec60]}, os.path.join(tmp, "k193d", "pa"), sleep=lambda x: None,
+                             clock=lambda: T0)
+            fake.get = pages(3, fail=3)
+            cb, rb_ = cm.ask({"sections": [sec60]}, os.path.join(tmp, "k193d", "pb"), sleep=lambda x: None,
+                             clock=lambda: T0)
+            ea, eb = ca["parts"].get("40/60") or {}, cb["parts"].get("40/60") or {}
+            curb = {"sections": [dict(sec60, copies=[cpy(C="2025-03-01")], quotes=[], count=1, files={}, paths={})]}
+            cm.evaluate(curb, cb, now=T0)
+            st = curb["sections"][0].get("state")
+            return (len(ea.get("versions") or ()) == 2500 and not ea.get("incomplete")
+                    and "page 3 of 3" in str(eb.get("incomplete")) and st == "incomplete",
+                    (len(ea.get("versions") or ()), ea.get("incomplete"), eb.get("incomplete"), st))
+        unit("k193d: every page of a long versions list is read, paced; a list read in part never says «unlisted» or "
+             "«no change» (F1)", f1)
+        stopped = []
+
+        def stop(url, **_kw):
+            stopped.append(url)
+            r = robots_titles(url, [{"number": 8, "up_to_date_as_of": "2025-07-01"},
+                                    {"number": 20, "up_to_date_as_of": "2025-07-01", "processing_in_progress": True}])
+            if r is not None:
+                return r
+            if "/corrections/title/8" in url:
+                return resp(200, {"ecfr_corrections": []})
+            if "part=901" in url:
+                return resp(503, b"busy", **{"Retry-After": "120"})
+            return resp(200, {"content_versions": [], "meta": {}})
+
+        def f7():
+            fake.get = stop
+            secs = [{"title": t, "part": p, "section": p + ".1", "label": "x"} for t, p in (("8", "901"), ("8", "902"),
+                                                                                         ("20", "903"))]
+            _c, r = cm.ask({"sections": secs}, os.path.join(tmp, "k193d", "stop"), sleep=lambda x: None,
+                           clock=lambda: T0)
+            return ("HTTP 503" in r["stopped"] and "Retry-After 120" in r["stopped"]
+                    and not [u for u in stopped if "part=902" in u or "title-20" in u or "title/20" in u]
+                    and any("reprocessing title 20" in w for _l, w in r["not_asked"]), (stopped, r))
+        unit("k193d: a 503 stops the run and names its Retry-After; a title eCFR is reprocessing is not asked (F7)", f7)
+
+        def many(url, **_kw):
+            r = robots_titles(url, [{"number": 8, "up_to_date_as_of": "2025-07-01"}])
+            if r is not None:
+                return r
+            if "/corrections/" in url:
+                return resp(200, {"ecfr_corrections": []})
+            return resp(200, {"content_versions": [], "meta": {}})
+
+        def f9():
+            fake.get = many
+            cur9 = {"sections": [{"title": "8", "part": str(100 + k), "section": "%d.1" % (100 + k), "label": "x"}
+                                 for k in range(40)]}
+            r9 = os.path.join(tmp, "k193d", "many")
+            cm.ask(cur9, r9, sleep=lambda x: None, clock=lambda: T0)
+            c9, _r = cm.ask(cur9, r9, sleep=lambda x: None, clock=lambda: T0 + 86400 + 3600)
+            got = [k for k, e in c9["parts"].items() if isinstance(e, dict) and e.get("asked")]
+            return len(got) == 40 and bool((c9["titles"].get("8") or {}).get("asked")), (len(got), c9["titles"])
+        unit("k193d: with more lists than one run may ask, the corrections and the never-asked lists come first - two "
+             "days reach every list (F9)", f9)
+        seen = []
+
+        def moved(url, **kw):
+            seen.append((url, kw.get("allow_redirects", True)))
+            r = resp(200, b"User-agent: *\nDisallow: /on/\n" if url.endswith("/robots.txt") else
+                     _json.dumps({"titles": [], "meta": {}}).encode("utf-8"))
+            r.url = "https://unblock.example.gov/robots.txt" if url.endswith("/robots.txt") else url
+            return r
+
+        def f13():
+            from krokai import refresh as R
+            fake.get = moved
+            far, near = R.read_robots(B, same_host=True), R.read_robots(B)
+            R.read_titles(B)
+            return (far.reachable is False and "another host" in far.note and near.reachable is True
+                    and [x for u, x in seen if u.endswith("/titles.json")] == [False], (far.note, seen))
+        unit("k193d: a robots.txt redirect to another host reads as unreachable for --ecfr, and the titles list follows "
+             "no redirect (F13)", f13)
+        fake.get = _get
+
+        def boom(*_a, **_k):
+            raise RuntimeError("fixture fault")
+
+        def f8():
+            real_ev, real_lines = cm.evaluate, cm.lines
+            cm.evaluate = boom
+            try:
+                ra = run()
+            finally:
+                cm.evaluate = real_ev
+            cm.lines = boom
+            try:
+                rb2 = run()
+            finally:
+                cm.lines = real_lines
+            return (ra[0] == rb2[0] == rc0 and "currency check failed (RuntimeError)" in ra[1]
+                    and "currency check failed (RuntimeError)" in rb2[1] and "could not be written (RuntimeError)" in rb2[4]
+                    and "currency check failed (RuntimeError)" in ra[4], (ra[0], rb2[0], rc0, ra[1][-300:], rb2[4][-300:]))
+        unit("k193d: a fault inside the currency check is one line - the verdicts, REPORT.md and the exit code stand (F8)",
+             f8)
+
+        def f15():
+            real_cd, seen_p = cm.copy_dates, []
+
+            def counting(p, *a, **k):
+                seen_p.append(os.path.normcase(os.path.abspath(p)))
+                return real_cd(p, *a, **k)
+            cm.copy_dates = counting
+            try:
+                run()
+            finally:
+                cm.copy_dates = real_cd
+            return bool(seen_p) and len(seen_p) == len(set(seen_p)), sorted(seen_p)
+        unit("k193d: a part file's dates are read once a check, not once per section it holds (F15)", f15)
 
     real_mod, real_sleep = sys.modules.get("requests"), _time.sleep
     sys.modules["requests"] = fake
@@ -19193,6 +19399,20 @@ def suite_k193b_currency(tmp):
         n6 = len(calls)
         _rc6, con6, s6, c6, _r6 = run("--ecfr")
         asked6 = list(calls[n6:])
+        # K193d (F8): a cache file that cannot be written - a folder where it should go
+        state["robots"], state["import"] = b"User-agent: *\nDisallow: /on/\n", False
+        if os.path.isfile(cp):                  # a build that asked past the refusals above kept a cache
+            os.remove(cp)
+        os.makedirs(cp, exist_ok=True)
+        rc7, con7, s7, _c7, _r7 = run("--ecfr")
+        shutil.rmtree(cp, ignore_errors=True)
+        # K193d (F8 + F12): a hand-edited cache - a number where a stamp stands, a number for a day
+        io.open(cp, "w", encoding="utf-8").write(_json.dumps({
+            "parts": {"8/993": {"asked": 12345, "v": 2, "versions": [
+                {"id": "993.7", "a": "2025-05-09", "i": "2025-05-09", "s": True, "r": True}]}},
+            "titles": {"8": {"asked": 12345, "v": 2, "corrections": [], "up_to_date_as_of": 7}}}))
+        rc8, con8, s8, _c8, _r8 = run()
+        unit_net(cm, fake)                      # on a build without the module every pin in it reads red
     finally:
         _time.sleep = real_sleep
         if real_mod is not None:
@@ -19203,26 +19423,26 @@ def suite_k193b_currency(tmp):
     ok("k193b: a plain check asks nothing and says the currency is checked by nothing offline",
        n0 == 0 and "checked by nothing offline" in con0 and "krokai check --ecfr" in con0, (n0, con0[-600:]))
     ok("k193b: --ecfr reads robots.txt FIRST, then titles.json, one versions list per cited part and one corrections "
-       "list per cited title - 8 requests, title and part numbers only",
-       asked1[:2] == [B + "/robots.txt", B + "/api/versioner/v1/titles.json"] and len(asked1) == 8
+       "list per cited title - 9 requests, title and part numbers only",
+       asked1[:2] == [B + "/robots.txt", B + "/api/versioner/v1/titles.json"] and len(asked1) == 9
        and not [u for u in asked1 if not u.startswith(B) or "dock" in u.lower() or "brief" in u.lower()], asked1)
     ok("k193b: a random 3-11 s before every request after robots.txt, never a metronome",
-       len(sl1) == 7 and all(3.0 <= x <= 11.0 for x in sl1) and len(set(sl1)) > 1, sl1)
+       len(sl1) == 8 and all(3.0 <= x <= 11.0 for x in sl1) and len(set(sl1)) > 1, sl1)
     ok("k193b: never in the exit code - a plain check and --ecfr exit alike, whatever eCFR lists", rc0 == rc1 == rc2,
        (rc0, rc1, rc2))
     ok("k193b: a later substantive amendment after a DATED copy is named with the date's source (the register's eCFR "
        "point-in-time URL) - one effective between the text's day and the download day too",
-       [x.get("effective") for x in g(s1, "8 CFR § 994.2").get("items") or ()] == ["2025-02-04", "2025-06-30"]
+       [x.get("amendment_date") for x in g(s1, "8 CFR § 994.2").get("items") or ()] == ["2025-02-04", "2025-06-30"]
        and "after your copy's date 2025-02-03 (eCFR point-in-time URL)" in con1, g(s1, "8 CFR § 994.2"))
     ok("k193b: a section eCFR lists as REMOVED after the copy's file time is a red line, the copy's date said unknown",
        [x["kind"] for x in g(s1, "8 CFR § 993.7").get("items") or ()] == ["removed"]
-       and "REMOVED, effective 2025-05-09" in con1 and "file was last written (2025-03-14" in con1,
-       g(s1, "8 CFR § 993.7"))
+       and "🔴 8 CFR § 993.7 - eCFR lists 1 change" in con1 and "REMOVED, amendment date 2025-05-09" in con1
+       and "file was last written (2025-03-14" in con1, g(s1, "8 CFR § 993.7"))
     ok("k193b: a NON-substantive version issued after the copy was saved (its amendment date unchanged) and a "
-       "correction made after it are named; a correction made before it is not",
-       [(x["kind"], x.get("issued") or x.get("corrected")) for x in g(s1, "8 CFR § 995.1").get("items") or ()]
+       "correction made after it are named; a correction made before it is not, nor one of an error made after it",
+       [(x["kind"], x.get("issue_date") or x.get("corrected")) for x in g(s1, "8 CFR § 995.1").get("items") or ()]
        == [("non-substantive", "2025-04-02"), ("correction", "2025-03-03")] and "(c)(2) revised" in con1
-       and "89 FR 22222" not in rep1, g(s1, "8 CFR § 995.1"))
+       and "89 FR 22222" not in rep1 and "90 FR 33333" not in rep1, g(s1, "8 CFR § 995.1"))
     q = [x for x in g(s1, "8 CFR § 993.4").get("quotes") or () if x.get("items")]
     ok("k193b: the newest copy decides - nothing after its file time is «undated», never «no change»; the quotation "
        "found only in the OLDER copy is named with the change after that copy",
@@ -19230,21 +19450,25 @@ def suite_k193b_currency(tmp):
        and len(q) == 1 and q[0]["quote"].startswith("The dock office may issue")
        and q[0]["copy"].replace(os.sep, "/") == "law/old/8CFR-part-993.md" and "OLDER copy" in con1,
        (g(s1, "8 CFR § 993.4"), q))
-    ok("k193b: a dated copy with nothing after it reads ✓; a section eCFR's list does not name reads «unlisted»",
+    ok("k193b: a dated copy with nothing after it reads «none» - ⚪, never ✓, with the day eCFR's lists are current "
+       "through (K193d F11); a section eCFR's list does not name reads «unlisted»",
        g(s1, "8 CFR § 994.5").get("state") == "none" and g(s1, "8 CFR § 993.9").get("state") == "unlisted"
-       and "names no version of this section" in con1, (g(s1, "8 CFR § 994.5"), g(s1, "8 CFR § 993.9")))
+       and "names no version of this section" in con1 and "✓" not in con1
+       and "⚪ 1 section: eCFR's lists, current through 2025-07-01, name no change" in con1,
+       (g(s1, "8 CFR § 994.5"), g(s1, "8 CFR § 993.9"), con1[-1500:]))
     ok("k193b: an HTTP 500 for one part is named and that section stays «not asked» - the others are answered",
-       g(s1, "20 CFR § 991.3").get("state") == "not asked" and "20 CFR part 991 - HTTP 500" in con1,
+       g(s1, "20 CFR § 991.3").get("state") == "not asked" and "20 CFR part 991: eCFR answered HTTP 500" in con1,
        g(s1, "20 CFR § 991.3"))
     ok("k193b: REPORT.md carries the section, and eCFR's own advice quoted; result.json carries `currency`",
-       "## Cited regulations eCFR lists as changed after your copy" in rep1 and "List of CFR Sections Affected" in rep1
-       and bool(c1.get("sections")), rep1[-800:])
+       "## Cited regulations against eCFR's change lists" in rep1 and "List of CFR Sections Affected" in rep1
+       and "no date krokai could read in it" in rep1 and bool(c1.get("sections")), rep1[-800:])
     ok("k193b: a later plain check asks nothing and repeats the lines from the cache, saying how old the list is",
-       len(calls) >= n2 and n2 == n0 + 8 and g(s2, "8 CFR § 993.7").get("state") == "changed" and "(today)" in con2,
+       len(calls) >= n2 and n2 == n0 + 9 and g(s2, "8 CFR § 993.7").get("state") == "changed" and "(today)" in con2,
        con2[-900:])
     ok("k193b: --ecfr again under a day asks only the list that was never answered (robots, titles, part 991)",
        asked3 == [B + "/robots.txt", B + "/api/versioner/v1/titles.json",
-                  B + "/api/versioner/v1/versions/title-20.json?part=991"], asked3)
+                  B + "/api/versioner/v1/versions/title-20.json?part=991"]
+       and "4 part list(s) read from the cache under a day old" in con3, (asked3, con3[-900:]))
     ok("k193b: a list past 7 days is STALE - its changes still named, its silence never «no change»",
        quiet4 and "STALE" in con4 and g(s4, "8 CFR § 994.5").get("state") == "stale"
        and g(s4, "8 CFR § 993.7").get("state") == "changed", (quiet4, con4[-900:]))
@@ -19254,21 +19478,102 @@ def suite_k193b_currency(tmp):
     ok("k193b: eCFR importing (titles.json meta.import_in_progress) - no list asked, the run says so",
        asked6 == [B + "/robots.txt", B + "/api/versioner/v1/titles.json"] and "import" in con6
        and all(s.get("state") == "not asked" for s in s6.values()), (asked6, con6[-600:]))
-    if cm is None:
-        ok("k193b: copy_dates never reads a date from the file NAME", False, "no krokai.currency")
-        ok("k193b: an annual edition's year bounds its copy at the year's last day", False, "no krokai.currency")
-        return
+    # ---- K193d, through the whole `check`
+    ok("k193d: a version only ISSUED between a dated copy's text day and its download day is named (F2)",
+       [(x["kind"], x.get("issue_date")) for x in g(s1, "8 CFR § 994.8").get("items") or ()]
+       == [("non-substantive", "2025-02-04")], g(s1, "8 CFR § 994.8"))
+    nu = [f.replace(os.sep, "/") for f in g(s1, "8 CFR § 994.2").get("newer_undated") or ()]
+    ok("k193d: the newest DATED copy decides over an undated copy saved later, and the line says the undated one may "
+       "hold a newer text (F4)",
+       str(g(s1, "8 CFR § 994.2").get("decider")).replace(os.sep, "/") == "law/8CFR-part-994.md"
+       and nu == ["law/old/8CFR-part-994.md"] and "may hold a newer text" in con1, g(s1, "8 CFR § 994.2"))
+    # the copy on disk is not found for a lettered part (`subsections` holders - a BACKLOG row since K193d); the pin
+    # holds the eCFR side only: the list asked in eCFR's case and matched to the draft's
+    ok("k193d: a lettered part cited in upper case («996A.3») is asked as eCFR's lower case and matched; the line keeps "
+       "the draft's spelling (F6)",
+       B + "/api/versioner/v1/versions/title-8.json?part=996a" in asked1
+       and g(s1, "8 CFR § 996A.3").get("newest") == "2025-04-04" and g(s1, "8 CFR § 996A.3").get("list")
+       and "8 CFR § 996A.3" in rep1, (g(s1, "8 CFR § 996A.3"), asked1))
+    ok("k193d: a correction naming a part and no section, and one naming the title only, are notes - never a change of "
+       "a section (F11)",
+       "correction to 8 CFR part 994 that names no section - «(c) table amended» made 2025-03-20" in con1
+       and "to title 8 naming no part" in con1 and g(s1, "8 CFR § 994.5").get("state") == "none"
+       and not [x for x in g(s1, "8 CFR § 994.5").get("items") or ()], (g(s1, "8 CFR § 994.5"), con1[-1500:]))
+    ok("k193d: the console carries eCFR's own advice and its words on temporary rules (F11)",
+       "List of CFR Sections Affected" in con1 and "“temporary rules”" in con1, con1[-700:])
+    ok("k193d: a cache file that cannot be written (a folder where it should go) leaves the exit code alone and is said "
+       "- the run's answers still shown (F8)",
+       rc7 == rc0 and "could not be kept" in con7 and g(s7, "8 CFR § 993.7").get("state") == "changed",
+       (rc7, rc0, con7[-700:]))
+    ok("k193d: a hand-edited cache (a number for a stamp and for a day) is read as unreadable, never a crash or a change "
+       "of the exit code (F8, F12)",
+       rc8 == rc0 and "currency check failed" not in con8 and g(s8, "8 CFR § 993.7").get("state") == "changed",
+       (rc8, rc0, con8[-700:]))
+    # ---- K193d, the module's own functions
     named = os.path.join(root, "law", "8CFR-part-996-2031-01-01.md")
     io.open(named, "w", encoding="utf-8").write("§ 996.1 Fixture. (a) Text.\n")
     t = _cal.timegm(_time.strptime("2025-04-11 12:00", "%Y-%m-%d %H:%M"))
     os.utime(named, (t, t))
-    d1 = cm.copy_dates(named, {}, lambda p: "§ 996.1 Fixture. (a) Text.")
-    ok("k193b: copy_dates never reads a date from the file NAME - no register, no printed date: C unknown, F the file "
-       "time", (d1["C"], d1["F"], d1["F_how"]) == ("", "2025-04-11", "file last written"), d1)
-    d2 = cm.copy_dates(named, {os.path.normcase(os.path.abspath(named)): ("2024", "govinfo package year",
-                                                                         "2025-05-02", "")}, lambda p: "")
-    ok("k193b: an annual edition's year bounds its copy at the year's last day (no day of its own)",
-       (d2["C"], d2["F"], d2["F_how"]) == ("", "2024-12-31", "annual"), d2)
+
+    def name_free():
+        d1 = cm.copy_dates(named, {}, lambda p: "§ 996.1 Fixture. (a) Text.")
+        return (d1["C"], d1["F"], d1["F_how"]) == ("", "2025-04-11", "file last written"), d1
+    unit("k193b: copy_dates never reads a date from the file NAME - no register, no printed date: C unknown, F the file "
+         "time", name_free)
+    reg = {os.path.normcase(os.path.abspath(named)): ("2024", "govinfo package year", "2025-05-02", "")}
+
+    def annual():
+        d = {t_: cm.copy_dates(named, reg, lambda p: "", title=t_) for t_ in ("8", "20", "45", "60")}
+        return ((d["8"]["C"], d["8"]["F"], d["8"]["F_how"]) == ("2024-01-01", "2025-05-02", "downloaded")
+                and "revised as of" in d["8"]["C_how"] and d["20"]["C"] == "2024-04-01" and d["45"]["C"] == "2024-10-01"
+                and d["60"]["C"] == "", d)
+    unit("k193d: an annual edition is dated by govinfo's cycle - title 8 as of January 1, 20 April 1, 45 October 1; a "
+         "title outside it undated - never its year's last day (F3)", annual)
+
+    def readded():
+        s, txt = ev([cpy(F="2025-03-14")], [vv("2022-04-01"), vv("2025-04-01", r=True), vv("2025-05-01")])
+        return (s.get("state") == "changed" and "listed again 2025-05-01" in txt and "🔴" not in txt
+                and "🟡 8 CFR § 993.7" in txt, (s, txt))
+    unit("k193d: a section eCFR lists again after a removal is amber with «listed again», never red (F5)", readded)
+
+    def removed_before():
+        s, txt = ev([cpy(F="2025-06-01")], [vv("2022-04-01"), vv("2025-05-09", r=True)])
+        return (s.get("state") == "changed" and "🔴 8 CFR § 993.7" in txt and "newest version of this section is a "
+                "REMOVAL" in txt and "may predate the removal" in txt, (s, txt))
+    unit("k193d: an undated copy saved AFTER the section's removal is red, never «undated» (F5)", removed_before)
+
+    def corr_age():
+        old = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(T0 - 10 * 86400))
+        s1_, _t1 = ev([cpy(C="2025-03-01")], [vv("2022-04-01")], corr=[], tasked=old)
+        s2_, t2 = ev([cpy(C="2025-03-01")], [vv("2022-04-01")], corr=None)
+        return (s1_.get("state") == "stale" and s2_.get("state") == "incomplete"
+                and "corrections list for title 8 was not asked" in t2, (s1_, s2_))
+    unit("k193d: a corrections list past 7 days makes the section stale, and one never asked makes it «incomplete» - "
+         "never «none» (F10)", corr_age)
+
+    def behind():
+        s, txt = ev([cpy(C="2025-03-01")], [vv("2022-04-01")], corr=[], through="2025-02-01")
+        return s.get("state") == "incomplete" and "current through 2025-02-01, before your copy's date" in txt, (s, txt)
+    unit("k193d: eCFR current through a day before the copy's date never says «no change» (F11)", behind)
+
+    def shapes():
+        got = cm._versions({"content_versions": [{"identifier": "993.7", "amendment_date": "2025-13",
+                                                  "issue_date": 20250101, "substantive": "false",
+                                                  "removed": "false"}], "meta": "not an object"}, "993")
+        rows_ = got[0]
+        s, _txt = ev([cpy(C="2025-03-01")], rows_, corr=[])
+        c26 = cm._corrections({"ecfr_corrections": [{"cfr_references": [{"hierarchy": {"title": "26",
+                                                                                      "section": "1.501(c)(3)-1"}}],
+                                                     "error_corrected": "2025-01-01"}]}, "26")
+        future = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(T0 + 2 * 86400))
+        return (rows_[0]["s"] is False and rows_[0]["r"] is False and rows_[0]["a"] == "" and rows_[0]["i"] == ""
+                and s.get("state") == "incomplete" and c26 and c26[0]["part"] == "1"
+                and not cm._fresh({"asked": future, "v": cm.CACHE_VERSION, "versions": []}, T0), (rows_, s, c26))
+    unit("k193d: answers of the wrong shape - a date that is no day, «false» as a string, a meta that is no object, a "
+         "correction naming a section and no part, a stamp in the future - are never read as a change, a «no change» or "
+         "a fresh list (F11, F12)", shapes)
+    for name, cond, det in U:
+        ok(name, cond, det)
 
 
 def suite_k090_addresses(tmp):
