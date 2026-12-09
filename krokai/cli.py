@@ -235,7 +235,11 @@ def cmd_check(a):
     for kind, p in cfg.missing_paths():
         print("🔴 configured %s folder does not exist: %s" % (kind, p))
     res = scan_matter(cfg, only=a.only, tiers=a.tiers, quiet=a.quiet)
+    from . import checkrecord
     if res is None:
+        # K225: a run that stopped is recorded too - `close` must not read an older run's verdicts as today's.
+        checkrecord.write(cfg.root, only=a.only, tiers=a.tiers,
+                          stopped="the corpus is EMPTY - no source to compare a quotation with")
         return 2
     # K023: what was NOT examined, before the verdicts - informational, never in the exit code.
     print_not_examined(res)
@@ -258,6 +262,9 @@ def cmd_check(a):
         print("reading list -> %s\n   %s" % (res["reading"]["file"], summary(res["reading"])))
     _judge_pass(a, cfg, res, out)               # K061b: opt-in, order only - never reaches the exit code below
     _keep_markers(cfg, res)
+    problem = checkrecord.write(cfg.root, res, only=a.only, tiers=a.tiers, report=path)       # K225: for `close`
+    if problem:
+        print("⚠️ the record of this check could not be written (%s): `krokai close` will ask for a check." % problem)
     print("took %.0f s" % res["seconds"])
     # 🔴 `--strict` fails on EITHER, and with distinct codes so a hook can tell them apart:
     # 1 = read these, 4 = you cannot check these until you download something. The exit code used
@@ -1306,7 +1313,9 @@ def _keep_markers(cfg, res):
         print("⚠️ %s could not be read (%s): every marker counts as new this run."
               % (STATE, mk["state_error"]))
     st, prev = mk.get("state"), mk.get("prev") or {}
-    if not st or (not prev and not st["files"] and not st["reported"]):
+    # K225: a record that cannot be read is replaced, even by an empty one - `close` gates on it now, and a matter with
+    # no marker left would otherwise keep the broken file (and that red) for ever.
+    if not st or (not prev and not st["files"] and not st["reported"] and not mk.get("state_error")):
         return
     if ({k: prev.get(k) for k in ("files", "reported")}
             == {k: st.get(k) for k in ("files", "reported")}):
@@ -1320,7 +1329,8 @@ def _keep_markers(cfg, res):
 
 # --------------------------------------------------------------------------------- close
 def cmd_close(a):
-    """Mechanical end-of-round checks. Changes nothing; prints. The decision stays human."""
+    """Mechanical end-of-round checks, and whether a `check` stands behind the filed documents as they are now (K225:
+    [9] reads the record every check leaves; it never runs one). Changes nothing; prints. The decision stays human."""
     from .config import load
     from .bank import queue_open_items
     from .library import orphans
@@ -1433,6 +1443,11 @@ def cmd_close(a):
                   % (exc.path, exc.why))
             print("      `krokai check` prints the repair.")
             ok = False
+        else:
+            # K225 (Codex F-03): this branch printed NOTHING - the inventory was simply missing from the list. [6] never
+            # gates (above), so neither does its failure; the silence was the defect.
+            print("\n[6] corpus <-> bank: could not be checked (%s)  🟡" % type(exc).__name__)
+            print("      `krokai library --bank` runs the same inventory and shows the error.")
 
     # [7] K027: gap and conflict markers. A filed document must not carry one - that is a fact about
     # the text, not a guess, so it gates. Measured before it was allowed to (audit rule: no new exit-code
@@ -1472,8 +1487,12 @@ def cmd_close(a):
             print("      tiers B+C: %d open in %d file(s) - not gated: working notes may carry them"
                   % (sum(o["gap"] + o["conflict"] for o in rest), len(rest)))
         if perr:
-            print("      ⚠️ the marker record could not be read (%s): vanished markers are not named"
+            # K225 (Codex F-03): this was a ⚠️ and the round closed clear - with the record unreadable the vanished-marker
+            # gate above cannot run, and that gate is the one that stops a marker being written away.
+            print("      🔴 the marker record could not be read (%s): a marker written away since the last check"
                   % perr)
+            print("      cannot be named. Run `krokai check` - it says so and starts a fresh record.")
+            ok = False
         gone = [g for g in mk["gone"] if g["how"] != "reworded"]
         if gone:
             print("      🔴 %d marker(s) gone since the last `krokai check` - run it: it names each one"
@@ -1525,7 +1544,23 @@ def cmd_close(a):
         print("\n[8] unfilled placeholders: could not be checked (%s)  🔴" % type(exc).__name__)
         ok = False
 
-    print("\n%s" % ("ALL CLEAR" if ok else "🔴 there are things to decide - see above"))
+    # [9] K225 (Codex F-03, 2026-12-08): none of [1]-[8] reads a quotation, yet «ALL CLEAR» read as a verdict on the
+    # round - printed after a `check` that never ran, or stopped on an empty corpus. `close` does not run `check`
+    # (minutes, and it writes); it reads the record every check leaves and hashes the filed documents as they are now
+    # (krokai/checkrecord.py says what gates and what only names).
+    clean = False
+    try:
+        from .checkrecord import judge
+        passes, clean = judge(cfg)
+        if not passes:
+            ok = False
+    except (SystemExit, Exception) as exc:                            # noqa: BLE001
+        print("\n[9] quotations checked: could not be told (%s)  🔴" % type(exc).__name__)
+        ok = False
+
+    print("\n%s" % ("ALL CLEAR" if ok and clean
+                    else "🟡 nothing above is gated, but the quotations are not all clear - see [9]" if ok
+                    else "🔴 there are things to decide - see above"))
     return 0 if ok else 1
 
 

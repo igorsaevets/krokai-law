@@ -306,49 +306,51 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     unexamined = []
     unread = []                                 # K109: what could not be read, each with its reason
     docs = []                                   # K027: every draft as read, for the marker pass
-    fbank = os.path.normcase(os.path.abspath(cfg.abs(cfg["fact_bank"])))
-    for tier, tlabel, root in cfg.draft_tiers:
-        for p in walk([root], WALK_EXT, set(cfg["skip_dirs"])):
-            if only and only.lower() not in p.lower():
-                continue
-            if os.path.normcase(os.path.abspath(p)) == fbank:
-                continue                        # K046: the fact bank holds evidence slices, not our writing
-            t = TIER_D[0] if _is_tool_output(p) else tier
-            if t not in tiers:
-                continue
-            rel = os.path.relpath(p, cfg.root)
-            body, why = _read_draft(p, cfg.cache)
-            if why is not None:
-                unread.append({"tier": t, "file": rel, "kind": "not read", "why": why})
-                if quiet:                       # a caller that prints no list below (`mutate`) still names it
-                    printer("  !! NOT READ %s - %s" % (rel, why))
-                continue
-            qs = extract_quotes(body, cfg["min_quote_length"], cfg["drop_cyrillic_quotes"])
-            per_file.append((t, rel, len(qs)))
-            docs.append((t, rel, body, _mtime(p)))
-            # K023: what the extractor left out of THIS file - counted beside the verdicts, never
-            # folded into them (see extract.not_examined for the incident and the exit-code rule).
-            ne = not_examined(body, qs, packs, cfg["min_quote_length"],
-                              cfg["drop_cyrillic_quotes"])
-            unexamined.append({"tier": t, "file": rel, "examined": len(qs),
-                               "short": ne["short"], "cyrillic": ne["cyrillic"],
-                               "cited": ne["cited"], "unpaired": ne["unpaired"]})
-            for q in qs:
-                key = q.strip().lower()
-                rec = uniq.setdefault(key, {"quote": q, "sites": [], "reads": []})
-                near, far, after, att = citation_sites(body, q, packs)
-                site = {"tier": t, "file": rel, "near": near, "far": far, "attached": att}
-                if allp is not None:                    # K192: a citation only a pack the matter does not load knows
-                    _n2, far2, _a2, att2 = citation_sites(body, q, allp)
-                    oth = [c for c in far2 if not packs.find(c)]
-                    if oth:
-                        site["unloaded"] = oth
-                    if att2.get("to") in ("legal", "law exhibit"):       # attached to one: it decides the kind
-                        ua = [c for c in att2.get("cites") or () if not packs.find(c)]
-                        if ua:
-                            site["unloaded_attached"] = ua
-                rec["sites"].append(site)
-                rec["reads"].append(pin_mod.read_site(after, packs))      # K111b: the pincites beside it, per site
+    shas = {}                                   # K225: each draft's sha256 as read; `close` walks `iter_drafts` too
+    for t, p in iter_drafts(cfg):
+        if only and only.lower() not in p.lower():
+            continue
+        if t not in tiers:
+            continue
+        rel = os.path.relpath(p, cfg.root)
+        try:
+            sha = _sha256_of(p)
+        except OSError:
+            sha = None                          # `_read_draft` below names why the file cannot be read
+        body, why = _read_draft(p, cfg.cache)
+        if why is None and sha is not None:
+            shas[rel] = sha
+        if why is not None:
+            unread.append({"tier": t, "file": rel, "kind": "not read", "why": why})
+            if quiet:                       # a caller that prints no list below (`mutate`) still names it
+                printer("  !! NOT READ %s - %s" % (rel, why))
+            continue
+        qs = extract_quotes(body, cfg["min_quote_length"], cfg["drop_cyrillic_quotes"])
+        per_file.append((t, rel, len(qs)))
+        docs.append((t, rel, body, _mtime(p)))
+        # K023: what the extractor left out of THIS file - counted beside the verdicts, never
+        # folded into them (see extract.not_examined for the incident and the exit-code rule).
+        ne = not_examined(body, qs, packs, cfg["min_quote_length"],
+                          cfg["drop_cyrillic_quotes"])
+        unexamined.append({"tier": t, "file": rel, "examined": len(qs),
+                           "short": ne["short"], "cyrillic": ne["cyrillic"],
+                           "cited": ne["cited"], "unpaired": ne["unpaired"]})
+        for q in qs:
+            key = q.strip().lower()
+            rec = uniq.setdefault(key, {"quote": q, "sites": [], "reads": []})
+            near, far, after, att = citation_sites(body, q, packs)
+            site = {"tier": t, "file": rel, "near": near, "far": far, "attached": att}
+            if allp is not None:                    # K192: a citation only a pack the matter does not load knows
+                _n2, far2, _a2, att2 = citation_sites(body, q, allp)
+                oth = [c for c in far2 if not packs.find(c)]
+                if oth:
+                    site["unloaded"] = oth
+                if att2.get("to") in ("legal", "law exhibit"):       # attached to one: it decides the kind
+                    ua = [c for c in att2.get("cites") or () if not packs.find(c)]
+                    if ua:
+                        site["unloaded_attached"] = ua
+            rec["sites"].append(site)
+            rec["reads"].append(pin_mod.read_site(after, packs))      # K111b: the pincites beside it, per site
 
     # 🔴 K109: a document a drafter may file in a format `check` does not read (a .pdf beside the drafts) was named
     # nowhere. Named now for tiers A and B (what `--strict` covers) and kept OUT of the exit code: the tool cannot tell
@@ -494,6 +496,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
             "seconds": round(time.time() - t0, 1),
+            "draft_sha256": shas,                                 # K225: `check`'s record for `close`
             "tier_labels": {t: l for t, l, _p in cfg.draft_tiers}}
 
 
@@ -779,6 +782,23 @@ def _mtime(p):
         return os.path.getmtime(p)
     except OSError:
         return None
+
+
+def iter_drafts(cfg):
+    """(tier, absolute path) of every file `check` reads as a draft: tool output as tier D, the fact bank left out
+    (K046 - it holds evidence slices, not our writing). K225: `close` asks this same walk which filed documents the
+    record of the last check must cover - two walks would drift apart."""
+    fbank = os.path.normcase(os.path.abspath(cfg.abs(cfg["fact_bank"])))
+    for tier, _l, root in cfg.draft_tiers:
+        for p in walk([root], WALK_EXT, set(cfg["skip_dirs"])):
+            if os.path.normcase(os.path.abspath(p)) == fbank:
+                continue
+            yield (TIER_D[0] if _is_tool_output(p) else tier), p
+
+
+def _sha256_of(path):
+    from .checkrecord import sha256_of
+    return sha256_of(path)
 
 
 def draft_docs(cfg, unread=None):

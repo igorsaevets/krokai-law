@@ -16576,6 +16576,153 @@ def suite_k052_placeholders(tmp):
        and "[8] unfilled placeholders in filed documents (tier A): 0 in 0 file(s)  OK" in out4, out4[-600:])
 
 
+def suite_k225_close_record(tmp):
+    """K225 (2026-12-09, Codex F-03): `close`'s last line read «ALL CLEAR» after a `check` that never ran, or stopped on
+    an empty corpus (check --strict exit 2, close exit 0). Now every check leaves `.krokai/last_check.json` (the sha256
+    of each draft as read) and `close` [9] compares the filed documents as they stand: no record / a stopped run / a
+    filed document the last check did not read as it is now -> 🔴 gated; flagged or uncheckable quotations -> 🟡, never
+    gated (K226); ALL CLEAR only when a check read every filed document as it stands and left nothing. Also [6] no
+    longer swallows an error in silence, and [7] gates an unreadable marker record (the vanished-marker gate)."""
+    import json
+    import subprocess as _sp
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(matter, rel, text):
+        p = os.path.join(matter, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant "
+           "establishes eligibility at the time of filing and at every later stage of the review.")
+    good = ('As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved unless the '
+            'applicant establishes eligibility at the time of filing."\n')
+    bad = ('Under 8 U.S.C. § 1255, "an application for adjustment of status shall be approved whenever the '
+           'applicant asks for it in writing."\n')
+    head = "[9] quotations checked - the last `krokai check` against the filed documents (tier A)"
+
+    m = os.path.join(tmp, "k225m")
+    rc, out = run("init", m)
+    if rc != 0:
+        ok("k225: init failed - the CLI pins were skipped", False, out[-200:])
+        return
+    w(m, os.path.join("law", "8USC-1255.md"), law)
+    idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
+    w(m, os.path.join("law", "INDEX.md"), idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    w(m, os.path.join("case", "draft.md"), good)
+    rec_p = os.path.join(m, ".krokai", "last_check.json")
+
+    rc, out = run("close", "--dir", m)
+    ok("k225: no check has run - close refuses, [9] says no record stands behind the filed documents (not ALL CLEAR)",
+       rc == 1 and head + ": no record of a check in this matter  🔴" in out and "ALL CLEAR" not in out, out[-500:])
+
+    rc1, out1 = run("check", "--dir", m, "--out", os.path.join(tmp, "k225o1"))
+    rc2, out2 = run("close", "--dir", m)
+    ok("k225: check leaves its record in the matter; close after it reads every filed document as it stands - "
+       "ALL CLEAR (the green path)",
+       rc1 == 0 and os.path.isfile(rec_p) and rc2 == 0 and out2.rstrip().endswith("ALL CLEAR")
+       and head + ": read every one as it stands (" in out2 and "nothing flagged, nothing uncheckable  OK" in out2,
+       out1[-300:] + " || " + out2[-500:])
+    try:
+        rec_text = io.open(rec_p, encoding="utf-8").read()
+        rec = json.loads(rec_text)
+    except (OSError, ValueError):
+        rec_text, rec = "", {}
+    ok("k225: the record holds names, hashes and counts - no prose of the draft (the markers.json rule)",
+       rec.get("state") == "done" and [e["file"].replace(chr(92), "/") for e in rec.get("read") or []
+                                        if e.get("tier") == "A" and len(e.get("sha256") or "") == 64
+                                        ] == ["case/QUOTE-BANK.md", "case/draft.md"]
+       and "adjustment of status" not in rec_text and (rec.get("counts") or {}).get("A") == {"flagged": 0,
+                                                                                            "not_checkable": 0},
+       rec_text[:300])
+
+    shutil.copyfile(os.path.join(m, "case", "draft.md"), os.path.join(m, "case", "v2.md"))
+    rc, out = run("close", "--dir", m)
+    ok("k225: a filed document copied unchanged under a new name is matched by its bytes - still ALL CLEAR",
+       rc == 0 and out.rstrip().endswith("ALL CLEAR") and "nothing flagged, nothing uncheckable  OK" in out, out[-400:])
+
+    w(m, os.path.join("case", "draft.md"), good + "A sentence added after the check.\n")
+    rc, out = run("close", "--dir", m)
+    ok("k225: a filed document edited after the check - close refuses and names it, not ALL CLEAR",
+       rc == 1 and head + ": 1 filed document(s) with quotations not read by it as they stand now  🔴" in out
+       and "      • case/draft.md" in out and "ALL CLEAR" not in out, out[-500:])
+
+    run("check", "--dir", m, "--only", "v2.md", "--out", os.path.join(tmp, "k225o2"))
+    rc, out = run("close", "--dir", m)
+    ok("k225: a check narrowed by --only covers only what it read - the other filed document is named, and the scope",
+       rc == 1 and "      • case/draft.md" in out and "--only v2.md" in out, out[-500:])
+
+    w(m, os.path.join("case", "draft.md"), bad)
+    os.remove(os.path.join(m, "case", "v2.md"))
+    rc1, out1 = run("check", "--dir", m, "--out", os.path.join(tmp, "k225o3"))
+    rc2, out2 = run("close", "--dir", m)
+    ok("k225: a check that flagged a filed quotation - [9] 🟡 with the count, never gated (K226), and the last line is "
+       "no ALL CLEAR",
+       rc1 == 0 and rc2 == 0 and "and left 1 quotation(s) for a human, 0 not checkable  🟡" in out2
+       and out2.rstrip().endswith("🟡 nothing above is gated, but the quotations are not all clear - see [9]")
+       and "ALL CLEAR" not in out2, out2[-600:])
+
+    w(m, os.path.join("case", "draft.md"), good)
+    run("check", "--dir", m, "--out", os.path.join(tmp, "k225o4"))
+    w(m, os.path.join(".krokai", "markers.json"), "{ not json")
+    rc, out = run("close", "--dir", m)
+    ok("k225: [7] an unreadable marker record gates - the vanished-marker gate cannot run (it was a ⚠️ and ALL CLEAR)",
+       rc == 1 and "🔴 the marker record could not be read (" in out and "ALL CLEAR" not in out, out[-500:])
+    run("check", "--dir", m, "--out", os.path.join(tmp, "k225o5"))
+    try:
+        repaired = isinstance(json.load(io.open(os.path.join(m, ".krokai", "markers.json"), encoding="utf-8")), dict)
+    except (OSError, ValueError):
+        repaired = False
+    rc, out = run("close", "--dir", m)
+    ok("k225: check replaces an unreadable marker record even with no marker left - close is clear again",
+       repaired and rc == 0 and out.rstrip().endswith("ALL CLEAR"), out[-400:])
+
+    # [6]: an error that is not the law register's printed NOTHING. In-process, through the CLI's own entry point.
+    import contextlib
+    from . import coverage as _cov
+    from .cli import main as _cli_main
+
+    def boom(*_a, **_k):
+        raise RuntimeError("k225 fixture")
+    orig = _cov.parse_bank_entries
+    buf = io.StringIO()
+    _cov.parse_bank_entries = boom
+    try:
+        with contextlib.redirect_stdout(buf):
+            rc6 = _cli_main(["close", "--dir", m])
+    finally:
+        _cov.parse_bank_entries = orig
+    out6 = buf.getvalue()
+    ok("k225: [6] names an inventory that could not run (🟡, never gated - [6] never gates) instead of printing nothing",
+       "[6] corpus <-> bank: could not be checked (RuntimeError)  🟡" in out6 and int(rc6 or 0) == 0, out6[-500:])
+
+    w(m, os.path.join(".krokai", "last_check.json"), "[1, 2")
+    rc, out = run("close", "--dir", m)
+    ok("k225: an unreadable check record is no pass - close refuses", rc == 1 and head + ": its record could not be "
+       "read (" in out, out[-400:])
+
+    # Codex's scenario: a fresh matter, an invented quotation, an empty corpus.
+    e = os.path.join(tmp, "k225e")
+    run("init", e)
+    w(e, os.path.join("case", "petition.md"), bad)
+    rc1, out1 = run("check", "--dir", e, "--strict", "--out", os.path.join(tmp, "k225o6"))
+    rc2, out2 = run("close", "--dir", e)
+    ok("k225: check stopped on an empty corpus (exit 2) - close refuses and says why, not ALL CLEAR (exit 0 before)",
+       rc1 == 2 and rc2 == 1 and "stopped before reading a quotation  🔴" in out2
+       and "Why: the corpus is EMPTY" in out2 and "ALL CLEAR" not in out2, out2[-500:])
+    f = os.path.join(tmp, "k225f")
+    run("init", f)
+    rc, out = run("close", "--dir", f)
+    ok("k225: a fresh matter (its empty QUOTE-BANK.md is filed tier) closes ALL CLEAR - [9] has nothing to ask for",
+       rc == 0 and head + ": no filed document holds a quotation yet  OK" in out and out.rstrip().endswith("ALL CLEAR"),
+       out[-400:])
+
+
 def suite_k111b_pincite(tmp):
     """K111b (2026-12-06): the draft's pincite against the printed page of the match. Before: `check` named the printed
     page («PDF page 2 of 5, printed page 297») and nothing compared it with the pincite beside the quotation, so the
@@ -19007,6 +19154,7 @@ def main():
         suite_k190b_cache_and_build(tmp)
         suite_k178_fact_markers(tmp)
         suite_k182_condition_tails(tmp)
+        suite_k225_close_record(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

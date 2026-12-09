@@ -13,6 +13,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Changed
+- **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
+  «ALL CLEAR» printed by eight mechanical checks (queue, index, sidecars, gate, bank ledger, inventory, markers,
+  placeholders), none of which reads a quotation - so it came after a `check` that never ran, or one that stopped on
+  an empty corpus (`check --strict` exit 2, then `close` exit 0). Every `check` now leaves `.krokai/last_check.json`
+  in the matter (when, the sha256 of each draft as it was read, what it could not read, the tier A + B counts; names,
+  hashes and counts only), a run that stops included, and `close` gets a ninth line: a filed (tier A) document that
+  holds a quotation, with no check behind its current bytes - no record, a stopped run, changed or added since, left
+  out by `--only` / `--tiers` - refuses the round (exit 1) and is named; a check that read them all and flagged some
+  quotations or could not check some is named in yellow and never gated (which verdicts block a filing is one decision
+  for every surface, still open), and the last line then says the quotations are not all clear instead of ALL CLEAR.
+  A document is matched by its bytes, so a version folder copied unchanged stays checked; a document with no quotation
+  asks for no check (a fresh matter's empty quote bank). Two silent branches of `close` speak now: [6] names an
+  inventory that could not run (yellow, as [6] always is) instead of printing nothing, and [7] refuses when the marker
+  record cannot be read - the gate that names a marker written away could not run - and the next `check` replaces such
+  a record even when no marker is left.
 - **The legal appendix re-verifies each banked quotation in the file it cites, not anywhere in the library.**
   `appendix` asked a global `check` and used the entry's address for the heading only, so when a regulation was
   amended and its old words survived in another document - a Federal Register rule that once printed it, an agency

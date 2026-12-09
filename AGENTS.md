@@ -62,7 +62,8 @@ appendix                   build the legal appendix ("Нормативная б�
 fetch-precedent <URL> ...  download a court decision AND require --party X --subject Y
                            --court Z to appear in the head of the extracted text
                            before the file is kept
-close                      mechanical end-of-round checks
+close                      end-of-round checks; ALL CLEAR only when a `check`
+                           read every filed document as it is now
 gate <file>                outbound check for secrets and personal identifiers,
                            BEFORE pasting anything into another AI
 doctor --probe-sites       live probe of the four known-good publisher URLs; the ONLY
