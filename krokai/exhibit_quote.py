@@ -49,6 +49,24 @@ def _rel(path, root):
     return rel(path, root).replace(os.sep, "/")
 
 
+def exhibit_files(cfg, ids):
+    """{id: [paths]} - the files under casefile.json «exhibits» whose NAMES carry each of `ids`, read as `facts add`
+    reads them: the series a reader of names knows, plus each id's own letter (K092). An id no file carries is absent.
+    The one home of «an exhibit id becomes files» for `check` (K183's quotations, K180b's figures)."""
+    from .exhibit_check import DEFAULT_SERIES, scan_exhibit_dir
+    series = list(DEFAULT_SERIES) + sorted({e.split("-")[0] for e in ids})
+    files = {}
+    for d in cfg["exhibits"] or ():
+        if not os.path.isdir(cfg.abs(d)):
+            continue
+        got, _probs = scan_exhibit_dir(cfg.abs(d), series=series)
+        for e in ids:
+            for p in got.get(e, ()):
+                if p not in files.setdefault(e, []):
+                    files[e].append(p)
+    return files
+
+
 def compare(rows, cfg, printer=print, quiet=False):
     """Ask each NOT_FOUND row attached to an exhibit of that exhibit's file(s): `row["exhibit"]` = one entry per
     attached id. Returns the summary result.json carries as «exhibit_quotes»."""
@@ -59,17 +77,8 @@ def compare(rows, cfg, printer=print, quiet=False):
            "states": {}, "verdicts": {}}
     if not want or not on_disk:
         return out
-    from .exhibit_check import DEFAULT_SERIES, scan_exhibit_dir
     ids = sorted({e for r in want for e in attached_ids(r)})
-    # as `facts add`: the series a reader of names knows, plus each attached id's own letter (K092)
-    series = list(DEFAULT_SERIES) + sorted({e.split("-")[0] for e in ids})
-    files = {}
-    for d in on_disk:
-        got, _probs = scan_exhibit_dir(cfg.abs(d), series=series)
-        for e in ids:
-            for p in got.get(e, ()):
-                if p not in files.setdefault(e, []):
-                    files[e].append(p)
+    files = exhibit_files(cfg, ids)
     paths = sorted({p for ps in files.values() for p in ps})
     corp = None
     if paths:

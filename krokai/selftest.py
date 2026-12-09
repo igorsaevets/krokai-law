@@ -18474,6 +18474,153 @@ def suite_k178_fact_markers(tmp):
                  [(r["verdict"], (r.get("kind") or "")[:90], r.get("exhibit")) for r in row] or log_chk[-300:]))
 
 
+def suite_k180b_exhibit_figures(tmp):
+    """K180b: a sentence with no [F-nnn] that cites ONE exhibit has its dates, amounts and numbers held to that
+    exhibit's text (the union of its files) - an advisory, never a verdict or the exit code. Before it such a sentence
+    read silence: the fact bank compares only [F-nnn] sentences, and no real draft carries one (K180 part 1)."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    try:
+        from krokai._pdfengine import load as _pdf_load  # the one place that imports PyMuPDF (`fitz` warns since 2.0)
+        fz = _pdf_load()
+    except Exception:                                   # noqa: BLE001 - the picture pin needs PyMuPDF to build it
+        fz = None
+    fill = (" This fixture record was written for an invented fixture matter only; it describes invented fixture "
+            "events on an invented coast, and none of its people or places are real. The fixture clerk kept it with "
+            "the other invented fixture papers of that season, filed by subject and never by date.") * 2
+    root = os.path.join(tmp, "k180b", "matter")
+    for d in ("law", "case", "notes", "exhibits"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+        "sustained national or international acclaim.\n")
+    ex = {"C-7 Fixture offer letter.md": "The offer states an annual salary of $172,000 for the fixture post.",
+          "D-4 Fixture judging record.md": "She served as a judge of the fixture awards in 2023.",
+          "E-2 Fixture survey report.md": "The survey counted 4,812 nesting pairs in 2019 and 5,120 in 2020; the "
+                                          "report was published on 05/14/2023.",
+          "E-3 a Fixture grant notice.md": "The fixture grant was announced in the spring of the invented season.",
+          "E-3 b Fixture grant ledger.md": "The fixture grant totals $8.64 million over the invented seasons."}
+    for fn, said in ex.items():
+        io.open(os.path.join(root, "exhibits", fn), "w", encoding="utf-8").write("# %s\n\n%s%s\n" % (fn[:-3], said,
+                                                                                                    fill))
+    io.open(os.path.join(root, "exhibits", "E-5 Fixture harbour scan.md"), "w", encoding="utf-8").write("\n")
+    if fz is not None:                                  # E-8: a typeset page + a page that is a picture
+        doc = fz.open()
+        pg = doc.new_page()
+        for i, ln in enumerate(["The fixture chart notes were recorded in the invented fixture season.",
+                                "Each chart was drawn by hand and photographed for the fixture file."] * 4):
+            pg.insert_text((72, 300 + 16 * i), ln, fontsize=11)
+        pg = doc.new_page()
+        pix = fz.Pixmap(fz.csGRAY, fz.IRect(0, 0, 40, 60), 0)
+        pix.clear_with(190)
+        pg.insert_image(fz.Rect(0, 0, 595, 842), pixmap=pix, keep_proportion=False)
+        pg.insert_text((72, 30), "Fixture chart, page 2", fontsize=8)
+        doc.save(os.path.join(root, "exhibits", "E-8 Fixture chart.pdf"))
+        doc.close()
+    S = {"fire_sal": "The offer letter sets her salary at $178,000 a year (Exhibit C-7).",
+         "twin_sal": "The offer letter sets her annual salary at $172,000 (Exhibit C-7).",
+         "fire_year": "She has judged the fixture awards since 2021 (Exhibit D-4).",
+         "twin_year": "She judged the fixture awards in 2023 (Exhibit D-4).",
+         "shapes": "The survey counted 5,120 nesting pairs in a report of May 14, 2023 (Exhibit E-2).",
+         "union": "The fixture grant totals $8.64M (Exhibit E-3).",
+         "marker": "The survey counted 9,191 nesting pairs [F-001] (Exhibit E-2).",
+         "two": "Two surveys counted 7,717 nesting pairs (Exhibits C-7, E-2).",
+         "range": "The ledgers list 8,818 entries (Exhibits E2, E10–E12).",
+         "below10": "She led 6 fixture surveys (Exhibit C-7).",
+         "floor": "Her surveys drew 250+ citations (Exhibit E-2).",
+         "nofloor": "Her surveys drew 610 citations (Exhibit E-2).",
+         "pages": "The report runs 42 pages (Exhibit E-2).",
+         "pageref": "The method is set out at p. 37 (Exhibit E-2).",
+         "name": "Dr. Halvorsen confirmed the survey (Exhibit E-2).",
+         "notext": "The harbour office logged 4,040 visits (Exhibit E-5).",
+         "nofile": "The museum lent 3,131 maps (Exhibit E-6).",
+         "picture": "The chart shows 6,262 sightings (Exhibit E-8)."}
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(
+        "\n\n".join(S.values()) + "\n\n| 1 | $999,999 | Exhibit C-7 |\n")
+    io.open(os.path.join(root, "notes", "notes.md"), "w", encoding="utf-8").write(
+        "The offer letter sets her salary at $555,555 (Exhibit C-7).\n")
+
+    def run(folder, tag):
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": [folder],
+            "drafts": [{"tier": "A", "label": "letter", "path": "case"},
+                       {"tier": "C", "label": "notes", "path": "notes"}]}))
+        out, buf = os.path.join(root, "out-" + tag), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out])
+            except SystemExit as e:
+                rc = e.code
+        p = os.path.join(out, "result.json")
+        res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return rc, res, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else ""
+
+    rc1, res1, con1, rep1 = run("exhibits", "with")
+    rc2, res2, con2, rep2 = run("no-exhibits-here", "without")
+    xf = res1.get("exhibit_figures") or {}
+    fires = xf.get("fires") or []
+    nc = xf.get("not_compared") or []
+
+    def fire(key):
+        return next((f for f in fires if f.get("sentence") == S[key]), None)
+
+    def left(key):
+        return next((r for r in nc if r.get("sentence") == S[key]), None)
+
+    f = fire("fire_sal") or {}
+    ok("k180b: «$178,000 (Exhibit C-7)» where C-7 says $172,000 - named, the exhibit and its file with it (K123 T07P)",
+       f.get("missing") == ["$178,000"] and f.get("exhibit") == "C-7"
+       and f.get("exhibit_file") == "exhibits/C-7 Fixture offer letter.md" and f.get("file") == "case/letter.md", f)
+    ok("k180b: ... its clean twin «$172,000 (Exhibit C-7)» is quiet", fire("twin_sal") is None, fire("twin_sal"))
+    ok("k180b: «since 2021 (Exhibit D-4)» where D-4 holds 2023 only - named (K123 T11P)",
+       (fire("fire_year") or {}).get("missing") == ["2021"], fire("fire_year"))
+    ok("k180b: ... its clean twin «in 2023» is quiet", fire("twin_year") is None, fire("twin_year"))
+    ok("k180b: a figure held in another shape (5,120 · «May 14, 2023» = 05/14/2023) is quiet", fire("shapes") is None,
+       fire("shapes"))
+    ok("k180b: the exhibit's files are read as ONE text - «$8.64M» stands in E-3's second file only: quiet",
+       fire("union") is None, fire("union"))
+    ok("k180b: a sentence carrying [F-001] is left to the fact bank - quiet here", fire("marker") is None,
+       fire("marker"))
+    ok("k180b: a sentence citing two exhibits is not compared (K123 T06P stays unmeasured)", fire("two") is None,
+       fire("two"))
+    ok("k180b: «(Exhibits E2, E10–E12)» cites four exhibits, not E-2 alone - quiet (the range is read)",
+       fire("range") is None, fire("range"))
+    ok("k180b: a table row is never compared", not any("999,999" in m for f in fires for m in f["missing"]), fires)
+    ok("k180b: a number below 10 («6 fixture surveys») is not compared", fire("below10") is None, fire("below10"))
+    ok("k180b: a floor «250+ citations» is not compared", fire("floor") is None, fire("floor"))
+    ok("k180b: ... the same sentence without the «+» («610 citations») is named",
+       (fire("nofloor") or {}).get("missing") == ["610"], fire("nofloor"))
+    ok("k180b: a page count «42 pages» is not compared", fire("pages") is None, fire("pages"))
+    ok("k180b: a page reference «p. 37» is not compared", fire("pageref") is None, fire("pageref"))
+    ok("k180b: a name the exhibit lacks is never a figure - quiet", fire("name") is None, fire("name"))
+    ok("k180b: E-5's only file has no text - «no text», counted, never «not in it»",
+       (left("notext") or {}).get("why") == "no text" and fire("notext") is None, left("notext"))
+    ok("k180b: no file carries E-6 - «no file», counted", (left("nofile") or {}).get("why") == "no file"
+       and fire("nofile") is None, left("nofile"))
+    if fz is None:
+        print("note: k180b picture pin skipped - PyMuPDF builds the fixture and is not installed here")
+    else:
+        ok("k180b: E-8 has a picture page and its text lacks the figure - «picture pages», counted, not named",
+           (left("picture") or {}).get("why") == "picture pages" and fire("picture") is None, left("picture"))
+    ok("k180b: a tier C note is not compared - tiers A and B only",
+       not any(f.get("file", "").startswith("notes/") for f in fires), fires)
+    ok("k180b: the console names the advisory with its counts",
+       "🟡 EXHIBIT FIGURES, tiers A+B: %d of %d sentence(s)" % (len(fires), xf.get("sentences", -1)) in con1
+       and "never the exit code" in con1, con1[-600:])
+    ok("k180b: REPORT.md has the section and names the draft line and the figure",
+       "## Figures a sentence states that its one exhibit does not hold" in rep1
+       and "`case/letter.md:1` · Exhibit C-7" in rep1 and "«$178,000»" in rep1, rep1[-900:])
+    ok("k180b: without the exhibit folder nothing is compared and the console says so",
+       not (res2.get("exhibit_figures") or {}).get("fires")
+       and "no exhibit folder is on disk" in con2, con2[-400:])
+    ok("k180b: the verdicts and the exit code are the same with the exhibit folder and without it (green)",
+       rc1 == rc2 and [r.get("verdict") for r in res1.get("rows") or []]
+       == [r.get("verdict") for r in res2.get("rows") or []], (rc1, rc2))
+
+
 def suite_k182_condition_tails(tmp):
     """K182 (2026-12-08): a quotation that stops before a condition that is not a conjunction. The Policy Manual's
     judging example ends «…, as evidenced by a request from the journal to the person to do the review, accompanied by
@@ -19415,6 +19562,7 @@ def main():
         suite_k225_close_record(tmp)
         suite_k232_precedents_in_sources(tmp)
         suite_k231_cfr_file_names(tmp)
+        suite_k180b_exhibit_figures(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

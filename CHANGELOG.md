@@ -84,6 +84,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   some ninety threads, which on a laptop's few cores slowed the whole run.
 
 ### Added
+- **A figure a sentence states is held to the one exhibit it cites.** A sentence like «her salary is $178,000
+  (Exhibit C-7)» was checked by nothing unless it carried a fact-bank marker `[F-nnn]` - and no real draft we
+  measured carries one. Now `check` takes each sentence of a tier A / B draft that cites exactly one exhibit and
+  carries no marker, and looks for its dates, amounts and numbers in the text of that exhibit's file(s) under
+  casefile.json «exhibits», in any shape («$4.35M» = «$4,350,000», «05/14/2023» = «May 14, 2023»). A figure its
+  exhibit does not hold is named on one console line (`EXHIBIT FIGURES`), in a REPORT.md section and in
+  result.json `exhibit_figures` - never a verdict, never the exit code. Not compared, on purpose: table rows, a
+  sentence citing two exhibits (a range «D12–D17» counts as every exhibit inside it), numbers below 10, a floor
+  «250+», a page count or page reference; an exhibit with a picture page, no text layer or no file is counted as not
+  compared, never «not in it». Measured before it was built, on copies of two real documents: right 21 times of 28
+  on a petition letter (swapped course hours, a founding year the minutes date otherwise, exhibits that are other
+  documents), 4 of 8 on a filed petition; a fire can still be another clause's date, a capture date, an id's digits
+  or the drafter's own projection, and it cannot see a value swapped inside one exhibit - bank a slice with
+  `krokai facts add` for that.
 - **A matter that does not load a shipped pack is told so.** An existing casefile.json keeps the list it was
   written with. When the drafts cite law of a kind a shipped pack knows and the matter does not load it, `check`
   prints one `PACK NOT LOADED` line per pack, REPORT.md opens with «Citation packs this matter does not load»

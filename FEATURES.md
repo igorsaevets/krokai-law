@@ -1324,6 +1324,12 @@ reads 🟡 *not attached*.
 A quotation attached to an exhibit is then asked of that exhibit's own file(s) under casefile.json «exhibits» —
 the words stand there, they differ (and how), or they are not in its text — an advisory beside the label, never
 the verdict or the exit code.
+A sentence that cites ONE exhibit and carries no fact-bank marker has its dates, amounts and numbers held to that
+exhibit's text the same way (`EXHIBIT FIGURES`): a figure the exhibit does not hold in any shape is named; table
+rows, sentences citing two exhibits, numbers below 10, floors «250+» and page counts are left out, and an exhibit
+with a picture page is counted as not compared — measured on two real documents before it was built (right 21 of
+28 on a petition letter, 4 of 8 on a filed petition). Advisory, never the exit code; a value swapped inside one
+exhibit still needs a banked slice.
 
 **`check --courtlistener` — a federal case citation that names no decision is named before anything
 is filed (opt-in, network).** Every 2026 sanctions order for AI-assisted filings starts with a case
