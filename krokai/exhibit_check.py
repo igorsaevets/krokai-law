@@ -27,6 +27,7 @@ import os
 import re
 import unicodedata
 
+from .citations import rendered_view
 from .corpus import walk_error
 from .readers import MissingReader
 # 🔴 R77 (F-C minor): sentinel imports moved inside `_is_tool_output` so module load does not
@@ -406,10 +407,22 @@ RANGE_RE = re.compile(
     r"\s*(?:[-–—]|(?i:to|through|thru)\b)\s*(?:(?i:exhibits?)\s+)?(?P=let)\s*[-–—]?\s*0*(?P<b>\d{1,4})(?![-–—]?[\d\w])")
 
 
+# 🔴 K262 (2026-12-09): A LIST LINE OR CELL IS READ AS ITS PAGE SHOWS IT - CommonMark's backslash escapes undone and its
+# emphasis runs dropped - through the citation finder's own view (`citations.rendered_view`, K104c part 2: §2.4 escapes,
+# §6.2 flanking rules), never a second markdown reader of our own. The old strip took `**`, `__` and backticks only.
+# Measured on six filed papers (private record K262), main's `check-exhibits`: the filed cover letter's Google Docs .md
+# writes its second exhibit list in single-asterisk italics («*C-3 - Certificate of completion*»), so 82 rows its .docx reads
+# were no rows there and 19 of their ids counted as «cited in a sentence» that the .docx does not; and on the text
+# `check` reads (escapes kept - only `_read_text` below undoes them, K045d), the I-140 letter's list «Exhibit A-1 \- …»
+# gave 24 rows of the 912 the same reader takes once the escapes are undone. A run that can neither open nor close
+# emphasis stays («5 * 3», «report_2020_final», a «* » bullet), and an italic SENTENCE that cites an exhibit stays a
+# citation: a row is still a line that OPENS with its id. The text `_read_text` already unescaped is rendered once more
+# here - harmless but for an escaped backslash before punctuation («\\-»), which then reads as the punctuation alone.
 def _plain(s):
-    """A markdown cell or line without emphasis and link targets: «**K28**» -> «K28», «[A-1](a.pdf)» -> «A-1»."""
+    """A markdown cell or line as its page shows it, without link targets: «**K28**» -> «K28», «[A-1](a.pdf)» -> «A-1»,
+    «*C-3 - Letter*» -> «C-3 - Letter», an escaped dash -> the dash (K262)."""
     s = re.sub(r"\[([^\]\n]*)\]\([^)\n]*\)", r"\1", s or "")
-    return re.sub(r"\*\*|__|`", "", s).replace(" ", " ")
+    return rendered_view(s)[0].replace("`", "").replace(" ", " ")
 
 
 def _cell_entries(cell, series, anchored):

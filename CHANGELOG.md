@@ -143,6 +143,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
 
 ### Fixed
+- **The exhibit list reads a Markdown line as its page shows it.** `check-exhibits` took a list row written plain or
+  in bold, but not one in single-asterisk or underscore italics (`*C-3 - Certificate of completion*`): a Google Docs
+  export of a letter whose exhibit list is in italics lost those rows, their ids counted as «cited in a sentence», and
+  the .docx of the same letter read the list. A list line or table cell now reads as the page renders it - CommonMark's
+  backslash escapes undone and its emphasis dropped, through the same view the citation finder uses - so an italic id
+  in an «Exhibit» column is read too. An italic sentence that cites an exhibit stays a citation: a row is still a line
+  that opens with its id. The text `check` itself reads keeps a Google export's escapes, and there the reader took
+  almost none of a list written `Exhibit A-1 \- …`; it takes every row now, for a check that reads the list's own
+  descriptions.
 - **An eCFR section downloaded with `krokai fetch` now answers to the citation it holds.** `fetch` names an eCFR
   download `title-8-part-204-section-204.5.xml`, and the CFR name rule failed on every such name: the title's number
   stood glued before «part204» in one form of the name, and the other form looked for «part204» where the name says

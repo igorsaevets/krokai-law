@@ -19654,6 +19654,76 @@ def suite_k193b_currency(tmp):
         ok(name, cond, det)
 
 
+def suite_k262_list_rendered(tmp):
+    """K262 (2026-12-09): the exhibit-list reader reads a markdown line or cell AS ITS PAGE SHOWS IT - `_plain` through
+    `citations.rendered_view`: CommonMark's backslash escapes undone, its emphasis runs dropped. Measured on six filed
+    papers: a cover letter's Google Docs .md wrote its second exhibit list in single-asterisk italics, so the rows its
+    .docx reads were no rows and their ids counted as cited in a sentence; on the text `check` reads (escapes kept), a
+    Google export's list with an escaped separator dash gave 24 rows of 912. Every id and description here is invented
+    (E-1186)."""
+    from krokai import exhibit_check as X
+    BS = chr(92)                # a backslash, built here - never typed into a fixture (ledger E-189)
+    base = os.path.join(tmp, "k262")
+
+    def touch(*parts, text=""):
+        p = os.path.join(base, *parts)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def rows(text):
+        return [e for _n, e, _a in X.exhibit_list(text)[0]]
+
+    def three(fmt):
+        return "\n".join(fmt(e, d) for e, d in (("A-3", "Letter from the program director"),
+                                                 ("A-4", "Conference program with the talk listed"),
+                                                 ("A-5", "Article in a trade journal")))
+    for label, fmt in (
+            ("a plain row «Exhibit A-3 - …»", lambda e, d: "Exhibit %s - %s" % (e, d)),
+            ("a Google Docs export's escaped separator dash", lambda e, d: "Exhibit %s %s- %s" % (e, BS, d)),
+            ("a row in single-asterisk italics «*Exhibit A-3 - …*»", lambda e, d: "*Exhibit %s - %s*" % (e, d)),
+            ("a bold row «**Exhibit A-3 - …**»", lambda e, d: "**Exhibit %s - %s**" % (e, d)),
+            ("a row in underscore italics «_Exhibit A-3 - …_»", lambda e, d: "_Exhibit %s - %s_" % (e, d)),
+            ("a bare id in italics «*A-3 - …*»", lambda e, d: "*%s - %s*" % (e, d)),
+            ("italics around an escaped separator dash", lambda e, d: "*Exhibit %s %s- %s*" % (e, BS, d))):
+        got = rows(three(fmt))
+        ok("k262: %s reads as a list row" % label, got == ["A-3", "A-4", "A-5"], str(got))
+    got = rows("\n".join([BS + "- Exhibit C-3 " + BS + "- Certificate of completion",
+                          "1" + BS + ". Exhibit C-4 " + BS + "- Bank statement summary"]))
+    ok("k262: an escaped bullet and an escaped ordinal open a list row", got == ["C-3", "C-4"], str(got))
+    got = X._plain("Exhibit C-5 " + BS + "- Letter dated 2021" + BS + "-03" + BS + "-04 " + BS + "(copy" + BS + ")")
+    ok("k262: a row's description reads as its page shows it - an escaped dash inside it is a dash, kept as text",
+       got == "Exhibit C-5 - Letter dated 2021-03-04 (copy)", repr(got))
+    got = X._plain("Exhibit C-6 - Table 5 * 3 in report_2020_final")
+    ok("k262: a run that can neither open nor close emphasis stays - «5 * 3», «report_2020_final»",
+       got == "Exhibit C-6 - Table 5 * 3 in report_2020_final", repr(got))
+    got = rows("* Exhibit C-7 - Letter from a partner company")
+    ok("k262: a «* » bullet still opens a list row", got == ["C-7"], str(got))
+    got = rows("*As Exhibit D-4 - the director's letter - shows, the program grew in its second year.*")
+    ok("k262: an italic sentence that cites an exhibit is no list row", got == [], str(got))
+    got = rows("(4) Support from three partner companies (*Exhibits D-6 " + BS + "- D-8*);")
+    ok("k262: an italic parenthetical range after a numbered point is no list row", got == [], str(got))
+    got = rows("\n".join(["| Exhibit | Description |", "|---|---|", "| *K-11* | Invitation letter |",
+                          "| *(K-12)* | Program of the session - included in K-11 |"]))
+    ok("k262: an italic id cell in an «Exhibit» column is read", got == ["K-11", "K-12"], str(got))
+    # end to end: `check-exhibits` on a .md letter whose list is in italics, and on the same letter as plain text
+    md = ("The enclosed certificate (Exhibit V-3) confirms the course.\n\n" +
+          "\n\n".join("*%s - %s*" % (e, d) for e, d in (("V-3", "Certificate of completion"),
+                                                          ("V-4", "Letter from the program director"),
+                                                          ("V-5", "Conference program"))) + "\n")
+    for e in ("V-3", "V-4", "V-5"):
+        touch("exhibits", "%s document.pdf" % e)
+    r_md = X.reconcile([touch("md", "letter.md", text=md)], [os.path.join(base, "exhibits")])
+    r_tx = X.reconcile([touch("txt", "letter.txt", text=md.replace("*", ""))], [os.path.join(base, "exhibits")])
+    got = (sorted(r_md["listed"]), sorted(r_md["argued"]))
+    ok("k262: check-exhibits takes a .md letter's italic rows as its list - V-3 … V-5 listed, V-3 alone cited in a "
+       "sentence", got == (["V-3", "V-4", "V-5"], ["V-3"]), str(got))
+    got2 = (sorted(r_tx["listed"]), sorted(r_tx["argued"]))
+    ok("k262: ... the same letter as plain text gives the same list and the same citations", got2 == got,
+       "%s | %s" % (got2, got))
+
+
 def suite_k090_addresses(tmp):
     """K090 (2026-12-07): a matter's law register held 79 norms and the packs gave 17 of them no address - USCIS
     Policy Alerts (PA-2025-16 …), Policy Manual PARTS («9 USCIS-PM F»), the retired Adjudicator's Field Manual
@@ -20344,6 +20414,7 @@ def main():
         suite_k180b_exhibit_figures(tmp)
         suite_k198b_subsections(tmp)
         suite_k193b_currency(tmp)
+        suite_k262_list_rendered(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
