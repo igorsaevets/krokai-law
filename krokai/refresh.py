@@ -17,8 +17,10 @@ Each rule was measured before it was written (private record K088 part 1, 2026-1
   * eCFR's recorded point-in-time URL returns the recorded day's text forever (4 of 4 identical bytes): it is moved to
     the title's `up_to_date_as_of`, the day eCFR says the title is current through (ecfr.gov «Understanding eCFR
     Dates»).
-  * A publisher's change list misses editorial corrections - 8 CFR 204's «exectuve» -> «executive» was in no eCFR
-    versioner list - so nothing here trusts a change list: the text is compared.
+  * A change list misses what its reader does not read: 8 CFR 204.5's «exectuve» -> «executive» stands in eCFR's
+    versioner list only as a NON-substantive version - its amendment date unchanged, a new issue date (K193 corrected
+    this note, which had called it absent from every list; `currency.py` reads both dates) - so nothing here trusts a
+    change list: the text is compared.
   * Python's own robots.txt reader refused every path of www.uscis.gov (`read()` goes through urllib, whose default
     User-Agent `Python-urllib/3.x` gets HTTP 403 there, and reads that 403 as «disallow all»), and `can_fetch` follows
     RFC 9309 only from Python 3.13.14 / 3.14.5 (gh-138907, merged 2026-05-04) - first match and a literal `*` / `$`

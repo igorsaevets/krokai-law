@@ -39,6 +39,7 @@ from .corpus import Corpus, walk
 from .extract import extract_quotes, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
 from . import pincite as pin_mod
 from . import subsections as sub_mod
+from . import currency as cur_mod
 from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, left_out, page_of, split_join, zone_of
@@ -472,6 +473,10 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # 🔴 K198b: the subsection path a law citation names, read against the cited section's own text - an advisory
     # (`subsections` says why and what it cannot see), never a verdict or the exit code.
     subs = sub_mod.scan(docs, rows, packs, keymap, corpus, cfg.root)
+    # 🔴 K193b: every CFR section cited in tiers A+B, its copies on disk with their dates, and the changes eCFR's lists
+    # (asked by `check --ecfr`, read here from its cache) name after them - an advisory (`currency` says why and what it
+    # cannot see), never a verdict or the exit code.
+    cur = cur_mod.scan(docs, rows, packs, keymap, corpus, cfg.root)
 
     rank = {s: i for i, s in enumerate(ORDER)}
     rows.sort(key=lambda r: (rank.get(r["verdict"], 99), -len(r["sites"])))
@@ -502,6 +507,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "exhibit_quotes": exq,                                # K183
             "exhibit_figures": exf,                               # K180b
             "subsections": subs,                                  # K198b
+            "currency": cur,                                      # K193b
             "editions": eds, "decisions": decs, "federal": fed,
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
@@ -1441,6 +1447,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += cl_mod.report_md(res.get("federal"))                    # K043c
     md += pin_mod.report_md(res["rows"])                          # K111b: every verdict, VERIFIED included
     md += sub_mod.report_md(res.get("subsections"))               # K198b: every verdict as well
+    md += cur_mod.report_md(res.get("currency"))                  # K193b
     md += _ocr_md(res, cfg.root)                                  # K024
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
@@ -1573,6 +1580,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "exhibit_quotes": res.get("exhibit_quotes") or {},                          # K183
                "exhibit_figures": res.get("exhibit_figures") or {},                        # K180b
                "subsections": res.get("subsections") or {},                                # K198b
+               "currency": res.get("currency") or {},                                      # K193b
                "editions": res.get("editions") or {},
                "decisions": res.get("decisions") or {},                                     # K043b
                "federal": res.get("federal") or {},                                         # K043c

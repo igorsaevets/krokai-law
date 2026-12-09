@@ -254,6 +254,8 @@ def cmd_check(a):
     print_block(res.get("decisions"))           # K043b: I&N citations vs EOIR's lists - never in the exit code
     from .courtlistener import check_pass
     check_pass(a, cfg, res)                     # K043c: federal reporter citations - opt-in network; never in the exit code
+    from .currency import check_pass as currency_pass
+    currency_pass(a, cfg, res)                  # K193b: eCFR's changes after your copy - opt-in network; never in it either
     bad, unknown = print_summary(res, cfg["language"])
     out = a.out or os.path.join(cfg.root, "reports",
                                 "check-" + __import__("time").strftime("%Y-%m-%d-%H%M"))
@@ -1953,6 +1955,11 @@ def build_parser():
                    help="network, opt-in: ask CourtListener whether each federal reporter citation (U.S., F., "
                         "S. Ct. ...) names a decision, and whether it carries the name the draft gives. Sends the "
                         "citation numbers only; needs a free token (krokai keys --how); never in the exit code")
+    p.add_argument("--ecfr", action="store_true",
+                   help="network, opt-in: ask eCFR's own lists which changes it shows for each cited CFR section "
+                        "after the date of your copy (robots.txt first, a random 3-11 s between requests). Sends "
+                        "title and part numbers only; kept in .krokai/ecfr.json, which every later check reads "
+                        "offline; never a verdict or the exit code")
     p.set_defaults(fn=cmd_check)
 
     p = common(sub.add_parser("quote", help="check ONE quotation, right now"))

@@ -84,6 +84,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   some ninety threads, which on a laptop's few cores slowed the whole run.
 
 ### Added
+- **A cited regulation is held to the date of your copy - `check --ecfr`.** A law folder is a snapshot: a quotation of
+  a CFR section amended, corrected or removed since the copy was saved read VERIFIED with nothing beside it - measured
+  on a real matter's filed papers, half of one paper's cited CFR sections carried a change eCFR lists after the copy
+  the check read, one of them a removed section. `check --ecfr` asks eCFR's own lists (robots.txt first, a random
+  3-11 s between requests; only title and part numbers leave the machine) and names, per cited section, what they list
+  after your copy: an amendment that took effect after the copy's date, a section listed as REMOVED, a non-substantive
+  revision or a correction issued after the copy was saved. A copy's date is the download register's (an eCFR
+  point-in-time URL) or one the publisher prints; with neither, the file's write time bounds it and the line says the
+  copy's own date is unknown - a date is never read from a file name. The newest copy of a section decides; a quotation
+  found only in an older copy is named with the changes after that copy. The answers are kept in `.krokai/ecfr.json`:
+  every later `check` repeats the lines offline with the list's age, and past a week never says «no change». Console,
+  REPORT.md «Cited regulations eCFR lists as changed after your copy», result.json `currency`; never a verdict or the
+  exit code - eCFR lists sections, not paragraphs, and the line says the cited paragraph may be untouched.
 - **The subsection a citation names is read against the cited section on disk.** The address of a law citation
   stopped at the CFR part, the U.S.C. section and the Policy Manual chapter, so the path after it - the part a model
   most often invents - was never read: a quotation under an invented «§ 997.3(b)(99)», or under the existing but

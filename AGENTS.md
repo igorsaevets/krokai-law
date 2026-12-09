@@ -40,6 +40,11 @@ check --courtlistener      network, opt-in: each federal reporter citation (U.S.
                            S. Ct. ...) asked of CourtListener - a citation that names no
                            decision, or another decision's name, is named; the citation
                            numbers only leave; a free token (`krokai keys --how`)
+check --ecfr               network, opt-in: eCFR's own lists asked for each cited CFR
+                           section - the changes listed after the date of your copy
+                           (amended, REMOVED, a non-substantive revision, a correction);
+                           robots.txt first, title and part numbers only; kept in
+                           .krokai/ecfr.json, repeated offline by every later check
 bank add                   write a bank entry: the quotation is SLICED from the source
                            between your --from/--to anchors, never typed, and verified
                            BEFORE the write. Dry-run by default; --apply writes
