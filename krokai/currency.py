@@ -65,7 +65,12 @@ TIMEOUT = 30
 SHOW = 12               # sections with a change on the console; REPORT.md lists every one
 PAGE_ROWS = 1000        # rows in one page of a versions list (its meta.per_page «1000», read 2026-12-09)
 SKEW = 3600             # a stamp this far in the future is read as a clock difference, not as unreadable
-TITLES = "/api/versioner/v1/titles.json"
+# K261: the latest issue date a title's record can begin on. eCFR's reader aid «Using the eCFR Point-in-Time System»
+# (read 2026-12-09): the eCFR «as it exists today and at points in time back to January 2017». Measured 2026-12-09 on
+# nine titles: the first versions eCFR lists for a title share ONE issue date, from 2015-12-18 (title 1) to 2017-01-03
+# - the day the text its record begins with was issued, never a change eCFR saw.
+HISTORY = "2017-01-31"
+TITLES ="/api/versioner/v1/titles.json"
 VERSIONS = "/api/versioner/v1/versions/title-%s.json?part=%s"
 PAGE = "&page=%d"
 CORRECTIONS = "/api/admin/v1/corrections/title/%s.json"
@@ -97,6 +102,13 @@ def _nat(s):
 
 def _order(s):
     return (int(s["title"]) if s["title"].isdigit() else 0, _nat(s["section"].lower()))
+
+
+def _secs_words(secs):
+    """«3 sections of the CFR (titles 8, 20)» - K261: K193b's «3 CFR sections» reads as title 3 to a lawyer, a title
+    the matter may never cite. A count never stands before «CFR»."""
+    ts = sorted({s["title"] for s in secs}, key=_nat)
+    return "%s of the CFR (%s %s)" % (_n(len(secs), "section"), "title" if len(ts) == 1 else "titles", ", ".join(ts))
 
 
 def _norm(p):
@@ -305,30 +317,70 @@ def _vkey(v):
     return (_day(v.get("a")), _day(v.get("i")))
 
 
-def _after(vs, cs, c):
-    """`(items, newest earlier, part notes, title notes)` - what eCFR lists after copy `c`'s date B (C when known, else
-    F): every version whose amendment OR issue date is after B, every correction made after B to an error that stood on
-    or before it; with C unknown, the newest version on or before B (it may or may not be in the copy). A correction
-    that names no section is a note (it may touch the section or not), never a change of it (K193d, F11).
+def _title_start(cache, title):
+    """The earliest issue date of any version of `title` in the cache - where eCFR's record of the title begins, as far
+    as the cited parts show it (K261)."""
+    days = [_day(v.get("i")) for k, e in (cache.get("parts") or {}).items()
+            if str(k).split("/")[0] == title and isinstance(e, dict) and e.get("v") == CACHE_VERSION
+            and isinstance(e.get("versions"), list) for v in e["versions"] if isinstance(v, dict)]
+    days = [d for d in days if d]
+    return min(days) if days else ""
+
+
+def _start(vs, t0):
+    """The version eCFR's record of the section begins with - its first version, issued on its title's first day `t0`,
+    that day no later than `HISTORY` - or None. K261: K193b named it «the newest earlier change, amendment date <that
+    day>» on a live run; it is the text eCFR started from. A section ADDED later has a later first issue date: that
+    first version is a change. The ceiling keeps a title known only by a part made later (every first version an
+    addition) from reading as a start."""
+    if not vs or not t0 or t0 > HISTORY:
+        return None
+    # by issue date: nothing of the title is issued before `t0`, so the section has a start iff its first issue is `t0`
+    first = min(vs, key=lambda v: (_day(v.get("i")) or "9999-99-99", _day(v.get("a"))))
+    return first if _day(first.get("i")) == t0 else None
+
+
+def _kind(v):
+    return {"kind": "removed" if v.get("r") is True else "amended" if v.get("s") is True else "non-substantive",
+            "amendment_date": _day(v.get("a")), "issue_date": _day(v.get("i"))}
+
+
+def _after(vs, cs, c, start=None):
+    """`(items, newest earlier, part notes, title notes, begins, before)` - what eCFR lists after copy `c`'s date B (C
+    when known, else F): every version whose amendment OR issue date is after B, every correction made after B to an
+    error that stood on or before it; with C unknown, the newest version on or before B (it may or may not be in the
+    copy). A correction that names no section is a note (it may touch the section or not), never a change of it (K193d,
+    F11).
     K193d (F2): K193b held the issue dates and the corrections to F even when C was known - the product's own eCFR
     download is dated two business days before it is saved, so every version issued between was missed (panel K193b: 7
-    voices); and an error made after B was never in the copy (`occurred`)."""
+    voices); and an error made after B was never in the copy (`occurred`).
+    K261: `start` (`_start`) is never a change - `begins` is its issue date when no other version stands on or before B
+    (C unknown), `before` when B is earlier (eCFR's lists do not reach back to the copy's date). The newest earlier is
+    the version's item, not its bare amendment date: a non-substantive revision keeps the amendment date of the version
+    it revises - one issued years after a section's start read as a change made on the start's day."""
     B = _bound(c)
-    items, earlier, notes, tnotes = [], "", [], []
+    items, earlier, notes, tnotes, begins, before = [], {}, [], [], "", ""
     vs = sorted(vs, key=_vkey)
     for k, v in enumerate(vs):
         a, i = _vkey(v)
+        if v is start:
+            if B and i > B:
+                before = i
+            elif not (c or {}).get("C"):
+                begins = i
+            continue
         if B and (a > B or i > B):
-            x = {"kind": "removed" if v.get("r") is True else "amended" if v.get("s") is True else "non-substantive",
-                 "amendment_date": a, "issue_date": i}
+            x = _kind(v)
             if x["kind"] == "removed":
                 # K193d (F5): a section eCFR lists again after a removal is no longer removed
                 back = next((w for w in vs[k + 1:] if w.get("r") is not True), None)
                 if back is not None:
                     x["again"] = _day(back.get("a")) or _day(back.get("i"))
             items.append(x)
-        elif not (c or {}).get("C"):
-            earlier = a or earlier
+        elif not (c or {}).get("C") and (a or i):
+            earlier = _kind(v)
+    if earlier:
+        begins = ""
     for x in sorted(cs or (), key=lambda x: _day(x.get("corrected"))):
         done, began = _day(x.get("corrected")), _day(x.get("occurred"))
         if not B or not done or done <= B or (began and began > B):
@@ -336,7 +388,7 @@ def _after(vs, cs, c):
         y = {"kind": "correction", "corrected": done, "action": str(x.get("action") or ""), "fr": str(x.get("fr") or ""),
              "occurred": began}
         (items if x.get("section") else notes if x.get("part") else tnotes).append(y)
-    return items, earlier, notes, tnotes
+    return items, earlier, notes, tnotes, begins, before
 
 
 def _asked(e, now):
@@ -357,8 +409,9 @@ def evaluate(cur, cache, now=None, run=None):
     now = time.time() if now is None else now
     if run is not None:
         cur["run"] = run
+    t0s = {}
     for s in cur.get("sections") or ():
-        for k in ("state", "decider", "items", "earlier", "list", "removed_now", "newest", "removed_before",
+        for k in ("state", "decider", "items", "earlier", "begins", "list", "removed_now", "newest", "removed_before",
                   "incomplete", "notes", "title_notes", "newer_undated"):
             s.pop(k, None)
         for q in s.get("quotes") or ():
@@ -392,7 +445,12 @@ def evaluate(cur, cache, now=None, run=None):
                 s["state"] = "unlisted"
             continue
         B = _bound(dec)
-        s["items"], s["earlier"], notes, tnotes = _after(vs, cs, dec or {})
+        if s["title"] not in t0s:
+            t0s[s["title"]] = _title_start(cache, s["title"])
+        start = _start(vs, t0s[s["title"]])
+        s["items"], s["earlier"], notes, tnotes, begins, before = _after(vs, cs, dec or {}, start)
+        if begins:
+            s["begins"] = begins
         if notes:
             s["notes"] = notes
         if tnotes:
@@ -413,6 +471,10 @@ def evaluate(cur, cache, now=None, run=None):
             why = "eCFR's list names a version with no date krokai can read"
         elif cs is None:
             why = "the corrections list for title %s was not asked" % s["title"]
+        elif before:
+            # K261: K193b called the version eCFR's record begins with a change after such a copy
+            why = ("eCFR's record of this section begins %s, after %s, the date krokai reads for your copy - a change "
+                   "between is not in its lists" % (before, B))
         if s["items"] or s.get("removed_before"):
             s["state"] = "changed"
             if why:
@@ -443,7 +505,7 @@ def evaluate(cur, cache, now=None, run=None):
             best = _decider(mine)
             q["copy"] = best["file"]
             if best is not dec and _bound(best) < _bound(dec):
-                q["items"] = _after(vs, cs, best)[0]
+                q["items"] = _after(vs, cs, best, start)[0]
     return cur
 
 
@@ -751,6 +813,17 @@ def _red(s):
     return bool(s.get("removed_now"))
 
 
+def _earlier(s):
+    """The newest earlier change to print, or {} - never the removal the line already names as the newest version."""
+    e, rb = s.get("earlier"), s.get("removed_before") or {}
+    if not isinstance(e, dict) or not e:
+        return {}
+    if rb and e.get("kind") == "removed" and (e.get("amendment_date"), e.get("issue_date")) == (
+            rb.get("amendment_date"), rb.get("issue_date")):
+        return {}
+    return e
+
+
 def sentence(s):
     """One section's line - the same words on the console and in REPORT.md."""
     copies = s.get("copies") or []
@@ -766,8 +839,14 @@ def sentence(s):
     else:
         txt = "%s - eCFR lists %s %s: %s" % (s["label"], _n(len(items), "change"), _copy_phrase(dec), listed)
     tail = []
-    if dec and not dec.get("C") and s.get("earlier"):
-        tail.append("the newest earlier change, amendment date %s, may or may not be in your copy" % s["earlier"])
+    e = _earlier(s)
+    if dec and not dec.get("C") and e:
+        # K261: the version's own words - K193b printed its bare amendment date, which a non-substantive revision keeps
+        # from the version it revises (one issued years later read as a change on the section's first day)
+        tail.append("the newest earlier change, %s, may or may not be in your copy" % _item(e))
+    elif dec and not dec.get("C") and s.get("begins"):
+        tail.append("eCFR lists no earlier change - its record of the section begins with the text issued %s"
+                    % s["begins"])
     if s.get("paths") and not _red(s):
         top = max(s["paths"].items(), key=lambda kv: (kv[1], kv[0]))[0]
         tail.append("eCFR lists sections, not paragraphs: the cited %s may be untouched" % top)
@@ -811,9 +890,9 @@ def lines(cur, limit=SHOW):
     if not any(s.get("list") for s in secs) and not run:
         return ("Cited regulations: %s in tiers A+B (%s) - whether eCFR lists a change after your copy is checked by "
                 "nothing offline; `krokai check --ecfr` asks eCFR's own lists (sends title and part numbers only)"
-                % (_n(len(secs), "CFR section"), _n(sum(s["count"] for s in secs), "citation"))), []
+                % (_secs_words(secs), _n(sum(s["count"] for s in secs), "citation"))), []
     head = "Cited regulations - %s in tiers A+B, against %s; never a verdict or the exit code:" % (
-        _n(len(secs), "CFR section"), _age_words(cur))
+        _secs_words(secs), _age_words(cur))
     out = []
     if run:
         out.append(("⚪", "eCFR asked now: %s, %s; %d part list(s) read from the cache under a day old" % (
@@ -856,9 +935,15 @@ def lines(cur, limit=SHOW):
               ("no copy", "⚪", "no copy of the section's own text on disk - nothing to date"),
               ("unknown", "⚪", "your copy's date and file time are both unknown"))
     for state, mark, why in groups:
-        g = [s["label"] for s in secs if s.get("state") == state]
+        g = [s["label"] for s in secs if s.get("state") == state and not (state == "undated" and s.get("begins"))]
         if g:
             out.append((mark, "%s: %s" % (why, _some(g)), []))
+        gb = [s["label"] for s in secs if state == "undated" and s.get("state") == state and s.get("begins")]
+        if gb:
+            # K261: no earlier change exists to be «in it or not» - only the start of eCFR's record
+            out.append(("⚪", "eCFR lists no change at all since its record of the section begins (REPORT.md names the "
+                              "day) - your copy's own date is unknown, and only a text older than that is outside its "
+                              "lists: %s" % _some(gb), []))
     pn = {}
     for s in secs:
         for y in s.get("notes") or ():
@@ -943,9 +1028,13 @@ def _report_md(cur):
         if s.get("newer_undated"):
             md.append("- an undated copy saved after the deciding copy's date may hold a newer text: %s" % ", ".join(
                 "`%s`" % f for f in s["newer_undated"]))
-        if s.get("earlier") and s.get("state") in ("changed", "undated"):
-            md.append("- the newest earlier change eCFR lists: amendment date %s - your copy's own date is unknown, so it "
-                      "may or may not be in it" % s["earlier"])
+        if _earlier(s) and s.get("state") in ("changed", "undated"):
+            md.append("- the newest earlier change eCFR lists: %s - your copy's own date is unknown, so it may or may "
+                      "not be in it" % _item(_earlier(s)))
+        elif s.get("begins") and s.get("state") in ("changed", "undated"):
+            md.append("- eCFR lists no earlier change: its record of the section begins with the text issued %s (its "
+                      "history reaches back to January 2017) - your copy's own date is unknown, and a text older than "
+                      "that is outside its lists" % s["begins"])
         for q in s.get("quotes") or ():
             if q.get("items"):
                 md.append("- 🟡 a quotation (%s) stands only in `%s`, an OLDER copy than the one deciding - eCFR lists "

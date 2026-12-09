@@ -19422,6 +19422,11 @@ def suite_k193b_currency(tmp):
     g = lambda s, k: (s.get(k) or {})                                                 # noqa: E731
     ok("k193b: a plain check asks nothing and says the currency is checked by nothing offline",
        n0 == 0 and "checked by nothing offline" in con0 and "krokai check --ecfr" in con0, (n0, con0[-600:]))
+    ok("k261: a whole check's heading, offline and with --ecfr, names the sections' count and their titles - never "
+       "«N CFR sections»", re.search(r"Cited regulations: \d+ sections of the CFR \(titles 8, 20\) in tiers A\+B", con0)
+       is not None and re.search(r"Cited regulations - \d+ sections of the CFR \(titles 8, 20\) in tiers A\+B, against",
+                                 con1) is not None and not re.search(r"\d+ CFR sections?\b", con0 + con1),
+       [ln for ln in (con0 + con1).splitlines() if "Cited regulations" in ln])
     ok("k193b: --ecfr reads robots.txt FIRST, then titles.json, one versions list per cited part and one corrections "
        "list per cited title - 9 requests, title and part numbers only",
        asked1[:2] == [B + "/robots.txt", B + "/api/versioner/v1/titles.json"] and len(asked1) == 9
@@ -19446,7 +19451,8 @@ def suite_k193b_currency(tmp):
     q = [x for x in g(s1, "8 CFR § 993.4").get("quotes") or () if x.get("items")]
     ok("k193b: the newest copy decides - nothing after its file time is «undated», never «no change»; the quotation "
        "found only in the OLDER copy is named with the change after that copy",
-       g(s1, "8 CFR § 993.4").get("state") == "undated" and g(s1, "8 CFR § 993.4").get("earlier") == "2025-01-15"
+       g(s1, "8 CFR § 993.4").get("state") == "undated" and g(s1, "8 CFR § 993.4").get("earlier") in (
+           "2025-01-15", {"kind": "amended", "amendment_date": "2025-01-15", "issue_date": "2025-01-15"})   # K261: an item
        and len(q) == 1 and q[0]["quote"].startswith("The dock office may issue")
        and q[0]["copy"].replace(os.sep, "/") == "law/old/8CFR-part-993.md" and "OLDER copy" in con1,
        (g(s1, "8 CFR § 993.4"), q))
@@ -19572,6 +19578,78 @@ def suite_k193b_currency(tmp):
     unit("k193d: answers of the wrong shape - a date that is no day, «false» as a string, a meta that is no object, a "
          "correction naming a section and no part, a stamp in the future - are never read as a change, a «no change» or "
          "a fresh list (F11, F12)", shapes)
+
+    # ---- K261: a live run read «N CFR sections» (a count read as a title) and «the newest earlier change, amendment
+    # date <the day eCFR's record of the title begins>» (the start itself, or a later non-substantive revision that
+    # keeps its amendment date). Invented parts and days only (E-1186).
+    def heading():
+        h1 = cm.lines({"sections": [{"title": "8", "count": 1, "label": "8 CFR § 993.7"}]})[0]
+        h3 = cm.lines({"sections": [{"title": t, "count": 2, "label": "%s CFR § 993.%s" % (t, t)}
+                                    for t in ("29", "8", "20")]})[0]
+        return ("1 section of the CFR (title 8) in tiers A+B (1 citation)" in h1
+                and "3 sections of the CFR (titles 8, 20, 29) in tiers A+B (6 citations)" in h3
+                and not re.search(r"\d+ CFR sections?\b", h1 + h3), (h1, h3))
+    unit("k261: the heading counts sections and names the titles - «3 sections of the CFR (titles 8, 20, 29)», never "
+         "a number before «CFR» that reads as a title", heading)
+
+    def start_only():
+        s, txt = ev([cpy(F="2025-03-14")], [vv("2016-10-03", "2016-12-28")])
+        md = "\n".join(cm.report_md({"sections": [s]}))
+        s2, t2 = ev([cpy(F="2025-03-14")], [vv("2016-12-21"), vv("2025-05-01")])
+        return (s.get("state") == "undated" and s.get("begins") == "2016-12-28" and not s.get("earlier")
+                and "eCFR lists no change at all since its record of the section begins" in txt
+                and "its record of the section begins with the text issued 2016-12-28" in md
+                and "newest earlier change" not in txt + md and "2016-10-03" not in txt + md
+                and s2.get("state") == "changed" and s2.get("begins") == "2016-12-21"
+                and "eCFR lists no earlier change - its record of the section begins with the text issued 2016-12-21"
+                in t2 and "newest earlier change" not in t2, (s, txt, md, s2, t2))
+    unit("k261: the version eCFR's record of a section begins with (issued on its title's first day) is never «the "
+         "newest earlier change» - its issue day is named as the start of the record", start_only)
+
+    def inherited():
+        s, txt = ev([cpy(F="2025-03-14")], [vv("2016-12-21"), vv("2016-12-21", "2023-06-12", s=False),
+                                            vv("2025-05-01")])
+        return (s.get("earlier") == {"kind": "non-substantive", "amendment_date": "2016-12-21",
+                                     "issue_date": "2023-06-12"} and not s.get("begins")
+                and "the newest earlier change, a non-substantive revision issued 2023-06-12, may or may not be in your "
+                    "copy" in txt and "amendment date 2016-12-21" not in txt, (s, txt))
+    unit("k261: a non-substantive revision keeps the amendment date of the version it revises - the newest earlier "
+         "change is named by its kind and issue day, never by that inherited date", inherited)
+
+    def before_start():
+        s1_, t1 = ev([cpy(C="2016-06-01")], [vv("2016-12-21"), vv("2019-03-01")])
+        s2_, t2 = ev([cpy(C="2016-06-01")], [vv("2016-12-21")])
+        return ([(x["kind"], x["amendment_date"]) for x in s1_.get("items") or ()] == [("amended", "2019-03-01")]
+                and s1_.get("state") == "changed" and "begins 2016-12-21" in (s1_.get("incomplete") or "")
+                and s2_.get("state") == "incomplete" and not s2_.get("items")
+                and "not «no change» - eCFR's record of this section begins 2016-12-21, after 2016-06-01" in t2,
+                (s1_, t1, s2_, t2))
+    unit("k261: a copy dated before eCFR's record of the section begins - the start is no change after it, and the "
+         "section is not «no change» either: what changed between is not in eCFR's lists", before_start)
+
+    def added_later():
+        vers = [vv("2016-12-21", sid="993.1"), vv("2019-09-16")]
+        s1_, t1 = ev([cpy(F="2025-03-14")], vers + [vv("2025-05-01")])
+        s2_, t2 = ev([cpy(C="2018-01-01")], vers)
+        return (s1_.get("earlier") == {"kind": "amended", "amendment_date": "2019-09-16", "issue_date": "2019-09-16"}
+                and not s1_.get("begins") and "the newest earlier change, amendment date 2019-09-16" in t1
+                and s2_.get("state") == "changed" and not s2_.get("incomplete")
+                and [(x["kind"], x["amendment_date"]) for x in s2_.get("items") or ()] == [("amended", "2019-09-16")],
+                (s1_, t1, s2_, t2))
+    unit("k261: a section ADDED after eCFR's record of its title began keeps its first version as a change", added_later)
+
+    def ceiling():
+        s, txt = ev([cpy(F="2025-03-14")], [vv("2018-03-01"), vv("2025-05-01")])
+        return (isinstance(s.get("earlier"), dict) and s["earlier"].get("amendment_date") == "2018-03-01"
+                and not s.get("begins") and "the newest earlier change, amendment date 2018-03-01" in txt, (s, txt))
+    unit("k261: a title whose cited parts begin only after January 2017 has no start - its first versions stay changes",
+         ceiling)
+
+    def removal_once():
+        s, txt = ev([cpy(F="2025-06-01")], [vv("2022-04-01"), vv("2025-05-09", r=True)])
+        return ("newest version of this section is a REMOVAL" in txt and "newest earlier change" not in txt, (s, txt))
+    unit("k261: the removal already named as the newest version is not repeated as «the newest earlier change»",
+         removal_once)
     for name, cond, det in U:
         ok(name, cond, det)
 

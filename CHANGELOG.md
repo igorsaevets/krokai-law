@@ -98,7 +98,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   copy saved later is named beside it; a quotation found only in an older copy is named with the changes after that
   copy. Every page of a long versions list is read (eCFR answers 1 000 versions a page), and a list read in part, a
   corrections list not asked, or eCFR's lists current through a day before the copy's date never read as «no change»;
-  a lettered part cited in upper case is matched to eCFR's lower case. A redirect, a refusal, a 429 or a server
+  a lettered part cited in upper case is matched to eCFR's lower case. The version eCFR's record of a section begins
+  with (its history reaches back to January 2017) is never named a change, and a copy older than that start is not
+  «no change»; a section added later keeps its first version as a change; the newest change before an undated copy
+  is named by its kind - a non-substantive revision by the day it was issued, not the amendment date it keeps from the
+  text it revises. The heading counts «sections of the CFR» and names their titles. A redirect, a refusal, a 429 or a server
   error stops the run; a title eCFR is reprocessing is not asked. The answers are kept in `.krokai/ecfr.json`: every
   later `check` repeats the lines offline with the lists' age, and past a week never says «no change». Console (with
   eCFR's own words on verifying and on temporary rules), REPORT.md «Cited regulations against eCFR's change lists»,
