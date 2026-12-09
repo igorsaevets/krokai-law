@@ -1,30 +1,30 @@
-# KrokAI Law — AI 法律文书引用核查工具：逐字核对每一处引文
+# KrokAI Law — 免费法律引文核查工具：逐字核对 AI 起草的引文
 
 [![selftest](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml/badge.svg)](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml)
 
-**AI 起草申请书，KrokAI Law 把其中每一处引文和真正的原文逐字核对——在你提交之前。**
+**AI 起草申请书，KrokAI Law 把其中的引文和真正的原文逐字核对——在你提交之前。**
 
 *[English](https://github.com/igorsaevets/krokai-law/blob/main/README.md) · [Русский](https://github.com/igorsaevets/krokai-law/blob/main/README.ru.md) · 简体中文 · [Español](https://github.com/igorsaevets/krokai-law/blob/main/README.es.md) · [हिन्दी](https://github.com/igorsaevets/krokai-law/blob/main/README.hi.md)*
 
 <div itemscope itemtype="https://schema.org/SoftwareApplication">
 
-<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> 是一款免费、开源的命令行工具：它把你法律文书中的每一处引文与你下载到本地的法律原文逐字比对，告诉你哪些引文对不上、差在哪里。它在你自己的电脑上运行：草稿不会上传到任何地方，判定结果也不由任何 AI 模型给出。</span>
+<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> 是一款免费、开源的命令行工具：它把你法律文书中的引文与你下载到本地的法律原文逐字比对，告诉你哪些引文对不上、差在哪里。它在你自己的电脑上运行：核查不会上传你的任何内容，判定结果也不由任何 AI 模型给出。</span>
 
 | | |
 |---|---|
 | **痛点** | ChatGPT、Claude、Gemini 或 DeepSeek 几分钟就能写出一份 USCIS 移民申请（petition）、一份 RFE 补件回复或一份法律文书（brief）——但它放进引号里的内容，有一部分在原文里根本不存在（也就是所谓的 AI"幻觉"）。编造或被篡改的引文看起来和真的一模一样，而签字的人要为它负责 |
 | **问题** | 手工核对意味着为每一处引文打开原文，而"这个案子存不存在？"的检查查不出最常见的缺陷：被截掉的限制条件、原文写的是 `must` 你写成了 `may`、正确的文字挂在错误的出处下 |
-| **价值** | 你提交的文件中每一处引文都在你持有的原文副本中逐字确认——或者被指出具体差在哪里和它所在的页码——在提交之前 |
+| **价值** | 你提交的文件中每一处 45 个字符以上的引文都在你持有的原文副本中逐字确认——或者被指出具体差在哪里和它所在的页码——在提交之前；较短的短语会被列出为未检查，所以没有任何内容被悄悄跳过 |
 | **解决方案** | 把你依据的法律放在一个文件夹里（`krokai fetch` 逐字节下载，中间没有任何 AI 模型），照常写作，运行 `krokai check` |
 | **价格** | 免费，<a itemprop="license" href="https://github.com/igorsaevets/krokai-law/blob/main/LICENSE">MIT 许可证</a>，无需账号，无需 API key |
 
 </div>
 
-**"无幻觉 AI"（AI without hallucinations）？** 没有任何助手能保证做到。法律检索服务商曾宣传它们的方法能"消除" AI 幻觉、保证法律引文"无幻觉"；一项对领先工具的测试研究，题为 *Hallucination-Free?*，发现 LexisNexis 和 Thomson Reuters 的工具 "each hallucinate between 17% and 33% of the time"（大意：幻觉率各在 17% 到 33% 之间）（[Magesh et al.](https://arxiv.org/abs/2405.20362)）。你能拥有的是一份提交前每一处引文都经过逐字核对的文件。这就是这个工具的用途。
+**"无幻觉 AI"（AI without hallucinations）？** 没有任何助手能保证做到。法律检索服务商曾声称它们的方法能"消除"（"eliminating"）或"避免"（"avoid[ing]"）AI 幻觉，或保证法律引文"无幻觉"（"hallucination-free"）；一项针对这些检索工具的研究——它们在 2024 年初接受了法律检索问题的测试——题为 *Hallucination-Free?*，发现 LexisNexis 和 Thomson Reuters 的工具 "each hallucinate between 17% and 33% of the time"（大意：幻觉率各在 17% 到 33% 之间）（[Magesh et al.](https://arxiv.org/abs/2405.20362)）。这是检索回答的错误率，不是草稿中引文的错误率——它说明了这种承诺值多少。你能拥有的是一份提交前每一处引文都已与原文比对、或被明确列为未比对的文件。这就是这个工具的用途。
 
 ## 使用场景：用 AI 起草的 EB-2 NIW 移民申请
 
-一位自行申请人（self-petitioner）让 AI 助手起草申请信。在提交之前，他保存了申请信依据的两份原文——来自 eCFR 的 8 CFR 204.5 和来自 EOIR 的 *Matter of Dhanasar*, 26 I&N Dec. 884 (AAO 2016)——然后运行一条命令。以下是一封四处引文的演示信上的真实运行结果（输出有删节）：
+一位自行申请人（self-petitioner）让 AI 助手起草申请信。在提交之前，他保存了申请信依据的两份原文——来自 eCFR 的 8 CFR 204.5 和来自 EOIR 的 *Matter of Dhanasar*, 26 I&N Dec. 884 (AAO 2016)——然后运行一条命令。以下是一封四处引文的演示信上的真实运行结果，这封信是为了展示各种判定而写的（其中的错误引文是刻意设计的演示文本，不是真实草稿的样本；输出有删节）：
 
 ```text
 $ krokai check
@@ -39,22 +39,24 @@ OK verified                     1       0       0       0
 🔴 needs a human in tiers A+B: 3
 ```
 
-`REPORT.md` 写明每一处被标记引文具体差在哪里：
+各列是分级（tier），按引文出错的代价排序：A——你提交的文件及其依据，B——指南和检查清单，C——研究和外部审阅，D——工具本身的输出和审阅者的回答。`REPORT.md` 写明每一处被标记引文具体差在哪里：
 
 | 草稿里写的 | 检查结果 |
 |---|---|
 | "The director may exempt the requirement of a job offer, and thus of a labor certification, for aliens of exceptional ability in the sciences, arts, or business." 8 CFR 204.5(k)(4)(ii) | **truncated condition** — 原文接下来还有：«if exemption would be in the national interest…»（大意：如果豁免符合国家利益……） |
-| "the petition may be accompanied by at least three of the following:" 8 CFR 204.5(k)(3)(ii) | **operator** — `may` 对 `must` |
+| "the petition may be accompanied by at least three of the following:" 8 CFR 204.5(k)(3)(ii), the exceptional-ability evidence | **operator** — `may` 对 `must` |
 | "an endeavor in a STEM field is presumed to have national importance for the purposes of the waiver." *Matter of Dhanasar* | **not found** — 被引用的原文确实在硬盘上，但这些文字不在里面 |
 
-第四处引文——*Dhanasar* 的第一项要求（first prong）——在裁决中逐字存在。提交之前有三行需要修改。`krokai close`，即回合结束检查，只有在一次 `check` 读取了当前版本的所有提交文件之后才会显示 ALL CLEAR。
+第四处引文——*Dhanasar* 的第一项要求（first prong）——在裁决中逐字存在。提交之前有三处发现需要审核：工具指出了差在哪里，而申请是否仍然成立，由你或你的律师来判断。`krokai close`，即回合结束检查，只有在一次 `check` 读取了当前版本的所有提交文件之后才会显示 ALL CLEAR。
+
+**它不是律师，也不提供法律意见。** `verified` 意味着这些文字出现在你持有的原文副本中——不代表这条规则现行有效（[`verified` 不代表什么](#判定结果用大白话说)）。
 
 ## 它今天检查什么
 
-- **每一处引文的文字**，与你硬盘上的副本对照——在还原 PDF 和网页对文本的处理（合字、软连字符、换行连字符、排版引号）之后——以及紧跟在引文后面的内容（`but`、`unless`、`if`、`provided that`）。判定结果写明差在哪里。
+- **每一处 45 个字符以上引文的文字**，与你硬盘上的副本对照——在还原 PDF 和网页对文本的处理（合字、软连字符、换行连字符、排版引号）之后——以及紧跟在引文后面的内容（`but`、`unless`、`if`、`provided that`）。判定结果写明差在哪里；较短的短语会在 `REPORT.md` 中被列为未检查。
 - **页码。** PDF 页码和原文自己印的页码；对于 I&N Dec. 和 Federal Register 引用，`check` 会指出精确页码（pincite）指向的页与文字实际所在的页不同。
 - **裁决的哪个部分。** 在 I&N Dec. 裁决中：正文意见、仅编者摘要，还是反对意见。
-- **不存在的引用。** I&N Dec. 引用与 EOIR 自己发布的裁决列表离线比对；联邦判例汇编引用通过 CourtListener 查询（opt-in，仅发送引用编号）。
+- **不存在的引用**——就 EOIR 的列表和 CourtListener 所知。I&N Dec. 引用与 EOIR 自己发布的裁决列表离线比对；联邦判例汇编引用通过 CourtListener 查询（opt-in，仅发送引用编号）。
 - **证据（exhibits）。** `check-exhibits` 交叉核对申请文书引用的证据与其证据清单以及硬盘上的文件；归于某一证据的引文会在该证据自己的文件中查找；`facts` 保存某句话以 `[F-012]` 引用的日期、金额和数字，以及它们切自哪份证据。
 - **未完成的提交文件。** 提交件草稿中未填写的模板占位符会被指出，`close` 会因此拒绝通过。
 - **你的原文来源。** `fetch` 和 `fetch-precedent` 逐字节下载法律（判例只有在你指定的当事人、主题和法院出现在文本中时才保留）；`library --refresh` 指出发布方已修订的法律文件；`library --suggest-fetches` 为每一份缺失的原文打印下载命令。
@@ -63,16 +65,24 @@ OK verified                     1       0       0       0
 - **第二意见。** `review` 询问多个模型并以同样的方式检查*它们的*引文；`check --judge`（opt-in）让一个模型重新排列阅读清单，从不改变判定。
 - **自动化。** 钩子在你的助手写下引文时运行检查；`krokai upgrade` 更新 pip、pipx、uv tool 或 git 安装。
 
+## 即将推出（工具中尚未包含）
+
+已计划，而且工具比这个页面更新得快——[发布说明](https://github.com/igorsaevets/krokai-law/releases)记录了已交付的功能：
+
+- **本仓库中的演示案件**——上文的那封信和两份公开原文——让你可以自己运行这个示例。
+- **一个 MCP 服务器**，让 AI 助手可以直接调用检查，而不必通过终端。
+- **浏览器中的单条引文核查**，无需安装，以及为从不打开终端的人准备的安装程序。
+
 ## 一分钟上手
 
 ```bash
-pip install "krokai[all]"     # PDF, DOCX and web fetch included
+pip install "krokai[all]"     # PDF, DOCX and web fetch; a bare `pip install krokai` has none of them
 cd /path/to/your/matter
 krokai init .
 krokai check
 ```
 
-或者把本仓库的链接发给你的 AI 助手，告诉它 *"install this for me, including the hooks"*（帮我安装，包括钩子）——[INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) 就是写给助手看的。所有安装方式以及如何更新：[见下文](#安装大约一分钟)。
+**不需要编程**——在终端里一条命令，或者让一个能在你电脑上运行命令的 AI 助手来做（Claude Code、Codex CLI 之类）：把本仓库的链接发给它，告诉它 *"install this for me, including the hooks"*（帮我安装，包括钩子）——[INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) 就是写给助手看的，它在最后会自己验证安装结果。浏览器里的聊天无法安装。无需账号，无需 API key。五种安装方式，包括为受限的工作电脑准备的纯文件复制：[INSTALL.md](INSTALL.md)。更新方式，以及工具自己发出的那一个请求：[见下文](#更新以及会经过网络的内容)。
 
 ## 适用人群
 
@@ -94,7 +104,7 @@ krokai check
 
 ### 有没有无幻觉 AI 可以写法律文书？
 
-没有任何一个可以信其一面之词的：被宣传为"无幻觉"的工具，经测量幻觉率在 17% 到 33% 之间（见本页顶部引用的那项研究）。有效的做法是在模型之后做一次检查，而不是相信模型内部的承诺：保留原文，运行 `krokai check`，只在检查确认或者有人亲自读过原文之后才提交引文。
+没有任何一个可以信其一面之词的：被宣传为"无幻觉"的法律检索工具，在 2024 年初对法律检索问题的测试中，幻觉率在 17% 到 33% 之间（见本页顶部引用的那项研究）。有效的做法是在模型之后做一次检查，而不是相信模型内部的承诺：保留原文，运行 `krokai check`，只在检查确认或者有人亲自读过原文之后才提交引文。
 
 ### 怎么检查 ChatGPT、Claude 或 DeepSeek 写的法律文书里有没有编造的引文？
 
@@ -106,19 +116,19 @@ krokai check
 
 ### 能查出虚假引文（fake case citations）吗？
 
-可以，三种方式。离线模式下，`check` 把每一个 «I&N Dec.» 引用与 EOIR 自己发布的裁决列表比对，指出错误的法庭、年份或名称。Opt-in 模式下，`check --courtlistener` 通过 CourtListener 的免费引用查询检查每一个联邦判例汇编引用（`U.S.`、`S. Ct.`、`F.` 到 `F.4th`、`F. Supp.`、`F. App'x` 等）：一个找不到任何裁决的引用——这正是 2026 年每一份因 AI 辅助文书而下达的制裁令的起点——或者挂着另一个裁决名称的引用会得到红色标记，而且只有引用编号会离开你的电脑，草稿的文字不会（免费的 CourtListener token；`krokai keys --how`）。此外，`krokai fetch-precedent` 只有在你指定的当事人、主题和法院都出现在下载的裁决文本中时才会保留这份裁决，所以一个不存在的案子无法被下载进你的原文文件夹，归于它的引文会得到 `not found`——除非这些文字是真实的、并且出自你手上的另一份裁决（[下面的示例](#示例第九巡回法院处罚的那句引文)就是这种情况）。
+可以，三种方式。离线模式下，`check` 把每一个 «I&N Dec.» 引用与 EOIR 自己发布的裁决列表比对，指出错误的法庭、年份或名称。Opt-in 模式下，`check --courtlistener` 通过 CourtListener 的免费引用查询检查每一个联邦判例汇编引用（`U.S.`、`S. Ct.`、`F.` 到 `F.4th`、`F. Supp.`、`F. App'x` 等）：一个找不到任何裁决的引用——2026 年许多因 AI 辅助文书而下达的制裁令正是由此引起——或者挂着另一个裁决名称的引用会得到红色标记，而且只有引用编号会离开你的电脑，草稿的文字不会（免费的 CourtListener token；`krokai keys --how`）。此外，`krokai fetch-precedent` 只有在你指定的当事人、主题和法院都出现在下载的裁决文本中时才会保留这份裁决，所以一个不存在的案子无法被下载进你的原文文件夹，归于它的引文会得到 `not found`——除非这些文字是真实的、并且出自你手上的另一份裁决（[下面的示例](#示例第九巡回法院处罚的那句引文)就是这种情况）。
 
 ### 我自己用 ChatGPT 或 Claude 写 EB-2 NIW 或 EB-1A 申请信（DIY），它检查什么？
 
-草稿里的每一处引文——USCIS 政策手册、8 C.F.R.、INA、AAO 和 BIA 的裁决——都会与你硬盘上那份原文的副本比对，并标出每个字所在的页码。它不评判申请本身的胜算，也不判断证据是否满足标准。
+草稿中每一处 45 个字符以上的引文——USCIS 政策手册、8 C.F.R.、INA、AAO 和 BIA 的裁决——都会与你硬盘上那份原文的副本比对，并标出每个字所在的页码；较短的短语会被列为未检查。它不评判申请本身的胜算，也不判断证据是否满足标准。
 
 ### 我的文书会离开我的电脑吗？
 
-不会。检查在本地运行。只有可选的第二意见命令（`krokai review`、`krokai check --judge`）会把文本发出去，发给你选择的模型，而且外发闸门会先拦下凭据和个人身份信息。Opt-in 的 `check --courtlistener` 仅发送引用编号——从不发送草稿的文字；opt-in 的 `library --refresh` 从发布方下载法律，不发送你的任何内容。
+不会。检查在本地运行。只有可选的第二意见命令（`krokai review`、`krokai check --judge`）会把文本发出去，发给你选择的模型，而且外发闸门会先拦下凭据和个人身份信息。Opt-in 的 `check --courtlistener` 仅发送引用编号——从不发送草稿的文字；opt-in 的 `library --refresh` 从发布方下载法律，不发送你的任何内容。工具自己会发出一个请求：每天最多一次的版本检查，不发送任何关于你或你的文件的信息（[详情](#更新以及会经过网络的内容)；`KROKAI_UPDATE_CHECK=0` 可以关闭）。
 
 ### 它和 Westlaw Quick Check、BriefCatch RealityCheck 有什么区别？
 
-两者都是付费服务，用它们自己的数据库检查文书：Westlaw 把案例引文和 Westlaw Edge 对比，BriefCatch 检查被引的案例和联邦成文法。KrokAI Law 免费，在你的电脑上运行，检查的是你保存的副本——除了法院判决，还包括政策手册、法规和行政机关的裁决。详见[已有的工具](#已有的工具以及本工具的不同之处)。
+两者都是付费服务，用它们自己的数据库检查文书：Westlaw 的 Quick Check 把上传文书中的案例引文与 Westlaw 的案例原文对比（据其页面在 2026 年 11 月的描述），BriefCatch 核验被引的案例和联邦成文法并标出与原文不符的引文。KrokAI Law 免费，在你的电脑上运行，检查的是你保存的副本——除了法院判决，还包括政策手册、法规和行政机关的裁决。详见[已有的工具](#已有的工具以及本工具的不同之处)。
 
 ### 能检查中文法律文书或中国法律吗？
 
@@ -128,18 +138,18 @@ krokai check
 
 ## 问题：法律文书中的虚假引文（AI 幻觉）
 
-**编造的引文看起来和真的一模一样。** 有人让一个模型打开一条联邦法规并引用它。模型打开了正确的页面，附上了正确、可以打开的链接——然后逐字编造了法规条文，放在引号里。所有"AI 有没有核查来源？"的审计都判定这个回答没有问题，因为这些审计检查的是页面有没有被*抓取*，而不是那些*文字*在不在页面里。
+**编造的引文看起来和真的一模一样。** 有人让一个模型打开一条联邦法规并引用它。模型打开了正确的页面，附上了正确、可以打开的链接——然后逐字编造了法规条文，放在引号里。在作者的审计中，所有"AI 有没有核查来源？"的检查都判定这个回答没有问题，因为这些检查查的是页面有没有被*抓取*，而不是那些*文字*在不在页面里。
 
 > **带有可用链接的引用，并不能证明引文是真的。**
 > 只有把文字和文件本身对照，才能证明。
 
-**法院现在每周都在处理这种事。** 一个专门收录 AI 幻觉文书相关裁决的公开数据库，在 2026 年 11 月 28 日共收录 **2,387** 件：其中 1,586 件在美国，622 件涉及虚假引文，968 件是律师使用了 AI（[AI Hallucination Cases](https://www.damiencharlotin.com/hallucinations/)）。
+**法院现在每周都在处理这种事。** 一个专门收录 AI 幻觉文书相关裁决的公开数据库，在 2026 年 12 月 9 日共收录 **2,417** 件，其中 1,608 件在美国；在整个数据库中，631 件涉及虚假引文，981 件中使用 AI 的是律师（[AI Hallucination Cases](https://www.damiencharlotin.com/hallucinations/)）。
 
-**签字的人要承担后果——移民案件也不例外。** 2026 年 6 月，美国联邦第九巡回上诉法院在一宗移民上诉案中，对两名律师各罚款 2,500 美元，并暂停他们在该院执业六个月，原因是诉状中有 "multiple nonexistent cases, misattributed quotations, and gross misrepresentations of real cases"（大意：多个不存在的案例、张冠李戴的引文，以及对真实案例的严重歪曲）（[Lnu v. Blanche, No. 24-4790](https://cdn.ca9.uscourts.gov/datastore/opinions/2026/06/03/24-4790.pdf)）。2026 年 10 月，移民上诉委员会（BIA）暂停了其中一人在该委员会、各移民法院**以及国土安全部（DHS）**的执业资格，而 USCIS 正是 DHS 的下属机构（[Matter of Sethi, 30 I&N Dec. 112 (BIA 2026)](https://www.justice.gov/eoir/media/1463921/dl)）。
+**签字的人要承担后果——移民案件也不例外。** 2026 年 6 月，美国联邦第九巡回上诉法院在一宗移民上诉案中，对两名律师各罚款 2,500 美元，并暂停他们在该院执业六个月，原因是诉状中有 "multiple nonexistent cases, misattributed quotations, and gross misrepresentations of real cases"（大意：多个不存在的案例、张冠李戴的引文，以及对真实案例的严重歪曲）——裁定还写道，纪律处分 "is owed to this repeated failure of candor"（大意：源于一再缺乏坦诚）关于背后使用的 AI（[Lnu v. Blanche, No. 24-4790](https://cdn.ca9.uscourts.gov/datastore/opinions/2026/06/03/24-4790.pdf)）。在 2026 年 10 月 1 日裁决的一项先例中，移民上诉委员会（BIA）暂停了其中一人在该委员会、各移民法院**以及国土安全部（DHS）**的执业资格，而 USCIS 正是 DHS 的下属机构，暂停六个月，自 2026 年 6 月 13 日起生效（[Matter of Sethi, 30 I&N Dec. 112 (BIA 2026)](https://www.justice.gov/eoir/media/1463921/dl)）。
 
-**只问"这个案子存不存在？"是不够的。** 同一份裁定写道，称职的律师 "must do more than prompt generative AI, check that the citations provided by the AI are real and the subject matter roughly on point, and call it a day."（大意：不能只是让 AI 生成内容、确认它给的案例真实存在且主题大致相关，就算完事）。被处罚的引文中有一句其实是真实的句子——只不过出自另一个案子。付费检索工具也不能幸免：一项针对 LexisNexis 和 Thomson Reuters 的 AI 法律检索工具的研究发现，它们 "each hallucinate between 17% and 33% of the time"（大意：幻觉率各在 17% 到 33% 之间）（[Magesh et al.](https://arxiv.org/abs/2405.20362)，*Journal of Empirical Legal Studies*，2025）。
+**只问"这个案子存不存在？"是不够的。** 同一份裁定写道，称职的律师 "must do more than prompt generative AI, check that the citations provided by the AI are real and the subject matter roughly on point, and call it a day."（大意：不能只是让 AI 生成内容、确认它给的案例真实存在且主题大致相关，就算完事）。被处罚的引文中有一句其实是真实的句子——只不过出自另一个案子。付费检索工具也不能幸免：一项针对 LexisNexis 和 Thomson Reuters 的 AI 法律检索工具的研究——在 2024 年初对法律检索问题的测试——发现，它们 "each hallucinate between 17% and 33% of the time"（大意：幻觉率各在 17% 到 33% 之间）（[Magesh et al.](https://arxiv.org/abs/2405.20362)，*Journal of Empirical Legal Studies*，2025）。
 
-**而且出错的不只是机器。** 这个工具要抓的错误，大约一半最后证明是人犯的。在一次对已发表材料的审计中发现：一个裁决被挂在另一个裁决的脚注下引用；一句引文中间被删掉了一个分句；十处标着"已核实"的引文，恰好停在限制它们的那几个词前面一个逗号的位置（`..., but do not include instances where...`）。深夜十一点疲惫的人就会犯这种错，拼写检查和重读都发现不了。
+**而且出错的不只是机器。** 在作者对已发表材料的审计中，这个工具要抓的错误大约一半最后证明是人犯的：一个裁决被挂在另一个裁决的脚注下引用；一句引文中间被删掉了一个分句；十处标着"已核实"的引文，恰好停在限制它们的那几个词前面一个逗号的位置（`..., but do not include instances where...`）。深夜十一点疲惫的人就会犯这种错，拼写检查和重读都发现不了。
 
 ## 示例：第九巡回法院处罚的那句引文
 
@@ -176,7 +186,7 @@ VERIFIED
 
 ## 它实际做什么
 
-**1. 核对文字。** 你写的所有内容中的每一处引文，与你下载的每一份原文对照。不是"大致对不对"，而是这串文字在不在。
+**1. 核对文字。** 你写的所有内容中每一处 45 个字符以上的引文，与你下载的每一份原文对照；较短的短语会被列为未检查。不是"大致对不对"，而是这串文字在不在。
 
 **2. 核对出处。** 在*某个地方*找到这些文字，不等于在*你说的地方*找到它们。如果你的文书引用的是一条规定，而这句话其实在另一条里，工具会告诉你。
 
@@ -188,7 +198,7 @@ VERIFIED
 
 下载的文件先进入一个不参与检索的收件箱（inbox）。冒用它无权使用的官方名称的主机会被直接拒绝；工具一无所知的主机会如实说明，并需要加一个参数才能继续，因为检测器保持沉默并不等于推荐。
 
-**5. 法律变了，它会发现。** 再次下载同一条规定，如果字节不同，`krokai` 会保留两个版本，记录改了什么，并**用新文本重新核对引文库中的每一处引文**。在 8 CFR 245 的 2024 年版和 2026 年版之间实测：89% 未变，57 句消失——而且通篇把 *alien* 改成了 *noncitizen*。凡是从旧版本中摘取的该部分引文，都会开始显示"在你的原文中未找到"，而这恰恰是编造引文的样子。
+**5. 法律变了，它会发现。** 再次下载同一条规定，如果字节不同，`krokai` 会保留两个版本，记录改了什么，并**用新文本重新核对引文库中的每一处引文**。用本工具在 8 CFR 245 的 2024 和 2025 年度版本上实测（该部分此后未修订）：89% 的句子未变，69 句消失、69 句新增——几乎全在 § 245.23，该节是 2024 年 T 签证规则重写的，把该节中的 *alien* 改成了 *noncitizen*。凡是从旧版本中摘取的这些句子的引文，都会开始显示"在你的原文中未找到"，而这恰恰是编造引文的样子。
 
 **6. 询问其他模型，同时也不信任它们。** 一个模型可能自信、流畅地出错。`krokai review` 把同一个问题发给多个模型——用的是你已经付费的 AI 订阅，不需要 API key——然后把**它们的**引文送进与你自己的引文同一个检查器。最后这一步才是关键：审阅者的回答是输入，不是证据。
 
@@ -204,7 +214,7 @@ VERIFIED
 
 **10. 为每一份缺失的原文给出下载命令。** 指出一个 `NOT_FOUND` 只是答案的一半；另一半是*如何下载那份具体的原文*，而一个不得不四处找 URL 的助手，要么编一个，要么放弃。`krokai library --suggest-fetches` 为原文不在硬盘上的每一个引文库条目打印一条可以直接运行的 `krokai fetch <URL>`——针对发布方有稳定请求级 URL 的引用类型（U.S. Code、Federal Register、Public Law、eCFR API、USCIS 政策手册章节、EOIR 列出的 I&N 裁决）。政策备忘录的 PDF 地址不能从它的编号拼出来，所以它打印去哪里找链接，而不是编造一个 URL。当发布方修订了你已有的法律文件时，`krokai library --refresh` 会指出哪些文件变了——对比的是发布方的文本，不是字节或页面菜单——`--apply` 会接收新版本，每份附带修订报告。`krokai quote` 在引文旁边的引用指向受支持的发布方时，会在 `NOT_FOUND` 的排查清单下打印同一条命令。案件文件夹根目录下的 `SITE-ACCESS.md` 记录当前环境能访问哪些发布方，在第一次下载失败时更新。
 
-**11. 用引文库生成法律依据附录，并重新核验。** 附录是提交文件中列出论证所依据规则的那一部分。传统上它是手工汇编的——也就是说，是根据起草人*记得*的引文库汇编的，而不是根据资料库仍然能核验的引文库。`krokai appendix` 在生成时对每一个引文库条目重新运行 `check`——在该条目引用的那份文件中（引文库的 `On disk` 单元格，由 `bank add` 写入；否则在当前文件中查找其地址），而不是在文字恰好出现的任何地方——把核验通过的内容按 CFR / U.S. Code / INA / Public Law / Federal Register / Policy Manual 分组，并把所有未通过核验的内容列在醒目的 `EXCLUDED` 部分，写明新的判定。悄悄剔除，正是被删掉的但书（proviso）进入提交文件的方式——这一部分拒绝沉默。在 8 CFR 245 的两个版本之间实测：32 句消失；所有受影响的引文库引文都会被排除。一条被修改的规则的旧文字往往在另一份文件中幸存——在一个 444 文件的法律书架上，每十个法规句子中就有一个也逐字存在于一份 Federal Register 规则或行政机关翻印本中——因此这样的条目会进入 «Not in the cited source»，同时写明两个事实：文字在哪里，以及被引文件说了什么。昨天生成的附录不会发现这一点；这个会，因为它没有缓存。
+**11. 用引文库生成法律依据附录，并重新核验。** 附录是提交文件中列出论证所依据规则的那一部分。传统上它是手工汇编的——也就是说，是根据起草人*记得*的引文库汇编的，而不是根据资料库仍然能核验的引文库。`krokai appendix` 在生成时对每一个引文库条目重新运行 `check`——在该条目引用的那份文件中（引文库的 `On disk` 单元格，由 `bank add` 写入；否则在当前文件中查找其地址），而不是在文字恰好出现的任何地方——把核验通过的内容按 CFR / U.S. Code / INA / Public Law / Federal Register / Policy Manual 分组，并把所有未通过核验的内容列在醒目的 `EXCLUDED` 部分，写明新的判定。悄悄剔除，正是被删掉的但书（proviso）进入提交文件的方式——这一部分拒绝沉默。在 8 CFR 245 的 2024 和 2025 年度版本之间实测：69 句消失，几乎全在 § 245.23；所有对应的引文库引文都会被排除。一条被修改的规则的旧文字往往在另一份文件中幸存——在一个 444 文件的法律书架上，每十个法规句子中就有一个也逐字存在于一份 Federal Register 规则或行政机关翻印本中——因此这样的条目会进入 «Not in the cited source»，同时写明两个事实：文字在哪里，以及被引文件说了什么。昨天生成的附录不会发现这一点；这个会，因为它没有缓存。
 
 **12. 证明你下载的判例就是你要的那一个。** 一个被要求保存 `Matter of Smith` 裁决的助手，保存了另一个 Smith、结论也不同——同一卷判例汇编，错误的文件。URL、链接文字和文件名看起来都没问题；只有读取提取出的文本才能发现。`krokai fetch-precedent <URL> --party X --subject Y --court Z` 下载裁决，**并且**要求当事人、主题和法院出现在提取文本的前 200 KB 中，才会保留这个文件。缺少任何一项，下载就会立即从收件箱中删除。没有 `--force`——下错文件这种失败，没有无害的形态。
 
@@ -244,18 +254,9 @@ VERIFIED
 
 ---
 
-## 安装：大约一分钟
+## 更新，以及会经过网络的内容
 
-```bash
-pip install "krokai[all]"     # PDF, DOCX and web fetch; a bare `pip install krokai` has none of them
-cd /path/to/your/matter
-krokai init .
-krokai check
-```
-
-**不需要编程，无需账号，无需 API key，没有任何东西离开你的电脑。** 五种安装方式，包括为受限的工作电脑准备的纯文件复制：[INSTALL.md](INSTALL.md)。
-
-**或者交给你的 AI。** 把仓库链接发给它，告诉它 *"install this for me, including the hooks"*——[INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) 是写给助手而不是写给你的，它在最后会自己验证安装结果。
+安装只需[顶部](#一分钟上手)的四行命令。
 
 ### 更新已有的安装
 
@@ -341,7 +342,7 @@ verified                    38      12      61
 
 ## 已有的工具，以及本工具的不同之处
 
-其中大多数是由这个设计的外部审阅者而不是作者本人找到的，这是报告已有工作（prior art）的诚实方式；最后两个引文检查工具是 2026 年 11 月 28 日加入的。功能描述来自各项目自己的页面；这里没有测试过其中任何一个。
+其中大多数是由这个设计的外部审阅者而不是作者本人找到的，这是报告已有工作（prior art）的诚实方式；Westlaw 和 BriefCatch 两行是 2026 年 11 月 28 日加入的，最后三行是 2026 年 12 月 9 日加入的。功能描述来自各项目自己的页面；这里没有测试过其中任何一个。
 
 | | 它做什么 | 本工具的不同之处 |
 |---|---|---|
@@ -349,8 +350,11 @@ verified                    38      12      61
 | [citereview](https://github.com/kirinccchang/citereview)（开源） | 通过 CourtListener、Cornell LII、GovInfo 验证引用 | 检查引用是否**存在**；本工具检查**文字**是否与你硬盘上的副本一致 |
 | Clearbrief、ProofBrief、briefcheckr（商业） | 在 Word 中做引用检查，依托商业数据库 | 集成在 Word 中、依托数据库；本工具是一个你自己掌控的本地资料库，离线运行，不按席位收费 |
 | Tracelaw（商业） | 运行多个前沿模型并交叉验证结果 | 最接近第二意见那一半——但交叉验证是在模型之间进行，而不是对照你手上的原始文本 |
-| [Westlaw Quick Check Quotation Analysis](https://legal.thomsonreuters.com/en/c/quick-check-quotation-analysis)（商业） | *"shows differences such as missing, added, or changed language between case quotes in your uploaded document, and the cited case language on Westlaw Edge"*（显示你上传的文件中的案例引文与 Westlaw Edge 上被引案例原文之间缺失、增加或改动的语言） | 针对厂商数据库中的判例法、针对上传的文件；本工具检查你自己硬盘上的成文法、法规、行政指引和裁决，不上传任何东西 |
+| [Westlaw Quick Check Quotation Analysis](https://legal.thomsonreuters.com/en/c/quick-check-quotation-analysis)（商业） | 2026 年 11 月其页面称 *"shows differences such as missing, added, or changed language between case quotes in your uploaded document, and the cited case language on Westlaw Edge"*（大意：显示你上传的文件中的案例引文与 Westlaw Edge 上被引案例原文之间缺失、增加或改动的语言）；到 12 月 9 日该地址打开的是 Thomson Reuters 的 Westlaw Advantage 页面 | 针对厂商数据库中的判例法、针对上传的文件；本工具检查你自己硬盘上的成文法、法规、行政指引和裁决，不上传任何东西 |
 | [BriefCatch RealityCheck](https://www.briefcatch.com/realitycheck)（商业） | *"verifies cited cases and federal statutes"*（核验被引的案例和联邦成文法），并标出 *"Quotations that do not match the source text"*（与原文不符的引文） | 一项对照厂商原文检查的付费服务；本工具在你自己的电脑上，与你持有的副本比对 |
+| [@tryversal/cite](https://www.npmjs.com/package/@tryversal/cite)（开源） | *"Deterministic, AI-free legal citation and quotation verification"*（大意：确定性的、不依赖 AI 的法律引用和引文核验）：引文措辞、归属和精确页码与你提供的判决页面对照，附带零上传的浏览器演示 | 方法上最接近的；本工具还增加了美国法规、政策手册和行政裁决、引文后面的限制分句、法律下载以及对第二意见的审核 |
+| [citefact](https://github.com/hearthresearch/citefact)（开源） | 把手稿与其引用来源的全文对照审核：*"citations exist, quotes verbatim, claims supported"*（大意：引用存在、引文逐字、主张有据）（最后一项由语言模型判断） | 为手稿和参考文献而建；本工具读取法律引用格式，以及一条规则中引文可能截掉的部分 |
+| [PelAIkan](https://pelaikan-app.web.app/) | 来自 AI Hallucination Cases 数据库的作者：*"an automated reference checker that also detects hallucinations"*（大意：一个同时检测幻觉的自动参考文献检查器） | 一个参考文献检查器；本工具逐句比对引用的文字与你持有的副本 |
 
 没有发现其中任何一个做到这种组合：**在你自己硬盘上的资料库中逐字核对（经过 [FEATURES.md](FEATURES.md) 中写明的规范化之后），再加上多模型第二意见、并把它们的引文送进同一个检查器。** 三次独立检索都没有确认存在这样的工具。这只是关于三次检索的陈述，不能证明不存在——如果你知道有，请提一个 issue，因为用现成的工具比维护这个省事得多。
 
@@ -370,7 +374,7 @@ verified                    38      12      61
 
 - **一道防止把客户数据发给 AI 的闸门。** 其中 10 种凭据检测器不允许绕过，12 种个人身份信息检测器可以显式放行。它报告类型和行号，**从不报告具体值**——为了证明检查有效而把匹配内容打印出来，会把它泄露到对话记录里，那是早一步犯同样的错误。
 - **防止模型拒绝法律工作的提示语**——以及证明拒绝是因为措辞而不是因为话题的测量。同样六个问题，作为*策略*提问被拒绝，作为*原文核验*提问则得到完整回答。[FEATURES.md](FEATURES.md#prompts)
-- **一行能测出效果、阻止编造引文的话：** *a fabricated quotation is worse than a refusal*（编造的引文比拒绝回答更糟）。加上这句话后，一个模型三次中有三次回答"我不记得确切的措辞"，并指出这句话就是原因。
+- **在作者的测试中阻止了编造引文的一行话：** *a fabricated quotation is worse than a refusal*（编造的引文比拒绝回答更糟）。加上这句话后，一个模型在三次运行中每次都回答"我不记得确切的措辞"，并指出这句话就是原因。
 - **PDF 文本副本（sidecar），** 因为你的搜索工具不读 PDF，而且从没告诉过你。在一个资料库里，这样的文件有 67 个——占 35%——对所有搜索都不可见，所以关于它们的每一次"我找过了，什么也没有"都是假阴性。
 - **一套回归测试工具（regression harness）**，它对检查器已经放行的引文做变异——插入一个 `not`、在但书之前截断、把两份原文焊在一起——然后统计其中还有多少被判为干净。在测试中免费发现漏洞，而不是在提交的文件里。
 
@@ -397,4 +401,4 @@ verified                    38      12      61
 
 维护者 **Igor Saevets**（[@igorsaevets](https://github.com/igorsaevets)），洛杉矶。
 
-许可证：MIT。这里没有任何东西会联系厂商，也没有任何测试需要 key。
+许可证：MIT。除非你主动要求，这里没有任何东西会联系 AI 厂商，也没有任何测试需要 key。

@@ -15,7 +15,9 @@ appendix is built:
 
 * a regulation may have been revised (measured in the sister project: 8 CFR 245 replaced
   "alien" with "noncitizen", 32 sentences gone; every affected banked entry would come back
-  ``NOT_FOUND`` overnight, correctly quoted and unverifiable);
+  ``NOT_FOUND`` overnight, correctly quoted and unverifiable). K230c (2026-12-09) re-measured
+  the part on govinfo's 2024 and 2025 annual editions with ``fetch.revision_diff``: 69 sentences
+  gone, 69 new, and the replacement only in § 245.23 (the 2024 T-visa rule) - not part-wide;
 * a source file may have been re-fetched, re-extracted, moved or removed;
 * an entry banked before ``krokai bank add`` existed may never have been machine-verified in
   the first place.

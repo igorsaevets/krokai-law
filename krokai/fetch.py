@@ -48,7 +48,9 @@ re-issue text, and a quotation taken from last year's edition will not be found 
 which this tool reports as `NOT_FOUND`, its fabrication signal. Measured in the sister project on
 8 CFR 245, 2024 against 2026: 32 sentences gone, 29 new, and the systematic replacement of "alien"
 with "noncitizen" throughout. Every banked quotation of that part would have turned red overnight,
-correctly quoted and unverifiable, with nothing to distinguish it from an invention.
+correctly quoted and unverifiable, with nothing to distinguish it from an invention. (K230c, 2026-12-09:
+re-measured on govinfo's 2024 and 2025 annual editions with `revision_diff` - 69 sentences gone, 69
+new, and "alien" -> "noncitizen" only in § 245.23, the 2024 T-visa rule; not throughout the part.)
 
 So a revision keeps both editions, writes the difference down, and re-checks every quotation in the
 bank against the new text - because the answer to "did this break my work" is the only reason

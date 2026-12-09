@@ -1,31 +1,30 @@
-# KrokAI Law — कानूनी दस्तावेज़ों के लिए AI citation एवं quote checker
+# KrokAI Law — AI द्वारा लिखित उद्धरणों के लिए मुफ़्त कानूनी citation checker
 
 [![selftest](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml/badge.svg)](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml)
 
-**AI पिटीशन (petition) ड्राफ़्ट करता है। KrokAI Law फ़ाइल करने से पहले उसमें हर quotation को असली स्रोत से मिलाकर जाँचता है।**
+**AI पिटीशन (petition) ड्राफ़्ट करता है। KrokAI Law फ़ाइल करने से पहले उसके उद्धरणों (quotations) की शब्दशः जाँच असली स्रोत से करता है।**
 
 *[English](https://github.com/igorsaevets/krokai-law/blob/main/README.md) · [Русский](https://github.com/igorsaevets/krokai-law/blob/main/README.ru.md) · [简体中文](https://github.com/igorsaevets/krokai-law/blob/main/README.zh-CN.md) · [Español](https://github.com/igorsaevets/krokai-law/blob/main/README.es.md) · हिन्दी*
 
 <div itemscope itemtype="https://schema.org/SoftwareApplication">
 
-<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> एक मुफ़्त, ओपन-सोर्स कमांड-लाइन उपकरण है जो आपके कानूनी दस्तावेज़ों में हर उद्धृत अंश (quoted passage) की तुलना आपके डाउनलोड किए गए कानून के पाठ से करता है, और बताता है कि कौन-से उद्धरण मेल नहीं खाते और कैसे। यह आपके कंप्यूटर पर चलता है: ड्राफ़्ट कहीं अपलोड नहीं होता, और कोई AI मॉडल फ़ैसला नहीं सुनाता।</span>
+<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> एक मुफ़्त, ओपन-सोर्स कमांड-लाइन उपकरण है जो आपके कानूनी दस्तावेज़ों में उद्धृत अंशों (quoted passages) की तुलना आपके डाउनलोड किए गए कानून के पाठ से करता है, और बताता है कि कौन-से उद्धरण मेल नहीं खाते और कैसे। यह आपके कंप्यूटर पर चलता है: जाँच आपका कुछ भी अपलोड नहीं करती, और कोई AI मॉडल फ़ैसला नहीं सुनाता।</span>
 
 | | |
 |---|---|
 | **समस्या** | ChatGPT, Claude या Gemini मिनटों में USCIS पिटीशन, RFE रिस्पॉन्स या ब्रीफ़ ड्राफ़्ट कर देता है — और जो कुछ वह उद्धरण-चिह्नों में लिखता है वह स्रोत में नहीं होता (AI "हैलुसिनेशन" / AI hallucination)। गढ़ा या बदला हुआ उद्धरण बिलकुल असली जैसा दिखता है, और हस्ताक्षर करने वाला इसकी कीमत चुकाता है |
 | **कठिनाई** | हाथ से जाँच का मतलब है हर उद्धरण के लिए स्रोत खोलना, और "क्या यह केस असली है?" वाली जाँच सबसे आम दोष नहीं पकड़ती: काट दी गई शर्त, `may` जहाँ नियम कहता है `must`, सही शब्द गलत citation के नीचे |
-| **मूल्य** | आपकी फ़ाइलिंग में हर उद्धरण आपकी स्रोत-प्रति में शब्दशः पुष्ट होता है — या नामित होता है कि क्या अलग है और किस पृष्ठ पर है — फ़ाइल करने से पहले |
+| **मूल्य** | आपकी फ़ाइलिंग में 45 अक्षर या अधिक का हर उद्धरण आपकी स्रोत-प्रति में शब्दशः पुष्ट होता है — या नामित होता है कि क्या अलग है और किस पृष्ठ पर है — फ़ाइल करने से पहले; छोटे वाक्यांश 'not examined' के रूप में सूचीबद्ध होते हैं, ताकि कुछ भी चुपचाप छूटे नहीं |
 | **समाधान** | जिन कानूनों पर आप निर्भर करते हैं उन्हें एक फ़ोल्डर में रखें (`krokai fetch` उन्हें बाइट-दर-बाइट डाउनलोड करता है, बीच में कोई AI मॉडल नहीं), हमेशा की तरह लिखें, `krokai check` चलाएँ |
 | **कीमत** | मुफ़्त, <a itemprop="license" href="https://github.com/igorsaevets/krokai-law/blob/main/LICENSE">MIT लाइसेंस</a>, कोई अकाउंट नहीं, कोई API key नहीं |
 
 </div>
 
-**"बिना hallucinations वाला AI"?** कोई भी असिस्टेंट इसका वादा नहीं कर सकता। कानूनी शोध प्रदाताओं ने अपने तरीकों को hallucinations "समाप्त करने वाला" और "hallucination-free" कानूनी citations की गारंटी देने वाला बताया; *Hallucination-Free?* शीर्षक वाले एक अध्ययन ने पाया कि LexisNexis और Thomson Reuters के उपकरण "each hallucinate between 17% and 33% of the time" (अर्थात: 17% से 33% तक मनगढ़ंत जानकारी देते हैं) ([Magesh et al.](https://arxiv.org/abs/2405.20362))।
-आपके पास जो हो सकता है वह एक ऐसी फ़ाइलिंग है जिसमें कोई भी उद्धरण बिना जाँच के बाहर न जाए। यही इस उपकरण का उद्देश्य है।
+**"बिना hallucinations वाला AI"?** कोई भी असिस्टेंट इसका वादा नहीं कर सकता। कानूनी शोध प्रदाताओं ने अपने तरीकों को hallucinations "समाप्त करने वाला" ("eliminating") या "बचाने वाला" ("avoid[ing]") बताया, या "hallucination-free" कानूनी citations की गारंटी दी; उन शोध उपकरणों पर, 2024 के आरंभ में कानूनी-शोध प्रश्नों पर किए गए एक अध्ययन, *Hallucination-Free?*, ने पाया कि LexisNexis और Thomson Reuters के उपकरण "each hallucinate between 17% and 33% of the time" (अर्थात: 17% से 33% तक मनगढ़ंत जानकारी देते हैं) ([Magesh et al.](https://arxiv.org/abs/2405.20362))। यह शोध-उत्तरों की त्रुटि दर है, ड्राफ़्ट में उद्धरणों की नहीं — और यह दिखाता है कि ऐसे वादे की कीमत क्या है। आपके पास जो हो सकता है वह एक ऐसी फ़ाइलिंग है जिसमें हर उद्धरण को उसके स्रोत से मिलाया गया हो, या बताया गया हो कि मिलाया नहीं गया, बाहर जाने से पहले। यही इस उपकरण का उद्देश्य है।
 
 ## उपयोग का उदाहरण: AI से ड्राफ़्ट की गई EB-2 NIW पिटीशन
 
-एक स्वयं-याचिकाकर्ता (self-petitioner) अपने असिस्टेंट से पिटीशन लेटर ड्राफ़्ट कराता है। फ़ाइल करने से पहले, वे दोनों स्रोत सहेजते हैं जिन पर पत्र निर्भर है — eCFR से 8 CFR 204.5 और EOIR से *Matter of Dhanasar*, 26 I&N Dec. 884 (AAO 2016) — और एक कमांड चलाते हैं। चार-उद्धरण वाले डेमो लेटर पर एक वास्तविक रन (आउटपुट संक्षिप्त):
+एक स्वयं-याचिकाकर्ता (self-petitioner) अपने असिस्टेंट से पिटीशन लेटर ड्राफ़्ट कराता है। फ़ाइल करने से पहले, वे दोनों स्रोत सहेजते हैं जिन पर पत्र निर्भर है — eCFR से 8 CFR 204.5 और EOIR से *Matter of Dhanasar*, 26 I&N Dec. 884 (AAO 2016) — और एक कमांड चलाते हैं। चार-उद्धरण वाले डेमो लेटर पर एक वास्तविक रन, जो हर verdict दिखाने के लिए लिखा गया है (इसके गलत उद्धरण जानबूझकर डेमो पाठ हैं, वास्तविक ड्राफ़्ट का नमूना नहीं; आउटपुट संक्षिप्त):
 
 ```text
 $ krokai check
@@ -40,23 +39,25 @@ OK verified                     1       0       0       0
 🔴 needs a human in tiers A+B: 3
 ```
 
-`REPORT.md` बताता है कि हर चिह्नित उद्धरण में क्या अलग है:
+कॉलम tier हैं, जो गलत उद्धरण की कीमत के अनुसार क्रमित हैं: A — जो आप दाखिल करते हैं और जिस पर वह टिका है, B — मार्गदर्शिकाएँ और चेकलिस्ट, C — शोध और बाहरी समीक्षाएँ, D — उपकरण का अपना आउटपुट और reviewers के उत्तर। `REPORT.md` बताता है कि हर चिह्नित उद्धरण में क्या अलग है:
 
 | ड्राफ़्ट कहता है | जाँच कहती है |
 |---|---|
 | "The director may exempt the requirement of a job offer, and thus of a labor certification, for aliens of exceptional ability in the sciences, arts, or business." 8 CFR 204.5(k)(4)(ii) | **truncated condition** — स्रोत आगे कहता है: «if exemption would be in the national interest…» |
-| "the petition may be accompanied by at least three of the following:" 8 CFR 204.5(k)(3)(ii) | **operator** — `may`, `must` |
+| "the petition may be accompanied by at least three of the following:" 8 CFR 204.5(k)(3)(ii), the exceptional-ability evidence | **operator** — `may`, `must` |
 | "an endeavor in a STEM field is presumed to have national importance for the purposes of the waiver." *Matter of Dhanasar* | **not found** — उद्धृत स्रोत डिस्क पर मौजूद है और ये शब्द उसमें नहीं हैं |
 
-चौथा उद्धरण, *Dhanasar* का पहला prong, शब्दशः निर्णय में मौजूद है। फ़ाइल करने से पहले तीन पंक्तियाँ ठीक करनी हैं। `krokai close`, राउंड-समाप्ति जाँच, ALL CLEAR तभी कहता है जब एक `check` ने हर दाखिल दस्तावेज़ को उसकी वर्तमान स्थिति में पढ़ा हो।
+चौथा उद्धरण, *Dhanasar* का पहला prong, शब्दशः निर्णय में मौजूद है। दाखिल करने से पहले तीन findings की समीक्षा करनी है: उपकरण बताता है कि क्या अलग है, और पिटीशन अभी भी टिकती है या नहीं यह आप या आपके वकील तय करेंगे। `krokai close`, राउंड-समाप्ति जाँच, ALL CLEAR तभी कहता है जब एक `check` ने हर दाखिल दस्तावेज़ को उसकी वर्तमान स्थिति में पढ़ा हो।
+
+**यह वकील नहीं है और कोई सलाह नहीं देता।** `verified` का मतलब है कि शब्द आपकी स्रोत-प्रति में हैं — यह नहीं कि नियम अभी भी लागू है ([`verified` का मतलब क्या नहीं है](#फसल-verdicts-सरल-शबद-म))।
 
 ## यह आज क्या जाँचता है
 
-- **हर उद्धरण के शब्द**, आपकी डिस्क पर रखी प्रतियों से मिलाकर — PDFs और वेब पेजेज़ टेक्स्ट को जो बदलते हैं (ligatures, soft hyphens, line-wrap hyphenation, typographic quotes) उसे ठीक करने के बाद — और उद्धरण के तुरंत बाद क्या आता है (`but`, `unless`, `if`, `provided that`)। verdict बताता है कि क्या अलग है।
+- **45 अक्षर या अधिक के हर उद्धरण के शब्द**, आपकी डिस्क पर रखी प्रतियों से मिलाकर — PDFs और वेब पेजेज़ टेक्स्ट को जो बदलते हैं (ligatures, soft hyphens, line-wrap hyphenation, typographic quotes) उसे ठीक करने के बाद — और उद्धरण के तुरंत बाद क्या आता है (`but`, `unless`, `if`, `provided that`)। verdict बताता है कि क्या अलग है; छोटे वाक्यांश `REPORT.md` में 'not examined' के रूप में सूचीबद्ध होते हैं।
 - **पृष्ठ।** PDF पृष्ठ और स्रोत का मुद्रित पृष्ठ; I&N Dec. और Federal Register citations के लिए `check` ऐसे pincite को नामित करता है जो शब्दों वाले पृष्ठ से भिन्न पृष्ठ की ओर इशारा करता है।
 - **निर्णय का हिस्सा।** I&N Dec. निर्णय में: मत (opinion), केवल headnote, या असहमति (dissent)।
-- **Citations जो अस्तित्व में नहीं हैं।** I&N Dec. citations, EOIR की प्रकाशित निर्णयों की सूची से ऑफ़लाइन मिलाए जाते हैं; federal reporter citations, CourtListener के ज़रिए, opt-in, केवल citation नंबर भेजकर।
-- **प्रदर्शनियाँ (Exhibits)।** `check-exhibits` पिटीशन द्वारा उद्धृत प्रदर्शनियों का उसकी प्रदर्शनी-सूची और डिस्क पर मौजूद फ़ाइलों से क्रॉस-चेक करता है; किसी प्रदर्शनी को जिम्मेदार ठहराया गया उद्धरण उस प्रदर्शनी की अपनी फ़ाइल में खोजा जाता है; `facts` उन तिथियों, राशियों और संख्याओं को रखता है जो एक वाक्य `[F-012]` के रूप में उद्धृत करता है, उस प्रदर्शनी तक जिससे वे काटी गईं।
+- **Citations जो अस्तित्व में नहीं हैं** — जहाँ तक EOIR की सूचियाँ और CourtListener जानते हैं। I&N Dec. citations, EOIR की प्रकाशित निर्णयों की सूची से ऑफ़लाइन मिलाए जाते हैं; federal reporter citations, CourtListener के ज़रिए, opt-in, केवल citation नंबर भेजकर।
+- **साक्ष्य संलग्नक (Exhibits)।** `check-exhibits` पिटीशन द्वारा उद्धृत संलग्नकों का उसकी संलग्नक-सूची और डिस्क पर मौजूद फ़ाइलों से क्रॉस-चेक करता है; किसी संलग्नक को जिम्मेदार ठहराया गया उद्धरण उस संलग्नक की अपनी फ़ाइल में खोजा जाता है; `facts` उन तिथियों, राशियों और संख्याओं को रखता है जो एक वाक्य `[F-012]` के रूप में उद्धृत करता है, उस संलग्नक तक जिससे वे काटी गईं।
 - **अधूरी छोड़ी गई फ़ाइलिंग।** दाखिल ड्राफ़्ट में एक अधूरा template placeholder नामित किया जाता है, और `close` उस पर मना कर देता है।
 - **आपके स्रोत।** `fetch` और `fetch-precedent` कानून को बाइट-दर-बाइट डाउनलोड करते हैं (एक precedent तभी रखा जाता है जब आपके द्वारा नामित पक्ष, विषय और न्यायालय उसके पाठ में हों); `library --refresh` बताता है कि किन विधि-फ़ाइलों को प्रकाशक ने संशोधित किया है; `library --suggest-fetches` हर लापता स्रोत के लिए डाउनलोड कमांड प्रिंट करता है।
 - **आपकी अपनी बैंक के विरुद्ध आपका तर्क।** `coverage` बताता है कि ड्राफ़्ट एक ऐसे नियम पर टिका है जिसे आपकी बैंक हमारे विरुद्ध चिह्नित करती है; `appendix` हर प्रविष्टि की ताज़ा जाँच के साथ कानूनी परिशिष्ट (legal appendix) पुनर्निर्मित करता है।
@@ -64,16 +65,27 @@ OK verified                     1       0       0       0
 - **दूसरी राय (second opinion)।** `review` कई मॉडलों से पूछता है और *उनके* उद्धरणों की भी उसी तरह जाँच करता है; `check --judge` (opt-in) एक मॉडल को reading list पुनर्क्रमित करने देता है, कभी verdict नहीं।
 - **ऑटोमेशन (Automation)।** जब आपका असिस्टेंट कोई उद्धरण लिखता है तब Hooks जाँच चलाते हैं; `krokai upgrade` pip, pipx, uv tool या git install को अपडेट करता है।
 
+## आगे आ रहा है (अभी उपकरण में नहीं)
+
+योजनाबद्ध, और उपकरण इस पृष्ठ से तेज़ चलता है — [releases](https://github.com/igorsaevets/krokai-law/releases)
+बताती हैं कि क्या ship हो चुका है:
+
+- **इस repository में डेमो matter** — ऊपर वाला पत्र और दो सार्वजनिक स्रोत — ताकि आप स्वयं उदाहरण चला सकें।
+- **एक MCP server**, ताकि AI असिस्टेंट terminal के बजाय सीधे check को call कर सके।
+- **ब्राउज़र में एक-उद्धरण जाँच** बिना कुछ install किए, और उन लोगों के लिए एक installer जो कभी terminal नहीं खोलते।
+
 ## एक मिनट में शुरू करें
 
 ```bash
-pip install "krokai[all]"     # PDF, DOCX और web fetch शामिल
+pip install "krokai[all]"     # PDF, DOCX और web fetch; सादा `pip install krokai` में इनमें से कुछ नहीं
 cd /path/to/your/matter
 krokai init .
 krokai check
 ```
 
-या अपने AI असिस्टेंट को इस repository का लिंक भेजें और कहें *"इसे मेरे लिए इंस्टॉल करो, hooks सहित"* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) असिस्टेंट के लिए लिखा गया है। हर इंस्टॉल तरीका, और अपडेट कैसे करें: [नीचे](#लगभग-एक-मनट-म-इसटल-कर)।
+**कोई programming ज़रूरी नहीं** — terminal में एक कमांड, या एक AI असिस्टेंट जो आपके कंप्यूटर पर कमांड चला सके (Claude Code, Codex CLI और इसी तरह के): उसे इस repository का लिंक भेजें और कहें *"इसे मेरे लिए इंस्टॉल करो, hooks सहित"* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) असिस्टेंट के लिए लिखा गया है, और यह अंत में अपना काम स्वयं verify करता है। ब्राउज़र में चैट से install नहीं हो सकता। कोई अकाउंट नहीं, कोई API key नहीं।
+पाँच install तरीके, locked-down work laptop के लिए plain file copy सहित: [INSTALL.md](INSTALL.md)।
+अपडेट, और वह एक request जो उपकरण स्वयं करता है: [नीचे](#अपडट-और-नटवरक-पर-कय-जत-ह)।
 
 ## यह किनके लिए है
 
@@ -104,8 +116,7 @@ krokai check
 
 ### क्या कानूनी लेखन के लिए बिना hallucinations वाला कोई AI है?
 
-ऐसा कोई नहीं जिस पर आँख मूँदकर भरोसा किया जा सके: "hallucination-free" बताए गए उपकरणों में 17% से 33% तक
-hallucination मापा गया (इस पृष्ठ के शीर्ष पर उद्धृत अध्ययन)। जो काम करता है वह है मॉडल के बाद जाँच,
+ऐसा कोई नहीं जिस पर आँख मूँदकर भरोसा किया जा सके: "hallucination-free" बताए गए कानूनी शोध उपकरणों में 2024 के आरंभ में कानूनी-शोध प्रश्नों पर 17% से 33% तक hallucination मापा गया (इस पृष्ठ के शीर्ष पर उद्धृत अध्ययन)। जो काम करता है वह है मॉडल के बाद जाँच,
 उसके अंदर वादे की जगह: स्रोत रखें, `krokai check` चलाएँ, और उद्धरण तभी दाखिल करें जब जाँच पुष्टि करे
 या किसी व्यक्ति ने स्रोत पढ़ा हो।
 
@@ -128,20 +139,18 @@ hallucination मापा गया (इस पृष्ठ के शीर्
 हाँ, तीन तरीकों से। ऑफ़लाइन, `check` हर «I&N Dec.» citation को EOIR की प्रकाशित निर्णयों की सूची से पढ़ता है
 और गलत tribunal, वर्ष या नाम को नामित करता है। Opt-in, `check --courtlistener` हर federal reporter
 citation (`U.S.`, `S. Ct.`, `F.` से `F.4th`, `F. Supp.`, `F. App'x` …) के बारे में CourtListener की
-मुफ़्त citation lookup से पूछता है: एक citation जो किसी निर्णय को नामित नहीं करता — वह विफलता जिससे
-AI-सहायित फ़ाइलिंग पर हर 2026 sanctions order शुरू होता है — या जो किसी अन्य निर्णय का नाम रखता है,
+मुफ़्त citation lookup से पूछता है: एक citation जो किसी निर्णय को नामित नहीं करता — वह विफलता जो
+AI-सहायित फ़ाइलिंग पर 2026 के अनेक sanctions orders के पीछे है — या जो किसी अन्य निर्णय का नाम रखता है,
 उसे लाल पंक्ति मिलती है, और केवल citation नंबर आपकी मशीन छोड़ते हैं, कभी ड्राफ़्ट के शब्द नहीं
 (एक मुफ़्त CourtListener token; `krokai keys --how`)। और `krokai fetch-precedent` एक डाउनलोड किए गए
 निर्णय को तभी रखता है जब आपके द्वारा नामित पक्ष, विषय और न्यायालय उसके पाठ में दिखें, इसलिए एक
 केस जो अस्तित्व में नहीं है उसे आपके स्रोतों में फ़ेच नहीं किया जा सकता, और उसे जिम्मेदार ठहराया गया
 उद्धरण `not found` लौटता है — जब तक कि शब्द वास्तविक न हों और आपके पास मौजूद किसी अन्य निर्णय
-से आते हों ([ऊपर दिया गया उदाहरण](#उदहरण-वह-उदधरण-जस-पर-ninth-circuit-न-दड-लगय) यही केस है)।
+से आते हों ([नीचे दिया गया उदाहरण](#उदहरण-वह-उदधरण-जस-पर-ninth-circuit-न-दड-लगय) यही केस है)।
 
 ### मैं अपनी EB-2 NIW या EB-1A पिटीशन ChatGPT या Claude से लिखता/लिखती हूँ। यह क्या जाँचता है?
 
-ड्राफ़्ट में हर उद्धरण — USCIS Policy Manual, 8 C.F.R., INA, AAO और BIA निर्णय — आपकी डिस्क पर
-उस स्रोत की प्रति से मिलाकर, हर शब्द के पृष्ठ के साथ। यह पिटीशन की गुणवत्ता (merits) या
-साक्ष्य मानदंड पूरे करता है या नहीं, इसका निर्णय नहीं करता।
+ड्राफ़्ट में 45 अक्षर या अधिक का हर उद्धरण — USCIS Policy Manual, 8 C.F.R., INA, AAO और BIA निर्णय — आपकी डिस्क पर उस स्रोत की प्रति से मिलाकर, हर शब्द के पृष्ठ के साथ; छोटे वाक्यांश 'not examined' के रूप में सूचीबद्ध होते हैं। यह पिटीशन की गुणवत्ता (merits) या साक्ष्य मानदंड पूरे करता है या नहीं, इसका निर्णय नहीं करता।
 
 ### क्या मेरा ड्राफ़्ट मेरा कंप्यूटर छोड़ता है?
 
@@ -149,13 +158,13 @@ AI-सहायित फ़ाइलिंग पर हर 2026 sanctions orde
 `krokai check --judge`) पाठ बाहर भेजते हैं, आपके चुने हुए मॉडलों को, और एक outbound gate पहले
 credentials और व्यक्तिगत पहचान-जानकारी रोकता है। Opt-in `check --courtlistener` केवल citation
 नंबर भेजता है — कभी ड्राफ़्ट के शब्द नहीं — और opt-in `library --refresh` प्रकाशकों से कानून
-डाउनलोड करता है और आपका कुछ नहीं भेजता।
+डाउनलोड करता है और आपका कुछ नहीं भेजता। स्वयं उपकरण एक request करता है: दिन में एक बार version
+जाँच जो आपके या आपकी फ़ाइलों के बारे में कुछ नहीं भेजती
+([विवरण](#अपडट-और-नटवरक-पर-कय-जत-ह); `KROKAI_UPDATE_CHECK=0` से बंद)।
 
 ### यह Westlaw Quick Check या BriefCatch RealityCheck से कैसे अलग है?
 
-दोनों सशुल्क सेवाएँ (paid services) हैं जो ब्रीफ़ की जाँच अपने डेटाबेस से करती हैं: Westlaw केस
-उद्धरणों की तुलना Westlaw Edge से करता है, BriefCatch उद्धृत केस और federal statutes जाँचता है। KrokAI Law
-मुफ़्त है, आपके कंप्यूटर पर चलता है और आपकी रखी प्रतियों की जाँच करता है — Policy Manual, regulations
+दोनों सशुल्क सेवाएँ (paid services) हैं जो ब्रीफ़ की जाँच अपने डेटाबेस से करती हैं: Westlaw के Quick Check ने अपलोड किए गए ब्रीफ़ के केस उद्धरणों की तुलना Westlaw के case text से की (जैसा कि उसके पृष्ठ ने नवंबर 2026 में बताया), BriefCatch उद्धृत केस और federal statutes verify करता है और स्रोत पाठ से मेल न खाने वाले उद्धरण चिह्नित करता है। KrokAI Law मुफ़्त है, आपके कंप्यूटर पर चलता है और आपकी रखी प्रतियों की जाँच करता है — Policy Manual, regulations
 और एजेंसी निर्णय, court opinions के अतिरिक्त। अधिक जानकारी
 [पहले से मौजूद उपकरण](#पहल-स-मजद-उपकरण-और-यह-उनस-कस-अलग-ह) में।
 
@@ -165,25 +174,22 @@ credentials और व्यक्तिगत पहचान-जानका�
 
 **गढ़े हुए उद्धरण बिलकुल असली जैसे दिखते हैं।** एक मॉडल से कहा गया कि वह एक federal regulation खोले
 और उसे उद्धृत करे। उसने सही पृष्ठ खोला, एक सही, काम करने वाला लिंक लगाया — और नियम का पाठ
-शब्दशः, उद्धरण-चिह्नों में, गढ़ लिया। हर "क्या AI ने अपने स्रोत जाँचे?" ऑडिट ने उस उत्तर को
-साफ़ माना, क्योंकि वे ऑडिट जाँचते हैं कि पृष्ठ *फ़ेच* हुआ, यह नहीं कि *शब्द* उसमें हैं।
+शब्दशः, उद्धरण-चिह्नों में, गढ़ लिया। लेखक के ऑडिट में, हर "क्या AI ने अपने स्रोत जाँचे?" जाँच ने उस उत्तर को साफ़ माना, क्योंकि वे जाँचें देखती हैं कि पृष्ठ *फ़ेच* हुआ, यह नहीं कि *शब्द* उसमें हैं।
 
 > **एक काम करने वाले लिंक वाला citation यह साबित नहीं करता कि उद्धरण असली है।**
 > केवल शब्दों की दस्तावेज़ से तुलना ही करती है।
 
 **अदालतें अब हर सप्ताह इससे निपटती हैं।** AI-मनगढ़ंत फ़ाइलिंग पर अदालती निर्णयों के एक सार्वजनिक
-डेटाबेस ने 28 नवंबर 2026 तक ऐसे **2,387** मामले गिने: 1,586 संयुक्त राज्य अमेरिका में, 622 में झूठे
-उद्धरण, 968 जहाँ AI का उपयोग वकील ने किया
+डेटाबेस ने 9 दिसंबर 2026 तक ऐसे **2,417** मामले गिने, 1,608 संयुक्त राज्य अमेरिका में; पूरे डेटाबेस में 631 में झूठे उद्धरण, और 981 में दाखिल करने वाला वकील था
 ([AI Hallucination Cases](https://www.damiencharlotin.com/hallucinations/))।
 
 **हस्ताक्षर करने वाला कीमत चुकाता है — इमिग्रेशन में भी।** जून 2026 में Ninth Circuit ने एक
 इमिग्रेशन अपील में दो वकीलों पर $2,500-$2,500 का जुर्माना लगाया और छह महीने के लिए अपने समक्ष
 प्रैक्टिस से निलंबित किया, ब्रीफ़ में "multiple nonexistent cases, misattributed quotations, and gross
 misrepresentations of real cases" (अर्थात: अनेक असत्य केस, गलत attribution वाले उद्धरण, और वास्तविक
-केसों का घोर विकृत चित्रण) के लिए
+केसों का घोर विकृत चित्रण) के लिए — और लिखा कि यह अनुशासन "is owed to this repeated failure of candor" (अर्थात: candor की इस बार-बार विफलता के कारण देय है) उनके पीछे के AI के बारे में
 ([Lnu v. Blanche, No. 24-4790](https://cdn.ca9.uscourts.gov/datastore/opinions/2026/06/03/24-4790.pdf))।
-अक्टूबर 2026 में Board of Immigration Appeals ने उनमें से एक को Board, Immigration Courts **और
-Department of Homeland Security** के समक्ष प्रैक्टिस से निलंबित किया, जिसका USCIS हिस्सा है
+1 अक्टूबर 2026 को तय किए गए एक precedent में, Board of Immigration Appeals ने उनमें से एक को Board, Immigration Courts **और Department of Homeland Security** के समक्ष प्रैक्टिस से छह महीने के लिए, 13 जून 2026 से प्रभावी, निलंबित किया, जिसका USCIS हिस्सा है
 ([Matter of Sethi, 30 I&N Dec. 112 (BIA 2026)](https://www.justice.gov/eoir/media/1463921/dl))।
 
 **"क्या केस असली है?" काफ़ी नहीं है।** उसी आदेश से: एक सक्षम वकील को "must do more than prompt
@@ -191,12 +197,11 @@ generative AI, check that the citations provided by the AI are real and the subj
 point, and call it a day" (अर्थात: generative AI को prompt देने, AI द्वारा दिए गए citations को असली और
 विषय को मोटे तौर पर सही जाँचने, और बस इतना करने से अधिक करना चाहिए)। जिस उद्धरण पर दंड लगाया गया
 वह एक असली वाक्य था — एक अलग केस से। सशुल्क शोध उपकरण भी प्रतिरक्षित (immune) नहीं हैं: LexisNexis
-और Thomson Reuters के AI शोध उपकरणों पर एक अध्ययन ने पाया कि वे "each hallucinate between 17% and 33%
+और Thomson Reuters के AI शोध उपकरणों पर, 2024 के आरंभ में कानूनी-शोध प्रश्नों पर, एक अध्ययन ने पाया कि वे "each hallucinate between 17% and 33%
 of the time" (अर्थात: 17% से 33% तक मनगढ़ंत जानकारी देते हैं)
 ([Magesh et al.](https://arxiv.org/abs/2405.20362), *Journal of Empirical Legal Studies*, 2025)।
 
-**और यह सिर्फ़ मशीन नहीं है।** इस उपकरण को जिन त्रुटियों को पकड़ने के लिए बनाया गया था उनमें से
-लगभग आधी मानवीय (human) निकलीं। पहले से प्रकाशित कार्य के एक ऑडिट में: एक निर्णय को दूसरे निर्णय
+**और यह सिर्फ़ मशीन नहीं है।** पहले से प्रकाशित कार्य के लेखक के ऑडिट में, इस उपकरण को जिन त्रुटियों को पकड़ने के लिए बनाया गया था उनमें से लगभग आधी मानवीय (human) निकलीं: एक निर्णय को दूसरे निर्णय
 के footnote के तहत उद्धृत किया गया; उद्धरण के बीच से एक clause हटा दिया गया; दस उद्धरण जो "verified"
 चिह्नित थे वे एक comma पहले रुक गए थे उन शब्दों से जो उन्हें सीमित करते थे (`..., but do not include instances where...`)। एक थका हुआ
 व्यक्ति रात ग्यारह बजे ये गलतियाँ करता है, और न स्पेल-चेकर न दोबारा पढ़ना इन्हें पकड़ता है।
@@ -247,8 +252,7 @@ case" (अर्थात: इससे कोई फ़र्क नहीं �
 
 ## यह वास्तव में क्या करता है
 
-**1. शब्दों की जाँच करता है।** आपने जो भी लिखा है उसमें हर उद्धृत अंश, आपके डाउनलोड किए गए हर
-स्रोत से मिलाकर। "लगभग सही है" नहीं — क्या string वहाँ है।
+**1. शब्दों की जाँच करता है।** आपने जो भी लिखा है उसमें 45 अक्षर या अधिक का हर उद्धृत अंश, आपके डाउनलोड किए गए हर स्रोत से मिलाकर; छोटे वाक्यांश 'not examined' के रूप में सूचीबद्ध होते हैं। "लगभग सही है" नहीं — क्या string वहाँ है।
 
 **2. पते (address) की जाँच करता है।** शब्द *कहीं* मिलना वैसा नहीं है जैसा *जहाँ आपने बताया* वहाँ
 मिलना। यदि आपका दस्तावेज़ एक provision का हवाला देता है और वाक्य किसी अन्य में है, तो आपको बताया
@@ -275,10 +279,7 @@ bytes को अपरिवर्तित लिखता है, और ब�
 
 **5. जब कानून आपके नीचे बदलता है तो नोटिस करता है।** वही provision फिर से फ़ेच करें और यदि bytes
 भिन्न हैं तो `krokai` दोनों संस्करण रखता है, क्या बदला लिखता है, और **आपकी bank के हर उद्धरण
-को नए पाठ के विरुद्ध फिर से जाँचता है**। 8 CFR 245 पर इसके 2024 और 2026 के संस्करणों के बीच
-मापा गया: 89 % अपरिवर्तित, 57 वाक्य हट गए — और *alien* को *noncitizen* से बदल दिया गया। पुराने
-संस्करण से लिया गया उस भाग का हर उद्धरण "not found in your sources" लौटने लगता, जो बिलकुल वैसा
-ही दिखता है जैसा एक गढ़ा हुआ उद्धरण।
+को नए पाठ के विरुद्ध फिर से जाँचता है**। 8 CFR 245 पर, 2024 और 2025 के annual editions पर इस उपकरण से मापा गया (यह भाग तब से संशोधित नहीं हुआ): 89 % वाक्य अपरिवर्तित, 69 हट गए और 69 नए — लगभग सभी § 245.23 में, जिसे 2024 के T-visa नियम ने फिर से लिखा, उस section में *alien* को *noncitizen* से बदलकर। पुराने संस्करण से लिए गए उन वाक्यों का हर उद्धरण "not found in your sources" लौटने लगता, जो बिलकुल वैसा ही दिखता है जैसा एक गढ़ा हुआ उद्धरण।
 
 **6. अन्य मॉडलों से पूछता है, और उन पर भी भरोसा नहीं करता।** एक अकेला मॉडल धाराप्रवाह, अच्छी तरह
 संदर्भित, आत्मविश्वासी उत्तर दे सकता है जो गलत हो — और आप उत्तर से नहीं बता सकते। कई मॉडल
@@ -344,8 +345,7 @@ environment किन प्रकाशकों तक पहुँच सक�
 Federal Register / Policy Manual के अंतर्गत जो verify होता है उसे समूहित करता है, और जो verify नहीं
 हुआ उसे एक ज़ोरदार `EXCLUDED` खंड में सूचीबद्ध करता है जो ताज़ा verdict बताता है। चुपचाप बहिष्करण
 वैसे ही है जैसे एक हटाई गई शर्त फ़ाइलिंग में पहुँचती है — यह खंड चुप रहने से मना करता है।
-8 CFR 245 पर दो संस्करणों के बीच मापा गया: 32 वाक्य हट गए; हर प्रभावित banked उद्धरण excluded
-लौटता है। एक संशोधित नियम के पुराने शब्द अक्सर किसी अन्य दस्तावेज़ में बचे रहते हैं — 444-फ़ाइल
+8 CFR 245 पर इसके 2024 और 2025 के संस्करणों के बीच मापा गया: 69 वाक्य हट गए, लगभग सभी § 245.23 में; हर उनका banked उद्धरण excluded लौटता है। एक संशोधित नियम के पुराने शब्द अक्सर किसी अन्य दस्तावेज़ में बचे रहते हैं — 444-फ़ाइल
 law shelf पर, एक regulation वाक्य दस में से एक Federal Register rule या agency reprint में भी
 शब्दशः खड़ा है — इसलिए ऐसी entry «Not in the cited source» में जाती है दोनों तथ्यों के साथ: शब्द
 कहाँ खड़े हैं, और cited file क्या कहती है। कल बना हुआ appendix यह नहीं देखता; यह देखता है,
@@ -424,21 +424,9 @@ continuation के साथ), address फ़ाइल से जाँचा �
 
 ---
 
-## लगभग एक मिनट में इंस्टॉल करें
+## अपडेट, और नेटवर्क पर क्या जाता है
 
-```bash
-pip install "krokai[all]"     # PDF, DOCX और web fetch; सादा `pip install krokai` में इनमें से कुछ नहीं
-cd /path/to/your/matter
-krokai init .
-krokai check
-```
-
-**कोई programming ज़रूरी नहीं, कोई अकाउंट नहीं, कोई API key नहीं, कुछ भी आपकी मशीन नहीं छोड़ता।**
-पाँच install तरीके, locked-down work laptop के लिए plain file copy सहित: [INSTALL.md](INSTALL.md)।
-
-**या अपने AI को दे दें।** उसे repository लिंक भेजें और कहें *"इसे मेरे लिए install करो, hooks
-सहित"* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) असिस्टेंट के लिए लिखा गया है, आपके लिए नहीं,
-और यह अंत में अपना काम स्वयं verify करता है।
+Install [ऊपर](#एक-मनट-म-शर-कर) की चार पंक्तियों से होता है।
 
 ### मौजूदा इंस्टॉल को अपडेट करना
 
@@ -595,7 +583,7 @@ hook या CI job क्या पढ़ता है:
 ## पहले से मौजूद उपकरण, और यह उनसे कैसे अलग है
 
 इनमें से अधिकतर बाहरी reviewers द्वारा पाए गए, इसके लेखक द्वारा नहीं, जो prior art बताने का
-ईमानदार तरीका है; अंत के दो quotation checkers 28 नवंबर 2026 को जोड़े गए। Feature descriptions
+ईमानदार तरीका है; Westlaw और BriefCatch की पंक्तियाँ 28 नवंबर 2026 को जोड़ी गईं, अंतिम तीन 9 दिसंबर 2026 को। Feature descriptions
 हर project के अपने पृष्ठ से हैं; यहाँ किसी का परीक्षण नहीं किया गया।
 
 | | यह क्या करता है | यह कैसे अलग है |
@@ -604,8 +592,11 @@ hook या CI job क्या पढ़ता है:
 | [citereview](https://github.com/kirinccchang/citereview) (ओपन सोर्स) | CourtListener, Cornell LII, GovInfo से citations validate करता है | जाँचता है कि citation **मौजूद** है; यह **शब्दों** की जाँच आपकी डिस्क पर प्रति से करता है |
 | Clearbrief, ProofBrief, briefcheckr (व्यावसायिक) | Word में citation checking, commercial databases द्वारा समर्थित | Word-integrated और database-backed; यह एक स्थानीय corpus है जो आप नियंत्रित करते हैं, ऑफ़लाइन, बिना per-seat licence |
 | Tracelaw (व्यावसायिक) | कई frontier models चलाता है और findings cross-validate करता है | second-opinion आधे से सबसे करीब — लेकिन cross-validation models के बीच है, आपके primary text से नहीं |
-| [Westlaw Quick Check Quotation Analysis](https://legal.thomsonreuters.com/en/c/quick-check-quotation-analysis) (व्यावसायिक) | *"shows differences such as missing, added, or changed language between case quotes in your uploaded document, and the cited case language on Westlaw Edge"* (अर्थात: आपके अपलोड किए दस्तावेज़ में case quotes और Westlaw Edge पर cited case भाषा के बीच अंतर दिखाता है) | vendor के database में case law, अपलोड किए दस्तावेज़ पर; यह statutes, regulations, agency guidance और decisions आपकी अपनी डिस्क पर जाँचता है, और कुछ अपलोड नहीं करता |
+| [Westlaw Quick Check Quotation Analysis](https://legal.thomsonreuters.com/en/c/quick-check-quotation-analysis) (व्यावसायिक) | नवंबर 2026 में इसके पृष्ठ ने बताया कि यह *"shows differences such as missing, added, or changed language between case quotes in your uploaded document, and the cited case language on Westlaw Edge"* (अर्थात: आपके अपलोड किए दस्तावेज़ में case quotes और Westlaw Edge पर cited case भाषा के बीच अंतर दिखाता है); 9 दिसंबर तक वह पता Thomson Reuters का Westlaw Advantage पृष्ठ खोलता था | vendor के database में case law, अपलोड किए दस्तावेज़ पर; यह statutes, regulations, agency guidance और decisions आपकी अपनी डिस्क पर जाँचता है, और कुछ अपलोड नहीं करता |
 | [BriefCatch RealityCheck](https://www.briefcatch.com/realitycheck) (व्यावसायिक) | *"verifies cited cases and federal statutes"* (अर्थात: cited cases और federal statutes verify करता है) और *"Quotations that do not match the source text"* (अर्थात: source text से मेल न खाने वाले quotations) चिह्नित करता है | एक सशुल्क सेवा जो vendor के स्रोतों से जाँचती है; यह आपकी रखी प्रतियों से, आपके अपने कंप्यूटर पर तुलना करता है |
+| [@tryversal/cite](https://www.npmjs.com/package/@tryversal/cite) (ओपन सोर्स) | *"Deterministic, AI-free legal citation and quotation verification"* (अर्थात: निर्धारक, AI-रहित कानूनी citation और quotation सत्यापन): quotation शब्दावली, attribution और pinpoints आपके द्वारा दिए गए judgment पृष्ठों से, zero-upload ब्राउज़र डेमो के साथ | विधि में सबसे करीब; यह U.S. regulations, Policy Manual और agency decisions, उद्धरण के बाद का clause, कानून के downloads और दूसरी राय का audit जोड़ता है |
+| [citefact](https://github.com/hearthresearch/citefact) (ओपन सोर्स) | एक पांडुलिपि (manuscript) का उसके उद्धृत स्रोतों के पूर्ण पाठ से audit: *"citations exist, quotes verbatim, claims supported"* (अर्थात: citations मौजूद हैं, quotes शब्दशः हैं, दावे समर्थित हैं) (अंतिम एक language model द्वारा) | पांडुलिपियों और ग्रंथ-सूचियों के लिए बना; यह कानूनी citation रूप और एक नियम के उन हिस्सों को पढ़ता है जो उद्धरण छोड़ सकता है |
+| [PelAIkan](https://pelaikan-app.web.app/) | AI Hallucination Cases डेटाबेस के लेखक की ओर से: *"an automated reference checker that also detects hallucinations"* (अर्थात: एक स्वचालित reference checker जो hallucinations भी पहचानता है) | एक reference checker; यह उद्धृत शब्दों की तुलना clause दर clause, आपकी रखी प्रतियों से करता है |
 
 इनमें से कोई भी वह संयोजन नहीं करता पाया गया: **शब्दशः जाँच — एक normalisation के बाद
 जो [FEATURES.md](FEATURES.md) में लिखा है — आपकी अपनी डिस्क के corpus से, साथ ही multi-model
@@ -649,9 +640,9 @@ second opinions जिनके उद्धरण फिर उसी check स
 - **Prompt भाषा जो मॉडल को कानूनी काम मना करने से रोकती है** — और वह measurement जो दिखाता है
   कि मना करना framing के बारे में था, विषय-वस्तु के नहीं। वही छह प्रश्न, *strategy* के रूप में
   मना किए गए, *source verification* के रूप में पूरा उत्तर दिया गया। [FEATURES.md](FEATURES.md#prompts)
-- **वह एक पंक्ति जो मापनीय रूप से गढ़े हुए उद्धरण रोकती है:** *a fabricated quotation is worse
-  than a refusal.* इसके साथ, एक मॉडल ने तीन में से तीन बार उत्तर दिया "I do not recall the exact
-  wording" (अर्थात: मुझे सटीक शब्द याद नहीं) और उस पंक्ति को अपने कारण के रूप में बताया।
+- **लेखक के प्रयोग (probe) में गढ़े हुए उद्धरण रोकने वाली एक पंक्ति:** *a fabricated quotation is worse
+  than a refusal.* इसके साथ, एक मॉडल ने तीनों बार में "I do not recall the exact
+  wording" (अर्थात: मुझे सटीक शब्द याद नहीं) उत्तर दिया और उस पंक्ति को अपने कारण के रूप में बताया।
 - **PDF text sidecars,** क्योंकि आपका search tool PDFs नहीं पढ़ता और आपको कभी नहीं बताया। एक
   library में वे 67 फ़ाइलें थीं — उसका 35 % — हर search से अदृश्य, इसलिए उनके बारे में हर
   "मैंने खोजा और कुछ नहीं मिला" एक false negative रहा था।
@@ -687,4 +678,4 @@ no-reply relay है: यह commits को सही ढंग से attribut
 
 **Igor Saevets** ([@igorsaevets](https://github.com/igorsaevets)), Los Angeles द्वारा maintain किया जाता है।
 
-Licence: MIT। यहाँ कुछ भी किसी vendor से संपर्क नहीं करता, और किसी test को key नहीं चाहिए।
+Licence: MIT। यहाँ कुछ भी किसी AI vendor से संपर्क नहीं करता जब तक आप न कहें, और किसी test को key नहीं चाहिए।

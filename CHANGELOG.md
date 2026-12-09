@@ -21,6 +21,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   URLs, because PyPI does not resolve a README's relative links. The documentation checks of `selftest` read the
   two new translations too: the detector counts, placeholders, relative links, anchors, the one microdata item and
   the set of outside links each must share with the English page.
+- **The front page claims only what the tool does.** Outside reviewers read the new page; each accepted point was
+  re-checked against its source before the edit, in all five languages: what `check` compares is quotations of
+  45 characters or more (shorter phrases are listed as not examined); the once-a-day version check is named beside
+  «nothing of yours leaves»; the hallucination study is described as what it measured (legal-research tools, early
+  2024); the court records and the case database are quoted as their sources print them on 9 December 2026; and
+  the 8 CFR 245 example was re-measured with `fetch.revision_diff` on govinfo's 2024 and 2025 annual editions -
+  69 sentences gone, and «alien» replaced by «noncitizen» in § 245.23 only, not throughout the part (the same
+  correction is noted in the docstrings of `fetch` and `appendix`). New: a legend of the tiers under the demo, a
+  «Coming next» list marked as not in the tool yet, three more rows of prior art; one install section instead of two.
 
 ### Changed
 - **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
