@@ -717,9 +717,26 @@ the appendix is built:
 
 The appendix is what the filing carries. It has to be verified against WHAT IS ON DISK NOW.
 
+### In the file the entry cites, not anywhere in the library (K224)
+
+A global search cannot tell a rule from a copy of it: an amended regulation's old words survive in
+the Federal Register rule that once printed it, in an agency reprint, in a manual (on a 444-file law
+shelf, 968 of 9 111 regulation sentences also stand verbatim in another document), and the address
+layer is soft by design - it took that other document for the rule in 968 of 977 such cases. So
+each entry is bound to the file its `On disk` cell names (what `bank add` writes: a path from the
+matter root with either slash, an absolute path, or a file name only one library file carries),
+which must also be a file of the address it cites; with no usable cell, to the current files of its
+address («Bound by», the weaker binding). `check` is asked in that file (`Corpus.only`); the whole
+library's verdict stays the second fact and `by_verdict`. A file the law register marks superseded
+is followed to the edition in force; words only in the old edition are excluded as such, the
+edition named, never called wrong law. A USCIS memo stamped «This policy memo has been partially or
+fully superseded by the USCIS Policy Manual» is excluded with the stamp quoted. Everything the
+binding excludes lands in «Not in the cited source» with «At the cited source» beside «Text»;
+`--json` adds `by_binding`, `bound_by`, `not_at_source`.
+
 ### Included vs excluded — exclusion is NAMED, never silent
 
-An entry whose fresh verdict is in `verdicts.CLEAN` lands in the appendix, grouped by kind
+An entry whose fresh verdict AT ITS CITED FILE is in `verdicts.CLEAN` lands in the appendix, grouped by kind
 (CFR / U.S. Code / INA / Public Law / Federal Register / USCIS Policy Manual / other). Every
 other entry lands in a loud `EXCLUDED` section that names the fresh verdict and points at the
 six causes of a false `NOT_FOUND`. Silent exclusion is how a dropped proviso reaches a

@@ -299,13 +299,18 @@ publishers this environment can reach, updated the first time a fetch fails.
 **11. Builds the legal appendix from the bank, with fresh verification.** The one section
 of a filing that lists the rules the argument rests on. Traditionally hand-compiled — which
 means it is hand-compiled from the bank the drafter *remembers*, not the bank the corpus can
-still verify. `krokai appendix` re-runs `check` on every banked entry at build time, groups
-what verifies under CFR / U.S. Code / INA / Public Law / Federal Register / Policy Manual,
-and lists everything that did not verify in a loud `EXCLUDED` section that names the fresh
-verdict. Silent exclusion is how a dropped proviso reaches a filing — this section refuses
-to be silent. Measured on 8 CFR 245 between two editions: 32 sentences gone; every affected
-banked quotation would have come back `NOT_FOUND`. The appendix built yesterday would not
-notice; this one does, because there is no cache.
+still verify. `krokai appendix` re-runs `check` on every banked entry at build time — in the
+file the entry cites (the bank's `On disk` cell, which `bank add` writes; else the current
+files of its address), never anywhere the words happen to stand — groups what verifies under
+CFR / U.S. Code / INA / Public Law / Federal Register / Policy Manual, and lists everything
+that did not verify in a loud `EXCLUDED` section that names the fresh verdict. Silent
+exclusion is how a dropped proviso reaches a filing — this section refuses to be silent.
+Measured on 8 CFR 245 between two editions: 32 sentences gone; every affected banked
+quotation comes back excluded. An amended rule's old words often survive in another
+document — on a 444-file law shelf, one regulation sentence in ten also stands verbatim in a
+Federal Register rule or an agency reprint — so such an entry goes to «Not in the cited
+source» with both facts: where the words stand, and what the cited file says. The appendix
+built yesterday would not notice; this one does, because there is no cache.
 
 **12. Proves the precedent you downloaded is the one you asked for.** An assistant asked to
 save the `Matter of Smith` decision saved a different Smith with a different disposition —

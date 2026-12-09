@@ -684,6 +684,9 @@ def cmd_appendix(a):
         print("=== summary ===")
         print("included: %d · excluded: %d · side: %s"
               % (stats["included"], stats["excluded"], stats["side"]))
+    if stats.get("not_at_source"):
+        # K224: the words re-verified in the file each entry cites - name the count the excluded total hides
+        print("🔴 not in the cited source: %d (excluded - see «Not in the cited source»)" % stats["not_at_source"])
 
     if a.json:
         print("")

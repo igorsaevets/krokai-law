@@ -347,6 +347,8 @@ def parse_bank_entries(bank_text):
       not_proved text of `| **What this does NOT prove** | ... |`
       used_in    text of `| **Used in** | ... |` (empty if absent or a `TO DO`)
       free_text  the entry's non-table, non-quote prose (heuristic for "applied?")
+      on_disk    the value of `| **On disk** | ... |` (as written; K224)
+      verified   the value of `| **Verified** | ... |` (as written; K224)
 
     A missing field arrives as an empty string, never as None - so a caller can safely check
     `.strip()` without a truthy dance.
@@ -415,10 +417,13 @@ def parse_bank_entries(bank_text):
                 body_lines.append(line)
             free_text = " ".join(ln.strip() for ln in body_lines if ln.strip())
 
+            # K224: `on_disk` (the file the quotation was sliced from) and `verified` (its «source sha256» for
+            # guidance) - additive; `appendix` re-verifies an entry in its own file, not anywhere in the library.
             out.append({"side": side, "id": entry_id, "claim": claim,
                         "quote": quote, "address": address, "addr_keys": addr_keys,
                         "not_proved": not_proved, "used_in": used_in,
-                        "free_text": free_text})
+                        "free_text": free_text, "on_disk": fields.get("on disk", ""),
+                        "verified": fields.get("verified", "")})
     return out
 
 

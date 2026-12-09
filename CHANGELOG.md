@@ -13,6 +13,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Changed
+- **The legal appendix re-verifies each banked quotation in the file it cites, not anywhere in the library.**
+  `appendix` asked a global `check` and used the entry's address for the heading only, so when a regulation was
+  amended and its old words survived in another document - a Federal Register rule that once printed it, an agency
+  reprint, a manual - the entry still read «Verified: VERIFIED (fresh)» under the regulation's citation, and
+  `appendix --strict` exited 0 (README feature 11 promised the opposite). On a 444-file law shelf, 968 of 9 111
+  regulation sentences also stand verbatim in another document. Binding through the address layer alone would not
+  help: it is soft by design (a chapter that names a part three times may hold it) and takes the other document for
+  the rule in 968 of 977 such cases. Each entry is now bound to the file its «On disk» cell names (the file
+  `bank add` sliced it from: a path from the matter root with either slash, an absolute path, or a file name only one
+  library file carries), which must also be a file of the address it cites; an entry with no usable cell falls back
+  to the current files of its address, printed as the weaker binding («Bound by»). The words are asked in that file;
+  an entry whose words are not there, whose cited file is another rule's, that cites no rule, or whose guidance names
+  no file goes to a new section «Not in the cited source» with both facts - «At the cited source» and «Text: VERIFIED
+  in <the other file>». A file the law register marks superseded is followed to the edition in force; words found only
+  in the old edition are excluded as such, the edition named, never called wrong law (an amendment can govern only
+  filings postmarked after it). A USCIS memo stamped «This policy memo has been partially or fully superseded by the
+  USCIS Policy Manual» is excluded with the stamp quoted; a guidance file changed since banking whose words still
+  stand gets a note. `--json` adds `by_binding`, `bound_by` and `not_at_source` (`by_verdict` stays the whole
+  library's verdict); every exclusion counts in `excluded`, so `--strict` exits 1.
 - **A new matter loads every citation pack that ships.** `krokai init` wrote `"citation_packs": ["us-federal"]`, so
   in a USCIS petition every I&N Dec., USCIS Policy Manual and Policy Alert citation was a string no pack knew: a
   quotation beside one got no address, a miss beside one read «not attached» or «evidentiary - no legal citation

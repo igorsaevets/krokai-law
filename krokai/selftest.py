@@ -13505,6 +13505,249 @@ def suite_k108_speaker_surfaces(tmp):
        and "**In the source**: yes - PUNCTUATION" in md, md[-600:] or text[-300:])
 
 
+def suite_k224_appendix_binding(tmp):
+    """K224: `appendix` re-verified an entry's words ANYWHERE in the library - a global `check`, the address used for the
+    heading only - so an amended rule's old words that survive in another document read «VERIFIED (fresh)» under the
+    rule's citation (K223's probe on main 883874e; the private record K224: 968 of 9 111 regulation sentences of a law
+    shelf also stand verbatim in another document). The address layer is soft by design - a chapter that names part 245
+    three times IS a file of 8 CFR 245 to it - so binding through it alone would keep them (the hidden-factor pin). Each
+    entry is now asked in the file its On disk cell names. Green paths: entries `bank add` writes - CFR, U.S.C., INA,
+    guidance - stay included; words in the cited file AND elsewhere stay included; a bare file name and a backslash
+    path bind; a superseded binding whose words stand in the edition in force follows it."""
+    import contextlib
+    import json as _json
+    from krokai import appendix
+    from krokai.bank_add import _insert_entry
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+    from krokai.config import load as _load
+    from krokai.corpus import Corpus
+    from krokai.run import corpus_for
+    from krokai.verify import check as _check
+
+    base = os.path.join(tmp, "k224")
+    root = os.path.join(base, "matter")
+    law = os.path.join(root, "law")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-immigration", "us-federal"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}]}))
+
+    def fill(tag, n):
+        return " ".join("The fixture provision %s number %d states one plain fixture requirement for the record."
+                        % (tag, k) for k in range(n))
+
+    a1 = "An alien who files the fixture adjustment form late must show that the fixture delay was reasonable."
+    a1_new = a1.replace("An alien", "A noncitizen")
+    a2 = "The fixture officer reviews each adjustment record as a whole before deciding the fixture application."
+    a3 = "No fixture adjustment may be granted while a fixture removal order remains outstanding against the applicant."
+    u1 = "The status of a fixture applicant may be adjusted at the discretion of the fixture official under this section."
+    u2 = "A fixture applicant who maintained continuous fixture status may apply under this subsection without penalty."
+    u3 = "The fixture official shall record each adjustment of fixture status in the fixture register of this section."
+    u4 = "An adjustment under this section takes effect on the fixture date the fixture official approves it."
+    g1 = "Officers should weigh the fixture record in its entirety before issuing a fixture request for evidence."
+    g2 = "Officers may extend the fixture response period once when the fixture applicant shows good cause."
+    stamp = ("IMPORTANT: This policy memo has been partially or fully superseded by the USCIS Policy Manual. Please "
+             "visit www.uscis.gov/policymanual for current policy.")
+    describe = ("Policy memoranda that have been partially or fully superseded by the fixture manual have been stamped "
+                "and archived.")
+    cfr = os.path.join(law, "8cfr-245.xml")
+    usc = os.path.join(law, "8usc-1255.xml")
+    gde = os.path.join(law, "fixture-guidance-2019.md")
+    stp = os.path.join(law, "fixture-stamped-2013.md")
+    frr = os.path.join(law, "77-FR-10001-fixture-rule.txt")
+
+    def write(p, text):
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    write(cfr, "PART 245 - FIXTURE ADJUSTMENT\n\n" + fill("cfr-a", 6) + " " + a1 + " " + a2 + " " + a3 + " "
+          + fill("cfr-b", 6) + "\n")
+    write(usc, "TITLE 8 - FIXTURE SECTION 1255\n\n" + fill("usc-a", 6) + " " + u1 + " " + u2 + " " + u3 + " " + u4
+          + " " + fill("usc-b", 6) + "\n")
+    write(gde, "Fixture Guidance 2019\n\n" + fill("guide-a", 6) + " " + g1 + " " + fill("guide-b", 6) + "\n\n"
+          + describe + "\n")                        # after the words: a sentence BEFORE them reads as a recital (K108)
+    write(stp, stamp + "\n\nFixture Stamped Notice 2013\n\n" + fill("stamped-a", 6) + " " + g2 + " "
+          + fill("stamped-b", 6) + "\n")
+    write(frr, "Federal Register / Vol. 77 / Fixture Rule\n\nAmendatory instruction: revise the fixture section to read "
+          "as follows: " + a2 + " " + fill("rule", 8) + "\n")
+
+    def cli(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            code = cli_main(args)
+        return code, buf.getvalue()
+
+    def bank_add(name, addr, a, b, path, kind=None):
+        args = ["bank", "add", "--dir", root, "--side", "pro", "--address", addr, "--from", a, "--to", b,
+                "--not-proves", "synthetic K224 fixture - proves nothing about real law, only where its words stand",
+                "--claim", "k224 " + name, "--file", path, "--apply"]
+        return cli(args + (["--kind", kind] if kind else []))
+
+    adds = [bank_add("cfr", "8 CFR 245.1", "An alien who files", "delay was reasonable.", cfr),
+            bank_add("usc", "8 U.S.C. § 1255(a)", "The status of a fixture applicant", "under this section.", usc),
+            bank_add("ina", "INA § 245(k)", "A fixture applicant who maintained", "without penalty.", usc),
+            bank_add("guidance", "Fixture Guidance (2019)", "Officers should weigh", "request for evidence.", gde,
+                     "guidance")]
+    cfg = _load(root)
+    bp = cfg.abs(cfg["bank"])
+
+    def hand(eid, name, quote, addr, cell):
+        rows = ["| **Address** | %s |" % addr] if addr else []
+        return "\n".join(["### %s k224 %s" % (eid, name), "> " + quote, "", "| | |", "|---|---|"] + rows + [
+            "| **On disk** | `%s` |" % cell, "| **Verified** | fixture, 2026-12-09 |",
+            "| **What this does NOT prove** | A fixture entry, nothing more. |", ""]) + "\n"
+
+    def add_hand(*blocks):
+        text = io.open(bp, encoding="utf-8").read()
+        for blk_ in blocks:
+            text = _insert_entry(text, "pro", blk_)[0]
+        write(bp, text)
+
+    add_hand(hand("§P-71", "bare-name", u3, "8 U.S.C. § 1255(a)", "8usc-1255.xml"),
+             hand("§P-72", "backslash", u4, "8 U.S.C. § 1255(a)", "law" + chr(92) + "8usc-1255.xml"),
+             hand("§P-73", "elsewhere", a2, "8 CFR 245.9", "law/8cfr-245.xml"))
+
+    def build(tag):
+        out = os.path.join(base, "app-%s.md" % tag)
+        code, text = cli(["appendix", "--dir", root, "--strict", "--json", "--out", out])
+        md = io.open(out, encoding="utf-8").read() if os.path.exists(out) else ""
+        try:
+            stats = _json.loads(text[text.index("{"):])
+        except ValueError:
+            stats = {}
+        return code, md, stats, text
+
+    def section(md, name):                          # one entry's block, its heading to the next heading
+        i = md.find("k224 %s" % name)
+        if i < 0:
+            return ""
+        s = md.rfind("\n### ", 0, i) + 1
+        e = min([j for j in (md.find("\n### ", i), md.find("\n## ", i), md.find("\n---", i)) if j > 0] or [len(md)])
+        return md[s:e]
+
+    def head(md):                                   # the included part: everything before the first excluded section
+        return md.split("\n## 🔴", 1)[0]
+
+    # --- green: what `bank add` writes, and hand-written cells it does not, all stay in the appendix --------------------
+    code, md, stats, text = build("green")
+    inc = head(md)
+    ok("k224: `bank add` wrote the four fixture entries (CFR, U.S.C., INA, guidance) - the suite's precondition",
+       all(c == 0 for c, _t in adds), [t[-300:] for c, t in adds if c])
+    for name in ("cfr", "usc", "ina", "guidance", "bare-name", "backslash", "elsewhere"):
+        ok("k224: green - the «%s» entry, whose words stand in its own file, is included" % name,
+           "k224 %s" % name in inc and "EXCLUDED" not in section(md, name), section(md, name)[:300] or md[-400:])
+    ok("k224: green - `appendix --strict` exits 0 and binds every entry by its On disk cell",
+       code == 0 and stats.get("by_binding") == {"MATCHED": 7} and stats.get("bound_by") == {"on_disk": 7},
+       "exit %r · %s · %s" % (code, stats.get("by_binding"), stats.get("bound_by")))
+    for name in ("bare-name", "backslash"):
+        ok("k224: a %s On disk cell binds the file it names - not the weaker address binding" % name,
+           "**Bound by**" not in section(md, name) and "law/8usc-1255.xml" in section(md, name).replace(chr(92), "/"),
+           section(md, name)[:400])
+    gw = _check(a2, corpus_for(cfg, quiet=True))[1] or ""
+    ok("k224: words in the cited file AND elsewhere - included, and the appendix names the cited file, not the first "
+       "file the library found them in",
+       "law/8cfr-245.xml" in section(md, "elsewhere").replace(chr(92), "/")
+       and "77-FR-10001" not in section(md, "elsewhere"),
+       "global where %s · %s" % (os.path.basename(gw), section(md, "elsewhere")[:400]))
+    ok("k224: green - a guide that DESCRIBES stamping («memoranda that have been ... superseded ... have been stamped») "
+       "is no notice; its entry stays included", "k224 guidance" in inc, section(md, "guidance")[:300])
+
+    # --- the cited file cannot stand for the entry: a stamped memo, another rule's file, no address (red) ---------------
+    c5, t5 = bank_add("stamped", "Fixture Stamped Notice (2013)", "Officers may extend", "shows good cause.", stp,
+                      "guidance")
+    add_hand(hand("§P-74", "wrong-address", a3, "8 CFR 214.2", "law/8cfr-245.xml"),
+             hand("§P-75", "no-address", a3, "", "law/8cfr-245.xml"))
+    code, md, stats, text = build("bad")
+    blk = section(md, "stamped")
+    ok("k224: a memo stamped «This policy memo has been partially or fully superseded by the USCIS Policy Manual» is "
+       "excluded with the stamp quoted (was included as VERIFIED)",
+       c5 == 0 and "EXCLUDED: THE CITED SOURCE SAYS IT WAS SUPERSEDED" in blk
+       and "This policy memo has been partially or fully superseded by the USCIS Policy Manual" in blk
+       and "k224 stamped" not in head(md), blk[:500] or t5[-300:])
+    blk = section(md, "wrong-address")
+    ok("k224: an entry citing 8 CFR 214.2 whose On disk names the part 245 file is excluded - the file is not that rule",
+       "EXCLUDED: THE CITED FILE IS NOT THIS ADDRESS" in blk and "**Text**: VERIFIED in" in blk, blk[:500])
+    blk = section(md, "no-address")
+    ok("k224: an entry with no address is excluded - an appendix lists rules", "EXCLUDED: NO ADDRESS" in blk, blk[:300])
+    bb = stats.get("by_binding") or {}
+    ok("k224: `--json` counts each outcome in by_binding, the new section in not_at_source, and all of it in excluded",
+       bb.get("SUPERSEDED_NOTICE") == 1 and bb.get("NOT_THIS_ADDRESS") == 1 and bb.get("NO_ADDRESS") == 1
+       and stats.get("not_at_source") == 3 and stats.get("excluded") == 3 and stats.get("included") == 7,
+       "%s · %s" % (bb, {k: stats.get(k) for k in ("not_at_source", "excluded", "included")}))
+    ok("k224: `appendix --strict` exits 1 on an entry excluded by its cited file, and the console names the count",
+       code == 1 and "not in the cited source: 3" in text, "exit %r · %s" % (code, text[:300]))
+
+    # --- K223's road: the rule amended on disk, its old words in two manuals - one naming part 245 three times (red) ----
+    write(cfr, io.open(cfr, encoding="utf-8").read().replace(a1, a1_new))
+    write(os.path.join(law, "fixture-chapter-a.md"), "Chapter A - Fixture Adjustment Practice\n\n" + fill("chap-a", 6)
+          + " " + a1 + " " + fill("chap-a2", 6) + "\n")
+    write(os.path.join(law, "fixture-chapter-b.md"), "Chapter B - Fixture Adjustment Practice\n\nSee 8 CFR 245.1, "
+          "8 CFR 245.2 and 8 CFR 245.10 for the fixture rules.\n\n" + fill("chap-b", 6) + " " + a1 + " "
+          + fill("chap-b2", 6) + "\n")
+    corpus = corpus_for(cfg, quiet=True)
+    packs = load_packs(cfg["citation_packs"])
+    from krokai.address import KeyMap
+    soft = [os.path.basename(p) for p in KeyMap(corpus, packs).resolve(("cfr", "8", "245"))]
+    ok("k224: the fixture's hidden factor holds - to the address layer the chapter naming part 245 three times IS a "
+       "file of 8 CFR 245, so a binding through it alone would keep the old words", "fixture-chapter-b.md" in soft,
+       str(soft))
+    md, stats = appendix.build_appendix([bp], corpus, packs, cfg=cfg, side="pro", printer=lambda *a_: None)
+    md = md or ""
+    blk = section(md, "cfr")
+    ok("k224: an amended rule's old words, still verbatim in two manuals, are excluded - «Text: VERIFIED in» another "
+       "file beside the cited file's own verdict (was «VERIFIED (fresh)» under 8 CFR 245.1)",
+       "EXCLUDED: NOT IN THE CITED SOURCE" in blk and "**Text**: VERIFIED in" in blk
+       and "fixture-chapter-" in blk and "**At the cited source**: VERIFIED" not in blk
+       and "k224 cfr" not in head(md), blk[:600] or md[-500:])
+    ok("k224: the other entries of the amended file are untouched - its unchanged words stay included",
+       "k224 elsewhere" in head(md), head(md)[-400:])
+
+    # --- guidance: the file revised around the words (a note), the words revised (out), the file gone (out) -------------
+    write(gde, io.open(gde, encoding="utf-8").read().replace("guide-b number 1 ", "guide-b number one "))
+    md, stats = appendix.build_appendix([bp], corpus_for(cfg, quiet=True), packs, cfg=cfg, printer=lambda *a_: None)
+    blk = section(md or "", "guidance")
+    ok("k224: a guidance file changed since banking, its banked words intact - included with a note naming both sha256s",
+       "k224 guidance" in head(md or "") and "**Note**: the file changed since banking (source sha256" in blk, blk[:500])
+    write(gde, io.open(gde, encoding="utf-8").read().replace("in its entirety", "as a whole"))
+    md, stats = appendix.build_appendix([bp], corpus_for(cfg, quiet=True), packs, cfg=cfg, printer=lambda *a_: None)
+    blk = section(md or "", "guidance")
+    ok("k224: a guidance file whose banked words were revised - excluded, the cited file's verdict named",
+       "k224 guidance" not in head(md or "") and "EXCLUDED" in blk and "fixture-guidance-2019.md" in blk, blk[:500])
+    os.remove(gde)
+    md, stats = appendix.build_appendix([bp], corpus_for(cfg, quiet=True), packs, cfg=cfg, printer=lambda *a_: None)
+    blk = section(md or "", "guidance")
+    ok("k224: a guidance file gone from disk - excluded, the On disk cell named as unresolved",
+       "k224 guidance" not in head(md or "") and "EXCLUDED" in blk and "no file of the library has that path" in blk,
+       blk[:500])
+
+    # --- a superseded binding: followed to the edition in force when the words stand there; else named, not decided -----
+    law2 = os.path.join(root, "law2")
+    os.makedirs(law2)
+    b1 = "The fixture board may waive the fixture interview when the fixture record already answers every question."
+    b2 = "An applicant must appear for the fixture interview in person unless the fixture board excuses it in writing."
+    old, cur = os.path.join(law2, "8cfr-245-2019.xml"), os.path.join(law2, "8cfr-245.xml")
+    write(old, "PART 245 - 2019 EDITION\n\n" + fill("old", 6) + " " + b1 + " " + b2 + " " + fill("old-b", 6) + "\n")
+    write(cur, "PART 245 - IN FORCE\n\n" + fill("cur", 6) + " " + b1 + " " + fill("cur-b", 6) + "\n")
+    bank2 = os.path.join(base, "superseded-bank.md")
+    text2 = io.open(bp, encoding="utf-8").read().split("\n## ", 1)[0] + "\n## For us\n\n"
+    write(bank2, text2 + hand("§P-81", "both-editions", b1, "8 CFR 245.2", "law2/8cfr-245-2019.xml")
+          + "\n" + hand("§P-82", "old-only", b2, "8 CFR 245.2", "law2/8cfr-245-2019.xml"))
+    corpus2 = Corpus([law2], quiet=True, superseded=[old])
+    md, stats = appendix.build_appendix([bank2], corpus2, packs, cfg=cfg, printer=lambda *a_: None)
+    md = md or ""
+    blk = section(md, "both-editions")
+    ok("k224: banked from an edition the register marks superseded, words still in the edition in force - included, "
+       "bound to the edition in force and saying so",
+       "k224 both-editions" in head(md) and "banked from an edition the law register marks SUPERSEDED" in blk
+       and "law2/8cfr-245.xml" in blk.replace(chr(92), "/"), blk[:500] or md[-400:])
+    blk = section(md, "old-only")
+    ok("k224: words only in the superseded edition - excluded as such, the edition named, the postmark rule said, "
+       "never «wrong law»",
+       "EXCLUDED: ONLY IN A SUPERSEDED EDITION" in blk and "8cfr-245-2019.xml" in blk and "postmarked" in blk
+       and "wrong" not in blk.lower(), blk[:600] or md[-400:])
+
+
 def suite_k104_case_addresses(tmp):
     """K104: a decision cited by party names never bound as an address, and a decision that CITES a case counted as
     that case (re-measured K104 on main d429216, private record K104). The Ninth Circuit's own example (Lnu v. Blanche,
@@ -18734,6 +18977,7 @@ def main():
         suite_k113_register_gaps(tmp)
         suite_k113b_drafts(tmp)
         suite_k108_speaker_surfaces(tmp)
+        suite_k224_appendix_binding(tmp)
         suite_k104_case_addresses(tmp)
         suite_k104c_patterns(tmp)
         suite_k104c_view(tmp)
