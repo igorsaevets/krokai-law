@@ -1,7 +1,7 @@
 # Packaging for PyPI.
 #
-# 🔴 WHY hatchling AND NOT setuptools. This project keeps its shipped data in three top-level
-# directories - `packs/`, `templates/`, `hooks/` - deliberately, because "copy the folder and run
+# 🔴 WHY hatchling AND NOT setuptools. This project keeps its shipped data in top-level
+# directories - `packs/`, `templates/`, `hooks/`, `petitions/` - deliberately, because "copy the folder and run
 # `python krokai/`" is a documented and supported install path for people whose employer will not
 # let them run `pip install`. setuptools cannot pull a directory that lives OUTSIDE the package
 # into the wheel; hatchling can, with `force-include`. So the repository layout stays exactly as
@@ -114,9 +114,10 @@ packages = ["krokai"]
 "packs" = "krokai/packs"
 "templates" = "krokai/templates"
 "hooks" = "krokai/hooks"
+"petitions" = "krokai/petitions"
 "channels.json" = "krokai/channels.json"
 # `krokai agents` prints this for the pip user, who never sees the repository root.
 "AGENTS.md" = "krokai/AGENTS.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["krokai", "packs", "templates", "hooks", "channels.json", "AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["krokai", "packs", "templates", "hooks", "petitions", "channels.json", "AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "CHANGELOG.md"]

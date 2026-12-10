@@ -1,0 +1,132 @@
+{
+ "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
+ "schema": 1,
+ "id": "eb1a",
+ "title": "EB-1A - extraordinary ability",
+ "form": "I-140",
+ "statute": [
+  {
+   "label": "The category",
+   "address": "8 U.S.C. § 1153(b)(1)(A)"
+  }
+ ],
+ "standard": [
+  {
+   "label": "Definitions",
+   "address": "8 C.F.R. § 204.5(h)(2)"
+  },
+  {
+   "label": "Sustained acclaim",
+   "address": "6 USCIS-PM F.2(A)(1)"
+  },
+  {
+   "label": "Continuing work in the area",
+   "address": "6 USCIS-PM F.2(A)(2)"
+  },
+  {
+   "label": "Substantial benefit",
+   "address": "6 USCIS-PM F.2(A)(3)"
+  }
+ ],
+ "threshold": {
+  "at_least": 3,
+  "address": "8 C.F.R. § 204.5(h)(3)",
+  "one_time": {
+   "label": "One-time major award",
+   "address": "8 C.F.R. § 204.5(h)(3)"
+  },
+  "guide": [
+   {
+    "label": "Step one: the criteria",
+    "address": "6 USCIS-PM F.2(B)(1)"
+   }
+  ]
+ },
+ "criteria": [
+  {
+   "id": "awards",
+   "label": "Prizes or awards",
+   "address": "8 C.F.R. § 204.5(h)(3)(i)"
+  },
+  {
+   "id": "membership",
+   "label": "Membership",
+   "address": "8 C.F.R. § 204.5(h)(3)(ii)"
+  },
+  {
+   "id": "published-material",
+   "label": "Published material",
+   "address": "8 C.F.R. § 204.5(h)(3)(iii)"
+  },
+  {
+   "id": "judging",
+   "label": "Judging",
+   "address": "8 C.F.R. § 204.5(h)(3)(iv)"
+  },
+  {
+   "id": "original-contributions",
+   "label": "Original contributions",
+   "address": "8 C.F.R. § 204.5(h)(3)(v)"
+  },
+  {
+   "id": "scholarly-articles",
+   "label": "Scholarly articles",
+   "address": "8 C.F.R. § 204.5(h)(3)(vi)"
+  },
+  {
+   "id": "exhibitions",
+   "label": "Artistic exhibitions",
+   "address": "8 C.F.R. § 204.5(h)(3)(vii)"
+  },
+  {
+   "id": "leading-role",
+   "label": "Leading or critical role",
+   "address": "8 C.F.R. § 204.5(h)(3)(viii)"
+  },
+  {
+   "id": "high-salary",
+   "label": "High salary",
+   "address": "8 C.F.R. § 204.5(h)(3)(ix)"
+  },
+  {
+   "id": "commercial-success",
+   "label": "Commercial success",
+   "address": "8 C.F.R. § 204.5(h)(3)(x)"
+  }
+ ],
+ "comparable": [
+  {
+   "label": "Comparable evidence",
+   "address": "8 C.F.R. § 204.5(h)(4)"
+  }
+ ],
+ "final_merits": [
+  {
+   "label": "Step two: final merits",
+   "address": "6 USCIS-PM F.2(B)(2)"
+  }
+ ],
+ "other": [
+  {
+   "label": "No job offer required",
+   "address": "8 C.F.R. § 204.5(h)(5)"
+  },
+  {
+   "label": "Other evidence",
+   "address": "6 USCIS-PM F.2(B)(3)"
+  }
+ ],
+ "fetch": [
+  "8 C.F.R. part 204",
+  "8 U.S.C. § 1153",
+  "6 USCIS-PM F.2"
+ ],
+ "read": {
+  "on": "2026-12-10",
+  "editions": {
+   "8 C.F.R. part 204": "eCFR, up to date as of 2026-12-08",
+   "8 U.S.C. § 1153": "U.S. Code, 2025 edition (govinfo)",
+   "6 USCIS-PM F.2": "USCIS Policy Manual web page, downloaded 2026-12-10"
+  }
+ }
+}

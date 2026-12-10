@@ -1,0 +1,104 @@
+{
+ "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
+ "schema": 1,
+ "id": "o1b-mptv",
+ "title": "O-1B - motion picture or television",
+ "form": "I-129",
+ "statute": [
+  {
+   "label": "The category",
+   "address": "8 U.S.C. § 1101(a)(15)(O)(i)"
+  }
+ ],
+ "standard": [
+  {
+   "label": "Definitions",
+   "address": "8 C.F.R. § 214.2(o)(3)(ii)"
+  },
+  {
+   "label": "The evidentiary criteria",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)"
+  },
+  {
+   "label": "Establishing eligibility",
+   "address": "2 USCIS-PM M.4(E)(1)"
+  }
+ ],
+ "threshold": {
+  "at_least": 3,
+  "address": "8 C.F.R. § 214.2(o)(3)(v)(B)",
+  "one_time": {
+   "label": "Significant award or nomination",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(A)"
+  },
+  "guide": [
+   {
+    "label": "Supporting documentation",
+    "address": "2 USCIS-PM M.4(E)(2)"
+   }
+  ]
+ },
+ "criteria": [
+  {
+   "id": "lead-role",
+   "label": "Lead role in productions",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(1)"
+  },
+  {
+   "id": "recognition",
+   "label": "National or international recognition",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(2)"
+  },
+  {
+   "id": "critical-role",
+   "label": "Role for distinguished organizations",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(3)"
+  },
+  {
+   "id": "successes",
+   "label": "Commercial or critical successes",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(4)"
+  },
+  {
+   "id": "expert-recognition",
+   "label": "Recognition from experts",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(5)"
+  },
+  {
+   "id": "high-salary",
+   "label": "High salary",
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(6)"
+  }
+ ],
+ "comparable": [],
+ "no_comparable": "the regulation's list for this category has no comparable-evidence paragraph",
+ "final_merits": [
+  {
+   "label": "Totality of the evidence",
+   "address": "2 USCIS-PM M.4(E)(3)"
+  }
+ ],
+ "other": [
+  {
+   "label": "Evidence with the petition",
+   "address": "8 C.F.R. § 214.2(o)(2)(ii)"
+  },
+  {
+   "label": "Consultation",
+   "address": "8 C.F.R. § 214.2(o)(5)"
+  }
+ ],
+ "fetch": [
+  "8 C.F.R. part 214",
+  "8 U.S.C. § 1101",
+  "2 USCIS-PM M.4"
+ ],
+ "read": {
+  "on": "2026-12-10",
+  "editions": {
+   "8 C.F.R. part 214": "eCFR, up to date as of 2026-12-08",
+   "8 U.S.C. § 1101": "U.S. Code, 2025 edition (govinfo)",
+   "2 USCIS-PM M.4": "USCIS Policy Manual web page, downloaded 2026-12-10"
+  }
+ }
+}

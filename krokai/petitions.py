@@ -1,0 +1,395 @@
+# -*- coding: utf-8 -*-
+"""Petition categories as data: which provisions each category rests on - the statute, the regulation's definition and
+criteria list, the Policy Manual chapters - as ADDRESSES with short labels, never the law's words.
+
+🔴 WHY THIS FILE EXISTS. The EB-1 / O-1 / NIW work needs one place that says which paragraphs each category rests on,
+so the later steps start from the law rather than from a model's memory of it. Measured on copies downloaded the same
+day: a model's list put the national interest waiver at a paragraph that is labor certification in the regulation (the
+waiver is a clause one level down), and the outstanding-researcher list most memories repeat has no comparable-evidence
+paragraph - the current regulation does, and it moved the later paragraphs down one. Every address in
+`petitions/*.json` was read off downloaded copies (each file's `read` names the day and the editions), and `krokai
+library --category <id>` reads every one against the user's OWN copies with the subsection reader - the layer that
+catches a publisher's renumbering, or a wrong address here.
+
+The files carry no law text on purpose: a paraphrase of a criterion is the law in disguise, and the wording a petition
+quotes is sliced from the user's copy (`krokai bank add`). A label is a name of at most five words, and every short
+field has a length cap (`problems`).
+
+They live beside `packs/`, never in it: `citations.available_packs()` loads every `.json` there as a citation pack.
+
+🔴 A SHARED READING. The subsection reader can locate an existing path at the wrong paragraph - measured: a letter
+paragraph «(i)» read as a roman numeral sent a whole paragraph's paths into the paragraph before it, and a level-2
+«(5)» was found at an italic level-5 «( 5 )» of the same section. «Exists» stays true there by luck, and a renumbering
+would go unseen. Two different paths can never start at one marker, so `resolve` locates every shipped address of the
+section and names a reading two of them share («shared»): at least one of the two is misread - read both in your copy.
+It cannot see a misreading that lands on a paragraph no category names.
+"""
+
+import io
+import json
+import os
+import re
+
+from ._datadir import data_dir
+
+__all__ = ["directory", "available", "load", "items", "problems", "resolve", "sources", "shared", "cli_category"]
+
+SCHEMA = 1
+LABEL_WORDS = 5               # a label names («Prizes or awards»); it never states the criterion
+TEXT_CAP = 60                 # id, title, form, label: law text does not fit
+ADDRESS_CAP = 120             # an address (a decision's name included) and a `fetch` source
+LONG_CAP = 400                # `_what`, `no_comparable`, the editions in `read`: prose about the file, never the law
+GROUPS = ("statute", "standard", "base", "criteria", "comparable", "final_merits", "other")
+STATES = ("exists", "shared", "absent", "on disk", "not downloaded", "not checked")
+_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}$")
+_MARKS = re.compile(r"((?:\([^()\s]{1,8}\))*)\s*$")
+
+
+def directory():
+    """The shipped `petitions/` folder: inside the installed package, or beside it in a clone (`data_dir`)."""
+    return data_dir("petitions")
+
+
+def available(folder=None):
+    d = folder or directory()
+    if not os.path.isdir(d):
+        return []
+    return sorted(f[:-5] for f in os.listdir(d) if f.endswith(".json") and not f.startswith("_"))
+
+
+def load(cid, folder=None):
+    """One category's data. ValueError on an unknown id, or on a file whose shape `problems` rejects."""
+    if cid not in available(folder):
+        raise ValueError("no petition category %r - known: %s" % (cid, ", ".join(available(folder)) or "none"))
+    with io.open(os.path.join(folder or directory(), cid + ".json"), encoding="utf-8") as f:
+        cat = json.load(f)
+    bad = problems(cat)
+    if bad:
+        raise ValueError("petition category %r is malformed: %s" % (cid, "; ".join(bad)))
+    return cat
+
+
+def items(cat):
+    """`[(group, label, address)]` in reading order - every address the category names (one may stand twice)."""
+    out = []
+
+    def add(group, it):
+        if isinstance(it, dict) and it.get("address"):
+            out.append((group, it.get("label") or "", it["address"]))
+    th, pr = cat.get("threshold"), cat.get("prongs")
+    th, pr = (th if isinstance(th, dict) else {}), (pr if isinstance(pr, dict) else {})
+    for g in ("statute", "standard", "base"):
+        for it in cat.get(g) or ():
+            add(g, it)
+    add("threshold", {"label": "at least %s criteria" % th.get("at_least"), "address": th.get("address")})
+    add("threshold", th.get("one_time"))
+    for it in th.get("guide") or ():
+        add("threshold", it)
+    for g in ("criteria", "comparable"):
+        for it in cat.get(g) or ():
+            add(g, it)
+    add("prongs", pr.get("decision"))
+    for it in pr.get("guide") or ():
+        add("prongs", it)
+    for g in ("final_merits", "other"):
+        for it in cat.get(g) or ():
+            add(g, it)
+    return out
+
+
+def _strings(x, path=""):
+    if isinstance(x, str):
+        yield path, x
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            for r in _strings(v, "%s.%s" % (path, k) if path else k):
+                yield r
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            for r in _strings(v, "%s[%d]" % (path, i)):
+                yield r
+
+
+def problems(cat, packs=None):
+    """What is wrong with one category's data - [] when nothing. Without `packs`: the shape and the caps; with them
+    also that every address parses into the path it writes, that its source stands in `fetch`, and that every source
+    has a download suggestion."""
+    if not isinstance(cat, dict):
+        return ["not a JSON object"]
+    out = []
+    if cat.get("schema") != SCHEMA:
+        out.append("schema is %r, this krokai reads %d" % (cat.get("schema"), SCHEMA))
+    for k in ("id", "title", "form"):
+        if not isinstance(cat.get(k), str) or not cat[k]:
+            out.append("%s missing" % k)
+    if isinstance(cat.get("id"), str) and not _ID.match(cat["id"]):
+        out.append("id %r: lower-case letters, digits and dashes" % cat["id"])
+    for path, s in _strings(cat):
+        top = re.split(r"[.\[]", path)[0]
+        cap = LONG_CAP if top in ("_what", "no_comparable", "read") else (
+            ADDRESS_CAP if top == "fetch" or path.endswith("address") else TEXT_CAP)
+        if len(s) > cap:
+            out.append("%s is %d characters (cap %d) - law text does not belong here" % (path, len(s), cap))
+    for g in GROUPS:
+        v = cat.get(g, [])
+        if not isinstance(v, list) or any(not isinstance(i, dict) or not i.get("label") or not i.get("address")
+                                          for i in v):
+            out.append("%s: a list of {label, address}" % g)
+    crit = cat.get("criteria") if isinstance(cat.get("criteria"), list) else []
+    if not crit:
+        out.append("criteria: none")
+    ids = [c.get("id") for c in crit if isinstance(c, dict)]
+    if len(set(ids)) != len(ids) or any(not isinstance(i, str) or not _ID.match(i) for i in ids):
+        out.append("criteria: each needs its own lower-case id")
+    th = cat.get("threshold")
+    if not isinstance(th, dict) or not isinstance(th.get("at_least"), int) or not th.get("address"):
+        out.append("threshold: {at_least, address, one_time, guide}")
+    elif not 1 <= th["at_least"] <= len(crit):
+        out.append("threshold: at least %d of %d criteria" % (th["at_least"], len(crit)))
+    if not cat.get("comparable") and not cat.get("no_comparable"):
+        out.append("comparable: an address, or no_comparable with the reason")
+    pr = cat.get("prongs")
+    if bool(cat.get("base")) != bool(pr):
+        out.append("base and prongs go together (the national interest waiver)")
+    if pr and (not isinstance(pr, dict) or not pr.get("decision") or not isinstance(pr.get("labels"), list)):
+        out.append("prongs: {decision, guide, labels}")
+    names = [lab for _g, lab, _a in items(cat)]
+    if isinstance(pr, dict):
+        names += list(pr.get("labels") or [])
+    for lab in names:
+        if not isinstance(lab, str) or len(lab.split()) > LABEL_WORDS:
+            out.append("label %r is over %d words - a label names, it does not state" % (lab, LABEL_WORDS))
+    if not isinstance(cat.get("fetch"), list) or not cat["fetch"]:
+        out.append("fetch: the source addresses")
+    if packs is not None and not out:
+        out.extend(_pack_problems(cat, packs))
+    return out
+
+
+def _key(addr, packs):
+    """The source key of an address that names no section path (a decision): the packs' first, a bare name aside."""
+    ks = sorted(k for k in packs.keys([addr]) if k and k[0] != "matter")
+    return ks[0] if ks else None
+
+
+def _pack_problems(cat, packs):
+    from . import subsections as sub
+    from .suggest import suggest_for_key
+    out, src = [], {}
+    for s in cat["fetch"]:
+        k = _key(s, packs)
+        if k is None:
+            out.append("fetch %r: the packs read no source in it" % s)
+            continue
+        sug = suggest_for_key(k)
+        if sug is None or not sug.url:
+            out.append("fetch %r: no download suggestion" % s)
+        src[s] = k
+    used = set()
+    for g, _lab, a in items(cat):
+        hs = sub.hits_of(a, packs)
+        if hs:
+            h = hs[0]
+            k = tuple(h["key"])
+            written = _MARKS.search(a).group(1)
+            if sub._fmt(h["path"]) != written or h["how"] != "full":
+                out.append("%s %r: the packs read it as %s %s" % (g, a, h["sec"], sub._fmt(h["path"]) or "-"))
+        else:
+            k = _key(a, packs)
+            if k is None:
+                out.append("%s %r: the packs read no address in it" % (g, a))
+                continue
+        if k not in src.values():
+            out.append("%s %r: its source %s is not in fetch" % (g, a, "/".join(k)))
+        used.add(k)
+    for s, k in src.items():
+        if k not in used:
+            out.append("fetch %r: no address of this category stands in it" % s)
+    return out
+
+
+def shared(located):
+    """`located` [(address, paragraph, place)] -> {address: [other addresses read at the same place]} for every place
+    two DIFFERENT paragraphs share (`paragraph` = (section, path); the same paragraph in two spellings is not a share)."""
+    at = {}
+    for addr, para, place in located:
+        at.setdefault(place, {}).setdefault(para, addr)
+    out = {}
+    for addr, para, place in located:
+        others = sorted(a for p, a in at[place].items() if p != para)
+        if others:
+            out[addr] = others
+    return out
+
+
+def resolve(cat, corpus, packs, keymap, root=None, shipped=None):
+    """Every address of the category read against the user's own copies: `[{group, label, address, state, detail}]`,
+    `state` in STATES. A shared reading is looked for among `shipped` (every address of every shipped category) - by
+    default this category's own."""
+    from . import subsections as sub
+    secs = sub._Sections(corpus, keymap)
+
+    def place(h):
+        for p, r in secs.holders(h):
+            c = r.chain(h["path"])
+            if c:
+                return (p, c[0])
+        return None
+    rows, located = [], []
+    for g, lab, a in items(cat):
+        row = {"group": g, "label": lab, "address": a, "state": "not checked", "detail": ""}
+        rows.append(row)
+        hs = sub.hits_of(a, packs)
+        if not hs:
+            k = _key(a, packs)
+            if k is None:
+                row["detail"] = "the matter's citation packs read no address in it"
+                continue
+            files = sorted(keymap.resolve(k) or ())
+            row["state"] = "on disk" if files else "not downloaded"
+            row["detail"] = ", ".join(sub._rel(p, root) for p in files)
+            continue
+        h = hs[0]
+        if not keymap.resolve(tuple(h["key"])):
+            row["state"] = "not downloaded"
+            continue
+        st = sub._existence(h, secs, root)
+        row["state"] = st["state"]
+        if st["state"] == "absent":
+            row["detail"] = "your copy stops at %s (%s)" % (_section(h) + (st.get("deepest") or ""),
+                                                           ", ".join(st.get("copies") or ()))
+        elif st["state"] == "not checked":
+            row["detail"] = st.get("why") or ""
+        row["_h"] = h
+    pool = set(shipped) if shipped is not None else set()
+    pool.update(r["address"] for r in rows)
+    for a in sorted(pool):
+        hs = sub.hits_of(a, packs)
+        if not hs or hs[0]["kind"] not in ("cfr", "usc") or not hs[0]["path"] or not keymap.resolve(tuple(hs[0]["key"])):
+            continue
+        w = place(hs[0])
+        if w:
+            located.append((a, (hs[0]["sec"], tuple(hs[0]["path"])), w))
+    sh = shared(located)
+    for row in rows:
+        h = row.pop("_h", None)
+        if row["state"] == "exists" and h is not None and row["address"] in sh:
+            row["state"] = "shared"
+            row["detail"] = "read at the same place as " + "; ".join(sh[row["address"]])
+    return rows
+
+
+def _section(h):
+    from . import subsections as sub
+    return sub._label(h)
+
+
+def sources(cat, packs, keymap, root=None):
+    """`[(source, [files on disk], suggestion or None)]` for the category's `fetch` list."""
+    from .suggest import suggest_for_key
+    from . import subsections as sub
+    out = []
+    for s in cat.get("fetch") or ():
+        k = _key(s, packs)
+        files = sorted(keymap.resolve(k) or ()) if k else []
+        out.append((s, [sub._rel(p, root) for p in files], suggest_for_key(k) if k else None))
+    return out
+
+
+# ------------------------------------------------------------------------------------- `krokai library --category`
+def cli_category(a):
+    """`krokai library --category` (the list), `--category <id>` (its addresses against your copies; exit 1 when one
+    is absent), `--suggest-fetches --category <id>` (the download commands for its sources)."""
+    clash = [f for f, on in (("--bank", getattr(a, "bank", False)), ("--recipes", getattr(a, "recipes", False)),
+                             ("--refresh", getattr(a, "refresh", False)), ("--apply", getattr(a, "apply", False)))
+             if on]
+    if clash:
+        print("--category runs alone (or with --suggest-fetches): run %s as its own `krokai library` command"
+              % " / ".join(clash))
+        return 2
+    cid = a.category
+    if not cid:
+        return _print_list()
+    try:
+        cat = load(cid)
+    except ValueError as e:
+        print(str(e))
+        return 2
+    from .config import load as load_cfg
+    from .run import corpus_for
+    from .citations import load_packs
+    from .address import KeyMap
+    cfg = load_cfg(a.dir)
+    corpus = corpus_for(cfg, quiet=True)
+    packs = load_packs(cfg["citation_packs"])
+    keymap = KeyMap(corpus, packs)
+    print("%s · form %s · %s" % (cat["title"], cat["form"], cat["id"]))
+    if getattr(a, "suggest_fetches", False):
+        return _print_sources(cat, packs, keymap, cfg.root)
+    shipped = [x for c in available() for _g, _l, x in items(load(c))]
+    rows = resolve(cat, corpus, packs, keymap, root=cfg.root, shipped=shipped)
+    return _print_rows(cat, rows)
+
+
+def _print_list():
+    print("Petition categories - the addresses of the law each rests on, with short labels (no law text):")
+    for cid in available():
+        try:
+            c = load(cid)
+        except ValueError as e:
+            print("  %-10s 🔴 %s" % (cid, e))
+            continue
+        print("  %-10s %-6s %s  (%d criteria, at least %d)" % (cid, c["form"], c["title"], len(c["criteria"]),
+                                                              c["threshold"]["at_least"]))
+    print("`krokai library --category <id>` checks every address of one category against your own copies; "
+          "`--suggest-fetches --category <id>` prints the downloads it needs.")
+    return 0
+
+
+def _print_rows(cat, rows):
+    ed = "; ".join("%s: %s" % kv for kv in sorted((cat.get("read") or {}).get("editions", {}).items()))
+    print("Addresses read %s off %s. Checked now against your copies:" % ((cat.get("read") or {}).get("on", "?"), ed))
+    group = None
+    for r in rows:
+        if r["group"] != group:
+            group = r["group"]
+            head = group.replace("_", " ")
+            if group == "criteria":
+                head += " (at least %d)" % cat["threshold"]["at_least"]
+            print("\n  %s" % head)
+        print("    %-15s %s - %s" % (r["state"], r["address"], r["label"]))
+        if r["detail"]:
+            print("    %-15s %s" % ("", r["detail"]))
+    if cat.get("prongs"):
+        print("\n  the three prongs (%s): %s" % (cat["prongs"]["decision"]["label"], "; ".join(cat["prongs"]["labels"])))
+    if cat.get("no_comparable"):
+        print("\n  no comparable evidence: %s" % cat["no_comparable"])
+    n = {s: sum(1 for r in rows if r["state"] == s) for s in STATES}
+    print("\n%s" % ", ".join("%d %s" % (n[s], s) for s in STATES if n[s] or s in ("exists", "absent")))
+    if n["absent"]:
+        print("🔴 absent: your copy has no such paragraph - the publisher renumbered it, or this category file is "
+              "wrong. Read the paragraph in your copy before you cite it.")
+    if n["shared"]:
+        print("🟡 shared: the check reads two different paragraphs at one place - at least one is misread. Read each "
+              "in your copy.")
+    if n["not downloaded"]:
+        print("Missing sources: `krokai library --suggest-fetches --category %s` prints the downloads." % cat["id"])
+    return 1 if n["absent"] else 0
+
+
+def _print_sources(cat, packs, keymap, root):
+    print("Sources this category rests on:")
+    for s, files, sug in sources(cat, packs, keymap, root):
+        if files:
+            print("  on disk         %s  (%s)" % (s, ", ".join(files)))
+            continue
+        print("  not downloaded  %s" % s)
+        if sug is not None and sug.command:
+            print("      %s" % sug.command)
+            if sug.caveat == "requires_date":
+                print("      note: replace {DATE} first - see SITE-ACCESS.md, or `krokai doctor --probe-sites`")
+            elif sug.note:
+                print("      %s" % sug.note)
+        elif sug is not None:
+            print("      %s" % sug.note)
+    return 0

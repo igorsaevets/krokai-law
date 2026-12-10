@@ -1,0 +1,125 @@
+{
+ "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
+ "schema": 1,
+ "id": "eb1b",
+ "title": "EB-1B - outstanding professor or researcher",
+ "form": "I-140",
+ "statute": [
+  {
+   "label": "The category",
+   "address": "8 U.S.C. § 1153(b)(1)(B)"
+  }
+ ],
+ "standard": [
+  {
+   "label": "Definitions",
+   "address": "8 C.F.R. § 204.5(i)(2)"
+  },
+  {
+   "label": "Eligibility",
+   "address": "6 USCIS-PM F.3(A)"
+  }
+ ],
+ "threshold": {
+  "at_least": 2,
+  "address": "8 C.F.R. § 204.5(i)(3)(i)",
+  "one_time": null,
+  "guide": [
+   {
+    "label": "Step one: the criteria",
+    "address": "6 USCIS-PM F.3(B)(1)"
+   }
+  ]
+ },
+ "criteria": [
+  {
+   "id": "awards",
+   "label": "Major prizes or awards",
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(A)"
+  },
+  {
+   "id": "membership",
+   "label": "Membership",
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(B)"
+  },
+  {
+   "id": "published-material",
+   "label": "Published material",
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(C)"
+  },
+  {
+   "id": "judging",
+   "label": "Judging",
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(D)"
+  },
+  {
+   "id": "original-research",
+   "label": "Original research contributions",
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(E)"
+  },
+  {
+   "id": "scholarly-authorship",
+   "label": "Scholarly books or articles",
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(F)"
+  }
+ ],
+ "comparable": [
+  {
+   "label": "Comparable evidence",
+   "address": "8 C.F.R. § 204.5(i)(3)(ii)"
+  }
+ ],
+ "final_merits": [
+  {
+   "label": "Step two: final merits",
+   "address": "6 USCIS-PM F.3(B)(2)"
+  }
+ ],
+ "other": [
+  {
+   "label": "Three years of experience",
+   "address": "8 C.F.R. § 204.5(i)(3)(iii)"
+  },
+  {
+   "label": "Offer of employment",
+   "address": "8 C.F.R. § 204.5(i)(3)(iv)"
+  },
+  {
+   "label": "University teaching position",
+   "address": "8 C.F.R. § 204.5(i)(3)(iv)(A)"
+  },
+  {
+   "label": "University research position",
+   "address": "8 C.F.R. § 204.5(i)(3)(iv)(B)"
+  },
+  {
+   "label": "Private employer research position",
+   "address": "8 C.F.R. § 204.5(i)(3)(iv)(C)"
+  },
+  {
+   "label": "Qualifying employer",
+   "address": "6 USCIS-PM F.3(C)"
+  },
+  {
+   "label": "Research positions",
+   "address": "6 USCIS-PM F.3(D)(1)"
+  },
+  {
+   "label": "Tenure or tenure-track positions",
+   "address": "6 USCIS-PM F.3(D)(2)"
+  }
+ ],
+ "fetch": [
+  "8 C.F.R. part 204",
+  "8 U.S.C. § 1153",
+  "6 USCIS-PM F.3"
+ ],
+ "read": {
+  "on": "2026-12-10",
+  "editions": {
+   "8 C.F.R. part 204": "eCFR, up to date as of 2026-12-08",
+   "8 U.S.C. § 1153": "U.S. Code, 2025 edition (govinfo)",
+   "6 USCIS-PM F.3": "USCIS Policy Manual web page, downloaded 2026-12-10"
+  }
+ }
+}

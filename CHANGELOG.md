@@ -84,6 +84,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   some ninety threads, which on a laptop's few cores slowed the whole run.
 
 ### Added
+- **Petition categories as data - `krokai library --category`.** Six files in a new `petitions/` folder (EB-1A,
+  EB-1B, EB-2 with a national interest waiver, O-1A, O-1B arts, O-1B motion picture or television) name the law each
+  category rests on - the statute, the regulation's definition, criteria list, threshold and comparable evidence, the
+  Policy Manual chapters, and for the waiver the decision and its three prongs - as addresses with labels of at most
+  five words, never the law's text. Every address was read off copies downloaded from the publishers the same day, and
+  `krokai library --category <id>` reads each one against YOUR copies with the subsection check: «exists», «absent»
+  (renumbered by the publisher, or the file is wrong - exit 1), «not downloaded» (`--suggest-fetches --category <id>`
+  prints the downloads), or «shared» - the check reads two different paragraphs at one place, so at least one is
+  misread; measured on the regulation's letter paragraph «(i)» read as a roman numeral and on a second-level «(5)»
+  found at an italic fifth-level «( 5 )». Why: memory is not a source - measured, a model put the waiver one level too
+  high, and the outstanding-researcher list most drafts repeat lacks the comparable-evidence paragraph the current
+  regulation has.
 - **The dates the assistant drafts from - `krokai dates`, `krokai research`.** krokai wrote when each law file was
   downloaded and when `library --refresh --apply` last confirmed it at the publisher, and showed neither: no command
   printed them, and a web search left no date at all - so a model drafting a petition had only its training data to

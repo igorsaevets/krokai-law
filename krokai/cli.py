@@ -850,6 +850,11 @@ def _print_picture_pages(cfg, pdfs):
 
 
 def cmd_library(a):
+    if getattr(a, "category", None) is not None:
+        # K265b: the petition categories (`petitions/`) - the list needs no matter; one category is read against the
+        # matter's own copies. It runs alone: beside --bank / --refresh it would print two answers to two questions.
+        from .petitions import cli_category
+        return cli_category(a)
     from .config import load
     from .library import orphans, RECIPES
     cfg = load(a.dir)
@@ -2142,6 +2147,10 @@ def build_parser():
                    help="with --refresh: take each new edition in through intake (its revision "
                         "report; the old edition is kept and marked SUPERSEDED) and record the check "
                         "on the unchanged files")
+    p.add_argument("--category", nargs="?", const="", default=None, metavar="ID",
+                   help="the petition categories (EB-1A, EB-1B, EB-2 NIW, O-1A, O-1B): alone, the list; with an id, "
+                        "every address of the law that category rests on, checked against your own copies (exit 1 "
+                        "when one is absent); with --suggest-fetches, the downloads it needs")
     p.set_defaults(fn=cmd_library)
 
     p = common(sub.add_parser(

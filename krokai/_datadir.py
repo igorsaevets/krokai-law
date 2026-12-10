@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Find the data this package ships - `packs/`, `templates/`, `hooks/` - in BOTH install layouts.
+"""Find the data this package ships - `packs/`, `templates/`, `hooks/`, `petitions/` - in BOTH install layouts.
 
 🔴 WHY THIS FILE EXISTS. Three modules located their data by walking one level *up* out of the
 package directory:

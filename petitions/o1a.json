@@ -1,0 +1,122 @@
+{
+ "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
+ "schema": 1,
+ "id": "o1a",
+ "title": "O-1A - sciences, education, business, athletics",
+ "form": "I-129",
+ "statute": [
+  {
+   "label": "The category",
+   "address": "8 U.S.C. § 1101(a)(15)(O)(i)"
+  }
+ ],
+ "standard": [
+  {
+   "label": "Definitions",
+   "address": "8 C.F.R. § 214.2(o)(3)(ii)"
+  },
+  {
+   "label": "The evidentiary criteria",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)"
+  },
+  {
+   "label": "Establishing eligibility",
+   "address": "2 USCIS-PM M.4(C)(1)"
+  }
+ ],
+ "threshold": {
+  "at_least": 3,
+  "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)",
+  "one_time": {
+   "label": "Major international award",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(A)"
+  },
+  "guide": [
+   {
+    "label": "Supporting documentation",
+    "address": "2 USCIS-PM M.4(C)(2)"
+   }
+  ]
+ },
+ "criteria": [
+  {
+   "id": "awards",
+   "label": "Prizes or awards",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(1)"
+  },
+  {
+   "id": "membership",
+   "label": "Membership",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(2)"
+  },
+  {
+   "id": "published-material",
+   "label": "Published material",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(3)"
+  },
+  {
+   "id": "judging",
+   "label": "Judging",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(4)"
+  },
+  {
+   "id": "original-contributions",
+   "label": "Original contributions",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(5)"
+  },
+  {
+   "id": "scholarly-articles",
+   "label": "Scholarly articles",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(6)"
+  },
+  {
+   "id": "critical-role",
+   "label": "Critical or essential role",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(7)"
+  },
+  {
+   "id": "high-salary",
+   "label": "High salary",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(8)"
+  }
+ ],
+ "comparable": [
+  {
+   "label": "Comparable evidence",
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(C)"
+  },
+  {
+   "label": "Comparable evidence guidance",
+   "address": "2 USCIS-PM M.4(C)(3)"
+  }
+ ],
+ "final_merits": [
+  {
+   "label": "Totality of the evidence",
+   "address": "2 USCIS-PM M.4(C)(4)"
+  }
+ ],
+ "other": [
+  {
+   "label": "Evidence with the petition",
+   "address": "8 C.F.R. § 214.2(o)(2)(ii)"
+  },
+  {
+   "label": "Consultation",
+   "address": "8 C.F.R. § 214.2(o)(5)"
+  }
+ ],
+ "fetch": [
+  "8 C.F.R. part 214",
+  "8 U.S.C. § 1101",
+  "2 USCIS-PM M.4"
+ ],
+ "read": {
+  "on": "2026-12-10",
+  "editions": {
+   "8 C.F.R. part 214": "eCFR, up to date as of 2026-12-08",
+   "8 U.S.C. § 1101": "U.S. Code, 2025 edition (govinfo)",
+   "2 USCIS-PM M.4": "USCIS Policy Manual web page, downloaded 2026-12-10"
+  }
+ }
+}

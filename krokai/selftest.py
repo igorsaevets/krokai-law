@@ -18623,6 +18623,191 @@ def suite_k180b_exhibit_figures(tmp):
        == [r.get("verdict") for r in res2.get("rows") or []], (rc1, rc2))
 
 
+def suite_k265b_petition_categories(tmp):
+    """K265b: the petition categories (`petitions/*.json`: addresses and short labels, never law text) and `krokai
+    library --category`, which reads every address against the matter's own copies. Every law text below is INVENTED:
+    the fixture is generated from the shipped addresses themselves - one invented sentence a paragraph, every sibling
+    from the first, eCFR's italic fifth and sixth levels spaced - so it proves the reading, never the addresses (those
+    were measured on downloaded copies, the K265b record)."""
+    import collections
+    import contextlib
+    import copy as _copy
+    import json as _json
+    try:
+        from krokai import petitions as P
+        from krokai import subsections as sub
+        from krokai.citations import load_packs
+        from krokai.config import load as load_cfg
+        from krokai.run import corpus_for
+        from krokai.address import KeyMap
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        P = None
+    from krokai.cli import main as cli_main
+    want = ["eb1a", "eb1b", "eb2-niw", "o1a", "o1b-arts", "o1b-mptv"]
+    st = {}
+
+    def pin(name, fn):
+        try:
+            got, detail = fn() if P else (False, "krokai.petitions is missing")
+            ok("k265b " + name, bool(got), detail)
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k265b " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    def run(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(args)
+            except SystemExit as e:
+                rc = e.code
+        return rc, buf.getvalue()
+
+    def matter(name, files):
+        root = os.path.join(tmp, "k265b", name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        for fn, text in files.items():
+            io.open(os.path.join(root, "law", fn), "w", encoding="utf-8").write(text)
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+            "drafts": [{"tier": "A", "label": "brief", "path": "case"}]}))
+        return root
+
+    def states(root, cats):
+        cfg = load_cfg(root)
+        corpus = corpus_for(cfg, quiet=True)
+        pk = load_packs(cfg["citation_packs"])
+        km = KeyMap(corpus, pk)
+        shipped = [a for c in cats.values() for _g, _l, a in P.items(c)]
+        return {cid: P.resolve(c, corpus, pk, km, cfg.root, shipped) for cid, c in cats.items()}
+
+    def fixture():
+        """The law's shape, invented words: one file per source the six categories name, the decision left out."""
+        packs = load_packs(["us-federal", "us-immigration"])
+        tree = {}
+        for c in st["cats"].values():
+            for _g, _l, a in P.items(c):
+                for h in sub.hits_of(a, packs)[:1]:
+                    node = tree.setdefault((h["kind"], tuple(h["key"]), h["sec"]), {})
+                    for t in h["path"]:
+                        node = node.setdefault(t, {})
+
+        def emit(node, level, gram, italic):
+            out = []
+            if not node:
+                return ""
+            if gram is None:                                                # a Policy Manual chapter: «B.», «2.»
+                for v in range(1, max(ord(t) - 64 if t.isalpha() else int(t) for t in node) + 1):
+                    t = chr(64 + v) if level == 0 else str(v)
+                    out.append("%s. Fixture heading %s. Invented guidance for the suite. " % (t, t)
+                               + emit(node.get(t, {}), level + 1, None, italic))
+                return "".join(out)
+            typ = gram[level]
+            for v in range(1, max(sub._val(t, typ) for t in node) + 1):
+                t = sub._tok(v, typ)
+                mark = "( %s )" % t if level >= italic else "(%s)" % t
+                out.append("%s Fixture paragraph %s at depth %d holds invented wording only. " % (mark, t, level + 1)
+                           + emit(node.get(t, {}), level + 1, gram, italic))
+            return "".join(out)
+        files = {}
+        for (kind, key, sec), node in sorted(tree.items()):
+            if kind == "cfr":
+                files["8CFR-part-%s.md" % key[2]] = ("PART %s - FIXTURE PART\n\n§ %s Fixture section for the suite. %s\n"
+                                                     % (key[2], sec, emit(node, 0, sub._GRAMMAR["cfr"], 4)))
+            elif kind == "usc":
+                # «§1101. Definitions (a) ...» - never «section (a)», which IS a cross-reference (the walker is right)
+                files["8USC-%s.md" % key[2]] = "§%s. Fixture definitions %s\n" % (sec, emit(node, 0, sub._GRAMMAR["usc"],
+                                                                                          99))
+            else:
+                files["%s-USCIS-PM-%s-chapter-%s.md" % (key[1], key[2].upper(), key[3])] = (
+                    "Chapter %s - Fixture guidance\n\n%s\n" % (key[3], emit(node, 0, None, 0)))
+        return files
+
+    def setup():
+        st["cats"] = {c: P.load(c) for c in want}
+        st["files"] = fixture()
+        st["fx"] = matter("fixture", st["files"])
+        st["res"] = states(st["fx"], st["cats"])
+        return True, ""
+    pin("the six categories ship (a wheel without petitions/ lists none)", lambda: (P.available() == want, P.available()))
+    pin("the fixture builds", setup)
+
+    def every_file_checks():
+        pk = load_packs(["us-federal", "us-immigration"])
+        bad = {c: P.problems(st["cats"][c], pk) for c in want}
+        return not any(bad.values()), bad
+    pin("every shipped file passes its own checks (parse, fetch, caps)", every_file_checks)
+
+    def green():
+        n = collections.Counter(r["state"] for rows in st["res"].values() for r in rows)
+        total = sum(len(P.items(c)) for c in st["cats"].values())
+        odd = sorted({(r["state"], r["address"], r["detail"]) for rows in st["res"].values() for r in rows
+                      if r["state"] in ("absent", "not checked")})
+        return (n["absent"] == 0 and n["not checked"] == 0 and n["not downloaded"] == 1
+                and n["exists"] + n["shared"] == total - 1), (dict(n), odd)
+    pin("every shipped address stands in the law's shape; only the decision has no copy", green)
+
+    def invented():
+        c = _copy.deepcopy(st["cats"]["eb1a"])
+        c["criteria"].append({"id": "invented", "label": "Invented", "address": "8 C.F.R. § 204.5(h)(3)(xi)"})
+        rows = states(st["fx"], {"eb1a": c})["eb1a"]
+        return [r["state"] for r in rows if r["address"].endswith("(xi)")] == ["absent"], rows[-3:]
+    pin("an invented address in a category reads absent", invented)
+
+    def cli_absent():
+        files = dict(st["files"])
+        files["8CFR-part-204.md"] = files["8CFR-part-204.md"].replace(
+            "(x) Fixture paragraph x at depth 3 holds invented wording only. ", "")
+        rc, out = run(["library", "--dir", matter("renumbered", files), "--category", "eb1a"])
+        line = [ln for ln in out.splitlines() if "204.5(h)(3)(x) -" in ln]
+        return rc == 1 and len(line) == 1 and line[0].split()[0] == "absent", (rc, line)
+    pin("a paragraph missing from the copy: absent, exit 1", cli_absent)
+
+    def no_copy():
+        root = matter("empty", {})
+        n = collections.Counter(r["state"] for rows in states(root, st["cats"]).values() for r in rows)
+        rc, _out = run(["library", "--dir", root, "--category", "o1a"])
+        rc2, out2 = run(["library", "--dir", root, "--suggest-fetches", "--category", "eb1a"])
+        need = ("title-8.xml?part=204", "uscode/8/1153", "volume-6-part-f-chapter-2")
+        return (set(n) == {"not downloaded"} and rc == 0 and rc2 == 0 and all(x in out2 for x in need)), (dict(n), rc,
+                                                                                                          rc2, out2[-300:])
+    pin("no copy: not downloaded, never absent; --suggest-fetches names the downloads", no_copy)
+
+    def listing():
+        empty = os.path.join(tmp, "k265b", "no-matter")
+        os.makedirs(empty)
+        rc, out = run(["library", "--dir", empty, "--category"])
+        return rc == 0 and all(("  %s " % c) in out for c in want), (rc, out[:200])
+    pin("--category alone lists the six, no matter needed", listing)
+
+    def refused():
+        a = run(["library", "--dir", st["fx"], "--category", "eb1a", "--bank"])[0]
+        b = run(["library", "--dir", st["fx"], "--category", "no-such"])[0]
+        return a == 2 and b == 2, (a, b)
+    pin("--category with --bank, or an unknown id: refused", refused)
+
+    def caught():
+        pk = load_packs(["us-federal", "us-immigration"])
+        base = st["cats"]["eb1a"]
+        cases = []
+        for how in ("label", "at_least", "fetch", "path"):
+            c = _copy.deepcopy(base)
+            if how == "label":
+                c["criteria"][0]["label"] = "Documentation of receipt of lesser prizes for excellence"
+            elif how == "at_least":
+                c["threshold"]["at_least"] = len(c["criteria"]) + 1
+            elif how == "fetch":
+                c["other"].append({"label": "Elsewhere", "address": "8 C.F.R. § 214.2(o)(5)"})
+            else:
+                c["other"].append({"label": "Year", "address": "8 C.F.R. § 204.5(h)(3)(2025)"})
+            cases.append((how, P.problems(c, pk)))
+        return all(p for _h, p in cases), cases
+    pin("problems() names a long label, an impossible threshold, a source outside fetch, a misread path", caught)
+    pin("shared(): two paragraphs at one place are named, one paragraph in two spellings is not", lambda: (
+        P.shared([("A", ("1.1", ("a",)), ("f", 5)), ("B", ("1.1", ("b",)), ("f", 5)), ("C", ("1.1", ("c",)), ("f", 9)),
+                  ("C2", ("1.1", ("c",)), ("f", 9))]) == {"A": ["B"], "B": ["A"]}, "shared"))
+
+
 def suite_k274_subsection_readings(tmp):
     """K274: three ways a K198b reading ran past its paragraph, found by citing every criterion of five petition
     categories off copies downloaded the same day - 13 real criteria read absent, 2 invented paths present. Every law
@@ -20686,6 +20871,7 @@ def main():
         suite_k180b_exhibit_figures(tmp)
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
+        suite_k265b_petition_categories(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)
