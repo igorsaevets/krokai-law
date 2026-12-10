@@ -101,7 +101,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   Names that commands owned and other modules borrowed moved to modules of their own - the tool-output stamp and
   the CLAUDE.md block fences (`sentinel`), the folder walker (`walker`), which files are drafts and how one is read
   (`drafts`), the law register's reader and writer with the library index's record of older editions (`register`),
-  the one constructor of a matter's corpus (now beside the corpus) - and every old import path still works.
+  the one constructor of a matter's corpus (now beside the corpus), the USC <-> INA section map (`citations`), the
+  inbox and the save-by-hand advice (beside the download suggestions) - and every old import path still works. With
+  imports inside functions counted, no import cycle is left but the one the self-test and the command line make by
+  design (each imports the other).
 - **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
   «ALL CLEAR» printed by eight mechanical checks (queue, index, sidecars, gate, bank ledger, inventory, markers,
   placeholders), none of which reads a quotation - so it came after a `check` that never ran, or one that stopped on

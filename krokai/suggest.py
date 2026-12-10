@@ -50,6 +50,8 @@ toolkit measures elsewhere.
 """
 from __future__ import annotations
 
+import os
+
 __all__ = ["FetchSuggestion", "suggest_for_key", "suggest_command", "SUPPORTED_KINDS",
            "template_for", "verify_kinds"]
 
@@ -167,10 +169,23 @@ def pm_url(vol, part, chapter):
     return "https://www.uscis.gov/policy-manual/volume-%s-part-%s-chapter-%s" % (vol, part.lower(), chapter)
 
 
+# K194b (2026-12-10): moved verbatim from `fetch` - the folder a download (or a page saved by hand) waits in until
+# `intake` files it, and the by-hand sentence; `fetch` imports both back.
+INBOX = os.path.join(".krokai", "inbox")
+
+
+def save_by_hand(where, address):
+    """K041: the browser way out, ONE sentence for `suggest`'s Policy Manual note and `fetch`'s refusal. A page saved by
+    hand goes into the INBOX, the folder `intake` reads - the advice before K041 said «Save As into your law/ folder and
+    run intake», and `intake` then found an empty inbox; it is filed stamped UNKNOWN, as nothing recorded the download."""
+    return ("open %s in a browser, save the page (Save As, HTML) into %s and run `krokai intake --address \"%s\"` - "
+            "a page saved by hand is filed UNKNOWN: there is no download record"
+            % (where, INBOX.replace(os.sep, "/"), address))
+
+
 def browser_way_out(address):
     """K041: what to do when uscis.gov refuses `krokai fetch` - the sentence lives in `fetch.save_by_hand`, shared with
     `fetch`'s own refusal so the two cannot drift."""
-    from .fetch import save_by_hand
     return "if uscis.gov answers HTTP 403 or a bot wall, " + save_by_hand("the same address", address)
 
 

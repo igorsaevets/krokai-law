@@ -73,11 +73,14 @@ from .readers import MIN_TEXT_LAYER
 from .register import (REGISTRY, RegistryError, _CONFLICT_RX, _inside, _same_file, _resolve,  # noqa: F401
                        _store, _map_paths, _shape_problem, _registry, _write_registry, _register_files,
                        index_chains, superseded_paths, register_chains)
+# K194b (2026-12-10): the inbox and the by-hand sentence live in `suggest` (the text model), beside the Policy
+# Manual note that shares the sentence - imported here, the same objects, so `fetch`'s refusal and that note
+# still cannot drift.
+from .suggest import INBOX, save_by_hand  # noqa: E402,F401
 
 __all__ = ["fetch_url", "intake", "trust_of", "INBOX", "REGISTRY", "sha256_of",
            "superseded_paths", "edition_date", "register_chains", "RegistryError"]
 
-INBOX = os.path.join(".krokai", "inbox")
 REVISIONS = os.path.join(".krokai", "revisions")
 
 # What each trust level means for what happens next. `unknown` is a level, not a hole: it is what a
@@ -203,15 +206,6 @@ def _name_from(url, ctype):
         stem += "-" + _SAFE.sub("-", parts.query)[:60]
     stem = _SAFE.sub("-", stem).strip("-") or "download"
     return (stem[:110] + ext)[:120]
-
-
-def save_by_hand(where, address):
-    """K041: the browser way out, ONE sentence for `suggest`'s Policy Manual note and `fetch`'s refusal. A page saved by
-    hand goes into the INBOX, the folder `intake` reads - the advice before K041 said «Save As into your law/ folder and
-    run intake», and `intake` then found an empty inbox; it is filed stamped UNKNOWN, as nothing recorded the download."""
-    return ("open %s in a browser, save the page (Save As, HTML) into %s and run `krokai intake --address \"%s\"` - "
-            "a page saved by hand is filed UNKNOWN: there is no download record"
-            % (where, INBOX.replace(os.sep, "/"), address))
 
 
 def _address_in(url):

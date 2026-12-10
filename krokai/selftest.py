@@ -22294,18 +22294,17 @@ IMPORT_LAYERS = (
                     "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "extract", "outbound", "pincite", "redact", "register",
-                        "workspace")),
+                        "suggest", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
                    "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "library", "mutations", "reading",
                    "subsections", "verify")),
     ("the world outside", ("aao", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
-                           "petitions", "precedent", "prompts", "refresh", "review", "roundfolder", "suggest",
+                           "petitions", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
     ("commands", ("__main__", "cli", "criteria", "protocol", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {
-    ("address", "suggest"): "suggest_for_key",
     ("engines", "upgrade"): "detect_layout",
     ("extract", "exhibit_check"): "text_ids",
 }
