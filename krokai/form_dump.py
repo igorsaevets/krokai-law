@@ -38,8 +38,8 @@ from . import _pdfengine
 def _stamp(kind):
     """Return the tool-output stamp header for the given artifact `kind`: `"txt"` for a
     `.forms.txt` field dump, `"md"` for a Markdown report (cross-check, diff). Lazy sentinel
-    import — see the module docstring."""
-    from .run import SENTINEL
+    import — see the module docstring. K194: from the leaf `sentinel`, which imports nothing, not `.run`."""
+    from .sentinel import SENTINEL
     if kind == "txt":
         return ("# %s : field dump written by `krokai form-dump`. NOT a primary source; "
                 "values here must never verify as law.\n" % SENTINEL)

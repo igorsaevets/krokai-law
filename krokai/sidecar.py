@@ -39,7 +39,7 @@ from .corpus import walk
 from .normalize import strip_invisibles
 from .readers import (read_pdf, MIN_TEXT_LAYER, EXTRACTOR_VERSION, pdf_text_verdict, picture_pages,
                       picture_pages_cell, PICTURE_ADVICE, OCR_HOW)
-from .run import SENTINEL_HEAD          # R77 F-C: the sentinel/extractor head window (2000).
+from .sentinel import SENTINEL_HEAD     # R77 F-C: the sentinel/extractor head window; K194: its home, not `.run`.
 
 __all__ = ["build", "SUFFIX"]
 
@@ -109,7 +109,7 @@ def _current(dst, src):
         # 🔴 R77 (#F-C, grokbuild MAJOR, probe-proven counterpart at run.py): the extractor tag
         # can sit past 400 bytes in a real header — probe hit at offset 431 — leading to a
         # needless rebuild when it should have declared the sidecar current. Unified with
-        # `run.SENTINEL_HEAD` (=2000) and pinned in the suite so no 400-literal reappears.
+        # `sentinel.SENTINEL_HEAD` (=2000) and pinned in the suite so no 400-literal reappears.
         head = io.open(dst, encoding="utf-8", errors="replace").read(SENTINEL_HEAD)
     except OSError:
         return False

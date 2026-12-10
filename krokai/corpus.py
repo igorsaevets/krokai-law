@@ -366,7 +366,7 @@ class Corpus(object):
         self.superseded = {os.path.normcase(os.path.abspath(p)) for p in (superseded or ())}
         drx = re.compile(derived_re, re.I) if derived_re else None
         # One string or several. Several, because a renamed tool must still recognise the stamp it
-        # wrote under its old name - see the note beside SENTINELS in run.py.
+        # wrote under its old name - see the note beside SENTINELS in sentinel.py.
         sents = (sentinel,) if isinstance(sentinel, str) else tuple(sentinel or ())
         self.sentinels = sents              # K091b: the left-out view drops stamped files with the same test
 

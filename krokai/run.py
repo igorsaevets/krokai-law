@@ -51,24 +51,9 @@ __all__ = ["scan_matter", "write_report", "print_not_examined", "print_markers",
            "print_editions", "editions", "ocr_counts", "copy_counts", "copy_line",
            "SENTINEL", "SENTINELS", "SENTINEL_HEAD"]
 
-SENTINEL = "KROKAI-TOOL-OUTPUT"
-
-# 🔴 R77 (#F-C, grokbuild + agy37flash MAJOR, probe-proven): the sentinel window is a PACKAGE-WIDE
-# constant, not a per-file literal. Three call sites - `run._is_tool_output`, `sidecar._current`
-# and `exhibit_check._is_tool_output` - all read a fixed head window. Two of them said 400 while a
-# third said 2000; a header offset was probed at 431 and the two 400-readers were blind to it.
-# Named `SENTINEL_HEAD` and exported, with a suite pin that greps `\.read\(\d+\)` in krokai/*.py
-# and hooks/*.py and asserts no literal below 2000 remains. The pin is what stops a fourth 400
-# from appearing when someone forgets to import.
-SENTINEL_HEAD = 2000
-
-# The stamp the tool WRITES is one string; the stamps it RECOGNISES are several, and that asymmetry
-# is the whole reason a rename is survivable. A report written before the project was renamed still
-# carries the old stamp, and a report that stops being recognised silently rejoins tier C - which is
-# incident 3 in FEATURES.md, the largest number in the whole log: 1 443 of 1 606 misses from one
-# file. Delete a legacy entry only once you are willing to say that no archived report anywhere
-# still carries it, which for a document a lawyer keeps for the life of a matter is a long time.
-SENTINELS = (SENTINEL, "LAWVERBATIM-TOOL-OUTPUT")
+# K194 (2026-12-10): the tool-output stamp and its head window live in `sentinel` - a module that imports nothing - with
+# the R77 and rename incidents behind them; re-exported here (`__all__`) for every caller that imports them from `run`.
+from .sentinel import SENTINEL, SENTINEL_HEAD, SENTINELS
 TARGET_EXT = (".md", ".txt") + WORD_XML_EXT          # K113b: + .docm / .dotx / .dotm (readers.WORD_XML_EXT)
 # 🔴 K109 (2026-11-28; the outside audit's F-05): a draft `check` could not read was either «0 quotations examined ·
 # nothing skipped» (a damaged .docx: its reader returned «») or one console line «!! unreadable» and no report line

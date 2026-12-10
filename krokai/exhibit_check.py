@@ -45,7 +45,7 @@ def _is_tool_output(path):
     classifies ANY draft file. Unify the WINDOW only, never the functions - R76 F5."""
     if not path.lower().endswith((".md", ".txt")):
         return False
-    from .run import SENTINELS, SENTINEL_HEAD          # F-C minor: lazy sentinel imports
+    from .sentinel import SENTINELS, SENTINEL_HEAD     # F-C minor: lazy; K194: from the leaf `sentinel`, not `.run`
     try:
         with io.open(path, encoding="utf-8", errors="replace") as fh:
             head = fh.read(SENTINEL_HEAD)
