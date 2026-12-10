@@ -398,7 +398,7 @@ def _installed_version():
 
 def _block_file(matter):
     """The matter's file holding krokai's assistant block, or None."""
-    from .cli import CLAUDE_BEGIN
+    from .sentinel import CLAUDE_BEGIN      # K194: not `.cli` - the whole command line for one string
     for fn in ("CLAUDE.md", "AGENTS.md"):
         try:
             if CLAUDE_BEGIN in io.open(os.path.join(matter, fn), encoding="utf-8", errors="replace").read():

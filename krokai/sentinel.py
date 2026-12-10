@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""krokai's own marks in the files it writes: the stamp on its output, and the window every reader looks for it in.
+"""krokai's own marks in the files it writes: the stamp on its output and the window every reader looks for it in, and
+the fences of its block in a matter's CLAUDE.md / AGENTS.md.
 
 K194 (2026-12-10): these names lived in `run`, and `exhibit_check`, `form_dump` and `sidecar` imported them from there -
 three readers pulling the whole-matter pass, and with it the import cycle K188 measured, for one string and one number.
@@ -8,7 +9,7 @@ is the home that makes the deferral unnecessary. `run` re-exports every name (it
 import SENTINELS` (hooks/bank_queue.py) keeps working. The incidents behind each name moved with it.
 """
 
-__all__ = ["SENTINEL", "SENTINEL_HEAD", "SENTINELS"]
+__all__ = ["SENTINEL", "SENTINEL_HEAD", "SENTINELS", "CLAUDE_BEGIN", "CLAUDE_END"]
 
 SENTINEL = "KROKAI-TOOL-OUTPUT"
 
@@ -28,3 +29,9 @@ SENTINEL_HEAD = 2000
 # file. Delete a legacy entry only once you are willing to say that no archived report anywhere
 # still carries it, which for a document a lawyer keeps for the life of a matter is a long time.
 SENTINELS = (SENTINEL, "LAWVERBATIM-TOOL-OUTPUT")
+
+# The fences of krokai's block in a matter's CLAUDE.md / AGENTS.md: `init` (cli.write_claude_block) writes between
+# them, `upgrade` finds the file by them. K194: they lived in `cli`, and `upgrade` imported the whole command line
+# for one string - the first import a greedy cut of the cycle named on 2026-12-10; `cli` re-exports both.
+CLAUDE_BEGIN = "<!-- krokai:snippet:begin -->"
+CLAUDE_END = "<!-- krokai:snippet:end -->"

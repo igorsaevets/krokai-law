@@ -22072,7 +22072,6 @@ IMPORT_UP_BASELINE = {
     ("engines", "upgrade"): "detect_layout",
     ("extract", "exhibit_check"): "text_ids",
     ("petitions", "run"): "corpus_for",
-    ("upgrade", "cli"): "CLAUDE_BEGIN",
 }
 
 

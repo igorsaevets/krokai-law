@@ -29,8 +29,7 @@ ROOT = os.path.dirname(HERE)
 
 
 # ---------------------------------------------------------------------------------- init
-CLAUDE_BEGIN = "<!-- krokai:snippet:begin -->"
-CLAUDE_END = "<!-- krokai:snippet:end -->"
+from .sentinel import CLAUDE_BEGIN, CLAUDE_END   # noqa: E402 - K194: their home (`upgrade` reads them too)
 
 
 def _krokai_command():
