@@ -34,6 +34,7 @@ from . import courtlistener as cl_mod
 from . import eoir as eoir_mod
 from . import exhibit_figures as exf_mod
 from . import exhibit_quote as exq_mod
+from . import exhibit_stages as exs_mod
 from . import facts as facts_mod
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk
@@ -482,6 +483,10 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # 🔴 K180b: a sentence with no [F-nnn] that cites ONE exhibit has its dates, amounts and numbers held to that
     # exhibit's text - an advisory (`exhibit_figures` says why and what it cannot see), never a verdict or the exit code.
     exf = exf_mod.compare(docs, cfg, packs, printer=printer, quiet=quiet)
+    # 🔴 K222b: a sentence stating an act (participated, judged, won, featured ...) whose cited exhibits show only an
+    # invitation, a nomination or a press release - an advisory (`exhibit_stages` says why and what it cannot see),
+    # never a verdict or the exit code.
+    exs = exs_mod.scan(docs, cfg, printer=printer, quiet=quiet)
     # 🔴 K198b: the subsection path a law citation names, read against the cited section's own text - an advisory
     # (`subsections` says why and what it cannot see), never a verdict or the exit code.
     subs = sub_mod.scan(docs, rows, packs, keymap, corpus, cfg.root)
@@ -519,6 +524,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "placeholders": plc,                                  # K052
             "exhibit_quotes": exq,                                # K183
             "exhibit_figures": exf,                               # K180b
+            "exhibit_stages": exs,                                # K222b
             "subsections": subs,                                  # K198b
             "currency": cur,                                      # K193b
             "editions": eds, "decisions": decs, "federal": fed,
@@ -1309,6 +1315,8 @@ def print_summary(res, lang="en", printer=print):
         printer(line)
     for line in exf_mod.console_lines(res.get("exhibit_figures")):          # K180b: advisory as well
         printer(line)
+    for line in exs_mod.console_lines(res.get("exhibit_stages")):           # K222b: advisory as well
+        printer(line)
     # K091b: advisory as well - a flagged quotation whose words stand in a file the corpus left out as our own writing.
     lo = [r for r in res["rows"] if r.get("left_out") and _tier_of(r) in ("A", "B")]
     if lo:
@@ -1483,6 +1491,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += facts_mod.report_md(res.get("facts"))                   # K046
     md += exq_mod.report_md(res.get("exhibit_quotes"), res["rows"])   # K183
     md += exf_mod.report_md(res.get("exhibit_figures"))              # K180b
+    md += exs_mod.report_md(res.get("exhibit_stages"))               # K222b
 
     if c.excluded_derived:
         dwhy = getattr(c, "derived_why", {})                          # K091: the reason, per file
@@ -1608,6 +1617,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "placeholders": res.get("placeholders") or {},                              # K052
                "exhibit_quotes": res.get("exhibit_quotes") or {},                          # K183
                "exhibit_figures": res.get("exhibit_figures") or {},                        # K180b
+               "exhibit_stages": res.get("exhibit_stages") or {},                          # K222b
                "subsections": res.get("subsections") or {},                                # K198b
                "currency": res.get("currency") or {},                                      # K193b
                "editions": res.get("editions") or {},

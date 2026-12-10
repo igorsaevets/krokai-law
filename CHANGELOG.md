@@ -48,6 +48,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   self-test parses every command it prints with krokai's own parser and finds no address the category file does
   not name, for every category and criterion. No law words and no examples: an example quoted from memory is
   what krokai exists to catch.
+- **`check` names a sentence that states an act its exhibits show only as the stage before it** (K222b): «I
+  participated» over an invitation, «I received the medal» over a nomination letter, «featured in the media» over
+  the company's own press release - the line USCIS draws (Policy Manual, Volume 6, Part F, Chapter 2). Every
+  sentence of a tier A / B draft that cites an exhibit and carries an act word is read against the text of every
+  file of every exhibit it cites and the draft's own exhibit-list rows of those ids (a scanned request letter has
+  no text; its list row does). An advisory - one console line, a REPORT.md section, result.json
+  «exhibit_stages» - never a verdict or the exit code. Three closed pairs of word lists, measured before the build:
+  on an encyclopedia set nobody tuned the rule on, a seeded 40 of its 218 fires read by hand held 25 right; on three
+  real filed documents it named two sentences, both right, and stayed quiet on the other 55 with an act word. A completion
+  phrase («thank you for reviewing», a certificate of participation) is the act shown; «thank you in advance for
+  reviewing» is still a request. The word lists are closed: an act or a stage in other words is not seen.
 
 ### Documentation
 - **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),

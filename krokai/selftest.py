@@ -18623,6 +18623,186 @@ def suite_k180b_exhibit_figures(tmp):
        == [r.get("verdict") for r in res2.get("rows") or []], (rc1, rc2))
 
 
+def suite_k222b_exhibit_stages(tmp):
+    """K222b: a sentence stating an act (participated, judged, won, featured ...) whose cited exhibits show only the stage
+    before it - an invitation or a request, a nomination, a press release - is named; an advisory, never a verdict or
+    the exit code. Before it the sentence read silence: the exhibit is real and cited (K222 part 1). Every word below is
+    invented; each false class the rule was measured against has a quiet pin, and every quiet pin also asserts that the
+    sentence WAS compared (`quiet_at`) - «nothing named» holds when nothing runs (K198b)."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    fill = (" This fixture record was written for an invented fixture matter only; it describes invented fixture "
+            "events on an invented coast, and none of its people or places are real. The fixture clerk kept it with "
+            "the other invented fixture papers of that season, filed by subject and never by date.") * 2
+    root = os.path.join(tmp, "k222b", "matter")
+    for d in ("law", "case", "notes", "exhibits"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+        "sustained national or international acclaim.\n")
+    ex = {"B-3 Coastal Forum letter": "The Coastal Forum would like to invite you to join a panel on tidal mapping. "
+                                      "Kindly reply so that we can reserve a seat for you; the programme is attached.",
+          "B-4 Journal letter": "We write to invite you to review a manuscript for the Journal of Tidal Studies. On "
+                                "3 May the editor thanked him for reviewing the manuscript.",
+          "B-5 Lantern Prize minutes": "The committee invites you to serve on the jury. Minutes of the final session: "
+                                       "she served on the jury and judged forty entries.",
+          "B-6 Journal note": "We would like to invite you to review a manuscript. Thank you in advance for reviewing "
+                              "this paper.",
+          "B-8 Delta Workshop letter": "You are invited to the Delta Workshop on estuary models.",
+          "B-9 Delta Workshop sheet": "Certificate of participation, Delta Workshop on estuary models.",
+          "B-10 Reef Summit brochure": "The Reef Summit gathers coastal engineers for three days of sessions on reef "
+                                       "restoration.",
+          "B-11 Harbor Symposium letter": "Dear Dr. Vale, we are pleased to invite you to speak at the Harbor "
+                                          "Symposium. Please confirm your travel dates.",
+          "C-2 Granite Medal letter": "The jury is pleased to announce that you have been nominated for the Granite "
+                                      "Medal.",
+          "C-3 Harbor Prize letter": "Although strong, the entry failed to secure a nomination for the Harbor Prize.",
+          "C-4 Granite Medal notice": "The design earned a Granite Medal nomination.",
+          "C-5 Harbor Prize notice": "The entry was shortlisted in March and earned the Harbor Prize in June.",
+          "C-6 Reed Award letter": "You have been nominated for the Reed Award.",
+          "D-2 Tidewell announcement": "FOR IMMEDIATE RELEASE - Tidewell Labs announces its new sensor for tidal "
+                                       "gauges. Media contact: Jo Fenn.",
+          "E-4 Panel letter": "You are invited to chair the panel on harbour silt."}
+    for fn, said in ex.items():
+        io.open(os.path.join(root, "exhibits", fn + ".md"), "w", encoding="utf-8").write("# %s\n\n%s%s\n" % (
+            fn, said, fill))
+    io.open(os.path.join(root, "exhibits", "B-7 Seminar letter.md"), "w", encoding="utf-8").write("\n")
+    S = {"fire_invite": "I participated in the Coastal Forum as a panelist (Exhibit B-3).",
+         "noact": "The Coastal Forum asked me to join a panel (Exhibit B-3).",
+         "done": "I reviewed a manuscript for the Journal of Tidal Studies (Exhibit B-4).",
+         "shown": "I served as a judge of the Lantern Prize (Exhibit B-5).",
+         "advance": "I reviewed a manuscript for the journal (Exhibit B-6).",
+         "row": "I conducted a two-day seminar on water policy (Exhibit B-7).",
+         "union": "I participated in the Delta Workshop (Exhibits B-8, B-9).",
+         "nostage": "I presented a paper at the Reef Summit (Exhibit B-10).",
+         "talk": "I delivered an invited talk at the Harbor Symposium (Exhibit B-11).",
+         "nofile": "I presented at the Ridge Summit (Exhibit B-12).",
+         "fire_nom": "I received the Granite Medal for structural design (Exhibit C-2).",
+         "governs": "I received a Granite Medal nomination for structural design (Exhibit C-2).",
+         "passive": "A Granite Medal nomination was awarded to me (Exhibit C-2).",
+         "negclaim": "I never won the Granite Medal (Exhibit C-2).",
+         "negstage": "I won the Harbor Prize (Exhibit C-3).",
+         "earned_stage": "I received the Granite Medal for the design (Exhibit C-4).",
+         "earned": "I received the Harbor Prize for the entry (Exhibit C-5).",
+         "fire_press": "My work was featured in the media (Exhibit D-2).",
+         "press_governs": "My work was featured in a press release by Tidewell Labs (Exhibit D-2).",
+         "zero": "I won no award for the survey (Exhibit C-2)."}
+    paras = list(S.values()) + ["| 1 | I chaired the panel on harbour silt | Exhibit E-4 |",
+                                "## Exhibits",
+                                "- Exhibit B-7 - Letter requesting a lecturer for the water seminar\n"
+                                "- Exhibit C-6 - Reed Award: received\n"
+                                "- Exhibit D-9 - Harbor Times clipping"]
+    line_of = {k: 1 + 2 * i for i, k in enumerate(S)}         # one paragraph a line, a blank line between
+    table_line = 1 + 2 * len(S)
+    list_c6_line = table_line + 5
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write("\n\n".join(paras) + "\n")
+    io.open(os.path.join(root, "notes", "notes.md"), "w", encoding="utf-8").write(
+        "I participated in the Coastal Forum as a panelist (Exhibit B-3).\n")
+
+    def run(folder, tag):
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": [folder],
+            "drafts": [{"tier": "A", "label": "letter", "path": "case"},
+                       {"tier": "C", "label": "notes", "path": "notes"}]}))
+        out, buf = os.path.join(root, "out-" + tag), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out])
+            except SystemExit as e:
+                rc = e.code
+        p = os.path.join(out, "result.json")
+        res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return rc, res, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else ""
+
+    rc1, res1, con1, rep1 = run("exhibits", "with")
+    rc2, res2, con2, rep2 = run("no-exhibits-here", "without")
+    xs = res1.get("exhibit_stages") or {}
+    fires = xs.get("fires") or []
+    quiet_at = xs.get("quiet_at") or []
+
+    def fired(key):
+        return next((f for f in fires if f.get("sentence") == S[key]), None)
+
+    def quiet(key):
+        return fired(key) is None and "case/letter.md:%d" % line_of[key] in quiet_at
+
+    f = fired("fire_invite") or {}
+    ok("k222b «I participated» over an exhibit that only invites - named: invite, its act and stage words, the exhibit "
+       "file", f.get("pair") == "invite" and f.get("act") == "participated" and f.get("stage") == "invite"
+       and f.get("stage_in") == "exhibit B-3 (`exhibits/B-3 Coastal Forum letter.md`)"
+       and f.get("file") == "case/letter.md" and f.get("line") == line_of["fire_invite"], f)
+    ran = fired("fire_invite") is not None                  # the positive half of every «not compared» pin below
+    ok("k222b a sentence citing an exhibit with no act word is not compared (the act gate)",
+       ran and fired("noact") is None and "case/letter.md:%d" % line_of["noact"] not in quiet_at
+       and not any(r.get("sentence") == S["noact"] for r in xs.get("not_compared") or []), quiet_at)
+    ok("k222b the counts: every letter sentence citing an exhibit, and those with an act word (all but one)",
+       xs.get("sentences") == len(S) and xs.get("with_act") == len(S) - 1, (xs.get("sentences"), xs.get("with_act")))
+    ok("k222b a completion phrase («thanked him for reviewing», an AAO decision's evidence) is the act shown - quiet",
+       quiet("done"), (fired("done"), quiet_at))
+    ok("k222b the act stated in the exhibit itself («served on the jury and judged») - quiet", quiet("shown"),
+       fired("shown"))
+    ok("k222b «Thank you in advance for reviewing» is still a request - named",
+       (fired("advance") or {}).get("pair") == "invite", fired("advance"))
+    fr = fired("row") or {}
+    ok("k222b an exhibit file with no text, its list row «Letter requesting a lecturer» - named through the row, the "
+       "unread file said", fr.get("stage_in") == "the draft's own list row of B-7" and fr.get("stage") == "requesting"
+       and fr.get("unread") == ["B-7"], fr)
+    ok("k222b two exhibits are read as one passage - the second one's certificate of participation shows the act: quiet",
+       quiet("union"), fired("union"))
+    ok("k222b an act whose exhibit shows neither a stage nor the act - quiet (a stage is required)", quiet("nostage"),
+       fired("nostage"))
+    ok("k222b «I delivered an invited talk» over an invitation - named (no invite act takes the invitation as its "
+       "object)", (fired("talk") or {}).get("act") == "delivered", fired("talk"))
+    nc = [r for r in xs.get("not_compared") or [] if r.get("sentence") == S["nofile"]]
+    ok("k222b no file carries B-12 - «no file», counted, never named", nc and nc[0].get("why") == "no file"
+       and fired("nofile") is None, xs.get("not_compared"))
+    fn = fired("fire_nom") or {}
+    ok("k222b «I received the Granite Medal» over a nomination letter - named: nominate",
+       fn.get("pair") == "nominate" and fn.get("act") == "received" and fn.get("stage") == "nominated", fn)
+    ok("k222b «received a ... nomination» - the act governs the stage to its clause end: quiet", quiet("governs"),
+       fired("governs"))
+    ok("k222b «a ... nomination was awarded to me» - the stage before the act in a passive clause: quiet",
+       quiet("passive"), fired("passive"))
+    ok("k222b «I never won» - a negated claim: quiet", quiet("negclaim"), fired("negclaim"))
+    ok("k222b «failed to secure a nomination» - a negated stage is no stage: quiet", quiet("negstage"),
+       fired("negstage"))
+    ok("k222b «earned a ... nomination» earns the stage, not the award - named",
+       (fired("earned_stage") or {}).get("pair") == "nominate", fired("earned_stage"))
+    ok("k222b «earned the Harbor Prize» is the award shown in other words - quiet", quiet("earned"), fired("earned"))
+    fp = fired("fire_press") or {}
+    ok("k222b «featured in the media» over the company's own release - named: press",
+       fp.get("pair") == "press" and fp.get("act") == "featured", fp)
+    ok("k222b «featured in a press release» - the act governs the stage: quiet", quiet("press_governs"),
+       fired("press_governs"))
+    ok("k222b «won no award» - the act counted as nothing: quiet", quiet("zero"), fired("zero"))
+    ok("k222b a line of the draft's own exhibit list is never a sentence («Reed Award: received» over a nomination)",
+       ran and (fired("row") or {}).get("stage_in") == "the draft's own list row of B-7"
+       and not any(f.get("line") == list_c6_line for f in fires)
+       and "case/letter.md:%d" % list_c6_line not in quiet_at, [(f["line"], f["sentence"]) for f in fires])
+    ok("k222b a table row is never a sentence («I chaired the panel» over an invitation)",
+       ran and not any(f.get("line") == table_line for f in fires)
+       and "case/letter.md:%d" % table_line not in quiet_at, [(f["line"], f["sentence"]) for f in fires])
+    ok("k222b a tier C note is not compared - tiers A and B only (its letter twin is named)",
+       ran and not any(f.get("file", "").startswith("notes/") for f in fires), fires)
+    nfire = len({(f["file"], f["line"], f["sentence"]) for f in fires})       # as the product counts: a place
+    ok("k222b the console names the advisory with its counts",
+       "🟡 EXHIBIT STAGES, tiers A+B: %d of %d sentence(s)" % (nfire, xs.get("with_act", -1)) in con1
+       and "never the exit code" in con1, con1[-700:])
+    ok("k222b REPORT.md has the section and names the draft line, the act and what the exhibit shows",
+       "## An act a sentence states that its exhibits show only as an invitation, a nomination or a press release"
+       in rep1 and "`case/letter.md:%d` · the sentence says «participated»" % line_of["fire_invite"] in rep1
+       and "Policy Manual, Volume 6, Part F, Chapter 2" in rep1, rep1[-1200:])
+    ok("k222b without the exhibit folder nothing is compared and the console says so",
+       not (res2.get("exhibit_stages") or {}).get("fires") and "EXHIBIT STAGES" in con2
+       and "no exhibit folder is on disk" in con2, con2[-500:])
+    ok("k222b the verdicts and the exit code are the same with the exhibit folder and without it (green)",
+       rc1 == rc2 and [r.get("verdict") for r in res1.get("rows") or []]
+       == [r.get("verdict") for r in res2.get("rows") or []], (rc1, rc2))
+
+
 def suite_k265b_petition_categories(tmp):
     """K265b: the petition categories (`petitions/*.json`: addresses and short labels, never law text) and `krokai
     library --category`, which reads every address against the matter's own copies. Every law text below is INVENTED:
@@ -21963,6 +22143,7 @@ def main():
         suite_k232_precedents_in_sources(tmp)
         suite_k231_cfr_file_names(tmp)
         suite_k180b_exhibit_figures(tmp)
+        suite_k222b_exhibit_stages(tmp)
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
         suite_k265b_petition_categories(tmp)
