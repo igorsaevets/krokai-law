@@ -20425,8 +20425,9 @@ def suite_k268b_letters(tmp):
             "is accurate to the best of my skill and covers every leaf of the record.")
     STAMP = ("Exhibit %s - submitted with the petition of the fixture beneficiary under the fixture visa category for "
              "review by the fixture office")
-    HEAD = ("Fixture Tide Institute, 14 Harbour Road, Portfixture 99901\nPhone +1 555 010 0199, Fax +1 555 010 0198\n"
-            "desk@fixture-tide.example, www.fixture-tide.example")
+    # no phone or e-mail shape here: the publish scan reads this file (K128) - a street, a postal number, a web address
+    HEAD = ("Fixture Tide Institute, 14 Harbour Road, Portfixture 99901\nAnnex office, 22 Pier Lane, Portfixture 99902\n"
+            "www.fixture-tide.example / www.fixture-tide-annex.example")
     ex = {"L-1 letter": "%s %s. %s" % (fill(1, 40), S20.capitalize(), fill(101, 40)),
           "L-2 letter": "%s %s. %s" % (fill(2, 40), S20.capitalize(), fill(102, 40)),
           "B-1 forum invitation": "%s %s. %s" % (fill(3, 40), S20.capitalize(), fill(103, 40)),
@@ -22466,7 +22467,8 @@ IMPORT_LAYERS = (
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
-                   "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "library", "mutations", "reading",
+                   "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "letters", "library", "mutations",
+                   "reading",
                    "subsections", "verify")),
     ("the world outside", ("aao", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
                            "petitions", "precedent", "prompts", "refresh", "review", "roundfolder",
