@@ -20391,11 +20391,16 @@ def suite_k268b_letters(tmp):
     """K268b: letters the drafts' exhibit lists name, compared word for word - a shared run of 16+ words or runs covering
     20 % of the smaller letter name the pair; a translator's certificate, stamps and contact lines are set aside and
     counted; a split word heals; the same text under two ids is its own line; a 12-15-word run is counted only; a picture
-    is named; every script is compared on its own side; never the exit code. Every word is invented."""
+    is named; every script is compared on its own side; never the exit code. K268c: a letterhead line labelled
+    «address:» and a closing «contact me» sentence are set aside and counted; the same text is one line per pair of
+    letters and never a named pair as well. Every word is invented."""
     import contextlib
     import json as _json
     import random
-    from krokai import letters as L
+    try:
+        from krokai import letters as L
+    except ImportError:                     # a tree without the module (the controls' R0): each pin reads red on its own
+        L = None
     from krokai.cli import main as cli_main
     en = ("amber basin cedar dune ember fjord garnet hollow inlet juniper kelp lagoon marsh nettle orchard pebble quarry "
           "rowan saffron thistle umber valley willow yarrow zephyr bramble cobble drift fennel glade heron ivy jetty "
@@ -20427,7 +20432,14 @@ def suite_k268b_letters(tmp):
              "review by the fixture office")
     # no phone or e-mail shape here: the publish scan reads this file (K128) - a street, a postal number, a web address
     HEAD = ("Fixture Tide Institute, 14 Harbour Road, Portfixture 99901\nAnnex office, 22 Pier Lane, Portfixture 99902\n"
-            "www.fixture-tide.example / www.fixture-tide-annex.example")
+            "www.fixture-tide.example / www.fixture-tide-annex.example\nHead office / mailing address: Fixture Republic, "
+            "Portfixture district, Harbour Road 14, block 3, entrance 2, unit 9, 99903")
+    CLOSE_EN = ("should the fixture board want any further details on this survey work kindly reach me through the "
+                "institute at any hour")
+    CLOSE_RU = ("если у фикстурного совета появятся любые вопросы о нашей работе на маяке смело обращайтесь ко мне в "
+                "институт в любое время года")
+    RU20 = ("смотрители маяка каждую осень проверяли сигнальные огни на дальнем мысу и записывали в журнал каждую "
+            "замеченную лодку и каждое облако")
     ex = {"L-1 letter": "%s %s. %s" % (fill(1, 40), S20.capitalize(), fill(101, 40)),
           "L-2 letter": "%s %s. %s" % (fill(2, 40), S20.capitalize(), fill(102, 40)),
           "B-1 forum invitation": "%s %s. %s" % (fill(3, 40), S20.capitalize(), fill(103, 40)),
@@ -20436,6 +20448,14 @@ def suite_k268b_letters(tmp):
           "L-6 letter": "\n".join("%s\n%s" % (STAMP % "L-6", fill(70 + k, 30)) for k in range(3)),
           "L-7 letter": "%s\n%s" % (STAMP % "L-7", fill(7, 90)),
           "L-8 letter": "%s\n%s %s" % (STAMP % "L-8", fill(7, 90).rsplit(".", 2)[0], fill(108, 10)),
+          # the same letter filed twice WITH its original: two file pairs, one line; an annex pair sharing 20 words only
+          "L-7 letter ru": fill(77, 90, ru), "L-8 letter ru": fill(77, 90, ru),
+          "L-7 letter ru annex": "%s %s. %s" % (fill(97, 40, ru), RU20.capitalize(), fill(98, 40, ru)),
+          "L-8 letter ru annex": "%s %s. %s" % (fill(99, 40, ru), RU20.capitalize(), fill(100, 40, ru)),
+          "L-20 letter en": "%s %s." % (fill(20, 60), CLOSE_EN.capitalize()),
+          "L-20 letter ru": "%s %s." % (fill(20, 60, ru), CLOSE_RU.capitalize()),
+          "L-21 letter en": "%s %s." % (fill(21, 60), CLOSE_EN.capitalize()),
+          "L-21 letter ru": "%s %s." % (fill(21, 60, ru), CLOSE_RU.capitalize()),
           "L-9 letter": "%s %s. %s" % (fill(9, 40), (SPLIT % "ele ven").capitalize(), fill(109, 40)),
           "L-10 letter": "%s %s. %s" % (fill(10, 40), (SPLIT % "eleven").capitalize(), fill(110, 40)),
           "L-12 letter": "%s %s. %s" % (fill(12, 40), G13.capitalize(), fill(112, 40)),
@@ -20468,7 +20488,7 @@ def suite_k268b_letters(tmp):
             "L-12": "Letter from Kim Fixture", "L-13": "Letter from Lu Fixture", "L-14": "Technical Assessment from Mo "
             "Fixture", "L-15": "Letter from Ned Fixture", "L-16": "Letter from Ola Fixture with translation",
             "L-17": "Letter from Pia Fixture with translation", "L-18": "Letter from Quin Fixture",
-            "L-19": "Letter from Ros Fixture"}
+            "L-19": "Letter from Ros Fixture", "L-20": "Letter from Sam Fixture", "L-21": "Letter from Tia Fixture"}
     io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(
         "One writer put it plainly: \"%s\" (Exhibit L-1).\n\n## Exhibits\n\n%s\n" % (
             S20, "\n".join("- Exhibit %s - %s" % (e, c) for e, c in caps.items())))
@@ -20525,7 +20545,24 @@ def suite_k268b_letters(tmp):
     pin("the filer's stamp on every page is set aside and counted - no pair",
         lambda: (("L-5", "L-6") not in named and sa.get("stamp", 0) >= 6, (sa, sorted(named))))
     pin("shared letterhead and contact lines are set aside and counted - no pair",
-        lambda: (("L-18", "L-19") not in named and sa.get("contact", 0) >= 6, (sa, sorted(named))))
+        lambda: (("L-18", "L-19") not in named and sa.get("contact", 0) >= 8, (sa, sorted(named))))
+    prose = ("Fixture survey summary of the harbour work\nThe pilots asked what the new chart does not explicitly "
+             "address: it leaves the reef channels out\nLegal address: Harbour Road 14, unit 9, Portfixture district, "
+             "Fixture Republic, 99904")
+    pin("a line is an address line only when «address:» opens it - a verb before a colon is prose",
+        lambda: (L.body(prose)["set_aside"]["contact"] == 1, L.body(prose)["set_aside"]))
+    pin("a closing «contact me» sentence two letters share is set aside and counted - no pair",
+        lambda: (("L-20", "L-21") not in named and sa.get("closing") == 4, (sa, sorted(named))))
+    ask0 = "Our crew will contact me at the harbour office before the spring fair begins."
+    ask1 = "Please contact me with any questions about the reef survey."
+    glued = "Please contact me with any questions about the reef survey %s." % fill(5, 40).replace(".", "")
+
+    def closing_of(*texts):
+        return [L.body(t)["set_aside"]["closing"] for t in texts]
+    pin("a «contact me» sentence is set aside only beside a question / please word",
+        lambda: (closing_of(ask0, ask1) == [0, 1], closing_of(ask0, ask1)))
+    pin("a «contact me» sentence over 40 words is kept - a lost full stop never hides a paragraph",
+        lambda: (closing_of(glued, ask1) == [0, 1], closing_of(glued, ask1)))
     pin("a word split in two still matches - the run is whole",
         lambda: ((named.get(("L-9", "L-10")) or {}).get("longest", 0) >= 19, named.get(("L-9", "L-10"))))
     pin("three 10-word runs covering a third of the smaller letter name the pair by coverage",
@@ -20534,8 +20571,9 @@ def suite_k268b_letters(tmp):
     pin("each script is its own side - Latin 22 words, Cyrillic 18",
         lambda: (sorted((s["script"], s["longest"]) for s in (named.get(("L-16", "L-17")) or {}).get("sides") or ())
                  == [("Cyrillic", 18), ("Latin", 22)], named.get(("L-16", "L-17"))))
-    pin("the same text under two ids is its own line, never a named pair",
-        lambda: (same == {("L-7", "L-8")} and ("L-7", "L-8") not in named, (same, sorted(named))))
+    pin("the same text under two ids is ONE line per pair of letters, never a named pair as well",
+        lambda: ([(s["a"], s["b"], s["share"]) for s in x.get("same_text") or ()] == [("L-7", "L-8", 1.0)]
+                 and ("L-7", "L-8") not in named, (x.get("same_text"), sorted(named))))
     pin("a 13-word run is counted, not named", lambda: (x.get("near") == 1 and ("L-12", "L-13") not in named,
                                                          (x.get("near"), sorted(named))))
     pin("a picture is named not read", lambda: (any(r["id"] == "L-11" and not r.get("read") and "picture" in
@@ -20543,7 +20581,8 @@ def suite_k268b_letters(tmp):
                                                     for r in x.get("not_read") or ()), x.get("not_read")))
     pin("the console line counts it all", lambda: (any(
         "LETTERS THAT SHARE WORDING" in l and "4 pair(s) share a run of 16+ words" in l and "1 pair(s) hold the same "
-        "text" in l and "certificate in 2 letter(s)" in l and "never the exit code" in l for l in con1.splitlines()),
+        "text" in l and "certificate in 2 letter(s)" in l and "4 closing «contact me» sentence(s)" in l
+        and "never the exit code" in l for l in con1.splitlines()),
         [l for l in con1.splitlines() if "LETTERS" in l]))
     pin("REPORT.md names the pair, its words and «read both letters»",
         lambda: ("## Letters that share wording" in rep1 and "L-1 and L-2 share wording" in rep1

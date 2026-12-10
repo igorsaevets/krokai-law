@@ -18,13 +18,17 @@ What is compared (designed and measured before it was built, private record K268
   font is NAMED, never skipped silently); `read_any` gives the file's lines;
 - set aside first, and counted: the filer's exhibit stamp and page-number lines; a translator's certificate (a
   sentence carrying two of certify / translation / fluent / accurate / competent, one of them translation, with the
-  sentences beside it that carry one); contact and letterhead lines (an e-mail, a web address, a phone number, a street
-  or a postal number on a short line);
+  sentences beside it that carry one); contact and letterhead lines (an e-mail, a web address, a phone number, a line
+  that opens with an «address:» label, a street or a postal number on a short line); a closing sentence of at most 40
+  words that offers
+  to be contacted beside a «questions / information / please» word (K268c: on the real copy two letters by different
+  signers shared only such a sentence, and a letterhead's long «address:» line named another pair by itself);
 - words are matched on their letters and digits alone, so a word a PDF split in two («doc ument») still matches; every
   file of one letter is compared with every file of the other, whatever its script, and the line says in which files
   (a translation and its original are compared on their own sides - a translator alone can make or hide a shared run);
-- two files that hold at least half of the smaller one's words in order are named as THE SAME TEXT under two ids - a
-  letter filed in two packages, or one letter signed by two people: read both signatures;
+- two files that hold at least half of the smaller one's words in order are named as THE SAME TEXT under two ids (one
+  line per pair of letters, never a named pair as well) - a letter filed in two packages, or one letter signed by two
+  people: read both signatures;
 - otherwise a pair of letters is NAMED when one shared run is 16 words or longer, or when shared runs of 8+ words cover
   20 % of the smaller file; a pair whose longest run is 12-15 words is counted, never named. A run the petition quotes
   is not excused: two letters that share it still share it.
@@ -112,7 +116,20 @@ _PHONE_WORD = re.compile(r"\b(?:tel|phone|fax|mobile|cell|тел|факс|моб
 _STREET = re.compile(r"\b(?:street|st\.|avenue|ave\.?|road|rd\.|boulevard|blvd\.?|lane|drive|suite|"
                      r"ул\.|улица|проспект|пр-т|переулок|пер\.)", re.I)
 _POSTAL = re.compile(r"\b\d{5,6}\b")
+# K268c: a line labelled as an address is a letterhead line however many words it holds - on the real copy a letterhead's
+# «... address: <country>, <district>, <street>, <house>, <room>» line ran past eight words and named a pair by itself.
+# The label OPENS the line (at most three words before it): the same copy printed the verb - «... does not explicitly
+# address: it ...» - inside a paragraph line
+_ADDR = re.compile(r"^[\W_]*(?:[^\W\d_]+[\s/,.-]+){0,3}(?:address|адрес)\s*:", re.I)
 _CERT = re.compile(r"\b(certif|translat|fluen|accura|competen|proficien)\w*", re.I)
+# K268c: a closing courtesy sentence - an offer to be contacted beside a «questions / information / please» word. On the
+# real copy two letters by different signers shared one such sentence, 19 words, as the only run between them: generic
+# letter wording, set aside and counted like the certificate, never excused silently
+_CLOSE = re.compile(r"\b(?:contact|reach)\s+(?:me|us)\b|\b(?:обра[щт]|связ)\w*\s+(?:ко?\s+мне|к\s+нам|со\s+мной|"
+                    r"с\s+нами)\b", re.I)
+_CLOSE_ASK = re.compile(r"\b(?:questions?|information|clarifications?|details|hesitate|feel\s+free|please|вопрос\w*|"
+                        r"информац\w*|уточнен\w*|пожалуйста|стесняйтесь)\b", re.I)
+CLOSE_MAX = 40      # words: a longer «sentence» is text a lost full stop glued together - kept, never set aside
 _SENT = re.compile(r"(?<=[.!?])\s+")
 _TOK = re.compile(r"[^\W_]+")
 _LAT = re.compile(r"[A-Za-zÀ-ɏ]")
@@ -121,8 +138,9 @@ _CYR = re.compile(r"[Ѐ-ԯ]")
 
 def _contact(s):
     """A contact or letterhead line: an e-mail, a web address, a phone number (9+ digits, or a «tel» word before
-    digits), or - on a line of at most eight words - a street word beside a digit or a postal number."""
-    if _EMAIL.search(s) or _WEB.search(s) or _PHONE_WORD.search(s):
+    digits), a line that opens with an «address:» label, or - on a line of at most eight words - a street word beside a
+    digit or a postal number."""
+    if _EMAIL.search(s) or _WEB.search(s) or _PHONE_WORD.search(s) or _ADDR.search(s):
         return True
     if any(sum(ch.isdigit() for ch in m.group(0)) >= 9 for m in _PHONE.finditer(s)):
         return True
@@ -143,7 +161,8 @@ def _script(text):
 
 
 def body(raw):
-    """One file's words once the three blocks are set aside: {low, orig, starts, ends, stream, script, set_aside}.
+    """One file's words once the four blocks are set aside (stamp / page-number lines, contact lines, a translator's
+    certificate, closing «contact me» sentences): {low, orig, starts, ends, stream, script, set_aside}.
     `low` the casefolded words, `orig` as written, `stream` the letters and digits of `low` joined by `_JOIN` (nothing:
     a word a PDF split in two reads as one), `starts` / `ends` each word's place in the stream."""
     from .normalize import normalise
@@ -168,9 +187,11 @@ def body(raw):
                 while 0 <= k < len(sents) and marks[k] and k not in drop:
                     drop.add(k)
                     k += step
+    close = {i for i, x in enumerate(sents) if i not in drop and _CLOSE.search(x) and _CLOSE_ASK.search(x)
+             and len(_TOK.findall(x)) <= CLOSE_MAX}
     low, orig, starts, ends, pos = [], [], [], [], 0
     for i, x in enumerate(sents):
-        if i in drop:
+        if i in drop or i in close:
             continue
         for m in _TOK.finditer(x):
             w = m.group(0)
@@ -183,10 +204,10 @@ def body(raw):
             pos += len(lw)
             ends.append(pos)
             pos += len(_JOIN)
-    text = " ".join(x for i, x in enumerate(sents) if i not in drop)
+    text = " ".join(x for i, x in enumerate(sents) if i not in drop and i not in close)
     return {"low": low, "orig": orig, "starts": starts, "ends": ends, "stream": _JOIN.join(low),
             "script": _script(text),
-            "set_aside": {"stamp": stamp, "contact": contact, "certificate": len(drop)}}
+            "set_aside": {"stamp": stamp, "contact": contact, "certificate": len(drop), "closing": len(close)}}
 
 
 # ------------------------------------------------------------------------------------------------ the runs
@@ -309,7 +330,7 @@ def scan(docs, cfg, printer=print, quiet=False):
     folders = list(cfg["exhibits"] or ())
     on_disk = [d for d in folders if os.path.isdir(cfg.abs(d))]
     out = {"folders": folders, "folders_on_disk": on_disk, "letters": ids, "named_in": named, "compared": [],
-           "not_read": [], "files_read": 0, "set_aside": {"certificate": 0, "stamp": 0, "contact": 0},
+           "not_read": [], "files_read": 0, "set_aside": {"certificate": 0, "stamp": 0, "contact": 0, "closing": 0},
            "letter_pairs": 0, "pairs": [], "same_text": [], "near": 0}
     if not ids or not on_disk:
         return out
@@ -343,7 +364,7 @@ def scan(docs, cfg, printer=print, quiet=False):
             if f is not None and not f["low"]:
                 why = "no words left once its stamp, contact and certificate lines were set aside"
             if f is not None:
-                for k in ("stamp", "contact"):
+                for k in ("stamp", "contact", "closing"):
                     out["set_aside"][k] += f["set_aside"][k]
                 cert = cert or bool(f["set_aside"]["certificate"])
             if why:
@@ -363,19 +384,23 @@ def scan(docs, cfg, printer=print, quiet=False):
     out["files_read"] = len(files)
     n = len(out["compared"])
     out["letter_pairs"] = n * (n - 1) // 2
-    sides, same = {}, []
+    sides, same = {}, {}
     for (i, j), stretches in runs(files).items():
         A, B = files[i], files[j]
         st = pair_stats(A, B, stretches)
         a, b = sorted((A["id"], B["id"]), key=_idkey)
         if st["order"] >= SAME_SHARE:
-            same.append({"a": a, "b": b, "share": st["order"], "files": [A["file"], B["file"]]})
+            # K268c: one line per PAIR OF LETTERS - a letter filed twice with its translation is two file pairs
+            if (a, b) not in same or st["order"] > same[(a, b)]["share"]:
+                same[(a, b)] = {"a": a, "b": b, "share": st["order"], "files": [A["file"], B["file"]]}
             continue
         script = A["script"] if A["script"] == B["script"] else " / ".join(sorted((A["script"], B["script"])))
         side = sides.setdefault((a, b), {}).get(script)
         if side is None or (st["longest"], st["cover"]) > (side["longest"], side["cover"]):
             sides[(a, b)][script] = dict(st, script=script, files=[A["file"], B["file"]])
     for (a, b), by in sorted(sides.items(), key=lambda kv: (_idkey(kv[0][0]), _idkey(kv[0][1]))):
+        if (a, b) in same:
+            continue                    # the same text under two ids is its own line, never a named pair as well
         ss = sorted(by.values(), key=lambda s: (-s["longest"], -s["cover"], s["script"]))
         top = max(s["longest"] for s in ss)
         cover = max(s["cover"] for s in ss)
@@ -385,7 +410,7 @@ def scan(docs, cfg, printer=print, quiet=False):
                                            for s in ss if s["longest"] >= COUNT_MIN or s["cover"] >= COVER_FIRE]})
         elif top >= RUN_NOTE:
             out["near"] += 1
-    out["same_text"] = sorted(same, key=lambda s: (_idkey(s["a"]), _idkey(s["b"])))
+    out["same_text"] = sorted(same.values(), key=lambda s: (_idkey(s["a"]), _idkey(s["b"])))
     return out
 
 
@@ -417,11 +442,11 @@ def console_lines(summary, cap=CAP):
             "compared - %d pair(s) share a run of %d+ words or runs covering %d %%+ of the smaller letter · %d pair(s) "
             "hold the same text under two ids · %d pair(s) share a longest run of %d-%d words (counted, not named) · set "
             "aside first: a translator's certificate in %d letter(s), %d stamp / page-number line(s), %d contact "
-            "line(s)%s. Advisory, never the exit code; a shared run is a reason to read both letters, not proof of who "
-            "wrote them; %s."
+            "line(s), %d closing «contact me» sentence(s)%s. Advisory, never the exit code; a shared run is a reason to "
+            "read both letters, not proof of who wrote them; %s."
             % ("🟡 " if pairs or same or whole or part else "", n, len(summary.get("compared") or []), len(pairs),
                RUN_FIRE, int(COVER_FIRE * 100), len(same), summary.get("near", 0), RUN_NOTE, RUN_FIRE - 1,
-               sa.get("certificate", 0), sa.get("stamp", 0), sa.get("contact", 0),
+               sa.get("certificate", 0), sa.get("stamp", 0), sa.get("contact", 0), sa.get("closing", 0),
                " · not read: %d letter(s) with no file krokai read, %d file(s) beside a read one" % (whole, part)
                if whole or part else "", names)]
 
@@ -456,7 +481,8 @@ def report_md(summary, cap=CAP):
           "invitation, a request, an appreciation, a letter of intent, a confirmation ...) is read from the files "
           "named with its id (casefile.json «exhibits»), and its words are compared with every other letter's. First "
           "set aside, and counted: the filer's exhibit stamp and page-number lines, a translator's certificate, "
-          "contact and letterhead lines - these repeat by design. A pair is named when one run of the same words is "
+          "contact and letterhead lines, a closing sentence that offers to answer questions («please contact me») - "
+          "these repeat by design. A pair is named when one run of the same words is "
           "%d words or longer, or runs of %d+ words cover %d %% of the smaller file; a longest run of %d-%d words is "
           "counted only. Words are matched on their letters and digits, so a word a PDF split in two still matches. "
           "Two files holding half of the smaller one's words in order are the same text under two ids. Advisory: it "
@@ -471,11 +497,11 @@ def report_md(summary, cap=CAP):
     sa = summary.get("set_aside") or {}
     md += ["Letters named: %d (%s); compared %d, %d file(s) read, %d letter pair(s) - named %d · the same text under "
            "two ids %d · a longest run of %d-%d words %d. Set aside: a translator's certificate in %d letter(s), %d "
-           "stamp / page-number line(s), %d contact line(s)."
+           "stamp / page-number line(s), %d contact line(s), %d closing «contact me» sentence(s)."
            % (len(summary["letters"]), ", ".join(summary["letters"][:cap]), len(summary.get("compared") or []),
               summary.get("files_read", 0), summary.get("letter_pairs", 0), len(pairs), len(same), RUN_NOTE,
               RUN_FIRE - 1, summary.get("near", 0), sa.get("certificate", 0), sa.get("stamp", 0),
-              sa.get("contact", 0)), ""]
+              sa.get("contact", 0), sa.get("closing", 0)), ""]
     for p in pairs[:cap]:
         md += pair_text(p)
     if len(pairs) > cap:

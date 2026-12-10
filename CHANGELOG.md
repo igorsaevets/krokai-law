@@ -72,6 +72,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   in casefile.json «exhibits» is dropped and a bare string is read as one folder - a null used to crash `check`
   before any report was written. An advisory beside the verdicts (exhibit quotations, figures, stages,
   subsections) that raises is named in one 🔴 console line and in REPORT.md; the verdicts and the exit code stand.
+- **`check` names support letters that share long runs of the same words** (K268b, K268c): letters signed by
+  different people that repeat each other's sentences invite the question who wrote them. Each exhibit whose caption
+  in a tier A / B draft's own exhibit list names a letter (of recommendation, reference or support, a testimonial, an
+  expert opinion; «Letter from ...» unless the caption names an invitation, a request, a confirmation ...) is read
+  from the files named with its id and compared word for word with every other letter, each script on its own side.
+  A pair is named when one shared run is 16 words or longer, or runs of 8+ words cover a fifth of the smaller letter;
+  a longest run of 12-15 words is counted only; two files holding half of the smaller one's words in order are one
+  line per pair of letters - the same text under two ids (a letter filed twice, or one letter signed by two people).
+  What repeats by design is set aside first and counted, never hidden: the filer's exhibit stamp and page numbers, a
+  translator's certificate, letterhead and contact lines (a line that opens with «address:» too), a closing sentence
+  that offers to answer questions («please contact me»). A word a PDF split in two still matches. An advisory - one
+  console line, a REPORT.md section with the shared words, result.json «letters_shared» - never a verdict or the exit
+  code, and never a claim about who wrote a letter. Measured on one real matter's letters before the build: one pair
+  of letters by different signers shared a claim of more than twenty words, and that pair alone is named. It cannot
+  see paraphrase, a scanned letter (named, not read), or a letter no exhibit list describes as one.
 
 ### Documentation
 - **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),
