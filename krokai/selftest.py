@@ -19680,6 +19680,136 @@ def suite_k042b_aao(tmp):
        and "DEC012099_02B5203 - I-140" in sec and "In Re: 99999997 - a caption number" in sec, sec[-800:] or rep[-400:])
 
 
+def suite_k267_protocol(tmp):
+    """K267: `krokai agents --petition <category> [--criterion <id>]` - the research protocol for one criterion, GENERATED
+    from the category data so its commands and law addresses cannot drift: every command it prints parses with krokai's
+    own parser, every address is one the category file (or the one general rule) names, for every category and every
+    criterion id `petition choose` takes. No network, no matter: the printout reads the shipped data only."""
+    import contextlib
+    import shlex
+    from krokai import aao, petitions
+    from krokai.citations import available_packs, load_packs
+    from krokai.cli import build_parser, main as cli_main
+    try:
+        from krokai import criteria, protocol
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        criteria = protocol = None
+
+    def run(argv):
+        buf, err = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+                rc = cli_main(argv)
+        except SystemExit as e:
+            rc = e.code
+        return rc, buf.getvalue()
+    outs = {}
+    for cid in petitions.available():
+        cat = petitions.load(cid)
+        crits = [t[0] for t in criteria.ids(cat)] if criteria else ["judging"]
+        for crit in [None] + crits:
+            outs[(cid, crit)] = run(["agents", "--petition", cid] + (["--criterion", crit] if crit else []))
+    every = list(outs.items())
+    parser, bad, seen = build_parser(), [], set()
+    for (cid, crit), (rc, out) in every:
+        for line in out.splitlines():
+            s = line.strip()
+            if not s.startswith("krokai "):
+                continue
+            argv = shlex.split(re.sub(r"<[^<>]*>", "X1", s))[1:]
+            try:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    parser.parse_args(argv)
+            except SystemExit:
+                bad.append((cid, crit, s))
+                continue
+            seen.add(" ".join(argv[:2]) if argv[0] in ("petition", "research") else argv[0])
+    want = {"dates", "library", "fetch", "petition init", "petition choose", "petition status", "research add",
+            "fetch-aao", "quote", "check", "coverage", "petition confirm"}
+    ok("k267 every command the protocol prints parses with krokai's own parser - every category, every criterion",
+       every and all(rc == 0 for _k, (rc, _o) in every) and not bad and want <= seen,
+       (bad[:3], sorted(want - seen), [k for k, (rc, _o) in every if rc != 0][:3]))
+
+    allp, typed = load_packs(available_packs()), []
+    for (cid, crit), (rc, out) in every:
+        cat = petitions.load(cid)
+        allowed = [a for _g, _l, a in petitions.items(cat)] + list(cat["fetch"]) + [cat["form"]]
+        allowed += [x for g in (protocol.GENERAL if protocol else ()) for x in g[1:]]
+        t = re.sub(r"https?://\S+", " ", out)
+        for a in sorted(set(allowed), key=len, reverse=True):
+            t = t.replace(a, " ")
+        ks = sorted(k for k in allp.keys([t]) if k)
+        if ks or not out:
+            typed.append((cid, crit, ks))
+    ok("k267 every address the protocol prints is one the category file names, or the one general rule - none typed",
+       every and not typed, typed[:3])
+
+    r_list, r_badc = run(["agents", "--petition"]), run(["agents", "--petition", "nosuch-2099"])
+    r_badk, r_alone = run(["agents", "--petition", "eb1a", "--criterion", "nosuch"]), run(["agents", "--criterion", "x"])
+    ok("k267 each category resolves to its title and the sources it rests on; an unknown category or criterion, or "
+       "--criterion alone, is refused (exit 2) naming the known ids and printing no protocol",
+       all(rc == 0 and petitions.load(cid)["title"] in out and "rests on: %s." % " · ".join(petitions.load(cid)["fetch"])
+           in out for (cid, _c), (rc, out) in every)
+       and r_list[0] == 0 and all(c in r_list[1] for c in petitions.available())
+       and r_badc[0] == 2 and "eb1a" in r_badc[1] and "Research protocol" not in r_badc[1]
+       and r_badk[0] == 2 and "judging" in r_badk[1] and "Research protocol" not in r_badk[1]
+       and r_alone[0] == 2 and "Research protocol" not in r_alone[1],
+       (r_list[0], r_badc, r_badk, r_alone))
+
+    miss = []
+    for (cid, crit), (rc, out) in every:
+        if not crit or not criteria:
+            continue
+        one = [t for t in criteria.ids(petitions.load(cid)) if t[0] == crit][0]
+        if not (one[2] in out.splitlines()[0] and all(a in out for a in one[3])
+                and "krokai petition choose %s --evidence" % crit in out and "krokai petition status %s\n" % crit in out
+                and '--topic "%s %s"' % (cid, crit) in out and "<criterion>" not in out):
+            miss.append((cid, crit))
+    ok("k267 one criterion's protocol names its label and its own addresses from the data and fills its id into the "
+       "petition and research lines", criteria and every and not miss, miss[:4])
+
+    ok("k267 the AAO step carries uscis.gov's own words and their source (aao.LABEL) and «never as a precedent»",
+       every and all(aao.LABEL in out and aao.LABEL_SOURCE in out and "never as a precedent" in out
+                     for _k, (_rc, out) in every))
+
+    imp = [(cid, crit) for (cid, crit), (_rc, out) in every
+           if ("National importance borrowed" in out) != bool(petitions.load(cid).get("prongs"))]
+    ok("k267 the national-importance question prints for a category with prongs (NIW) and never for one without",
+       every and not imp and any(petitions.load(c).get("prongs") for c in petitions.available()), imp[:4])
+
+    marks = ["    krokai dates", "    krokai library --category", "    krokai petition choose", "    krokai petition status",
+             "    krokai research add", "    krokai fetch-aao", "7. Review your own draft", "    krokai check",
+             "9. Stop researching"]                    # the command LINES: the header names `petition choose` too
+    order = [(cid, crit) for (cid, crit), (_rc, out) in every
+             if not (all(m in out for m in marks) and [out.find(m) for m in marks] == sorted(out.find(m) for m in marks))]
+    ok("k267 the order of work: dates, the law, the section, the bank, the log, AAO decisions, the review, the check, "
+       "when to stop", every and not order, order[:4])
+
+    names = ["Field drift", "Comparator mismatch", "A self-serving source", "Popularity without a comparator",
+             "Impact inside the employer only", "The event in place of the achievement", "Letters as the cornerstone",
+             "Facts that came after filing", "A non-precedent decision cited as binding", "Law words not from the bank"]
+    rev = [(cid, crit) for (cid, crit), (_rc, out) in every if any(out.count("  - %s: " % n) != 1 for n in names)]
+    ok("k267 every review question prints once for every category - field, comparator, self-serving source, popularity, "
+       "employer-only impact, the event for the achievement, letters, facts after filing, non-precedent, law words",
+       every and not rev, rev[:4])
+
+    gen = [(cid, crit) for (cid, crit), (_rc, out) in every
+           if not ("Read 8 C.F.R. § 103.2(b)(1) in your own copy" in out and "title-8.xml?part=103" in out
+                   and "replace {DATE} first" in out and "Log the law searched, never the client's facts" in out
+                   and "not «not found»" in out)]
+    ok("k267 the rule on eligibility at filing is named with krokai's own download line; the log takes the law, never "
+       "the client's facts; a page that did not open is not «not found»", every and not gen, gen[:3])
+
+    rc, out = run(["agents"])
+    agents = io.open(data_file("AGENTS.md"), encoding="utf-8").read()
+    snip = io.open(os.path.join(data_dir("templates"), "CLAUDE.md.snippet"), encoding="utf-8").read()
+    ok("k267 `krokai agents` alone still prints AGENTS.md, and AGENTS.md and the matter's block name "
+       "`agents --petition <category> --criterion <id>`",
+       rc == 0 and "ai-second-opinion" in out and "Research protocol" not in out
+       and "agents --petition <category> --criterion <id>" in agents
+       and "agents --petition <category> --criterion <id>" in snip, (rc, len(out)))
+
+
 def suite_k277_quoted_place(tmp):
     """K277: a quotation's rings, attachment, kind, address and pincite are read at the place the extractor found it
     QUOTED - not where its first 60 characters stand first (a paraphrase before it, an earlier quotation that opens
@@ -21840,6 +21970,7 @@ def main():
         suite_k266c_petition_selection(tmp)
         suite_k277_quoted_place(tmp)
         suite_k042b_aao(tmp)
+        suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)

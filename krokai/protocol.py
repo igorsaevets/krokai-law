@@ -1,0 +1,191 @@
+# -*- coding: utf-8 -*-
+"""The research protocol for one criterion of a petition: `krokai agents --petition <category> [--criterion <id>]`.
+
+🔴 WHY THIS EXISTS. Measured on two long AI research conversations about EB-1A / O-1 / NIW criteria, read whole
+(K263): both produced plausible research full of the same mistakes - a field that drifted mid-argument, a salary
+compared with another occupation or year, a source the petitioner wrote treated as independent, popularity with no
+figure for others in the field, impact shown only inside the employer, «national importance» borrowed from a priority
+list - and both set AAO decisions in quotation marks in words the decisions do not print (checked against the PDFs,
+K042). krokai has the pieces - the category data, the petition workspace, the dates and the research log, the AAO
+decision kind; what an assistant lacked was the ORDER of work for one criterion and the mistakes to look for in its
+own draft, so each one re-invented a protocol, usually without the log or the bank.
+
+🔴 WHY A PRINTOUT BUILT FROM DATA, NOT A SECTION OF PROSE. Prose about commands and law drifts silently - this
+repository refuses to restate its own counts for that reason. So nothing here is typed twice: the law addresses come
+from `petitions/<id>.json`, the criterion ids from the ids `petition choose` accepts (`criteria.ids`), uscis.gov's
+words for a non-precedent decision from `aao.LABEL`, the download command for the one address outside the category
+data from the suggester `library --suggest-fetches` uses; and the self-test parses every command line printed here
+with krokai's own parser, for every category and every criterion.
+
+🔴 NO EXAMPLES AND NO LAW WORDS. An example quoted from memory is exactly the fabrication krokai exists to catch, and a
+law sentence printed here would be a second home for it beside the bank (whose entries are SLICED from the user's own
+copy). The mistakes are questions in krokai's own words. `GENERAL`'s one address was read off a downloaded copy: eCFR
+title 8 as of 2026-12-08, its sentence on eligibility at filing `krokai quote` VERIFIED (K267).
+"""
+
+from . import aao
+from . import criteria
+from . import petitions
+
+__all__ = ["GENERAL", "REVIEW", "render", "cli_protocol"]
+
+# Law every petition rests on beyond its category: (label, address, the source to download it from).
+GENERAL = (("Eligibility at filing", "8 C.F.R. § 103.2(b)(1)", "8 C.F.R. part 103"),)
+
+# The mistakes to look for in one's own draft: (key, name, the question, which categories it applies to).
+# «all» = every category; «prongs» = a category whose data carries prongs (the national interest waiver).
+REVIEW = (
+    ("field", "Field drift", "Is the field named here - of the awards, the judging, the publications, the salary "
+     "comparison - the field every other section names, not widened, narrowed or renamed mid-argument?", "all"),
+    ("comparator", "Comparator mismatch", "Is every figure compared with others in the same occupation, by the same "
+     "measure (total pay or base pay), for the same year and place?", "all"),
+    ("self-serving", "A self-serving source", "Is any source written, paid for or controlled by the petitioner - an "
+     "own site or press release, a count from the petitioner's own account - offered as independent?", "all"),
+    ("popularity", "Popularity without a comparator", "Does every count - stars, downloads, citations, views, "
+     "followers - stand beside the same count for others in the field?", "all"),
+    ("employer", "Impact inside the employer only", "Is the effect of the work shown beyond the employer and its own "
+     "clients?", "all"),
+    ("event", "The event in place of the achievement", "Does an invitation, a nomination or a press release stand in "
+     "for the award, the judging or the publication itself?", "all"),
+    ("letters", "Letters as the cornerstone", "Does a claim rest on a letter alone where a document could show it, "
+     "and do two letters share the same sentences?", "all"),
+    ("after-filing", "Facts that came after filing", "Does every fact the section relies on exist on the day the "
+     "petition is filed - no award still to be announced, no article still to be published, no later achievement "
+     "in an answer to a request for evidence? Read %s in your own copy." % GENERAL[0][1], "all"),
+    ("importance", "National importance borrowed", "Is national importance shown for this endeavor - not borrowed "
+     "from a government priority list or from the importance of a whole sector?", "prongs"),
+    ("precedent", "A non-precedent decision cited as binding", "Is any AAO non-precedent decision cited as a "
+     "precedent, or as if it bound the officer?", "all"),
+    ("law-words", "Law words not from the bank", "Is every sentence of law in this section a banked quotation? "
+     "`krokai coverage` names the paraphrases.", "all"),
+)
+
+
+def _applies(cat, scope):
+    return scope == "all" or (scope == "prongs" and bool(cat.get("prongs")))
+
+
+def _download(source):
+    """krokai's own download suggestion for a source no category file names (the suggester `library` uses), or
+    None: `(command, note)` - the note says when the command needs a date filled in first."""
+    from .citations import available_packs, load_packs
+    from .suggest import suggest_for_key
+    packs = load_packs(available_packs())
+    ks = sorted(k for k in packs.keys([source]) if k and k[0] != "matter")
+    sug = suggest_for_key(ks[0]) if ks else None
+    if sug is None or not sug.command:
+        return None
+    note = ("replace {DATE} first - see SITE-ACCESS.md, or `krokai doctor --probe-sites`"
+            if sug.caveat == "requires_date" else None)
+    return sug.command, note
+
+
+def render(cat, cid=None):
+    """The protocol as lines. `cid` one of `criteria.ids(cat)`, or None for the category with a `<criterion>` slot."""
+    ids = criteria.ids(cat)
+    one = next((t for t in ids if t[0] == cid), None) if cid else None
+    c, crit = cat["id"], (cid or "<criterion>")
+    out = []
+    if one:
+        out.append("Research protocol for one criterion - %s (%s): %s, %s"
+                   % (cat["title"], cat["form"], one[2], ", ".join(one[3]) or "no address"))
+    else:
+        out.append("Research protocol - %s (%s). Work ONE criterion at a time; its own printout:" % (cat["title"],
+                                                                                                   cat["form"]))
+        out.append("    krokai agents --petition %s --criterion <criterion>" % c)
+        out.append("  Criteria - the ids `krokai petition choose` takes:")
+        for i, _g, lab, addrs in ids:
+            out.append("    %-24s %s - %s" % (i, lab, ", ".join(addrs) or "no address"))
+    out.append("Built from krokai's category data (petitions/%s.json, its addresses read on %s): addresses, never the "
+               "law's words - read those in your own copies. krokai's self-test parses every command below."
+               % (c, (cat.get("read") or {}).get("on", "?")))
+    out.append("")
+    out.append("1. Know your dates first: a model's memory of the law is older than any file on disk.")
+    out.append("    krokai dates")
+    out.append("2. The law on disk, every address checked against your own copies (and what to download):")
+    out.append("    krokai library --category %s" % c)
+    out.append("    krokai library --category %s --suggest-fetches" % c)
+    out.append("  The category rests on: %s." % " · ".join(cat["fetch"]))
+    if one:
+        out.append("  For this criterion read: %s." % "; ".join(one[3]))
+        if one[1] == "criteria":
+            guide = [(it.get("label"), it.get("address")) for it in (cat.get("threshold") or {}).get("guide") or ()]
+            if guide:
+                out.append("  With it: %s." % "; ".join("%s (%s)" % (a, l) for l, a in guide))
+    for lab, addr, src in GENERAL:
+        out.append("  Every petition also rests on %s (%s), in %s:" % (addr, lab, src))
+        dl = _download(src)
+        if dl:
+            out.append("    %s" % dl[0])
+            if dl[1]:
+                out.append("  (%s)" % dl[1])
+    out.append("3. Declare the section that argues it, on evidence the matter holds (exhibit or fact ids) - `init` "
+               "once per petition:")
+    out.append("    krokai petition init %s" % c)
+    out.append("    krokai petition choose %s --evidence <exhibit or fact ids> --section <section file>" % crit)
+    out.append("4. The rule's words come from the bank, never from memory. Status prints the banked words, or a ready "
+               "`krokai bank add` line that slices them from your copy - run it:")
+    out.append("    krokai petition status %s" % crit)
+    out.append("5. Search for the law and decisions, and log every search - an empty one too: «nothing new» is a "
+               "finding. Log the law searched, never the client's facts. A page that did not open is not «not "
+               "found»: write its error, try another tool.")
+    out.append('    krokai research add "<what you searched>" --where "<site or tool>" --found "<what you found, or '
+               'nothing new>" --topic "%s %s"' % (c, crit))
+    out.append("6. AAO decisions: find the file ids on uscis.gov's «AAO Decisions» pages (the PDF's name is its id), "
+               "download each, and quote only what krokai reads in the file - its text is an OCR layer, so check a "
+               "digit or a name against the page image:")
+    out.append("    krokai fetch-aao <ID>")
+    out.append('    krokai quote "<the sentence>"')
+    out.append("  Cite each as a NON-PRECEDENT decision, never as a precedent - %s (%s)"
+               % (aao.LABEL, aao.LABEL_SOURCE))
+    out.append("7. Review your own draft - the mistakes to look for:")
+    for _k, name, q, scope in REVIEW:
+        if _applies(cat, scope):
+            out.append("  - %s: %s" % (name, q))
+    out.append("8. Check the section - with `--aao` when it cites AAO decisions, uscis.gov is asked whether each is "
+               "at its address - then say what it argues now:")
+    out.append("    krokai check")
+    out.append("    krokai check --aao")
+    out.append("    krokai coverage <section file>")
+    out.append("    krokai petition confirm <section file>")
+    out.append("9. Stop researching this criterion when its rule's words are banked (`petition status` prints them, "
+               "not a `bank add` line), every element the section argues rests on evidence the matter holds, and "
+               "your last search found nothing the log does not already hold - log that search too.")
+    out.append("  Stop drafting and hand the gap to the attorney - never write around it - when a banked rule reads "
+               "against the argument (`krokai coverage` names it), an element has no evidence in the matter, or a "
+               "source cannot be quoted from a file on disk.")
+    return out
+
+
+def _list():
+    print("Petition categories - `krokai agents --petition <id>` prints the research protocol, `--criterion <id>` "
+          "the protocol for one criterion:")
+    for cid in petitions.available():
+        try:
+            cat = petitions.load(cid)
+        except ValueError as e:
+            print("  %-10s 🔴 %s" % (cid, e))
+            continue
+        print("  %-10s %-6s %s" % (cid, cat["form"], cat["title"]))
+
+
+def cli_protocol(pet, crit):
+    """`krokai agents --petition [<category>] [--criterion <id>]`: 0 printed, 2 refused (nothing printed but why)."""
+    if pet is None:
+        print("--criterion needs --petition <category>: `krokai agents --petition` lists them")
+        return 2
+    if not pet:
+        _list()
+        return 0
+    try:
+        cat = petitions.load(pet)
+        ids = criteria.ids(cat)
+    except ValueError as e:
+        print(str(e))
+        return 2
+    if crit and crit not in [t[0] for t in ids]:
+        print("no criterion %r in %s - its ids: %s" % (crit, pet, ", ".join(t[0] for t in ids)))
+        return 2
+    for line in render(cat, crit or None):
+        print(line)
+    return 0

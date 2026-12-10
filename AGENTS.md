@@ -93,6 +93,12 @@ petition confirm <section> a section's summary says what it argues now (--from: 
                            once it changes)
 petition assemble          join the sections into the letter, byte for byte; `close`
                            names a section the letter does not hold yet
+agents --petition <category> --criterion <id>
+                           the research protocol for ONE criterion of a petition,
+                           printed from krokai's category data: which law to fetch,
+                           the commands in their order (dates, the bank, the research
+                           log, AAO decisions), the mistakes to look for in your own
+                           draft, when to stop. `--petition` alone lists the categories
 appendix                   build the legal appendix ("Нормативная база") from banked
                            entries with a FRESH check() at build time; excluded
                            entries are listed loudly, never silently dropped
@@ -146,6 +152,15 @@ decision: its page 1 must print the non-precedent title, the date in the id and 
 Such a decision binds the parties to that case only and does not create or modify USCIS policy
 or practice (uscis.gov's words, which `check` prints beside each one cited) - never cite it as
 a precedent.
+
+**Research a petition criterion in krokai's order, one criterion at a time.** Measured on AI
+research of EB-1A / O-1 / NIW criteria: plausible work full of the same mistakes - a field that
+drifted mid-argument, a salary compared with another occupation or year, a source the petitioner
+wrote treated as independent, impact shown only inside the employer - and decisions set in
+quotation marks in words the decisions do not print. `krokai agents --petition <category>
+--criterion <id>` prints the order of work for that criterion with the category's law addresses
+and commands filled in, and the mistakes to look for in your own draft. It never prints the law's
+words: those come from the bank, sliced from your copy.
 
 **When a fetch fails, write it down in `SITE-ACCESS.md`.** The matter root carries a
 `SITE-ACCESS.md` created by `krokai init`; it records which publishers this environment can

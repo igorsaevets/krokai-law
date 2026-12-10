@@ -37,6 +37,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   of 38 deliberate breakages of the kind turns its own pins red. A caption number now also binds a file named
   «AAO_InRe_<number>.pdf» (the rule wanted no letter before «in re»). `AGENTS.md` and the matter's assistant
   block list `fetch-aao`; `AGENTS.md` lists `check --aao` and says what such a decision is.
+- **`krokai agents --petition <category> --criterion <id>` prints the research protocol for one criterion**
+  (K267): which law to fetch (the category's addresses, and the rule on eligibility at filing with krokai's own
+  download line), the commands in their order - dates, the petition workspace, the bank, the research log, AAO
+  decisions cited as non-precedent in uscis.gov's words, the check - the mistakes to look for in your own draft
+  (field drift, a comparator of another occupation, measure or year, a self-serving source, popularity with no
+  comparator, impact inside the employer only, an invitation for the achievement, letters as the cornerstone,
+  facts after filing, a non-precedent decision cited as binding, law words not from the bank; national
+  importance borrowed, for the NIW) and when to stop. It is generated from the category data, never typed: the
+  self-test parses every command it prints with krokai's own parser and finds no address the category file does
+  not name, for every category and criterion. No law words and no examples: an example quoted from memory is
+  what krokai exists to catch.
 
 ### Documentation
 - **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),

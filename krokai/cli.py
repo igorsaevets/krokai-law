@@ -1961,7 +1961,13 @@ def cmd_agents(a):
     pointer (in the `init` block) and the content stays in the package, always the installed
     version's own. `data_file` resolves both layouts: the force-included copy inside the wheel,
     or the repository root when running from a clone.
+
+    `--petition <category> [--criterion <id>]` (K267) prints the research protocol for one criterion
+    instead, built from the category data - see `protocol.py` for why it is generated, not prose.
     """
+    if getattr(a, "petition", None) is not None or getattr(a, "criterion", None):
+        from .protocol import cli_protocol
+        return cli_protocol(getattr(a, "petition", None), getattr(a, "criterion", None))
     path = data_file("AGENTS.md")
     if not os.path.isfile(path):
         raise SystemExit("AGENTS.md is missing from this install. Reinstall the package, or run "
@@ -2449,6 +2455,12 @@ def build_parser():
 
     p = sub.add_parser("agents", help="print AGENTS.md - the working discipline for an AI "
                                       "assistant using this toolkit")
+    p.add_argument("--petition", nargs="?", const="", default=None, metavar="CATEGORY",
+                   help="instead, the research protocol for a petition category (EB-1A, EB-1B, EB-2 NIW, "
+                        "O-1A, O-1B): which law to fetch, the commands in their order, the mistakes to look "
+                        "for in your own draft, when to stop; alone, the list of categories")
+    p.add_argument("--criterion", metavar="ID",
+                   help="with --petition: the protocol for one criterion (the ids `petition choose` takes)")
     p.set_defaults(fn=cmd_agents)
 
     p = sub.add_parser("scan-pdfs",
