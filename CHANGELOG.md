@@ -80,6 +80,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «Coming next» list marked as not in the tool yet, three more rows of prior art; one install section instead of two.
 
 ### Changed
+- **Imports are held to layers, and a new upward import fails the self-test** (K194; no behaviour change). Imports
+  placed inside functions had hidden one import cycle through most of the package. `selftest` now reads every module
+  with `ast` - module level, inside functions and `__import__` alike - against a table of layers (primitives,
+  reading files, the text model, judgement, the world outside, commands) and a baseline of the imports that pointed up
+  the day it was written; the baseline may only shrink, so a paid debt cannot come back unseen.
 - **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
   «ALL CLEAR» printed by eight mechanical checks (queue, index, sidecars, gate, bank ledger, inventory, markers,
   placeholders), none of which reads a quotation - so it came after a `check` that never ran, or one that stopped on

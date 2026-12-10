@@ -22036,6 +22036,219 @@ def suite_k185_operator_edge(tmp):
        not unaligned and sorted(changed) == ["today", "tomorrow"] and not hits, "%s | %s" % (changed, hits))
 
 
+# ------------------------------------------------------------------------------------------------
+# 🔴 K194 (2026-12-10): THE IMPORT RATCHET. Imports inside functions (added for start-up time and the optional engines)
+# hid a cycle that tied 40 of the package's modules into one knot - read at module level the package is layered and has
+# no cycle at all (K188 / K210 measured both). The cause was a shared name living in a command module (E-1279's root:
+# `run._read_draft`, `run.SENTINEL_HEAD`, `cli.CLAUDE_BEGIN`): a lower module pulled it, and the command with it, and
+# nothing said no to the next one. This pin reads every krokai/*.py with `ast` - module level, inside functions and
+# `__import__("krokai.x")` alike - and holds each import to IMPORT_LAYERS: a module imports its own layer or a lower
+# one, and no cycle stands outside IMPORT_UP_BASELINE. The baseline is the imports that pointed up the day the pin was
+# written - debt, each with the names it pulls - and it only SHRINKS: an entry the code no longer has turns the pin red,
+# so a debt paid cannot come back unseen. A red «new upward import» is answered by moving the name it pulls down to a
+# module of a lower layer, or - when the table is what is wrong - by placing the module where its imports say it
+# belongs, the reason in the commit; never by widening the baseline. Layer changes made the day it was written, against
+# the K210 draft: `reading` and `address` moved up to judgement (each imports `verify` at module level - the reading
+# list is built from verdicts, an address binding judges a quotation against the place it cites).
+IMPORT_LAYERS = (
+    ("primitives", ("__init__", "_datadir", "citations", "config", "held", "markers", "normalize", "placeholders",
+                    "verdicts")),
+    ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
+    ("the text model", ("corpus", "eoir", "extract", "outbound", "pincite", "redact", "workspace")),
+    ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
+                   "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "library", "mutations", "reading",
+                   "subsections", "verify")),
+    ("the world outside", ("aao", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
+                           "petitions", "precedent", "prompts", "refresh", "review", "roundfolder", "suggest",
+                           "update_check", "upgrade")),
+    ("commands", ("__main__", "cli", "criteria", "protocol", "run")),
+)
+IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
+IMPORT_UP_BASELINE = {
+    ("address", "suggest"): "suggest_for_key",
+    ("bank_add", "run"): "corpus_for",
+    ("checkrecord", "run"): "iter_drafts, _read_draft",
+    ("coverage", "run"): "_read_draft",
+    ("engines", "upgrade"): "detect_layout",
+    ("exhibit_check", "run"): "SENTINELS, SENTINEL_HEAD",
+    ("extract", "exhibit_check"): "text_ids",
+    ("form_dump", "corpus"): "walk_error",
+    ("form_dump", "run"): "SENTINEL",
+    ("petitions", "run"): "corpus_for",
+    ("repair", "corpus"): "walk_error",
+    ("sidecar", "corpus"): "walk",
+    ("sidecar", "run"): "SENTINEL_HEAD",
+    ("upgrade", "cli"): "CLAUDE_BEGIN",
+}
+
+
+def _import_edges(pkg_dir, pkg="krokai"):
+    """{importer: {imported: [(line, inside a function, names)]}} for every module directly in `pkg_dir`, read with
+    `ast` (nothing is imported), at module level and inside functions alike: `import pkg.x`, `from pkg.x import y`,
+    `from .x import y`, `from . import x` / `from pkg import x` (a name that is no module is the package itself,
+    `__init__`), and `__import__` / `import_module` of a literal «pkg.x»."""
+    import ast
+    mods = sorted(f[:-3] for f in os.listdir(pkg_dir) if f.endswith(".py"))
+    out = {m: {} for m in mods}
+
+    def named(names):                       # `from <package> import a, b`: a module each, or the package itself
+        return [(n, ("<module>",)) if n in mods else ("__init__", (n,)) for n in names]
+
+    def targets(node):
+        if isinstance(node, ast.ImportFrom):
+            names = [a.name for a in node.names]
+            mod = node.module or ""
+            if node.level == 0:
+                if mod != pkg and not mod.startswith(pkg + "."):
+                    return []
+                mod = mod[len(pkg) + 1:]
+            return named(names) if not mod else [(mod.split(".")[0], tuple(names))]
+        if isinstance(node, ast.Import):
+            return [((a.name.split(".") + ["__init__"])[1], ("<module>",)) for a in node.names
+                    if a.name == pkg or a.name.startswith(pkg + ".")]
+        if isinstance(node, ast.Call):
+            f = node.func
+            fname = f.id if isinstance(f, ast.Name) else getattr(f, "attr", "")
+            arg = node.args[0] if node.args else None
+            if fname in ("__import__", "import_module") and isinstance(arg, ast.Constant) \
+                    and isinstance(arg.value, str) and (arg.value == pkg or arg.value.startswith(pkg + ".")):
+                return [((arg.value.split(".") + ["__init__"])[1], ("<dynamic>",))]
+        return []
+
+    for m in mods:
+        with io.open(os.path.join(pkg_dir, m + ".py"), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+
+        def visit(node, inside, m=m):
+            for ch in ast.iter_child_nodes(node):
+                ins = inside or isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+                for t, names in targets(ch):
+                    if t in mods and t != m:
+                        out[m].setdefault(t, []).append((ch.lineno, ins, names))
+                visit(ch, ins)
+        visit(tree, False)
+    return out
+
+
+def _sccs(g):
+    """The import cycles of graph `g` ({node: set of nodes}): each strongly connected component of more than one node
+    (Tarjan), sorted."""
+    index, low, stack, on, out = {}, {}, [], set(), []
+
+    def strong(v):
+        index[v] = low[v] = len(index)
+        stack.append(v)
+        on.add(v)
+        for w in sorted(g[v]):
+            if w not in g:
+                continue
+            if w not in index:
+                strong(w)
+                low[v] = min(low[v], low[w])
+            elif w in on:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            comp = []
+            while True:
+                w = stack.pop()
+                on.discard(w)
+                comp.append(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                out.append(sorted(comp))
+    for v in sorted(g):
+        if v not in index:
+            strong(v)
+    return sorted(out)
+
+
+def _layer_problems(pkg_dir, layers, baseline, harness=IMPORT_HARNESS, pkg="krokai"):
+    """What breaks the layering of the package in `pkg_dir`: modules with no layer and layer names with no module, an
+    upward import outside `baseline`, a baseline entry that is no longer an upward import, the harness imported by
+    anything but its callers, and the import cycles left once the baseline's imports are set aside."""
+    edges = _import_edges(pkg_dir, pkg)
+    layer = {m: i for i, (_name, mods) in enumerate(layers) for m in mods}
+    test, callers = harness
+    mods = [m for m in edges if m != test]
+    p = {"unplaced": sorted(m for m in mods if m not in layer), "missing": sorted(m for m in layer if m not in edges),
+         "up": [], "stale": [], "harness": [], "cycles": []}
+    ups = set()
+    for a in mods:
+        for b, rows in sorted(edges[a].items()):
+            if b == test:
+                if a not in callers:
+                    p["harness"].append("%s (line %d)" % (a, rows[0][0]))
+            elif a in layer and b in layer and layer[b] > layer[a]:
+                ups.add((a, b))
+                if (a, b) not in baseline:
+                    line, inside, names = rows[0]
+                    p["up"].append("%s -> %s (%s, line %d: %s)" % (a, b, "inside a function" if inside else "module level",
+                                                                   line, ", ".join(names)))
+    p["stale"] = sorted("%s -> %s" % ab for ab in baseline if ab not in ups)
+    p["cycles"] = _sccs({a: {b for b in edges[a] if b != test and (a, b) not in baseline} for a in mods})
+    return p
+
+
+def suite_k194_import_layers(tmp):
+    """K194: the import ratchet on krokai itself (every module in a layer, no new upward import, the baseline tight, no
+    cycle outside it, the self-test imported by `cli` only) - and the same reader on made-up packages, so a reader that
+    stopped seeing an import inside a function, a dynamic import or a cycle reads red here, not green above."""
+    p = _layer_problems(os.path.dirname(os.path.abspath(__file__)), IMPORT_LAYERS, IMPORT_UP_BASELINE)
+    ok("k194: every krokai module stands in IMPORT_LAYERS, and every name there is a module",
+       not p["unplaced"] and not p["missing"], "no layer: %s | no module: %s" % (p["unplaced"], p["missing"]))
+    ok("k194: no import points to a higher layer outside IMPORT_UP_BASELINE (move the name down; the list only shrinks)",
+       not p["up"], "; ".join(p["up"]))
+    ok("k194: every IMPORT_UP_BASELINE entry is still an upward import in the code",
+       not p["stale"], "paid - remove from IMPORT_UP_BASELINE: %s" % "; ".join(p["stale"]))
+    ok("k194: no import cycle outside IMPORT_UP_BASELINE", not p["cycles"], str(p["cycles"]))
+    ok("k194: only `krokai selftest` (cli) imports the self-test", not p["harness"], "; ".join(p["harness"]))
+
+    layers = (("low", ("__init__", "a")), ("mid", ("b", "c")), ("top", ("d",)))
+    plain = {"__init__.py": "", "a.py": "", "b.py": "from . import a\n", "c.py": "from .a import x\n",
+             "d.py": "from . import b, c\n"}
+
+    def fake(case, files, baseline=None):
+        d = os.path.join(tmp, "k194-pkg", case)
+        os.makedirs(d)
+        merged = dict(plain)
+        merged.update(files)
+        for n, src in merged.items():
+            with io.open(os.path.join(d, n), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(src)
+        return _layer_problems(d, layers, baseline or {}, harness=("selftest", ("d",)))
+
+    def only(q, **want):
+        return all(q[k] == want.get(k, []) for k in q)
+    q = fake("clean", {})
+    ok("k194 control: a layered made-up package reads clean", only(q), str(q))
+    q = fake("up", {"a.py": "from .b import y\n"})
+    ok("k194 control: a module-level import of a higher layer is named, with its line and names",
+       only(q, up=["a -> b (module level, line 1: y)"], cycles=[["a", "b"]]), str(q))
+    q = fake("inside", {"b.py": "from . import a\n\n\ndef f():\n    from krokai.d import z\n    return z\n"})
+    ok("k194 control: an import of a higher layer INSIDE a function is named (the cycle K188 found hid there)",
+       q["up"] == ["b -> d (inside a function, line 5: z)"], str(q))
+    q = fake("dynamic", {"a.py": "X = __import__('krokai.c', fromlist=['c'])\n", "b.py": "import krokai.d\n"})
+    ok("k194 control: `__import__(\"krokai.c\")` and `import krokai.d` are imports too",
+       [u.split(" (")[0] for u in q["up"]] == ["a -> c", "b -> d"], str(q))
+    q = fake("init", {"__init__.py": "from .d import main\n"})
+    ok("k194 control: the package's own `__init__` importing a command is an upward import",
+       [u.split(" (")[0] for u in q["up"]] == ["__init__ -> d"], str(q))
+    q = fake("debt", {"a.py": "def f():\n    from .d import q\n    return q\n"}, baseline={("a", "d"): "q"})
+    ok("k194 control: an upward import IN the baseline stays quiet, and its cycle is set aside", only(q), str(q))
+    q = fake("paid", {}, baseline={("a", "d"): "q"})
+    ok("k194 control: a baseline entry the code no longer has reads red (the list only shrinks)",
+       only(q, stale=["a -> d"]), str(q))
+    q = fake("new", {"e.py": ""})
+    ok("k194 control: a module with no layer reads red", only(q, unplaced=["e"]), str(q))
+    q = fake("ring", {"b.py": "from . import a, c\n", "c.py": "from .b import w\n"})
+    ok("k194 control: two modules of one layer importing each other read as a cycle",
+       only(q, cycles=[["b", "c"]]), str(q))
+    q = fake("harness", {"selftest.py": "from . import d\n", "b.py": "from . import a, selftest\n"})
+    ok("k194 control: the self-test imported by a module that is not its caller reads red; its own imports do not",
+       only(q, harness=["b (line 1)"]), str(q))
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -22155,6 +22368,7 @@ def main():
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)
+        suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)
