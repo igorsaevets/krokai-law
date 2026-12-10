@@ -65,60 +65,10 @@ __all__ = ["parse_addresses", "parse_bank_entries", "related", "sub_levels",
            "USC_TO_INA", "MINE", "UNAPPLIED", "PARAPHRASE", "UNPARSED", "AMBIGUOUS",
            "BASE_LEN", "SUB_THRESHOLD"]
 
-# ---------------------------------------------------------------------------------- USC -> INA
-# Title 8 of the U.S. Code is the codification of the Immigration and Nationality Act. The two
-# citation systems name the same provisions, and a document that cites `8 U.S.C. § 1255(k)` and a
-# bank entry that cites «section 245(k) of the Act» are talking about the same law - but their
-# fine keys are different tuples, and the coverage check will miss the mine unless one is folded
-# into the other. Measured in the sister project: an empty MINES section under `USC_TO_INA=None`
-# hid a hit the panel later caught by hand.
-#
-# The mapping is authoritative (USCIS publishes it under the same name it uses on the code) and
-# is deliberately restricted to the sections a working immigration practice cites. Adding a row
-# does not risk over-firing - the map is one-to-one - and a missing row degrades to "no INA fold"
-# for that section, not to a wrong fold. If a section needed here is not in the table, add the
-# row; do not paper over it with a heuristic.
-USC_TO_INA = {
-    "1101": "101", "1102": "102", "1103": "103", "1104": "104",
-    "1151": "201", "1152": "202", "1153": "203", "1154": "204", "1155": "205",
-    "1157": "207", "1158": "208", "1159": "209",
-    "1181": "211", "1182": "212", "1183": "213", "1184": "214", "1185": "215",
-    "1186a": "216", "1186b": "216A",
-    "1187": "217", "1188": "218", "1189": "219",
-    "1201": "221", "1202": "222", "1203": "223",
-    "1225": "235", "1226": "236", "1227": "237", "1228": "238",
-    "1229": "239", "1229a": "240", "1229b": "240A", "1229c": "240B",
-    "1231": "241", "1232": "241A",
-    "1252": "242", "1253": "243", "1254a": "244",
-    "1255": "245", "1255a": "245A", "1256": "246", "1257": "247",
-    "1258": "248", "1259": "249",
-    "1281": "251", "1282": "252", "1283": "253", "1284": "254", "1285": "255",
-    "1286": "256", "1287": "257", "1288": "258",
-    "1301": "261", "1302": "262", "1303": "263", "1304": "264", "1305": "265",
-    "1306": "266",
-    "1321": "271", "1322": "272", "1323": "273", "1324": "274",
-    "1324a": "274A", "1324b": "274B", "1324c": "274C",
-    "1325": "275", "1326": "276", "1327": "277", "1328": "278", "1329": "279",
-    "1330": "280",
-    "1361": "291", "1362": "292", "1363": "293",
-    "1401": "301", "1402": "302", "1403": "303", "1404": "304", "1405": "305",
-    "1406": "306", "1407": "307", "1408": "308", "1409": "309",
-    "1421": "310", "1422": "311", "1423": "312", "1424": "313",
-    "1427": "316", "1428": "317", "1429": "318", "1430": "319",
-    "1431": "320", "1432": "321", "1433": "322", "1434": "323", "1435": "324",
-    "1436": "325", "1437": "326", "1438": "327", "1439": "328", "1440": "329",
-    "1441": "330", "1442": "331", "1443": "332", "1444": "333", "1445": "334",
-    "1446": "335", "1447": "336", "1448": "337", "1449": "338",
-    "1451": "340", "1452": "341", "1453": "342", "1454": "343", "1455": "344",
-    "1481": "349", "1482": "350", "1483": "351",
-    "1501": "358", "1502": "359", "1503": "360", "1504": "361",
-    "1521": "411",
-    "1601": "501", "1602": "502",
-}
-
-# The reverse. Two names for one home, computed - not restated - so a fix on the source lands on
-# the mirror at import.
-INA_TO_USC = {v.lower(): k for k, v in USC_TO_INA.items()}
+# K194b (2026-12-10): the USC <-> INA section map, and the incident behind it, lives in `citations` (a primitive)
+# so `suggest` reads it without importing this module - the last import cycle ran address -> suggest ->
+# coverage -> address. Imported back here: the same objects.
+from .citations import USC_TO_INA, INA_TO_USC  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------------------------- regexes

@@ -150,7 +150,7 @@ def _ina(key):
     extraction and the USC path works. Look up the USC section on the fly so the note is
     concrete (`INA § 245 is 8 U.S.C. § 1255`) rather than a generic pointer with a `?`.
     """
-    from .coverage import INA_TO_USC
+    from .citations import INA_TO_USC        # K194b: the map's home, not coverage
     section = key[1] if len(key) > 1 else ""
     usc_section = INA_TO_USC.get(section.lower(), "?")
     note = ("route through the USC twin - INA § %s is 8 U.S.C. § %s, and the coverage "
