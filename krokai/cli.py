@@ -256,6 +256,8 @@ def cmd_check(a):
     check_pass(a, cfg, res)                     # K043c: federal reporter citations - opt-in network; never in the exit code
     from .currency import check_pass as currency_pass
     currency_pass(a, cfg, res)                  # K193b: eCFR's changes after your copy - opt-in network; never in it either
+    from .aao import check_pass as aao_pass
+    aao_pass(a, cfg, res)                       # K042b: AAO non-precedent decisions - opt-in network; never in it either
     bad, unknown = print_summary(res, cfg["language"])
     out = a.out or os.path.join(cfg.root, "reports",
                                 "check-" + __import__("time").strftime("%Y-%m-%d-%H%M"))
@@ -823,6 +825,49 @@ def cmd_fetch_precedent(a):
     # both to be distinguishable.
     stage = (meta_or_reason or {}).get("stage")
     return {"refuse": 2, "fetch": 3, "read": 4, "verify": 5}.get(stage, 1)
+
+
+def cmd_fetch_aao(a, printer=print, sleep=None):
+    """K042b: download an AAO non-precedent decision by its uscis.gov file id - the URL built from the id, robots.txt
+    first, paced - and keep it only when its own page 1 prints the non-precedent title, the id's date and the folder's
+    category (`aao.identity`). A sibling of `fetch-precedent`, not a flag of it: that command's three required
+    criteria guard the «another Smith» download and stay required."""
+    import random
+    import time as _time
+    from . import aao
+    from .citations import load_packs
+    from .config import load
+    from .precedent import fetch_precedent
+    from .refresh import read_robots
+
+    p = aao.parse_id(a.id)
+    if not p:
+        printer("🔴 «%s» is not an AAO file id (MMMDDYYYY_NN + a folder code + three digits, e.g. OCT282099_05B2203)"
+                " - nothing asked" % a.id)
+        return 2
+    url = aao.url_of(p["id"])
+    if not url:
+        printer("🔴 krokai does not know uscis.gov's folder for the code %s (known: %s) - nothing asked. uscis.gov's "
+                "«AAO Non-Precedent Decisions» list (Decision Category, Year) links the PDF; then `krokai "
+                "fetch-precedent <its URL> --party <the id> --subject <the category> --court \"Administrative Appeals "
+                "Office\"`." % (p["code"], ", ".join(sorted(aao.FOLDERS))))
+        return 2
+    cfg = load(a.dir)
+    rb = read_robots(aao.BASE, same_host=True)
+    if not rb.reachable or not rb.allows(url):
+        printer("🔴 %s - nothing downloaded" % (rb.note if not rb.reachable else "robots.txt disallows " + url))
+        return 3
+    wait = max(rb.delay or 0.0, random.uniform(*aao.PACE))
+    printer("robots.txt read; waiting %.0f s before the download (uscis.gov asks %s s between requests)"
+            % (wait, "%g" % rb.delay if rb.delay else "no delay"))
+    (sleep or _time.sleep)(wait)
+    ok, dest, meta = fetch_precedent(
+        url, party=p["id"], subject=aao.FOLDERS[p["code"]][1], court="AAO non-precedent decision, %s"
+        % aao.printed_date(p), root=cfg.root, cfg=cfg, packs=load_packs(cfg["citation_packs"]), dest_dir=a.into,
+        timeout=a.timeout, printer=printer, identity=lambda text: aao.identity(text, p["id"]))
+    if ok:
+        return 0
+    return {"refuse": 2, "fetch": 3, "read": 4, "verify": 5}.get((meta or {}).get("stage"), 1)
 
 
 # ------------------------------------------------------------------------------- sidecar
@@ -2069,6 +2114,11 @@ def build_parser():
                         "after the date of your copy (robots.txt first, a random 3-11 s between requests). Sends "
                         "title and part numbers only; kept in .krokai/ecfr.json, which every later check reads "
                         "offline; never a verdict or the exit code")
+    p.add_argument("--aao", action="store_true",
+                   help="network, opt-in: ask uscis.gov (a HEAD, robots.txt first, 10-11 s apart) whether each cited "
+                        "AAO non-precedent decision file id (OCT282099_05B2203) is at the URL krokai builds from it. "
+                        "Sends the ids only; kept in .krokai/aao.json, which every later check reads offline; a 404 "
+                        "is never \"does not exist\"; never a verdict or the exit code")
     p.set_defaults(fn=cmd_check)
 
     p = common(sub.add_parser("quote", help="check ONE quotation, right now"))
@@ -2187,6 +2237,16 @@ def build_parser():
                    help="the host is not on any list this tool knows; you have looked at it")
     p.add_argument("--timeout", type=int, default=45)
     p.set_defaults(fn=cmd_fetch_precedent)
+
+    p = common(sub.add_parser(
+        "fetch-aao",
+        help="download an AAO non-precedent decision by its uscis.gov file id AND prove page 1 prints its date "
+             "and category"))
+    p.add_argument("id", help="the decision's file id as uscis.gov names the PDF, e.g. OCT282099_05B2203")
+    p.add_argument("--into", metavar="DIR",
+                   help="destination folder (default: the matter's first «sources» folder, law/)")
+    p.add_argument("--timeout", type=int, default=45)
+    p.set_defaults(fn=cmd_fetch_aao)
 
     p = common(sub.add_parser("sidecar", help="extract PDF text next to each PDF so grep sees it"))
     p.add_argument("--force", action="store_true")

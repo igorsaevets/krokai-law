@@ -3,7 +3,7 @@
   "name": "US immigration: INA, USCIS Policy Manual, FAM, BIA precedent",
   "_doc": "Load ALONGSIDE us-federal, never instead of it. This pack adds the citation systems that are specific to immigration practice; the CFR and U.S. Code shapes those citations resolve into live in the base pack.",
 
-  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bVol(?:ume|\\.)?\\s*\\d{1,2}\\W{1,4}(?:Pt\\.?|Part)\\s*[A-Z]\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}|\\bPA[-\\s]\\s?20\\d{2}-\\d|\\bAFM\\b|Field\\s+Manual|SEVP\\s+Policy\\s+Guidance|\\bPG\\s?\\d{4}-\\d{2}",
+  "primary_hint": "USCIS-PM|\\b\\d{1,2}\\s*PM\\b|\\bVol(?:ume|\\.)?\\s*\\d{1,2}\\W{1,4}(?:Pt\\.?|Part)\\s*[A-Z]\\b|\\bFAM\\b|I\\s?&\\s?N\\s*Dec|\\bINA\\b|Matter of|\\bPM-\\d{3}-\\d{4}|HQ[A-Z]{2,6}|\\bPA[-\\s]\\s?20\\d{2}-\\d|\\bAFM\\b|Field\\s+Manual|SEVP\\s+Policy\\s+Guidance|\\bPG\\s?\\d{4}-\\d{2}|(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\d{6}_\\d{2}[A-Z]\\d{4}|\\bIn\\s+Re:?\\s*\\d{6,10}",
 
   "_official_domains": "The agencies this pack's citations resolve to. Merged into the review grounding so `uscis.com` - the exact agency name in a foreign zone, measured walking past a labels-only detector - is flagged for a human. Registrable domains only: `travel.state.gov` is already covered by `state.gov` for suffix purposes, and deriving `travel` as a name would put a warning on `travel.com`. 🔴 `ice.gov` is left out ON PURPOSE: `ice` is an English word and a whole-label match on it would flag a commodities exchange and half of Iceland; ICE pages still classify as official through the `.gov` suffix - only the name-impersonation warning is not extended to it. K102: the bare zone `gov` below is what makes that true for `fetch` - until it, only `krokai review` (channels.json lists `.gov`) saw ICE as official, and `fetch` refused ice.gov and cdc.gov (the I-693 Technical Instructions) as lookalikes with no flag.",
   "official_domains": ["gov", "uscis.gov", "justice.gov", "state.gov", "dhs.gov", "cbp.gov"],
@@ -175,6 +175,34 @@
         "file_match": [
           {"where": "filename_flat", "all": ["{g1}"]},
           {"where": "body", "regex_all": [{"pattern": "PM-{g1}", "min_count": 1}]}
+        ]
+      }
+    },
+    {
+      "_what": "K042b (2026-12-10): an AAO NON-precedent decision by uscis.gov's own file id - the decision's date, a running number, a folder code and three digits («OCT282099_05B2203»; `krokai/aao.py` says what was measured). The id is the PDF's file name on uscis.gov, so a file on disk IS the decision when its NAME carries the id; page 1 prints a caption number of its own, never the id. Precedent AAO decisions are I&N Dec. citations (the shapes above).",
+      "sample": "the AAO dismissed in OCT282099_05B2203 the appeal",
+      "regex": "(?<![A-Za-z0-9])((?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\d{6}_\\d{2}[A-Z]\\d{4})(?![A-Za-z0-9])",
+      "address": {
+        "kind": "aao",
+        "groups": [1],
+        "label": "AAO %s",
+        "label_upper": true,
+        "file_match": [
+          {"where": "filename_flat", "all": ["{g1}"]}
+        ]
+      }
+    },
+    {
+      "_what": "K042b: the caption number page 1 of an AAO non-precedent decision prints, «In Re: 99999999» - 13 of 13 measured files print it at character 106 of their text, once. A file IS that decision when page 1 prints it (the first 300 characters) or its name does; a decision that CITES another caption further down is not it (K104's rule for every decision kind).",
+      "sample": "as the AAO held in In Re: 99999999 the evidence",
+      "regex": "\\bIn\\s+Re:?\\s*(\\d{6,10})(?![0-9])",
+      "address": {
+        "kind": "aaocap",
+        "groups": [1],
+        "label": "AAO In Re: %s",
+        "file_match": [
+          {"where": "body_top", "chars": 300, "regex_all": [{"pattern": "\\bin\\s*re:?\\s*{g1}(?![0-9])", "min_count": 1}]},
+          {"where": "filename_flat", "regex_all": [{"pattern": "(?<![a-z])inre{g1}(?![0-9])", "min_count": 1}]}
         ]
       }
     },

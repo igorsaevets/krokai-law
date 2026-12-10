@@ -296,7 +296,8 @@ class Pack(object):
         a = self._by_kind.get(key[0])
         if a and a.get("label"):
             try:
-                return a["label"] % tuple(key[1:])
+                # K042b: a key is lower-cased (`keys`); an AAO file id is printed as uscis.gov names the file.
+                return a["label"] % tuple(str(x).upper() if a.get("label_upper") else x for x in key[1:])
             except TypeError:
                 pass
         return " ".join(str(x) for x in key)

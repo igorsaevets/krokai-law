@@ -12,6 +12,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Added
+- **AAO non-precedent decisions are a citation kind** (K042b). EB-1A / EB-1B / NIW / O-1 drafts and AI chats cite
+  them by uscis.gov's file id (`OCT282099_05B2203`) or by the caption number page 1 prints (`In Re: 99999999`); krokai
+  had no address, no label, no download and no existence check for them. Now:
+  - the us-immigration pack reads both as addresses - a file IS the decision when its NAME carries the id, or when
+    page 1 prints the caption (a decision that cites another caption further down is not it), so a quotation cited
+    by the id is read at that decision's file;
+  - `check` prints a block (REPORT.md, result.json `aao`) that quotes uscis.gov's own words for what such a decision
+    is - «binding on the parties involved in the case, but do not create or modify USCIS policy or practice» - with
+    each cited decision, its category and date read off the id, and whether a file in your sources is it; never a
+    verdict or the exit code;
+  - `krokai fetch-aao <ID>` builds the URL from the id (the folders of B2 / B3 / B5 / D8, the year in the id),
+    reads robots.txt first, waits uscis.gov's Crawl-delay, and keeps the PDF only when its own page 1 prints the
+    non-precedent title, the id's date and the category - never the form number, which the decisions' OCR text
+    layers misread («1-140»);
+  - `check --aao` (network, opt-in) asks uscis.gov with a HEAD whether each cited id is at the URL krokai builds,
+    10-11 s apart, kept in `.krokai/aao.json` for later checks. A 404 reads «not at the address krokai builds» and
+    names the causes - a typo, another folder or year, a decision not posted yet (the measured decisions were
+    posted 23-79 days after their date) - never «does not exist».
+
 ### Documentation
 - **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),
   an answer to «AI without hallucinations?» that quotes the study of tools sold as «hallucination-free», a use case

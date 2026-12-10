@@ -19385,6 +19385,180 @@ def suite_k266c_petition_selection(tmp):
     pin("a typo'd key is named 🔴 - it declares nothing", typo)
 
 
+def suite_k042b_aao(tmp):
+    """K042b: AAO non-precedent decisions - the pack's `aao` (file id) and `aaocap` («In Re:» caption) addresses, the
+    label block in uscis.gov's own words, `fetch-aao`'s page-1 identity, `check --aao`'s HEAD with its cache - and a
+    404 never «does not exist». Every id and caption below is INVENTED (year 2099). No network: stand-ins answer."""
+    import json
+    import subprocess as _sp
+    import types
+    try:
+        from krokai import aao
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        aao = None
+    from krokai import precedent, refresh
+    from krokai.citations import load_packs
+    from krokai.config import TEMPLATE, load
+    packs = load_packs(["us-federal", "us-immigration"])
+    fid, cap, cap2 = "OCT282099_05B2203", "99999999", "99999998"
+    keys = packs.keys(["the AAO in %s held" % fid, "In Re: %s" % cap])
+    ok("k042b the pack reads an AAO file id and an «In Re:» caption as addresses; the id is printed as uscis.gov "
+       "names the file", ("aao", fid.lower()) in keys and ("aaocap", cap) in keys
+       and packs.label(("aao", fid.lower())) == "AAO " + fid, (sorted(keys), packs.label(("aao", fid.lower()))))
+    fm = lambda k, name, body="": packs.file_matches(k, name, body)             # noqa: E731
+    head = ("Non-Precedent Decision of the\nAdministrative Appeals Office\nU.S. Citizenship\nand Immigration\nServices\n"
+            "In Re: %s\nDate: OCT. 28, 2099\nAppeal of U.S. Citizenship and Immigration Services (USCIS) Decision\n"
+            "Form 1-140, Immigrant Petition for Alien Workers (Extraordinary Ability)\n" % cap)
+    ok("k042b a file IS the decision when its NAME carries the id - never a longer id or another running number",
+       fm(("aao", fid.lower()), fid + ".pdf") and fm(("aao", fid.lower()), "AAO-" + fid + " copy.pdf")
+       and not fm(("aao", fid.lower()), "OCT282099_05B22031.pdf") and not fm(("aao", fid.lower()),
+                                                                            "OCT282099_06B2203.pdf"))
+    ok("k042b a caption binds where page 1 prints it (the first 300 characters), never where a decision CITES it",
+       fm(("aaocap", cap), "decision.txt", head) and not fm(("aaocap", cap), "other.txt", "x" * 400 + head)
+       and not fm(("aaocap", cap2), "decision.txt", head))
+    if aao is None:
+        ok("k042b krokai.aao exists", False)
+        return
+    ok("k042b the URL is built from the id: the code's folder and the year in the id; an unknown code builds none",
+       aao.url_of(fid) == "https://www.uscis.gov/sites/default/files/err/B2%20-%20Aliens%20with%20Extraordinary%20"
+                          "Ability/Decisions_Issued_in_2099/OCT282099_05B2203.pdf"
+       and aao.url_of("MAR032099_01H2212") is None and aao.parse_id("OCT282099-05B2203") is None,
+       aao.url_of(fid))
+    good, rows = aao.identity(head, fid)
+    unpadded, _r = aao.identity(head.replace("OCT. 28", "JAN. 2"), "JAN022099_01B2203")
+    wrong, wrows = aao.identity(head.replace("OCT. 28", "OCT. 29"), fid)
+    nocat, crows = aao.identity(head.replace("(Extraordinary Ability)", "(Skilled Worker)"), fid)
+    notitle, trows = aao.identity(head.replace("Non-Precedent", "Precedent"), fid)
+    ok("k042b page-1 identity: title + the id's date (day padded or not) + the category - with an OCR «1-140» it "
+       "still holds (the form number is never asked)", good and unpadded and not rows, rows)
+    ok("k042b page-1 identity refuses another date, another category, a page with no non-precedent title - and says "
+       "what page 1 prints instead", not wrong and wrows[0][0] == "date" and "OCT. 29, 2099" in wrows[0][2]
+       and not nocat and crows[0][0] == "category" and not notitle and trows[0][0] == "title", (wrows, crows, trows))
+
+    # fetch_precedent's identity hook: kept only when page 1 proves it (a stand-in `requests` serves the bytes)
+    class _Resp(object):
+        def __init__(self, url, data, code=200, ctype="text/plain", lm=""):
+            self.url, self.status_code, self.content = url, code, data
+            self.headers = {"Content-Type": ctype, "Last-Modified": lm}
+
+    def matter(name):
+        m = os.path.join(tmp, "k042b-" + name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(m, d))
+        io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps(dict(TEMPLATE)))
+        return m
+
+    sentence = ("The record does not establish that the beneficiary's contributions were of major significance to "
+                "the field as a whole.")
+    body = (head + (sentence + "\n") * 3).encode("utf-8")
+    url = aao.url_of(fid)[:-4] + ".txt"
+
+    def fetch(m, data):
+        fake = types.ModuleType("requests")
+        fake.get = lambda u, **kw: _Resp(u, data)
+        real_mod, out = sys.modules.get("requests"), []
+        sys.modules["requests"] = fake
+        try:
+            res = precedent.fetch_precedent(url, fid, "I-140", "AAO", m, cfg=load(m), packs=packs, printer=out.append,
+                                            identity=lambda t: aao.identity(t, fid))
+        finally:
+            if real_mod is not None:
+                sys.modules["requests"] = real_mod
+            else:
+                sys.modules.pop("requests", None)
+        return res, "\n".join(out)
+
+    m1 = matter("keep")
+    (k1, d1, _m), o1 = fetch(m1, body)
+    m2 = matter("refuse")
+    (k2, d2, why2), o2 = fetch(m2, body.replace(b"OCT. 28", b"OCT. 29"))
+    ok("k042b fetch: kept in law/ when page 1 proves it; refused, nothing kept, when the date differs - with the date "
+       "page 1 prints", k1 and d1 and os.path.dirname(d1) == os.path.join(m1, "law") and not k2 and d2 is None
+       and (why2 or {}).get("stage") == "verify" and "OCT. 29, 2099" in o2
+       and not [f for f in os.listdir(os.path.join(m2, "law"))], (o1[-300:], o2[-300:]))
+    from krokai import cli as _cli
+    said = []
+    r_bad = _cli.cmd_fetch_aao(types.SimpleNamespace(id="OCT28_05B2203", dir=m1, into=None, timeout=5),
+                               printer=said.append)
+    r_unk = _cli.cmd_fetch_aao(types.SimpleNamespace(id="MAR032099_01H2212", dir=m1, into=None, timeout=5),
+                               printer=said.append)
+    ok("k042b fetch-aao refuses a malformed id and an unknown folder code before any request (exit 2)",
+       r_bad == 2 and r_unk == 2 and "not an AAO file id" in said[0] and "folder for the code H2" in said[1], said)
+
+    # check --aao: robots first, a HEAD per id, paced; the cache; 404 never «does not exist»
+    class _RB(object):
+        reachable, delay, note = True, 10.0, "robots.txt read"
+
+        def allows(self, u):
+            return True
+
+    heads, waits = [], []
+    answer = {"OCT282099_05B2203": (200, "application/pdf", "Tue, 24 Nov 2099 10:00:00 GMT"),
+              "JAN012099_99B2203": (404, "text/html", ""), "FEB022099_01B5203": (200, "text/html", "")}
+    fake = types.SimpleNamespace(head=lambda u, **kw: heads.append(u) or _Resp(
+        u, b"", *answer[[i for i in answer if i in u][0]]))
+    real_rr = refresh.read_robots
+    refresh.read_robots = lambda base, **kw: _RB()
+    clock = lambda: 4100000000.0 + 18 * 86400.0 * 0                            # noqa: E731  (2099-12-03)
+    m3 = matter("ask")
+    try:
+        ans, run = aao.ask(list(answer) + ["MAR032099_01H2212"], m3, requests_mod=fake, sleep=waits.append,
+                           clock=clock)
+        ans2, run2 = aao.ask(list(answer), m3, requests_mod=fake, sleep=waits.append, clock=clock)
+    finally:
+        refresh.read_robots = real_rr
+    dec = {"answers": ans, "cites": []}
+    g = lambda i: {"kind": "file id", "id": i}                                   # noqa: E731
+    l404 = aao.uscis_line(g("JAN012099_99B2203"), dec)
+    ok("k042b check --aao: robots first, one HEAD per buildable id, 10 s or more apart; posted / not at the address / "
+       "not a PDF kept; an unknown code never asked", len(heads) == 3 and all(w >= 10.0 for w in waits)
+       and ans["OCT282099_05B2203"]["status"] == "posted" and ans["JAN012099_99B2203"]["status"] ==
+       "not at the address" and ans["FEB022099_01B5203"]["status"] == "not a PDF"
+       and "MAR032099_01H2212" not in ans and os.path.exists(os.path.join(m3, ".krokai", "aao.json")),
+       (heads, waits, run))
+    ok("k042b the cache: the next run asks nothing posted and nothing «not at the address» younger than a week",
+       run2["requests"] == 0 and run2["from_cache"] == 3, run2)
+    ok("k042b a 404 reads «NOT at the address krokai builds» and «not «does not exist»» - never a bare «does not "
+       "exist»; a posted decision names its posting day", "NOT at the address krokai builds" in l404
+       and "this is not «does not exist»" in l404 and "posted 2099-11-24" in aao.uscis_line(g(fid), dec), l404)
+    young = aao.uscis_line(g("NOV202099_01B2203"), {"answers": {"NOV202099_01B2203": {
+        "status": "not at the address", "code": 404, "asked": "2099-12-03T00:00:00Z"}}})
+    ok("k042b a 404 on a decision younger than ~80 days says it may not be posted yet",
+       "may not be posted yet" in young and "13 days" in young, young)
+
+    # the block, end to end: `check` prints it offline; the exit code is the same without it
+    m4 = matter("check")
+    io.open(os.path.join(m4, "law", fid + ".txt"), "w", encoding="utf-8").write(head + (sentence + "\n") * 3)
+    io.open(os.path.join(m4, "law", "decision-b.txt"), "w", encoding="utf-8").write(
+        head.replace(cap, "99999997").replace("OCT. 28", "OCT. 27") + ("Another decision's text.\n" * 5))
+    io.open(os.path.join(m4, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(
+        'The AAO found that "%s" %s.\n\nIt also cited In Re: %s and In Re: 99999997, and MAR032099_01H2212.\n'
+        % (sentence, fid, cap2))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", m4], cwd=here, capture_output=True, text=True,
+                env=dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0"), encoding="utf-8",
+                errors="replace", timeout=240)
+    out = (r.stdout or "") + (r.stderr or "")
+    ok("k042b check prints the block in uscis.gov's words: the id bound by its file name, a caption bound by page 1, "
+       "a caption no file prints, an unknown folder - never in the exit code",
+       r.returncode == 0 and "binding on the parties involved in the case, but do not create or modify USCIS policy "
+       "or practice" in out and "%s - I-140 (Extraordinary Ability), decided OCT. 28, 2099 - a file in your sources: "
+       "yes" % fid in out and "In Re: 99999997 - a caption number - a file in your sources: yes" in out
+       and "In Re: %s - a caption number - a file in your sources: no" % cap2 in out
+       and "folder for the code H2" in out and "existence not asked" in out, (r.returncode, out[-1500:]))
+    res = {}
+    outs = [os.path.join(m4, "reports", d) for d in os.listdir(os.path.join(m4, "reports"))] \
+        if os.path.isdir(os.path.join(m4, "reports")) else []
+    for d in outs:
+        p = os.path.join(d, "result.json")
+        if os.path.exists(p):
+            res = json.load(io.open(p, encoding="utf-8"))
+    row = (res.get("rows") or [{}])[0]
+    ok("k042b a quotation cited by the id is read at that decision's file: VERIFIED, address MATCHED to AAO <id>",
+       row.get("verdict") == "VERIFIED" and (row.get("address") or {}).get("matched") == "AAO " + fid
+       and len((res.get("aao") or {}).get("cites") or ()) == 4, (row.get("verdict"), row.get("address")))
+
+
 def suite_k277_quoted_place(tmp):
     """K277: a quotation's rings, attachment, kind, address and pincite are read at the place the extractor found it
     QUOTED - not where its first 60 characters stand first (a paraphrase before it, an earlier quotation that opens
@@ -21544,6 +21718,7 @@ def main():
         suite_k266b_petition_workspace(tmp)
         suite_k266c_petition_selection(tmp)
         suite_k277_quoted_place(tmp)
+        suite_k042b_aao(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)

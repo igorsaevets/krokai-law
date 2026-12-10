@@ -29,6 +29,7 @@ import time
 
 from . import __version__
 from . import address as addr_mod
+from . import aao as aao_mod
 from . import courtlistener as cl_mod
 from . import eoir as eoir_mod
 from . import exhibit_figures as exf_mod
@@ -504,6 +505,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     eds = editions(cfg, packs, unexamined)                        # K028
     decs = eoir_mod.scan(docs, packs, keymap)                     # K043b: I&N citations vs EOIR's lists
     fed = cl_mod.scan(docs)                                       # K043c: federal reporter citations, offline
+    aao = aao_mod.scan(docs, packs, keymap, cfg.root)             # K042b: AAO non-precedent decisions, offline
 
     grid = {t: {s: 0 for s in ORDER} for t in "ABCD"}
     for r in rows:
@@ -520,6 +522,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "subsections": subs,                                  # K198b
             "currency": cur,                                      # K193b
             "editions": eds, "decisions": decs, "federal": fed,
+            "aao": aao,                                           # K042b
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
             "seconds": round(time.time() - t0, 1),
@@ -1470,6 +1473,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += _editions_md(res)
     md += eoir_mod.report_md(res.get("decisions"))                # K043b
     md += cl_mod.report_md(res.get("federal"))                    # K043c
+    md += aao_mod.report_md(res.get("aao"))                       # K042b
     md += pin_mod.report_md(res["rows"])                          # K111b: every verdict, VERIFIED included
     md += sub_mod.report_md(res.get("subsections"))               # K198b: every verdict as well
     md += cur_mod.report_md(res.get("currency"))                  # K193b
@@ -1609,6 +1613,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "editions": res.get("editions") or {},
                "decisions": res.get("decisions") or {},                                     # K043b
                "federal": res.get("federal") or {},                                         # K043c
+               "aao": res.get("aao") or {},                                                 # K042b
                "corpus_files": len(c.paths),
                "corpus_derived": [os.path.relpath(p, cfg.root) for p in c.excluded_derived],
                "corpus_derived_why": {os.path.relpath(p, cfg.root): w                      # K091

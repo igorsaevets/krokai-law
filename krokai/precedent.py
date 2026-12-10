@@ -240,7 +240,7 @@ def _delete_from_inbox(inbox_path, printer):
 
 
 def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
-                    dest_dir=None, allow_unknown=False, timeout=45, printer=print):
+                    dest_dir=None, allow_unknown=False, timeout=45, printer=print, identity=None):
     """Download a precedent and keep it only if it names the party, subject and court.
 
     Returns `(True, dest_path, meta)` on success, `(False, None, reason_dict)` on failure.
@@ -314,7 +314,25 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
         _delete_from_inbox(inbox_path, printer)
         return False, None, {"stage": "read", "reason": "no extractable text"}
 
-    ok, missing = verify_criteria(text, party, subject, court)
+    # 🔴 K042b: an AAO non-precedent decision proves itself on PAGE 1 (`aao.identity`: the non-precedent title, the
+    # file id's date, the folder's category words) - three free-text criteria anywhere in 200 KB cannot say «the day
+    # padded or not» or «one of these category words», and «Form I-140» reads «1-140» in 4 of 10 OCR layers.
+    if identity is not None:
+        ok, rows = identity(text)
+        if not ok:
+            printer("")
+            printer("🔴 NOT KEPT - page 1 does not prove this is the decision asked for:")
+            for what, expected, instead in rows:
+                printer("   %-9s expected «%s» - %s" % (what, expected, instead))
+            if _ocr_note(inbox_path):
+                printer("   🟡 %s" % _ocr_note(inbox_path))
+            printer("   Nothing kept.")
+            _delete_from_inbox(inbox_path, printer)
+            return False, None, {"stage": "verify", "reason": "identity not proven",
+                                 "missing": [(w, e) for w, e, _i in rows]}
+        missing = []
+    else:
+        ok, missing = verify_criteria(text, party, subject, court)
     if not ok:
         head = _normalise_for_search(text[:SEARCH_HEAD_BYTES])
         rows = [(label, value) + _explain(text, head, label, value) for label, value in missing]
@@ -366,6 +384,8 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
         "verified_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "search_head_bytes": SEARCH_HEAD_BYTES,
     }
+    if identity is not None:                       # K042b: proved on page 1, not by the three strings above
+        meta_out["verified_criteria"]["identity"] = "page 1: the non-precedent title, the id's date, the category"
     dest_root, searched = _destination(root, cfg, dest_dir)
     if searched:
         # K232: the same bytes already in the sources (`fetch` + `intake` took this decision in, or a copy by hand)
