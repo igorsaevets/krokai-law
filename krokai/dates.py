@@ -43,10 +43,13 @@ import time
 
 LOG = os.path.join(".krokai", "research.json")
 RUN_RECORD = "refresh.json"
-# `close`'s advisory: a law file not confirmed at the publisher within this many days. Measured 2026-12-09 on the Policy
+# `close`'s advisory: a law file not confirmed at the publisher within this many days. The owner's choice (2026-12-10:
+# «Порог close, давай изменим с 7 дней, на 20 дней») over the measured cadence it started from - 2026-12-09, the Policy
 # Manual's own updates page: 20 distinct update days in the last 12 months, the median gap between two of them 7 days
-# (max 137); and `currency.STALE_DAYS` - past 7 days a plain `check` never repeats eCFR's «no change».
-STALE_DAYS = 7
+# (max 137). A 7-day line named nearly every file at every close; 20 days names the copies that missed about three
+# updates. `currency.STALE_DAYS` stays 7 on purpose - it answers another question: how long a plain `check` may repeat
+# eCFR's «no change» without asking again.
+STALE_DAYS = 20
 ROWS_SHOWN = 50
 _STAMP = re.compile(r"(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?(Z)?")
 

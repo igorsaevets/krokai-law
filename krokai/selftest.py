@@ -19793,8 +19793,8 @@ def suite_k264_dates(tmp):
        (outl[-300:], outc[-300:]))
 
     rc, out = run("close", "--dir", m)
-    ok("k264: close [10] names law not confirmed within 7 days - advisory, with the oldest",
-       "[10] law dates (advisory): 3 of 4 law file(s) not confirmed at the publisher within 7 days (the oldest " in out
+    ok("k264: close [10] names law not confirmed within 20 days - advisory, with the oldest",
+       "[10] law dates (advisory): 3 of 4 law file(s) not confirmed at the publisher within 20 days (the oldest " in out
        and "`krokai library --refresh` asks the publishers, `krokai dates` lists them  🟡" in out, out[-700:])
     cfg = _load(m)
     m3 = os.path.join(tmp, "k264m3")
@@ -19804,16 +19804,30 @@ def suite_k264_dates(tmp):
     w(m3, ".krokai/law_registry.json", json.dumps({"k|9905": {"address": "Rule 9905", "path": "law/9905-fresh.md",
                                                                "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S")}}))
     fresh_line = D.close_line(_load(m3))
+    # the owner's 20 days (2026-12-10), at both sides of the line: 10 days ago is inside it (it was outside the 7 days
+    # K264 shipped with), 21 days ago is outside. Local time without a zone, as the register writes it.
+    reg = lambda days: json.dumps({"k|9905": {"address": "Rule 9905", "path": "law/9905-fresh.md",  # noqa: E731
+                                              "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S",
+                                                                          time.localtime(time.time() - days * 86400))}})
+    w(m3, ".krokai/law_registry.json", reg(10))
+    line10 = D.close_line(_load(m3))
+    w(m3, ".krokai/law_registry.json", reg(21))
+    line21 = D.close_line(_load(m3))
+    ok("k264: the close [10] line is 20 days - a copy confirmed 10 days ago passes, 21 days ago is named",
+       D.STALE_DAYS == 20 and line10 == ("[10] law dates (advisory): every law file confirmed within 20 days  OK", False)
+       and line21[0].startswith("[10] law dates (advisory): 1 of 1 law file(s) not confirmed at the publisher within "
+                                "20 days (the oldest ") and line21[1] is False,
+       (D.STALE_DAYS, line10, line21))
     idx3 = io.open(os.path.join(m3, "law", "INDEX.md"), encoding="utf-8").read()
     w(m3, "law/INDEX.md", idx3 + "\n| Rule 9905 | rule | `9905-fresh.md` | 2026-01-02 | - | |\n")
     w(m3, ".krokai/law_registry.json", json.dumps({"k|9905": {"address": "Rule 9905", "path": "law/9905-fresh.md",
                                                                "fetched_at": "2026-01-02T08:00:00"}}))
     rc7, out7 = run("close", "--dir", m3)
     ok("k264: close [10] is never gated - an old law file leaves ALL CLEAR and exit 0; no law / all fresh read OK",
-       rc7 == 0 and "[10] law dates (advisory): 1 of 1 law file(s) not confirmed at the publisher within 7 days" in out7
+       rc7 == 0 and "[10] law dates (advisory): 1 of 1 law file(s) not confirmed at the publisher within 20 days" in out7
        and "\nALL CLEAR" in out7 and D.close_line(cfg)[1] is False
        and empty_line == ("[10] law dates (advisory): no law file yet  OK", False)
-       and fresh_line == ("[10] law dates (advisory): every law file confirmed within 7 days  OK", False),
+       and fresh_line == ("[10] law dates (advisory): every law file confirmed within 20 days  OK", False),
        (rc7, out7[-500:], empty_line, fresh_line))
     facts = D.anchor_facts(cfg)
     hook = _sp.run([sys.executable, os.path.join(data_dir("hooks"), "session_anchor.py")], env=dict(env, CLAUDE_PROJECT_DIR=m),

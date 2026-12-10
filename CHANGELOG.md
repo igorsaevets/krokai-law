@@ -95,7 +95,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `krokai research` lists the log. Every `library --refresh` run now also writes `refresh.json` beside its report, so a
   run without `--apply` is a dated confirmation too. The SessionStart hook states these dates as facts, the assistant
   block sends the model to `dates` before it relies on the law, and `close` [10] names law not confirmed at the
-  publisher within 7 days - advisory, never the exit code. A USCIS Policy Manual page's «Current as of» is the date of
+  publisher within 20 days - advisory, never the exit code. A USCIS Policy Manual page's «Current as of» is the date of
   the manual's newest update, anywhere in it: `dates` says so rather than call it the day the chapter changed.
 - **A cited regulation is held to the date of your copy - `check --ecfr`.** A law folder is a snapshot: a quotation of
   a CFR section amended, corrected or removed since the copy was saved read VERIFIED with nothing beside it - measured

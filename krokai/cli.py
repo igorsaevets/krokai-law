@@ -1596,7 +1596,7 @@ def cmd_close(a):
         ok = False
 
     # [10] K264: when the law was last confirmed at its publishers. ADVISORY - never gated, never the exit code (the
-    # threshold is a measured cadence, not a rule of law; krokai/dates.py `STALE_DAYS`).
+    # threshold, 20 days, is the owner's choice over a measured cadence, not a rule of law; krokai/dates.py `STALE_DAYS`).
     try:
         from .dates import close_line
         print("\n%s" % close_line(cfg)[0])
