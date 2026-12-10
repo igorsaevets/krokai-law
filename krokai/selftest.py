@@ -22290,8 +22290,8 @@ def suite_k185_operator_edge(tmp):
 # the K210 draft: `reading` and `address` moved up to judgement (each imports `verify` at module level - the reading
 # list is built from verdicts, an address binding judges a quotation against the place it cites).
 IMPORT_LAYERS = (
-    ("primitives", ("__init__", "_datadir", "citations", "config", "held", "markers", "normalize", "placeholders",
-                    "sentinel", "verdicts", "walker")),
+    ("primitives", ("__init__", "_datadir", "citations", "config", "held", "layout", "markers", "normalize",
+                    "placeholders", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "extract", "outbound", "pincite", "redact", "register",
                         "suggest", "workspace")),
@@ -22305,7 +22305,6 @@ IMPORT_LAYERS = (
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {
-    ("engines", "upgrade"): "detect_layout",
     ("extract", "exhibit_check"): "text_ids",
 }
 

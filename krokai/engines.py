@@ -78,7 +78,7 @@ def missing_packages(have):
 
 @functools.lru_cache(maxsize=None)
 def _layout():
-    from .upgrade import detect_layout                         # git / copy need no `git` call here, but one is cheap
+    from .layout import detect_layout       # K194b: not the upgrade command; git / copy need no `git` call
     return detect_layout()[0]
 
 
