@@ -19816,7 +19816,7 @@ def suite_k264_dates(tmp):
        and fresh_line == ("[10] law dates (advisory): every law file confirmed within 7 days  OK", False),
        (rc7, out7[-500:], empty_line, fresh_line))
     facts = D.anchor_facts(cfg)
-    hook = _sp.run([sys.executable, os.path.join(root, "hooks", "session_anchor.py")], env=dict(env, CLAUDE_PROJECT_DIR=m),
+    hook = _sp.run([sys.executable, os.path.join(data_dir("hooks"), "session_anchor.py")], env=dict(env, CLAUDE_PROJECT_DIR=m),
                    cwd=m, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=_sp.DEVNULL,
                    timeout=120)
     try:
@@ -19826,7 +19826,7 @@ def suite_k264_dates(tmp):
     ok("k264: the SessionStart hook states the law dates and the research log as facts",
        "- Law dates (`krokai dates`): 4 law file(s), downloaded 2026-03-04 .. 2026-07-01; confirmed at the publisher: 2, "
        "never: 2" in ctx and "- Web research log: 1 entry, the newest " in ctx and facts[0] in ctx, ctx)
-    snip = io.open(os.path.join(root, "templates", "CLAUDE.md.snippet"), encoding="utf-8").read()
+    snip = io.open(os.path.join(data_dir("templates"), "CLAUDE.md.snippet"), encoding="utf-8").read()
     block = io.open(os.path.join(m, "CLAUDE.md"), encoding="utf-8").read()
     ok("k264: the assistant block sends the model to `dates` before it relies on the law, and asks it to log web searches",
        "**Before relying on the law, run `{KROKAI} dates`**" in snip and "`{KROKAI} research add \"" in snip
