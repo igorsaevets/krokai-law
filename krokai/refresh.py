@@ -994,4 +994,17 @@ def _report(root, rows, stage, apply, pending=False):
         lines.append("- " + "\n  ".join(_row_lines(root, r, apply)))
     with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
+    # K264: the same run as data. A run without `--apply` recorded its check nowhere a program reads (only this markdown),
+    # so «when was this file last confirmed at its publisher» and «is a newer edition known» had no answer; `krokai dates`
+    # reads every run's `refresh.json`. The register is still written only by `--apply`.
+    from . import __version__
+    from .dates import RUN_RECORD
+    rec = {"_doc": "krokai (K264): one `library --refresh` run - when (UTC), and each law file's verdict. Read by "
+                   "`krokai dates`; REFRESH.md beside it is the same run for a person.",
+           "version": 1, "krokai": __version__, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "apply": bool(apply), "pending": bool(pending),
+           "rows": [{"address": r.get("address") or "", "path": _store(root, r.get("path")) or "",
+                     "verdict": r.get("verdict") or "", "detail": _clip(r.get("detail") or "", 300)} for r in rows]}
+    with io.open(os.path.join(stage, RUN_RECORD), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(rec, ensure_ascii=False, indent=2))
     return p

@@ -11703,7 +11703,9 @@ def suite_k088b_refresh(tmp):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = cli_main(["library", "--refresh", "--dir", g])
-        left = [f for dp, _d, fs in os.walk(os.path.join(g, R.STAGING)) for f in fs if f != "REFRESH.md"]
+        # K264: the run's report is two files now - REFRESH.md for a person, refresh.json for `krokai dates`.
+        left = [f for dp, _d, fs in os.walk(os.path.join(g, R.STAGING)) for f in fs
+                if f not in ("REFRESH.md", "refresh.json")]
         ok("k088b: green - every file current -> exit 0, and no download is left in the staging folder",
            rc == 0 and "UNCHANGED    1 file(s)" in buf.getvalue() and not left, buf.getvalue() + repr(left))
     finally:
@@ -19654,6 +19656,196 @@ def suite_k193b_currency(tmp):
         ok(name, cond, det)
 
 
+def suite_k264_dates(tmp):
+    """K264 (2026-12-10): `krokai dates`, the research log, `close` [10], the refresh run record and the SessionStart facts.
+    K263 measured that krokai wrote most dates and showed almost none: `checked_at` was read by no code outside
+    refresh.py, no command printed a download or a check date, and web research left no date at all. Every citation,
+    date and text here is invented (E-1186)."""
+    import datetime as _dt
+    import json
+    import subprocess as _sp
+    import time
+    from krokai import __version__ as ver
+    from krokai import dates as D
+    from krokai import refresh as RF
+    from krokai.config import load as _load
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    stamp = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(matter, rel, text):
+        p = os.path.join(matter, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+        return p
+
+    m = os.path.join(tmp, "k264m")
+    rc, out = run("init", m)
+    if rc != 0:
+        ok("k264: init failed - the CLI pins were skipped", False, out[-200:])
+        return
+    w(m, "law/9901-act.md", "SEC. 9901. A petitioner shall submit evidence of sustained acclaim in the field of endeavor, "
+                            "and the officer shall weigh the evidence as a whole before deciding the petition.")
+    w(m, "law/9902-rule.md", "Rule 9902. An applicant shall appear for an interview when the officer asks in writing.")
+    w(m, "law/9903-old.md", "Rule 9903 as it stood in an earlier edition, kept on disk for the record of the past.")
+    w(m, "law/9903-new.md", "Rule 9903 as it stands now, the current edition of the same provision on the shelf.")
+    w(m, "law/9904-hand.md", "Rule 9904. A text placed in the library by hand, with no download record behind it.")
+    idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
+    w(m, "law/INDEX.md", idx + "\n| Rule 9904 | by hand | `9904-hand.md` | 2026-03-04 | - | |\n"
+                              "| Act 9901 | act | `9901-act.md` | 1999-01-01 | - | a hand-edited cell |\n")
+    w(m, ".krokai/law_registry.json", json.dumps({
+        "k|9901": {"address": "Act 9901", "path": "law/9901-act.md", "fetched_at": "2026-05-06T10:00:00",
+                   "edition_date": "2026-04-30", "edition_source": "«Current as of»",
+                   "checked_at": "2026-06-07T11:00:00", "checked_how": "identical bytes"},
+        "k|9902": {"address": "Rule 9902", "path": "law/9902-rule.md", "fetched_at": "2026-05-08T09:00:00"},
+        "k|9903": {"address": "Rule 9903", "path": "law/9903-new.md", "fetched_at": "2026-07-01T08:00:00",
+                   "superseded_paths": ["law/9903-old.md"],
+                   "editions": {"law/9903-old.md": {"edition_date": "2025-01-01", "fetched_at": "2026-02-02T08:00:00"},
+                                "law/9903-new.md": {"edition_date": "2026-06-01", "fetched_at": "2026-07-01T08:00:00"}}}}))
+
+    rc, out = run("dates", "--dir", m)
+    ok("k264: dates runs offline on a matter with a register (exit 0) and counts files, editions, the never-confirmed",
+       rc == 0 and "Law files: 5 in the sources folders (4 current, 1 older editions)" in out
+       and "confirmed at the publisher (`krokai library --refresh`): 1 of 4 current file(s); never: 3" in out, out[:900])
+    ok("k264: a registered file shows its download day, the publisher's «as of» and its last confirmation",
+       "law/9901-act.md | Act 9901 | downloaded 2026-05-06 | as of 2026-04-30 «Current as of»" in out
+       and "confirmed at the publisher 2026-06-07 (refresh --apply: identical bytes)" in out, out[-1200:])
+    ok("k264: a Policy Manual «Current as of» is named the manual's newest update, never this chapter's change",
+       "(the Policy Manual's newest update, any chapter - not the day this one changed)" in out, out[-1200:])
+    ok("k264: a hand-edited index cell does not move a registered file's download day (the register is read first)",
+       "1999-01-01" not in out, out[-1200:])
+    ok("k264: a file the register does not know takes its download day from the index, marked so",
+       "law/9904-hand.md | Rule 9904 | downloaded 2026-03-04 (index) | as of - | confirmed at the publisher never" in out,
+       out[-1200:])
+    ok("k264: an older edition is named with the current file",
+       "law/9903-old.md | Rule 9903 | downloaded 2026-02-02 | as of 2025-01-01 | confirmed at the publisher never | "
+       "older edition - current: law/9903-new.md" in out, out[-1200:])
+
+    stage = os.path.join(m, ".krokai", "refresh", "20260808-101010")
+    RF._report(m, [dict(address="Rule 9902", path=os.path.join(m, "law", "9902-rule.md"), verdict="UNCHANGED",
+                        detail="the text compared", staged="", hint="", url=""),
+                   dict(address="Rule 9903", path=os.path.join(m, "law", "9903-new.md"), verdict="NEW EDITION",
+                        detail="4 sentences differ", staged="", hint="", url="")], stage, False)
+    try:
+        rec = json.load(io.open(os.path.join(stage, D.RUN_RECORD), encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        rec = {"error": repr(exc)}
+    ok("k264: a refresh run writes refresh.json beside REFRESH.md - UTC time, each file's verdict, paths relative",
+       bool(re.fullmatch(stamp, str(rec.get("at")))) and rec.get("apply") is False
+       and [(r["path"], r["verdict"]) for r in rec.get("rows") or []]
+       == [("law/9902-rule.md", "UNCHANGED"), ("law/9903-new.md", "NEW EDITION")], rec)
+    rc, out = run("research", "add", "Act 9901 amendments, newest first", "--where", "the publisher's list of changes",
+                  "--found", "nothing new since the copy", "--topic", "sustained acclaim", "--dir", m)
+    try:
+        log = json.load(io.open(os.path.join(m, ".krokai", "research.json"), encoding="utf-8"))
+        e = log["entries"][-1]
+    except (OSError, ValueError, KeyError, IndexError) as exc:
+        log, e = {"entries": []}, {"error": repr(exc)}
+    ok("k264: research add stamps the time (UTC) and the version itself; the words are the caller's",
+       rc == 0 and bool(re.fullmatch(stamp, str(e.get("at")))) and e.get("krokai") == ver
+       and e.get("searched") == "Act 9901 amendments, newest first" and e.get("found") == "nothing new since the copy"
+       and e.get("topic") == "sustained acclaim", (out[-300:], e))
+    rc2, out2 = run("research", "add", "Rule 9902", "--where", "the list", "--found", "   ", "--dir", m)
+    n2 = len(json.load(io.open(os.path.join(m, ".krokai", "research.json"), encoding="utf-8"))["entries"])
+    ok("k264: an empty --found is refused (exit 2) and nothing is written", rc2 == 2 and "nothing written" in out2
+       and n2 == 1, (rc2, out2[-200:], n2))
+    _r3, out3 = run("research", "--find", "acclaim", "--dir", m)
+    _r4, out4 = run("research", "--find", "zebra", "--dir", m)
+    ok("k264: research --find lists only the entries holding the words",
+       "1 entry, 1 holding «acclaim»" in out3 and "«Act 9901 amendments, newest first»" in out3
+       and "1 entry, 0 holding «zebra»" in out4 and "Act 9901 amendments" not in out4, (out3[-300:], out4[-200:]))
+
+    rc, out = run("dates", "--dir", m)
+    ok("k264: an UNCHANGED in a run record confirms the file; a NEW EDITION not taken in is named, with a red line",
+       "law/9902-rule.md | Rule 9902 | downloaded 2026-05-08 | as of - | confirmed at the publisher " in out
+       and "(refresh: UNCHANGED)" in out and "| NEW EDITION at the publisher, seen " in out
+       and "🔴 a newer edition is known at the publisher and not taken in: 1 file(s)" in out, out[-1500:])
+    ok("k264: dates shows the newest research entries", "Web research (`krokai research`): 1 entry, the newest:" in out
+       and "«Act 9901 amendments, newest first» - where: the publisher's list of changes" in out, out[-600:])
+    inst = _dt.datetime(2026, 3, 1, 2, 30, tzinfo=_dt.timezone.utc)
+    ok("k264: a UTC stamp is counted on this machine's calendar, a local one as written, anything else is no date",
+       D._day("2026-03-01T02:30:00Z") == (inst.astimezone().date(), True)
+       and D._day("2026-03-01T02:30:00") == (_dt.date(2026, 3, 1), False)
+       and D._day("-") == (None, False) and D._day("2026") == (None, False), D._day("2026-03-01T02:30:00Z"))
+
+    draft = w(m, "case/draft.md", 'As Act 9901 provides, "A petitioner shall submit evidence of sustained acclaim in the '
+                                  'field of endeavor." Act 9901.\nRule 9902 adds that "An applicant shall appear for an '
+                                  'interview when the officer asks in writing." Rule 9902.\n')
+    rc, out = run("dates", draft, "--dir", m)
+    ok("k264: a draft with no check record gets no «law as of» - it is told to run check",
+       "case/draft.md: no `krokai check` record in this matter (none yet)" in out, out[-300:])
+    run("check", "--dir", m, "--out", os.path.join(tmp, "k264o"))
+    rc, out = run("dates", draft, "--dir", m)
+    ok("k264: a checked draft's «law as of» is the oldest «confirmed» day of the law files behind its quotations",
+       "case/draft.md: law as of 2026-06-07 - the oldest «confirmed» day of the 2 law file(s)" in out
+       and "(law/9901-act.md); never confirmed at the publisher, downloaded only: 0" in out, out[-500:])
+    loose = w(m, "elsewhere/loose.md", "A file no check reads.\n")
+    _r, outl = run("dates", loose, "--dir", m)
+    w(m, "case/draft.md", io.open(draft, encoding="utf-8").read() + "One more sentence.\n")
+    _r, outc = run("dates", draft, "--dir", m)
+    ok("k264: a draft changed since the check, or never read by one, is named - never given a date",
+       "did not read this draft" in outl and "the draft changed after the last `krokai check`" in outc,
+       (outl[-300:], outc[-300:]))
+
+    rc, out = run("close", "--dir", m)
+    ok("k264: close [10] names law not confirmed within 7 days - advisory, with the oldest",
+       "[10] law dates (advisory): 3 of 4 law file(s) not confirmed at the publisher within 7 days (the oldest " in out
+       and "`krokai library --refresh` asks the publishers, `krokai dates` lists them  🟡" in out, out[-700:])
+    cfg = _load(m)
+    m3 = os.path.join(tmp, "k264m3")
+    run("init", m3)
+    empty_line = D.close_line(_load(m3))
+    w(m3, "law/9905-fresh.md", "Rule 9905. A text downloaded today and never changed since its download.")
+    w(m3, ".krokai/law_registry.json", json.dumps({"k|9905": {"address": "Rule 9905", "path": "law/9905-fresh.md",
+                                                               "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S")}}))
+    fresh_line = D.close_line(_load(m3))
+    idx3 = io.open(os.path.join(m3, "law", "INDEX.md"), encoding="utf-8").read()
+    w(m3, "law/INDEX.md", idx3 + "\n| Rule 9905 | rule | `9905-fresh.md` | 2026-01-02 | - | |\n")
+    w(m3, ".krokai/law_registry.json", json.dumps({"k|9905": {"address": "Rule 9905", "path": "law/9905-fresh.md",
+                                                               "fetched_at": "2026-01-02T08:00:00"}}))
+    rc7, out7 = run("close", "--dir", m3)
+    ok("k264: close [10] is never gated - an old law file leaves ALL CLEAR and exit 0; no law / all fresh read OK",
+       rc7 == 0 and "[10] law dates (advisory): 1 of 1 law file(s) not confirmed at the publisher within 7 days" in out7
+       and "\nALL CLEAR" in out7 and D.close_line(cfg)[1] is False
+       and empty_line == ("[10] law dates (advisory): no law file yet  OK", False)
+       and fresh_line == ("[10] law dates (advisory): every law file confirmed within 7 days  OK", False),
+       (rc7, out7[-500:], empty_line, fresh_line))
+    facts = D.anchor_facts(cfg)
+    hook = _sp.run([sys.executable, os.path.join(root, "hooks", "session_anchor.py")], env=dict(env, CLAUDE_PROJECT_DIR=m),
+                   cwd=m, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=_sp.DEVNULL,
+                   timeout=120)
+    try:
+        ctx = json.loads(hook.stdout)["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        ctx = hook.stdout[-300:]
+    ok("k264: the SessionStart hook states the law dates and the research log as facts",
+       "- Law dates (`krokai dates`): 4 law file(s), downloaded 2026-03-04 .. 2026-07-01; confirmed at the publisher: 2, "
+       "never: 2" in ctx and "- Web research log: 1 entry, the newest " in ctx and facts[0] in ctx, ctx)
+    snip = io.open(os.path.join(root, "templates", "CLAUDE.md.snippet"), encoding="utf-8").read()
+    block = io.open(os.path.join(m, "CLAUDE.md"), encoding="utf-8").read()
+    ok("k264: the assistant block sends the model to `dates` before it relies on the law, and asks it to log web searches",
+       "**Before relying on the law, run `{KROKAI} dates`**" in snip and "`{KROKAI} research add \"" in snip
+       and "**Before relying on the law, run `" in block and "{KROKAI}" not in block, "")
+
+    log_p = os.path.join(m, ".krokai", "research.json")
+    keep = io.open(log_p, "rb").read()
+    io.open(log_p, "w", encoding="utf-8").write("{ not json")
+    rc5, out5 = run("research", "add", "Rule 9902", "--where", "the list", "--found", "nothing", "--dir", m)
+    rc6, out6 = run("dates", "--dir", m)
+    ok("k264: a log that cannot be read is never overwritten - add refused (exit 2), dates says so (exit 1)",
+       rc5 == 2 and io.open(log_p, encoding="utf-8").read() == "{ not json" and rc6 == 1
+       and "🔴 research log: " in out6, (rc5, out5[-200:], rc6))
+    io.open(log_p, "wb").write(keep)
+    _r, outr = run("research", "--dir", m3)
+    ok("k264: an empty research log says no web search has a date and how to record one",
+       "research log: empty - no web search of this matter has a date yet" in outr, outr[-300:])
+
+
 def suite_k262_list_rendered(tmp):
     """K262 (2026-12-09): the exhibit-list reader reads a markdown line or cell AS ITS PAGE SHOWS IT - `_plain` through
     `citations.rendered_view`: CommonMark's backslash escapes undone, its emphasis runs dropped. Measured on six filed
@@ -20415,6 +20607,7 @@ def main():
         suite_k198b_subsections(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
+        suite_k264_dates(tmp)
         suite_word_diff()
         suite_citations()
         suite_address(corpus, law)

@@ -80,6 +80,14 @@ def main():
     except Exception:
         pass
 
+    # K264: the law's dates and the web research log, as facts - the assistant block's line pointing at `krokai dates`
+    # is a convenience; this is the mechanism (a model drafts from its training data unless it is shown the dates).
+    try:
+        from krokai.dates import anchor_facts
+        lines += anchor_facts(cfg)
+    except Exception:
+        pass
+
     lines += [
         "- The corpus is a set of downloads and can be silently incomplete. A checker flag can mean "
         "the CORPUS is wrong rather than the quotation - measured on a scraped agency chapter that "

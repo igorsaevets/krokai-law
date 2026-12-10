@@ -583,6 +583,39 @@ def cmd_bank_dismiss(a):
     return run_dismiss(a)
 
 
+# ---------------------------------------------------------------------------------- dates (K264)
+def cmd_dates(a):
+    """`krokai dates [draft ...]`: every date the matter holds about its law, offline (krokai/dates.py says where each
+    one is read)."""
+    from .config import load
+    from .dates import render
+    return render(load(a.dir), drafts=a.drafts, show_all=a.show_all)
+
+
+def cmd_research(a):
+    from .config import load
+    from .dates import research
+    return research(load(a.dir), words=(a.find or "").split())
+
+
+def cmd_research_add(a):
+    from .config import load
+    from .dates import _entry_line, log_add
+    cfg = load(a.dir)
+    try:
+        e = log_add(cfg.root, a.searched, a.where, a.found, saved=a.saved, topic=a.topic)
+    except ValueError as exc:
+        print("🔴 %s" % exc)
+        return 2
+    print("research log: recorded")
+    print("  " + _entry_line(e))
+    missing = [f["file"] for f in e["saved"] if not f["exists"]]
+    if missing:
+        print("  🔴 not on disk: %s - `krokai fetch` + `krokai intake` saves a law file with its own date" % ", ".join(
+            missing))
+    return 0
+
+
 # ------------------------------------------------------------------------------- coverage
 def cmd_coverage(a):
     """Bank ↔ draft coverage: mines, unapplied entries, paraphrases, missing pieces.
@@ -1562,6 +1595,14 @@ def cmd_close(a):
         print("\n[9] quotations checked: could not be told (%s)  🔴" % type(exc).__name__)
         ok = False
 
+    # [10] K264: when the law was last confirmed at its publishers. ADVISORY - never gated, never the exit code (the
+    # threshold is a measured cadence, not a rule of law; krokai/dates.py `STALE_DAYS`).
+    try:
+        from .dates import close_line
+        print("\n%s" % close_line(cfg)[0])
+    except Exception as exc:                                          # noqa: BLE001
+        print("\n[10] law dates (advisory): could not be told (%s)  🟡" % type(exc).__name__)
+
     print("\n%s" % ("ALL CLEAR" if ok and clean
                     else "🟡 nothing above is gated, but the quotations are not all clear - see [9]" if ok
                     else "🔴 there are things to decide - see above"))
@@ -2102,6 +2143,33 @@ def build_parser():
                         "report; the old edition is kept and marked SUPERSEDED) and record the check "
                         "on the unchanged files")
     p.set_defaults(fn=cmd_library)
+
+    p = common(sub.add_parser(
+        "dates", help="when each law file was downloaded, what its publisher dates it, when it was last confirmed at "
+                      "the publisher, newer editions, the web research log; with a draft, its «law as of». Offline"))
+    p.add_argument("drafts", nargs="*", metavar="DRAFT",
+                   help="a draft the last `krokai check` read: its «law as of», the oldest «confirmed» day of the law "
+                        "files behind its quotations and CFR citations")
+    p.add_argument("--all", dest="show_all", action="store_true",
+                   help="list every law file (default: the 50 with the oldest «confirmed» day)")
+    p.set_defaults(fn=cmd_dates)
+
+    p = common(sub.add_parser(
+        "research", help="the research log: when the web was searched for what law, where, what was found and saved - "
+                         "the tool stamps the time"))
+    p.add_argument("--find", default="", metavar="WORDS", help="only the entries holding all these words")
+    p.set_defaults(fn=cmd_research)
+    rsub = p.add_subparsers(dest="research_cmd")
+    q = bank_common(rsub.add_parser(
+        "add", help="record ONE web search for law or decisions; the time (UTC) is the tool's, the words are yours. "
+                    "Log the law searched, never the client's facts"))
+    q.add_argument("searched", metavar="SEARCHED", help="what was searched, as typed (a query, a page, a list)")
+    q.add_argument("--where", required=True, help="the site, tool or list searched, e.g. «uscis.gov AAO EB-1A list»")
+    q.add_argument("--found", required=True,
+                   help="what was found - «nothing new» is a finding and worth its date")
+    q.add_argument("--saved", nargs="*", default=[], metavar="FILE", help="the files saved from it, if any")
+    q.add_argument("--topic", default="", help="the criterion or question it served, e.g. «EB-1A judging»")
+    q.set_defaults(fn=cmd_research_add)
 
     p = common(sub.add_parser(
         "coverage",

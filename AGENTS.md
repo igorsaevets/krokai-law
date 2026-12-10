@@ -61,6 +61,14 @@ library --suggest-fetches  for every banked entry with no file on disk, print th
 library --refresh          network, opt-in: which law files have a newer edition at the
                            publisher - robots.txt first, paced per host, the text
                            compared (never the bytes); --apply takes them in via intake
+dates [draft ...]          offline: per law file the day it was downloaded, the
+                           publisher's «as of», the last day the publisher's text was
+                           confirmed unchanged, a newer edition known; the web research
+                           log; with a draft, its «law as of». Run it before relying
+                           on the law - a model's memory of the law is older than all
+research add "<searched>"  record one web search for law or decisions (--where and
+                           --found required; the tool stamps the time); `research`
+                           lists the log. Log the law searched, never the client's facts
 appendix                   build the legal appendix ("Нормативная база") from banked
                            entries with a FRESH check() at build time; excluded
                            entries are listed loudly, never silently dropped
