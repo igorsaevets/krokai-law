@@ -209,6 +209,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
 
 ### Fixed
+- **A quotation's citations are read where it stands quoted.** `check` found a quotation in the draft by its first 60
+  characters and read its references, its attachment, the kind of a miss, its address and its pincite at the FIRST
+  place those characters stood - quoted or not. A drafter who paraphrased a source before quoting it, or quoted a
+  longer passage before a part of it, got the row read at the wrong place: «no legal citation anywhere near it» while
+  the exhibit reference stood right before the quotation, or another paragraph's regulation as the address; a letter
+  kept as sections and the same letter assembled disagreed on these rows. The extractor now says where it found each
+  quotation (`extract.quote_places`), and every reading is taken at its first quoted place. Verdicts are asked of the
+  quotation alone and the list of quotations is unchanged; the labels around them move. A quotation quoted twice in one
+  file is still read at its first quoted place only.
 - **The exhibit list reads a Markdown line as its page shows it.** `check-exhibits` took a list row written plain or
   in bold, but not one in single-asterisk or underscore italics (`*C-3 - Certificate of completion*`): a Google Docs
   export of a letter whose exhibit list is in italics lost those rows, their ids counted as «cited in a sentence», and

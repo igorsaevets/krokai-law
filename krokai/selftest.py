@@ -19385,6 +19385,98 @@ def suite_k266c_petition_selection(tmp):
     pin("a typo'd key is named 🔴 - it declares nothing", typo)
 
 
+def suite_k277_quoted_place(tmp):
+    """K277: a quotation's rings, attachment, kind, address and pincite are read at the place the extractor found it
+    QUOTED - not where its first 60 characters stand first (a paraphrase before it, an earlier quotation that opens
+    alike). Every text below is INVENTED."""
+    try:
+        from krokai.extract import quote_places, _blocks_at
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        quote_places = _blocks_at = None
+    from krokai.citations import load_packs
+    from krokai.extract import citation_sites, extract_quotes, blocks
+    from krokai.normalize import alnum
+    packs = load_packs(["us-federal", "us-immigration"])
+    fill = "Nothing in this paragraph is quoted or cited, and it only keeps the places apart. " * 7
+    q_par = ("The harbor pilot charted every shoal of the outer channel by hand, without any help from the port "
+             "office, over three winters.")
+    q_a = ("Every licensed pilot must file the harbor form before the season opens and must pay the fee in full at "
+           "filing.")
+    q_b = ("Every licensed pilot must file the harbor form before the season opens, unless the harbor master waives "
+           "it in writing.")
+    q_s = "The port office keeps a copy of every chart a pilot files, and lends it to any pilot who asks for it."
+    draft = ("# Letter\n\n"
+             + q_par[:-1] + " - the board said so in its first finding.\n\n" + fill + "\n\n"
+             + 'The second letter (Exhibit Q-4) states: "' + q_par + '"\n\n' + fill + "\n\n"
+             + 'Under 8 C.F.R. § 996.4(b), "' + q_a + '"\n\n' + fill + "\n\n"
+             + "The pilot's own notice (Exhibit R-2) adds: \"" + q_b + '"\n\n' + fill + "\n\n"
+             + 'The office manual (Exhibit S-1) reads: "' + q_s + '"\n\n' + fill + "\n\n"
+             + 'Its later edition (Exhibit S-3) repeats: "' + q_s + '"\n')
+
+    def attached(body, q, at=None):
+        if at is None:
+            return (citation_sites(body, q, packs)[3] or {})
+        return (citation_sites(body, q, packs, at=at)[3] or {})
+
+    places = dict(quote_places(draft)) if quote_places else {}
+    ok("k277 quote_places: the same quotations, in the same order, as extract_quotes",
+       quote_places is not None and [q for q, _p in quote_places(draft)] == extract_quotes(draft),
+       len(places))
+    ok("k277 a paraphrase of a quotation's opening before it: the quotation is read at its quoted place - attached to "
+       "the exhibit before it", attached(draft, q_par).get("exhibit") == "Q-4", attached(draft, q_par))
+    ok("k277 two quotations that open alike: the later one is read at its own place, not at the earlier one's",
+       attached(draft, q_b).get("exhibit") == "R-2" and attached(draft, q_a).get("to") == "legal",
+       (attached(draft, q_b), attached(draft, q_a).get("to")))
+    ok("k277 a quotation quoted twice in one file: both places, in text order; read at the first",
+       len(places.get(q_s) or ()) == 2 and (places.get(q_s) or [(1, 0)])[0][0] < (places.get(q_s) or [0, (0, 0)])[1][0]
+       and attached(draft, q_s).get("exhibit") == "S-1"
+       and attached(draft, q_s, at=(places.get(q_s) or [None, None])[1]).get("exhibit") == "S-3",
+       (places.get(q_s), attached(draft, q_s)))
+    plain = q_par + " That is all.\n"
+    ok("k277 a quotation the text never quotes: the old locate still reads it (the first place its words stand)",
+       citation_sites(plain, q_par, packs)[3] is not None and citation_sites(plain, "no such words " * 5, packs)[:2]
+       == ([], []), citation_sites(plain, q_par, packs)[:2])
+
+    # the places map back: every place's letters and digits are the quotation's - on markup, wraps, CRLF, tables
+    marked = ("Intro.\r\n\r\n> \"The **harbor** master may waive the form for a pilot who\r\n> served the port for "
+              "twenty years without a single incident.\"\r\n\r\n| a | \"A table cell that quotes the harbor rule in "
+              "its own row, word for word.\" |\r\n\r\n>> A nested blockquote of the harbor rule that runs on long "
+              "enough to be examined as one quotation.\n\nPlain \"_emphasis inside_ a quotation of the harbor rule "
+              "that the reader strips before it compares\" ends.\n")
+    good = quote_places is not None
+    got = quote_places(marked) if good else []
+    for q, ps in got:
+        good = good and bool(ps) and all(alnum(marked[s:e]) == alnum(q) for s, e in ps)
+    ok("k277 every place maps back to its quotation (markup, a wrapped blockquote, CRLF, a table cell, a nested '>>')",
+       good and len(got) == 4 and blocks(marked) == [(k, b) for k, b, _o in _blocks_at(marked)],
+       [(len(q), ps) for q, ps in got])
+
+    # end to end: `check` reads the row at the quoted place
+    import json
+    from krokai.config import load as load_cfg
+    from krokai.run import scan_matter
+    root = os.path.join(tmp, "k277m")
+    os.makedirs(os.path.join(root, "law"))
+    os.makedirs(os.path.join(root, "case"))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "sources": ["law"], "drafts": [{"tier": "A", "label": "letter", "path": "case"}],
+        "citation_packs": ["us-federal", "us-immigration"]}))
+    io.open(os.path.join(root, "law", "harbor-rules.txt"), "w", encoding="utf-8").write(
+        "Harbor rules. (a) Scope. These rules govern harbor pilots of the fixture port and the forms they file with "
+        "the port office each season. (b) Forms. A pilot files the form once a season.\n")
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(draft)
+    rows = {r["quote"]: r for r in (scan_matter(load_cfg(root), quiet=True) or {}).get("rows") or []}
+    r_par, r_b, r_s = rows.get(q_par) or {}, rows.get(q_b) or {}, rows.get(q_s) or {}
+    ok("k277 check: the paraphrased quotation's kind names the exhibit at its quoted place",
+       "Exhibit Q-4" in (r_par.get("kind") or ""), (r_par.get("verdict"), r_par.get("kind")))
+    ok("k277 check: the quotation that opens like an earlier one is attached to its own exhibit, one site",
+       [((s.get("attached") or {}).get("exhibit")) for s in r_b.get("sites") or ()] == ["R-2"],
+       [s.get("attached") for s in r_b.get("sites") or ()])
+    ok("k277 check: a quotation quoted twice in one file - one site, read at its first quoted place",
+       [((s.get("attached") or {}).get("exhibit")) for s in r_s.get("sites") or ()] == ["S-1"],
+       [s.get("attached") for s in r_s.get("sites") or ()])
+
+
 def suite_k274_subsection_readings(tmp):
     """K274: three ways a K198b reading ran past its paragraph, found by citing every criterion of five petition
     categories off copies downloaded the same day - 13 real criteria read absent, 2 invented paths present. Every law
@@ -21451,6 +21543,7 @@ def main():
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)
         suite_k266c_petition_selection(tmp)
+        suite_k277_quoted_place(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)

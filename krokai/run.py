@@ -36,7 +36,7 @@ from . import exhibit_quote as exq_mod
 from . import facts as facts_mod
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk
-from .extract import extract_quotes, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
+from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
 from . import pincite as pin_mod
 from . import subsections as sub_mod
 from . import currency as cur_mod
@@ -333,7 +333,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             if quiet:                       # a caller that prints no list below (`mutate`) still names it
                 printer("  !! NOT READ %s - %s" % (rel, why))
             continue
-        qs = extract_quotes(body, cfg["min_quote_length"], cfg["drop_cyrillic_quotes"])
+        places = quote_places(body, cfg["min_quote_length"], cfg["drop_cyrillic_quotes"])
+        qs = [q for q, _p in places]
         per_file.append((t, rel, len(qs)))
         docs.append((t, rel, body, _mtime(p)))
         # K023: what the extractor left out of THIS file - counted beside the verdicts, never
@@ -343,13 +344,16 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         unexamined.append({"tier": t, "file": rel, "examined": len(qs),
                            "short": ne["short"], "cyrillic": ne["cyrillic"],
                            "cited": ne["cited"], "unpaired": ne["unpaired"]})
-        for q in qs:
+        for q, at in places:
             key = q.strip().lower()
             rec = uniq.setdefault(key, {"quote": q, "sites": [], "reads": []})
-            near, far, after, att = citation_sites(body, q, packs)
+            # K277: read at the first place the extractor found it QUOTED - never where its first 60 characters stand
+            # first (a paraphrase before it, another quotation that opens alike). Still one site per file: a quotation
+            # the file quotes twice is read at its first quoted place (BACKLOG K278: every place).
+            near, far, after, att = citation_sites(body, q, packs, at=at[0])
             site = {"tier": t, "file": rel, "near": near, "far": far, "attached": att}
             if allp is not None:                    # K192: a citation only a pack the matter does not load knows
-                _n2, far2, _a2, att2 = citation_sites(body, q, allp)
+                _n2, far2, _a2, att2 = citation_sites(body, q, allp, at=at[0])
                 oth = [c for c in far2 if not packs.find(c)]
                 if oth:
                     site["unloaded"] = oth

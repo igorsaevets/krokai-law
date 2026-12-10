@@ -15,7 +15,7 @@ import unicodedata
 from .citations import rendered_view
 from .normalize import (normalise, strip_markdown, is_mostly_cyrillic, alnum)
 
-__all__ = ["extract_quotes", "blocks", "not_examined", "DEFAULT_MIN_LEN"]
+__all__ = ["extract_quotes", "quote_places", "blocks", "not_examined", "DEFAULT_MIN_LEN"]
 
 # Below this length every ordinary phrase in the prose becomes a "quotation", the report fills with
 # noise, and a report nobody reads catches nothing.
@@ -40,15 +40,29 @@ def blocks(text):
 
     Yields `(kind, text)` where kind is `q` blockquote, `t` table row, `p` prose.
     """
-    out, cur = [], []
+    return [(k, b) for k, b, _o in _blocks_at(text)]
+
+
+def _blocks_at(text):
+    """`blocks` with, third, each block's offsets in `text`: `offs[i]` is where `block[i]` stands (the space that joins
+    two lines stands where the first line's text ends). K277: so the extractor can say WHERE it found a quotation."""
+    out, cur = [], []                   # cur: [(a line's text as the block keeps it, where its first character stands)]
     kind = None
 
     def flush():
         if cur:
-            out.append((kind, " ".join(cur)))
+            offs = []
+            for j, (s, o) in enumerate(cur):
+                if j:
+                    offs.append(cur[j - 1][1] + len(cur[j - 1][0]))
+                offs.extend(range(o, o + len(s)))
+            out.append((kind, " ".join(s for s, _o in cur), offs))
         del cur[:]
 
-    for raw in (text or "").splitlines():
+    text = text or ""
+    pos = 0
+    for raw, piece in zip(text.splitlines(), text.splitlines(True)):
+        at, pos = pos, pos + len(piece)
         s = raw.strip()
         if not s:
             flush()
@@ -58,7 +72,12 @@ def blocks(text):
         if k == "t" or kind != k or (k == "p" and _NEW_BLOCK.match(s)):
             flush()
             kind = k
-        cur.append(s.lstrip("> ").strip() if k == "q" else s)
+        o = at + len(raw) - len(raw.lstrip())
+        if k == "q":
+            t = s.lstrip("> ")
+            cur.append((t.strip(), o + len(s) - len(t) + len(t) - len(t.lstrip())))
+        else:
+            cur.append((s, o))
     flush()
     return out
 
@@ -133,6 +152,12 @@ def _pairs(blk, nested=False):
     span, an inner quotation too), in reading order, and the offsets of the quotation marks that
     pair with nothing. «„…“» (German / Russian) pairs too, so its closing mark is not read as an
     opening one."""
+    pairs, loose = _pair_offsets(blk, nested)
+    return [blk[a + 1:b] for a, b in pairs], loose
+
+
+def _pair_offsets(blk, nested=False):
+    """`_pairs` as offsets: `([(opening mark, closing mark)], loose)` in `blk` (K277)."""
     waiting = {'"': [], "“": [], "«": [], "„": []}
     pairs, loose = [], []
     for i, ch in enumerate(blk):
@@ -158,7 +183,7 @@ def _pairs(blk, nested=False):
     spans, end = [], -1
     for a, b in sorted(pairs):
         if nested or b > end:           # without `nested`: not inside the outer span before it
-            spans.append(blk[a + 1:b])
+            spans.append((a, b))
             end = max(end, b)
     return spans, sorted(loose)
 
@@ -174,8 +199,13 @@ def _split_blockquote(line):
     failure is **indistinguishable from fabrication**. If the line contains complete quoted spans,
     those spans ARE the quotations and everything around them is ours.
     """
-    inner = [s for s in _pairs(line)[0] if len(s) >= 20]
-    return inner if inner else [line]
+    return [line[a:b] for a, b in _split_blockquote_at(line)]
+
+
+def _split_blockquote_at(line):
+    """`_split_blockquote` as `[(start, end)]` in `line` (K277)."""
+    inner = [(a + 1, b) for a, b in _pair_offsets(line)[0] if b - a - 1 >= 20]
+    return inner if inner else [(0, len(line))]
 
 
 # A blockquote containing a markdown HEADING is a callout box, not a quotation of law.
@@ -198,23 +228,36 @@ def extract_quotes(text, min_len=DEFAULT_MIN_LEN, drop_cyrillic=True):
     `drop_cyrillic` filters out the drafter's own commentary when the working language differs from
     the language of the law. Turn it off if you quote sources in Cyrillic.
     """
-    found = []
-    for kind, blk in blocks(text):
-        found += [s for s in _pairs(blk, nested=True)[0] if len(s) >= min_len]   # K049 / K049c
-        if kind == "q" and len(blk) >= min_len and not _CALLOUT_RE.search(blk):
-            found.extend(_split_blockquote(blk))
+    return [q for q, _p in quote_places(text, min_len, drop_cyrillic)]
 
-    out, seen = [], set()
-    for q in found:
+
+def quote_places(text, min_len=DEFAULT_MIN_LEN, drop_cyrillic=True):
+    """`extract_quotes` with WHERE the extractor found each quotation: `[(quote, [(start, end), ...])]` - the same
+    quotations in the same order, each with every place it stands quoted in `text` (between its quotation marks, or the
+    blockquote), in text order. K277: the rings are read there, never where its first words stand first."""
+    found = []
+    for kind, blk, offs in _blocks_at(text):
+        for a, b in _pair_offsets(blk, nested=True)[0]:              # K049 / K049c
+            if b - a - 1 >= min_len:
+                found.append((blk[a + 1:b], offs[a + 1], max(offs[a + 1], offs[b - 1] + 1)))
+        if kind == "q" and len(blk) >= min_len and not _CALLOUT_RE.search(blk):
+            found += [(blk[a:b], offs[a], offs[b - 1] + 1) for a, b in _split_blockquote_at(blk)]
+
+    out, places = [], {}
+    for q, s, e in found:
         q = strip_markdown(q).strip()
         if drop_cyrillic and is_mostly_cyrillic(q):
             continue
         if len(q) < min_len:
             continue
         key = normalise(q).lower()
-        if key not in seen:
-            seen.add(key)
-            out.append(q)
+        if key not in places:
+            places[key] = []
+            out.append((q, places[key]))
+        if (s, e) not in places[key]:
+            places[key].append((s, e))
+    for _q, p in out:
+        p.sort()
     return out
 
 
@@ -238,19 +281,21 @@ def citation_window(body, quote, packs, near=140, far=400):
     `strip_markdown` cleaned - i.e. most wrapped blockquotes - and the miss was SILENT:
     empty rings, the address layer off, and a NOT_FOUND misclassified «evidentiary». The
     fallback below maps the probe into the raw body through the alphanumeric projection,
-    the same walk `_punctuation_detail` uses. First occurrence only, as before.
+    the same walk `_punctuation_detail` uses. K277: a place known to the caller first (`at`), else the first place
+    the quotation stands QUOTED; this walk only for a quotation the text never quotes.
 
     🔴 K104d: both rings are counted in the characters the PAGE shows - see `_page`.
     """
     return citation_sites(body, quote, packs, near, far)[:2]
 
 
-def citation_sites(body, quote, packs, near=140, far=400):
+def citation_sites(body, quote, packs, near=140, far=400, at=None):
     """`citation_window`'s two rings and, third, K111b's reading of the near ring: `[(citation, after)]` - each near
     citation in page order with the page text written right after it (where a pincite stands: «21 I&N Dec. 296, 299»);
     fourth, K179b's ATTACHMENT - which reference the drafter attached to the quotation (`_attachment`). ONE walk for
-    all - the R76 lesson: a second locate-and-ring for the pincite would drift from the address's."""
-    ring = _ring(body, quote, packs, far)
+    all - the R76 lesson: a second locate-and-ring for the pincite would drift from the address's. `at` - the place
+    `(start, end)` in `body` the quotation stands (`quote_places`); without it, its first quoted place (K277)."""
+    ring = _ring(body, quote, packs, far, at)
     if ring is None:
         return [], [], [], _nothing_attached()
     page, a, b, hits = ring
@@ -421,17 +466,31 @@ def _attachment(page, a, b, hits, packs, near, far):
     return out
 
 
-def _ring(body, quote, packs, far):
+def _ring(body, quote, packs, far, at=None):
     """Locate the quotation in the raw draft and read the citations around it on its page: `(page, a, b, hits)` -
     `page` the text the offsets index (the rendered view, or the raw text when nothing renders away), `[a, b)` the
-    quotation's span there, `hits` `[(citation, start, end)]` in page offsets; None when the quotation is not there."""
-    probe = quote[:60]
-    idx = body.find(probe)
-    qlen = len(quote)
-    if idx < 0:
-        idx, qlen = _alnum_locate(body, quote)
+    quotation's span there, `hits` `[(citation, start, end)]` in page offsets; None when the quotation is not there.
+
+    🔴 K277 (2026-12-10): the quotation was located by `body.find(quote[:60])` - the FIRST place its first 60 characters
+    stand, quoted or not - and every ring, the attachment, the miss's kind, the address and the pincite were read
+    there. Measured on a copy of a real NIW letter (private record K266 part 1, §3-§4): 6 of 224 quotations have an
+    earlier UNQUOTED place of their opening words (the drafter paraphrases a source before quoting it) and others share
+    their first 60 characters with an EARLIER, different quotation; one read «no legal citation anywhere near it» at the
+    paraphrase while «(Exhibit …)» stood right before the quotation itself, and a section's own `check` and the whole
+    letter's disagreed on those rows. The extractor knows where it found each quotation (`quote_places`), so the place
+    is handed in; a caller without one gets the first place the text stands QUOTED, and only a quotation never quoted
+    in `body` falls back to the first place its words stand."""
+    if at is None:
+        at = _first_quoted(body, quote)
+    if at is not None:
+        idx, qlen = at[0], at[1] - at[0]
+    else:
+        idx = body.find(quote[:60])
+        qlen = len(quote)
         if idx < 0:
-            return None
+            idx, qlen = _alnum_locate(body, quote)
+            if idx < 0:
+                return None
     view, offs = _page(body)
     if offs is None:                    # nothing to render: the raw text IS the page - the old arithmetic, byte for byte
         a, b, lo = idx, idx + qlen, max(0, idx - far)
@@ -466,6 +525,19 @@ def _ring(body, quote, packs, far):
 def _page(text):
     """`rendered_view(text)` - computed once for the draft whose quotations are being measured."""
     return rendered_view(text)
+
+
+@functools.lru_cache(maxsize=1)
+def _quoted_at(text):
+    """{a quotation's key: the places it stands quoted} for every quoted span of `text`, any length and any script -
+    once per draft, for a caller of `citation_sites` that holds a quotation without its place (K277)."""
+    return {normalise(q).lower(): p for q, p in quote_places(text, 1, False)}
+
+
+def _first_quoted(body, quote):
+    """The first place `quote` stands quoted in `body`, or None when it stands quoted nowhere there (K277)."""
+    p = _quoted_at(body).get(normalise(quote).lower())
+    return p[0] if p else None
 
 
 def _alnum_locate(body, quote):
