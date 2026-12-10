@@ -162,10 +162,10 @@ def add_entry(path, citation, what, filename, edition="", notes="", when=None):
 # `8-CFR-245-Adjustment-of-Status.xml` - a different stem. So the old row itself carries the mark and
 # names the current file. The File cell is never touched: `index_entries` reads it, and a broken cell
 # would turn the old edition into an «unindexed» source.
-SUPERSEDED_TAG = "🔴 SUPERSEDED"
-_TAG_RX = re.compile(r"^(?:%s · )+" % re.escape(SUPERSEDED_TAG))
+# K194b (2026-12-10): the mark, its pattern and the File cell live in `register`, beside the reader of the marks
+# (`superseded_rows`, the law register's second record) - imported here, the same objects.
+from .register import SUPERSEDED_TAG, _TAG_RX, _FILE_CELL, superseded_rows  # noqa: E402,F401
 _NOTE_RX = re.compile(r"^(?:superseded - current edition: `[^`]*`(?:; )?)+")
-_FILE_CELL = re.compile(r"^\s*`([^`]+)`\s*$")
 
 
 def mark_superseded(path, old_files, current_file, dry_run=False):
@@ -210,32 +210,6 @@ def mark_superseded(path, old_files, current_file, dry_run=False):
         io.open(tmp, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
         held.replace(tmp, path, temp=True)    # K107c
     return changed, sorted(olds - seen)
-
-
-def superseded_rows(path):
-    """K113: the index's own record of older editions - `(citation, older file, current file)` for every
-    row `mark_superseded` marked, file names as the File cell holds them. The law register is the record
-    krokai reads first; these marks are the copy of it that lives in the library folder, so it travels
-    with `law/` when the register's dot-folder does not (a matter copied, zipped or synced without
-    `.krokai/`)."""
-    if not path or not os.path.exists(path):
-        return []
-    out = []
-    for line in io.open(path, encoding="utf-8", errors="replace").read().splitlines():
-        s = line.strip()
-        if not (s.startswith("|") and s.endswith("|")):
-            continue
-        cells = re.split(r"(?<!\\)\|", s)[1:-1]
-        fi = next((k for k, c in enumerate(cells) if _FILE_CELL.match(c)), None)
-        if fi is None:
-            continue
-        t = 0 if fi != 0 else 1
-        if t >= len(cells) or not cells[t].strip().startswith(SUPERSEDED_TAG):
-            continue
-        cur = re.search(r"superseded - current edition: `([^`]+)`", cells[-1])
-        out.append((_TAG_RX.sub("", cells[t].strip()).strip(),
-                    _FILE_CELL.match(cells[fi]).group(1).strip(), cur.group(1).strip() if cur else ""))
-    return out
 
 
 def prove(text, party=None, subject=None):
