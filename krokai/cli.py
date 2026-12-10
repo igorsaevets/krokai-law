@@ -599,11 +599,40 @@ def cmd_research(a):
 
 
 def cmd_petition(a):
-    print("krokai petition - a letter kept as section files, assembled byte for byte (K266b):\n"
+    print("krokai petition - a letter kept as section files, assembled byte for byte (K266b), each section declaring "
+          "the criteria it argues (K266c):\n"
+          "  krokai petition init <category>                  a new workspace, every criterion a candidate\n"
           "  krokai petition split <letter> --at <line> ...   cut an existing letter into sections + the manifest\n"
+          "  krokai petition choose <criterion> --evidence <ids> [--section <file>]   declare a section argues it\n"
+          "  krokai petition confirm <section> [--from <section> ...]   its summary says what it argues now\n"
+          "  krokai petition status [<criterion>]             what is argued, where, on what, and what is missing\n"
           "  krokai petition assemble                        join the sections into the letter, after its gates\n"
           "`krokai petition <command> -h` for each.")
     return 0
+
+
+def cmd_petition_init(a):
+    from .config import load
+    from .criteria import init
+    return init(load(a.dir), a.category)
+
+
+def cmd_petition_choose(a):
+    from .config import load
+    from .criteria import choose
+    return choose(load(a.dir), a.criterion, a.evidence, section=a.section, rules=a.rule or ())
+
+
+def cmd_petition_confirm(a):
+    from .config import load
+    from .criteria import confirm
+    return confirm(load(a.dir), a.section, frm=a.from_ or ())
+
+
+def cmd_petition_status(a):
+    from .config import load
+    from .criteria import status
+    return status(load(a.dir), a.criterion)
 
 
 def cmd_petition_split(a):
@@ -1628,6 +1657,20 @@ def cmd_close(a):
     except Exception as exc:                                          # noqa: BLE001
         print("\n[10] law dates (advisory): could not be told (%s)  🟡" % type(exc).__name__)
 
+    # [11] K266c: a petition letter kept as sections is filed as the ASSEMBLED letter - a section edited after the last
+    # assembly is not in it, and [9] stays clean (the record covers the section `check` read on its own). Shown only
+    # when the matter has a workspace; gated on a broken manifest or a stale letter; the criteria count is advisory.
+    try:
+        from .criteria import close_lines
+        got = close_lines(cfg)
+        if got is not None:
+            print("\n%s" % "\n".join(got[0]))
+            if not got[1]:
+                ok = False
+    except Exception as exc:                                          # noqa: BLE001
+        print("\n[11] petition workspace: could not be told (%s)  🔴" % type(exc).__name__)
+        ok = False
+
     print("\n%s" % ("ALL CLEAR" if ok and clean
                     else "🟡 nothing above is gated, but the quotations are not all clear - see [9]" if ok
                     else "🔴 there are things to decide - see above"))
@@ -2201,7 +2244,8 @@ def build_parser():
     q.set_defaults(fn=cmd_research_add)
 
     p = common(sub.add_parser(
-        "petition", help="a petition letter kept as section files and assembled byte for byte: split, assemble"))
+        "petition", help="a petition letter kept as section files that declare the criteria they argue: init, split, "
+                         "choose, confirm, status, assemble"))
     p.set_defaults(fn=cmd_petition)
     psub = p.add_subparsers(dest="petition_cmd")
     q = bank_common(psub.add_parser(
@@ -2216,6 +2260,33 @@ def build_parser():
                          "- refused (nothing written) on a section without a final line break, a footnote label "
                          "defined twice, a letter changed since the last assembly, a section missing or not in the order"))
     q.set_defaults(fn=cmd_petition_assemble)
+    q = bank_common(psub.add_parser(
+        "init", help="start a workspace for a petition category (every criterion a candidate, no section yet), or set "
+                     "the category of a workspace `split` made"))
+    q.add_argument("category", metavar="CATEGORY", help="a category id - `krokai library --category` lists them")
+    q.set_defaults(fn=cmd_petition_init)
+    q = bank_common(psub.add_parser(
+        "choose", help="declare that a section argues a criterion on evidence the matter holds - a new section file, "
+                       "or --section an existing one; nothing is written when any id is unknown"))
+    q.add_argument("criterion", metavar="CRITERION", help="a criterion id of the category (`krokai petition status`)")
+    q.add_argument("--evidence", nargs="+", required=True, metavar="ID",
+                   help="exhibit ids (a file under «exhibits» carries each) or fact ids of the fact bank")
+    q.add_argument("--section", metavar="FILE", help="an existing section of the manifest's order (a split letter)")
+    q.add_argument("--rule", nargs="+", metavar="BANK_ID", help="bank entry ids its rule rests on, beyond the "
+                                                                "entries banked at the criterion's own address")
+    q.set_defaults(fn=cmd_petition_choose)
+    q = bank_common(psub.add_parser(
+        "confirm", help="record that a section's «summary:» says what it argues now; with --from, that it is written "
+                        "from those sections' summaries as they stand now (status names either once it changes)"))
+    q.add_argument("section", metavar="SECTION", help="a section file of the manifest's order")
+    q.add_argument("--from", dest="from_", nargs="+", metavar="SECTION",
+                   help="the sections this one is written from (a holistic section: final merits, a conclusion)")
+    q.set_defaults(fn=cmd_petition_confirm)
+    q = bank_common(psub.add_parser(
+        "status", help="per criterion: argued or a candidate, the sections, the evidence, the rule's bank entries; "
+                       "with a criterion, the rule's words from the bank or how to bank them"))
+    q.add_argument("criterion", nargs="?", metavar="CRITERION", help="one criterion id")
+    q.set_defaults(fn=cmd_petition_status)
 
     p = common(sub.add_parser(
         "coverage",

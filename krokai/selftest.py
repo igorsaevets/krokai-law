@@ -19139,6 +19139,252 @@ def suite_k266b_petition_workspace(tmp):
         p9)
 
 
+def suite_k266c_petition_selection(tmp):
+    """K266c: `krokai petition init / choose / confirm / status` and `close` [11] - the sections DECLARE the criteria
+    they argue (a krokai block), evidence counts only where the matter holds it, the rule's words come from the bank and
+    never enter a section. The law, the exhibit and the fact are INVENTED; the category data are the shipped files."""
+    import contextlib
+    import hashlib
+    import json as _json
+    import shlex
+    try:
+        from krokai import criteria as C
+        from krokai import workspace as W
+        from krokai import petitions as P
+        from krokai import run as R
+        from krokai.config import load as load_cfg
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        C = None
+    from krokai.cli import main as cli_main
+    st = {}
+
+    def pin(name, fn):
+        try:
+            got, detail = fn() if C else (False, "krokai.criteria is missing")
+            ok("k266c " + name, bool(got), detail)
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k266c " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    def run(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(args)
+            except SystemExit as e:
+                rc = e.code
+        return rc, buf.getvalue()
+
+    def cfr():
+        out = ["PART 204 - FIXTURE PART\n\n§ 204.5 Fixture section for the suite. "]
+        for L in "abcdefgh":
+            out.append("(%s) Fixture paragraph %s holds invented wording only. " % (L, L))
+            if L == "h":
+                for n in range(1, 6):
+                    out.append("(%d) Fixture paragraph %d at depth two holds invented wording only. " % (n, n))
+                    if n == 3:
+                        for r in ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"):
+                            out.append("(%s) Invented criterion %s asks for documentation of fixture item %s kept for "
+                                       "the suite alone. " % (r, r, r))
+        return "".join(out) + "\n"
+
+    def matter(name, letter=None):
+        root = os.path.join(tmp, "k266c", name)
+        for d in ("law", "case", "exhibits", "facts", "research"):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+        io.open(os.path.join(root, "law", "8CFR-part-204.md"), "w", encoding="utf-8").write(cfr())
+        io.open(os.path.join(root, "exhibits", "B-1 Award certificate.txt"), "w", encoding="utf-8").write(
+            "Certificate. The fixture applicant received the invented fixture prize for the suite.\n")
+        io.open(os.path.join(root, "facts", "FACT-BANK.md"), "w", encoding="utf-8").write(
+            "# Fact bank\n\n### F-001\n- Exhibit: B-1\n- File: exhibits/B-1 Award certificate.txt\n\n"
+            "> The fixture applicant received the invented fixture prize\n")
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": ["exhibits"],
+            "drafts": [{"tier": "A", "label": "filed", "path": "case"},
+                       {"tier": "C", "label": "research", "path": "research"}]}))
+        if letter is not None:
+            with open(os.path.join(root, "case", "letter-k266c.md"), "wb") as fh:
+                fh.write(letter)
+        return root
+
+    def pdir(root, *rest):
+        return os.path.join(root, "case", "petition", *rest)
+
+    def man(root):
+        with io.open(pdir(root, "petition.json"), encoding="utf-8") as fh:
+            return _json.load(fh)
+
+    def rb(p):
+        with open(p, "rb") as fh:
+            return fh.read()
+
+    def ids_ok():
+        got = {c: [i for i, *_r in C.ids(P.load(c))] for c in P.available()}
+        niw, eb1a = got.get("eb2-niw", []), got.get("eb1a", [])
+        bad = dict(P.load("eb1a"))
+        bad["criteria"] = list(bad["criteria"]) + [{"id": "final-merits", "label": "x", "address": "8 C.F.R. § 1.1"}]
+        try:
+            C.ids(bad)
+            clash = False
+        except ValueError:
+            clash = True
+        return (len(got) == 6 and niw[:1] == ["base"] and niw[-3:] == ["prong-1", "prong-2", "prong-3"]
+                and eb1a[0] == "one-time" and eb1a[-1] == "final-merits" and clash), got
+    pin("criterion ids: the category ids + base / one-time / comparable / prong-N / final-merits, a clash refused",
+        ids_ok)
+
+    def block_round():
+        raw = (b"\xef\xbb\xbf<!-- krokai:section\r\nargues: awards, judging\r\nevidence: B-1 F-001\r\n"
+               b"summary: first half\r\n  second half\r\nargue: typo\r\na line with no key\r\n-->\r\nLetter text.\r\n")
+        f, x, prob = C.read_block(raw)
+        again = C.with_block(raw, f, x)
+        f2, x2, _p = C.read_block(again)
+        return (prob is None and f["argues"] == ["awards", "judging"] and f["evidence"] == ["B-1", "F-001"]
+                and f["summary"] == "first half second half" and x == [("argue", "typo"), (None, "a line with no key")]
+                and (f2, x2) == (f, x) and again.startswith(b"\xef\xbb\xbf<!-- krokai:section\r\n")
+                and W.letter_text(again)[0] == W.letter_text(raw)[0] == b"\xef\xbb\xbfLetter text.\r\n"), (f, x)
+    pin("the block: key lines, an indented continuation, an unknown key and a stray line kept; BOM / CRLF kept; the "
+        "letter text unchanged", block_round)
+
+    def init_new():
+        root = st["n"] = matter("new")
+        rc, out = run(["petition", "init", "eb1a", "--dir", root])
+        m = man(root)
+        rc2, out2 = run(["petition", "status", "--dir", root])
+        rc3, out3 = run(["petition", "assemble", "--dir", root])
+        return (rc == 0 and m["category"] == "eb1a" and m["order"] == [] and m["letter"] ==
+                "case/petition/eb1a-letter.md" and not os.path.isdir(pdir(root, "sections")) and rc2 == 0
+                and "no section yet" in out2 and "0 of 10 - at least 3" in out2 and rc3 == 1
+                and "no section yet" in out3 and not os.path.exists(pdir(root, "eb1a-letter.md"))), (rc, rc2, rc3, out3)
+    pin("init: the manifest with an empty order, no section file; status reads it; assemble refuses «no section yet»",
+        init_new)
+
+    def choose_refused():
+        root = st["n"]
+        before = rb(pdir(root, "petition.json"))
+        a = run(["petition", "choose", "awards", "--evidence", "B-1", "B-77", "--dir", root])
+        b = run(["petition", "choose", "awards", "--evidence", "B-1", "--rule", "§P-9", "--dir", root])
+        c = run(["petition", "choose", "prong-1", "--evidence", "B-1", "--dir", root])
+        return (a[0] == 1 and "B-77 - no file carries B-77" in a[1] and b[0] == 1 and "§P-9" in b[1] and c[0] == 2
+                and rb(pdir(root, "petition.json")) == before and not os.path.isdir(pdir(root, "sections"))), (a, b, c)
+    pin("choose writes NOTHING when any id is unknown (an exhibit with no file, a bank id the bank lacks, a criterion "
+        "of another category)", choose_refused)
+
+    def choose_new():
+        root = st["n"]
+        rc, out = run(["petition", "choose", "awards", "--evidence", "B-1", "F-1", "--dir", root])
+        p = pdir(root, "sections", "01-awards.md")
+        f, _x, _p = C.read_block(rb(p)) if os.path.isfile(p) else ({}, [], None)
+        m = man(root)
+        return (rc == 0 and f.get("argues") == ["awards"] and f.get("evidence") == ["B-1", "F-001"]
+                and m["order"] == [{"file": "01-awards.md", "kind": "criterion"}]
+                and W.letter_text(rb(p))[0] == b""), (rc, out, f, m.get("order"))
+    pin("choose: a new section whose block argues the criterion on held evidence (an exhibit file, a fact «F-1» read "
+        "as F-001); kind «criterion» in the order", choose_new)
+
+    def bank_flow():
+        root = st["n"]
+        rc, out = run(["petition", "status", "awards", "--dir", root])
+        cmd = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("krokai bank add")]
+        argv = shlex.split(cmd[0].split("   (a dry run")[0])[1:] if cmd else []
+        if argv:
+            argv[argv.index("--not-proves") + 1] = "Only what documentation the fixture rule asks for, nothing more."
+            rb_, outb = run(argv + ["--apply", "--dir", root])
+        else:
+            rb_, outb = None, ""
+        rc2, out2 = run(["petition", "status", "awards", "--dir", root])
+        words = "Invented criterion i asks for documentation of fixture item i"
+        sec = rb(pdir(root, "sections", "01-awards.md")).decode("utf-8")
+        return (rc == 0 and "no bank entry FOR US" in out and rb_ == 0 and "VERIFIED" in outb and rc2 == 0
+                and "§P-1 · for us" in out2 and words in out2 and "> (i) " + words in out2 and words not in sec
+                and "no bank entry FOR US" not in out2), (out[-600:], outb[-400:], out2[-600:])
+    pin("status <criterion>: no entry -> a READY bank add (its own search: --to-nth where the end repeats) that banks "
+        "VERIFIED; then the rule's words FROM THE BANK - never written into the section", bank_flow)
+
+    letter = (b"# Petition letter for a fixture applicant\nThe applicant asks for a waiver.\n\n"
+              b"## I. Merit\nThe endeavor has merit (Exhibit B-1).\n\n## II. Balance\nOn balance the waiver helps.\n")
+
+    def split_declare():
+        root = st["s"] = matter("split", letter)
+        run(["petition", "split", "case/letter-k266c.md", "--at", "4", "7", "--dir", root])
+        a = run(["petition", "init", "eb2-niw", "--dir", root])
+        b = run(["petition", "init", "eb1a", "--dir", root])
+        names = sorted(os.listdir(pdir(root, "sections")))
+        st["names"] = names
+        t0 = W.letter_text(rb(pdir(root, "sections", names[1])))[0]
+        c = run(["petition", "choose", "prong-1", "--evidence", "B-1", "--section", names[1], "--dir", root])
+        d = run(["petition", "choose", "prong-2", "--evidence", "F-001", "--section", names[1], "--dir", root])
+        f, _x, _p = C.read_block(rb(pdir(root, "sections", names[1])))
+        cfg = load_cfg(root)
+        pet = {}
+        list(R.iter_drafts(cfg, petition=pet))
+        sha = hashlib.sha256(rb(os.path.join(root, "case", "letter-k266c.md"))).hexdigest()
+        e = run(["petition", "assemble", "--dir", root])
+        same = hashlib.sha256(rb(os.path.join(root, "case", "letter-k266c.md"))).hexdigest() == sha
+        return (a[0] == 0 and b[0] == 1 and "already argues eb2-niw" in b[1] and c[0] == 0 and d[0] == 0
+                and f.get("argues") == ["prong-1", "prong-2"] and f.get("evidence") == ["B-1", "F-001"]
+                and W.letter_text(rb(pdir(root, "sections", names[1])))[0] == t0 and len(pet["held"]) == 3
+                and not pet["changed"] and e[0] == 0 and same
+                and man(root)["order"][1]["kind"] == "criterion"), (a, b, c[1], d[1], f, pet.get("changed"), e)
+    pin("a split letter: init sets its category (another refused), choose --section declares and accumulates, the "
+        "letter text and K266b's skip unchanged, assemble writes the same bytes", split_declare)
+
+    def missing():
+        rc, out = run(["petition", "status", "--dir", st["s"]])
+        return (rc == 0 and "🔴 prong-3 (Balance favors the waiver): argued in no section" in out
+                and "🔴 base (Base eligibility): argued in no section" in out
+                and "only for the exceptional-ability base route" in out
+                and "sections that argue no criterion: %s, %s" % (st["names"][0], st["names"][2]) in out), out[-900:]
+    pin("status: an NIW prong or the base argued nowhere is named 🔴; the criteria count is the exceptional-ability "
+        "route's; sections declaring nothing listed", missing)
+
+    def summaries():
+        root, n = st["s"], st["names"]
+        p1, p2 = pdir(root, "sections", n[1]), pdir(root, "sections", n[2])
+        a = run(["petition", "confirm", n[1], "--dir", root])
+        for p, s in ((p1, b"summary: merit, in the drafter's words\n-->"), (p2, b"<!-- krokai:section\n"
+                                                                            b"summary: the balance\n-->")):
+            data = rb(p)
+            data = data.replace(b"-->", s, 1) if s.endswith(b"-->") and data.startswith(b"<!--") else s + b"\n" + data
+            with open(p, "wb") as fh:
+                fh.write(data)
+        b = run(["petition", "confirm", n[1], "--dir", root])
+        c = run(["petition", "confirm", n[2], "--from", n[1], "--dir", root])
+        f2 = C.read_block(rb(p2))[0]
+        quiet = run(["petition", "status", "--dir", root])[1]
+        with open(p1, "rb") as fh:
+            data = fh.read()
+        with open(p1, "wb") as fh:
+            fh.write(data.replace(b"summary: merit", b"summary: merit, widened", 1) + b"More merit.\n")
+        d = run(["petition", "status", "--dir", root])[1]
+        return (a[0] == 1 and "no «summary:» line" in a[1] and b[0] == 0 and c[0] == 0
+                and f2.get("written_from", [""])[0].startswith(n[1] + "=") and "changed since" not in quiet
+                and "%s: its text changed since its summary was confirmed" % n[1] in d
+                and "%s is written from %s, whose summary changed since" % (n[2], n[1]) in d), (a[1], c[1], d[-900:])
+    pin("confirm: a summary is required; summary_of / written_from stamped; status names a text changed since its "
+        "summary and a holistic section whose input's summary changed", summaries)
+
+    def close_gate():
+        root = st["s"]
+        a = run(["close", "--dir", root])
+        run(["petition", "assemble", "--dir", root])
+        b = run(["close", "--dir", root])
+        c = run(["close", "--dir", matter("plain", letter)])
+        return ("[11] petition letter: 1 section(s) are not in it as they stand now" in a[1] and a[0] == 1
+                and "[11] petition letter: it holds every section as it stands now" in b[1]
+                and "(advisory)" in b[1] and "[11]" not in c[1]), (a[1][-500:], b[1][-500:])
+    pin("close [11]: 🔴 while a section's words are not in the letter, ✅ after assemble; no [11] without a workspace",
+        close_gate)
+
+    def typo():
+        root = st["s"]
+        p = pdir(root, "sections", st["names"][0])
+        with open(p, "wb") as fh:
+            fh.write(b"<!-- krokai:section\nargue: prong-3\n-->\n" + rb(p))
+        rc, out = run(["petition", "status", "--dir", root])
+        return rc == 0 and "unknown key «argue»" in out and "🔴 prong-3" in out, out[-700:]
+    pin("a typo'd key is named 🔴 - it declares nothing", typo)
+
+
 def suite_k274_subsection_readings(tmp):
     """K274: three ways a K198b reading ran past its paragraph, found by citing every criterion of five petition
     categories off copies downloaded the same day - 13 real criteria read absent, 2 invented paths present. Every law
@@ -21204,6 +21450,7 @@ def main():
         suite_k274_subsection_readings(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)
+        suite_k266c_petition_selection(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)

@@ -1,0 +1,807 @@
+"""krokai petition init / choose / confirm / status - the part of the petition workspace that knows the LAW (K266c).
+
+Why it exists: K266b made a letter's sections a mechanical object (they split and join byte for byte, and `check` reads
+the letter while it holds them), but the workspace knew nothing about which legal elements the letter argues. A drafter
+works one criterion at a time; before filing the question is which criteria are argued, by which sections, on what
+evidence, under which banked rule - and what is still missing. This module answers it from DECLARATIONS on the
+sections, never from the letter's headings: measured on a real NIW letter (K266 part 1), one legal element is argued in
+two or three parts and one part argues all three prongs, and the same heading level is an h1, an h3 and a bold line in
+turn. So a section DECLARES the criteria it argues, in its krokai block:
+
+    <!-- krokai:section
+    argues: prong-1, prong-2
+    evidence: B-3, F-012
+    rule: §P-1
+    summary: the drafter's own words on what the section argues
+      (a line that opens with a space continues the key above)
+    summary_of: <set by `krokai petition confirm`>
+    written_from: <set by `krokai petition confirm --from`>
+    -->
+
+The block is never letter text: the draft reader blanks it in a sections folder and `assemble` strips it (K266b).
+
+🔴 The rule's words are NEVER written into a section. `rule:` names bank entry ids; `status <criterion>` prints the
+entry's words from the bank (sliced from the user's copy by `bank add`, with the law file's dates). A section that
+carried the law's text would hold a second copy that goes stale after a refresh - and `check` would read it as a
+quotation in the letter. An assistant retyping the law is the failure the bank exists to stop; a criterion with no
+banked entry says so and prints a ready `bank add` command (a dry run) whose anchors come from the paragraph the
+subsection reader locates in the user's own copy - only where that reading is unshared («exists»).
+
+🔴 Evidence counts only where the matter holds it: an exhibit id when a file under «exhibits» carries it (the reader
+`krokai facts add` uses), a fact id when the fact bank holds it. A listed exhibit with no file is a promise, not
+evidence, and `choose` writes nothing when ANY id it is given is unknown - a typo written beside a good id would pass
+for evidence.
+
+A criterion is CHOSEN when a section argues it - there is no second list to drift from the blocks. Criterion ids are
+the category file's `criteria[].id` plus the structure it holds without ids: `base` (NIW base eligibility),
+`one-time`, `comparable`, `prong-1`..`prong-N`, `final-merits`.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import re
+
+from . import workspace as W
+
+KEYS = ("argues", "evidence", "rule", "summary", "summary_of", "written_from")
+LISTS = ("argues", "evidence", "rule", "written_from")
+STRUCTURAL = ("base", "one-time", "comparable", "final-merits")
+HASH = 16                                     # hex of a sha256 kept in a block: change detection, not security
+FROM_WORDS, TO_WORDS = 8, 6                   # a ready `bank add` command's anchors: unique enough, short enough to read
+_KEY_LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_-]{0,31})\s*:\s?(.*)$")
+_SPLIT = re.compile(r"[,\s]+")
+_PRONG = re.compile(r"prong-\d{1,2}$")
+_FACT = re.compile(r"F-\d{1,4}$", re.I)
+_LEAD = re.compile(r"(\d+)-")
+
+
+def _h(data):
+    return hashlib.sha256(data).hexdigest()[:HASH]
+
+
+# ------------------------------------------------------------------------------------------------ criterion ids
+def ids(cat):
+    """`[(id, group, label, [addresses])]` in reading order. ValueError when a criteria id is a structural id."""
+    th = cat.get("threshold") if isinstance(cat.get("threshold"), dict) else {}
+    pr = cat.get("prongs") if isinstance(cat.get("prongs"), dict) else {}
+
+    def addrs(items):
+        return [it["address"] for it in items or () if isinstance(it, dict) and it.get("address")]
+
+    def label(items, default):
+        for it in items or ():
+            if isinstance(it, dict) and it.get("label"):
+                return it["label"]
+        return default
+    out = []
+    if addrs(cat.get("base")):
+        out.append(("base", "base", "Base eligibility", addrs(cat.get("base"))))
+    one = th.get("one_time")
+    if isinstance(one, dict) and one.get("address"):
+        out.append(("one-time", "threshold", one.get("label") or "One-time achievement", [one["address"]]))
+    for it in cat.get("criteria") or ():
+        if isinstance(it, dict) and it.get("id"):
+            out.append((it["id"], "criteria", it.get("label") or "", [it["address"]] if it.get("address") else []))
+    if addrs(cat.get("comparable")):
+        out.append(("comparable", "comparable", label(cat.get("comparable"), "Comparable evidence"),
+                    addrs(cat.get("comparable"))))
+    paddr = addrs([pr.get("decision")]) + addrs(pr.get("guide"))
+    for k, lab in enumerate(pr.get("labels") or (), 1):
+        out.append(("prong-%d" % k, "prongs", lab, paddr))
+    if addrs(cat.get("final_merits")):
+        out.append(("final-merits", "final_merits", label(cat.get("final_merits"), "Final merits"),
+                    addrs(cat.get("final_merits"))))
+    seen = set()
+    for i, _g, _l, _a in out:
+        if i in seen or (_PRONG.match(i) and _g == "criteria"):
+            raise ValueError("petition category %r: the id %r stands twice - a criteria id may not be a structural id "
+                             "(%s, prong-N)" % (cat.get("id"), i, ", ".join(STRUCTURAL)))
+        seen.add(i)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ the block
+def read_block(data):
+    """`(fields, extra, problem)` for a section file's bytes. `fields` {key: [ids] for LISTS, str otherwise}; `extra`
+    [(key or None, raw line)] - an unknown key, or a line that is neither «key: value» nor indented (None); `problem`
+    «unclosed» / «near» (`workspace.letter_text`) or None. No block -> ({}, [], None)."""
+    i = 3 if data.startswith(W.BOM) else 0
+    if not data.startswith(W._OPENER_B, i):
+        return {}, [], W.letter_text(data)[1]
+    j = data.find(W._CLOSER_B, i + len(W._OPENER_B))
+    if j < 0:
+        return {}, [], "unclosed"
+    pairs, cur = [], None
+    for line in data[i + len(W._OPENER_B):j].decode("utf-8", "replace").splitlines():
+        if not line.strip():
+            continue
+        if line[:1] in (" ", "\t") and cur is not None:
+            cur[1] = (cur[1] + " " + line.strip()).strip()
+            continue
+        m = _KEY_LINE.match(line.strip())
+        cur = [m.group(1).lower(), m.group(2).strip()] if m else [None, line.strip()]
+        pairs.append(cur)
+    fields, extra = {}, []
+    for k, v in pairs:
+        if k in LISTS:
+            got = fields.setdefault(k, [])
+            got += [t for t in _SPLIT.split(v) if t and t not in got]
+        elif k in KEYS:
+            fields[k] = (fields[k] + " " + v).strip() if fields.get(k) else v
+        else:
+            extra.append((k, v))
+    return fields, extra, None
+
+
+def render_block(fields, extra, nl="\n"):
+    lines = [W.OPENER]
+    for k in KEYS:
+        v = fields.get(k)
+        if v:
+            lines.append("%s: %s" % (k, ", ".join(v) if k in LISTS else v))
+    lines += ["%s: %s" % (k, v) if k else v for k, v in extra]
+    lines.append(W.CLOSER)
+    return (nl.join(lines) + nl).encode("utf-8")
+
+
+def with_block(data, fields, extra):
+    """The section's bytes with its block replaced by (or opened with) the rendered one - the letter text unchanged
+    (asserted: a writer that moved a letter byte would break the assembly record and K266b's skip)."""
+    bom = W.BOM if data.startswith(W.BOM) else b""
+    rest = data[len(bom):]
+    nl = "\r\n" if b"\r\n" in rest else "\n"
+    if rest.startswith(W._OPENER_B):
+        end = rest.find(W._CLOSER_B, len(W._OPENER_B)) + len(W._CLOSER_B)
+        end += 2 if rest.startswith(b"\r\n", end) else 1 if rest.startswith(b"\n", end) else 0
+        rest = rest[end:]
+    out = bom + render_block(fields, extra, nl) + rest
+    if W.letter_text(out)[0] != W.letter_text(data)[0]:
+        raise ValueError("the block writer would change the section's letter text - nothing written")
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ the workspace
+class _Space(object):
+    """The workspace as `status` reads it: manifest, category, every section's block."""
+
+    def __init__(self, cfg):
+        self.cfg, self.ws = cfg, W.workspace_dir(cfg)
+        self.mp = os.path.join(self.ws, W.MANIFEST) if self.ws else None
+        self.m, self.problems, self.cat, self.secs = None, [], None, []
+
+    def load(self, printer, need_category=True):
+        """0 when loaded; else the exit code after printing why."""
+        if not self.mp or not os.path.isfile(self.mp):
+            printer("🔴 No petition workspace in this matter (%s). Start one: krokai petition init <category> (a new "
+                    "letter), or krokai petition split <letter> --at <line> ... (an existing one)"
+                    % (W._rel(self.mp, self.cfg.root) if self.mp else "it has no tier A folder"))
+            return 2
+        self.m, self.problems = W.load_manifest(self.cfg, self.ws)
+        if self.m is None or self.problems:
+            for p in self.problems:
+                printer("🔴 %s: %s" % (W._rel(self.mp, self.cfg.root), p))
+            return 1
+        cid = self.m.get("category")
+        if cid:
+            from .petitions import load
+            try:
+                self.cat = load(cid)
+                ids(self.cat)
+            except ValueError as e:
+                printer("🔴 %s: %s" % (W._rel(self.mp, self.cfg.root), e))
+                return 1
+        elif need_category:
+            printer("🔴 The workspace names no petition category yet: krokai petition init <category> (krokai library "
+                    "--category lists them)")
+            return 2
+        sdir = os.path.join(self.ws, W.SECTIONS)
+        for e in self.m.get("order") or []:
+            p = os.path.join(sdir, e["file"])
+            try:
+                data = W._read(p)
+            except OSError:
+                self.secs.append({"file": e["file"], "path": p, "kind": e.get("kind"), "data": None, "fields": {},
+                                  "extra": [], "problem": "missing"})
+                continue
+            f, x, prob = read_block(data)
+            self.secs.append({"file": e["file"], "path": p, "kind": e.get("kind"), "data": data, "fields": f,
+                              "extra": x, "problem": prob, "text": W.letter_text(data)[0]})
+        return 0
+
+    def section(self, name):
+        base = os.path.basename((name or "").replace("\\", "/"))
+        for s in self.secs:
+            if s["file"].lower() == base.lower():
+                return s
+        return None
+
+    def argued(self):
+        """{criterion id: [section names]}."""
+        out = {}
+        for s in self.secs:
+            for c in s["fields"].get("argues") or ():
+                out.setdefault(c, []).append(s["file"])
+        return out
+
+    def save(self):
+        W._write(self.mp, W._manifest_bytes(self.m))
+
+
+# ------------------------------------------------------------------------------------------------ evidence
+class Evidence(object):
+    """What the matter holds for an evidence id - the readers `krokai facts add` uses."""
+
+    def __init__(self, cfg):
+        self.cfg, self._facts, self._scans = cfg, None, {}
+
+    def _fact_bank(self):
+        if self._facts is None:
+            from .facts import read_bank
+            self._facts = read_bank(self.cfg.abs(self.cfg["fact_bank"])) or {}
+        return self._facts
+
+    def files(self, eid):
+        from .exhibit_check import DEFAULT_SERIES, scan_exhibit_dir
+        letter = eid.split("-")[0]
+        if letter not in self._scans:
+            got = {}
+            for d in self.cfg["exhibits"]:               # K092: the id's own series is read even where none declares it
+                fs, _probs = scan_exhibit_dir(self.cfg.abs(d), series=list(DEFAULT_SERIES) + [letter])
+                for k, v in fs.items():
+                    got.setdefault(k, []).extend(v)
+            self._scans[letter] = got
+        return self._scans[letter].get(eid, [])
+
+    def what(self, token):
+        """`(kind, id, detail)`: kind «fact» / «exhibit», or None when the matter does not hold it."""
+        from .facts import exhibit_id, fid
+        if _FACT.match(token):
+            f = fid(token)
+            e = self._fact_bank().get(f)
+            if e is not None:
+                return "fact", f, ("fact, from %s" % e["exhibit"]) if e.get("exhibit") else "fact"
+        eid = exhibit_id(token)
+        if not eid:
+            return None, token, "neither an exhibit id nor a fact id"
+        n = len(self.files(eid))
+        if n:
+            return "exhibit", eid, "exhibit, %d file(s)" % n
+        return None, eid, "no file carries %s under %s%s" % (
+            eid, ", ".join(self.cfg["exhibits"]) or "«exhibits» (none listed)",
+            ", and the fact bank holds no %s" % fid(token) if _FACT.match(token) else "")
+
+
+# ------------------------------------------------------------------------------------------------ the bank
+def _bank(cfg):
+    from .coverage import parse_bank_entries
+    try:
+        with io.open(cfg.abs(cfg["bank"]), encoding="utf-8") as fh:
+            return parse_bank_entries(fh.read())
+    except OSError:
+        return []
+
+
+def _addr_key(address, packs):
+    """The comparable form of an address: ('path', kind, key, sec, path) for a section path, ('key', key) for a source
+    named whole (a decision), None when the packs read nothing."""
+    from .subsections import hits_of
+    from .petitions import _key
+    hs = [h for h in hits_of(address, packs) if h.get("key")]
+    if hs:
+        return ("path", hs[0]["kind"], tuple(hs[0]["key"]), hs[0]["sec"], tuple(hs[0]["path"]))
+    k = _key(address, packs)
+    return ("key", k) if k else None
+
+
+def _covers(crit, entry):
+    """True when the bank entry's address is the criterion's address or a paragraph inside it (a decision: the same
+    decision, any page)."""
+    if not crit or not entry:
+        return False
+    if crit[0] == "key" or entry[0] == "key":
+        return crit[0] == entry[0] == "key" and crit[1] == entry[1]
+    return crit[1:4] == entry[1:4] and entry[4][:len(crit[4])] == crit[4]
+
+
+def entries_for(addresses, declared, bank, packs):
+    """The bank entries of a criterion: those whose address the criterion's addresses cover, then those its sections
+    name in `rule:`. `[(entry, why)]` + the declared ids the bank lacks."""
+    keys = [_addr_key(a, packs) for a in addresses]
+    out, seen = [], set()
+    for e in bank:
+        ek = _addr_key(e.get("address") or "", packs)
+        if any(_covers(k, ek) for k in keys):
+            out.append((e, "address"))
+            seen.add(e["id"])
+    have = {e["id"]: e for e in bank}
+    gone = []
+    for i in declared:
+        if i in seen:
+            continue
+        if i in have:
+            out.append((have[i], "rule:"))
+            seen.add(i)
+        else:
+            gone.append(i)
+    return out, gone
+
+
+# ------------------------------------------------------------------------------------------------ init
+def init(cfg, cid, printer=print):
+    """`krokai petition init <category>`: a new workspace (the manifest, an empty order, no section file), or the
+    category set on a workspace `split` made. 0 written / already set, 1 refused, 2 could not run."""
+    from .petitions import load
+    try:
+        cat = load(cid)
+        known = ids(cat)
+    except ValueError as e:
+        printer("🔴 %s" % e)
+        return 2
+    sp = _Space(cfg)
+    if not sp.ws:
+        printer("🔴 This matter has no tier A folder (casefile.json «drafts»): the petition workspace lives there.")
+        return 2
+    if os.path.isfile(sp.mp):
+        sp.m, sp.problems = W.load_manifest(cfg, sp.ws)
+        if sp.m is None or sp.problems:
+            for p in sp.problems:
+                printer("🔴 %s: %s" % (W._rel(sp.mp, cfg.root), p))
+            return 1
+        have = sp.m.get("category")
+        if have and have != cid:
+            printer("🔴 The workspace already argues %s - one category per workspace (start another matter for %s)."
+                    % (have, cid))
+            return 1
+        if have == cid:
+            printer("The workspace already argues %s - nothing changed." % cid)
+            return 0
+        sp.m["category"], sp.m["category_read_on"] = cid, (cat.get("read") or {}).get("on")
+        sp.save()
+        printer("%s: the category is now %s · %s (its %d section(s) declare nothing yet)."
+                % (W._rel(sp.mp, cfg.root), cid, cat["title"], len(sp.m.get("order") or [])))
+        printer("Declare what each section argues: krokai petition choose <criterion> --evidence <ids> --section <file>")
+    else:
+        sdir = os.path.join(sp.ws, W.SECTIONS)
+        there = [n for n in (os.listdir(sdir) if os.path.isdir(sdir) else []) if n.lower().endswith(W.TEXT_EXT)]
+        if there:
+            printer("🔴 %s holds %d section file(s) and no manifest - move them out, or start from a letter with krokai "
+                    "petition split" % (W._rel(sdir, cfg.root), len(there)))
+            return 1
+        os.makedirs(sp.ws, exist_ok=True)
+        letter = W._rel(os.path.join(sp.ws, "%s-letter.md" % cid), cfg.root)
+        sp.m = {"_doc": W.DOC, "schema": W.SCHEMA, "category": cid,
+                "category_read_on": (cat.get("read") or {}).get("on"), "letter": letter, "order": []}
+        sp.save()
+        printer("%s written: %s · %s; the letter will be %s (krokai petition assemble writes it)."
+                % (W._rel(sp.mp, cfg.root), cid, cat["title"], letter))
+    printer("Every criterion is a candidate until a section argues it:")
+    for i, _g, lab, _a in known:
+        printer("   %-24s %s" % (i, lab))
+    printer("Next: krokai petition choose <criterion> --evidence <exhibit or fact ids> - a section only for a "
+            "criterion with evidence the matter holds; krokai petition status - what is argued and what is missing.")
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------ choose
+def choose(cfg, criterion, evidence, section=None, rules=(), printer=print):
+    """`krokai petition choose <criterion> --evidence <ids> [--section <file>] [--rule <bank ids>]`: declare that a
+    section argues the criterion on that evidence - a new section file, or (`--section`) an existing one. Nothing is
+    written when any id is unknown. 0 written, 1 refused, 2 could not run."""
+    sp = _Space(cfg)
+    rc = sp.load(printer)
+    if rc:
+        return rc
+    known = {i: (g, lab, a) for i, g, lab, a in ids(sp.cat)}
+    if criterion not in known:
+        printer("🔴 %s is not a criterion of %s. Its ids: %s" % (criterion, sp.cat["id"], ", ".join(known)))
+        return 2
+    ev, bad = Evidence(cfg), []
+    got = []
+    for t in [t for x in evidence or () for t in _SPLIT.split(x) if t]:
+        kind, i, detail = ev.what(t)
+        if kind is None:
+            bad.append("%s - %s" % (t, detail))
+        elif i not in got:
+            got.append(i)
+    bank_ids = {e["id"] for e in _bank(cfg)}
+    rl = [t for x in rules or () for t in _SPLIT.split(x) if t]
+    bad += ["%s - the bank (%s) holds no entry %s" % (r, cfg["bank"], r) for r in rl if r not in bank_ids]
+    if not got and not bad:
+        bad.append("no evidence id given")
+    if bad:
+        printer("🔴 Nothing written - %d id(s) the matter does not hold:" % len(bad))
+        for b in bad:
+            printer("   %s" % b)
+        printer("A criterion is chosen only with evidence the matter holds: an exhibit file under %s, or a fact of the "
+                "fact bank (krokai facts add)." % ", ".join(cfg["exhibits"]))
+        return 1
+    sdir = os.path.join(sp.ws, W.SECTIONS)
+    if section:
+        s = sp.section(section)
+        if s is None:
+            printer("🔴 %s is not a section of the manifest's «order»: %s" % (section, ", ".join(
+                x["file"] for x in sp.secs) or "none yet"))
+            return 1
+        if s["data"] is None or s["problem"]:
+            printer("🔴 %s cannot take a declaration: %s" % (W._rel(s["path"], cfg.root), {
+                None: "", "missing": "the file is missing", "unclosed": W._PROBLEM["unclosed"],
+                "near": W._PROBLEM["near"]}[s["problem"]]))
+            return 1
+        f, x, data, path = dict(s["fields"]), list(s["extra"]), s["data"], s["path"]
+    else:
+        nums = [int(mo.group(1)) for mo in (_LEAD.match(e["file"]) for e in sp.m["order"]) if mo]
+        name = "%02d-%s.md" % (max(nums + [len(sp.m["order"])]) + 1, criterion)
+        path, f, x, data = os.path.join(sdir, name), {}, [], b""
+        if os.path.exists(path):
+            printer("🔴 %s exists and is not in the manifest's order - nothing written" % W._rel(path, cfg.root))
+            return 1
+    for k, new in (("argues", [criterion]), ("evidence", got), ("rule", rl)):
+        cur = list(f.get(k) or [])
+        f[k] = cur + [v for v in new if v not in cur]
+    out = with_block(data, f, x)
+    os.makedirs(sdir, exist_ok=True)
+    if section:
+        W._write(path, out)
+        for e in sp.m["order"]:
+            if e["file"] == os.path.basename(path) and not e.get("kind"):
+                e["kind"] = "criterion"
+    else:
+        with open(path, "xb") as fh:
+            fh.write(out)
+        sp.m["order"].append({"file": os.path.basename(path), "kind": "criterion"})
+    sp.save()
+    printer("%s argues %s (%s) - evidence %s%s." % (W._rel(path, cfg.root), criterion, known[criterion][1],
+                                                     ", ".join(f["evidence"]),
+                                                     "; rule %s" % ", ".join(f["rule"]) if f.get("rule") else ""))
+    if not section:
+        printer("A new section, last in the manifest's «order» (move it there by hand). Write the argument below its "
+                "block; the block is never letter text.")
+    printer("Next: krokai petition status %s - its rule's words from the bank, and what is missing." % criterion)
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------ confirm
+def confirm(cfg, section, frm=(), printer=print):
+    """`krokai petition confirm <section> [--from <section> ...]`: the drafter has read the section and its `summary:`
+    says what it argues now (`summary_of`); with `--from`, the section is written from those sections' summaries as
+    they stand now (`written_from`). 0 written, 1 refused, 2 could not run."""
+    sp = _Space(cfg)
+    rc = sp.load(printer, need_category=False)
+    if rc:
+        return rc
+    s = sp.section(section)
+    if s is None or s["data"] is None or s["problem"]:
+        printer("🔴 %s: %s" % (section, "not a section of the manifest's «order»" if s is None else
+                               "the file is missing" if s["data"] is None else W._PROBLEM[s["problem"]]))
+        return 1
+    if not s["fields"].get("summary"):
+        printer("🔴 %s has no «summary:» line in its block - write the summary first, then confirm it."
+                % W._rel(s["path"], cfg.root))
+        return 1
+    pairs, bad = [], []
+    for n in [t for x in frm or () for t in _SPLIT.split(x) if t]:
+        o = sp.section(n)
+        if o is None or o is s:
+            bad.append("%s - %s" % (n, "the section itself" if o is s else "not a section of the order"))
+        elif not o["fields"].get("summary"):
+            bad.append("%s - it has no «summary:» line" % o["file"])
+        else:
+            pairs.append("%s=%s" % (o["file"], _h(o["fields"]["summary"].encode("utf-8"))))
+    if bad:
+        printer("🔴 Nothing written:")
+        for b in bad:
+            printer("   %s" % b)
+        return 1
+    f = dict(s["fields"])
+    f["summary_of"] = _h(s["text"])
+    if pairs:
+        f["written_from"] = pairs
+    W._write(s["path"], with_block(s["data"], f, s["extra"]))
+    printer("%s: its summary is confirmed for its text as it stands now%s." % (
+        W._rel(s["path"], cfg.root), " - written from %s" % ", ".join(p.split("=")[0] for p in pairs) if pairs else ""))
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------ status
+def _letter_state(cfg):
+    from .run import iter_drafts
+    pet = {}
+    for _x in iter_drafts(cfg, petition=pet):
+        pass
+    return pet
+
+
+def _summary_notes(sp):
+    """[(severity, line)] for summaries and holistic sections (D6)."""
+    out = []
+    for s in sp.secs:
+        f = s["fields"]
+        if s["data"] is None:
+            continue
+        if f.get("summary_of") and f["summary_of"] != _h(s["text"]):
+            out.append(("🟡", "%s: its text changed since its summary was confirmed - re-read it, then krokai petition "
+                              "confirm %s" % (s["file"], s["file"])))
+        elif f.get("summary") and not f.get("summary_of"):
+            out.append(("🟡", "%s: its summary was never confirmed (krokai petition confirm %s)" % (s["file"], s["file"])))
+        for pair in f.get("written_from") or ():
+            name, _sep, was = pair.partition("=")
+            o = sp.section(name)
+            if o is None or o["data"] is None:
+                out.append(("🔴", "%s is written from %s, which is no longer a section" % (s["file"], name)))
+            elif _h((o["fields"].get("summary") or "").encode("utf-8")) != was:
+                out.append(("🟡", "%s is written from %s, whose summary changed since - re-read %s, then krokai petition "
+                                  "confirm %s --from ..." % (s["file"], name, s["file"], s["file"])))
+    return out
+
+
+def _threshold(sp, argued):
+    """(severity or None, line) for the criteria count against the category's `threshold.at_least`."""
+    th = sp.cat.get("threshold") or {}
+    need = th.get("at_least")
+    crit = [i for i, g, _l, _a in ids(sp.cat) if g == "criteria"]
+    if not need or not crit:
+        return None, ""
+    n = len([c for c in crit if c in argued])
+    line = "criteria argued: %d of %d - at least %d (%s)" % (n, len(crit), need, th.get("address") or "")
+    if sp.cat.get("base"):
+        return ("🟡" if 0 < n < need else None), line + " - only for the exceptional-ability base route"
+    if "one-time" in argued:
+        return None, line + " - or the one-time achievement, which a section argues"
+    return ("🔴" if n < need else None), line + (", or the one-time achievement" if th.get("one_time") else "")
+
+
+def status(cfg, criterion=None, printer=print):
+    """`krokai petition status [<criterion>]` - per criterion: argued or a candidate, the sections arguing it, its
+    evidence, its rule's bank entries; the threshold; the prongs; summaries and holistic sections; what is missing
+    before filing. With a criterion: its rule's words FROM THE BANK, with the law file's dates, or how to bank them.
+    0 a readable workspace (whatever is missing), 1 manifest problems, 2 no workspace / category / such criterion."""
+    from .citations import load_packs
+    sp = _Space(cfg)
+    rc = sp.load(printer)
+    if rc:
+        return rc
+    known = ids(sp.cat)
+    if criterion and criterion not in {i for i, *_r in known}:
+        printer("🔴 %s is not a criterion of %s. Its ids: %s" % (criterion, sp.cat["id"],
+                                                               ", ".join(i for i, *_r in known)))
+        return 2
+    packs = load_packs(cfg["citation_packs"])
+    bank, ev, argued = _bank(cfg), Evidence(cfg), sp.argued()
+    pet = _letter_state(cfg)
+    letter = W._rel(sp.m["_letter"], cfg.root) if sp.m.get("_letter") else "?"
+    printer("%s · %s · category data read %s" % (sp.cat["title"], sp.cat["id"], sp.cat.get("read", {}).get("on", "?")))
+    printer("workspace: %s · %d section(s) · letter %s" % (W._rel(sp.mp, cfg.root), len(sp.secs), letter))
+    miss = []
+    if not sp.secs:
+        printer("letter: no section yet")
+    elif not os.path.isfile(sp.m["_letter"]):
+        printer("letter: not assembled yet - krokai petition assemble")
+        miss.append(("🔴", "the letter is not assembled - krokai petition assemble, then krokai check"))
+    elif pet.get("changed"):
+        printer("letter: %d section(s) not in it as they stand now - krokai petition assemble" % len(pet["changed"]))
+        miss.append(("🔴", "%d section(s) are not in the letter as they stand now - krokai petition assemble, then "
+                           "krokai check" % len(pet["changed"])))
+    else:
+        printer("letter: it holds every section as it stands now")
+    for line in pet.get("problems") or ():
+        miss.append(("🔴", line))
+    for s in sp.secs:
+        rel = W._rel(s["path"], cfg.root)
+        if s["problem"]:
+            miss.append(("🔴", "%s: %s" % (rel, "the file is missing" if s["problem"] == "missing"
+                                           else W._PROBLEM[s["problem"]])))
+        for k, v in s["extra"]:
+            miss.append(("🔴", "%s: %s in its block - a declaration krokai cannot read (keys: %s; a continuation line "
+                               "opens with a space)" % (rel, ("unknown key «%s»" % k) if k else "the line «%s»" % v[:40],
+                                                        ", ".join(KEYS))))
+        for c in s["fields"].get("argues") or ():
+            if c not in {i for i, *_r in known}:
+                miss.append(("🔴", "%s argues «%s» - not a criterion of %s" % (rel, c, sp.cat["id"])))
+    rows = []
+    for i, g, lab, addrs in known:
+        if criterion and i != criterion:
+            continue
+        where = argued.get(i, [])
+        decl_ev, decl_rule = [], []
+        for n in where:
+            s = sp.section(n)
+            decl_ev += [t for t in s["fields"].get("evidence") or () if t not in decl_ev]
+            decl_rule += [t for t in s["fields"].get("rule") or () if t not in decl_rule]
+        evs = [(t,) + ev.what(t) for t in decl_ev]
+        ents, gone = entries_for(addrs, decl_rule, bank, packs)
+        pro = [e for e, _w in ents if e.get("side") == "pro"]
+        con = [e for e, _w in ents if e.get("side") == "con"]
+        rows.append((i, g, lab, addrs, where, evs, ents, gone, pro, con))
+        if where:
+            for t, kind, eid, detail in evs:
+                if kind is None:
+                    miss.append(("🔴", "%s: evidence %s - %s" % (i, t, detail)))
+            for r in gone:
+                miss.append(("🔴", "%s: its sections name %s in «rule:» - the bank holds no such entry" % (i, r)))
+            if not pro:
+                miss.append(("🟡", "%s: no bank entry for its rule - krokai petition status %s" % (i, i)))
+            if con:
+                miss.append(("🟡", "%s: the bank holds %s AGAINST us under its rule - read it before filing"
+                             % (i, ", ".join(e["id"] for e in con))))
+        elif g in ("prongs", "base"):
+            miss.append(("🔴", "%s (%s): argued in no section - it is not optional" % (i, lab)))
+        elif g == "final_merits":
+            miss.append(("🟡", "%s (%s): argued in no section" % (i, lab)))
+    printer("")
+    for i, g, lab, addrs, where, evs, ents, gone, pro, con in rows:
+        if where:
+            found = len([1 for e in evs if e[1]])
+            bits = ["argued in %s" % ", ".join(where), "evidence %d (%d held)" % (len(evs), found),
+                    "bank %s" % (", ".join(e["id"] for e, _w in ents) or "-")]
+        else:
+            bits = ["candidate"]
+        printer("  %-22s %-34s %s" % (i, lab[:34], " · ".join(bits)))
+    if not criterion:
+        sev, line = _threshold(sp, argued)
+        if line:
+            printer(line)
+            if sev:
+                miss.append((sev, line))
+        silent = [s["file"] for s in sp.secs if s["data"] is not None and not s["fields"].get("argues")]
+        if silent:
+            printer("sections that argue no criterion: %s" % ", ".join(silent))
+        notes = _summary_notes(sp)
+        for sev, line in notes:
+            printer("%s %s" % (sev, line))
+        miss += [n for n in notes if n[0] == "🔴"]
+    else:
+        _one(cfg, sp, rows[0], packs, printer)
+    printer("")
+    if miss:
+        miss.sort(key=lambda m: m[0] != "🔴")
+        printer("before filing (%d):" % len(miss))
+        for sev, line in miss:
+            printer("  %s %s" % (sev, line))
+    else:
+        printer("before filing: nothing named here - the argument itself is the drafter's to judge")
+    if not criterion:
+        printer("next: krokai petition status <criterion> - one criterion, with its rule's words from the bank")
+    return 0
+
+
+def _one(cfg, sp, row, packs, printer):
+    """The one-criterion view: its sections' text cites, its law addresses, its rule from the bank or how to bank it."""
+    from .exhibit_check import text_ids
+    i, g, lab, addrs, where, evs, ents, gone, pro, con = row
+    printer("")
+    for t, kind, eid, detail in evs:
+        printer("   evidence %s: %s%s" % (t, detail, "" if kind else "  🔴"))
+    cited = sorted({c for n in where for c, _m in text_ids(sp.section(n)["text"].decode("utf-8", "replace"))})
+    if where:
+        ev = Evidence(cfg)
+        printer("   the text of its section(s) cites %d exhibit id(s), %d with a file" % (
+            len(cited), len([c for c in cited if ev.files(c)])))
+    rows_by_path = {}
+    try:
+        from .dates import law_rows, _row_line
+        rows_by_path = {os.path.normcase(os.path.abspath(r["path"])): r for r in law_rows(cfg)[0]}
+    except Exception:                                                  # noqa: BLE001 - dates are a courtesy here
+        _row_line = None
+    if ents:
+        printer("   its rule, from the bank (%s) - the words below were sliced from your copy, never typed:" % cfg["bank"])
+        for e, why in ents:
+            printer("   %s · %s · %s%s" % (e["id"], {"pro": "for us", "con": "AGAINST us"}.get(e.get("side"), "?"),
+                                          e.get("address") or "-", " · named in «rule:»" if why == "rule:" else ""))
+            printer("      > %s" % (e.get("quote") or "(the entry holds no quotation)"))
+            if e.get("verified"):
+                printer("      verified: %s" % e["verified"])
+            disk = (e.get("on_disk") or "").strip().strip("`").split(" (")[0].strip()
+            r = rows_by_path.get(os.path.normcase(os.path.abspath(cfg.abs(disk)))) if disk else None
+            if r is not None and _row_line:
+                printer("      law file:%s" % _row_line(r)[1:])
+    if not pro:
+        printer("   no bank entry FOR US holds its rule's words. Each address, read in your copies:")
+        _how_to_bank(cfg, sp, addrs, packs, printer)
+
+
+def _how_to_bank(cfg, sp, addrs, packs, printer):
+    from .address import KeyMap
+    from .petitions import available, items, load, resolve, sources
+    from .run import corpus_for
+    from . import subsections as sub
+    corpus = corpus_for(cfg, quiet=True)
+    keymap = KeyMap(corpus, packs)
+    shipped = [x for c in available() for _g, _l, x in items(load(c))]
+    rows = {r["address"]: r for r in resolve(sp.cat, corpus, packs, keymap, root=cfg.root, shipped=shipped)}
+    secs = sub._Sections(corpus, keymap)
+    fetch = None
+    for a in addrs:
+        r = rows.get(a) or {"state": "not checked", "detail": ""}
+        st = r["state"]
+        printer("   - %s: %s%s" % (a, st, " (%s)" % r["detail"] if r.get("detail") else ""))
+        if st == "exists":
+            cmd = _bank_add_command(a, packs, secs, cfg)
+            printer("     %s" % (cmd or "open the paragraph in your copy and choose the anchors by eye: krokai bank add "
+                                       "--side pro --address \"%s\" --from \"<its opening words>\" --to \"<its closing "
+                                       "words>\" --not-proves \"<what it does NOT prove>\"" % a))
+        elif st in ("shared", "on disk"):
+            printer("     open the paragraph in your copy and choose the anchors by eye - krokai bank add --side pro "
+                    "--address \"%s\" --from \"...\" --to \"...\" --not-proves \"...\" (a dry run until --apply)" % a)
+        elif st == "not downloaded":
+            if fetch is None:
+                fetch = sources(sp.cat, packs, keymap, cfg.root)
+            for s, files, sug in fetch:
+                if not files and sug is not None:
+                    printer("     the source is not on disk - %s: %s" % (s, sug.command or sug.note))
+
+
+def _bank_add_command(address, packs, secs, cfg):
+    """A ready `krokai bank add` (dry run) whose anchors are the first and last words of the paragraph the subsection
+    reader locates for `address` in the user's copy - None when it locates none or a word carries a double quote."""
+    # 🔴 K266c smoke: the first version printed the paragraph's last six words as `--to` - in a section whose paragraphs
+    # end alike, `bank add` refused it («the end anchor occurs 6 times after the start»). The command is now run through
+    # `bank add`'s own search first (`_find_all` on the same text, the anchors normalised the same way): the opening
+    # words grow until they stand once in the file, AT this paragraph, and `--to-nth` names the occurrence that ends it.
+    from .bank_add import _find_all, _norm_anchor
+    from .subsections import hits_of
+    hs = [h for h in hits_of(address, packs) if h.get("key") and h.get("kind") in ("cfr", "usc")]
+    if not hs:
+        return None
+    for p, r in secs.holders(hs[0]):
+        c = r.chain(hs[0]["path"])
+        if not c:
+            continue
+        text, words = r.text, r.text[c[0]:c[1]].split()
+        start = None
+        for nf in range(min(FROM_WORDS, len(words) - 1), min(len(words) - 1, 3 * FROM_WORDS) + 1):
+            starts = _find_all(text, _norm_anchor(" ".join(words[:nf])))
+            if len(starts) == 1:
+                start = starts[0]
+                break
+        if start is None or not c[0] <= start <= c[0] + 3:
+            return None
+        frm, to = words[:nf], words[max(nf, len(words) - TO_WORDS):]
+        nto = _norm_anchor(" ".join(to))
+        if not to or not nto or any('"' in w for w in frm + to):
+            return None
+        after = start + len(_norm_anchor(" ".join(frm)))
+        ends = [n for n, k in enumerate(_find_all(text[after:], nto), 1) if after + k + len(nto) <= c[1] + 2]
+        if not ends:
+            return None
+        return ('krokai bank add --side pro --address "%s" --from "%s" --to "%s"%s --not-proves "<what it does NOT '
+                'prove - your words>"   (a dry run: it shows the slice from %s and writes nothing until --apply)'
+                % (address, " ".join(frm), " ".join(to), " --to-nth %d" % ends[-1] if ends[-1] > 1 or
+                   len(_find_all(text[after:], nto)) > 1 else "", W._rel(p, cfg.root)))
+    return None
+
+
+# ------------------------------------------------------------------------------------------------ close [11]
+def close_lines(cfg):
+    """`krokai close` [11]: `(lines, ok)`, or None when the matter has no petition workspace. Gated (ok False): a broken
+    manifest, a section whose words are not in the letter `check` reads. Advisory: the criteria count."""
+    ws = W.workspace_dir(cfg)
+    if not ws or not os.path.isfile(os.path.join(ws, W.MANIFEST)):
+        return None
+    sp = _Space(cfg)
+    quiet = []
+    if sp.load(quiet.append, need_category=False):
+        return ["[11] petition workspace: %s  🔴" % (quiet[0].lstrip("🔴 ") if quiet else "it cannot be read")], False
+    if not sp.secs:
+        return ["[11] petition workspace: no section yet"], True
+    pet = _letter_state(cfg)
+    lines, ok = [], True
+    if pet.get("problems"):
+        lines += ["[11] petition workspace: %s  🔴" % p for p in pet["problems"]]
+        ok = False
+    if not os.path.isfile(sp.m["_letter"]):
+        lines.append("[11] petition letter: not assembled - krokai petition assemble, then krokai check  🔴")
+        ok = False
+    elif pet.get("changed"):
+        lines.append("[11] petition letter: %d section(s) are not in it as they stand now - the letter on disk is not "
+                     "what the sections say: krokai petition assemble, then krokai check  🔴" % len(pet["changed"]))
+        ok = False
+    elif ok:
+        lines.append("[11] petition letter: it holds every section as it stands now  ✅")
+    if sp.cat:
+        sev, line = _threshold(sp, sp.argued())
+        if line:
+            lines.append("     %s (advisory)%s" % (line, "  🟡" if sev else ""))
+    return lines, ok

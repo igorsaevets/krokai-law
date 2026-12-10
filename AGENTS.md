@@ -69,6 +69,25 @@ dates [draft ...]          offline: per law file the day it was downloaded, the
 research add "<searched>"  record one web search for law or decisions (--where and
                            --found required; the tool stamps the time); `research`
                            lists the log. Log the law searched, never the client's facts
+petition init <category>   a petition letter kept as section files, each declaring the
+                           criteria it argues: a new workspace, every criterion a
+                           candidate (`petition split <letter> --at <line> ...` cuts an
+                           existing letter into sections instead)
+petition choose <criterion> --evidence <ids> [--section <file>]
+                           declare that a section argues a criterion - only on evidence
+                           the matter holds (a file under «exhibits», a fact of the fact
+                           bank); nothing is written when any id is unknown
+petition status [<criterion>]
+                           per criterion: argued where, on what evidence, under which
+                           banked rule, and what is missing before filing; for one
+                           criterion its rule's words FROM THE BANK, or a ready
+                           `bank add` sliced from your copy. Never write the law's words
+                           into a section - the bank is their one home
+petition confirm <section> a section's summary says what it argues now (--from: a
+                           holistic section written from others; status names either
+                           once it changes)
+petition assemble          join the sections into the letter, byte for byte; `close`
+                           names a section the letter does not hold yet
 appendix                   build the legal appendix ("Нормативная база") from banked
                            entries with a FRESH check() at build time; excluded
                            entries are listed loudly, never silently dropped

@@ -84,6 +84,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   some ninety threads, which on a laptop's few cores slowed the whole run.
 
 ### Added
+- **The petition's criteria, declared on its sections - `krokai petition init`, `choose`, `confirm`, `status`.** A
+  section of a petition letter now says, in its krokai block, which criteria it argues (`argues:`), on what evidence
+  (`evidence:`) and under which banked rule (`rule:`) - one legal element may be argued in several sections and one
+  section may argue several, as a real letter does. `init <category>` starts a workspace with every criterion of the
+  category a candidate (or sets the category of a workspace `split` made); `choose <criterion> --evidence <ids>
+  [--section <file>]` declares a section - a new one, or an existing one of a split letter - and writes nothing when
+  any id is unknown: evidence counts only where the matter holds it, an exhibit file under «exhibits» or a fact of the
+  fact bank (a listed exhibit with no file is a promise, not evidence). `status` prints per criterion where it is
+  argued, on what, which bank entries hold its rule, the criteria count against the category's threshold, the NIW
+  prongs and base, and what is missing before filing; `status <criterion>` prints the rule's words FROM THE BANK with
+  the law file's dates - never retyped - and, where none is banked, a ready `bank add` whose anchors come from the
+  paragraph the subsection reader locates in your own copy (checked against `bank add`'s own search first, with
+  `--to-nth` where the paragraph's closing words repeat). `confirm` records that a section's summary says what it
+  argues now, and that a holistic section (final merits, a conclusion) is written from others' summaries; `status`
+  names either once it changes. `close` gains [11]: red while the letter does not hold a section as it stands now.
+  Measured on a copy of a real NIW letter split into nine sections: all nine declared from the exhibit ids their own
+  text cites, the letter text and the assembled bytes unchanged.
 - **A petition letter kept as section files - `krokai petition split` and `krokai petition assemble`.** A letter
   drafted in one piece cannot be worked one argument at a time; kept as sections, it can. `split <letter> --at <line>
   ...` cuts an existing .md / .txt letter at the starts of the given lines into `<tier A>/petition/sections/` and

@@ -27,6 +27,8 @@ mistake made once would validate itself forever.
 **Before relying on the law, run `{KROKAI} dates`**: when each file was downloaded and last confirmed at its
 publisher - your memory of the law is older than all of them. Record each web search for law or decisions:
 `{KROKAI} research add "<what you searched>" --where "<site or tool>" --found "<what you found, or nothing new>"`.
+**A petition letter kept as sections** (`{KROKAI} petition status`): never write the law's words into a section - its
+krokai block names bank entries (`rule:`), and `{KROKAI} petition status <criterion>` prints their words from the bank.
 
 **Downloaded a source? Save it** — into `law/` *and* as a line in the index. A source that is not
 indexed gets downloaded again next round, and its absence turns an honest quotation into a
@@ -51,6 +53,7 @@ the round — and three things are checked, not one:
 {KROKAI} check                        everything, before anything is filed
 {KROKAI} bank add                     bank a quotation - SLICED from the source, never typed
 {KROKAI} coverage <draft>             bank <-> draft: mines, unapplied, paraphrases
+{KROKAI} petition status [<criterion>] a letter kept as sections: argued where, on what, what is missing
 {KROKAI} library --suggest-fetches    for every missing source, the ready-to-run fetch command
 {KROKAI} appendix --side pro          the legal appendix from the bank, freshly re-verified
 {KROKAI} fetch-precedent <URL> ...    download a decision AND require party/subject/court

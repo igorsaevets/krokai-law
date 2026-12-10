@@ -172,8 +172,10 @@ def load_manifest(cfg, ws):
         else:
             m["_letter"] = la
     order = m.get("order")
-    if not isinstance(order, list) or not order:
-        out.append("«order» must be a non-empty list of {\"file\": \"<name>\"}")
+    if not isinstance(order, list):
+        # K266c: an EMPTY order is a workspace `petition init` made before any section was chosen - valid; `assemble`
+        # refuses it («no section yet»).
+        out.append("«order» must be a list of {\"file\": \"<name>\"}")
         order = []
     seen = set()
     for k, e in enumerate(order, 1):
@@ -391,6 +393,9 @@ def assemble(cfg, printer=print):
         return _refuse(refused, printer)
     sdir = os.path.join(ws, SECTIONS)
     order = m.get("order") if isinstance(m.get("order"), list) else []
+    if not order and not probs:
+        refused.append("the manifest's «order» is empty - no section yet: krokai petition choose <criterion> --evidence "
+                       "<ids> writes the first one")
     named = {e.get("file", "").lower() for e in order if isinstance(e, dict) and isinstance(e.get("file"), str)}
     for n in sorted(os.listdir(sdir)) if os.path.isdir(sdir) else []:
         if n.lower().endswith(TEXT_EXT) and n.lower() not in named:
