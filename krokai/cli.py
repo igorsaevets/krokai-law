@@ -257,6 +257,8 @@ def cmd_check(a):
     currency_pass(a, cfg, res)                  # K193b: eCFR's changes after your copy - opt-in network; never in it either
     from .aao import check_pass as aao_pass
     aao_pass(a, cfg, res)                       # K042b: AAO non-precedent decisions - opt-in network; never in it either
+    from .pmhistory import check_pass as pmh_pass
+    pmh_pass(a, cfg, res)                       # K044b: the Policy Manual history - opt-in network; never in it either
     bad, unknown = print_summary(res, cfg["language"])
     out = a.out or os.path.join(cfg.root, "reports",
                                 "check-" + __import__("time").strftime("%Y-%m-%d-%H%M"))
@@ -2124,6 +2126,12 @@ def build_parser():
                         "AAO non-precedent decision file id (OCT282099_05B2203) is at the URL krokai builds from it. "
                         "Sends the ids only; kept in .krokai/aao.json, which every later check reads offline; a 404 "
                         "is never \"does not exist\"; never a verdict or the exit code")
+    p.add_argument("--pm-history", action="store_true", dest="pm_history",
+                   help="network, opt-in: read USCIS's Policy Manual updates page (one GET a week, robots.txt first, "
+                        "10-11 s apart) and list, for each Policy Manual chapter the drafts cite or link, what USCIS "
+                        "dated after your copy and around each draft's \"filed\" dates (casefile.json). Sends nothing "
+                        "about the matter; kept in .krokai/pm-updates.json, which every later check reads offline; "
+                        "never a verdict or the exit code")
     p.set_defaults(fn=cmd_check)
 
     p = common(sub.add_parser("quote", help="check ONE quotation, right now"))

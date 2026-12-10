@@ -41,6 +41,7 @@ from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
 from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
 from . import pincite as pin_mod
+from . import pmhistory as pmh_mod
 from . import subsections as sub_mod
 from . import currency as cur_mod
 from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW
@@ -233,7 +234,8 @@ def miss_kind(sites, packs, keymap, unloaded=None):
 # `_advisory`: an exception becomes {"error": ...}, the console and REPORT.md say in one line that it could not run.
 ADVISORIES = {"exhibit_quotes": "EXHIBIT QUOTES", "exhibit_figures": "EXHIBIT FIGURES",
               "exhibit_stages": "EXHIBIT STAGES", "subsections": "SUBSECTION",
-              "letters_shared": "LETTERS THAT SHARE WORDING"}                      # K268b
+              "letters_shared": "LETTERS THAT SHARE WORDING",                      # K268b
+              "pm_history": "THE POLICY MANUAL HISTORY"}                           # K044b
 
 
 def _advisory(fn, *args, **kwargs):
@@ -477,6 +479,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     decs = eoir_mod.scan(docs, packs, keymap)                     # K043b: I&N citations vs EOIR's lists
     fed = cl_mod.scan(docs)                                       # K043c: federal reporter citations, offline
     aao = aao_mod.scan(docs, packs, keymap, cfg.root)             # K042b: AAO non-precedent decisions, offline
+    # K044b: the Policy Manual chapters cited or linked, their copies' «Current as of», the drafts' `filed` dates and
+    # USCIS's updates page as `check --pm-history` last read it - an advisory, never a verdict or the exit code.
+    pmh = _advisory(pmh_mod.scan, docs, packs, keymap, corpus, cfg)
 
     grid = {t: {s: 0 for s in ORDER} for t in "ABCD"}
     for r in rows:
@@ -496,6 +501,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "currency": cur,                                      # K193b
             "editions": eds, "decisions": decs, "federal": fed,
             "aao": aao,                                           # K042b
+            "pm_history": pmh,                                    # K044b
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
             "seconds": round(time.time() - t0, 1),
@@ -1428,6 +1434,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += eoir_mod.report_md(res.get("decisions"))                # K043b
     md += cl_mod.report_md(res.get("federal"))                    # K043c
     md += aao_mod.report_md(res.get("aao"))                       # K042b
+    md += _advisory_md(res, "pm_history", pmh_mod.report_md)      # K044b
     md += pin_mod.report_md(res["rows"])                          # K111b: every verdict, VERIFIED included
     md += _advisory_md(res, "subsections", sub_mod.report_md)     # K198b: every verdict as well
     md += cur_mod.report_md(res.get("currency"))                  # K193b
@@ -1572,6 +1579,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "decisions": res.get("decisions") or {},                                     # K043b
                "federal": res.get("federal") or {},                                         # K043c
                "aao": res.get("aao") or {},                                                 # K042b
+               "pm_history": pmh_mod.result_json(res.get("pm_history")),                    # K044b
                "corpus_files": len(c.paths),
                "corpus_derived": [os.path.relpath(p, cfg.root) for p in c.excluded_derived],
                "corpus_derived_why": {os.path.relpath(p, cfg.root): w                      # K091

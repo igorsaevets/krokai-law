@@ -13,6 +13,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The Policy Manual history** (K044b) - `check --pm-history`, opt-in network. A draft that cites a USCIS Policy
+  Manual chapter by its address alone, with no quotation, was invisible to every check when USCIS changed that
+  chapter - even when the whole regime it argues switched between the copy on disk and the filing. USCIS dates every
+  change on one page (https://www.uscis.gov/policy-manual/updates), naming the chapters each one touched. Now:
+  - with the flag, `check` reads that page (robots.txt first, 10-11 s apart, ONE request a week) into
+    `.krokai/pm-updates.json`; every later `check` reads it offline;
+  - for each chapter the drafts cite - or link by its page's URL - it lists the entries dated after the copy's own
+    «Current as of» and after each draft's dates, each tagged («after your copy», «after <draft>'s sent day ...»,
+    «in your copy» for a copy newer than the filing) with the entry's own title and, in REPORT.md, the alert's link;
+  - a draft's dates come from casefile.json, never from its words: `"filed": [{"date": "YYYY-MM-DD", "kind":
+    "received"}]`, kinds received / sent / planned / decided; entries after every citing draft's decision are
+    counted, not listed; a bad date or kind is named and left out;
+  - what it cannot see is printed each run: a change made without a dated entry, which section moved or for which
+    category, whether the guidance governs at filing or at decision (the alert says), memoranda, and the Policy
+    Manual mentions it could not place. An advisory: never a verdict, a label beside a quotation or the exit code.
 - **AAO non-precedent decisions are a citation kind** (K042b). EB-1A / EB-1B / NIW / O-1 drafts and AI chats cite
   them by uscis.gov's file id (`OCT282099_05B2203`) or by the caption number page 1 prints (`In Re: 99999999`); krokai
   had no address, no label, no download and no existence check for them. Now:

@@ -21012,6 +21012,251 @@ def suite_k183_exhibit_quote(tmp):
        all(row(n).get("verdict") == "NOT_FOUND" for n in eid), [row(n).get("verdict") for n in eid])
 
 
+def suite_k044b_pm_history(tmp):
+    """K044b: the Policy Manual history advisory - USCIS's updates page parsed entry by entry (a link rides on its own
+    entry), the entries after the copy and around each draft's `filed` dates, a `decided` day that ends the list,
+    a chapter linked by its page's URL, robots.txt first, one GET a week, the cache read offline by a later check -
+    and never the exit code. Every entry, title, date (2099) and address below is INVENTED. No network."""
+    import contextlib
+    import json as _json
+    import time as _time
+    import types
+    from krokai.cli import main as cli_main
+    from krokai.config import TEMPLATE
+    try:
+        from krokai import pmhistory as ph
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        ok("k044b krokai.pmhistory exists", False)
+        return
+    from krokai import refresh
+
+    def entry(kind, title, day, shown, link, cites):
+        more = ('<a href="%s" class="btn btn--anchor" title="Select to read more">Read More</a>' % link) if link else ""
+        aff = "".join('<p class="affected-sections"><a href="/policy-manual/x"><span class="citation">%s</span> - '
+                      '<span>Chapter - X</span></a></p>' % c for c in cites)
+        return ('<div class="views-row"><div class="pm-updates"><div class="pm-resource__header"><div class="pm-resource'
+                '__update_header">%s - %s</div><div><br><time datetime="%sT12:00:00Z" class="datetime">%s</time></div>'
+                '</div><div class="pm-resource__content"><div class="clearfix text-formatted field field--name-body '
+                'field__item"><p>An invented summary of %s.</p></div> %s </div><div class="pm-resource__associated_pages">'
+                '<div class="pm-resource__associated_page__heading">Affected Sections</div>%s</div></div></div>'
+                % (kind, title, day, shown, title, more, aff))
+
+    pdf = "https://www.uscis.gov/sites/default/files/document/policy-manual-updates/"
+    page = ("<html><body>"
+            + entry("POLICY ALERT", "Invented Alert After Decision", "2099-09-01", "September 01, 2099",
+                    pdf + "20990901-Late.pdf", ["12 USCIS-PM D.3"])
+            + entry("Technical Update", "Invented Part Update", "2099-06-15", "June 15, 2099", "", ["12 USCIS-PM D"])
+            + entry("POLICY ALERT", "Invented Alert After Copy", "2099-03-10", "March 10, 2099",
+                    "/sites/default/files/document/policy-manual-updates/20990310-Three.pdf", ["12 USCIS-PM D.3"])
+            + entry("POLICY ALERT", "Invented Other Chapter", "2099-02-01", "February 01, 2099",
+                    pdf + "20990201-Other.pdf", ["3 USCIS-PM C.4"])
+            + entry("Technical Update", "Invented Before The Copy", "2099-01-05", "January 05, 2099", "",
+                    ["12 USCIS-PM D.3"])
+            + '<div class="pm-resource__update_header">POLICY ALERT - Invented Undated</div><p>no date here</p>'
+            + "</body></html>")
+    got = ph.parse(page)
+    E = {e["title"]: e for e in got["entries"]}
+    ok("k044b parse: every dated entry read, an undated header counted as unread - never guessed",
+       got["headers"] == 6 and len(got["entries"]) == 5 and got["unread"] == 1, (got["headers"], len(got["entries"]),
+                                                                                  got["unread"]))
+    ok("k044b parse: a link rides on its OWN entry - a Technical Update with none before an alert takes no link and "
+       "shifts none (the K044 part 1 zip moved every link after it by one)",
+       E.get("Invented Part Update", {}).get("more") == ""
+       and E.get("Invented Alert After Copy", {}).get("more") == pdf + "20990310-Three.pdf"
+       and E.get("Invented Before The Copy", {}).get("more") == "",
+       [(t, e["more"][-20:]) for t, e in E.items()])
+    ok("k044b parse: kind, the machine date, the summary and the affected addresses (a part alone kept as a part)",
+       E.get("Invented Part Update", {}).get("affected") == [["12", "d", ""]]
+       and E.get("Invented Alert After Copy", {}).get("affected") == [["12", "d", "3"]]
+       and E.get("Invented Alert After Copy", {}).get("date") == "2099-03-10"
+       and E.get("Invented Part Update", {}).get("kind") == "Technical Update"
+       and "invented summary" in E.get("Invented Alert After Copy", {}).get("summary", "").lower(), E)
+    blank = ph.parse("<html><body><h1>A page in another layout</h1></body></html>")
+    ok("k044b parse: a page in another layout reads 0 entries - nothing compared, nothing invented",
+       blank["entries"] == [] and blank["headers"] == 0, blank)
+
+    data = {"fetched": "2099-12-01T00:00:00Z", "entries": got["entries"], "headers": 6, "unread": 1}
+    ch = {"12.d.3": {"drafts": {"letter.md": 2}, "entries": ["Pet"], "how": ["cited"]}}
+
+    def hist(copy_day, dates):
+        dec = {"chapters": ch, "copies": {"12.d.3": [{"file": "law/ch.md", "as_of": copy_day}] if copy_day else []},
+               "dates": {"Pet": dates}, "data": data}
+        h = ph.history(dec)
+        return {e["title"]: tags for e, _s, tags in h[0][3]}, h[0][4], dec
+
+    t1, after1, dec1 = hist("2099-02-01", [{"date": "2099-05-01", "kind": "sent"},
+                                           {"date": "2099-08-01", "kind": "decided"}])
+    ok("k044b history: an entry before the copy and the filing is not listed; after the copy it is, tagged so",
+       "Invented Before The Copy" not in t1 and t1.get("Invented Alert After Copy") == ["after your copy"], t1)
+    ok("k044b history: after the copy AND the sent day - both named; a whole-part entry counts for the chapter",
+       t1.get("Invented Part Update") == ["after your copy", "after Pet's sent day 2099-05-01"], t1)
+    ok("k044b history: an entry after the draft's DECISION is counted, never listed (the K044b held-out: 2 of 2 such "
+       "fires came after the approval)", "Invented Alert After Decision" not in t1 and after1 == 1, (t1, after1))
+    t2, _a2, _d2 = hist("2099-07-01", [{"date": "2099-01-01", "kind": "received"}])
+    ok("k044b history: a copy NEWER than the filing - an entry between them is «in your copy», after the received "
+       "day", t2.get("Invented Alert After Copy") == ["in your copy", "after Pet's received day 2099-01-01"], t2)
+    t3, after3, _d3 = hist(None, [{"date": "2099-08-01", "kind": "decided"}])
+    ok("k044b history: no copy and only a decision - nothing to compare against, nothing listed",
+       t3 == {} and after3 == 0, (t3, after3))
+    ok("k044b the copy's own «Current as of» is its date (the newest when several); none -> None",
+       ph._as_of("Chapter 3\nCurrent as of March 10, 2099\n... Current as of: January 5, 2099") == "2099-03-10"
+       and ph._as_of("no such line") is None, ph._as_of("Current as of March 10, 2099"))
+
+    def cfgd(drafts):
+        return types.SimpleNamespace(data={"drafts": drafts}, abs=lambda p: os.path.join(tmp, "k044b-cfg", p))
+
+    dd, bad = ph.draft_dates(cfgd([{"path": "a", "label": "A", "filed": [{"date": "2099-01-02", "kind": "sent"},
+                                                                         {"date": "2099-13-40", "kind": "sent"},
+                                                                         {"date": "2099-01-03", "kind": "approved"}]},
+                                   {"path": "b", "label": "B", "filed": {"date": "2099-02-03", "kind": "planned"}},
+                                   {"path": "c", "label": "C"}]))
+    got_d = {lab: ds for lab, ds in dd.values()}
+    ok("k044b `filed`: one dict or a list; a bad date and an unknown kind are NAMED and left out - never guessed; a "
+       "draft without it has no dates", got_d.get("A") == [{"date": "2099-01-02", "kind": "sent"}]
+       and got_d.get("B") == [{"date": "2099-02-03", "kind": "planned"}] and "C" not in got_d and len(bad) == 2
+       and "2099-13-40" in bad[0] and "approved" in bad[1], (got_d, bad))
+    dec4 = {"chapters": ch, "copies": {"12.d.3": []}, "dates": {}, "data": data, "memos": 2, "unplaced": 3,
+            "bad_dates": []}
+    _h, rows4 = ph.lines(dec4)
+    txt4 = "\n".join(r[1] for r in rows4)
+    ok("k044b what it cannot see is in its own output: a change with no dated entry, the section, the category, "
+       "memoranda, mentions it could not place, no `filed` date",
+       "without a dated entry" in txt4 and "which SECTION moved" in txt4 and "category" in txt4
+       and "memorandum" in txt4 and "3 «Policy Manual» mention(s)" in txt4 and "no draft carries a `filed`" in txt4,
+       txt4)
+
+    # ---- check --pm-history: robots.txt first, one GET a week, the cache read offline; never the exit code
+    class _RB(object):
+        def __init__(self, reachable=True, delay=None, allow=True, note="robots.txt read"):
+            self.reachable, self.delay, self.allow, self.note = reachable, delay, allow, note
+
+        def allows(self, u):
+            return self.allow
+
+    class _Resp(object):
+        def __init__(self, url, text, code=200, ctype="text/html; charset=UTF-8"):
+            self.url, self.status_code, self.text, self.headers = url, code, text, {"Content-Type": ctype}
+
+    log, waits, robots, served = [], [], [_RB()], [page]
+
+    def _get(u, **kw):
+        log.append(("get", u))
+        return _Resp(u, served[0])
+
+    fake = types.ModuleType("requests")
+    fake.get = _get
+    real_rr = refresh.read_robots
+
+    def _robots(base, **kw):
+        log.append(("robots", base))
+        return robots[0]
+
+    refresh.read_robots = _robots
+    clock = lambda: 4100000000.0                                                     # noqa: E731  (2099-12-03)
+    later = lambda: 4100000000.0 + 8 * 86400.0                                       # noqa: E731  (eight days on)
+    m1 = os.path.join(tmp, "k044b-ask")
+    os.makedirs(m1)
+    try:
+        d1, r1 = ph.ask(m1, requests_mod=fake, sleep=waits.append, clock=clock)
+        l1, w1 = list(log), list(waits)
+        d2, r2 = ph.ask(m1, requests_mod=fake, sleep=waits.append, clock=clock)
+        l2 = len(log)
+        d3, r3 = ph.ask(m1, requests_mod=fake, sleep=waits.append, clock=later)
+        l3 = len(log)
+        robots[0] = _RB(delay=30.0)
+        w4 = []
+        ph.ask(os.path.join(tmp, "k044b-slow"), requests_mod=fake, sleep=w4.append, clock=clock)
+        robots[0] = _RB(reachable=False, note="robots.txt not read (stand-in)")
+        n5 = len(log)
+        d5, r5 = ph.ask(os.path.join(tmp, "k044b-unreach"), requests_mod=fake, sleep=w4.append, clock=clock)
+        g5 = [x for x in log[n5:] if x[0] == "get"]
+        robots[0] = _RB(allow=False)
+        n6 = len(log)
+        d6, r6 = ph.ask(os.path.join(tmp, "k044b-disallow"), requests_mod=fake, sleep=w4.append, clock=clock)
+        g6 = [x for x in log[n6:] if x[0] == "get"]
+        robots[0] = _RB()
+        served[0] = "<html><body>another layout</body></html>"
+        d7, r7 = ph.ask(m1, requests_mod=fake, sleep=w4.append, clock=lambda: 4100000000.0 + 16 * 86400.0)
+    finally:
+        refresh.read_robots = real_rr
+    ok("k044b ask: robots.txt is read BEFORE the page, then one GET, at least the 10 s crawl-delay apart",
+       [x[0] for x in l1] == ["robots", "get"] and w1 and w1[0] >= 10.0 and d1 and len(d1["entries"]) == 5
+       and os.path.exists(os.path.join(m1, ".krokai", "pm-updates.json")), (l1, w1))
+    ok("k044b ask: a second check the same week reads the cache - no request; eight days on it asks again",
+       r2.get("from_cache") and l2 == len(l1) and r3.get("requests") == 2 and l3 == l2 + 2, (r2, l2, r3, l3))
+    ok("k044b ask: a longer robots.txt crawl-delay wins over the 10-11 s pace", w4 and w4[0] >= 30.0, w4)
+    ok("k044b ask: robots.txt unreachable or disallowing - no GET, the reason named",
+       not g5 and "robots.txt not read" in r5.get("stopped", "") and not g6 and "disallows" in r6.get("stopped", ""),
+       (g5, r5, g6, r6))
+    ok("k044b ask: a page in another layout keeps the previous copy and says why",
+       d7 and len(d7["entries"]) == 5 and "not recognised" in r7.get("stopped", ""), r7)
+
+    root = os.path.join(tmp, "k044b-matter")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    cf = dict(TEMPLATE)
+    cf["drafts"] = [{"tier": "A", "label": "Pet", "path": "case", "filed": [{"date": "2099-05-01", "kind": "sent"}]}]
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(cf))
+    io.open(os.path.join(root, "law", "8CFR-part-996.md"), "w", encoding="utf-8").write(
+        "A fixture source of plain sentences. It holds no rule a draft cites. It exists so the corpus is not empty. "
+        "Each sentence is long enough to be read. Nothing here is law.\n")
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(
+        "# Letter\n\nAs 12 USCIS-PM D.3 explains, the request is timely. See also "
+        "https://www.uscis.gov/policy-manual/volume-3-part-c-chapter-4 on the other point.\n")
+    n_out = [0]
+
+    def run(*extra):
+        n_out[0] += 1
+        out, buf = os.path.join(root, "out%d" % n_out[0]), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out] + list(extra))
+            except SystemExit as e:
+                rc = e.code
+            except Exception as e:                                                   # noqa: BLE001
+                rc = "raised %s" % type(e).__name__
+        rp = os.path.join(out, "REPORT.md")
+        p = os.path.join(out, "result.json")
+        return (rc, buf.getvalue(), io.open(rp, encoding="utf-8").read() if os.path.exists(rp) else "",
+                _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {})
+
+    real_mod, real_sleep = sys.modules.get("requests"), _time.sleep
+    sys.modules["requests"] = fake
+    refresh.read_robots = _robots
+    _time.sleep = lambda s: None
+    served[0] = page
+    try:
+        nb = len(log)
+        rc0, con0, rep0, _j0 = run()
+        n0 = len(log)
+        rc1, con1, rep1, j1 = run("--pm-history")
+        n1 = len(log)
+        rc2, con2, rep2, _j2 = run()
+        n2 = len(log)
+    finally:
+        _time.sleep = real_sleep
+        refresh.read_robots = real_rr
+        if real_mod is not None:
+            sys.modules["requests"] = real_mod
+        else:
+            sys.modules.pop("requests", None)
+    ok("k044b check without the flag: the block says the page is not read yet and how - no request",
+       "not read yet" in con0 and "--pm-history" in con0 and n0 == nb, (con0[-600:], nb, n0))
+    ok("k044b check --pm-history: REPORT.md lists the entries after the sent day (not the one before it) with the "
+       "alert's own link; the chapter written as a link is read too", "## Policy Manual history (K044b)" in rep1 and "Invented Part Update" in rep1
+       and "after Pet's sent day 2099-05-01" in rep1 and "20990901-Late.pdf" in rep1
+       and "Invented Alert After Copy" not in rep1 and "3 USCIS-PM C.4" in rep1
+       and ((j1.get("pm_history") or {}).get("chapters") or {}).get("3.c.4", {}).get("how") == ["linked"]
+       and n1 == n0 + 2, (rep1[-1500:], n1))
+    ok("k044b check --pm-history: never the exit code - the same exit code as the check without it",
+       rc1 == rc0 and isinstance(rc0, int), (rc0, rc1))
+    ok("k044b a later check without the flag reads the cache offline - the same entries, no request",
+       "Invented Part Update" in rep2 and n2 == n1, (n1, n2))
+    ok("k044b result.json carries the listed entries per chapter, never the whole page",
+       "12.d.3" in (j1.get("pm_history") or {}).get("chapters", {}) and "entries" not in (j1.get("pm_history") or {}),
+       (j1.get("pm_history") or {}))
+
+
 def suite_k193b_currency(tmp):
     """K193b: `check --ecfr` - the changes eCFR lists for a cited CFR section after the date of the copy the check read,
     and every later `check` reading them from the cache. Before it a quotation of a section amended, corrected or removed
@@ -22510,7 +22755,7 @@ IMPORT_LAYERS = (
                    "reading",
                    "subsections", "verify")),
     ("the world outside", ("aao", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
-                           "petitions", "precedent", "prompts", "refresh", "review", "roundfolder",
+                           "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
     ("commands", ("__main__", "cli", "criteria", "protocol", "run")),
 )
@@ -22802,6 +23047,7 @@ def main():
         suite_k266c_petition_selection(tmp)
         suite_k277_quoted_place(tmp)
         suite_k042b_aao(tmp)
+        suite_k044b_pm_history(tmp)
         suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
