@@ -22288,13 +22288,17 @@ def suite_k185_operator_edge(tmp):
 # module of a lower layer, or - when the table is what is wrong - by placing the module where its imports say it
 # belongs, the reason in the commit; never by widening the baseline. Layer changes made the day it was written, against
 # the K210 draft: `reading` and `address` moved up to judgement (each imports `verify` at module level - the reading
-# list is built from verdicts, an address binding judges a quotation against the place it cites).
+# list is built from verdicts, an address binding judges a quotation against the place it cites). K194b (2026-12-10):
+# the last five entries paid - the corpus constructor beside the corpus (with the law register in `register`), the
+# install layout in `layout`, the exhibit-id grammar in `exhibit_ids`, the USC <-> INA map in `citations` - and
+# `suggest` placed in the text model (it makes no request; it imports `eoir` and `citations`). The baseline is EMPTY:
+# every upward import is red now, and with imports inside functions counted the only cycle is cli <-> selftest.
 IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "citations", "config", "held", "layout", "markers", "normalize",
                     "placeholders", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
-    ("the text model", ("corpus", "drafts", "eoir", "extract", "outbound", "pincite", "redact", "register",
-                        "suggest", "workspace")),
+    ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
+                        "register", "suggest", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
                    "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "library", "mutations", "reading",
                    "subsections", "verify")),
@@ -22304,9 +22308,7 @@ IMPORT_LAYERS = (
     ("commands", ("__main__", "cli", "criteria", "protocol", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
-IMPORT_UP_BASELINE = {
-    ("extract", "exhibit_check"): "text_ids",
-}
+IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
 
 
 def _import_edges(pkg_dir, pkg="krokai"):

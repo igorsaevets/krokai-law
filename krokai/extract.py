@@ -394,7 +394,7 @@ def _attachment(page, a, b, hits, packs, near, far):
     "paragraph" | "lead-in" | "under" | "source" (K184: the source line under it) | "", "to": "legal" | "exhibit" |
     "law exhibit" | "", "exhibit": its id, "cites": the attached legal citations (a law exhibit's: those on its entry
     line), "near": those of them inside the near ring - the quotation's address}`. Nothing attached: every field empty."""
-    from .exhibit_check import text_ids     # here: exhibit_check reads files, extract is a text module
+    from .exhibit_ids import text_ids       # K194b: the grammar's own module, not exhibit_check
     lo, hi = max(0, a - far), min(len(page), b + far)
     refs = [(s, e, "legal", t) for t, s, e in hits if not (a <= s < b) and packs.is_primary(t)]
     exh = [(lo + m.start(), lo + m.end(), "exhibit", eid) for eid, m in text_ids(page[lo:hi])]
