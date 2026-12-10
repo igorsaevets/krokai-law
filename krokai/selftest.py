@@ -22306,10 +22306,8 @@ IMPORT_LAYERS = (
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {
     ("address", "suggest"): "suggest_for_key",
-    ("bank_add", "run"): "corpus_for",
     ("engines", "upgrade"): "detect_layout",
     ("extract", "exhibit_check"): "text_ids",
-    ("petitions", "run"): "corpus_for",
 }
 
 

@@ -391,7 +391,7 @@ def run_add(a, printer=print):
     """The whole gatekeeper pass, in the order the guarantees demand. Dry-run unless --apply."""
     from .citations import load_packs
     from .config import load
-    from .run import corpus_for
+    from .corpus import corpus_for        # K194b: not from `run` - the command layer
     from .verify import check, neighbours, not_own_words, zone_of
 
     cfg = load(a.dir)

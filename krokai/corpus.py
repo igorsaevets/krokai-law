@@ -308,7 +308,7 @@ class Corpus(object):
     def __init__(self, roots, exts=DEFAULT_EXT, derived_re=DERIVED_DEFAULT,
                  skip_dirs=(), cache_dir=None, quiet=False, sentinel=None,
                  superseded=(), files=None, keep=(), keep_root=None, own_titles=None, index=None):
-        # K053: `index` - the library index (casefile.json «library_index», `run.corpus_for`): left out whatever it holds.
+        # K053: `index` - the library index (casefile.json «library_index», `corpus_for`): left out whatever it holds.
         # K046: `files` - index exactly these files instead of walking `roots` (`facts add` reads ONE exhibit with the
         # corpus's own reader, OCR-layer facts, picture pages and page index; a walk would read the whole folder).
         # K091: `keep` - casefile.json `keep_sources`: name / glob patterns (a file name, or a path from `keep_root`,
@@ -320,7 +320,7 @@ class Corpus(object):
         self.cipher, self.cipher_why = [], {}   # K089b: INDEXED PDFs whose text is a kept cipher -> (why, do)
         self.derived_why = {}               # K091: path in excluded_derived -> why it was left out
         self.kept = []                      # K091: [(path, why a rule would have left it out)] kept by `keep`
-        # K132: `own_titles(path, text)` -> [(address label, title)] - the packs' `self_title` (`run.corpus_for` passes
+        # K132: `own_titles(path, text)` -> [(address label, title)] - the packs' `self_title` (`corpus_for` passes
         # `PackSet.own_titles`); a file the name rule would leave out is indexed when every listed word of its name
         # stands in the official title its own page prints. `titled`: [(path, why)] - listed like `kept`.
         self.titled = []
@@ -1073,3 +1073,32 @@ class Corpus(object):
             if b > a:
                 out.append(" ".join(txt[a:b].split()))
         return out
+
+
+# K194b (2026-12-10): THE constructor of a matter's corpus lives beside the corpus - moved verbatim from `run`, which
+# imports it back. In `run` (a command) it made every lower module that needed a corpus (`bank add`, `library
+# --category`) import the command, and through it the world outside (`fetch`, for the superseded set): the shape
+# that let a fix in one command silently change another (E-1279). The three names it reads are imported where it
+# runs, as `fetch`'s was: the packs (`citations`), the superseded set (`register`) and the stamp (`sentinel`).
+def corpus_for(cfg, quiet=True):
+    """THE one way to build a matter's corpus, with both protections armed.
+
+    🔴 R76 (kimik3, grokbuild, lunapro converged - rated CRITICAL by two of them): sentinel
+    exclusion and superseded-edition tracking are constructor PARAMETERS, and only
+    `scan_matter` remembered to pass them. `krokai quote` - the documented door for «check
+    this before you paste it» - plus `mutate --report` and `review --audit` all built a bare
+    Corpus: sidecars inside `law/` were indexed as primary sources and SUPERSEDED_EDITION was
+    unreachable, so the same text got different verdicts depending on which command asked.
+    The law register comment survives here: without `superseded=`, both editions are indexed
+    and a quotation of superseded law comes back VERIFIED - measured 2026-08-05, and it
+    silently voided the NOT_FOUND doctrine for every revised provision.
+    """
+    from .citations import load_packs           # K194b: named where it runs, the same object `run` held
+    from .register import superseded_paths      # K194b: the register's reader, no longer `fetch`
+    from .sentinel import SENTINELS
+    return Corpus(cfg.source_dirs, skip_dirs=set(cfg["skip_dirs"]),
+                  cache_dir=cfg.cache, quiet=quiet, sentinel=SENTINELS,
+                  superseded=superseded_paths(cfg.root, cfg.abs(cfg["library_index"])),   # K113
+                  keep=cfg.get("keep_sources") or (), keep_root=cfg.root,    # K091: the user's lever
+                  own_titles=load_packs(cfg["citation_packs"]).own_titles,   # K132: a name that IS its own title
+                  index=cfg.abs(cfg["library_index"]))                       # K053: the library index is no source

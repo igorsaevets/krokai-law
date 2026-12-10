@@ -316,7 +316,7 @@ def cli_category(a):
         print(str(e))
         return 2
     from .config import load as load_cfg
-    from .run import corpus_for
+    from .corpus import corpus_for        # K194b: not from `run` - the command layer
     from .citations import load_packs
     from .address import KeyMap
     cfg = load_cfg(a.dir)

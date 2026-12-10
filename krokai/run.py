@@ -37,7 +37,7 @@ from . import exhibit_quote as exq_mod
 from . import exhibit_stages as exs_mod
 from . import facts as facts_mod
 from .citations import load_packs, available_packs, PackSet
-from .corpus import Corpus, walk
+from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
 from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
 from . import pincite as pin_mod
 from . import subsections as sub_mod
@@ -63,28 +63,6 @@ from .drafts import (TARGET_EXT, WALK_EXT, TIER_D, read_draft as _read_draft,  #
 OTHER_DOC_EXT = (".pdf", ".rtf", ".odt", ".wpd", ".pages", ".htm", ".html", ".markdown")
 FORMAT_WHY = ("`check` does not read %s files - if you file this one, its quotations were never checked: keep the "
               "text you file as .docx, .md or .txt in the drafts folder")
-
-def corpus_for(cfg, quiet=True):
-    """THE one way to build a matter's corpus, with both protections armed.
-
-    🔴 R76 (kimik3, grokbuild, lunapro converged - rated CRITICAL by two of them): sentinel
-    exclusion and superseded-edition tracking are constructor PARAMETERS, and only
-    `scan_matter` remembered to pass them. `krokai quote` - the documented door for «check
-    this before you paste it» - plus `mutate --report` and `review --audit` all built a bare
-    Corpus: sidecars inside `law/` were indexed as primary sources and SUPERSEDED_EDITION was
-    unreachable, so the same text got different verdicts depending on which command asked.
-    The law register comment survives here: without `superseded=`, both editions are indexed
-    and a quotation of superseded law comes back VERIFIED - measured 2026-08-05, and it
-    silently voided the NOT_FOUND doctrine for every revised provision.
-    """
-    from .fetch import superseded_paths
-    return Corpus(cfg.source_dirs, skip_dirs=set(cfg["skip_dirs"]),
-                  cache_dir=cfg.cache, quiet=quiet, sentinel=SENTINELS,
-                  superseded=superseded_paths(cfg.root, cfg.abs(cfg["library_index"])),   # K113
-                  keep=cfg.get("keep_sources") or (), keep_root=cfg.root,    # K091: the user's lever
-                  own_titles=load_packs(cfg["citation_packs"]).own_titles,   # K132: a name that IS its own title
-                  index=cfg.abs(cfg["library_index"]))                       # K053: the library index is no source
-
 
 def empty_lines(corpus, cfg):
     """The «corpus is EMPTY» block - one text for `check` and `quote` (K089b: `quote` gave a verdict on 0 files).
