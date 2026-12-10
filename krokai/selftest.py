@@ -22052,7 +22052,7 @@ def suite_k185_operator_edge(tmp):
 # list is built from verdicts, an address binding judges a quotation against the place it cites).
 IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "citations", "config", "held", "markers", "normalize", "placeholders",
-                    "sentinel", "verdicts")),
+                    "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "eoir", "extract", "outbound", "pincite", "redact", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
@@ -22071,10 +22071,7 @@ IMPORT_UP_BASELINE = {
     ("coverage", "run"): "_read_draft",
     ("engines", "upgrade"): "detect_layout",
     ("extract", "exhibit_check"): "text_ids",
-    ("form_dump", "corpus"): "walk_error",
     ("petitions", "run"): "corpus_for",
-    ("repair", "corpus"): "walk_error",
-    ("sidecar", "corpus"): "walk",
     ("upgrade", "cli"): "CLAUDE_BEGIN",
 }
 

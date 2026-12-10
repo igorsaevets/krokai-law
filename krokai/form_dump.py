@@ -23,7 +23,7 @@ import json
 import os
 import re
 
-from .corpus import walk_error
+from .walker import walk_error         # K194: the leaf walker, not the corpus
 from . import _pdfengine
 
 # 🔴 R77: every artifact this module writes is STAMPED as tool output. The dump folder is the

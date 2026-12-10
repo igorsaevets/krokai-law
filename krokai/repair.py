@@ -108,7 +108,7 @@ def scan_broken_pdfs(directory, skip_dirs=None):
         raise RuntimeError("PyMuPDF finds a broken PDF and it is not installed - add it:  %s" % command_for("pdf"))
     skip = set(skip_dirs or [])
     found = []
-    from .corpus import walk_error
+    from .walker import walk_error          # K194: the leaf walker, not the corpus
     for root, dirs, files in os.walk(directory, onerror=walk_error):
         dirs[:] = sorted(d for d in dirs if d not in skip)
         for fn in files:

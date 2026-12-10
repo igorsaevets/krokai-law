@@ -35,7 +35,7 @@ import io
 import os
 import time
 
-from .corpus import walk
+from .walker import walk                # K194: the leaf walker, not the corpus
 from .normalize import strip_invisibles
 from .readers import (read_pdf, MIN_TEXT_LAYER, EXTRACTOR_VERSION, pdf_text_verdict, picture_pages,
                       picture_pages_cell, PICTURE_ADVICE, OCR_HOW)
