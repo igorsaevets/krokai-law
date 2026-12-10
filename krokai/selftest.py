@@ -19402,9 +19402,11 @@ def suite_k042b_aao(tmp):
     packs = load_packs(["us-federal", "us-immigration"])
     fid, cap, cap2 = "OCT282099_05B2203", "99999999", "99999998"
     keys = packs.keys(["the AAO in %s held" % fid, "In Re: %s" % cap])
+    longer = packs.keys(["%s1 and X%s are no ids" % (fid, fid)])
     ok("k042b the pack reads an AAO file id and an «In Re:» caption as addresses; the id is printed as uscis.gov "
-       "names the file", ("aao", fid.lower()) in keys and ("aaocap", cap) in keys
-       and packs.label(("aao", fid.lower())) == "AAO " + fid, (sorted(keys), packs.label(("aao", fid.lower()))))
+       "names the file; a longer token is no id", ("aao", fid.lower()) in keys and ("aaocap", cap) in keys
+       and packs.label(("aao", fid.lower())) == "AAO " + fid and not [k for k in longer if k[0] == "aao"],
+       (sorted(keys), packs.label(("aao", fid.lower())), sorted(longer)))
     fm = lambda k, name, body="": packs.file_matches(k, name, body)             # noqa: E731
     head = ("Non-Precedent Decision of the\nAdministrative Appeals Office\nU.S. Citizenship\nand Immigration\nServices\n"
             "In Re: %s\nDate: OCT. 28, 2099\nAppeal of U.S. Citizenship and Immigration Services (USCIS) Decision\n"
@@ -19416,6 +19418,11 @@ def suite_k042b_aao(tmp):
     ok("k042b a caption binds where page 1 prints it (the first 300 characters), never where a decision CITES it",
        fm(("aaocap", cap), "decision.txt", head) and not fm(("aaocap", cap), "other.txt", "x" * 400 + head)
        and not fm(("aaocap", cap2), "decision.txt", head))
+    ok("k042b a caption also binds by its file name («In Re 99999999.pdf», «AAO_InRe_...») - never a longer number, "
+       "never the bare number", fm(("aaocap", cap), "In Re %s.pdf" % cap) and fm(("aaocap", cap), "AAO_InRe_%s.pdf"
+                                                                                  % cap)
+       and fm(("aaocap", cap), "decision in re %s.txt" % cap) and not fm(("aaocap", cap), "In Re %s1.pdf" % cap)
+       and not fm(("aaocap", cap), "%s.pdf" % cap))
     if aao is None:
         ok("k042b krokai.aao exists", False)
         return
@@ -19429,11 +19436,14 @@ def suite_k042b_aao(tmp):
     wrong, wrows = aao.identity(head.replace("OCT. 28", "OCT. 29"), fid)
     nocat, crows = aao.identity(head.replace("(Extraordinary Ability)", "(Skilled Worker)"), fid)
     notitle, trows = aao.identity(head.replace("Non-Precedent", "Precedent"), fid)
+    far, frows = aao.identity(head.replace("OCT. 28", "OCT. 29") + "x " * 900 + "Decided OCT. 28, 2099.", fid)
     ok("k042b page-1 identity: title + the id's date (day padded or not) + the category - with an OCR «1-140» it "
        "still holds (the form number is never asked)", good and unpadded and not rows, rows)
     ok("k042b page-1 identity refuses another date, another category, a page with no non-precedent title - and says "
-       "what page 1 prints instead", not wrong and wrows[0][0] == "date" and "OCT. 29, 2099" in wrows[0][2]
-       and not nocat and crows[0][0] == "category" and not notitle and trows[0][0] == "title", (wrows, crows, trows))
+       "what page 1 prints instead; the id's date printed past page 1's header does not count",
+       not wrong and wrows[0][0] == "date" and "OCT. 29, 2099" in wrows[0][2] and not nocat
+       and crows[0][0] == "category" and not notitle and trows[0][0] == "title" and not far
+       and frows[0][0] == "date", (wrows, crows, trows, frows))
 
     # fetch_precedent's identity hook: kept only when page 1 proves it (a stand-in `requests` serves the bytes)
     class _Resp(object):
@@ -19486,45 +19496,140 @@ def suite_k042b_aao(tmp):
        r_bad == 2 and r_unk == 2 and "not an AAO file id" in said[0] and "folder for the code H2" in said[1], said)
 
     # check --aao: robots first, a HEAD per id, paced; the cache; 404 never «does not exist»
-    class _RB(object):
-        reachable, delay, note = True, 10.0, "robots.txt read"
+    class _RB(object):                                  # a stand-in robots.txt: reachable, its delay, allow or not
+        def __init__(self, reachable=True, delay=None, allow=True, note="robots.txt read"):
+            self.reachable, self.delay, self.allow, self.note = reachable, delay, allow, note
 
         def allows(self, u):
-            return True
+            return self.allow
 
+    def headed(table, log):                             # a stand-in `requests` for HEAD: the table's answer, else 404
+        def _head(u, **kw):
+            log.append(u)
+            hit = [i for i in table if i in u]
+            return _Resp(u, b"", *(table[hit[0]] if hit else (404, "text/html", "")))
+        return types.SimpleNamespace(head=_head)
+
+    robots = [_RB()]
     heads, waits = [], []
     answer = {"OCT282099_05B2203": (200, "application/pdf", "Tue, 24 Nov 2099 10:00:00 GMT"),
               "JAN012099_99B2203": (404, "text/html", ""), "FEB022099_01B5203": (200, "text/html", "")}
-    fake = types.SimpleNamespace(head=lambda u, **kw: heads.append(u) or _Resp(
-        u, b"", *answer[[i for i in answer if i in u][0]]))
+    fake = headed(answer, heads)
     real_rr = refresh.read_robots
-    refresh.read_robots = lambda base, **kw: _RB()
-    clock = lambda: 4100000000.0 + 18 * 86400.0 * 0                            # noqa: E731  (2099-12-03)
-    m3 = matter("ask")
+    refresh.read_robots = lambda base, **kw: robots[0]
+    clock = lambda: 4100000000.0                                                 # noqa: E731  (2099-12-03)
+    later = lambda: 4100000000.0 + 8 * 86400.0                                   # noqa: E731  (eight days on)
+    m3, m5, m6 = matter("ask"), matter("robots"), matter("limits")
+    ids3 = ["MAR012099_01B2201", "MAR022099_01B2202", "MAR032099_01B2203"]
+    many = ["APR%02d2099_01B2%03d" % (d, d) for d in range(1, 26)]
+    hr, wr, hl, hm = [], [], [], []
     try:
         ans, run = aao.ask(list(answer) + ["MAR032099_01H2212"], m3, requests_mod=fake, sleep=waits.append,
                            clock=clock)
+        n1, w1 = len(heads), list(waits)
         ans2, run2 = aao.ask(list(answer), m3, requests_mod=fake, sleep=waits.append, clock=clock)
+        n2 = len(heads)
+        ans3, run3 = aao.ask(list(answer), m3, requests_mod=fake, sleep=waits.append, clock=later)
+        robots[0] = _RB(allow=False)
+        _a, r_dis = aao.ask([fid], m5, requests_mod=headed(answer, hr), sleep=wr.append, clock=clock)
+        robots[0] = _RB(reachable=False, note="robots.txt not read (stand-in)")
+        _a, r_un = aao.ask([fid], m5, requests_mod=headed(answer, hr), sleep=wr.append, clock=clock)
+        robots[0] = _RB(delay=30.0)
+        a_slow, _r = aao.ask([fid], m5, requests_mod=headed(answer, hr), sleep=wr.append, clock=clock)
+        robots[0] = _RB()
+        a503, r503 = aao.ask(ids3, m6, requests_mod=headed({ids3[1]: (503, "text/html", "")}, hl),
+                             sleep=lambda s: None, clock=clock)
+        _a, r25 = aao.ask(many, m6, requests_mod=headed({}, hm), sleep=lambda s: None, clock=clock)
     finally:
         refresh.read_robots = real_rr
     dec = {"answers": ans, "cites": []}
     g = lambda i: {"kind": "file id", "id": i}                                   # noqa: E731
     l404 = aao.uscis_line(g("JAN012099_99B2203"), dec)
-    ok("k042b check --aao: robots first, one HEAD per buildable id, 10 s or more apart; posted / not at the address / "
-       "not a PDF kept; an unknown code never asked", len(heads) == 3 and all(w >= 10.0 for w in waits)
-       and ans["OCT282099_05B2203"]["status"] == "posted" and ans["JAN012099_99B2203"]["status"] ==
-       "not at the address" and ans["FEB022099_01B5203"]["status"] == "not a PDF"
-       and "MAR032099_01H2212" not in ans and os.path.exists(os.path.join(m3, ".krokai", "aao.json")),
-       (heads, waits, run))
+    ok("k042b check --aao: one HEAD per buildable id, 10-11 s apart (krokai's own pace: this robots.txt names no "
+       "delay); posted / not at the address / not a PDF kept; an unknown code never asked",
+       n1 == 3 and len(w1) == 3 and all(10.0 <= w <= 11.0 for w in w1) and ans["OCT282099_05B2203"]["status"] ==
+       "posted" and ans["JAN012099_99B2203"]["status"] == "not at the address"
+       and ans["FEB022099_01B5203"]["status"] == "not a PDF" and "MAR032099_01H2212" not in ans
+       and os.path.exists(os.path.join(m3, ".krokai", "aao.json")), (heads[:n1], w1, run))
     ok("k042b the cache: the next run asks nothing posted and nothing «not at the address» younger than a week",
-       run2["requests"] == 0 and run2["from_cache"] == 3, run2)
+       run2["requests"] == 0 and run2["from_cache"] == 3 and n2 == n1, run2)
+    ok("k042b a week later «not at the address» and «not a PDF» are asked again; a posted decision never is",
+       run3["from_cache"] == 1 and sorted(run3["asked"]) == ["FEB022099_01B5203", "JAN012099_99B2203"]
+       and not [u for u in heads[n2:] if "OCT282099_05B2203" in u], run3)
+    ok("k042b check --aao reads robots.txt first: a disallowed address is never asked (and says so), an unreachable "
+       "robots.txt stops the run before any HEAD, a Crawl-delay longer than krokai's own pace is obeyed",
+       r_dis["not_asked"] == [[fid, "robots.txt disallows it"]] and r_un["stopped"] == "robots.txt not read "
+       "(stand-in)" and len(hr) == 1 and wr == [30.0] and a_slow[fid]["status"] == "posted", (r_dis, r_un, hr, wr))
+    ok("k042b the run's limits: a 503 stops the rest («not asked this run»); at most 20 requests a run, robots.txt "
+       "counted - the rest left for the next `check --aao`", len(hl) == 2
+       and (a503.get(ids3[0]) or {}).get("status") == "not at the address"
+       and [x[0] for x in r503["not_asked"]] == ids3[1:] and "the rest is not asked this run" in r503["not_asked"][-1][1]
+       and len(hm) == 19 and r25["requests"] == 20
+       and len([x for x in r25["not_asked"] if "past this run's 20 requests" in x[1]]) == 6, (hl, r503, len(hm), r25))
     ok("k042b a 404 reads «NOT at the address krokai builds» and «not «does not exist»» - never a bare «does not "
        "exist»; a posted decision names its posting day", "NOT at the address krokai builds" in l404
        and "this is not «does not exist»" in l404 and "posted 2099-11-24" in aao.uscis_line(g(fid), dec), l404)
     young = aao.uscis_line(g("NOV202099_01B2203"), {"answers": {"NOV202099_01B2203": {
         "status": "not at the address", "code": 404, "asked": "2099-12-03T00:00:00Z"}}})
-    ok("k042b a 404 on a decision younger than ~80 days says it may not be posted yet",
-       "may not be posted yet" in young and "13 days" in young, young)
+    ok("k042b a 404 on a decision younger than ~80 days says it may not be posted yet; an older one does not",
+       "may not be posted yet" in young and "13 days" in young and "may not be posted yet" not in l404,
+       (young, l404))
+
+    # fetch-aao end to end: robots.txt, the wait, page-1 identity. A stand-in `requests` serves the text; the URL is
+    # swapped to .txt because a stand-in PDF would need a PDF writer the bare CI legs do not have.
+    gets, slept, said_f, codes = [], [], [], []
+
+    def served(data):
+        mod = types.ModuleType("requests")
+        mod.get = lambda u, **kw: gets.append(u) or _Resp(u, data)
+        return mod
+
+    real_url, real_req = aao.url_of, sys.modules.get("requests")
+    aao.url_of = lambda i: (real_url(i)[:-4] + ".txt") if real_url(i) else None
+    refresh.read_robots = lambda base, **kw: robots[0]
+    try:
+        for name, data, rb in (("f-keep", body, _RB()), ("f-wrong", body.replace(b"OCT. 28", b"OCT. 29"), _RB()),
+                               ("f-robots", body, _RB(allow=False))):
+            robots[0] = rb
+            sys.modules["requests"] = served(data)
+            mf = matter(name)
+            rc = _cli.cmd_fetch_aao(types.SimpleNamespace(id=fid, dir=mf, into=None, timeout=5),
+                                    printer=said_f.append, sleep=slept.append)
+            codes.append((rc, sorted(os.listdir(os.path.join(mf, "law")))))
+    finally:
+        aao.url_of, refresh.read_robots, robots[0] = real_url, real_rr, _RB()
+        if real_req is not None:
+            sys.modules["requests"] = real_req
+        else:
+            sys.modules.pop("requests", None)
+    said_t = "\n".join(said_f)
+    ok("k042b fetch-aao end to end: robots.txt read, the wait taken before the download, kept when page 1 proves it "
+       "(exit 0); refused, nothing kept, exit 5 when page 1 prints another date; robots.txt disallowing: exit 3, "
+       "nothing downloaded", codes[0][0] == 0 and [f for f in codes[0][1] if f.startswith(fid)]
+       and codes[1] == (5, []) and codes[2] == (3, []) and len(gets) == 2 and len(slept) == 2
+       and all(10.0 <= w <= 11.0 for w in slept) and "OCT. 29, 2099" in said_t, (codes, gets, slept, said_t[-700:]))
+
+    # check_pass: --aao is the only door to the network
+    dec_w = {"cites": [{"kind": "file id", "id": fid, "key": ("aao", fid.lower()), "tier": "case", "file": "a.md",
+                        "on_disk": False}], "answers": {}}
+    hw, said0, said1 = [], [], []
+    cfg_w = types.SimpleNamespace(root=matter("flag"))
+    refresh.read_robots = lambda base, **kw: _RB()
+    try:
+        aao.check_pass(types.SimpleNamespace(aao=False), cfg_w, {"aao": dict(dec_w)}, printer=said0.append,
+                       requests_mod=headed(answer, hw), sleep=lambda s: None, clock=clock)
+        n_off = len(hw)
+        aao.check_pass(types.SimpleNamespace(aao=True), cfg_w, {"aao": dict(dec_w)}, printer=said1.append,
+                       requests_mod=headed(answer, hw), sleep=lambda s: None, clock=clock)
+    finally:
+        refresh.read_robots = real_rr
+    try:
+        flag = _cli.build_parser().parse_args(["check", "--aao"]).aao
+    except SystemExit:
+        flag = None
+    ok("k042b without --aao nothing leaves the machine; with it the id is asked and the block names uscis.gov's "
+       "answer; `check --aao` parses", n_off == 0 and len(hw) == 1 and "existence not asked" in "\n".join(said0)
+       and "uscis.gov serves it" in "\n".join(said1) and flag is True, (n_off, hw, said0[-2:], said1[-3:], flag))
 
     # the block, end to end: `check` prints it offline; the exit code is the same without it
     m4 = matter("check")
@@ -19532,20 +19637,26 @@ def suite_k042b_aao(tmp):
     io.open(os.path.join(m4, "law", "decision-b.txt"), "w", encoding="utf-8").write(
         head.replace(cap, "99999997").replace("OCT. 28", "OCT. 27") + ("Another decision's text.\n" * 5))
     io.open(os.path.join(m4, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(
-        'The AAO found that "%s" %s.\n\nIt also cited In Re: %s and In Re: 99999997, and MAR032099_01H2212.\n'
-        % (sentence, fid, cap2))
+        'The AAO found that "%s" %s.\n\nIt also cited In Re: %s and In Re: 99999997, and MAR032099_01H2212.\n\n'
+        'An export escapes the underscore: DEC012099\\_02B5203; a longer token is no id: %s1.\n'
+        % (sentence, fid, cap2, fid))
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dead = "http://127.0.0.1:9"                         # a request that slips out meets a closed port, never uscis.gov
     r = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", m4], cwd=here, capture_output=True, text=True,
-                env=dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0"), encoding="utf-8",
-                errors="replace", timeout=240)
+                env=dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0", HTTP_PROXY=dead,
+                         HTTPS_PROXY=dead, NO_PROXY=""), encoding="utf-8", errors="replace", timeout=240)
     out = (r.stdout or "") + (r.stderr or "")
     ok("k042b check prints the block in uscis.gov's words: the id bound by its file name, a caption bound by page 1, "
-       "a caption no file prints, an unknown folder - never in the exit code",
+       "a caption no file prints, an unknown folder, an id an export escaped with the command that fetches it - "
+       "never in the exit code",
        r.returncode == 0 and "binding on the parties involved in the case, but do not create or modify USCIS policy "
        "or practice" in out and "%s - I-140 (Extraordinary Ability), decided OCT. 28, 2099 - a file in your sources: "
        "yes" % fid in out and "In Re: 99999997 - a caption number - a file in your sources: yes" in out
        and "In Re: %s - a caption number - a file in your sources: no" % cap2 in out
-       and "folder for the code H2" in out and "existence not asked" in out, (r.returncode, out[-1500:]))
+       and "folder for the code H2" in out and "existence not asked" in out
+       and "DEC012099_02B5203 - I-140 (Advanced Degree, Exceptional Ability, National Interest Waiver), decided DEC. "
+       "1, 2099 - a file in your sources: no" in out and "krokai fetch-aao DEC012099_02B5203" in out,
+       (r.returncode, out[-1500:]))
     res = {}
     outs = [os.path.join(m4, "reports", d) for d in os.listdir(os.path.join(m4, "reports"))] \
         if os.path.isdir(os.path.join(m4, "reports")) else []
@@ -19556,7 +19667,17 @@ def suite_k042b_aao(tmp):
     row = (res.get("rows") or [{}])[0]
     ok("k042b a quotation cited by the id is read at that decision's file: VERIFIED, address MATCHED to AAO <id>",
        row.get("verdict") == "VERIFIED" and (row.get("address") or {}).get("matched") == "AAO " + fid
-       and len((res.get("aao") or {}).get("cites") or ()) == 4, (row.get("verdict"), row.get("address")))
+       and len((res.get("aao") or {}).get("cites") or ()) == 5, (row.get("verdict"), row.get("address")))
+    rep = ""
+    for d in outs:
+        if os.path.exists(os.path.join(d, "REPORT.md")):
+            rep = io.open(os.path.join(d, "REPORT.md"), encoding="utf-8").read()
+    # read inside the section: the paragraph list of REPORT.md also prints a draft's id (K042c's control M32)
+    sec = rep.split("## AAO non-precedent decisions cited", 1)[1].split("\n## ", 1)[0] \
+        if "## AAO non-precedent decisions cited" in rep else ""
+    ok("k042b REPORT.md carries the block under its own heading: the label in uscis.gov's words, every decision",
+       "binding on the parties involved in the case, but do not create or modify USCIS policy or practice" in sec
+       and "DEC012099_02B5203 - I-140" in sec and "In Re: 99999997 - a caption number" in sec, sec[-800:] or rep[-400:])
 
 
 def suite_k277_quoted_place(tmp):

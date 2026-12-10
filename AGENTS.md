@@ -45,6 +45,11 @@ check --ecfr               network, opt-in: eCFR's own lists asked for each cite
                            (amended, REMOVED, a non-substantive revision, a correction);
                            robots.txt first, title and part numbers only; kept in
                            .krokai/ecfr.json, repeated offline by every later check
+check --aao                network, opt-in: uscis.gov asked with a HEAD whether each cited
+                           AAO non-precedent decision (its file id, OCT282099_05B2203) is
+                           at the address krokai builds from the id; robots.txt first,
+                           10-11 s apart; a 404 is «not at the address», never «does not
+                           exist»; kept in .krokai/aao.json, read offline later
 bank add                   write a bank entry: the quotation is SLICED from the source
                            between your --from/--to anchors, never typed, and verified
                            BEFORE the write. Dry-run by default; --apply writes
@@ -94,6 +99,9 @@ appendix                   build the legal appendix ("Нормативная б�
 fetch-precedent <URL> ...  download a court decision AND require --party X --subject Y
                            --court Z to appear in the head of the extracted text
                            before the file is kept
+fetch-aao <ID>             download an AAO non-precedent decision by its uscis.gov file
+                           id; kept only when its own page 1 prints the non-precedent
+                           title, the id's date and the category
 close                      end-of-round checks; ALL CLEAR only when a `check`
                            read every filed document as it is now
 gate <file>                outbound check for secrets and personal identifiers,
@@ -133,7 +141,11 @@ filed; a silently dropped entry is how a filing loses ground it meant to stand o
 downloads the decision AND requires `--party`, `--subject` and `--court` to appear in the head
 of the extracted text before the file is kept. A `Matter of Smith` URL can serve `another
 Smith` with a different disposition; only reading the text catches it. There is no `--force`
-flag on that command, on purpose.
+flag on that command, on purpose. `krokai fetch-aao <ID>` does the same for an AAO non-precedent
+decision: its page 1 must print the non-precedent title, the date in the id and the category.
+Such a decision binds the parties to that case only and does not create or modify USCIS policy
+or practice (uscis.gov's words, which `check` prints beside each one cited) - never cite it as
+a precedent.
 
 **When a fetch fails, write it down in `SITE-ACCESS.md`.** The matter root carries a
 `SITE-ACCESS.md` created by `krokai init`; it records which publishers this environment can

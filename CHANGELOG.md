@@ -31,6 +31,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
     10-11 s apart, kept in `.krokai/aao.json` for later checks. A 404 reads «not at the address krokai builds» and
     names the causes - a typo, another folder or year, a decision not posted yet (the measured decisions were
     posted 23-79 days after their date) - never «does not exist».
+- **The AAO kind's self-tests now fail when one of its rules breaks** (K042c). Seven more pins - robots.txt read
+  first, the run's limits (a 503 stops the run, at most 20 requests), the second look a week later, `fetch-aao` end
+  to end, `--aao` as the only way to the network, the REPORT.md section, a caption read off a file name - and each
+  of 38 deliberate breakages of the kind turns its own pins red. A caption number now also binds a file named
+  «AAO_InRe_<number>.pdf» (the rule wanted no letter before «in re»). `AGENTS.md` and the matter's assistant
+  block list `fetch-aao`; `AGENTS.md` lists `check --aao` and says what such a decision is.
 
 ### Documentation
 - **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),

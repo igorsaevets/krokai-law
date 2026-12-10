@@ -202,7 +202,7 @@
         "label": "AAO In Re: %s",
         "file_match": [
           {"where": "body_top", "chars": 300, "regex_all": [{"pattern": "\\bin\\s*re:?\\s*{g1}(?![0-9])", "min_count": 1}]},
-          {"where": "filename_flat", "regex_all": [{"pattern": "(?<![a-z])inre{g1}(?![0-9])", "min_count": 1}]}
+          {"where": "filename_flat", "regex_all": [{"pattern": "inre{g1}(?![0-9])", "min_count": 1}]}
         ]
       }
     },
