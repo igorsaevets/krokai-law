@@ -249,6 +249,33 @@ def miss_kind(sites, packs, keymap, unloaded=None):
     return "evidentiary - no legal citation anywhere near it; a corpus of statutes was never going to contain this", []
 
 
+# 🔴 K222d: an advisory beside the verdicts must never take `check` down with it - K222c's probe crashed `check` on a
+# null entry of «exhibits» inside the first exhibit advisory, before any report was written. Each runs through
+# `_advisory`: an exception becomes {"error": ...}, the console and REPORT.md say in one line that it could not run.
+ADVISORIES = {"exhibit_quotes": "EXHIBIT QUOTES", "exhibit_figures": "EXHIBIT FIGURES",
+              "exhibit_stages": "EXHIBIT STAGES", "subsections": "SUBSECTION"}
+
+
+def _advisory(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:                            # noqa: BLE001 - any failure of an advisory, by design
+        return {"error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def _advisory_failed(res, key):
+    """The one console / REPORT.md line of an advisory that could not run, or None."""
+    x = res.get(key)
+    if isinstance(x, dict) and x.get("error"):
+        return ("🔴 %s could not run (%s) - the verdicts stand; it checked nothing." % (ADVISORIES[key], x["error"]))
+    return None
+
+
+def _advisory_md(res, key, report):
+    failed = _advisory_failed(res, key)
+    return [failed, ""] if failed else report(res.get(key))
+
+
 def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     """Returns a dict with rows, corpus facts and the tier grid."""
     t0 = time.time()
@@ -433,18 +460,18 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             r["sources_not_read"] = len(nrl)
     # 🔴 K183: a NOT_FOUND attached to an exhibit is asked of that exhibit's own file(s) under «exhibits» - an advisory
     # beside its kind (`exhibit_quote` says why); the verdict, the exit code, the corpus and the address stay as they are.
-    exq = exq_mod.compare(rows, cfg, printer=printer, quiet=quiet)
+    exq = _advisory(exq_mod.compare, rows, cfg, printer=printer, quiet=quiet)
     fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
     # 🔴 K180b: a sentence with no [F-nnn] that cites ONE exhibit has its dates, amounts and numbers held to that
     # exhibit's text - an advisory (`exhibit_figures` says why and what it cannot see), never a verdict or the exit code.
-    exf = exf_mod.compare(docs, cfg, packs, printer=printer, quiet=quiet)
+    exf = _advisory(exf_mod.compare, docs, cfg, packs, printer=printer, quiet=quiet)
     # 🔴 K222b: a sentence stating an act (participated, judged, won, featured ...) whose cited exhibits show only an
     # invitation, a nomination or a press release - an advisory (`exhibit_stages` says why and what it cannot see),
     # never a verdict or the exit code.
-    exs = exs_mod.scan(docs, cfg, printer=printer, quiet=quiet)
+    exs = _advisory(exs_mod.scan, docs, cfg, printer=printer, quiet=quiet)
     # 🔴 K198b: the subsection path a law citation names, read against the cited section's own text - an advisory
     # (`subsections` says why and what it cannot see), never a verdict or the exit code.
-    subs = sub_mod.scan(docs, rows, packs, keymap, corpus, cfg.root)
+    subs = _advisory(sub_mod.scan, docs, rows, packs, keymap, corpus, cfg.root)
     # 🔴 K193b: every CFR section cited in tiers A+B, its copies on disk with their dates, and the changes eCFR's lists
     # (asked by `check --ecfr`, read here from its cache) name after them - an advisory (`currency` says why and what it
     # cannot see), never a verdict or the exit code.
@@ -1243,12 +1270,13 @@ def print_summary(res, lang="en", printer=print):
                 "the text - %d NOT FOUND may quote one of them (REPORT.md lists the pages)."
                 % (len(pics), nf))
     # K183: advisory as well - what the exhibit attached to each NOT FOUND quotation says of its words.
-    for line in exq_mod.console_lines(res.get("exhibit_quotes"), [r for r in res["rows"] if _tier_of(r) in ("A", "B")]):
-        printer(line)
-    for line in exf_mod.console_lines(res.get("exhibit_figures")):          # K180b: advisory as well
-        printer(line)
-    for line in exs_mod.console_lines(res.get("exhibit_stages")):           # K222b: advisory as well
-        printer(line)
+    for key, lines in (("exhibit_quotes", lambda x: exq_mod.console_lines(
+                            x, [r for r in res["rows"] if _tier_of(r) in ("A", "B")])),
+                       ("exhibit_figures", exf_mod.console_lines),          # K180b: advisory as well
+                       ("exhibit_stages", exs_mod.console_lines)):          # K222b: advisory as well
+        failed = _advisory_failed(res, key)                                 # K222d: one line when it could not run
+        for line in ([failed] if failed else lines(res.get(key))):
+            printer(line)
     # K091b: advisory as well - a flagged quotation whose words stand in a file the corpus left out as our own writing.
     lo = [r for r in res["rows"] if r.get("left_out") and _tier_of(r) in ("A", "B")]
     if lo:
@@ -1289,7 +1317,7 @@ def print_summary(res, lang="en", printer=print):
         printer(pl)
     # K198b: a cited subsection path the section does not print, a quotation under another subsection - its own line,
     # whatever the verdict; never in the counts or the exit code (`subsections` says why).
-    sl = sub_mod.console_line(res.get("subsections"))
+    sl = _advisory_failed(res, "subsections") or sub_mod.console_line(res.get("subsections"))     # K222d
     if sl:
         printer(sl)
     # K046: sentences that cite the fact bank - a red one in tiers A+B counts in the exit code below.
@@ -1415,15 +1443,15 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += cl_mod.report_md(res.get("federal"))                    # K043c
     md += aao_mod.report_md(res.get("aao"))                       # K042b
     md += pin_mod.report_md(res["rows"])                          # K111b: every verdict, VERIFIED included
-    md += sub_mod.report_md(res.get("subsections"))               # K198b: every verdict as well
+    md += _advisory_md(res, "subsections", sub_mod.report_md)     # K198b: every verdict as well
     md += cur_mod.report_md(res.get("currency"))                  # K193b
     md += _ocr_md(res, cfg.root)                                  # K024
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
     md += facts_mod.report_md(res.get("facts"))                   # K046
-    md += exq_mod.report_md(res.get("exhibit_quotes"), res["rows"])   # K183
-    md += exf_mod.report_md(res.get("exhibit_figures"))              # K180b
-    md += exs_mod.report_md(res.get("exhibit_stages"))               # K222b
+    md += _advisory_md(res, "exhibit_quotes", lambda x: exq_mod.report_md(x, res["rows"]))   # K183
+    md += _advisory_md(res, "exhibit_figures", exf_mod.report_md)                          # K180b
+    md += _advisory_md(res, "exhibit_stages", exs_mod.report_md)                           # K222b
 
     if c.excluded_derived:
         dwhy = getattr(c, "derived_why", {})                          # K091: the reason, per file

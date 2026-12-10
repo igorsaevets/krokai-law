@@ -18803,6 +18803,245 @@ def suite_k222b_exhibit_stages(tmp):
        == [r.get("verdict") for r in res2.get("rows") or []], (rc1, rc2))
 
 
+# 🔴 K222d: the frozen v2 rule of EXHIBIT STAGES (measured on a sealed set - K222b) - its patterns and the source of its
+# functions without their docstrings. A change here means the measured numbers no longer describe the code: measure a
+# new version first (K222e), then write its fingerprint here. The source text, not `ast.dump` (its format moves
+# between Python versions).
+K222D_RULE_FUNCS = ("norm", "_clause_before", "_clause_after", "acts", "stage", "shown_word", "shown", "fire",
+                    "asserts_act")
+K222D_RULE_SHA = "cd5d893b00e32fde9661aa8226d4571c0655c10b4a7bdbb90a58bd6b7cadb500"   # K222d, VitaminC parity 0
+
+
+def k222d_rule_fingerprint(module):
+    import ast
+    import hashlib
+    import json as _json
+    src = io.open(module.__file__, encoding="utf-8").read()
+    lines = src.splitlines()
+    funcs = {n.name: n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef)}
+    parts = []
+    for name in K222D_RULE_FUNCS:
+        fn = funcs.get(name)
+        if fn is None:
+            parts.append("missing " + name)
+            continue
+        doc = set()
+        first = fn.body[0] if fn.body else None
+        if isinstance(first, ast.Expr) and isinstance(getattr(first, "value", None), ast.Constant) \
+                and isinstance(first.value.value, str):
+            doc = set(range(first.lineno, first.end_lineno + 1))
+        parts.append("\n".join(lines[i - 1].rstrip() for i in range(fn.lineno, fn.end_lineno + 1) if i not in doc))
+    rx = [getattr(module, n, None) for n in ("_ZERO", "_BOUND", "_NEG", "_DONE2", "_EARNED", "_WRAP")]
+    rx += [module._PASSIVE[p] for p in sorted(getattr(module, "_PASSIVE", {}))]
+    parts.append(_json.dumps(getattr(module, "PAIRS", None), sort_keys=True))
+    parts += ["%s %d" % (r.pattern, r.flags) if r is not None else "missing" for r in rx]
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+def suite_k222d_exhibit_stages_fixes(tmp):
+    """K222d: the K222b panel's fixes, outside the frozen rule (K222c triage F1-F9). The drafter's own list row gives
+    the stage only and never shows the act; a sentence with no exhibit text read is «not compared», never quiet; a
+    quiet sentence says why and names the word; a picture is no text; a bad «exhibits» entry or a crashing advisory
+    never takes `check` down; the wording claims only what was read. Every word is invented."""
+    import contextlib
+    import json as _json
+    from krokai import exhibit_stages as X
+    from krokai.cli import main as cli_main
+    fill = (" This fixture record was written for an invented fixture matter only; it describes invented fixture "
+            "events on an invented coast, and none of its people or places are real. The fixture clerk kept it with "
+            "the other invented fixture papers of that season, filed by subject and never by date.") * 2
+    root = os.path.join(tmp, "k222d", "matter")
+    for d in ("law", "case", "brief", "clean", os.path.join("exhibits", "Exhibit Q")):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+        "sustained national or international acclaim.\n")
+    ex = {"B-4 Journal letter": "We write to invite you to review a manuscript for the Journal of Tidal Studies. On "
+                                "3 May the editor thanked him for reviewing the manuscript.",
+          "B-5 Lantern Prize minutes": "The committee invites you to serve on the jury. Minutes of the final session: "
+                                       "she served on the jury and judged forty entries.",
+          "B-10 Reef Summit brochure": "The Reef Summit gathers coastal engineers for three days of sessions on reef "
+                                       "restoration.",
+          "C-2 Granite Medal letter": "The jury is pleased to announce that you have been nominated for the Granite "
+                                      "Medal.",
+          "C-6 Reed Award letter": "You have been nominated for the Reed Award.",
+          "C-7 Ash Medal agenda": "The Ash Medal committee met on a rainy day in the old hall.",
+          "C-8 Ash Medal letter": "You have been nominated for the Ash Medal.",
+          "C-9 Ash Medal leaflet": "The Ash Medal leaflet was printed in blue ink on grey paper.",
+          os.path.join("Exhibit Q", "Q-3 Lantern Cup letter"): "You have been nominated for the Lantern Cup."}
+    for fn, said in ex.items():
+        io.open(os.path.join(root, "exhibits", fn + ".md"), "w", encoding="utf-8").write("# %s\n\n%s%s\n" % (
+            os.path.basename(fn), said, fill))
+    io.open(os.path.join(root, "exhibits", "B-7 Seminar letter.md"), "w", encoding="utf-8").write("\n")
+    io.open(os.path.join(root, "exhibits", "B-14 Coastal Forum invitation.png"), "wb").write(
+        b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 40)
+    S = {"caption": "I received the Reed Award for the bridge study (Exhibit C-6).",
+         "nofile_row": "I presented at the Pine Summit (Exhibit B-13).",
+         "partial": "I presented at the Reef Summit (Exhibits B-10, B-12).",
+         "done": "I reviewed a manuscript for the Journal of Tidal Studies (Exhibit B-4).",
+         "shown": "I served as a judge of the Lantern Prize (Exhibit B-5).",
+         "negclaim": "I never won the Granite Medal (Exhibit C-2).",
+         "picture": "I participated in the Coastal Forum (Exhibit B-14).",
+         "row": "I conducted a two-day seminar on water policy (Exhibit B-7).",
+         "range": "I won the Ash Medal (Exhibits C-7 through C-9).",
+         "declared": "I received the Lantern Cup for the survey (Q-3).",
+         "alias": "I conducted a workshop on dune grasses (Exhibit P-7)."}
+    brief = "I won the Granite Medal for the arch (Exhibit C-2)."
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write("\n\n".join(
+        list(S.values()) + ["See Exhibits B-4 and B-5.", "## Exhibits",
+                            "- Exhibit B-7 - Letter requesting a lecturer for the water seminar\n"
+                            "- Exhibit B-13 - Pine Summit programme\n- Exhibit C-6 - Reed Award: received",
+                            "| Exhibit | Description |\n|---|---|\n| X-13 (= P-07) | Letter requesting a workshop leader |"])
+        + "\n")
+    io.open(os.path.join(root, "brief", "brief.md"), "w", encoding="utf-8").write(brief + "\n")
+    io.open(os.path.join(root, "clean", "letter.md"), "w", encoding="utf-8").write(S["shown"] + "\n")
+    drafts = [{"tier": "A", "label": "letter", "path": "case"}, {"tier": "B", "label": "brief", "path": "brief"}]
+
+    def run(tag, exhibits=("exhibits",), drafts=drafts):
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": exhibits,
+            "drafts": drafts}))
+        out, buf = os.path.join(root, "out-" + tag), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out])
+            except SystemExit as e:
+                rc = e.code
+            except Exception as e:                                            # noqa: BLE001 - a pin reads red
+                rc = "RAISED %s: %s" % (type(e).__name__, e)
+        p = os.path.join(out, "result.json")
+        res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return rc, res, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else ""
+
+    def pin(name, fn):
+        try:
+            got, detail = fn()
+            ok("k222d " + name, bool(got), detail)
+        except Exception as exc:                                              # noqa: BLE001
+            ok("k222d " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    rc1, res1, con1, rep1 = run("main")
+    xs = res1.get("exhibit_stages") or {}
+    fires, qw, nc = xs.get("fires") or [], xs.get("quiet_why") or [], xs.get("not_compared") or []
+
+    def fired(s):
+        return next((f for f in fires if f.get("sentence") == s), None)
+
+    def quiet(key):
+        return next((q for q in qw if q.get("sentence") == S[key]), None)
+
+    def ncd(key):
+        return next((r for r in nc if r.get("sentence") == S[key]), None)
+
+    pin("a caption the drafter wrote («Reed Award: received») never shows the act - the nomination-only exhibit is "
+        "named (F1)", lambda: ((fired(S["caption"]) or {}).get("stage_in") == "exhibit C-6 (`exhibits/C-6 Reed Award "
+                               "letter.md`)", fired(S["caption"])))
+    pin("no file and a stage-free list row - not compared «no file», never quiet (F2)",
+        lambda: ((ncd("nofile_row") or {}).get("why") == "no file" and quiet("nofile_row") is None, ncd("nofile_row")))
+    pin("one exhibit read, one with no file - quiet with its reason, the second exhibit named (F2)",
+        lambda: ((quiet("partial") or {}).get("nofile") == ["B-12"]
+                 and (quiet("partial") or {}).get("why") == X.WHY_NOSTAGE, quiet("partial")))
+    pin("a completion phrase quiets - «the act shown», the words and the exhibit that showed it (F3)",
+        lambda: ((quiet("done") or {}).get("why") == "the act shown"
+                 and (quiet("done") or {}).get("word") == "thanked him for reviewing"
+                 and (quiet("done") or {}).get("part", "").startswith("exhibit B-4 "), quiet("done")))
+    pin("the act stated in the exhibit quiets - «the act shown», word «served» (F3)",
+        lambda: ((quiet("shown") or {}).get("why") == "the act shown" and (quiet("shown") or {}).get("word") == "served",
+                 quiet("shown")))
+    pin("a negated claim quiets - its reason and the sentence's act word (F3)",
+        lambda: ((quiet("negclaim") or {}).get("why") == X.WHY_NEGATED and (quiet("negclaim") or {}).get("word") == "won",
+                 quiet("negclaim")))
+    pin("a picture exhibit is no text - not compared «no text», never read as its bytes (F4)",
+        lambda: ((ncd("picture") or {}).get("why") == "no text", ncd("picture")))
+    pin("files_read counts the files whose text was read - not the empty one, not the picture (F4)",
+        lambda: (xs.get("files_read") == 9, xs.get("files_read")))
+    pin("a unit that is only its ids («See Exhibits B-4 and B-5.») is not a sentence (F7)",
+        lambda: (xs.get("sentences") == len(S) + 1 and xs.get("with_act") == len(S) + 1,
+                 (xs.get("sentences"), xs.get("with_act"))))
+    pin("a tier B draft is compared too", lambda: ((fired(brief) or {}).get("tier") == "B", fired(brief)))
+    pin("an id inside a cited range is read («C-7 through C-9»: the stage stands in C-8)",
+        lambda: ((fired(S["range"]) or {}).get("stage_in", "").startswith("exhibit C-8 "), fired(S["range"])))
+    pin("a bare id of a series the package declares («Exhibit Q» folder, «(Q-3)») is read",
+        lambda: ((fired(S["declared"]) or {}).get("pair") == "nominate", fired(S["declared"])))
+    pin("an alias in the list table (X-13 = P-07) carries its row's stage; no file named",
+        lambda: ((fired(S["alias"]) or {}).get("stage_in") == "the draft's own list row of P-7"
+                 and (fired(S["alias"]) or {}).get("nofile") == ["P-7"], fired(S["alias"])))
+    line = next((ln for ln in con1.splitlines() if "EXHIBIT STAGES" in ln), "")
+    pin("the console: «carry an act word», the quiet count by reason, the not-compared states, the fires that rest "
+        "on what krokai could not read (F3, F6)",
+        lambda: ("🟡 EXHIBIT STAGES, tiers A+B: 6 of 12 sentence(s) citing an exhibit carry an act word" in line
+                 and "2 of them rest partly on an exhibit krokai could not read" in line
+                 and "quiet 4 (the act shown 2, no stage word 1, the act word negated, counted as nothing or governing "
+                 "the stage 1)" in line and "not compared 2 (no file 1, no text 1)" in line
+                 and "REPORT.md names each" in line, line))
+    pin("REPORT.md: the Policy Manual's own words, the date to read it at, what is never read, the quiet words, the "
+        "exhibits not read (F6)",
+        lambda: ("actually participated in the judging of the work of others" in rep1
+                 and "accompanied by proof that the review was actually completed" in rep1
+                 and "`krokai dates`" in rep1 and "Never read: a table row" in rep1
+                 and "«thanked him for reviewing» in exhibit B-4" in rep1 and "«served» in exhibit B-5" in rep1
+                 and "B-12: no file named with the id" in rep1 and "B-14: file(s) with no text krokai read" in rep1
+                 and "carries an act word of the pair (closed lists)" in rep1, rep1[-1500:]))
+    pin("fire_text: the stage's two names, what could not be read, the OCR and picture notes (F6)",
+        lambda: (lambda t: ("(a nomination or a shortlist)" in t and "C-9: no file named with the id" in t
+                            and "C-4: file(s) with no text krokai read" in t and "read the page image" in t
+                            and "C-2: picture pages" in t and "no exhibit text krokai read (C-2, C-9)" in t, t))(
+            X.fire_text({"file": "a.md", "line": 3, "act": "won", "stage_in": "exhibit C-2 (`x`)", "stage": "nominated",
+                         "pair": "nominate", "exhibits": ["C-2", "C-9"], "nofile": ["C-9"], "unread": ["C-4"],
+                         "ocr": ["C-2"], "pictures": ["C-2"]})))
+    many = {"with_act": 85, "folders_on_disk": ["exhibits"], "quiet": 0, "not_compared": [],
+            "fires": [{"file": "a.md", "line": i, "sentence": "s%d" % i, "pair": "invite"} for i in range(85)]}
+    pin("the console says «names each» only up to the cap (F6)",
+        lambda: (lambda ln: ("names the first 80" in ln and "names each" not in ln, ln))(
+            (X.console_lines(many) or [""])[0]))
+    rc2, res2, con2, rep2 = run("clean", drafts=[{"tier": "A", "label": "clean", "path": "clean"}])
+    cl = next((ln for ln in con2.splitlines() if "EXHIBIT STAGES" in ln), "")
+    pin("a run that names nothing and compares every sentence prints no 🟡 (F6)",
+        lambda: (cl.startswith("EXHIBIT STAGES, tiers A+B: 0 of 1") and "🟡" not in cl, cl))
+    rc3, res3, con3, rep3 = run("bad", exhibits=["exhibits", None, 5, ""])
+    rc4, res4, con4, rep4 = run("str", exhibits="exhibits")
+    same = sorted((f["sentence"], f["pair"]) for f in fires)
+    pin("«exhibits» with null / a number / an empty name, or a bare string - `check` runs and names the same (F5)",
+        lambda: (rc3 == rc1 and rc4 == rc1 and same
+                 and sorted((f["sentence"], f["pair"]) for f in (res3.get("exhibit_stages") or {}).get("fires") or [])
+                 == same
+                 and sorted((f["sentence"], f["pair"]) for f in (res4.get("exhibit_stages") or {}).get("fires") or [])
+                 == same, (rc1, rc3, rc4)))
+    from krokai import corpus as C
+    real_nr = C.Corpus.not_read
+
+    def cipher(self):                   # a kept cipher is indexed AND listed «not read» (K089b) - stood in for here
+        return list(real_nr(self)) + [{"path": p, "why": "a kept cipher (fixture)", "do": "-"} for p in self.paths
+                                      if os.path.basename(p) == "C-6 Reed Award letter.md"]
+    C.Corpus.not_read = cipher
+    try:
+        rc6, res6, con6, rep6 = run("cipher")
+    finally:
+        C.Corpus.not_read = real_nr
+    nc6 = [r for r in (res6.get("exhibit_stages") or {}).get("not_compared") or [] if r.get("sentence") == S["caption"]]
+    pin("a file krokai could not read (indexed, yet «not read») is never compared - its text unused (F4)",
+        lambda: (nc6 and nc6[0].get("why") == "not read", nc6))
+    real = X.scan
+
+    def boom(*_a, **_k):
+        raise RuntimeError("k222d boom")
+    X.scan = boom
+    try:
+        rc5, res5, con5, rep5 = run("boom")
+    finally:
+        X.scan = real
+    pin("an advisory that raises - `check` completes, one 🔴 line on the console and in REPORT.md, the exit code "
+        "unchanged (F5)",
+        lambda: (rc5 == rc1 and "🔴 EXHIBIT STAGES could not run (RuntimeError: k222d boom)" in con5
+                 and "🔴 EXHIBIT STAGES could not run (RuntimeError: k222d boom)" in rep5
+                 and [r.get("verdict") for r in res5.get("rows") or []] == [r.get("verdict") for r in res1.get("rows")
+                                                                              or []], (rc1, rc5, con5[-400:])))
+    pin("the rule is the measured v2 (patterns + function source): change it only with a new measurement (F9)",
+        lambda: (k222d_rule_fingerprint(X) == K222D_RULE_SHA, k222d_rule_fingerprint(X)))
+
+
 def suite_k265b_petition_categories(tmp):
     """K265b: the petition categories (`petitions/*.json`: addresses and short labels, never law text) and `krokai
     library --category`, which reads every address against the matter's own copies. Every law text below is INVENTED:
@@ -22348,6 +22587,7 @@ def main():
         suite_k231_cfr_file_names(tmp)
         suite_k180b_exhibit_figures(tmp)
         suite_k222b_exhibit_stages(tmp)
+        suite_k222d_exhibit_stages_fixes(tmp)
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
         suite_k265b_petition_categories(tmp)

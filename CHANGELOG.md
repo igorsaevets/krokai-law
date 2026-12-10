@@ -50,15 +50,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   what krokai exists to catch.
 - **`check` names a sentence that states an act its exhibits show only as the stage before it** (K222b): «I
   participated» over an invitation, «I received the medal» over a nomination letter, «featured in the media» over
-  the company's own press release - the line USCIS draws (Policy Manual, Volume 6, Part F, Chapter 2). Every
-  sentence of a tier A / B draft that cites an exhibit and carries an act word is read against the text of every
-  file of every exhibit it cites and the draft's own exhibit-list rows of those ids (a scanned request letter has
-  no text; its list row does). An advisory - one console line, a REPORT.md section, result.json
-  «exhibit_stages» - never a verdict or the exit code. Three closed pairs of word lists, measured before the build:
-  on an encyclopedia set nobody tuned the rule on, a seeded 40 of its 218 fires read by hand held 25 right; on three
-  real filed documents it named two sentences, both right, and stayed quiet on the other 55 with an act word. A completion
-  phrase («thank you for reviewing», a certificate of participation) is the act shown; «thank you in advance for
-  reviewing» is still a request. The word lists are closed: an act or a stage in other words is not seen.
+  the company's own press release - the line USCIS draws (Policy Manual, Volume 6, Part F, Chapter 2; REPORT.md
+  quotes its words). Every sentence of a tier A / B draft that cites an exhibit and carries an act word is read
+  against the text krokai read from the files named with each id it cites; the draft's own exhibit-list rows of
+  those ids give the stage only (a scanned request letter has no text; its list row does) and never show the act -
+  a caption the drafter wrote is the claim, not its evidence. An advisory - one console line, a REPORT.md section,
+  result.json «exhibit_stages» - never a verdict or the exit code. Three closed pairs of word lists, measured before
+  the build: on an encyclopedia set nobody tuned the rule on, a seeded 40 of its 218 fires read by hand held 25
+  right; on three real filed documents it named two sentences, both right, and stayed quiet on the other 55 with an
+  act word. A completion phrase («thank you for reviewing», a certificate of participation) is the act shown;
+  «thank you in advance for reviewing» is still a request. The word lists are closed: an act or a stage in other
+  words is not seen. A quiet sentence says why - the act shown (with the word that showed it and the exhibit it
+  stands in), no stage word, or the act word negated, counted as nothing or governing the stage; a sentence whose
+  exhibits gave no text is «not compared», never quiet, with each exhibit's state (no file named with the id, no
+  text, not read); a picture or a format krokai does not read as text is no text, never its decoded bytes; an
+  exhibit krokai could not read is named beside the sentence it touches. A cell or line that is nothing but its
+  exhibit ids is not a sentence. Outside reviewers read the build; their fixes are in this entry (K222d), and the
+  rule itself is pinned to the version that was measured - a change to it fails the self-test until it is measured
+  again.
+- **`check` survives a bad «exhibits» entry and an advisory that fails** (K222d): a null, a number or an empty name
+  in casefile.json «exhibits» is dropped and a bare string is read as one folder - a null used to crash `check`
+  before any report was written. An advisory beside the verdicts (exhibit quotations, figures, stages,
+  subsections) that raises is named in one 🔴 console line and in REPORT.md; the verdicts and the exit code stand.
 
 ### Documentation
 - **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),

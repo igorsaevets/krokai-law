@@ -157,6 +157,12 @@ class Config(object):
         self.root = os.path.dirname(os.path.abspath(path))
         merged = dict(DEFAULTS)
         merged.update({k: v for k, v in (data or {}).items() if not k.startswith("_")})
+        # 🔴 K222d: «exhibits» is a LIST of folders. A null entry crashed `check` in the first exhibit advisory
+        # (`os.path.isdir(None)`), a bare string was walked as its characters (K222c): a string becomes a one-folder
+        # list; null, an empty name and anything that is not a string are dropped.
+        ex = merged.get("exhibits")
+        ex = [ex] if isinstance(ex, str) else (ex if isinstance(ex, (list, tuple)) else [])
+        merged["exhibits"] = [d for d in ex if isinstance(d, str) and d.strip()]
         self.data = merged
 
     def __getitem__(self, k):
