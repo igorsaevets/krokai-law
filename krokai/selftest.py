@@ -21025,7 +21025,7 @@ def suite_k044b_pm_history(tmp):
     from krokai.config import TEMPLATE
     try:
         from krokai import pmhistory as ph
-    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+    except ImportError:                                 # an older checkout: one red pin, nothing crashes
         ok("k044b krokai.pmhistory exists", False)
         return
     from krokai import refresh
@@ -21098,6 +21098,22 @@ def suite_k044b_pm_history(tmp):
     t3, after3, _d3 = hist(None, [{"date": "2099-08-01", "kind": "decided"}])
     ok("k044b history: no copy and only a decision - nothing to compare against, nothing listed",
        t3 == {} and after3 == 0, (t3, after3))
+    # K044c controls: the cut needs EVERY citing draft decided, and several copies date by the newest
+    two = {"12.d.3": {"drafts": {"a.md": 1, "b.md": 1}, "entries": ["Pet", "Other"], "how": ["cited"]}}
+    h5 = ph.history({"chapters": two, "copies": {"12.d.3": []}, "data": data,
+                     "dates": {"Pet": [{"date": "2099-05-01", "kind": "sent"}, {"date": "2099-08-01", "kind": "decided"}],
+                               "Other": [{"date": "2099-07-01", "kind": "sent"}]}})
+    t5 = {e["title"]: tags for e, _s, tags in h5[0][3]}
+    ok("k044b history: one citing draft decided, another still pending - an entry after the decision is LISTED (the "
+       "cut needs every citing draft decided)",
+       "after Other's sent day 2099-07-01" in t5.get("Invented Alert After Decision", []) and h5[0][4] == 0, (t5, h5[0][4]))
+    h6 = ph.history({"chapters": ch, "data": data, "dates": {"Pet": []},
+                     "copies": {"12.d.3": [{"file": "law/a.md", "as_of": "2099-02-01"},
+                                           {"file": "law/b.md", "as_of": "2099-04-01"}]}})
+    t6 = {e["title"]: tags for e, _s, tags in h6[0][3]}
+    ok("k044b history: several copies on disk - the NEWEST «Current as of» is the copy's date; an entry between the "
+       "copies is not listed", h6[0][2] == "2099-04-01" and "Invented Alert After Copy" not in t6
+       and t6.get("Invented Part Update") == ["after your copy"], (h6[0][2], t6))
     ok("k044b the copy's own «Current as of» is its date (the newest when several); none -> None",
        ph._as_of("Chapter 3\nCurrent as of March 10, 2099\n... Current as of: January 5, 2099") == "2099-03-10"
        and ph._as_of("no such line") is None, ph._as_of("Current as of March 10, 2099"))
@@ -21105,16 +21121,25 @@ def suite_k044b_pm_history(tmp):
     def cfgd(drafts):
         return types.SimpleNamespace(data={"drafts": drafts}, abs=lambda p: os.path.join(tmp, "k044b-cfg", p))
 
-    dd, bad = ph.draft_dates(cfgd([{"path": "a", "label": "A", "filed": [{"date": "2099-01-02", "kind": "sent"},
-                                                                         {"date": "2099-13-40", "kind": "sent"},
-                                                                         {"date": "2099-01-03", "kind": "approved"}]},
-                                   {"path": "b", "label": "B", "filed": {"date": "2099-02-03", "kind": "planned"}},
-                                   {"path": "c", "label": "C"}]))
+    try:
+        dd, bad = ph.draft_dates(cfgd([{"path": "a", "label": "A", "filed": [{"date": "2099-01-02", "kind": "sent"},
+                                                                             {"date": "2099-13-40", "kind": "sent"},
+                                                                             {"date": "2099-01-03", "kind": "approved"},
+                                                                             {"date": "2099-01-01", "kind": "received"},
+                                                                             {"date": "2099-06-07", "kind": "decided"}]},
+                                       {"path": "b", "label": "B", "filed": {"date": "2099-02-03", "kind": "planned"}},
+                                       {"path": "c", "label": "C"},
+                                       {"path": "d", "label": "D", "filed": "2099-04-05"}]))
+    except Exception as e:                                                           # noqa: BLE001
+        dd, bad = {}, ["raised %s" % type(e).__name__]
     got_d = {lab: ds for lab, ds in dd.values()}
-    ok("k044b `filed`: one dict or a list; a bad date and an unknown kind are NAMED and left out - never guessed; a "
-       "draft without it has no dates", got_d.get("A") == [{"date": "2099-01-02", "kind": "sent"}]
-       and got_d.get("B") == [{"date": "2099-02-03", "kind": "planned"}] and "C" not in got_d and len(bad) == 2
-       and "2099-13-40" in bad[0] and "approved" in bad[1], (got_d, bad))
+    ok("k044b `filed`: one dict or a list, each of the four kinds; a bad date, an unknown kind and a bare string are "
+       "NAMED and left out - never guessed; a draft without it has no dates",
+       got_d.get("A") == [{"date": "2099-01-02", "kind": "sent"}, {"date": "2099-01-01", "kind": "received"},
+                          {"date": "2099-06-07", "kind": "decided"}]
+       and got_d.get("B") == [{"date": "2099-02-03", "kind": "planned"}] and "C" not in got_d and got_d.get("D") == []
+       and len(bad) == 3 and "2099-13-40" in bad[0] and "approved" in bad[1] and "D: `filed` holds" in bad[2],
+       (got_d, bad))
     dec4 = {"chapters": ch, "copies": {"12.d.3": []}, "dates": {}, "data": data, "memos": 2, "unplaced": 3,
             "bad_dates": []}
     _h, rows4 = ph.lines(dec4)
@@ -21137,11 +21162,16 @@ def suite_k044b_pm_history(tmp):
         def __init__(self, url, text, code=200, ctype="text/html; charset=UTF-8"):
             self.url, self.status_code, self.text, self.headers = url, code, text, {"Content-Type": ctype}
 
-    log, waits, robots, served = [], [], [_RB()], [page]
+    log, waits, robots, served, answer = [], [], [_RB()], [page], [None]
 
     def _get(u, **kw):
         log.append(("get", u))
-        return _Resp(u, served[0])
+        return answer[0](u) if answer[0] else _Resp(u, served[0])
+
+    def _boom(u):
+        raise IOError("stand-in: no answer")
+
+    lo = types.SimpleNamespace(uniform=lambda a, b: a)    # the pace's LOW end: a floor pin that is not a coin toss
 
     fake = types.ModuleType("requests")
     fake.get = _get
@@ -21157,7 +21187,7 @@ def suite_k044b_pm_history(tmp):
     m1 = os.path.join(tmp, "k044b-ask")
     os.makedirs(m1)
     try:
-        d1, r1 = ph.ask(m1, requests_mod=fake, sleep=waits.append, clock=clock)
+        d1, r1 = ph.ask(m1, requests_mod=fake, sleep=waits.append, clock=clock, rng=lo)
         l1, w1 = list(log), list(waits)
         d2, r2 = ph.ask(m1, requests_mod=fake, sleep=waits.append, clock=clock)
         l2 = len(log)
@@ -21177,6 +21207,17 @@ def suite_k044b_pm_history(tmp):
         robots[0] = _RB()
         served[0] = "<html><body>another layout</body></html>"
         d7, r7 = ph.ask(m1, requests_mod=fake, sleep=w4.append, clock=lambda: 4100000000.0 + 16 * 86400.0)
+        served[0], odd = page, {}
+        for tag, fn in (("host", lambda u: _Resp("https://unblock.example.gov/x", page)),
+                        ("http", lambda u: _Resp(u, page, code=503)),
+                        ("type", lambda u: _Resp(u, page, ctype="application/pdf")), ("none", _boom)):
+            answer[0], mx = fn, os.path.join(tmp, "k044b-answer-" + tag)
+            try:
+                dx, rx = ph.ask(mx, requests_mod=fake, sleep=w4.append, clock=clock)
+            except Exception as e:                                                   # noqa: BLE001
+                dx, rx = "raised", {"stopped": "raised %s" % type(e).__name__}
+            odd[tag] = (dx, rx.get("stopped", ""), os.path.exists(os.path.join(mx, ".krokai", "pm-updates.json")))
+        answer[0] = None
     finally:
         refresh.read_robots = real_rr
     ok("k044b ask: robots.txt is read BEFORE the page, then one GET, at least the 10 s crawl-delay apart",
@@ -21190,27 +21231,39 @@ def suite_k044b_pm_history(tmp):
        (g5, r5, g6, r6))
     ok("k044b ask: a page in another layout keeps the previous copy and says why",
        d7 and len(d7["entries"]) == 5 and "not recognised" in r7.get("stopped", ""), r7)
+    ok("k044b ask: an answer that is not the page - another host, an HTTP error, another type - nothing read or kept, "
+       "the reason named", all(odd.get(t, ("?",))[0] is None and not odd[t][2] for t in ("host", "http", "type"))
+       and "another host" in odd["host"][1] and "HTTP 503" in odd["http"][1] and "application/pdf" in odd["type"][1],
+       odd)
+    ok("k044b ask: no answer at all - the reason named, nothing raised, nothing kept",
+       odd.get("none", ("?",))[0] is None and "did not answer" in odd["none"][1] and not odd["none"][2], odd.get("none"))
 
     root = os.path.join(tmp, "k044b-matter")
-    for d in ("law", "case"):
+    for d in ("law", "case", "research"):
         os.makedirs(os.path.join(root, d))
     cf = dict(TEMPLATE)
-    cf["drafts"] = [{"tier": "A", "label": "Pet", "path": "case", "filed": [{"date": "2099-05-01", "kind": "sent"}]}]
+    cf["drafts"] = [{"tier": "A", "label": "Pet", "path": "case", "filed": [{"date": "2099-05-01", "kind": "sent"}]},
+                    {"tier": "C", "label": "Research", "path": "research"}]
     io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(cf))
     io.open(os.path.join(root, "law", "8CFR-part-996.md"), "w", encoding="utf-8").write(
         "A fixture source of plain sentences. It holds no rule a draft cites. It exists so the corpus is not empty. "
         "Each sentence is long enough to be read. Nothing here is law.\n")
     io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(
         "# Letter\n\nAs 12 USCIS-PM D.3 explains, the request is timely. See also "
-        "https://www.uscis.gov/policy-manual/volume-3-part-c-chapter-4 on the other point.\n")
+        "https://www.uscis.gov/policy-manual/volume-3-part-c-chapter-4 on the other point.\n\n"
+        + "The applicant answers each point of the request in turn. " * 6
+        + "\n\nThe Policy Manual is cited nowhere else here, and memorandum PM-999-0001 is named for the record.\n")
+    io.open(os.path.join(root, "research", "points.md"), "w", encoding="utf-8").write(
+        "# Points\n\nA research note: 5 USCIS-PM B.6 may matter later.\n")
     n_out = [0]
 
-    def run(*extra):
+    def run(*extra, **kw):
         n_out[0] += 1
-        out, buf = os.path.join(root, "out%d" % n_out[0]), io.StringIO()
+        where = kw.get("where", root)
+        out, buf = os.path.join(where, "out%d" % n_out[0]), io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
             try:
-                rc = cli_main(["check", "--dir", root, "--out", out] + list(extra))
+                rc = cli_main(["check", "--dir", where, "--out", out] + list(extra))
             except SystemExit as e:
                 rc = e.code
             except Exception as e:                                                   # noqa: BLE001
@@ -21219,6 +21272,23 @@ def suite_k044b_pm_history(tmp):
         p = os.path.join(out, "result.json")
         return (rc, buf.getvalue(), io.open(rp, encoding="utf-8").read() if os.path.exists(rp) else "",
                 _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {})
+
+    # K044c: the chapter's own copy, bound by the packs as a printed uscis.gov page binds (K131: the breadcrumb ending
+    # in the chapter, then the same heading) - its «Current as of» is the date compared; the cache seeded, no request
+    root2 = os.path.join(tmp, "k044b-copy")
+    for d in ("law", "case", ".krokai"):
+        os.makedirs(os.path.join(root2, d))
+    cf2 = dict(TEMPLATE)
+    cf2["drafts"] = [{"tier": "A", "label": "Pet", "path": "case", "filed": [{"date": "2099-05-01", "kind": "sent"}]}]
+    io.open(os.path.join(root2, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(cf2))
+    io.open(os.path.join(root2, "law", "pm-12-d-3-print.txt"), "w", encoding="utf-8").write(
+        "Home > Policy Manual > Volume 12 - Fixture Volume Twelve > Part D - Fixture Part Delta > Chapter 3 - Fixture "
+        "Chapter Three\n\nChapter 3 - Fixture Chapter Three\n\nCurrent as of March 01, 2099\n\n"
+        + " ".join("The officer weighs fixture factor %d on the record as a whole." % k for k in range(10)) + "\n")
+    io.open(os.path.join(root2, "case", "letter.md"), "w", encoding="utf-8").write(
+        "# Letter\n\nAs 12 USCIS-PM D.3 explains, the request is timely.\n")
+    io.open(os.path.join(root2, ".krokai", "pm-updates.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"url": ph.UPDATES, "fetched": "2099-12-01T00:00:00Z", "entries": got["entries"], "headers": 6, "unread": 1}))
 
     real_mod, real_sleep = sys.modules.get("requests"), _time.sleep
     sys.modules["requests"] = fake
@@ -21233,6 +21303,8 @@ def suite_k044b_pm_history(tmp):
         n1 = len(log)
         rc2, con2, rep2, _j2 = run()
         n2 = len(log)
+        _rcC, _conC, repC, jC = run(where=root2)
+        nC = len(log)
     finally:
         _time.sleep = real_sleep
         refresh.read_robots = real_rr
@@ -21255,6 +21327,19 @@ def suite_k044b_pm_history(tmp):
     ok("k044b result.json carries the listed entries per chapter, never the whole page",
        "12.d.3" in (j1.get("pm_history") or {}).get("chapters", {}) and "entries" not in (j1.get("pm_history") or {}),
        (j1.get("pm_history") or {}))
+    ok("k044b the scan counts what it cannot place: a bare «Policy Manual» mention away from any chapter and a "
+       "memorandum number; a link's own words are no mention; a tier C note is not read",
+       "1 «Policy Manual» mention(s) name no chapter" in rep1 and "1 mention(s) of a policy memorandum" in rep1
+       and "5 USCIS-PM B.6" not in rep1
+       and sorted(((j1.get("pm_history") or {}).get("chapters") or {})) == ["12.d.3", "3.c.4"], rep1[-1500:])
+    secC = repC.split("## Policy Manual history (K044b)")[-1] if "## Policy Manual history (K044b)" in repC else ""
+    ok("k044b the copy on disk: the packs find the chapter's own copy and its «Current as of» is the date compared - "
+       "an entry after it is listed «after your copy», one before it is not; offline",
+       "your copy: %s «Current as of» 2099-03-01" % os.path.join("law", "pm-12-d-3-print.txt") in secC
+       and "Invented Alert After Copy (names chapter) - after your copy" in secC
+       and "Invented Before The Copy" not in secC and nC == n2
+       and ((jC.get("pm_history") or {}).get("chapters") or {}).get("12.d.3", {}).get("copy") == "2099-03-01",
+       (secC[:1500], nC, n2))
 
 
 def suite_k193b_currency(tmp):
