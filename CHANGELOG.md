@@ -85,6 +85,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   with `ast` - module level, inside functions and `__import__` alike - against a table of layers (primitives,
   reading files, the text model, judgement, the world outside, commands) and a baseline of the imports that pointed up
   the day it was written; the baseline may only shrink, so a paid debt cannot come back unseen.
+  Names that commands owned and other modules borrowed moved to modules of their own - the tool-output stamp and
+  the CLAUDE.md block fences (`sentinel`), the folder walker (`walker`), which files are drafts and how one is read
+  (`drafts`) - and every old import path still works.
 - **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
   «ALL CLEAR» printed by eight mechanical checks (queue, index, sidecars, gate, bank ledger, inventory, markers,
   placeholders), none of which reads a quotation - so it came after a `check` that never ran, or one that stopped on

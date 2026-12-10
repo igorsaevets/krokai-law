@@ -115,7 +115,7 @@ def judge(cfg, printer=print):
     """Print `close`'s [9]. Returns (passes, clean): `passes` False gates `close` (no check stands behind a filed
     document as it is now); `clean` True only when the last check read every filed document as it stands and left
     nothing flagged or uncheckable in tier A - the one state the last line may call ALL CLEAR."""
-    from .run import iter_drafts, _read_draft
+    from .drafts import iter_drafts, read_draft as _read_draft   # K194: `check`'s own walk and reader, not `.run`
     from .extract import extract_quotes
 
     def quoting(p):

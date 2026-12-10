@@ -54,32 +54,15 @@ __all__ = ["scan_matter", "write_report", "print_not_examined", "print_markers",
 # K194 (2026-12-10): the tool-output stamp and its head window live in `sentinel` - a module that imports nothing - with
 # the R77 and rename incidents behind them; re-exported here (`__all__`) for every caller that imports them from `run`.
 from .sentinel import SENTINEL, SENTINEL_HEAD, SENTINELS
-TARGET_EXT = (".md", ".txt") + WORD_XML_EXT          # K113b: + .docm / .dotx / .dotm (readers.WORD_XML_EXT)
-# 🔴 K109 (2026-11-28; the outside audit's F-05): a draft `check` could not read was either «0 quotations examined ·
-# nothing skipped» (a damaged .docx: its reader returned «») or one console line «!! unreadable» and no report line
-# (a reader that raised - on a bare `pip install krokai`, which has no `mammoth`, EVERY .docx), and a .pdf beside the
-# drafts was named nowhere; `check --strict` exited 0 in each case. Now a draft is read strictly and what could not be
-# read is NOT READ, with its reason, on every surface. A .doc is walked too, so read_any's refusal (R77 #350) names
-# it; OTHER_DOC_EXT are documents a drafter may file that `check` does not read at all (scan_matter says why they
-# stay out of the exit code).
-WALK_EXT = TARGET_EXT + (".doc",)
+# K194 (2026-12-10): which files are drafts and how one is read live in `drafts` - TARGET_EXT, WALK_EXT, TIER_D, the
+# K109 reader, the tool-output test, the K225 / K266b walk - with their incidents; re-exported here under the old
+# names. K109: OTHER_DOC_EXT are documents a drafter may file that `check` does not read at all (scan_matter says why
+# they stay out of the exit code); the rest of that incident stands beside `drafts.WALK_EXT`.
+from .drafts import (TARGET_EXT, WALK_EXT, TIER_D, read_draft as _read_draft,  # noqa: E402
+                     is_tool_output as _is_tool_output, iter_drafts)
 OTHER_DOC_EXT = (".pdf", ".rtf", ".odt", ".wpd", ".pages", ".htm", ".html", ".markdown")
 FORMAT_WHY = ("`check` does not read %s files - if you file this one, its quotations were never checked: keep the "
               "text you file as .docx, .md or .txt in the drafts folder")
-
-TIER_D = ("D", "tool output and reviewers' answers")
-
-
-def _read_draft(p, cache):
-    """(text, None), or (None, why) when the draft's text could not be read (K109). K266b: a petition section's krokai
-    block (`<!-- krokai:section ... -->` at its start) is blanked - notes about the section, never letter text, and
-    `petition assemble` strips it; only in a sections folder (`workspace.blank_block`), anywhere else it is read."""
-    try:
-        text = read_any(p, cache, strict=True)
-    except Exception as exc:                               # noqa: BLE001 - a reader's failure is a fact about the file
-        return None, unread_reason(exc)
-    return blank_block(p, text), None
-
 
 def corpus_for(cfg, quiet=True):
     """THE one way to build a matter's corpus, with both protections armed.
@@ -132,19 +115,6 @@ def empty_lines(corpus, cfg):
     if len(corpus.excluded_derived) > 10:
         out.append("   ... and %d more left out" % (len(corpus.excluded_derived) - 10))
     return out
-
-
-def _is_tool_output(path):
-    # 🔴 Deliberate near-twin of `exhibit_check._is_tool_output`: same window (SENTINEL_HEAD),
-    # different admission gate. This one classifies ANY draft file; the exhibit-check version
-    # gates to .md/.txt so a sidecar beside its PDF is skipped without opening binaries. Unify
-    # the WINDOW only, never the functions - a fork ageing in silence is the R76 lesson (F5).
-    try:
-        with io.open(path, encoding="utf-8", errors="replace") as fh:
-            head = fh.read(SENTINEL_HEAD)
-        return any(s in head for s in SENTINELS)
-    except OSError:
-        return False
 
 
 # 🔴 K179b: the kind of a NOT_FOUND is read site by site from the reference ATTACHED to the quotation
@@ -803,29 +773,6 @@ def _mtime(p):
         return os.path.getmtime(p)
     except OSError:
         return None
-
-
-def iter_drafts(cfg, only=None, petition=None):
-    """(tier, absolute path) of every file `check` reads as a draft: tool output as tier D, the fact bank left out
-    (K046 - it holds evidence slices, not our writing). K225: `close` asks this same walk which filed documents the
-    record of the last check must cover - two walks would drift apart. K266b: a petition section is left out while the
-    letter this walk reads in the same tier holds its bytes at the place the assembly recorded (`workspace.
-    held_in_letter` - a byte comparison, never trust in the record) - unless `only` names it. `petition`, a dict when
-    given, receives what was decided, for `check`'s petition line."""
-    fbank = os.path.normcase(os.path.abspath(cfg.abs(cfg["fact_bank"])))
-    walked = []
-    for tier, _l, root in cfg.draft_tiers:
-        for p in walk([root], WALK_EXT, set(cfg["skip_dirs"])):
-            if os.path.normcase(os.path.abspath(p)) == fbank:
-                continue
-            walked.append(((TIER_D[0] if _is_tool_output(p) else tier), p))
-    info = held_in_letter(cfg, walked)
-    if petition is not None:
-        petition.update(info)
-    for t, p in walked:
-        if os.path.normcase(os.path.abspath(p)) in info["skip"] and not (only and only.lower() in p.lower()):
-            continue
-        yield t, p
 
 
 def _sha256_of(path):

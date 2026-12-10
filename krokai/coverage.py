@@ -495,7 +495,7 @@ FORMAT_WHY = "`coverage` does not read %s files - give it the .docx, .md or .txt
 def read_drafts(paths, cache_dir=None):
     """``(drafts, problems)`` - ``[(path, text)]`` for every draft read as its reader sees it, and ``[(path, why)]`` for
     every path that is not a file or could not be read (K109b); ``why`` is «not a file» or `check`'s own reason."""
-    from .run import _read_draft
+    from .drafts import read_draft as _read_draft    # K194: `check`'s own reader, from its home, not `.run`
     from .citations import rendered_view
     drafts, problems = [], []
     for p in paths:

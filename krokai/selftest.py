@@ -22054,7 +22054,7 @@ IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "citations", "config", "held", "markers", "normalize", "placeholders",
                     "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
-    ("the text model", ("corpus", "eoir", "extract", "outbound", "pincite", "redact", "workspace")),
+    ("the text model", ("corpus", "drafts", "eoir", "extract", "outbound", "pincite", "redact", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
                    "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "library", "mutations", "reading",
                    "subsections", "verify")),
@@ -22067,8 +22067,6 @@ IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; on
 IMPORT_UP_BASELINE = {
     ("address", "suggest"): "suggest_for_key",
     ("bank_add", "run"): "corpus_for",
-    ("checkrecord", "run"): "iter_drafts, _read_draft",
-    ("coverage", "run"): "_read_draft",
     ("engines", "upgrade"): "detect_layout",
     ("extract", "exhibit_check"): "text_ids",
     ("petitions", "run"): "corpus_for",
