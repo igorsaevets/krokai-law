@@ -598,6 +598,26 @@ def cmd_research(a):
     return research(load(a.dir), words=(a.find or "").split())
 
 
+def cmd_petition(a):
+    print("krokai petition - a letter kept as section files, assembled byte for byte (K266b):\n"
+          "  krokai petition split <letter> --at <line> ...   cut an existing letter into sections + the manifest\n"
+          "  krokai petition assemble                        join the sections into the letter, after its gates\n"
+          "`krokai petition <command> -h` for each.")
+    return 0
+
+
+def cmd_petition_split(a):
+    from .config import load
+    from .workspace import split
+    return split(load(a.dir), a.letter, a.at)
+
+
+def cmd_petition_assemble(a):
+    from .config import load
+    from .workspace import assemble
+    return assemble(load(a.dir))
+
+
 def cmd_research_add(a):
     from .config import load
     from .dates import _entry_line, log_add
@@ -2179,6 +2199,23 @@ def build_parser():
     q.add_argument("--saved", nargs="*", default=[], metavar="FILE", help="the files saved from it, if any")
     q.add_argument("--topic", default="", help="the criterion or question it served, e.g. «EB-1A judging»")
     q.set_defaults(fn=cmd_research_add)
+
+    p = common(sub.add_parser(
+        "petition", help="a petition letter kept as section files and assembled byte for byte: split, assemble"))
+    p.set_defaults(fn=cmd_petition)
+    psub = p.add_subparsers(dest="petition_cmd")
+    q = bank_common(psub.add_parser(
+        "split", help="cut an existing letter at the starts of chosen lines into section files + the manifest; the "
+                      "letter stays where it is and becomes the workspace's assembled letter"))
+    q.add_argument("letter", metavar="LETTER", help="the letter, a .md or .txt file inside this matter")
+    q.add_argument("--at", nargs="+", type=int, required=True, metavar="LINE",
+                   help="the line numbers (1 = the first line) where a new section begins")
+    q.set_defaults(fn=cmd_petition_split)
+    q = bank_common(psub.add_parser(
+        "assemble", help="join the sections' text in the manifest's order, nothing added between them, into the letter "
+                         "- refused (nothing written) on a section without a final line break, a footnote label "
+                         "defined twice, a letter changed since the last assembly, a section missing or not in the order"))
+    q.set_defaults(fn=cmd_petition_assemble)
 
     p = common(sub.add_parser(
         "coverage",

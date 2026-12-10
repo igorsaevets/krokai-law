@@ -84,6 +84,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   some ninety threads, which on a laptop's few cores slowed the whole run.
 
 ### Added
+- **A petition letter kept as section files - `krokai petition split` and `krokai petition assemble`.** A letter
+  drafted in one piece cannot be worked one argument at a time; kept as sections, it can. `split <letter> --at <line>
+  ...` cuts an existing .md / .txt letter at the starts of the given lines into `<tier A>/petition/sections/` and
+  writes the manifest `petition.json` (the order, and where each section stands in the letter); the letter stays where
+  it is. `assemble` joins the sections in that order with nothing added between them and writes the letter back - and
+  refuses, writing nothing, on: a section that does not end with a line break (its last line would glue to the next
+  heading), a footnote label defined in two sections (markdown keeps one definition), a letter changed by hand since
+  the last assembly (never written over), a section the order names but the folder lacks or a section file the order
+  does not name (a part silently left out), a byte-order mark at the start of a later section, a malformed section
+  block. A section may open with a `<!-- krokai:section ... -->` block for notes about it: `assemble` strips it, and
+  `check`, `coverage` and `close` do not read it as letter text - in a sections folder only; anywhere else, and for
+  `gate`, it is text. While the letter holds a section's bytes at the place the assembly recorded (a byte comparison,
+  never trust in the record), `check` reads the letter and not that section, and says so in one line; an edited section
+  is read again on its own. Measured before it was built, on a copy of a real petition letter: the letter argues one
+  legal element across several parts, so a section is not a criterion (choosing criteria and the status view come
+  next), and a check of a section alone gives the same verdicts but other citation labels for about one quotation in
+  twenty - the reading that counts is the assembled letter's. On the same copy, split into nine sections and
+  assembled back: the same bytes, and `check` on the letter with its sections beside it equals `check` on the letter
+  alone in every result field.
 - **Petition categories as data - `krokai library --category`.** Six files in a new `petitions/` folder (EB-1A,
   EB-1B, EB-2 with a national interest waiver, O-1A, O-1B arts, O-1B motion picture or television) name the law each
   category rests on - the statute, the regulation's definition, criteria list, threshold and comparable evidence, the

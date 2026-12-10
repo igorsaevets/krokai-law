@@ -18808,6 +18808,337 @@ def suite_k265b_petition_categories(tmp):
                   ("C2", ("1.1", ("c",)), ("f", 9))]) == {"A": ["B"], "B": ["A"]}, "shared"))
 
 
+def suite_k266b_petition_workspace(tmp):
+    """K266b: `krokai petition split / assemble` and the draft reader's rule for a section's krokai block. The letter
+    and the law are INVENTED, in the shape measured on a real letter (K266 part 1): one heading level written as h1, h3
+    and a bold line in turn, quotations of the fixture law in two sections and one quotation no source holds."""
+    import contextlib
+    import hashlib
+    import json as _json
+    import shutil as _sh
+    try:
+        from krokai import workspace as W
+        from krokai import run as R
+        from krokai.config import load as load_cfg
+        from krokai.outbound import read_for_gate
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        W = None
+    from krokai.cli import main as cli_main
+    law = ("# Fixture Code - Title K266B\n\n"
+           "Section 1. Proposed endeavors. An applicant shall show that the proposed endeavor has both substantial "
+           "merit and national importance, as the officer reads the record as a whole.\n\n"
+           "Section 2. Positioning. An applicant shall show that the applicant is well positioned to advance the "
+           "proposed endeavor, by education, skills, knowledge and a record of success.\n\n"
+           "Section 3. Balancing. On balance it would be beneficial to waive the requirements of a job offer and thus "
+           "of a labor certification for the applicant in question here.\n\n"
+           "Section 4. Records. Every record filed under this title shall be legible, complete and signed by the "
+           "person who files it, and copies shall be kept for review.\n")
+    q1 = "the proposed endeavor has both substantial merit and national importance"
+    q2 = "is well positioned to advance the proposed endeavor, by education, skills, knowledge and a record of success"
+    q3 = "the officer shall presume national importance for every endeavor in this field"
+    qb = "a sentence kept in the block that the reader must never examine as letter text"
+    letter = ("# Petition letter for a fixture applicant\n"
+              "This letter supports the petition of a fixture applicant.\n\n"
+              "### I. The proposed endeavor\n"
+              "The code requires that \"%s\" (Fixture Code sec. 1).\n\n"
+              "**II. Positioning**\n"
+              "The applicant \"%s\" (Fixture Code sec. 2).\n\n"
+              "# III. A claim no source holds\n"
+              "The drafter wrote \"%s\" (Fixture Code sec. 3).\n\n"
+              "### IV. Conclusion\n"
+              "The applicant asks that the petition be approved.\n" % (q1, q2, q3)).encode("utf-8")
+    lines = letter.decode("utf-8").split("\n")
+    at = [k + 1 for k, ln in enumerate(lines) if k and (ln.startswith("#") or ln.startswith("**"))]
+    block = ("<!-- krokai:section\nargues: fixture-prong-1\nsummary: \"%s\"\n-->\n" % qb).encode("utf-8")
+    st = {}
+
+    def pin(name, fn):
+        try:
+            got, detail = fn() if W else (False, "krokai.workspace is missing")
+            ok("k266b " + name, bool(got), detail)
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k266b " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    def run(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(args)
+            except SystemExit as e:
+                rc = e.code
+        return rc, buf.getvalue()
+
+    def matter(name, data, rel="case/letter-k266b.md"):
+        root = os.path.join(tmp, "k266b", name)
+        for d in ("law", "case", "research"):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+        io.open(os.path.join(root, "law", "fixture-code-k266b.md"), "w", encoding="utf-8", newline="\n").write(law)
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal"],
+            "drafts": [{"tier": "A", "label": "filed", "path": "case"},
+                       {"tier": "C", "label": "research", "path": "research"}]}))
+        with open(os.path.join(root, *rel.split("/")), "wb") as fh:
+            fh.write(data)
+        return root
+
+    def rb(root, rel):
+        with open(os.path.join(root, *rel.split("/")), "rb") as fh:
+            return fh.read()
+
+    def wb(root, rel, data):
+        with open(os.path.join(root, *rel.split("/")), "wb") as fh:
+            fh.write(data)
+
+    def split(root, rel="case/letter-k266b.md", cuts=None):
+        return run(["petition", "split", rel, "--at"] + [str(n) for n in (cuts or at)] + ["--dir", root])
+
+    def assemble(root):
+        return run(["petition", "assemble", "--dir", root])
+
+    def secs(root):
+        return sorted(os.listdir(os.path.join(root, "case", "petition", "sections")))
+
+    def sec(root, k):
+        return "case/petition/sections/" + secs(root)[k]
+
+    def manifest(root):
+        with io.open(os.path.join(root, "case", "petition", "petition.json"), encoding="utf-8") as fh:
+            return _json.load(fh)
+
+    def drafts(root, only=None):
+        cfg = load_cfg(root)
+        return sorted(os.path.relpath(p, root).replace(os.sep, "/") for _t, p in R.iter_drafts(cfg, only=only))
+
+    def rows(root, only=None):
+        out = []
+        res = R.scan_matter(load_cfg(root), only=only, quiet=False, printer=out.append)
+        got = sorted((r["quote"], r["verdict"], r["kind"], r["cites"] or "", r["near"] or "",
+                      tuple(sorted(s["file"].replace(os.sep, "/") for s in r["sites"]))) for r in res["rows"])
+        return got, "\n".join(str(x) for x in out)
+
+    def fresh(name, data=letter, rel="case/letter-k266b.md"):
+        root = matter(name, data, rel)
+        rc, out = split(root, rel)
+        if rc != 0:
+            raise AssertionError("split rc %s: %s" % (rc, out[-300:]))
+        return root
+
+    def p1():
+        root = fresh("p1")
+        joined = b"".join(rb(root, "case/petition/sections/" + n) for n in secs(root))
+        os.remove(os.path.join(root, "case", "letter-k266b.md"))
+        rc, out = assemble(root)
+        back = rb(root, "case/letter-k266b.md")
+        st["p1"] = root
+        return (rc == 0 and len(secs(root)) == len(at) + 1 and joined == letter
+                and hashlib.sha256(back).hexdigest() == hashlib.sha256(letter).hexdigest(),
+                "rc %s, %d sections, joined %s, assembled %s: %s" % (rc, len(secs(root)), joined == letter,
+                                                                   back == letter, out[-200:]))
+    pin("split at the heading lines (h1, h3, a bold line), then assemble: the letter's bytes come back (sha256)", p1)
+
+    def p1b():
+        odd = b"\xef\xbb\xbf" + letter.replace(b"\n", b"\r\n").rstrip(b"\r\n")
+        root = fresh("p1b", odd)
+        os.remove(os.path.join(root, "case", "letter-k266b.md"))
+        rc, out = assemble(root)
+        back = rb(root, "case/letter-k266b.md")
+        return rc == 0 and back == odd, "rc %s, equal %s: %s" % (rc, back == odd, out[-200:])
+    pin("a CRLF letter with a byte-order mark and no final line break comes back byte for byte too", p1b)
+
+    def p5():
+        root = st["p1"]
+        m = manifest(root)
+        rec = m["assembled"]
+        want = [(n, hashlib.sha256(rb(root, "case/petition/sections/" + n)).hexdigest()) for n in secs(root)]
+        got = [(s["file"], s["sha256"]) for s in rec["sections"]]
+        lsha = hashlib.sha256(rb(root, "case/letter-k266b.md")).hexdigest()
+        places = all(rb(root, "case/letter-k266b.md")[s["start"]:s["start"] + s["length"]]
+                     == rb(root, "case/petition/sections/" + s["file"]) for s in rec["sections"])
+        return (got == want and rec["letter_sha256"] == lsha and places and m["letter"] == "case/letter-k266b.md",
+                "sections %s, letter %s, places %s" % (got == want, rec["letter_sha256"] == lsha, places))
+    pin("the record holds every section's sha256 and place, and the letter's sha256", p5)
+
+    def p6():
+        root = fresh("p6")
+        first = sec(root, 1)
+        wb(root, first, block + rb(root, first))
+        os.remove(os.path.join(root, "case", "letter-k266b.md"))
+        rc, out = assemble(root)
+        back = rb(root, "case/letter-k266b.md")
+        return rc == 0 and back == letter, "rc %s, equal %s, %d vs %d bytes: %s" % (
+            rc, back == letter, len(back), len(letter), out[-200:])
+    pin("assemble strips a section's krokai block and adds no byte between sections", p6)
+
+    def p2():
+        orig = matter("p2o", letter)
+        root = fresh("p2a")
+        a, _o = rows(orig)
+        b, out = rows(root)
+        held = "%d section(s) not read on their own" % (len(at) + 1)
+        return (a == b and len(a) == 3 and held in out and "read on their own (" not in out,
+                "orig %d rows, workspace %d rows, equal %s; %s" % (len(a), len(b), a == b,
+                                                                  [l for l in out.split("\n") if "petition" in l]))
+    pin("check on the letter with its current workspace beside it == check on the letter alone (every row field)", p2)
+
+    def p7():
+        root = fresh("p7")
+        cur = drafts(root)
+        s3 = sec(root, 3)
+        wb(root, s3, rb(root, s3).replace(b"A claim", b"One claim"))
+        after = drafts(root)
+        return (cur == ["case/letter-k266b.md"] and after == ["case/letter-k266b.md", s3],
+                "current %s, after editing one section %s" % (cur, after))
+    pin("while the letter holds them, the sections are not read; an edited section is read again, alone", p7)
+
+    def p7only():
+        root = fresh("p7only")
+        got = drafts(root, only="02-i-the")
+        return got == ["case/letter-k266b.md", sec(root, 1)], "only -> %s" % got
+    pin("`check --only <a section>` reads it even while the letter holds it", p7only)
+
+    def p7b():
+        root = fresh("p7b")
+        lb = rb(root, "case/letter-k266b.md")
+        wb(root, "case/letter-k266b.md", lb.replace(b"A claim no source", b"A longer claim that no source"))
+        got = drafts(root)
+        return (got == ["case/letter-k266b.md", sec(root, 3), sec(root, 4)],
+                "a hand edit inside the 4th section's place -> %s" % got)
+    pin("a hand edit inside the letter: the sections before it stay held, the ones whose place moved are read", p7b)
+
+    def p7c():
+        root = matter("p7c", letter, "research/letter-k266b.md")
+        rc, out = split(root, "research/letter-k266b.md")
+        got = drafts(root)
+        return (rc == 0 and len(got) == len(at) + 2,
+                "rc %s, read %d (the letter in tier C, %d sections in tier A): %s" % (rc, len(got), len(at) + 1, got))
+    pin("a letter kept in another tier than the sections never hides them: every section is read", p7c)
+
+    def p3():
+        root = fresh("p3")
+        s2 = sec(root, 1)
+        wb(root, s2, block + rb(root, s2))
+        cfg = load_cfg(root)
+        text, _why = R._read_draft(os.path.join(root, *s2.split("/")), cfg.cache)
+        b, out = rows(root, only="02-i-the")
+        quotes = [r[0] for r in b]
+        lines_kept = text.count("\n") == rb(root, s2).count(b"\n")
+        return (qb not in text and "fixture-prong-1" not in text and q1 in text and lines_kept and qb not in quotes
+                and q1 in quotes, "block in text %s, line count kept %s, rows %s" % (qb in text, lines_kept, quotes))
+    pin("the reader blanks a section's krokai block (its quotation is no row; the line count is kept)", p3)
+
+    def p3out():
+        root = fresh("p3out")
+        wb(root, "case/copy-of-a-section.md", block + rb(root, sec(root, 1)))
+        cfg = load_cfg(root)
+        text, _why = R._read_draft(os.path.join(root, "case", "copy-of-a-section.md"), cfg.cache)
+        return qb in text, "outside the sections folder the block is read: %s" % (qb in text)
+    pin("the same block in a file outside the sections folder IS read as text", p3out)
+
+    def p3plain():
+        root = fresh("p3plain")
+        s2 = sec(root, 1)
+        wb(root, s2, ("<!-- a plain note \"%s\" -->\n" % qb).encode("utf-8") + rb(root, s2))
+        cfg = load_cfg(root)
+        text, _why = R._read_draft(os.path.join(root, *s2.split("/")), cfg.cache)
+        return qb in text, "a leading HTML comment that is not a krokai block is read: %s" % (qb in text)
+    pin("a section's leading HTML comment that is not a krokai block IS read", p3plain)
+
+    def p3open():
+        root = fresh("p3open")
+        s2 = sec(root, 1)
+        wb(root, s2, block.replace(b"-->", b"") + rb(root, s2))
+        cfg = load_cfg(root)
+        text, _why = R._read_draft(os.path.join(root, *s2.split("/")), cfg.cache)
+        rc, out = assemble(root)
+        _b, cout = rows(root)
+        return (qb in text and rc == 1 and "no closing" in out and "no closing" in cout,
+                "read whole %s, assemble rc %s, named by check %s" % (qb in text, rc, "no closing" in cout))
+    pin("a krokai block with no «-->» is read whole, named by check, refused by assemble", p3open)
+
+    def p8():
+        root = fresh("p8")
+        s2 = sec(root, 1)
+        wb(root, s2, block + rb(root, s2))
+        parts, _u, _n = read_for_gate(os.path.join(root, *s2.split("/")))
+        whole = " ".join(x for part in parts for x in (part if isinstance(part, tuple) else (part,))
+                         if isinstance(x, str))
+        return qb in whole and "fixture-prong-1" in whole, "gate reads the block: %s" % (qb in whole)
+    pin("`gate` still reads a section file whole, its krokai block included", p8)
+
+    def refused(name, change, must):
+        root = fresh(name)
+        change(root)
+        before = rb(root, "case/letter-k266b.md")
+        rc, out = assemble(root)
+        return (rc == 1 and must in out and "nothing was written" in out and rb(root, "case/letter-k266b.md") == before,
+                "rc %s, %r in output %s: %s" % (rc, must, must in out, out[-260:]))
+
+    def no_lf(root):
+        s = sec(root, 1)
+        wb(root, s, rb(root, s).rstrip(b"\n"))
+    pin("assemble refuses a section that does not end with a line break (its last line would glue to the next)",
+        lambda: refused("p4lf", no_lf, "does not end with a line break"))
+
+    def notes(root):
+        for k in (1, 3):
+            s = sec(root, k)
+            wb(root, s, rb(root, s) + b"\n[^1]: A note of section %d.\n" % k)
+    pin("assemble refuses a footnote label defined in two sections",
+        lambda: refused("p4fn", notes, "footnote [^1] is defined in 2 sections"))
+
+    def hand_edit(root):
+        wb(root, "case/letter-k266b.md", rb(root, "case/letter-k266b.md") + b"A sentence added by hand.\n")
+        s = sec(root, 0)
+        wb(root, s, rb(root, s).replace(b"supports", b"fully supports"))
+    pin("assemble never writes over a letter changed since the last assembly",
+        lambda: refused("p4hand", hand_edit, "changed since the last assembly"))
+
+    def unknown(root):
+        mp = os.path.join(root, "case", "petition", "petition.json")
+        m = manifest(root)
+        m["order"].append({"file": "99-missing.md", "kind": None})
+        io.open(mp, "w", encoding="utf-8").write(_json.dumps(m))
+    pin("assemble refuses an order naming a section that does not exist",
+        lambda: refused("p4unknown", unknown, "there is no such section file"))
+
+    def extra(root):
+        wb(root, "case/petition/sections/07-extra.md", b"An extra section nobody ordered.\n")
+    pin("assemble refuses a section file the order does not name (it would be left out silently)",
+        lambda: refused("p4extra", extra, "not in the manifest's «order»"))
+
+    def bom(root):
+        s = sec(root, 2)
+        wb(root, s, b"\xef\xbb\xbf" + rb(root, s))
+    pin("assemble refuses a byte-order mark at the start of a section after the first",
+        lambda: refused("p4bom", bom, "byte-order mark"))
+
+    def near(root):
+        s = sec(root, 1)
+        wb(root, s, block.replace(b"<!-- krokai", b"<!--krokai") + rb(root, s))
+    pin("assemble refuses a block that is almost a krokai block",
+        lambda: refused("p4near", near, "almost a krokai block"))
+
+    def p4same():
+        root = fresh("p4same")
+        rc, out = assemble(root)
+        return rc == 0 and "nothing written" in out, "rc %s: %s" % (rc, out[-160:])
+    pin("assemble right after split writes nothing: the letter already holds the sections", p4same)
+
+    def p9():
+        root = fresh("p9")
+        again = split(root)
+        r2 = matter("p9b", letter)
+        one = split(r2, cuts=[1])
+        far = split(r2, cuts=[4, 400])
+        down = split(r2, cuts=[7, 4])
+        out_m = split(r2, rel=os.path.join(tmp, "k266b", "p9", "case", "letter-k266b.md"))
+        made = os.path.isdir(os.path.join(r2, "case", "petition"))
+        return ([again[0], one[0], far[0], down[0], out_m[0]] == [1, 1, 1, 1, 1] and not made,
+                "rc %s, workspace made %s" % ([again[0], one[0], far[0], down[0], out_m[0]], made))
+    pin("split refuses: an existing workspace, line 1, a line past the end, falling lines, a letter outside the matter",
+        p9)
+
+
 def suite_k274_subsection_readings(tmp):
     """K274: three ways a K198b reading ran past its paragraph, found by citing every criterion of five petition
     categories off copies downloaded the same day - 13 real criteria read absent, 2 invented paths present. Every law
@@ -20872,6 +21203,7 @@ def main():
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
         suite_k265b_petition_categories(tmp)
+        suite_k266b_petition_workspace(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)

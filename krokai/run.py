@@ -43,6 +43,7 @@ from . import currency as cur_mod
 from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, left_out, page_of, split_join, zone_of
+from .workspace import blank_block, held_in_letter, note_lines as petition_lines
 
 __all__ = ["scan_matter", "write_report", "print_not_examined", "print_markers", "draft_docs",
            "print_editions", "editions", "ocr_counts", "copy_counts", "copy_line",
@@ -83,11 +84,14 @@ TIER_D = ("D", "tool output and reviewers' answers")
 
 
 def _read_draft(p, cache):
-    """(text, None), or (None, why) when the draft's text could not be read (K109)."""
+    """(text, None), or (None, why) when the draft's text could not be read (K109). K266b: a petition section's krokai
+    block (`<!-- krokai:section ... -->` at its start) is blanked - notes about the section, never letter text, and
+    `petition assemble` strips it; only in a sections folder (`workspace.blank_block`), anywhere else it is read."""
     try:
-        return read_any(p, cache, strict=True), None
+        text = read_any(p, cache, strict=True)
     except Exception as exc:                               # noqa: BLE001 - a reader's failure is a fact about the file
         return None, unread_reason(exc)
+    return blank_block(p, text), None
 
 
 def corpus_for(cfg, quiet=True):
@@ -310,7 +314,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     unread = []                                 # K109: what could not be read, each with its reason
     docs = []                                   # K027: every draft as read, for the marker pass
     shas = {}                                   # K225: each draft's sha256 as read; `close` walks `iter_drafts` too
-    for t, p in iter_drafts(cfg):
+    pet = {}                                    # K266b: which petition sections the letter holds, for the line below
+    for t, p in iter_drafts(cfg, only=only, petition=pet):
         if only and only.lower() not in p.lower():
             continue
         if t not in tiers:
@@ -374,6 +379,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         printer("\ntargets: %d files, %d distinct quotations of %d+ characters%s"
                 % (len(per_file), len(uniq), cfg["min_quote_length"],
                    " · NOT READ: %d (named below)" % nr if nr else ""))
+        for line in petition_lines(pet, cfg.root):          # K266b: never a silent skip
+            printer(line)
 
     # --- check each one ------------------------------------------------------------------------
     keymap = addr_mod.KeyMap(corpus, packs)
@@ -800,16 +807,27 @@ def _mtime(p):
         return None
 
 
-def iter_drafts(cfg):
+def iter_drafts(cfg, only=None, petition=None):
     """(tier, absolute path) of every file `check` reads as a draft: tool output as tier D, the fact bank left out
     (K046 - it holds evidence slices, not our writing). K225: `close` asks this same walk which filed documents the
-    record of the last check must cover - two walks would drift apart."""
+    record of the last check must cover - two walks would drift apart. K266b: a petition section is left out while the
+    letter this walk reads in the same tier holds its bytes at the place the assembly recorded (`workspace.
+    held_in_letter` - a byte comparison, never trust in the record) - unless `only` names it. `petition`, a dict when
+    given, receives what was decided, for `check`'s petition line."""
     fbank = os.path.normcase(os.path.abspath(cfg.abs(cfg["fact_bank"])))
+    walked = []
     for tier, _l, root in cfg.draft_tiers:
         for p in walk([root], WALK_EXT, set(cfg["skip_dirs"])):
             if os.path.normcase(os.path.abspath(p)) == fbank:
                 continue
-            yield (TIER_D[0] if _is_tool_output(p) else tier), p
+            walked.append(((TIER_D[0] if _is_tool_output(p) else tier), p))
+    info = held_in_letter(cfg, walked)
+    if petition is not None:
+        petition.update(info)
+    for t, p in walked:
+        if os.path.normcase(os.path.abspath(p)) in info["skip"] and not (only and only.lower() in p.lower()):
+            continue
+        yield t, p
 
 
 def _sha256_of(path):
@@ -823,15 +841,18 @@ def draft_docs(cfg, unread=None):
     could not be read goes into `unread` (when given) as {tier, file, kind, why} - it used to vanish here silently,
     and `close` judged the markers of the documents it could read as if they were all."""
     out = []
-    for tier, _l, root in cfg.draft_tiers:
-        for p in walk([root], WALK_EXT, set(cfg["skip_dirs"])):
-            t = TIER_D[0] if _is_tool_output(p) else tier
-            body, why = _read_draft(p, cfg.cache)
-            if why is not None:
-                if unread is not None:
-                    unread.append({"tier": t, "file": os.path.relpath(p, cfg.root), "kind": "not read", "why": why})
-                continue
-            out.append((t, os.path.relpath(p, cfg.root), body, _mtime(p)))
+    walked = [(TIER_D[0] if _is_tool_output(p) else tier, p)
+              for tier, _l, root in cfg.draft_tiers for p in walk([root], WALK_EXT, set(cfg["skip_dirs"]))]
+    skip = held_in_letter(cfg, walked)["skip"]          # K266b: the sections `iter_drafts` leaves out, the same way
+    for t, p in walked:
+        if os.path.normcase(os.path.abspath(p)) in skip:
+            continue
+        body, why = _read_draft(p, cfg.cache)
+        if why is not None:
+            if unread is not None:
+                unread.append({"tier": t, "file": os.path.relpath(p, cfg.root), "kind": "not read", "why": why})
+            continue
+        out.append((t, os.path.relpath(p, cfg.root), body, _mtime(p)))
     return out
 
 
