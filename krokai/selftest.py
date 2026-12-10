@@ -20387,6 +20387,172 @@ def suite_k274_subsection_readings(tmp):
             ok("k274 " + name, False, "%s: %s" % (type(exc).__name__, exc))
 
 
+def suite_k268b_letters(tmp):
+    """K268b: letters the drafts' exhibit lists name, compared word for word - a shared run of 16+ words or runs covering
+    20 % of the smaller letter name the pair; a translator's certificate, stamps and contact lines are set aside and
+    counted; a split word heals; the same text under two ids is its own line; a 12-15-word run is counted only; a picture
+    is named; every script is compared on its own side; never the exit code. Every word is invented."""
+    import contextlib
+    import json as _json
+    import random
+    from krokai import letters as L
+    from krokai.cli import main as cli_main
+    en = ("amber basin cedar dune ember fjord garnet hollow inlet juniper kelp lagoon marsh nettle orchard pebble quarry "
+          "rowan saffron thistle umber valley willow yarrow zephyr bramble cobble drift fennel glade heron ivy jetty "
+          "kestrel loam meadow nook otter plover quill reed sedge tern upland vale wren alder birch clover dell egret "
+          "fern gorse hazel iris larch moss oak pine rush sorrel teal").split()
+    ru = ("берег ветер гора дождь ель жёлудь заря иней клён луг мох нива овраг поле роса сад туман утёс хвоя цапля "
+          "чайка шиповник щавель ягода ясень бор вереск гряда дубрава ельник жнивьё залив ивняк камыш липа").split()
+
+    def fill(seed, n, words=en):
+        r = random.Random(seed)
+        out = []
+        for k in range(0, n, 10):
+            out.append(" ".join(r.choice(words) for _ in range(min(10, n - k))).capitalize() + ".")
+        return " ".join(out)
+    S20 = ("the tide survey crew charted every reef channel along the northern coast and shared each new chart with "
+           "the harbour pilots")
+    SPLIT = ("the lantern keepers rebuilt the old signal tower and trained %s young volunteers to read the winter storm "
+             "flags")
+    G13 = "the reading room upstairs kept its windows open through the whole long summer"
+    R = ["copper kettles hung above the long oak table each evening",
+         "seven grey gulls watched the boats return before the rain", "a quiet ferry carried the mail across the bay twice"]
+    EN22 = ("the fixture choir sang the old harbour songs at every spring fair and taught the youngest singers to hold "
+            "the long notes")
+    RU18 = ("фикстурный хор пел старые песни гавани на каждой весенней ярмарке и учил самых юных певцов держать долгие "
+            "ноты")
+    CERT = ("Rendered from the fixture tongue into English by a certified translator of the fixture bureau. The rendering "
+            "is accurate to the best of my skill and covers every leaf of the record.")
+    STAMP = ("Exhibit %s - submitted with the petition of the fixture beneficiary under the fixture visa category for "
+             "review by the fixture office")
+    HEAD = ("Fixture Tide Institute, 14 Harbour Road, Portfixture 99901\nPhone +1 555 010 0199, Fax +1 555 010 0198\n"
+            "desk@fixture-tide.example, www.fixture-tide.example")
+    ex = {"L-1 letter": "%s %s. %s" % (fill(1, 40), S20.capitalize(), fill(101, 40)),
+          "L-2 letter": "%s %s. %s" % (fill(2, 40), S20.capitalize(), fill(102, 40)),
+          "B-1 forum invitation": "%s %s. %s" % (fill(3, 40), S20.capitalize(), fill(103, 40)),
+          "L-3 letter": "%s\n\n%s" % (fill(4, 80), CERT), "L-4 letter": "%s\n\n%s" % (fill(5, 80), CERT),
+          "L-5 letter": "\n".join("%s\n%s" % (STAMP % "L-5", fill(60 + k, 30)) for k in range(3)),
+          "L-6 letter": "\n".join("%s\n%s" % (STAMP % "L-6", fill(70 + k, 30)) for k in range(3)),
+          "L-7 letter": "%s\n%s" % (STAMP % "L-7", fill(7, 90)),
+          "L-8 letter": "%s\n%s %s" % (STAMP % "L-8", fill(7, 90).rsplit(".", 2)[0], fill(108, 10)),
+          "L-9 letter": "%s %s. %s" % (fill(9, 40), (SPLIT % "ele ven").capitalize(), fill(109, 40)),
+          "L-10 letter": "%s %s. %s" % (fill(10, 40), (SPLIT % "eleven").capitalize(), fill(110, 40)),
+          "L-12 letter": "%s %s. %s" % (fill(12, 40), G13.capitalize(), fill(112, 40)),
+          "L-13 letter": "%s %s. %s" % (fill(13, 40), G13.capitalize(), fill(113, 40)),
+          "L-14 letter": "%s %s %s %s %s %s %s" % (fill(14, 5), R[0], fill(214, 20), R[1], fill(314, 20), R[2],
+                                                   fill(414, 20)),
+          "L-15 letter": "%s %s %s %s %s %s %s" % (fill(15, 5), R[0], fill(215, 20), R[1], fill(315, 20), R[2],
+                                                   fill(415, 20)),
+          "L-16 letter en": "%s %s. %s" % (fill(16, 40), EN22.capitalize(), fill(116, 40)),
+          "L-16 letter ru": "%s %s. %s" % (fill(16, 40, ru), RU18.capitalize(), fill(116, 40, ru)),
+          "L-17 letter en": "%s %s. %s" % (fill(17, 40), EN22.capitalize(), fill(117, 40)),
+          "L-17 letter ru": "%s %s. %s" % (fill(17, 40, ru), RU18.capitalize(), fill(117, 40, ru)),
+          "L-18 letter": "%s\n%s" % (HEAD, fill(18, 80)), "L-19 letter": "%s\n%s" % (HEAD, fill(19, 80))}
+    root = os.path.join(tmp, "k268b", "matter")
+    for d in ("law", "case", "exhibits"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien has "
+        "sustained national or international acclaim.\n")
+    for fn, said in ex.items():
+        io.open(os.path.join(root, "exhibits", fn + ".md"), "w", encoding="utf-8").write(said + "\n")
+    io.open(os.path.join(root, "exhibits", "L-11 letter scan.png"), "wb").write(b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8)
+    caps = {"L-1": "Letter of recommendation from Ann Fixture, Head of the Tide Lab", "B-1": "Letter of invitation from "
+            "the Fixture Forum", "L-2": "Letter from Bo Fixture, Director of the Reef Office", "L-3": "Recommendation: "
+            "Cy Fixture, harbour engineering", "L-4": "Expert opinion of Di Fixture", "L-5": "Letter of support from "
+            "Ed Fixture", "L-6": "Support letter by Flo Fixture", "L-7": "Letter from Gil Fixture, Chair",
+            "L-8": "Letter: Gil Fixture, Chair (second package)", "L-9": "Testimonial of Hal Fixture",
+            "L-10": "Letter of reference from Ida Fixture", "L-11": "Letter from Jo Fixture (signed scan)",
+            "L-12": "Letter from Kim Fixture", "L-13": "Letter from Lu Fixture", "L-14": "Technical Assessment from Mo "
+            "Fixture", "L-15": "Letter from Ned Fixture", "L-16": "Letter from Ola Fixture with translation",
+            "L-17": "Letter from Pia Fixture with translation", "L-18": "Letter from Quin Fixture",
+            "L-19": "Letter from Ros Fixture"}
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(
+        "One writer put it plainly: \"%s\" (Exhibit L-1).\n\n## Exhibits\n\n%s\n" % (
+            S20, "\n".join("- Exhibit %s - %s" % (e, c) for e, c in caps.items())))
+
+    def run(tag, exhibits=("exhibits",)):
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": list(exhibits),
+            "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+        out, buf = os.path.join(root, "out-" + tag), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out])
+            except SystemExit as e:
+                rc = e.code
+            except Exception as e:                                            # noqa: BLE001 - a pin reads red
+                rc = "RAISED %s: %s" % (type(e).__name__, e)
+        p = os.path.join(out, "result.json")
+        res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return rc, res, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else ""
+
+    def pin(name, fn):
+        try:
+            got, detail = fn()
+            ok("k268b " + name, bool(got), detail)
+        except Exception as exc:                                              # noqa: BLE001
+            ok("k268b " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    for cap, want in (("Exhibit L-1 - Letter of recommendation from Ann Fixture", True),
+                      ("Exhibit B-1 - Letter of invitation from the Fixture Forum", False),
+                      ("Letter from Cy Fixture confirming his membership", False),
+                      ("| X-2 | Recommendation: D. Fixture, technical evaluation |", True),
+                      ("Letter: the fixture training programme", False), ("Letter: Eve Fixture, Chair", True),
+                      ("Supporting documents (minutes, letters, receipts)", False), ("Assessment: +40 % growth", False),
+                      ("Letter of intent from a pilot client", False)):
+        pin("the caption «%s» names a letter: %s" % (cap, want), lambda cap=cap, want=want: (
+            L.caption_is_letter(cap) is want, L.caption_is_letter(cap)))
+    rc1, res1, con1, rep1 = run("main")
+    rc0, res0, con0, _rep0 = run("nofolder", exhibits=())
+    x = res1.get("letters_shared") or {}
+    named = {(p["a"], p["b"]): p for p in x.get("pairs") or []}
+    same = {(s["a"], s["b"]) for s in x.get("same_text") or []}
+    sa = x.get("set_aside") or {}
+    pin("the letters are the captions' letters - the invitation is not one",
+        lambda: (set(x.get("letters") or ()) == set(caps) - {"B-1"}, x.get("letters")))
+    pin("exactly the four pairs are named", lambda: (set(named) == {("L-1", "L-2"), ("L-9", "L-10"), ("L-14", "L-15"),
+                                                                   ("L-16", "L-17")}, sorted(named)))
+    pin("a 21-word shared sentence names its pair, the petition quoting it excuses nothing",
+        lambda: ((named.get(("L-1", "L-2")) or {}).get("longest") == 21
+                 and "northern coast" in ((named.get(("L-1", "L-2")) or {}).get("sides") or [{}])[0].get("run", ""),
+                 named.get(("L-1", "L-2"))))
+    pin("the translator's certificate is set aside in both letters and counted - no pair",
+        lambda: (("L-3", "L-4") not in named and sa.get("certificate") == 2, (sa, sorted(named))))
+    pin("the filer's stamp on every page is set aside and counted - no pair",
+        lambda: (("L-5", "L-6") not in named and sa.get("stamp", 0) >= 6, (sa, sorted(named))))
+    pin("shared letterhead and contact lines are set aside and counted - no pair",
+        lambda: (("L-18", "L-19") not in named and sa.get("contact", 0) >= 6, (sa, sorted(named))))
+    pin("a word split in two still matches - the run is whole",
+        lambda: ((named.get(("L-9", "L-10")) or {}).get("longest", 0) >= 19, named.get(("L-9", "L-10"))))
+    pin("three 10-word runs covering a third of the smaller letter name the pair by coverage",
+        lambda: ((named.get(("L-14", "L-15")) or {}).get("longest") == 10
+                 and (named.get(("L-14", "L-15")) or {}).get("cover", 0) >= 0.3, named.get(("L-14", "L-15"))))
+    pin("each script is its own side - Latin 22 words, Cyrillic 18",
+        lambda: (sorted((s["script"], s["longest"]) for s in (named.get(("L-16", "L-17")) or {}).get("sides") or ())
+                 == [("Cyrillic", 18), ("Latin", 22)], named.get(("L-16", "L-17"))))
+    pin("the same text under two ids is its own line, never a named pair",
+        lambda: (same == {("L-7", "L-8")} and ("L-7", "L-8") not in named, (same, sorted(named))))
+    pin("a 13-word run is counted, not named", lambda: (x.get("near") == 1 and ("L-12", "L-13") not in named,
+                                                         (x.get("near"), sorted(named))))
+    pin("a picture is named not read", lambda: (any(r["id"] == "L-11" and not r.get("read") and "picture" in
+                                                    (r.get("unread") or [{}])[0].get("why", "")
+                                                    for r in x.get("not_read") or ()), x.get("not_read")))
+    pin("the console line counts it all", lambda: (any(
+        "LETTERS THAT SHARE WORDING" in l and "4 pair(s) share a run of 16+ words" in l and "1 pair(s) hold the same "
+        "text" in l and "certificate in 2 letter(s)" in l and "never the exit code" in l for l in con1.splitlines()),
+        [l for l in con1.splitlines() if "LETTERS" in l]))
+    pin("REPORT.md names the pair, its words and «read both letters»",
+        lambda: ("## Letters that share wording" in rep1 and "L-1 and L-2 share wording" in rep1
+                 and "Read both letters" in rep1 and "> The tide survey crew charted" in rep1, rep1[-1500:]))
+    pin("never the exit code - the same with no exhibit folder", lambda: (rc1 == rc0, (rc1, rc0)))
+    pin("no exhibit folder - one line says so, nothing compared",
+        lambda: (any("no exhibit folder is on disk" in l and "LETTERS" in l for l in con0.splitlines())
+                 and not (res0.get("letters_shared") or {}).get("pairs"), res0.get("letters_shared")))
+
+
 def suite_k198b_subsections(tmp):
     """K198b: the subsection path a law citation names, read against the cited section's own text - an advisory,
     never a verdict or the exit code. Before it a quotation under an invented paragraph, or under an existing but wrong
@@ -22587,6 +22753,7 @@ def main():
         suite_k180b_exhibit_figures(tmp)
         suite_k222b_exhibit_stages(tmp)
         suite_k222d_exhibit_stages_fixes(tmp)
+        suite_k268b_letters(tmp)
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
         suite_k265b_petition_categories(tmp)

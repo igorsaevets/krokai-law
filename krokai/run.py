@@ -36,6 +36,7 @@ from . import exhibit_figures as exf_mod
 from . import exhibit_quote as exq_mod
 from . import exhibit_stages as exs_mod
 from . import facts as facts_mod
+from . import letters as let_mod
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
 from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
@@ -231,7 +232,8 @@ def miss_kind(sites, packs, keymap, unloaded=None):
 # null entry of «exhibits» inside the first exhibit advisory, before any report was written. Each runs through
 # `_advisory`: an exception becomes {"error": ...}, the console and REPORT.md say in one line that it could not run.
 ADVISORIES = {"exhibit_quotes": "EXHIBIT QUOTES", "exhibit_figures": "EXHIBIT FIGURES",
-              "exhibit_stages": "EXHIBIT STAGES", "subsections": "SUBSECTION"}
+              "exhibit_stages": "EXHIBIT STAGES", "subsections": "SUBSECTION",
+              "letters_shared": "LETTERS THAT SHARE WORDING"}                      # K268b
 
 
 def _advisory(fn, *args, **kwargs):
@@ -447,6 +449,10 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # invitation, a nomination or a press release - an advisory (`exhibit_stages` says why and what it cannot see),
     # never a verdict or the exit code.
     exs = _advisory(exs_mod.scan, docs, cfg, printer=printer, quiet=quiet)
+    # 🔴 K268b: the letters the drafts' exhibit lists name, compared word for word - a translator's certificate, stamps
+    # and contact lines set aside and counted; an advisory (`letters` says why and what it cannot see), never a verdict,
+    # the exit code or a claim about who wrote a letter.
+    lets = _advisory(let_mod.scan, docs, cfg, printer=printer, quiet=quiet)
     # 🔴 K198b: the subsection path a law citation names, read against the cited section's own text - an advisory
     # (`subsections` says why and what it cannot see), never a verdict or the exit code.
     subs = _advisory(sub_mod.scan, docs, rows, packs, keymap, corpus, cfg.root)
@@ -485,6 +491,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "exhibit_quotes": exq,                                # K183
             "exhibit_figures": exf,                               # K180b
             "exhibit_stages": exs,                                # K222b
+            "letters_shared": lets,                               # K268b
             "subsections": subs,                                  # K198b
             "currency": cur,                                      # K193b
             "editions": eds, "decisions": decs, "federal": fed,
@@ -1251,7 +1258,8 @@ def print_summary(res, lang="en", printer=print):
     for key, lines in (("exhibit_quotes", lambda x: exq_mod.console_lines(
                             x, [r for r in res["rows"] if _tier_of(r) in ("A", "B")])),
                        ("exhibit_figures", exf_mod.console_lines),          # K180b: advisory as well
-                       ("exhibit_stages", exs_mod.console_lines)):          # K222b: advisory as well
+                       ("exhibit_stages", exs_mod.console_lines),           # K222b: advisory as well
+                       ("letters_shared", let_mod.console_lines)):          # K268b: advisory as well
         failed = _advisory_failed(res, key)                                 # K222d: one line when it could not run
         for line in ([failed] if failed else lines(res.get(key))):
             printer(line)
@@ -1430,6 +1438,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += _advisory_md(res, "exhibit_quotes", lambda x: exq_mod.report_md(x, res["rows"]))   # K183
     md += _advisory_md(res, "exhibit_figures", exf_mod.report_md)                          # K180b
     md += _advisory_md(res, "exhibit_stages", exs_mod.report_md)                           # K222b
+    md += _advisory_md(res, "letters_shared", let_mod.report_md)                           # K268b
 
     if c.excluded_derived:
         dwhy = getattr(c, "derived_why", {})                          # K091: the reason, per file
@@ -1556,6 +1565,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "exhibit_quotes": res.get("exhibit_quotes") or {},                          # K183
                "exhibit_figures": res.get("exhibit_figures") or {},                        # K180b
                "exhibit_stages": res.get("exhibit_stages") or {},                          # K222b
+               "letters_shared": res.get("letters_shared") or {},                          # K268b
                "subsections": res.get("subsections") or {},                                # K198b
                "currency": res.get("currency") or {},                                      # K193b
                "editions": res.get("editions") or {},
