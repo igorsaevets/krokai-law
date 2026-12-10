@@ -133,7 +133,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   irregular statutory levels) - measured on six filed papers, it called none of their cited paths absent. Advisory
   like the pincite: one console line, REPORT.md «Subsection not in the cited section», result.json `subsections`;
   never a verdict, never the exit code. Whether the cited subsection says what the sentence claims stays a human's
-  question.
+  question. Measured again on the criteria lists of five petition categories, cited off copies downloaded the same
+  day, it still read a paragraph past its end three ways, now closed: an italic fifth-level item «( 4 )» ended a
+  second-level «(3)» (so the fourth criterion on of a list nested there read absent), a cross-reference in a
+  severability clause («… (o)(11), and (p)(13) of this section») was read as a paragraph, and a statutory list item
+  opening lower-case («…; (B) an alien having …») did not end the item before it (so an invented clause under one
+  item stood in the next).
 - **A figure a sentence states is held to the one exhibit it cites.** A sentence like «her salary is $178,000
   (Exhibit C-7)» was checked by nothing unless it carried a fact-bank marker `[F-nnn]` - and no real draft we
   measured carries one. Now `check` takes each sentence of a tier A / B draft that cites exactly one exhibit and

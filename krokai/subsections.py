@@ -10,7 +10,11 @@ contents printed inside the section, eCFR's italic markers extracted as «( 1 )�
 «(h)», a stray «(b)» quoted in running text - so the reader below is the one that measurement settled on: every
 structural occurrence of each marker is tried, «(i)» is a letter only when «(j)» comes before «(ii)», a sibling
 boundary must open like a heading or a sentence, and an irregular statutory level takes the marker's own type. It
-named none of the 146 absent and refused every invented path it was given.
+named none of the 146 absent and refused every invented path it was given. K274 (2026-12-10) cited every criterion of
+five petition categories off copies downloaded that day and found three ways a reading still ran past its paragraph -
+an italic fifth-level «( 4 )» taken for a second-level sibling, a cross-reference in a severability clause read as a
+paragraph, a statutory list item that opens lower-case refused as a sibling: 13 real O-1 criteria read absent and 2
+invented paths present. The three rules stand beside `_OPENS`.
 
 What is read, for tiers A and B:
 * S1 - every law citation the packs find (CFR, U.S.C., INA, the Policy Manual) whose string carries a path, quoted or
@@ -167,6 +171,18 @@ _MARK = re.compile(r"\( ?([a-z]{1,2}|[0-9]{1,3}|[A-Z]{1,2}|[ivxlc]{1,7}|[IVXLC]{
 _STRONG = re.compile(r"(?:paragraphs?|subsections?|subparagraphs?|clauses?|subclauses?|items?|sections?|§+|through|"
                      r"under|of|see|in|by|at|to the|described|title|and/or)\s*$", re.I)
 _OPENS = re.compile(r" ?(?:[A-Z\[]|\(\S{1,4}\) ?[A-Z])")
+# K274 (2026-12-10) - three ways a reading ran past its paragraph, each measured on a CFR part and a U.S.C. section
+# downloaded the same day (private record K274; 13 real O-1 criteria read absent, 2 invented paths read present):
+# * a run followed by punctuation or «of this section» is a cross-reference, never a paragraph - «… (l)(14), (o)(11),
+#   and (p)(13) of this section» in a severability clause was a paragraph (o) of 149 405 characters;
+_XREF_AFTER = re.compile(r"(?:\( ?[^()\s]{1,8} ?\))*(?:[,;.)]|\s+of\s+(?:this|that|such|the|sections?|paragraphs?|"
+                         r"subsections?|subparagraphs?|clauses?|parts?|chapters?|title)\b)")
+# * a statutory list item opens lower-case after the item before it ends - «culturally unique; or (iv) is the spouse»;
+#   `_OPENS` alone refused «(P) an alien having …» and 1101(a)(15)(O) ran on to (16);
+_ITEM_END = re.compile(r"(?:[;:.]|[-–—])\s*(?:(?:or|and)\s+)?$")
+# * a sibling has its elder sibling's form: eCFR prints a CFR path's fifth and sixth levels in italics (`(<I>4</I>)`,
+#   read «( 4 )») and the grammar repeats their types at the second and third, so the real 214.2(o)(3) ended at
+#   «( 4 )» under (o)(3)(iii)(B). A copy that lost the italics (a PDF, a flat text) keeps the old cut (`_sibling`).
 
 
 def _toroman(n):
@@ -215,18 +231,27 @@ def _tok(v, typ):
             "dlower": lambda: chr(96 + v) * 2}[typ]()
 
 
-def _structural(text, lo, s, e):
-    """Is the marker at text[s:e] a paragraph's own marker? A run «(f)(6)(i)» is judged by what stands before its
-    HEAD: a word, a digit («1255(k)(1)» - a citation) or a cross-reference word («paragraph (f)», «under (b)») is not."""
-    nx = text[e:e + 1]
-    if nx and nx not in " (":
-        return False
+def _head(text, lo, s):
+    """Where the marker run «(f)(6)(i)» that the marker at `s` belongs to begins."""
     k = s
     while k > lo and text[k - 1] == ")":
         j = text.rfind("(", max(lo, k - 12), k - 1)
         if j < 0:
             break
         k = j
+    return k
+
+
+def _structural(text, lo, s, e):
+    """Is the marker at text[s:e] a paragraph's own marker? A run «(f)(6)(i)» is judged by what stands before its
+    HEAD: a word, a digit («1255(k)(1)» - a citation) or a cross-reference word («paragraph (f)», «under (b)») is not;
+    and by what follows the run: punctuation or «of this section» is a cross-reference too (K274)."""
+    nx = text[e:e + 1]
+    if nx and nx not in " (":
+        return False
+    if _XREF_AFTER.match(text, e):
+        return False
+    k = _head(text, lo, s)
     if k > lo and text[k - 1].isalnum():
         return False
     return not _STRONG.search(text[max(lo, k - 30):k])
@@ -239,12 +264,46 @@ class _Reader(object):
         self.text, self.lo, self.hi, self.gram = text, lo, hi, gram
         self._occ, self._chain, self.proj = {}, {}, None
 
-    def occ(self, tok, a, b):
-        k = (tok, a, b)
+    def occ(self, tok, a, b, spaced=None):
+        """The structural occurrences of the marker `tok` in [a, b); `spaced` True / False keeps only the «( 4 )» /
+        «(4)» form (K274: a sibling's form is its elder sibling's)."""
+        k = (tok, a, b, spaced)
         if k not in self._occ:
             self._occ[k] = [(m.start(), m.end()) for m in _MARK.finditer(self.text, a, b)
-                            if m.group(1) == tok and _structural(self.text, self.lo, m.start(), m.end())]
+                            if m.group(1) == tok and (spaced is None or self._spaced(m.start()) == spaced)
+                            and _structural(self.text, self.lo, m.start(), m.end())]
         return self._occ[k]
+
+    def _spaced(self, s):
+        return self.text[s + 1:s + 2] == " "
+
+    def _opens(self, x):
+        """Can the marker at `x` begin a sibling? It opens like a heading or a sentence, or (K274) its run follows the
+        end of a list item («…; or (iv) is the spouse») - a statutory item opens lower-case."""
+        if _OPENS.match(self.text, x[1]):
+            return True
+        k = _head(self.text, self.lo, x[0])
+        return bool(_ITEM_END.search(self.text, max(self.lo, k - 12), k))
+
+    def _sibling(self, tok, nxt, typ, e, b, spaced):
+        """Where the next sibling «(n+1)» of the marker ending at `e` begins inside [e, b), or None: it opens a heading,
+        a sentence or a list item, and «(i)» after «(h)» is the letter only if «(j)» comes before «(ii)»."""
+        o = [x for x in self.occ(nxt, e, b, spaced) if self._opens(x)]
+        alt = {"lower": "rlower", "rlower": "lower", "upper": "rupper", "rupper": "upper"}.get(typ)
+        if alt and _val(nxt, alt) is not None:             # «(i)» after «(h)»: the letter only if «(j)» comes first
+            alt_next, own_next = _tok(_val(nxt, alt) + 1, alt), _tok(_val(nxt, typ) + 1, typ)
+            keep = []
+            for x in o:
+                ao = self.occ(alt_next, x[1], b, spaced) if alt_next else []
+                oo = self.occ(own_next, x[1], b, spaced) if own_next else []
+                if ao and (not oo or ao[0][0] < oo[0][0]):
+                    continue
+                keep.append(x)
+            o = keep
+        # K274 built and dropped a «continues a deeper run» test for a copy without the italics (refuse an «(n+1)» that
+        # follows a deeper «(n)»): inside a parent read too wide - 204.5(h) runs past the letter (i) - every later (4)
+        # follows its own (3), and an invented 204.5(h)(3)(xi) read present from (m)(7). A plain copy keeps the old cut.
+        return o[0][0] if o else None
 
     def _typ(self, tok, level):
         if _val(tok, self.gram[level]) is not None:
@@ -291,20 +350,13 @@ class _Reader(object):
                 return
             end = b
             if nxt:
-                o = [x for x in self.occ(nxt, e, b) if _OPENS.match(self.text, x[1])]
-                alt = {"lower": "rlower", "rlower": "lower", "upper": "rupper", "rupper": "upper"}.get(typ)
-                if alt and _val(nxt, alt) is not None:     # «(i)» after «(h)»: the letter only if «(j)» comes first
-                    alt_next, own_next = _tok(_val(nxt, alt) + 1, alt), _tok(_val(nxt, typ) + 1, typ)
-                    keep = []
-                    for x in o:
-                        ao = self.occ(alt_next, x[1], b) if alt_next else []
-                        oo = self.occ(own_next, x[1], b) if own_next else []
-                        if ao and (not oo or ao[0][0] < oo[0][0]):
-                            continue
-                        keep.append(x)
-                    o = keep
-                if o:
-                    end = o[0][0]
+                # K274: a sibling has its elder sibling's form; with none of that form, any form (the last item of an
+                # italic run read at a shallow level - «( 3 )» ending a list in (o)(2) - ran to the end of (o))
+                end = self._sibling(tok, nxt, typ, e, b, self._spaced(s))
+                if end is None:
+                    end = self._sibling(tok, nxt, typ, e, b, None)
+                if end is None:
+                    end = b
             if level == len(toks) - 1:
                 if (s, end) not in out:
                     out.append((s, end))

@@ -18623,6 +18623,72 @@ def suite_k180b_exhibit_figures(tmp):
        == [r.get("verdict") for r in res2.get("rows") or []], (rc1, rc2))
 
 
+def suite_k274_subsection_readings(tmp):
+    """K274: three ways a K198b reading ran past its paragraph, found by citing every criterion of five petition
+    categories off copies downloaded the same day - 13 real criteria read absent, 2 invented paths present. Every law
+    text below is INVENTED, in the law's shape: an italic fifth level «( 4 )» under a second-level «(3)», a
+    severability clause listing paragraphs, a statutory list whose items open lower-case."""
+    try:
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+    cfr = ("§ 996.2 Harbor permits. (a) General. This section licenses harbor pilots in the fixture port. Should any "
+           "provision in paragraphs (b)(1), (c)(2), and (e)(3) of this section be held invalid, the rest stays in "
+           "force. (b) Filing. (1) Forms. A pilot files the harbor form. (2) Fees. The fee is paid at filing. (c) "
+           "Tug crews. (1) Scope. Tug crews are licensed separately. (2) Panels. A tug crew sits a panel. (3) Crew "
+           "evidence -(i) General. A crew files evidence of service. (ii) Criteria. (A) A logbook; or (B) Two of "
+           "these: (C) A letter from the harbor master. (d) Pilots of distinction. (1) Scope. A pilot of distinction "
+           "is rare. (2) Filing. The pilot files once. (3) Evidence -(i) General. Evidence is weighed as a whole. (ii) "
+           "Evidentiary criteria. (A) A major award from a harbor board; or (B) At least three of the following: ( 1 ) "
+           "A medal for navigation; ( 2 ) Membership in a guild of pilots; ( 3 ) Press about the pilot's work; ( 4 ) "
+           "Service as a judge of other pilots; ( 5 ) Original contributions to navigation; and ( 6 ) A high salary. "
+           "(C) If a criterion does not apply, comparable evidence may be submitted. (iii) Second list. (A) Not a "
+           "medal; or (B) Two of these: ( 1 ) A transit log; ( 2 ) A letter from a senior pilot. (4) Crews of "
+           "distinction -(i) General. A crew of distinction files as a crew. (e) Renewal. (1) Term. A permit runs five "
+           "years. (2) Notice. The office sends notice. (3) Late renewal. A late renewal pays twice. (f) Records. The "
+           "office keeps every record.\n")
+    usc = ("§1996. Harbor definitions (a) As used in this chapter- (15) The term \"visitor\" means an alien in one of "
+           "these classes- (A) an alien who-(i) has extraordinary skill in piloting; (ii) seeks to enter only to "
+           "pilot; or (iii) is the spouse of such an alien; (B) an alien having a foreign residence who-(i) pilots "
+           "alone; (ii) pilots with a crew; (iii) pilots a ferry; or (iv) is the child of an alien described in clause "
+           "(i), (ii), or (iii); (C) an alien in transit through the fixture port. (16) The term \"pilot\" means a "
+           "licensed pilot. (b) Other terms. The harbor board defines other terms.\n")
+
+    def stands(text, kind, sec, path):
+        sp = sub.sections_in(text, kind).get(sec)
+        r = sub._Reader(text, sp[0], sp[1], sub._GRAMMAR[kind])
+        return r.deepest(path) == len(path)
+
+    pins = [  # (name, text, kind, section, path, stands)
+        ("italic: the fourth italic item under a second-level (3) stands", cfr, "cfr", "996.2",
+         ("d", "3", "ii", "B", "4"), True),
+        ("italic: the sixth italic item stands", cfr, "cfr", "996.2", ("d", "3", "ii", "B", "6"), True),
+        ("italic: (C) after the italic run stands", cfr, "cfr", "996.2", ("d", "3", "ii", "C"), True),
+        ("italic: the second list after it stands", cfr, "cfr", "996.2", ("d", "3", "iii", "B", "2"), True),
+        ("italic green: the third italic item stood before K274 and still stands", cfr, "cfr", "996.2",
+         ("d", "3", "ii", "B", "3"), True),
+        ("italic: an invented seventh item is absent", cfr, "cfr", "996.2", ("d", "3", "ii", "B", "7"), False),
+        ("italic: (d)(4) still ends (d)(3) - an invented (d)(3)(iv) is absent", cfr, "cfr", "996.2",
+         ("d", "3", "iv"), False),
+        ("cross-reference: an invented (e)(3)(ii)(C) is absent - «(e)(3) of this section» is no paragraph", cfr, "cfr",
+         "996.2", ("e", "3", "ii", "C"), False),
+        ("cross-reference green: the real (e)(3) stands", cfr, "cfr", "996.2", ("e", "3"), True),
+        ("cross-reference green: the real (c)(3)(ii)(C) stands", cfr, "cfr", "996.2", ("c", "3", "ii", "C"), True),
+        ("list item: an invented (a)(15)(A)(iv) is absent - (A) ends at «; (B) an alien»", usc, "usc", "1996",
+         ("a", "15", "A", "iv"), False),
+        ("list item green: the real (a)(15)(B)(iv) stands", usc, "usc", "1996", ("a", "15", "B", "iv"), True),
+        ("list item green: the real (a)(15)(C) stands", usc, "usc", "1996", ("a", "15", "C"), True),
+        ("list item green: (a)(16) stands", usc, "usc", "1996", ("a", "16"), True),
+    ]
+    for name, text, kind, sec, path, want in pins:
+        try:
+            got = stands(text, kind, sec, path) if sub else None
+            ok("k274 " + name, got is want, "path %s: stands %r, expected %r" % ("".join("(%s)" % t for t in path),
+                                                                                 got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k274 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+
 def suite_k198b_subsections(tmp):
     """K198b: the subsection path a law citation names, read against the cited section's own text - an advisory,
     never a verdict or the exit code. Before it a quotation under an invented paragraph, or under an existing but wrong
@@ -20619,6 +20685,7 @@ def main():
         suite_k231_cfr_file_names(tmp)
         suite_k180b_exhibit_figures(tmp)
         suite_k198b_subsections(tmp)
+        suite_k274_subsection_readings(tmp)
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)
