@@ -21580,6 +21580,40 @@ def suite_k044b_pm_history(tmp):
     ok("k044e result.json (D10): the caveats travel with the rows - unread entries, mentions not placed, a cache problem",
        ((j3.get("pm_history") or {}).get("caveats") or {}).get("unread") == 1
        and "cache_problem" in ((j5.get("pm_history") or {}).get("caveats") or {}), (j3.get("pm_history") or {}))
+    # K044f: four K044e rules no pin read - found by the controls' rule list before their first run (E-1153)
+    hU = ph.history({"chapters": {"12.d.3": {"drafts": {"a.md": 1, "x.md": 1}, "entries": ["Pet"], "how": ["cited"],
+                                             "unowned": 1}}, "copies": {"12.d.3": []}, "data": data,
+                     "dates": {"Pet": [{"date": "2099-05-01", "kind": "sent"}, {"date": "2099-08-01", "kind": "decided"}]}})
+    tU = {e["title"]: tags for e, _s, tags in hU[0][3]}
+    ok("k044e history (F3): a citing file no casefile draft owns keeps the list open - the entry after the decision is "
+       "listed, named so", tU.get("Invented Alert After Decision") == [
+           "a citing file no casefile draft owns carries no `filed` date - this may follow its filing"] and hU[0][4] == 0,
+       (tU, hU[0][4]))
+    ok("k044e _fresh (F8): a read time in the future is not fresh - the page is read again",
+       ph._fresh({"fetched": "2099-12-10T00:00:00Z"}, 4100000000.0) is False
+       and ph._fresh({"fetched": "2099-12-01T00:00:00Z"}, 4100000000.0) is True,
+       (ph._fresh({"fetched": "2099-12-10T00:00:00Z"}, 4100000000.0)))
+
+    def _noreq(*a, **kw):
+        raise ImportError("stand-in: no requests")
+
+    outH = []
+    ph.ask = _noreq
+    try:
+        ph.check_pass(types.SimpleNamespace(pm_history=True), types.SimpleNamespace(root=tmp),
+                      {"pm_history": {"chapters": ch, "parts": {}}}, printer=outH.append)
+    except Exception as e:                                                           # noqa: BLE001
+        outH.append("raised %s" % type(e).__name__)
+    finally:
+        ph.ask = real_ask
+    ok("k044e check_pass (F8): a missing `requests` is one line naming the fetch extra - never a crash",
+       any('pip install "krokai[fetch]"' in x for x in outH), outH)
+    txtN = txt({"chapters": ch, "copies": {"12.d.3": []}, "dates": {"Pet": [{"date": "2099-05-01", "kind": "sent"}]},
+                "data": {"fetched": "2099-12-01T00:00:00Z", "entries": got["entries"] + [
+                    {"kind": "Technical Update", "title": "Invented Term Everywhere", "date": "2099-07-07", "more": "",
+                     "affected": []}]}})
+    ok("k044e lines (F1): an entry naming no chapter, part or volume is counted - never dropped in silence",
+       "1 entr(ies) of the updates page name no chapter, part or volume" in txtN, txtN)
 
 
 def suite_k193b_currency(tmp):

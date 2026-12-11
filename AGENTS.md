@@ -52,11 +52,14 @@ check --aao                network, opt-in: uscis.gov asked with a HEAD whether 
                            exist»; kept in .krokai/aao.json, read offline later
 check --pm-history         network, opt-in: USCIS's Policy Manual updates page, read at
                            most once a week (robots.txt first, 10-11 s): for each chapter
-                           tiers A+B cite or link, the entries USCIS dated after your
-                           copy's «Current as of» and after each draft's `filed` dates
-                           (casefile.json: received / sent / planned / decided - a
-                           decision ends the list); kept in .krokai/pm-updates.json, read
-                           offline later; never a verdict or the exit code
+                           or part tiers A+B cite or link, the entries naming it, the part
+                           that holds it, a chapter it holds or its whole volume, dated by
+                           USCIS after your copy's «Current as of» or on or after a
+                           draft's `filed` day (casefile.json: received / sent / planned /
+                           decided - a decision ends that draft's list; a citing draft
+                           with no date keeps it open); kept in .krokai/pm-updates.json,
+                           read offline later; a dated listing - never a verdict or the
+                           exit code
 bank add                   write a bank entry: the quotation is SLICED from the source
                            between your --from/--to anchors, never typed, and verified
                            BEFORE the write. Dry-run by default; --apply writes
