@@ -576,6 +576,11 @@ def cmd_facts_add(a):
     return run_add(a)
 
 
+def cmd_facts_import(a):
+    from .facts_import import run_import
+    return run_import(a)
+
+
 def cmd_facts(a):
     """`krokai facts` with no subcommand: the bank's entries, one line each (id, exhibit, page, layer)."""
     from .config import load
@@ -2279,6 +2284,23 @@ def build_parser():
                    help="what kind of source the figure comes from")
     q.add_argument("--apply", action="store_true", help="write; without it: a full dry-run")
     q.set_defaults(fn=cmd_facts_add)
+    # K119b: an outside extractor's table (a notebook tool's report exported to a sheet, a chat model's table)
+    q = bank_common(fsub.add_parser(
+        "import", help="an outside extractor's table of facts (.csv / .tsv / .xlsx / .json / a markdown table): each "
+                       "row located in its exhibit and SLICED by krokai - never the row's words, never its fact. "
+                       "Dry-run unless --apply"))
+    q.add_argument("table", help="the table file")
+    q.add_argument("--sheet", help="an .xlsx sheet, by name or number (default: the first)")
+    q.add_argument("--quote-col", dest="quote_col", metavar="HEADER", help="the quotation column (its header or number)")
+    q.add_argument("--source-col", dest="source_col", metavar="HEADER", help="the column naming the exhibit file")
+    q.add_argument("--page-col", dest="page_col", metavar="HEADER", help="the page column")
+    q.add_argument("--fact-col", dest="fact_col", metavar="HEADER", help="the fact column (never banked)")
+    q.add_argument("--exhibit", help="every row cites this exhibit (a table with no source column)")
+    q.add_argument("--all-omissions", dest="all_omissions", action="store_true",
+                   help="list every dated sentence no imported row covers (default: 5 per exhibit + the count)")
+    q.add_argument("--strict", action="store_true", help="exit 1 when any row was not imported")
+    q.add_argument("--apply", action="store_true", help="write the rows krokai sliced; without it: a full dry-run")
+    q.set_defaults(fn=cmd_facts_import)
 
     p = common(sub.add_parser(
         "appendix",

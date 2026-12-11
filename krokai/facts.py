@@ -400,6 +400,49 @@ def _pages_set(spec):
     return out
 
 
+# K119b: the pieces of an entry, one home for `facts add` (one fact typed by hand) and `facts import` (an outside
+# extractor's table, `facts_import.py`) - an entry imported from a table is the entry `facts add` would have written.
+OCR_LABEL = ("OCR layer - its digits are what an OCR engine read from a scanned image: confirm them against the page "
+             "image")
+
+
+def layer_of(corpus, path, pages):
+    """The entry's «Text layer»: OCR_LABEL when the slice's PDF pages (or, with no page known, the file) are an OCR
+    layer, else «typeset»."""
+    lay = corpus.ocr_layer(path)
+    if lay:
+        ocr_pages = (set(range(1, (lay.get("pages") or 0) + 1)) if lay.get("class") == "ocr"
+                     else _pages_set(lay.get("ocr_pages")))
+        if not pages or pages & ocr_pages:
+            return OCR_LABEL
+    return "typeset"
+
+
+def add_command(eid, nfrom, nto, to_nth=None, file_rel=None):
+    """The `facts add` command an entry records - the one that slices it again."""
+    cmd = 'krokai facts add --exhibit %s --from "%s" --to "%s"' % (eid, nfrom[:60], nto[-60:])
+    if to_nth:
+        cmd += " --to-nth %d" % to_nth
+    if file_rel:
+        cmd += ' --file "%s"' % file_rel
+    return cmd
+
+
+def entry_block(new, eid, rel, sha, page_label, layer, cmd, sl, extra=()):
+    """One entry of the bank file, as `read_bank` reads it back."""
+    return ("### %s\n- Exhibit: %s\n- File: %s\n- sha256: %s\n- Page: %s\n- Text layer: %s\n- Sliced: %s - `%s`\n%s\n"
+            "> %s\n\n" % (new, eid, rel.replace("\\", "/"), sha, page_label, layer, time.strftime("%Y-%m-%d"),
+                          cmd.replace("`", "'"), "".join(ln + "\n" for ln in extra), sl))
+
+
+def bank_body(bank_text, entries):
+    """The bank file with `entries` appended and its revision line updated."""
+    body = bank_text.rstrip("\n") + "\n\n" + "".join(entries)
+    n = len(_ENTRY_RE.findall(body))
+    rev = "Fact bank revision: %s - entries: %d" % (time.strftime("%Y-%m-%d"), n)
+    return _REV_RE.sub(rev, body, count=1) if _REV_RE.search(body) else body
+
+
 def run_add(a, printer=print):
     """`krokai facts add` - slice ONE fact from an exhibit. Dry-run unless --apply. The slicing, the anchor
     normalisation and the atomic write are `bank add`'s own (`bank_add._slice`): the same refusals, the same reasons."""
@@ -481,15 +524,9 @@ def run_add(a, printer=print):
     pages = {n for a_, b_ in (pg or {}).get("pdf_pages") or () for n in range(a_, b_ + 1)}
     page_label = pg["label"] if pg else "-"
     printer("page    : %s" % page_label)
-    layer = "typeset"
-    lay = corpus.ocr_layer(path)
-    if lay:
-        ocr_pages = (set(range(1, (lay.get("pages") or 0) + 1)) if lay.get("class") == "ocr"
-                     else _pages_set(lay.get("ocr_pages")))
-        if not pages or pages & ocr_pages:
-            layer = ("OCR layer - its digits are what an OCR engine read from a scanned image: confirm them "
-                     "against the page image")
-            printer("   🟡 %s" % layer)
+    layer = layer_of(corpus, path, pages)
+    if layer != "typeset":
+        printer("   🟡 %s" % layer)
     pic = corpus.picture_pages(path)
     if pic and pages & {n for n, _w in pic.get("flagged") or ()}:
         printer("   🟡 the slice stands on a page whose words are in a PICTURE: the text layer holds only a label "
@@ -526,19 +563,8 @@ def run_add(a, printer=print):
             return 3
     else:
         new = "F-%03d" % (max([int(x[2:]) for x in taken] or [0]) + 1)
-    cmd = 'krokai facts add --exhibit %s --from "%s" --to "%s"' % (eid, nfrom[:60], nto[-60:])
-    if a.to_nth:
-        cmd += " --to-nth %d" % a.to_nth
-    if a.file:
-        cmd += ' --file "%s"' % rel
-    entry = ("### %s\n- Exhibit: %s\n- File: %s\n- sha256: %s\n- Page: %s\n- Text layer: %s\n- Sliced: %s - `%s`\n%s\n"
-             "> %s\n\n" % (new, eid, rel.replace("\\", "/"), _sha(path), page_label, layer,
-                           time.strftime("%Y-%m-%d"), cmd.replace("`", "'"),
-                           "".join(ln + "\n" for ln in side_lines), sl))
-    body = bank_text.rstrip("\n") + "\n\n" + entry
-    n = len(_ENTRY_RE.findall(body))
-    rev = "Fact bank revision: %s - entries: %d" % (time.strftime("%Y-%m-%d"), n)
-    body = _REV_RE.sub(rev, body, count=1) if _REV_RE.search(body) else body
+    cmd = add_command(eid, nfrom, nto, a.to_nth, rel if a.file else None)
+    body = bank_body(bank_text, [entry_block(new, eid, rel, _sha(path), page_label, layer, cmd, sl, side_lines)])
     printer("entry   : %s -> %s" % (new, _rel(bank_path, cfg.root)))
     if not a.apply:
         printer("\nDRY RUN - nothing was written. Re-run with --apply to write.")

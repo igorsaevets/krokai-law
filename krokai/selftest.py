@@ -8092,6 +8092,341 @@ def suite_k097_split_quotation(tmp):
        "%s | %s" % ([r["verdict"] for r in res3["rows"]], gmd[:300]))
 
 
+def suite_k119b_facts_import(tmp):
+    """K119b (2026-12-11): `facts import` - an outside extractor's table (a notebook tool's sheet, a chat model's
+    table, a JSON list), each row located in its exhibit and SLICED by krokai; the row's words and its fact never
+    enter the bank. Fictional people and companies only (E-1009)."""
+    import csv as _csv
+    import json
+    import subprocess as _sp
+    import zipfile
+    from xml.sax.saxutils import escape
+    from krokai import facts as F
+    from krokai import facts_import as FI
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    EX = {"A-1 Award notice.md": "The Quill Society awarded the Silver Quill to Ada Testperson on May 14, 2019 for her "
+                                 "work on lattice sensors. The award was presented at the Society's annual meeting in "
+                                 "October 2019. The committee reviewed 214 nominations that year.\n",
+          "B-1 Offer letter.md": "Northfield Labs is pleased to offer Ada Testperson the position of Research Engineer "
+                                 "starting on March 2, 2021 at an annual salary of $85,000. Her previous employer, "
+                                 "Brightwater Analytics, paid $61,500 from June 2017. The offer stands until April 1, "
+                                 "2021.\n",
+          "C-1 Press note.md": "Ada Testperson presented the lattice method at the Example Summit on June 14, 2023. The "
+                               "note was written by the Summit's staff. The note was checked on July 1, 2023. "
+                               "Attendance was 300 people.\n",
+          "D-1 Minutes.md": "The board met in May and approved the budget. The board met in May and approved the "
+                            "budget. Minutes follow on the next page of this record.\n",
+          "E-1 Scan.md": "",
+          "G-2 Unrelated.md": "Quarterly bulletin of the Example Society, issue 12, published in March 2024 for its "
+                              "members and friends.\n"}
+    HEAD = ["Fact (one sentence)", "Exact quote (copied word for word from the source)", "Source file name",
+            "Page number in that file"]
+    Q1 = "The Quill Society awarded the Silver Quill to Ada Testperson on May 14, 2019"
+    ROWS = [["Ada Testperson received the Silver Quill on May 14, 2019.", Q1, "A-1 Award notice.md", "1"],
+            ["Northfield Labs offered her the post on March 2, 2021 at $85,000.", "Northfield Labs is pleased to offer "
+             "Ada Testperson the position of Research Engineer", "B-1 Offer letter.md", ""],
+            ["She presented the lattice method on May 14, 2019.", "Ada Testperson presented the lattice method at the "
+             "Example Summit", "C-1 Press note.md", ""],
+            ["", "The award was presented at the Society's annual meeting in October 2019. The committee reviewed 241 "
+             "nominations that year.", "A-1 Award notice.md", ""],
+            ["", "Her previous employer, Brightwater Analytics, paid $61,500 from June 2017.", "A-1 Award notice.md", ""],
+            ["", "The jury praised the method as transformative.", "C-1 Press note.md", ""],
+            ["", "Some words of a missing file.", "K-9 Missing.pdf", ""],
+            ["", "Anything at all here.", "E-1 Scan.md", ""],
+            ["", "The Quill Society awarded the Silver Quill.", "Curriculum vitae.pdf", ""],
+            ["A fact with no quotation.", "", "A-1 Award notice.md", ""],
+            ["Ada Testperson received the Silver Quill on May 14, 2019.", Q1, "A-1 Award notice.md", "1"],
+            ["", "The offer stands until April 1, 2021.", "B-1 Offer letter.md", ""],
+            ["", "The board met in May and approved the budget.", "D-1 Minutes.md", ""],
+            ["", "The Quill Society awarded the Silver Quill ... for her work on lattice sensors.",
+             "A-1 Award notice.md", ""],
+            ["", "The note was checked on July 1, 2023.", "C-1 Press note.md", ""],
+            ["", "Attendance was 300 people.", "C-1 Press note.md", ""],
+            ["", "Her previous employer, Brightwater Analytics, paid $61,500 from June 2017.", "B-1 Offer letter.md",
+             ""],
+            ["", "Her previous employer Brightwater Analytics paid $61,500 from June 2017.", "B-1 Offer letter.md", ""]]
+    root = os.path.join(tmp, "k119b")
+    for d in ("law", "case", "exhibits"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability must show sustained national acclaim.\n")
+    for fn, text in EX.items():
+        io.open(os.path.join(root, "exhibits", fn), "w", encoding="utf-8").write(text)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"]}))
+    table = os.path.join(tmp, "k119b-rows.csv")
+    with io.open(table, "w", encoding="utf-8", newline="") as fh:
+        _csv.writer(fh).writerows([HEAD] + ROWS)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def line(out, label):
+        for ln in out.splitlines():
+            if re.match(r"%s\s" % re.escape(label), ln):
+                return ln
+        return ""
+
+    def after(out, label):
+        """the row's line and its indented notes"""
+        lines, got = out.splitlines(), []
+        for k, ln in enumerate(lines):
+            if re.match(r"%s\s" % re.escape(label), ln):
+                got = [ln]
+                for x in lines[k + 1:k + 6]:
+                    if not x.startswith(" " * 10):
+                        break
+                    got.append(x)
+                break
+        return " | ".join(got)
+
+    bank = os.path.join(root, "facts", "FACT-BANK.md")
+    rc0, out0 = kro("facts", "add", "--exhibit", "B-1", "--from", "Her previous employer", "--to", "June 2017.",
+                    "--apply")
+    before = io.open(bank, encoding="utf-8").read() if os.path.isfile(bank) else ""
+    rc, out = kro("facts", "import", table)
+    ok("k119b: facts import is a dry run - exit 0, «DRY RUN», the bank unchanged",
+       rc0 == 0 and rc == 0 and "DRY RUN" in out and io.open(bank, encoding="utf-8").read() == before, out[-600:])
+    ok("k119b: the columns are found by the header's own words - a notebook export's «Exact quote (copied word for "
+       "word from the source)» is the quotation, «Page number in that file» the page",
+       "quote = «Exact quote (copied word for word from the source)» · source = «Source file name» · page = «Page "
+       "number in that file» · fact = «Fact (one sentence)»" in out, out[:600])
+    want = [("row 2", "-> F-002"), ("row 3", "-> F-003"), ("row 4", "-> F-004"),
+            ("row 5", "the words DIFFER from A-1"), ("row 6", "not in A-1 - the words stand in B-1"),
+            ("row 7", "not found in C-1 nor in any other exhibit"), ("row 8", "no file under exhibits carries K-9"),
+            ("row 9", "NOT COMPARED - E-1"), ("row 10", "names no exhibit krokai reads"),
+            ("row 11", "holds no quotation"), ("row 12", "the same slice as row 2 (F-002) - written once"),
+            ("row 13", "-> F-005"), ("row 14", "stand 2 times in the file"), ("row 15", "only in pieces"),
+            ("row 16", "-> F-006"), ("row 17", "-> F-007"), ("row 18", "already F-001 - not written again"),
+            ("row 19", "already F-001 - not written again")]
+    for lab, mark in want:
+        ok("k119b: %s - «%s»" % (lab, mark), mark in line(out, lab), line(out, lab) or out[-800:])
+    ok("k119b: the summary counts every outcome - imported = new + already + repeated, the rest named",
+       "ROWS 18: imported 9 (new 6 · already in the bank 2 · repeated 1) · not imported 9 - the words differ 1 · in "
+       "another exhibit 1 · not found 1 · in pieces 1 · not cut 1 · not compared 2 (no text 1, a picture page 0, no "
+       "file 1) · no exhibit named 1 · no quotation 1" in out, out[-1500:])
+    ok("k119b: a value the fact states outside its slice - the same exhibit's sentence holding it is quoted",
+       "the fact states «March 2, 2021» - not in the slice; the same exhibit holds it: «Northfield Labs is pleased"
+       in after(out, "row 3"), after(out, "row 3"))
+    ok("k119b: a value the fact states that its exhibit lacks - the exhibits holding it are named",
+       "the fact states «May 14, 2019» - not in C-1; in A-1" in after(out, "row 4"), after(out, "row 4"))
+    ok("k119b: what no row shows - an exhibit no row cites, and a dated sentence no imported row covers (a refused "
+       "row covers nothing)", "exhibits no row cites (1): G-2" in out
+       and "«The award was presented at the Society's annual meeting in October 2019.»" in out
+       and "«The committee reviewed 214 nominations that year.»" in out
+       and "Quill Society awarded the Silver Quill to Ada Testperson on May 14, 2019 for" not in out.split(
+           "WHAT NO ROW SHOWS")[-1], out.split("WHAT NO ROW SHOWS")[-1][:900])
+    rc_s, out_s = kro("facts", "import", table, "--strict")
+    ok("k119b: --strict exits 1 when a row was not imported; without it 0", rc_s == 1 and rc == 0, (rc_s, rc))
+
+    rc, out = kro("facts", "import", table, "--apply")
+    b = F.read_bank(bank) or {}
+    text = io.open(bank, encoding="utf-8").read() if os.path.isfile(bank) else ""
+    ok("k119b: --apply writes exactly the new rows - F-002 .. F-007 after the F-001 already there, each re-read",
+       rc == 0 and sorted(b) == ["F-%03d" % i for i in range(1, 8)] and "re-read from disk" in out, out[-500:])
+    ok("k119b: an imported entry is the exhibit's own text, sliced - never the row's words or its fact",
+       b.get("F-002", {}).get("slice") == Q1 and b.get("F-002", {}).get("exhibit") == "A-1"
+       and "offered her the post" not in text and "Exact quote" not in text
+       and b.get("F-005", {}).get("slice") == "The offer stands until April 1, 2021.", repr(b.get("F-002")))
+    ok("k119b: an entry says which table and row it came from", "- Imported: k119b-rows.csv, row 2" in text, text[-600:])
+    m = re.search(r'--from "([^"]*)" --to "([^"]*)"', b.get("F-006", {}).get("sliced", ""))
+    rc_r, out_r = kro("facts", "add", "--exhibit", "C-1", "--from", m.group(1) if m else "x", "--to",
+                      m.group(2) if m else "y")
+    ok("k119b: the opening is grown until it stands once (the file has «The note was» twice), and the command the "
+       "entry records slices the same words again", bool(m) and m.group(1) == "The note was checked" and rc_r == 0
+       and "The note was checked on July 1, 2023." in out_r, (b.get("F-006", {}).get("sliced"), out_r[-400:]))
+    rc2, out2 = kro("facts", "import", table, "--apply")
+    ok("k119b: imported twice - every located row is «already», nothing is written again",
+       rc2 == 0 and "nothing new to write" in out2 and io.open(bank, encoding="utf-8").read() == text
+       and "already F-002" in line(out2, "row 2"), out2[-500:])
+    io.open(os.path.join(root, "case", "brief.md"), "w", encoding="utf-8").write(
+        "# Brief\n\nAda Testperson received the Silver Quill on May 14, 2019 (Exhibit A-1) [F-002].\n")
+    outd = os.path.join(tmp, "k119b-out")
+    p = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", root, "--out", outd], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    try:
+        frows = json.load(io.open(os.path.join(outd, "result.json"), encoding="utf-8"))["facts"]
+    except (OSError, ValueError, KeyError):
+        frows = []
+    ok("k119b: `check` holds a draft sentence to an imported entry - SUPPORTED",
+       [f.get("verdict") for f in frows] == ["SUPPORTED"], (frows, (p.stdout or "")[-300:]))
+
+    # --- the readers and the columns, without a matter -----------------------------------------------------------
+    T = [["Fact", "Quote", "Source", "Page"], ["f one", 'He said "yes", then left.', "A-1 x.md", 1],
+         ["f two", "line one | piped", "B-1 y.md", 2]]
+    want_rec = [('He said "yes", then left.', "A-1 x.md", "1"), ("line one | piped", "B-1 y.md", "2")]
+
+    def recs(path, **kw):
+        out_ = []
+        for heads, rows, _how in FI.read_table(path, kw.get("sheet")):
+            out_ += [(r["quote"], r["source"], r["page"]) for r in FI.records(rows, FI.map_columns(heads))]
+        return out_
+    semi = os.path.join(tmp, "k119b-semi.csv")
+    buf = io.StringIO()
+    _csv.writer(buf, delimiter=";").writerows([[str(c) for c in r] for r in T])
+    io.open(semi, "wb").write(b"\xef\xbb\xbf" + buf.getvalue().encode("utf-8"))
+    tsv = os.path.join(tmp, "k119b.tsv")
+    buf = io.StringIO()
+    _csv.writer(buf, delimiter="\t").writerows([[str(c) for c in r] for r in T])
+    io.open(tsv, "w", encoding="utf-8", newline="").write(buf.getvalue())
+    js = os.path.join(tmp, "k119b.json")
+    io.open(js, "w", encoding="utf-8").write(json.dumps({"rows": [dict(zip(T[0], r)) for r in T[1:]]}))
+    md = os.path.join(tmp, "k119b.md")
+    io.open(md, "w", encoding="utf-8").write(
+        "Here are the facts.\n\n| Fact | Quote | Source | Page |\n|---|---|---|---|\n"
+        '| f one | He said "yes",<br>then left. | A-1 x.md | 1 |\n\nAnd one more:\n\n'
+        "| Fact | Quote | Source | Page |\n| --- | --- | --- | --- |\n| f two | line one \\| piped | B-1 y.md | 2 |\n")
+    xl = os.path.join(tmp, "k119b.xlsx")
+    NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    shared, sheets_xml = [], []
+    for rows in (T, [["Note"], ["a second sheet"]]):
+        xr = []
+        for ri, row in enumerate(rows, 1):
+            cs = []
+            for ci, v in enumerate(row):
+                ref = "%s%d" % (chr(65 + ci), ri)
+                if isinstance(v, int):
+                    cs.append('<c r="%s"><v>%d</v></c>' % (ref, v))
+                elif ci == 2:
+                    cs.append('<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, escape(v)))
+                else:
+                    shared += [v] if v not in shared else []
+                    cs.append('<c r="%s" t="s"><v>%d</v></c>' % (ref, shared.index(v)))
+            xr.append('<row r="%d">%s</row>' % (ri, "".join(cs)))
+        sheets_xml.append('<worksheet xmlns="%s"><sheetData>%s</sheetData></worksheet>' % (NS, "".join(xr)))
+    with zipfile.ZipFile(xl, "w") as z:
+        z.writestr("xl/workbook.xml", '<workbook xmlns="%s" xmlns:r="http://schemas.openxmlformats.org/officeDocument/'
+                   '2006/relationships"><sheets><sheet name="Table 1" sheetId="1" r:id="rId1"/><sheet name="Notes" '
+                   'sheetId="2" r:id="rId2"/></sheets></workbook>' % NS)
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+                   'relationships"><Relationship Id="rId1" Type="w" Target="worksheets/sheet1.xml"/><Relationship '
+                   'Id="rId2" Type="w" Target="/xl/worksheets/sheet2.xml"/></Relationships>')
+        z.writestr("xl/sharedStrings.xml", '<sst xmlns="%s">%s</sst>' % (NS, "".join(
+            "<si><t>%s</t></si>" % escape(s) for s in shared)))
+        for k, sx in enumerate(sheets_xml, 1):
+            z.writestr("xl/worksheets/sheet%d.xml" % k, sx)
+    got = {}
+    for name, path in (("CSV ; with a BOM", semi), ("TSV", tsv), ("JSON object", js), ("markdown, two tables", md),
+                       (".xlsx", xl)):
+        try:
+            got[name] = [(" ".join(q.split()), s, pg) for q, s, pg in recs(path)]
+        except Exception as exc:                                                     # noqa: BLE001
+            got[name] = "RAISED %s" % exc
+    ok("k119b: one table read the same from CSV (a «;» separator, a BOM), TSV, a JSON object, two markdown tables (an "
+       "escaped pipe, a <br>) and an .xlsx (shared and inline strings, a number)",
+       all(v == want_rec for v in got.values()), repr(got))
+    try:
+        sheet2 = FI.read_table(xl, "Notes")[0][0]
+    except Exception as exc:                                                         # noqa: BLE001
+        sheet2 = "RAISED %s" % exc
+    ok("k119b: --sheet picks another sheet of the workbook", sheet2 == ["Note"], repr(sheet2))
+    roles = [FI.role_of(h) for h in HEAD + ["Source quote", "Fact source", "Page of the quote", "Цитата",
+                                            "Номер страницы в файле", "Citation profile", "origin"]]
+    ok("k119b: a header's role is the last keyword of its head phrase - «Source quote» a quotation, «Fact source» a "
+       "source, «Page of the quote» a page; Russian headers too; «Citation profile» and «origin» nothing",
+       roles == ["fact", "quote", "source", "page", "quote", "source", "page", "quote", "page", None, None], repr(roles))
+    errs = []
+    for heads, flags in ((["Quote", "Source file", "Source exhibit"], {}), (["Fact", "Page"], {}),
+                         (["Quote", "Source"], {"page": "Nope"})):
+        try:
+            FI.map_columns(heads, flags)
+            errs.append("")
+        except FI.TableError as exc:
+            errs.append(str(exc))
+    ok("k119b: two columns claiming the source, no quotation column, a flag naming no column - each stops the import "
+       "and says what to do", "--source-col" in errs[0] and "--quote-col" in errs[1] and "«Quote», «Source»" in errs[2],
+       repr(errs))
+    ok("k119b: a flag names a column by its header or its number",
+       FI.map_columns(["A", "B", "C"], {"quote": "b", "source": "3"}) == {"quote": 1, "source": 2})
+    cp = os.path.join(tmp, "k119b-1252.csv")
+    io.open(cp, "wb").write("Quote,Source\nCaf\xe9 r\xe9sum\xe9,A-1 x.md\n".encode("cp1252"))
+    rc_e, out_e = kro("facts", "import", cp)
+    ok("k119b: a CSV that is not UTF-8 is refused with the way out (Excel's «CSV UTF-8», or the .xlsx)",
+       rc_e == 2 and "CSV UTF-8" in out_e, out_e[-300:])
+    t3 = "Alpha one two three. Alpha one two three four five. Zeta."
+    i3 = t3.index("Alpha one two three four")
+    got3, _why = FI.cut(t3, i3, t3.index(" Zeta"))
+    ok("k119b: the anchors never overlap and the opening grows past the words the file repeats",
+       got3 is not None and got3[0] == "Alpha one two three four" and not (got3[1] in got3[0]), repr(got3))
+    only = os.path.join(tmp, "k119b-only.csv")
+    io.open(only, "w", encoding="utf-8").write("Claim,Excerpt\nShe was offered the post.,\"The offer stands until "
+                                               "April 1, 2021.\"\n")
+    rc_x, out_x = kro("facts", "import", only, "--exhibit", "B-1")
+    ok("k119b: --exhibit gives every row one exhibit - a table with no source column",
+       rc_x == 0 and "already F-005" in line(out_x, "row 2"), out_x[-400:])
+    try:
+        import fitz as fz
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k119b PDF pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+    pdfm = os.path.join(tmp, "k119b-pdf")
+    for d in ("law", "case", "exhibits"):
+        os.makedirs(os.path.join(pdfm, d))
+    io.open(os.path.join(pdfm, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability must show sustained national acclaim.\n")
+    io.open(os.path.join(pdfm, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"]}))
+
+    def pdf(name, pages):
+        d = fz.open()
+        for spec in pages:
+            pg = d.new_page()
+            if spec.get("picture"):
+                pix = fz.Pixmap(fz.csGRAY, fz.IRect(0, 0, 40, 60), 0)
+                pix.clear_with(190)
+                pg.insert_image(fz.Rect(*spec["picture"]), pixmap=pix, keep_proportion=False)
+            for k, ln in enumerate(spec.get("body", ())):
+                pg.insert_text((72, 300 + 16 * k), ln, fontsize=11, render_mode=3 if spec.get("invisible") else 0)
+            for y, ln in spec.get("margin", ()):
+                pg.insert_text((72, y), ln, fontsize=8)
+        d.save(os.path.join(pdfm, "exhibits", name))
+        d.close()
+    pdf("P-1 Report.pdf", [{"body": ("The grant of $12,500 was made on May 3, 2020 to the lab of the institute.",
+                                     "The board thanked the donors for their support of the work.")},
+                           {"body": ("The lab hired 7 engineers in June 2021 to build the new sensor line.",
+                                     "Their work continued through the following year at the same site.")}])
+    pdf("P-2 Diploma scan.pdf", [{"picture": (0, 0, 595, 842), "invisible": True,
+                                  "body": ("Issued on June 9, 2018 by the registrar of the institute.",
+                                           "The degree of Master of Science in Applied Physics was conferred.",
+                                           "The seal of the institute is affixed below this line.")},
+                                 {"picture": (0, 0, 595, 842), "margin": ((40, "EXHIBIT P-2"), (820, "ABC-000123"))}])
+    t4 = os.path.join(tmp, "k119b-pdf.json")
+    io.open(t4, "w", encoding="utf-8").write(json.dumps([
+        {"quote": "The lab hired 7 engineers in June 2021 to build the new sensor line.", "exhibit": "P-1 Report.pdf",
+         "page": 1},
+        {"quote": "The grant of $12,500 was made on May 3, 2020 to the lab of the institute.",
+         "exhibit": "P-1 Report.pdf", "page": "p. 1"},
+        {"quote": "Issued on June 9, 2018 by the registrar of the institute.", "exhibit": "P-2 Diploma scan.pdf",
+         "page": 1},
+        {"quote": "Issued on June 9, 2019 by the registrar of the institute. The degree of Master of Science in "
+                  "Applied Physics was conferred.", "exhibit": "P-2 Diploma scan.pdf", "page": 1},
+        {"quote": "The seal shows the arms of the institute in gold.", "exhibit": "P-2 Diploma scan.pdf", "page": 2}]))
+    p = _sp.run([sys.executable, "-m", "krokai", "facts", "import", t4, "--dir", pdfm], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    po = (p.stdout or "") + (p.stderr or "")
+    ok("k119b: words on another PDF page than the row cites - located, the entry keeps krokai's page",
+       "located on PDF page 2 - the row says page 1" in line(po, "item 1"), line(po, "item 1") or po[-600:])
+    ok("k119b: words on the cited page («p. 1») - located on the cited page",
+       "located on the cited page (PDF page 1)" in line(po, "item 2"), line(po, "item 2"))
+    ok("k119b: a slice read from an OCR layer carries `facts add`'s OCR label",
+       "-> F-003" in after(po, "item 3") and F.OCR_LABEL in after(po, "item 3"), after(po, "item 3"))
+    ok("k119b: words that differ from an OCR layer are refused WITH the caveat that the copy may be what differs",
+       "the words DIFFER from P-2" in after(po, "item 4") and "the copy, not the row, may be what differs"
+       in after(po, "item 4"), after(po, "item 4"))
+    ok("k119b: words not in the text, on a cited PICTURE page - not compared, never «not found»",
+       "NOT COMPARED - the cited page of P-2 is a PICTURE page" in line(po, "item 5"), line(po, "item 5"))
+
+
 def suite_k046_fact_bank(tmp):
     """K046 (2026-11-26): a fact is SLICED from an exhibit (`facts add`, `bank add`'s slicer) and a draft sentence
     cites it as [F-nnn]; `check` holds the sentence's dates, amounts and numbers to the slice - not to the whole
@@ -24289,7 +24624,8 @@ IMPORT_LAYERS = (
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "exhibit_check",
-                   "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "letters", "library", "mutations",
+                   "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
+                   "mutations",
                    "reading", "salary",
                    "subsections", "verify")),
     ("the world outside", ("aao", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
@@ -24589,6 +24925,7 @@ def main():
         suite_k042e_aao_older(tmp)
         suite_k270b_aao_find(tmp)
         suite_k271b_salary_comparisons(tmp)
+        suite_k119b_facts_import(tmp)
         suite_k044b_pm_history(tmp)
         suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)
