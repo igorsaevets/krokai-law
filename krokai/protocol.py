@@ -24,6 +24,7 @@ title 8 as of 2026-12-08, its sentence on eligibility at filing `krokai quote` V
 """
 
 from . import aao
+from . import aao_index
 from . import criteria
 from . import petitions
 
@@ -131,9 +132,14 @@ def render(cat, cid=None):
                "found»: write its error, try another tool.")
     out.append('    krokai research add "<what you searched>" --where "<site or tool>" --found "<what you found, or '
                'nothing new>" --topic "%s %s"' % (c, crit))
-    out.append("6. AAO decisions: find the file ids on uscis.gov's «AAO Decisions» pages (the PDF's name is its id), "
+    found = aao_index.CATEGORY_FOLDER.get(c) in aao_index.FOLDER_CATEGORY
+    out.append("6. AAO decisions: find the file ids %son uscis.gov's «AAO Decisions» pages (the PDF's name is its id), "
                "download each, and quote only what krokai reads in the file - its text is an OCR layer, so check a "
-               "digit or a name against the page image:")
+               "digit or a name against the page image:" % (
+                   "in krokai's index (decisions whose row names the criterion, to its coverage end) and for later "
+                   "months " if found else ""))
+    if found:
+        out.append("    krokai aao find %s %s" % (c, crit))
     out.append("    krokai fetch-aao <ID>")
     out.append('    krokai quote "<the sentence>"')
     out.append("  Cite each as a NON-PRECEDENT decision, never as a precedent - %s (%s)"

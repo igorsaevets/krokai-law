@@ -123,6 +123,13 @@ fetch-aao <ID>             download an AAO non-precedent decision by its uscis.g
                            on an older decision (2005-2015), the AAO's name, «PETITION:»,
                            the category and a date stamp of no other month or day; a
                            stamp that proves no date is kept with a 🟡 line
+aao find <category> <criterion> ...
+                           offline: the uscis.gov file ids of AAO non-precedent decisions whose
+                           row in the shipped ImmigrationReason index (CC BY 4.0, pinned)
+                           NAMES the criteria - newest first, each with its `fetch-aao` line;
+                           never a finding, text or date of the dataset (a model's reading). It
+                           ends with 2026-03: later decisions only on uscis.gov's listing,
+                           which the command names
 close                      end-of-round checks; ALL CLEAR only when a `check`
                            read every filed document as it is now
 gate <file>                outbound check for secrets and personal identifiers,
@@ -168,7 +175,8 @@ older decision's page 1 has no title, and its date is a stamp the OCR layer ofte
 kept with a 🟡 line saying the date is not proven - compare page 1's image before citing a date.
 Such a decision binds the parties to that case only and does not create or modify USCIS policy
 or practice (uscis.gov's words, which `check` prints beside each one cited) - never cite it as
-a precedent.
+a precedent. `krokai aao find` only points: a row that names a criterion says the decision
+discusses it, not how the AAO decided it - read the official PDF before citing anything from it.
 
 **Research a petition criterion in krokai's order, one criterion at a time.** Measured on AI
 research of EB-1A / O-1 / NIW criteria: plausible work full of the same mistakes - a field that

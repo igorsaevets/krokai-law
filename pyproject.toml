@@ -115,9 +115,12 @@ packages = ["krokai"]
 "templates" = "krokai/templates"
 "hooks" = "krokai/hooks"
 "petitions" = "krokai/petitions"
+# `krokai aao find` reads its index here (K270b): a list of uscis.gov file ids and criterion letters, built from the
+# pinned ImmigrationReason revision its own header names.
+"indexes" = "krokai/indexes"
 "channels.json" = "krokai/channels.json"
 # `krokai agents` prints this for the pip user, who never sees the repository root.
 "AGENTS.md" = "krokai/AGENTS.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["krokai", "packs", "templates", "hooks", "petitions", "channels.json", "AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["krokai", "packs", "templates", "hooks", "petitions", "indexes", "channels.json", "AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "CHANGELOG.md"]

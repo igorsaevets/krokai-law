@@ -828,6 +828,12 @@ def cmd_fetch_precedent(a):
     return {"refuse": 2, "fetch": 3, "read": 4, "verify": 5}.get(stage, 1)
 
 
+def cmd_aao(a):
+    """`krokai aao find ...` (krokai/aao_index.py): offline, from the shipped index."""
+    from .aao_index import cli
+    return cli(a)
+
+
 def cmd_fetch_aao(a, printer=print, sleep=None):
     """K042b: download an AAO non-precedent decision by its uscis.gov file id - the URL built from the id, robots.txt
     first, paced - and keep it only when its own page 1 proves it (`aao.identity`): the non-precedent title, the id's
@@ -2284,6 +2290,25 @@ def build_parser():
                    help="destination folder (default: the matter's first «sources» folder, law/)")
     p.add_argument("--timeout", type=int, default=45)
     p.set_defaults(fn=cmd_fetch_aao)
+
+    p = sub.add_parser("aao", help="AAO non-precedent decisions: `aao find` - their uscis.gov file ids by criterion, "
+                                   "from the index krokai ships (offline)")
+    p.set_defaults(fn=cmd_aao)
+    asub = p.add_subparsers(dest="aao_cmd")
+    q = common(asub.add_parser(
+        "find", help="the file ids of AAO non-precedent decisions whose row in the shipped ImmigrationReason index "
+                     "names the criteria, newest first, each with its `krokai fetch-aao` line - never a finding, text "
+                     "or date of the source. Offline"))
+    q.add_argument("category", nargs="?", default="", metavar="CATEGORY",
+                   help="eb1a or eb2-niw (the ids `krokai library --category` lists; EB-1B and O-1 are not in it)")
+    q.add_argument("criterion", nargs="*", metavar="CRITERION",
+                   help="criterion ids as `krokai petition choose` takes them - several: the rows naming all of "
+                        "them; none: the category's ids with the number of rows naming each")
+    q.add_argument("--since", type=int, metavar="YEAR", help="only file ids dated this year or later")
+    q.add_argument("--until", type=int, metavar="YEAR", help="only file ids dated this year or earlier")
+    q.add_argument("--limit", type=int, default=20, metavar="N", help="how many to print, newest first (default 20)")
+    q.add_argument("--all", dest="show_all", action="store_true", help="print every one")
+    q.set_defaults(fn=cmd_aao)
 
     p = common(sub.add_parser("sidecar", help="extract PDF text next to each PDF so grep sees it"))
     p.add_argument("--force", action="store_true")

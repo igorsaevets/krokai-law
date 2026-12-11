@@ -13,6 +13,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **`krokai aao find <category> <criterion> ...` - AAO decisions by criterion, offline** (K270b). A drafter looking
+  for AAO non-precedent decisions on one EB-1A criterion or NIW prong had an AI chat naming decisions from memory, or
+  uscis.gov's listing, which has no criterion search. krokai now ships a compact index built from the public
+  ImmigrationReason dataset (CC BY 4.0; Hugging Face `afsharrad/immigration-reason`, a pinned revision whose sha256
+  stands in the index's header): per decision only its uscis.gov file id and the criteria the dataset's row NAMES -
+  never the dataset's text, summaries, findings («met», «not met») or dates, which are a language model's reading.
+  `find` prints the newest ids, each with its `krokai fetch-aao <ID>` line, and beside them what «names» means (a
+  finding of any kind), uscis.gov's non-precedent label, the attribution and license, the authors' own statement
+  that the dataset is not intended for guiding pending petitions, the coverage (the file ids end with 2026-03; no row
+  is dated 2025-07 to 2026-01) and uscis.gov's own listing for later decisions. Measured before it was built: every
+  id checked is a real decision at uscis.gov (423 of 423), and an EB-1A criterion a row names stands in the official
+  text 57 times of 60. Several criteria list the decisions naming all of them; `--since` / `--until` take the file
+  id's year (its name, not always the decision's date). EB-1B and O-1 are not in the dataset - the command says so and
+  points to the listing. An index whose row count or data hash differ from its header is refused, never read as a
+  shorter list. `agents --petition <category> --criterion <id>` names the command where the index holds the category.
 - **Older AAO decisions and the newer page's OCR dates** (K042e, a fix of K042b's unreleased `fetch-aao` /
   `check --aao`). Measured on 34 decisions of 2005-2015, ~80 of 2019-2026 and the shelf's other official documents:
   - Two file names. uscis.gov names most 2006-2012 files with a Title-case month (``Jun312009_01B5203.pdf``, an

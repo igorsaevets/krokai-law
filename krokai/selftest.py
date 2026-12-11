@@ -20360,6 +20360,181 @@ def suite_k042e_aao_older(tmp):
        and "the other (Oct272099_05B2203) is asked by the next" in l1 and "this is not «does not exist»" in l1, (lb, l1))
 
 
+def suite_k270b_aao_find(tmp):
+    """K270b: `krokai aao find` - AAO file ids by criterion from the shipped index. Every id below is INVENTED (2099,
+    2098); the rows carry the dataset's field shapes (issue types, prong ids), never a decision's words. The shipped
+    index is checked by its header and counts only - its real ids stay out of this file. Offline."""
+    import contextlib
+    import types
+    try:
+        from krokai import aao_index as X
+    except ImportError:
+        X = None
+    from krokai.cli import main as cli_main
+    if X is None:
+        ok("k270b krokai.aao_index exists", False)
+        return
+
+    def issue(t, *prongs):
+        return {"issue_type": t, "findings": [{"prong_id": p} for p in prongs]}
+    rows = [("2099-06-30_01_B2203", [issue("eb1a_kazarian_step1", "iv", "iii_published_material", "one_time_award"),
+                                     issue("eb1a_kazarian_step2", "final_merits")]),
+            ("2099-07-01_02_B2203", [issue("eb1a_kazarian_step1", "viii", "judging", "standard")]),
+            ("2098-01-15_01_B2203", [issue("eb1a_kazarian_step1", "iv")]),
+            ("2099-05-02_01_B5203", [issue("niw_dhanasar_analysis", "first", "second"),
+                                     issue("niw_nysdot_analysis", "third")]),
+            ("2099-04-03_01_B5203", [issue("niw_nysdot_analysis", "first", "second", "third")]),
+            ("2099-03-04_01_B5203", [issue("eb2_exceptional_ability", "criterion_b", "i", "D_salary",
+                                           "comparable_evidence"),
+                                     issue("eb2_advanced_degree_qualification", "standard")]),
+            ("2099-02-05_01_B9204", [issue("eb1a_kazarian_step1", "iv")]),
+            ("2099-13-01_01_B2203", [issue("eb1a_kazarian_step1", "iv")])]
+    codes = X.tables()
+    data, counts = X.build(rows, codes)
+
+    def named(fid):
+        for ln in data:
+            if ln.startswith(fid + "\t"):
+                cat = X.FOLDER_CATEGORY[fid[-5:-3]]
+                return sorted(codes[cat][ord(ch) - 97] for ch in ln.split("\t")[1])
+        return None
+    ok("k270b build: «names» = a finding of any kind on the criterion - EB-1A's (i)-(x) by number or name, the one-time "
+       "award, final merits; Dhanasar's prongs, never NYSDOT's; exceptional ability's letter, «D_salary», a bare i-vi "
+       "only as base",
+       named("JUN302099_01B2203") == ["final-merits", "judging", "one-time", "published-material"]
+       and named("JUL012099_02B2203") == ["judging", "leading-role"]
+       and named("MAY022099_01B5203") == ["prong-1", "prong-2"]
+       and named("MAR042099_01B5203") == ["base", "comparable", "experience", "salary"]
+       and named("APR032099_01B5203") is None, data)
+    ok("k270b build: rows it leaves out are COUNTED - a folder `fetch-aao` does not serve, a row naming nothing it maps "
+       "(NYSDOT only), a stem that is no date; newest first by the id's date",
+       counts["folder"] == {"B9": 1} and counts["no criterion"] == 1 and counts["not an id"] == 1
+       and counts["kept"] == 5 and [ln.split("\t")[0] for ln in data][:2] == ["JUL012099_02B2203", "JUN302099_01B2203"]
+       and data[-1].startswith("JAN152098_01B2203"), (counts, data))
+    co = X.criteria_of
+    ok("k270b criteria_of: «ii_B», «criterion_iv_salary» (the name decides), «criterion_i_degree»; a bare «degree», an "
+       "EB-1A «standard», NYSDOT and a B5 row's EB-1A finding name no criterion of their own",
+       co("eb2-niw", "eb2_exceptional_ability", "ii_B") == ("base", "experience")
+       and co("eb2-niw", "eb2_exceptional_ability", "criterion_iv_salary") == ("base", "salary")
+       and co("eb2-niw", "eb2_exceptional_ability", "criterion_i_degree") == ("base", "academic-record")
+       and co("eb2-niw", "eb2_exceptional_ability", "degree") == ("base",)
+       and co("eb2-niw", "eb2_exceptional_ability", "iv") == ("base",)
+       and co("eb1a", "eb1a_kazarian_step1", "standard") == () and co("eb2-niw", "niw_nysdot_analysis", "first") == ()
+       and co("eb2-niw", "eb1a_kazarian_step1", "iv") == (), "see the asserts")
+
+    root = os.path.join(tmp, "k270b")
+    os.makedirs(root, exist_ok=True)
+    good = os.path.join(root, "index.tsv")
+
+    def write(pth, lines, nl="\n"):
+        with io.open(pth, "w", encoding="utf-8", newline="") as f:
+            f.write(nl.join(lines) + nl)
+    head = X.header(data, counts, codes)
+    write(good, head + data)
+    try:
+        ix = X.load(good)
+    except X.Damaged as exc:
+        ix = types.SimpleNamespace(rows=[], meta={}, codes={}, err=str(exc))
+    ok("k270b load: the header carries the pinned revision, the parquet's sha256, the license, the attribution and the "
+       "authors' statement; the rows read back as built",
+       len(ix.rows) == 5 and ix.meta.get("revision") == X.REVISION and X.PARQUET_SHA256 in ix.meta.get("file", "")
+       and "CC BY 4.0" in ix.meta.get("license", "") and ix.meta.get("authors") == X.AUTHORS_SAY
+       and "Anonymous" in ix.meta.get("title", ""), (len(ix.rows), ix.meta))
+
+    def damaged(lines, nl="\n", name="bad.tsv"):
+        pth = os.path.join(root, name)
+        write(pth, lines, nl)
+        try:
+            X.load(pth)
+            return "loaded"
+        except X.Damaged as exc:
+            return str(exc)
+    short = damaged(head + data[:-1], name="short.tsv")
+    edited = damaged(head + [data[0][:-1] + ("a" if data[0][-1] != "a" else "b")] + data[1:], name="edited.tsv")
+    crlf = damaged(head + data, nl="\r\n", name="crlf.tsv")
+    ok("k270b load refuses an index whose row count or data hash differ from its header (a truncated or edited file is "
+       "never read as a shorter list); a CRLF copy of a good one reads",
+       "says 5 rows" in short and "sha256 differs" in edited and crlf == "loaded", (short, edited, crlf))
+
+    _, hit, span = X.find(ix, "eb1a", ["judging"], since=2099)
+    _, both, _ = X.find(ix, "eb1a", ["judging", "leading-role"])
+    first, last, gaps = X.coverage(ix, "eb1a")
+    ok("k270b find: several criteria = the rows naming ALL; --since / --until by the id's year; coverage names the "
+       "months with no row",
+       [r[1] for r in hit] == ["JUL012099_02B2203", "JUN302099_01B2203", "JAN152098_01B2203"]
+       and [r[1] for r in span] == ["JUL012099_02B2203", "JUN302099_01B2203"]
+       and [r[1] for r in both] == ["JUL012099_02B2203"] and (first, last) == ("2098-01", "2099-07")
+       and gaps == [("2098-02", "2099-05")], (hit, span, both, first, last, gaps))
+
+    def run(argv, index=good):
+        old, X.INDEX_PATH = X.INDEX_PATH, index
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main(argv)
+        finally:
+            X.INDEX_PATH = old
+        return rc, buf.getvalue()
+    rc, out = run(["aao", "find", "eb1a", "judging", "--limit", "1"])
+    urls = [ln.strip() for ln in out.splitlines() if "uscis.gov/" in ln and "http" in ln]
+    ok("k270b `aao find eb1a judging`: the newest id with its `krokai fetch-aao` line, the rest counted; beside it what "
+       "«names» means, uscis.gov's non-precedent label, the attribution + license + changes, the authors' statement, "
+       "the coverage and the official listing - with no year in its URL",
+       rc == 0 and "JUL012099_02B2203   krokai fetch-aao JUL012099_02B2203" in out and "2 more" in out
+       and "JUN302099" not in out and "keeps no finding" in out and aao_label_in(out) and X.AUTHORS_SAY in out
+       and "CC BY 4.0" in out and "Changed:" in out and "no row dated" in out and X.LISTING in out
+       and X.FILTER["B2"] in out and urls and not any("y=" in u for u in urls), (rc, out))
+    rcs = {k: run(["aao", "find"] + v) for k, v in {
+        "eb1b": ["eb1b"], "o1a": ["o1a", "awards"], "nope": ["eb1a", "no-such-criterion"], "cat": ["xyz"],
+        "years": ["eb1a", "judging", "--since", "2099", "--until", "2098"], "none": ["eb1a", "exhibitions"],
+        "list": ["eb1a"]}.items()}
+    ok("k270b refusals: EB-1B (B3) and O-1 (D8) are not in the index - named, with uscis.gov's listing and its filter; "
+       "an unknown criterion prints the ids; an unknown category, reversed years -> exit 2; no row -> exit 1 with the "
+       "coverage; the category alone lists its criteria with counts",
+       rcs["eb1b"][0] == 2 and "B3" in rcs["eb1b"][1] and X.FILTER["B3"] in rcs["eb1b"][1]
+       and rcs["o1a"][0] == 2 and "D8" in rcs["o1a"][1] and "fetch-aao" not in rcs["o1a"][1]
+       and rcs["nope"][0] == 2 and "judging (Judging)" in rcs["nope"][1] and rcs["cat"][0] == 2
+       and rcs["years"][0] == 2 and rcs["none"][0] == 1 and "Coverage:" in rcs["none"][1]
+       and "krokai fetch-aao J" not in rcs["none"][1] and rcs["list"][0] == 0
+       and re.search(r"judging\s+3\s+Judging", rcs["list"][1]) is not None, rcs)
+    bad = os.path.join(root, "short.tsv")
+    rc3, out3 = run(["aao", "find", "eb1a", "judging"], index=bad)
+    rc4, out4 = run(["aao", "find", "eb1a", "judging"], index=os.path.join(root, "absent.tsv"))
+    ok("k270b a damaged or missing index: exit 3, nothing listed from it",
+       rc3 == 3 and rc4 == 3 and "cannot be read" in out3 and "fetch-aao J" not in out3 + out4, (rc3, out3, rc4, out4))
+
+    try:
+        shipped, err = X.load(), None                    # `_datadir`: the package's own copy, else the clone's
+    except X.Damaged as exc:
+        shipped, err = None, str(exc)
+    cats = sorted({r[2] for r in shipped.rows}) if shipped else []
+    ok("k270b the SHIPPED index reads (clone and wheel): its header names the pinned revision and parquet sha256, its "
+       "categories are EB-1A and EB-2 NIW, every code is a criterion id of the category file",
+       shipped is not None and shipped.meta.get("revision") == X.REVISION
+       and X.PARQUET_SHA256 in shipped.meta.get("file", "") and cats == ["eb1a", "eb2-niw"]
+       and len(shipped.rows) > 1000
+       and all(set(shipped.codes[c].values()) <= set(codes[c]) for c in cats), (err, cats))
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cli_main(["agents", "--petition", "eb1a", "--criterion", "judging"])
+    p1 = buf.getvalue()
+    from krokai import criteria as _cr, petitions as _pe
+    o1 = next(i for i, g, *_ in _cr.ids(_pe.load("o1a")) if g == "criteria")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cli_main(["agents", "--petition", "o1a", "--criterion", o1])
+    p2 = buf.getvalue()
+    ok("k270b the criterion protocol names `krokai aao find <category> <criterion>` where the index holds the category, "
+       "and not for O-1", "krokai aao find eb1a judging" in p1 and "krokai fetch-aao <ID>" in p2
+       and "aao find" not in p2, (p1[-600:], p2[-300:]))
+
+
+def aao_label_in(out):
+    from krokai import aao
+    return aao.LABEL in out
+
+
 def suite_k267_protocol(tmp):
     """K267: `krokai agents --petition <category> [--criterion <id>]` - the research protocol for one criterion, GENERATED
     from the category data so its commands and law addresses cannot drift: every command it prints parses with krokai's
@@ -23377,7 +23552,7 @@ IMPORT_LAYERS = (
     ("the world outside", ("aao", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "cli", "criteria", "protocol", "run")),
+    ("commands", ("__main__", "aao_index", "cli", "criteria", "protocol", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -23668,6 +23843,7 @@ def main():
         suite_k277_quoted_place(tmp)
         suite_k042b_aao(tmp)
         suite_k042e_aao_older(tmp)
+        suite_k270b_aao_find(tmp)
         suite_k044b_pm_history(tmp)
         suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)
