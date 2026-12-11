@@ -8361,7 +8361,8 @@ def suite_k119b_facts_import(tmp):
     ok("k119b: --exhibit gives every row one exhibit - a table with no source column",
        rc_x == 0 and "already F-005" in line(out_x, "row 2"), out_x[-400:])
     try:
-        import fitz as fz
+        from krokai import _pdfengine                      # PyMuPDF by its current name - never the deprecated «fitz»
+        fz = _pdfengine.load()
     except ImportError:
         fz = None
     if fz is None:
