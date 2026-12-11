@@ -36,6 +36,7 @@ from . import exhibit_figures as exf_mod
 from . import exhibit_quote as exq_mod
 from . import exhibit_stages as exs_mod
 from . import facts as facts_mod
+from . import salary as sal_mod
 from . import letters as let_mod
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
@@ -235,7 +236,8 @@ def miss_kind(sites, packs, keymap, unloaded=None):
 ADVISORIES = {"exhibit_quotes": "EXHIBIT QUOTES", "exhibit_figures": "EXHIBIT FIGURES",
               "exhibit_stages": "EXHIBIT STAGES", "subsections": "SUBSECTION",
               "letters_shared": "LETTERS THAT SHARE WORDING",                      # K268b
-              "pm_history": "THE POLICY MANUAL HISTORY"}                           # K044b
+              "pm_history": "THE POLICY MANUAL HISTORY",                           # K044b
+              "salary_comparisons": "SALARY COMPARISONS"}                          # K271b
 
 
 def _advisory(fn, *args, **kwargs):
@@ -444,6 +446,10 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # beside its kind (`exhibit_quote` says why); the verdict, the exit code, the corpus and the address stay as they are.
     exq = _advisory(exq_mod.compare, rows, cfg, printer=printer, quiet=quiet)
     fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
+    # K271b: a sentence citing a banked OWN pay and a banked BENCHMARK, side by side - an advisory (`salary` says
+    # why and what it never says); never a verdict, never the exit code.
+    sal = _advisory(lambda: sal_mod.compare(fres, facts_mod.read_bank(cfg.abs(cfg["fact_bank"])),
+                                            sal_mod.quote_bank(cfg.abs(cfg["bank"]))))
     # 🔴 K180b: a sentence with no [F-nnn] that cites ONE exhibit has its dates, amounts and numbers held to that
     # exhibit's text - an advisory (`exhibit_figures` says why and what it cannot see), never a verdict or the exit code.
     exf = _advisory(exf_mod.compare, docs, cfg, packs, printer=printer, quiet=quiet)
@@ -497,6 +503,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "exhibit_figures": exf,                               # K180b
             "exhibit_stages": exs,                                # K222b
             "letters_shared": lets,                               # K268b
+            "salary_comparisons": sal,                            # K271b
             "subsections": subs,                                  # K198b
             "currency": cur,                                      # K193b
             "editions": eds, "decisions": decs, "federal": fed,
@@ -1316,6 +1323,9 @@ def print_summary(res, lang="en", printer=print):
     for ln in facts_mod.console_lines(res.get("facts")):
         printer(ln)
     ab_bad += facts_mod.red_count(res.get("facts"))
+    failed = _advisory_failed(res, "salary_comparisons")          # K271b: advisory - never added to ab_bad
+    for ln in ([failed] if failed else sal_mod.console_lines(res.get("salary_comparisons"))):
+        printer(ln)
     # K025: advisory too - a quotation that reads differently in another copy of its source.
     cc = copy_counts(res)
     if cc["disagree"]:
@@ -1442,6 +1452,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
     md += facts_mod.report_md(res.get("facts"))                   # K046
+    md += _advisory_md(res, "salary_comparisons", sal_mod.report_md)                       # K271b
     md += _advisory_md(res, "exhibit_quotes", lambda x: exq_mod.report_md(x, res["rows"]))   # K183
     md += _advisory_md(res, "exhibit_figures", exf_mod.report_md)                          # K180b
     md += _advisory_md(res, "exhibit_stages", exs_mod.report_md)                           # K222b
@@ -1573,6 +1584,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "exhibit_figures": res.get("exhibit_figures") or {},                        # K180b
                "exhibit_stages": res.get("exhibit_stages") or {},                          # K222b
                "letters_shared": res.get("letters_shared") or {},                          # K268b
+               "salary_comparisons": res.get("salary_comparisons") or {},                  # K271b
                "subsections": res.get("subsections") or {},                                # K198b
                "currency": res.get("currency") or {},                                      # K193b
                "editions": res.get("editions") or {},

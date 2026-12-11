@@ -20535,6 +20535,221 @@ def aao_label_in(out):
     return aao.LABEL in out
 
 
+def suite_k271b_salary_comparisons(tmp):
+    """K271b (2026-12-11): a salary comparison's sides are banked facts with declared attributes. K271 part 1 read 20
+    random AAO decisions naming the high-salary criterion: 12 discuss a comparison and name another occupation, an
+    average instead of the top, another measure, place or year; a sentence reader was rejected (46 candidates for 2
+    real comparisons). `facts add --side own|benchmark` banks a side; `check` sets two cited sides side by side, names
+    what differs or is not stated and each declared value its slice does not say, and prints the bank's words for the
+    kind or a ready `bank add` - never a verdict, never the exit code. Invented occupations, SOC codes, years and
+    amounts only (E-1186)."""
+    import json
+    import shutil
+    import subprocess as _sp
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __getattr__(self, k):
+            from krokai import salary
+            return getattr(salary, k)
+    S = _Lazy()
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k271b")
+    root = os.path.join(base, "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def touch(rel, text, at=None):
+        p = os.path.join(at or root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args, at=None):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", at or root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    touch(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability "
+          "must show sustained acclaim in the field of endeavor.\n")
+    touch(os.path.join("exhibits", "C-1 Offer letter.md"), "Offer of employment. Your position is Lattice Fabrication "
+          "Lead (SOC 99-9911) in Nevada. Your annual base salary will be $412,345 for 2031, paid in USD.\n")
+    touch(os.path.join("exhibits", "C-2 Wage survey.md"), "Fabrication Specialists, SOC 99-9911, national figures "
+          "for 2029: the annual mean wage was $301,222.\n")
+    touch(os.path.join("exhibits", "C-3 Pay record.md"), "Pay record. Lattice Fabrication Lead, SOC 99-9911, Nevada: "
+          "annual base salary paid in 2030 was $500,111 in USD.\n")
+    touch(os.path.join("exhibits", "C-4 State wages.md"), "Fabrication Leads, SOC 99-9911, Nevada, 2030: the annual "
+          "90th percentile base wage was $401,999 in USD.\n")
+    touch(os.path.join("exhibits", "C-5 Contract.md"), "Contract. Kiln Tuner, code 99-9921, Oslo: a monthly salary "
+          "of 9,876 NOK in 2030.\n")
+    touch(os.path.join("exhibits", "C-6 Survey site.md"), "Glaze Operators, SOC 99-9931, national: an annual wage of "
+          "$70,123 in 2030.\n")
+    touch("QUOTE-BANK.md", "# QUOTE BANK\n\n## For us\n\n### §P-1 salary comparison - level\n\n| | |\n|---|---|\n"
+          "| **Address** | 6 USCIS-PM F.2 |\n| **What this does NOT prove** | that any figure above it is high in "
+          "the field |\n\n> Fixture words about the level of a benchmark, kept for a test only.\n")
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}, {"tier": "C", "label": "notes", "path": "notes"}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    adds = [
+        ("F-001", "C-1", "Your position", "in USD.", ["--side", "own", "--occupation", "Lattice Fabrication Lead",
+         "--soc", "99-9911", "--unit", "year", "--pay", "base", "--period", "2031", "--prospective", "--place",
+         "Nevada", "--currency", "USD", "--source-kind", "contract"]),
+        ("F-002", "C-2", "Fabrication Specialists", "$301,222.", ["--side", "benchmark", "--occupation",
+         "Fabrication Specialists", "--soc", "99-9911", "--unit", "year", "--pay", "base,bonus", "--period", "2029",
+         "--place", "national", "--currency", "USD", "--statistic", "mean", "--source-kind", "government"]),
+        ("F-003", "C-3", "Lattice Fabrication Lead", "in USD.", ["--side", "own", "--soc", "99-9911", "--unit",
+         "year", "--pay", "base", "--period", "2030", "--place", "Nevada", "--currency", "USD"]),
+        ("F-004", "C-4", "Fabrication Leads", "in USD.", ["--side", "benchmark", "--soc", "99-9911", "--unit", "year",
+         "--pay", "base", "--period", "2030", "--place", "Nevada", "--currency", "USD", "--statistic",
+         "percentile-90", "--source-kind", "government"]),
+        ("F-005", "C-5", "Kiln Tuner", "in 2030.", ["--side", "own", "--occupation", "Kiln Tuner", "--soc", "99-9921",
+         "--unit", "month", "--pay", "base", "--period", "2030", "--place", "Oslo", "--currency", "NOK"]),
+        ("F-006", "C-6", "Glaze Operators", "in 2030.", ["--side", "benchmark", "--soc", "99-9931", "--unit", "year",
+         "--period", "2030", "--place", "national", "--currency", "USD"]),
+    ]
+    logs = {}
+    for fid_, ex, a_, b_, extra in adds:
+        logs[fid_] = kro("facts", "add", "--exhibit", ex, "--from", a_, "--to", b_, "--id", fid_, "--apply", *extra)
+    s1 = "The offered annual base salary of $412,345 exceeds the annual mean wage of $301,222 [F-001, F-002]."
+    s2 = "Her 2030 annual base salary of $500,111 stands above the 90th percentile of $401,999 [F-003; F-004]."
+    s4 = "The monthly salary of 9,876 NOK is set beside an annual wage of $70,123 [F-005, F-006]."
+    touch(os.path.join("case", "letter.md"), "\n\n".join([s1, s2, s4, ""]))
+    touch(os.path.join("notes", "n.md"), "Her salary of $412,345 [F-001] tops the mean of $301,222 [F-002].\n")
+    bad1 = kro("facts", "add", "--exhibit", "C-1", "--from", "Your position", "--to", "in USD.", "--soc", "99-9911",
+               "--apply")
+    bad2 = kro("facts", "add", "--exhibit", "C-1", "--from", "Your position", "--to", "in USD.", "--side", "own",
+               "--soc", "ninety", "--apply")
+    bank_text = io.open(os.path.join(root, "facts", "FACT-BANK.md"), encoding="utf-8").read() \
+        if os.path.isfile(os.path.join(root, "facts", "FACT-BANK.md")) else ""
+    chk("k271b: facts add writes each side's attributes into its entry (Side, SOC, Pay, Period, Prospective ...)",
+        lambda: (all(logs[i][0] == 0 for i in logs) and "- Side: own\n- Occupation: Lattice Fabrication Lead\n"
+                 "- SOC: 99-9911\n- Unit: year\n- Pay: base\n- Period: 2031\n- Prospective: yes\n- Place: Nevada\n"
+                 "- Currency: USD\n- Source kind: contract\n" in bank_text,
+                 [(i, l[0], l[1][-200:]) for i, l in logs.items() if l[0]] or bank_text[:600]))
+    chk("k271b: facts add refuses an attribute without --side and a malformed SOC code - nothing written",
+        lambda: (bad1[0] == 2 and "--side own or --side benchmark" in bad1[1] and bad2[0] == 2 and "NN-NNNN" in bad2[1]
+                 and bank_text.count("### F-") == 6, (bad1, bad2, bank_text.count("### F-"))))
+    chk("k271b: facts add names a declared value its slice does not say (F-002 pay «base, bonus»: no bonus there)",
+        lambda: ("the slice does not say it" in logs["F-002"][1].split("pay", 1)[-1].split("\n", 1)[0]
+                 and "the slice does not say it" not in logs["F-001"][1], logs["F-002"][1][-500:]))
+
+    out = os.path.join(base, "m-out")
+    rc1, log1 = kro("check", "--out", out)
+    res = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8")) \
+        if os.path.isfile(os.path.join(out, "result.json")) else {}
+    rep = io.open(os.path.join(out, "REPORT.md"), encoding="utf-8").read() \
+        if os.path.isfile(os.path.join(out, "REPORT.md")) else ""
+    cs = (res.get("salary_comparisons") or {}).get("comparisons") or []
+    by = {(c["own"], c["benchmark"], c["file"].replace("\\", "/")): c for c in cs}
+    c1, c2 = by.get(("F-001", "F-002", "case/letter.md"), {}), by.get(("F-003", "F-004", "case/letter.md"), {})
+    c4 = by.get(("F-005", "F-006", "case/letter.md"), {})
+    st = lambda c: {r["row"]: r["state"] for r in c.get("rows") or ()}                # noqa: E731
+    chk("k271b: result.json `salary_comparisons` holds the four sentences that cite an own and a benchmark side "
+        "(one marker or two)", lambda: (len(cs) == 4 and c1 and c2 and c4 and any(c["markers"] == 2 for c in cs),
+                                         [(c["own"], c["benchmark"], c["file"], c["markers"]) for c in cs]))
+    chk("k271b: a side's declared value its slice does not say is named - console, REPORT.md, result.json",
+        lambda: ({"id": "F-002", "attribute": "pay", "value": "base, bonus"} in c1.get("unsaid", [])
+                 and "F-002 pay «base, bonus» not in its slice" in log1
+                 and "🟡 F-002 pay «base, bonus»: its slice does not say it" in rep, (c1.get("unsaid"), log1[-900:])))
+    chk("k271b: what differs is named - measure (pay), period, place; an average is named; titles with ONE SOC code "
+        "are not called different", lambda: (st(c1) == {"occupation": "same", "unit": "same", "pay": "differ",
+                                                         "period": "differ", "place": "differ", "currency": "same",
+                                                         "statistic": "named", "source": "shown"}, st(c1)))
+    chk("k271b: another SOC code, another unit, another currency, an unstated statistic and source kind are named",
+        lambda: (st(c4) == {"occupation": "differ", "unit": "differ", "pay": "not stated", "period": "same",
+                            "place": "differ", "currency": "differ", "statistic": "not stated",
+                            "source": "not stated"}, st(c4)))
+    chk("k271b: the same values print no difference line (console «nothing named», no flag in REPORT.md's table)",
+        lambda: (set(st(c2).values()) <= {"same", "shown"} and "F-003 own | F-004 benchmark - nothing named" in log1
+                 and "**differ**" not in rep.split("F-003 (own)")[1].split("###")[0], (st(c2), log1[-900:])))
+    chk("k271b: the bank's words are printed when banked (level), else a ready `bank add` (occupation, unit, "
+        "currency, source) or the AAO pointer (period, place)",
+        lambda: ("statistic - from your bank: §P-1 (for us) 6 USCIS-PM F.2: «Fixture words about the level" in rep
+                 and all('--claim "salary comparison - %s" --from "%s"' % (k, S._PM[k][0]) in rep
+                         for k in ("occupation", "unit", "currency", "source"))
+                 and "the Policy Manual lists no period consideration" in rep
+                 and "krokai aao find eb1a high-salary" in rep, rep[rep.find("## Salary"):][:1500]))
+    chk("k271b: REPORT.md carries «Salary comparisons» with the sides side by side; the console names the section",
+        lambda: ("## Salary comparisons" in rep and "| | F-001 own | F-002 benchmark | |" in rep
+                 and "SALARY COMPARISONS: 4 sentence(s)" in log1 and "| period | 2031 (prospective) | 2029 |" in rep,
+                 log1[-600:]))
+    chk("k271b: two markers in one sentence: the console says to cite both sides in ONE marker",
+        lambda: ("cite both in ONE marker at the sentence end" in log1, log1[-600:]))
+
+    # --- never a verdict: the same matter without the sides' attribute lines - the exit code and every fact verdict
+    plain = os.path.join(base, "plain")
+    shutil.copytree(root, plain)
+    fb = os.path.join(plain, "facts", "FACT-BANK.md")
+    keep = []                                       # on main no entry is written: the pins stay red, no crash
+    if os.path.isfile(fb):
+        keep = [ln for ln in io.open(fb, encoding="utf-8").read().split("\n") if not re.match(
+            r"- (Side|Occupation|SOC|Unit|Pay|Period|Prospective|Place|Currency|Statistic|Source kind): ", ln)]
+    touch(os.path.join("facts", "FACT-BANK.md"), "\n".join(keep), at=plain)
+    out0 = os.path.join(base, "plain-out")
+    rc0, log0 = kro("check", "--out", out0, at=plain)
+    res0 = json.load(io.open(os.path.join(out0, "result.json"), encoding="utf-8")) \
+        if os.path.isfile(os.path.join(out0, "result.json")) else {}
+    verd = lambda r: sorted((f["file"], f["line"], f["verdict"]) for f in r.get("facts") or ())    # noqa: E731
+    chk("k271b: the advisory changes neither the exit code nor a fact verdict, and never prints «not comparable»",
+        lambda: (rc1 == rc0 and verd(res) == verd(res0) and verd(res) and "SALARY COMPARISONS: 4" in log1
+                 and "SALARY COMPARISONS" not in log0
+                 and "comparable" not in (log1 + rep).lower(), (rc1, rc0, verd(res), verd(res0))))
+
+    # --- the rules, one by one
+    def side(**kw):
+        d = {"side": "own", "slice": "x"}
+        d.update(kw)
+        return S.side_of(d)
+    def prosp():                                     # built inside the pin: on main the import fails there, not here
+        o = side(occupation="Kiln Lead", soc="99-9941", unit="year", pay="base", period="2029", prospective="yes",
+                 place="Utah", currency="USD")
+        b = side(side="benchmark", occupation="Kiln Workers", soc="99-9941", unit="year", pay="base", period="2029",
+                 place="Utah", currency="USD", statistic="percentile-90", **{"source kind": "government"})
+        rs = S.rows(o, b)
+        return all(r[3] in ("same", "shown") for r in rs) and rs[3][1] == "2029 (prospective)", rs
+    chk("k271b: a prospective own side is never named for being prospective", prosp)
+
+    def titles():
+        rs = S.rows(side(occupation="Kiln Lead", unit="year"),
+                    side(side="benchmark", occupation="Kiln Workers", unit="year"))
+        return rs[0][3] == "not stated" and "never judges titles" in rs[0][4], rs[0]
+    chk("k271b: titles that differ and no SOC code: «not stated», never «differ» - krokai never judges titles by words",
+        titles)
+    def by_words():
+        hit = {"id": "§P-9", "side": "pro", "address": "6 USCIS-PM F.2", "claim": "x",
+               "quote": "x %s y" % S._PM["occupation"][0]}
+        return (S.words("occupation", [hit])[0] == [hit] and S.words("occupation", [])[1].startswith(
+            "krokai bank add --side pro --address \"6 USCIS-PM F.2\""), S.words("occupation", []))
+    chk("k271b: a bank entry holding the Policy Manual's sentence is found by its opening words, any claim", by_words)
+
+    # --- petition status
+    pet = os.path.join(base, "pet")
+    shutil.copytree(root, pet)
+    shutil.rmtree(os.path.join(pet, "case"))
+    kro("petition", "init", "eb1a", at=pet)
+    rcc, logc = kro("petition", "choose", "high-salary", "--evidence", "F-001", "F-002", at=pet)
+    sec = os.path.join(pet, "case", "petition", "sections", "01-high-salary.md")
+    if os.path.isfile(sec):
+        with io.open(sec, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n" + s1 + "\n")
+    rcs, logs_ = kro("petition", "status", "high-salary", at=pet)
+    chk("k271b: `petition status high-salary` lists the comparisons of its sections, side by side",
+        lambda: (rcc == 0 and rcs == 0 and "salary comparisons in its section(s): 1" in logs_
+                 and "F-001 own | F-002 benchmark" in logs_ and "<- differ" in logs_, (rcc, logc[-300:], logs_[-900:])))
+    from krokai import protocol as PR
+    chk("k271b: the review step of `agents --petition` names the sides' command",
+        lambda: any(k == "comparator" and "--side own|benchmark" in q for k, _n, q, _s in PR.REVIEW))
+
+
 def suite_k267_protocol(tmp):
     """K267: `krokai agents --petition <category> [--criterion <id>]` - the research protocol for one criterion, GENERATED
     from the category data so its commands and law addresses cannot drift: every command it prints parses with krokai's
@@ -23547,7 +23762,7 @@ IMPORT_LAYERS = (
                         "register", "suggest", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
                    "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "letters", "library", "mutations",
-                   "reading",
+                   "reading", "salary",
                    "subsections", "verify")),
     ("the world outside", ("aao", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
@@ -23844,6 +24059,7 @@ def main():
         suite_k042b_aao(tmp)
         suite_k042e_aao_older(tmp)
         suite_k270b_aao_find(tmp)
+        suite_k271b_salary_comparisons(tmp)
         suite_k044b_pm_history(tmp)
         suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)

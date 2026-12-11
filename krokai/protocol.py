@@ -38,8 +38,10 @@ GENERAL = (("Eligibility at filing", "8 C.F.R. § 103.2(b)(1)", "8 C.F.R. part 1
 REVIEW = (
     ("field", "Field drift", "Is the field named here - of the awards, the judging, the publications, the salary "
      "comparison - the field every other section names, not widened, narrowed or renamed mid-argument?", "all"),
-    ("comparator", "Comparator mismatch", "Is every figure compared with others in the same occupation, by the same "
-     "measure (total pay or base pay), for the same year and place?", "all"),
+    ("comparator", "Comparator mismatch", "Is every figure compared with others in the same occupation (its SOC "
+     "code), by the same measure (the rate, the pay parts), for the same period, place and currency, against more "
+     "than an average, from a source that is not user-reported? A salary: bank each side with `krokai facts add "
+     "--side own|benchmark`, cite both in one marker - `krokai check` sets the sides side by side.", "all"),
     ("self-serving", "A self-serving source", "Is any source written, paid for or controlled by the petitioner - an "
      "own site or press release, a count from the petitioner's own account - offered as independent?", "all"),
     ("popularity", "Popularity without a comparator", "Does every count - stars, downloads, citations, views, "

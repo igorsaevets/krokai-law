@@ -86,7 +86,8 @@
   {
    "id": "high-salary",
    "label": "High salary",
-   "address": "8 C.F.R. § 204.5(h)(3)(ix)"
+   "address": "8 C.F.R. § 204.5(h)(3)(ix)",
+   "compares": "salary"
   },
   {
    "id": "commercial-success",

@@ -2241,6 +2241,23 @@ def build_parser():
     q.add_argument("--file", help="the exhibit file, when the id alone does not pick one (refused rather than "
                                   "guessed when 2+ different files carry it)")
     q.add_argument("--id", dest="entry_id", metavar="ID", help="explicit entry id (default: the next free F-nnn)")
+    # K271b: a side of a salary comparison - each value is held to the slice; `check` sets the sides side by side
+    q.add_argument("--side", choices=("own", "benchmark"),
+                   help="a side of a salary comparison: own = the petitioner's pay, benchmark = others in the field")
+    q.add_argument("--occupation", metavar="TITLE", help="the occupation as the exhibit names it")
+    q.add_argument("--soc", metavar="CODE", help="the SOC code (15-1252) - it, not the title, settles the occupation")
+    q.add_argument("--unit", choices=("hour", "day", "week", "month", "year", "project"), help="the rate measured")
+    q.add_argument("--pay", metavar="PARTS", help="the pay parts: base, bonus, commission, stock, benefits, total, "
+                                                  "profit, rent, royalty (a comma list)")
+    q.add_argument("--period", metavar="YEARS", help="the year or span the figure is for: 2024, 2022-2024")
+    q.add_argument("--prospective", action="store_true", help="a salary offered (a contract, a job offer)")
+    q.add_argument("--place", metavar="WORDS", help="where: a country, a state, an area, «national»")
+    q.add_argument("--currency", metavar="CODE", help="ISO code: USD, EUR, INR (any other code: its three letters)")
+    q.add_argument("--statistic", metavar="STAT", help="a benchmark's statistic: mean, median, percentile-N, range, "
+                                                       "top, single")
+    q.add_argument("--source-kind", dest="source_kind",
+                   choices=("government", "survey", "user-reported", "employer", "contract", "pay-record"),
+                   help="what kind of source the figure comes from")
     q.add_argument("--apply", action="store_true", help="write; without it: a full dry-run")
     q.set_defaults(fn=cmd_facts_add)
 

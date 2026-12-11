@@ -13,6 +13,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **SALARY COMPARISONS in `check` - the two sides of a salary comparison, side by side** (K271b). An AI chat's
+  research for the high-salary criterion compared one occupation with another's category, total pay with base
+  salaries, and figures of different years - every number true and quoted right, so every check stayed green.
+  `krokai facts add --side own|benchmark` now banks each side with what the drafter read in its exhibit: the
+  occupation (`--soc` first), the measure (`--unit`, `--pay`), `--period` (`--prospective`), `--place`,
+  `--currency`, and a benchmark's `--statistic` and `--source-kind`; each value is held to the slice, and a value
+  the slice does not say is named. A sentence citing both sides (`[F-001, F-002]`) is set side by side in `check`
+  (console, REPORT.md «Salary comparisons», result.json `salary_comparisons`) and in `petition status` for a
+  salary criterion: each attribute that differs or is not stated is named, with the words for that kind from your
+  bank or a ready `bank add` dry run of the Policy Manual's sentence. Titles are never judged by their words (the
+  SOC code settles the occupation), a prospective salary is never named for being prospective, and nothing here is
+  a verdict or reaches the exit code.
 - **`krokai aao find <category> <criterion> ...` - AAO decisions by criterion, offline** (K270b). A drafter looking
   for AAO non-precedent decisions on one EB-1A criterion or NIW prong had an AI chat naming decisions from memory, or
   uscis.gov's listing, which has no criterion search. krokai now ships a compact index built from the public

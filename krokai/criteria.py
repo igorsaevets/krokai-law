@@ -679,6 +679,16 @@ def _one(cfg, sp, row, packs, printer):
         ev = Evidence(cfg)
         printer("   the text of its section(s) cites %d exhibit id(s), %d with a file" % (
             len(cited), len([c for c in cited if ev.files(c)])))
+    crit = next((c for c in sp.cat.get("criteria") or () if isinstance(c, dict) and c.get("id") == i), {})
+    if where and crit.get("compares") == "salary":           # K271b: the category data names a salary criterion
+        from . import salary
+        from .facts import check_docs, read_bank
+        texts = [(W._rel(sp.section(n)["path"], cfg.root), sp.section(n)["text"].decode("utf-8", "replace"))
+                 for n in where]
+        fres = check_docs(cfg, [("A", rel, body, 0) for rel, body in texts], packs)
+        sres = salary.compare(fres, read_bank(cfg.abs(cfg["fact_bank"])), _bank(cfg))
+        for ln in salary.section_lines(sres, len(fres.get("refs") or [])):
+            printer(ln)
     rows_by_path = {}
     try:
         from .dates import law_rows, _row_line

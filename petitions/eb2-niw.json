@@ -88,7 +88,8 @@
   {
    "id": "salary",
    "label": "Salary showing ability",
-   "address": "8 C.F.R. § 204.5(k)(3)(ii)(D)"
+   "address": "8 C.F.R. § 204.5(k)(3)(ii)(D)",
+   "compares": "salary"
   },
   {
    "id": "membership",

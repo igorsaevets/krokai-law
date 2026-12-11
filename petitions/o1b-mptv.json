@@ -67,7 +67,8 @@
   {
    "id": "high-salary",
    "label": "High salary",
-   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(6)"
+   "address": "8 C.F.R. § 214.2(o)(3)(v)(B)(6)",
+   "compares": "salary"
   }
  ],
  "comparable": [],

@@ -419,6 +419,12 @@ def run_add(a, printer=print):
     if not nfrom or not nto:
         printer("🔴 --from and --to must both carry words of the exhibit.")
         return 2
+    from . import salary                                            # K271b: a side of a salary comparison
+    bad = salary.problems(a)
+    if bad:
+        for line in bad:
+            printer("🔴 %s" % line)
+        return 2
     if a.file:
         path = cfg.abs(a.file)
         if not os.path.isfile(path):
@@ -494,6 +500,17 @@ def run_add(a, printer=print):
     else:
         printer("holds   : %d month(s) or year(s) of a date, %d number value(s)"
                 % (len(held.ym) or len(held.years), len(held.values)))
+    side_lines = salary.entry_lines(a)
+    if side_lines:
+        d = salary.side_of({"side": a.side, **{ln[2:].split(": ", 1)[0].lower(): ln.split(": ", 1)[1]
+                                               for ln in side_lines[1:]}})
+        miss = dict(salary.unsaid({"slice": sl}, d))
+        printer("side    : %s of a salary comparison - `check` sets it beside the other side when one sentence "
+                "cites both: [F-001, F-002]" % a.side)
+        for k in salary.ATTRS:
+            if d.get(k):
+                printer("   %-12s %s%s" % (k, d[k], "   🟡 the slice does not say it - the comparison rests on your "
+                                                    "word there" if k in miss else ""))
     bank_path = cfg.abs(cfg["fact_bank"])
     try:
         with io.open(bank_path, encoding="utf-8") as fh:
@@ -514,9 +531,10 @@ def run_add(a, printer=print):
         cmd += " --to-nth %d" % a.to_nth
     if a.file:
         cmd += ' --file "%s"' % rel
-    entry = ("### %s\n- Exhibit: %s\n- File: %s\n- sha256: %s\n- Page: %s\n- Text layer: %s\n- Sliced: %s - `%s`\n\n"
+    entry = ("### %s\n- Exhibit: %s\n- File: %s\n- sha256: %s\n- Page: %s\n- Text layer: %s\n- Sliced: %s - `%s`\n%s\n"
              "> %s\n\n" % (new, eid, rel.replace("\\", "/"), _sha(path), page_label, layer,
-                           time.strftime("%Y-%m-%d"), cmd.replace("`", "'"), sl))
+                           time.strftime("%Y-%m-%d"), cmd.replace("`", "'"),
+                           "".join(ln + "\n" for ln in side_lines), sl))
     body = bank_text.rstrip("\n") + "\n\n" + entry
     n = len(_ENTRY_RE.findall(body))
     rev = "Fact bank revision: %s - entries: %d" % (time.strftime("%Y-%m-%d"), n)
