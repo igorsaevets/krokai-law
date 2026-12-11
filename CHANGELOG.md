@@ -28,7 +28,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `close` [9] gates on the recorded filing decision under that profile (`close --filing`, the casefile, or a last
   check run with `--filing`), and names it under the default one. An address, a recital, a subsection's meaning,
   the exhibit heuristics, the network advisories and the reading aids stay out of both, each for its measured
-  reason (`krokai/decision.py`).
+  reason (`krokai/decision.py`). Run again on the same six papers (K226c), `compat` changed no exit code and no
+  row, and `filing` passed the evidence quotations each paper's own exhibits hold and sent the defects above to
+  a human.
 - **The run names its BUILD** (K226b): result.json (`"decision"`, `"drafts"` with the sha256 of each draft as
   read), `.krokai/last_check.json` (now version 2) and REPORT.md's «Graded by» carry `git <describe>` from a clone,
   `installed <version>` from an installed package, or `unknown` - a clone of unreleased code used to say the

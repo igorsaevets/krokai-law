@@ -84,6 +84,9 @@ not that the rule is still in force ([what `verified` does not mean](#the-verdic
   holds the dates, amounts and numbers a sentence cites as `[F-012]` to the exhibit they were sliced from.
 - **A filing left unfinished.** An unfilled template placeholder in a filed draft is named, and `close`
   refuses on it.
+- **One decision before filing.** `check --filing` makes the exit code one decision: an evidence quotation
+  passes only when its own exhibit holds the words, and a removed exhibit never passes; `close --filing`
+  gates on it. A plain `check` prints that decision beside its own.
 - **Your sources.** `fetch` and `fetch-precedent` download law byte for byte (a precedent is kept only if
   the party, subject and court you name are in its text); `library --refresh` names the law files the
   publisher has revised; `library --suggest-fetches` prints the download command for every missing source.
@@ -537,7 +540,8 @@ its own, so compare a pincite with it only when the file is the reporter's print
 comparison itself for I&N Dec. and Federal Register citations whose address names the file the words
 were found in: `🔴 PINCITE` on the console and «Pincite and printed page disagree» in REPORT.md when
 the words stand on another page than the pincite names - whatever the verdict, VERIFIED included,
-and never in the exit code (fix the pincite; deleting it would only hide the point's page).
+outside the `--strict` exit code and inside the filing profile's (fix the pincite; deleting it would only
+hide the point's page, and the filing profile reads a deleted pin NOT CHECKED).
 
 **The zone of a decision.** In an I&N Dec. decision `quote` and `check` also name the part the words
 stand in: `zone: the opinion`; `zone: the headnote only, not the opinion` - the summary EOIR adds above
@@ -607,15 +611,27 @@ What a hook or a CI job reads:
 
 | exit | what it means |
 |---|---|
-| `0` | the run finished. Without `--strict` this is the code whatever the report holds - read `REPORT.md` |
-| `1` | `--strict`: something in tiers A+B needs a human (the summary's «needs a human in tiers A+B»). Also: no matter here - no `casefile.json` in this folder or above it |
-| `2` | nothing was graded: the corpus is empty, or the law register exists and cannot be read |
-| `3` | `--strict`: a document in tiers A+B could not be read, so nothing in it was checked |
-| `4` | `--strict`: quotations in tiers A+B name sources you have not downloaded («NOT CHECKED») |
+| `0` | the run finished. Without `--strict` or the filing profile this is the code whatever the report holds - read `REPORT.md` |
+| `1` | `--strict`: something in tiers A+B needs a human (the summary's «needs a human in tiers A+B»). The filing profile: something to fix (its decision line). Also: no matter here - no `casefile.json` in this folder or above it |
+| `2` | nothing was graded: the corpus is empty, the law register exists and cannot be read, or `casefile.json` names a «decision_profile» krokai does not know |
+| `3` | `--strict` or the filing profile: a document in tiers A+B could not be read, so nothing in it was checked |
+| `4` | `--strict`: quotations in tiers A+B name sources you have not downloaded («NOT CHECKED»). The filing profile also: evidence quotations their exhibits cannot settle (no answer, or only picture pages / an OCR layer) |
 | `5` | `--strict-address`: a quotation in tiers A+B has no address that can be checked |
 
-When several hold, 2 stops the run before any verdict; `--strict` returns the first of 1, 3 and 4;
-`--strict-address` returns 5 only when none of those did.
+When several hold, 2 stops the run before any verdict; `--strict` and the filing profile return the first
+of 1, 3 and 4; `--strict-address` returns 5 only when none of those did.
+
+**Two decisions, one exit code.** Every `check` prints two decisions, and writes them at the head of
+`REPORT.md`, in `result.json` and in the record `close` reads: `compat` - the `--strict` codes above - and
+`filing`. `check --filing`, or `"decision_profile": "filing"` in `casefile.json`, makes the filing decision
+the exit code. It asks an evidence quotation - the words of a letter, an article, a record - of its own
+exhibit: held there, it passes; flagged in the exhibit's text, it needs a human (1); no exhibit answered,
+or only picture pages or an OCR layer did, it is NOT CHECKED (4). So a deleted exhibit reference or file
+never turns a run green. The filing profile also sends to a human (1) a pincite to another page, a
+headnote's or a separate opinion's words quoted as the opinion's, a decision EOIR's lists name otherwise,
+an unfilled placeholder `close` refuses, and an open marker; a pincite deleted from a bound citation reads
+NOT CHECKED. `close --filing` gates on the filing decision the last `check` recorded, as does a plain
+`close` after a `check --filing`; a record from an older krokai holds none, and `close` says so.
 
 ---
 

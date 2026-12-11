@@ -31,6 +31,15 @@ refuse to restate its own counts here.
 ```
 quote "<the quotation>"    check ONE quotation, right now, against the corpus
 check                      check everything you wrote, before anything is filed
+check --filing             the FILING decision as the exit code (or «decision_profile»:
+                           «filing» in casefile.json): an evidence quotation passes only
+                           when its own exhibit holds it; flagged in the exhibit's text,
+                           a pincite to another page, a headnote's or a separate
+                           opinion's words, EOIR «differs», a placeholder `close`
+                           refuses or an open marker -> 1; no exhibit answered, or only
+                           picture pages / an OCR layer did, or a deleted pin -> 4, NOT
+                           CHECKED - a removed exhibit never passes. Every check prints
+                           both decisions; `close --filing` gates [9] on the recorded one
 check --judge <channel>    opt-in: an HTTP channel's model reads each clean filed
                            quotation against its passage; its doubts go FIRST in part 2
                            of READING-LIST.md. Order only - never a verdict, a REPORT.md
