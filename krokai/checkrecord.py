@@ -16,9 +16,15 @@ stand now:
 - a filed document holding a quotation, and no record, a record of a run that stopped, or a record that did not read
   that document's bytes: 🔴, gated - no check stands behind those words (a document with no quotation `check` would
   examine asks for none: a fresh matter's empty QUOTE-BANK.md is filed tier and must not hold the round red);
-- every filed document read as it stands, and some quotations flagged or not checkable: 🟡, never gated - which
-  verdicts block a filing is one decision for every surface (BACKLOG K226), not this line's;
+- every filed document read as it stands, and some quotations flagged or not checkable: 🟡, never gated under the
+  default profile - which verdicts block a filing is ONE decision (`krokai/decision.py`, K226b), and the record keeps
+  both profiles' counts;
 - every filed document read as it stands, nothing flagged, nothing uncheckable: the only state `close` calls ALL CLEAR.
+
+K226b: under the FILING profile (`close --filing`, casefile.json «decision_profile», or a last check run with
+`--filing`) [9] reads the filing decision the check recorded and gates on it: something to fix, not checked or not
+read -> 🔴; nothing -> OK (an evidence quotation its own exhibit holds clean passes there). A record with no decision
+(a check by an older krokai) is no filing decision: 🔴, check again.
 
 A document is matched by its BYTES, not its name: a version folder copied unchanged into the next round was checked.
 The sources are not compared: the record names no corpus manifest yet (BACKLOG K197) - after a download, `check` again.
@@ -61,17 +67,24 @@ def _rel(path, root):
 def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None):
     """Write the record of this `check` run atomically. Returns None, or why it could not be written (never raises:
     a record that cannot be kept must not cost the user the check itself)."""
-    rec = {"_doc": "krokai (K225): the last `krokai check` of this matter - when, the sha256 of every draft it read, "
-                   "what it could not read, and its tier A + B counts. `krokai close` compares the filed documents "
-                   "with it. File names, hashes and counts only; delete it and `close` asks for a check.",
-           "version": 1, "krokai": __version__, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-           "only": only or None, "tiers": tiers}
+    from .decision import build
+    # K226b (version 2): the build beside the version - a clone of unreleased code said the release before it - and
+    # the decision of both profiles, which `close` [9] reads under the profile it gates with.
+    rec = {"_doc": "krokai (K225, K226b): the last `krokai check` of this matter - when, by which build, the sha256 of "
+                   "every draft it read, what it could not read, its tier A + B counts and its decision under both "
+                   "profiles. `krokai close` compares the filed documents with it. File names, hashes and counts "
+                   "only; delete it and `close` asks for a check.",
+           "version": 2, "krokai": __version__, "build": build(),
+           "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "only": only or None, "tiers": tiers}
     if stopped is not None:
         rec.update(state="stopped", why=stopped)
     else:
         from .verdicts import DANGEROUS, UNCHECKABLE
         shas = res.get("draft_sha256") or {}
         grid = res.get("grid") or {}
+        dec = res.get("decision")
+        if isinstance(dec, dict):
+            rec["decision"] = {k: dec.get(k) for k in ("profile", "compat", "filing")}
         rec.update(state="done",
                    read=[{"tier": t, "file": rel, "sha256": shas[rel]} for t, rel, _n in res.get("per_file") or []
                          if rel in shas],
@@ -111,10 +124,11 @@ def _at(rec):
     return (rec.get("at") or "?").replace("T", " ").replace("Z", " UTC")
 
 
-def judge(cfg, printer=print):
+def judge(cfg, printer=print, filing=False):
     """Print `close`'s [9]. Returns (passes, clean): `passes` False gates `close` (no check stands behind a filed
-    document as it is now); `clean` True only when the last check read every filed document as it stands and left
-    nothing flagged or uncheckable in tier A - the one state the last line may call ALL CLEAR."""
+    document as it is now, or - under the filing profile - the check's filing decision holds something); `clean` True
+    only when the last check read every filed document as it stands and left nothing flagged or uncheckable in tier A
+    (under filing: nothing its filing decision holds) - the one state the last line may call ALL CLEAR."""
     from .drafts import iter_drafts, read_draft as _read_draft   # K194: `check`'s own walk and reader, not `.run`
     from .extract import extract_quotes
 
@@ -175,10 +189,50 @@ def judge(cfg, printer=print):
     c = (rec.get("counts") or {}).get("A") or {}
     flagged, unknown = int(c.get("flagged") or 0), int(c.get("not_checkable") or 0)
     where = rec.get("report")
+    dec = rec.get("decision") if isinstance(rec.get("decision"), dict) else {}
+    fd = dec.get("filing") if isinstance(dec.get("filing"), dict) else None
+    from .decision import profile_of
+    cfg_profile, bad_profile = profile_of(cfg)
+    if bad_profile:
+        printer(head + ": %s  🔴" % bad_profile.replace("; nothing was checked", ""))
+        printer("      Name a profile krokai knows, then run `krokai check`.")
+        return False, False
+    why = ("--filing" if filing else "casefile.json «decision_profile»" if cfg_profile == "filing"
+           else "the last check ran under it" if dec.get("profile") == "filing" else None)
+    if why:
+        # K226b: under the filing profile the check's own filing decision gates - one decision for every surface.
+        if fd is None:
+            printer(head + ": the last check (%s) recorded no filing decision - a check by an older krokai  🔴"
+                    % _at(rec))
+            printer("      Profile filing (%s) reads what the check decided: run `krokai check`." % why)
+            return False, False
+        n_fix, n_not, n_unread = (int(fd.get(k) or 0) for k in ("to_fix", "not_checked", "unread"))
+        from .decision import passed_words
+        n_pass = int(fd.get("passed") or 0)
+        passed = "; " + passed_words(n_pass) if n_pass else ""
+        if n_fix or n_not or n_unread:
+            printer(head + ": read every one as it stands (%s); profile filing (%s): %d to fix, %d not checked, %d "
+                    "document(s) not read  🔴" % (_at(rec), why, n_fix, n_not, n_unread))
+            printer("      Gated under the filing profile - its report's «Decision» says which%s%s."
+                    % ((": " + where) if where else "", passed))
+            return False, False
+        printer(head + ": read every one as it stands (%s); profile filing (%s): nothing to fix, nothing "
+                       "unchecked%s  OK" % (_at(rec), why, passed))
+        return True, True
     if flagged or unknown:
         printer(head + ": read every one as it stands (%s), and left %d quotation(s) for a human, %d not checkable  🟡"
                 % (_at(rec), flagged, unknown))
         printer("      Not gated here - its report decides what to fix%s." % ((": " + where) if where else ""))
+        _filing_line(fd, printer)
         return True, False
     printer(head + ": read every one as it stands (%s), nothing flagged, nothing uncheckable  OK" % _at(rec))
+    _filing_line(fd, printer)
     return True, True
+
+
+def _filing_line(fd, printer):
+    """Under the default profile: what the check's filing decision holds, and the flag that gates on it."""
+    if fd and (fd.get("to_fix") or fd.get("not_checked") or fd.get("unread")):
+        printer("      Under the filing profile the check decided %d to fix, %d not checked, %d document(s) not read - "
+                "`krokai close --filing` gates on it." % (int(fd.get("to_fix") or 0), int(fd.get("not_checked") or 0),
+                                                         int(fd.get("unread") or 0)))

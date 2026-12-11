@@ -1181,8 +1181,12 @@ def suite_verdicts():
     ok("run: print_summary reports the uncheckable count as well as the dangerous one",
        "return ab_bad, ab_unknown" in _src, _src.strip().splitlines()[-1])
     _cli = _insp.getsource(__import__("krokai.cli", fromlist=["cmd_check"]).cmd_check)
+    # K226b: the codes come from ONE decision (krokai/decision.py) - the pin follows them there, and asks the decision
+    # itself for the uncheckable row's own code instead of reading a `return 4` in the command's text.
+    _dec = __import__("krokai.decision", fromlist=["decide"]).decide
     ok("cli: --strict fails on an uncheckable item too, with its own code",
-       "bad, unknown = print_summary" in _cli and "return 4" in _cli)
+       'dec[profile]["code"]' in _cli and _dec({"rows": [{"verdict": "NO_SOURCE_ON_DISK", "sites": [{"tier": "A"}]}]},
+                                              "compat")["code"] == 4)
 
 
 def suite_consult(tmp):
@@ -16983,6 +16987,349 @@ def suite_k225_close_record(tmp):
        out[-400:])
 
 
+def suite_k226b_filing_decision(tmp):
+    """K226b (2026-12-11): ONE decision of what blocks - `krokai/decision.py`. K226 part 1 measured six filed papers:
+    `check --strict` exited 1 on every one, decided by evidence quotations no law corpus holds, while the facts kept
+    out of the exit code held real defects. `compat` (the default) gives today's `--strict` codes; `filing` (`--filing`,
+    `close --filing`, casefile.json «decision_profile») asks an evidence quotation of its own exhibit and adds a pincite
+    to another page, a headnote, an EOIR mismatch, a placeholder and an open marker; removed evidence is NOT CHECKED,
+    never a pass. Invented fixtures only (E-1186)."""
+    import contextlib
+    import hashlib
+    import json as _json
+    import re as _re
+    import subprocess as _sp
+    from krokai.cli import main as cli_main
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __getattr__(self, k):
+            from krokai import decision
+            return getattr(decision, k)
+    D = _Lazy()
+
+    def chk(name, fn):
+        try:
+            got = fn()
+            cond, note = got if isinstance(got, tuple) else (got, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "RAISED %s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    # ---- the decision over synthetic results: each rule's red and green path
+    EV = "evidentiary - attached to Exhibit Z-1 (on its own line), not to a legal citation (fixture)"
+
+    def row(v, tier="A", kind="", **kw):
+        r = {"verdict": v, "sites": [{"tier": tier}], "kind": kind, "detail": kw.pop("detail", ""), "quote": "q"}
+        r.update(kw)
+        return r
+
+    def res(*rows, **kw):
+        out = {"rows": list(rows), "unread": [], "facts": {"refs": []}, "decisions": {"cites": []},
+               "placeholders": {"found": []}, "markers": {"open": [], "gone": []}}
+        out.update(kw)
+        return out
+
+    def exa(verdict="VERIFIED", state="compared", **kw):
+        x = {"id": "Z-1", "state": state, "verdict": verdict if state == "compared" else "", "pictures": False,
+             "ocr": False}
+        x.update(kw)
+        return x
+
+    def cite(status="differs", tier="A"):
+        return {"vol": 99, "page": 901, "status": status, "why": ["tribunal"], "inner": "(BIA 2099)",
+                "name": "Matter of Fixture", "tier": tier, "file": "case/x.md", "cite": "99 I&N Dec. 901"}
+
+    def slot(tier="A", kind="slot", in_quote=False):
+        return {"tier": tier, "file": "case/x.md", "kind": kind, "text": "[date]", "in_quote": in_quote, "context": ""}
+
+    def code(r, p):
+        return D.decide(r, p)["code"]
+
+    def c_compat():
+        from krokai.facts import RED
+        red = next(iter(RED))
+        cases = [(res(row("NOT_FOUND")), 1), (res(row("NO_SOURCE_ON_DISK")), 4), (res(row("VERIFIED")), 0),
+                 (res(row("NOT_FOUND", tier="C")), 0), (res(row("NOT_FOUND", kind=EV)), 1),
+                 (res(row("VERIFIED"), unread=[{"tier": "A", "file": "x", "kind": "not read"}]), 3),
+                 (res(row("VERIFIED"), unread=[{"tier": "A", "file": "x", "kind": "format"}]), 0),
+                 (res(row("NO_SOURCE_ON_DISK"), unread=[{"tier": "B", "file": "x", "kind": "not read"}]), 3),
+                 (res(row("NOT_FOUND"), row("NO_SOURCE_ON_DISK")), 1),
+                 (res(facts={"refs": [{"verdict": red, "tier": "A"}]}), 1),
+                 (res(facts={"refs": [{"verdict": red, "tier": "C"}]}), 0)]
+        got = [code(r, "compat") for r, _w in cases]
+        return got == [w for _r, w in cases], got
+    chk("k226b: compat = `check --strict`'s codes - 1 a flagged row or a red fact in A+B, 3 a document not read (never "
+        "a format file), 4 a source not on disk, 0 below tier B", c_compat)
+
+    every = res(row("VERIFIED", pin=[{"tier": "A", "state": "mismatch"}], zone={"zone": "headnote"}),
+                decisions={"cites": [cite()]}, placeholders={"found": [slot()]},
+                markers={"open": [{"tier": "A", "file": "case/x.md", "gap": 1, "conflict": 0}], "gone": []})
+    chk("k226b: compat keeps every «never in the exit code» fact out - a pincite, a headnote, EOIR, a placeholder, a "
+        "marker: 0", lambda: (code(every, "compat") == 0 and D.decide(every, "compat")["to_fix"] == 0,
+                              D.decide(every, "compat")))
+    chk("k226b: filing blocks the same five - one row (pincite first) + EOIR + placeholder + marker = 4 to fix, exit 1",
+        lambda: (D.decide(every, "filing")["fix"] == {"pincite": 1, "eoir": 1, "placeholder": 1, "marker": 1}
+                 and code(every, "filing") == 1, D.decide(every, "filing")))
+
+    def ev(*answers):
+        return res(row("NOT_FOUND", kind=EV, **({"exhibit": list(answers)} if answers else {})))
+    chk("k226b: filing - an evidence quotation its own exhibit holds clean PASSES (compat still counts it)",
+        lambda: (D.decide(ev(exa("VERIFIED")), "filing")["passed"] == 1 and code(ev(exa("VERIFIED")), "filing") == 0
+                 and code(ev(exa("VERIFIED")), "compat") == 1, D.decide(ev(exa("VERIFIED")), "filing")))
+    chk("k226b: filing - held clean by ONE of two attached exhibits passes", lambda: code(
+        ev(exa("ALTERED"), exa("PUNCTUATION")), "filing") == 0)
+    chk("k226b: filing - flagged by its exhibit's text layer needs a human (1)", lambda: (
+        D.decide(ev(exa("ALTERED")), "filing")["fix"] == {"evidence_flagged": 1} and code(ev(exa("ALTERED")),
+                                                                                         "filing") == 1))
+    chk("k226b: filing - flagged where the exhibit has picture pages: NOT CHECKED (4), not a finding",
+        lambda: D.decide(ev(exa("ALTERED", pictures=True)), "filing")["not"] == {"evidence_pictures": 1}
+        and code(ev(exa("ALTERED", pictures=True)), "filing") == 4)
+    chk("k226b: filing - flagged where the exhibit's text is an OCR layer: NOT CHECKED (4)",
+        lambda: D.decide(ev(exa("NOT_FOUND", ocr=True)), "filing")["not"] == {"evidence_pictures": 1})
+    chk("k226b: REMOVED EVIDENCE - no exhibit attached (the reference deleted): NOT CHECKED (4), never a pass",
+        lambda: (D.decide(ev(), "filing")["not"] == {"evidence_unanswered": 1} and code(ev(), "filing") == 4,
+                 D.decide(ev(), "filing")))
+    chk("k226b: REMOVED EVIDENCE - the exhibit's file deleted («no file») or empty («no text»): NOT CHECKED (4)",
+        lambda: code(ev(exa(state="no file")), "filing") == 4 and code(ev(exa(state="no text")), "filing") == 4
+        and D.decide(ev(exa(state="no file")), "filing")["passed"] == 0)
+    chk("k226b: filing - a law quotation flagged needs a human (1); one citing a source not on disk is NOT CHECKED (4)",
+        lambda: (D.decide(res(row("NOT_FOUND", kind="🔴 legal, and the source IS on this disk")), "filing")["fix"]
+                 == {"law": 1} and code(res(row("NO_SOURCE_ON_DISK")), "filing") == 4))
+    pin_cases = [("mismatch", "A", 1), ("holds", "A", 0), ("mismatch", "C", 0), ("runs on", "A", 0),
+                 ("below first page", "A", 0), ("not compared", "A", 0), ("no pin", "A", 4)]
+    chk("k226b: filing - pincites: «mismatch» in A+B needs a human, «no pin» (a deleted pincite) is NOT CHECKED, the "
+        "soft states and tier C stay out", lambda: (
+            [code(res(row("VERIFIED", pin=[{"tier": t, "state": s}])), "filing") for s, t, _w in pin_cases]
+            == [w for _s, _t, w in pin_cases],
+            [code(res(row("VERIFIED", pin=[{"tier": t, "state": s}])), "filing") for s, t, _w in pin_cases]))
+    chk("k226b: filing - words only in a headnote or a separate opinion need a human; a recital stays out (74 % false)",
+        lambda: [code(res(row("VERIFIED", zone={"zone": "headnote"})), "filing"),
+                 code(res(row("PUNCTUATION", zone={"zone": "separate", "line": "Fixture, dissenting"})), "filing"),
+                 code(res(row("WRONG_SPEAKER", zone={"zone": "opinion"},
+                              detail="the span follows «the commenters argued» - check")), "filing"),
+                 code(res(row("VERIFIED", zone={"zone": "opinion"})), "filing")] == [1, 1, 0, 0])
+    chk("k226b: filing - EOIR «differs» in A+B needs a human; tier C or another status does not",
+        lambda: [code(res(decisions={"cites": [cite()]}), "filing"),
+                 code(res(decisions={"cites": [cite(tier="C")]}), "filing"),
+                 code(res(decisions={"cites": [cite(status="newer")]}), "filing")] == [1, 0, 0])
+    chk("k226b: filing - a placeholder `close` [8] refuses (tier A, outside a quotation) needs a human; a blank, one "
+        "inside a quotation and tier B do not", lambda: [code(res(placeholders={"found": [p]}), "filing") for p in (
+            slot(), slot(kind="blank"), slot(in_quote=True), slot(tier="B"))] == [1, 0, 0, 0])
+    chk("k226b: filing - an open marker in a filed document needs a human; tier B does not", lambda: [
+        code(res(markers={"open": [{"tier": t, "gap": 0, "conflict": 1}]}), "filing") for t in ("A", "B")] == [1, 0])
+    chk("k226b: filing keeps an address out - a clean quotation with no citation beside it changes nothing",
+        lambda: code(res(row("VERIFIED", address={"status": "NO_NEARBY_CITATION"})), "filing") == 0)
+    chk("k226b: a row counts once, under its first reason - a pincite AND a headnote on one quotation = 1 to fix",
+        lambda: (D.decide(res(row("VERIFIED", pin=[{"tier": "A", "state": "mismatch"}], zone={"zone": "headnote"})),
+                          "filing")["to_fix"] == 1))
+    chk("k226b: the codes' order - to fix before not read before not checked",
+        lambda: [code(res(row("NOT_FOUND", kind=EV, exhibit=[exa("ALTERED")]), row("NO_SOURCE_ON_DISK")), "filing"),
+                 code(res(row("NO_SOURCE_ON_DISK"), unread=[{"tier": "A", "file": "x", "kind": "not read"}]),
+                      "filing")] == [1, 3])
+    chk("k226b: a result.json read back (its «facts» is the refs list) decides as the run did", lambda: (
+        D.decide(res(row("VERIFIED"), facts=[{"verdict": next(iter(__import__("krokai.facts").facts.RED)),
+                                              "tier": "A"}]), "compat")["code"] == 1))
+    chk("k226b: the profile - --filing, else casefile.json «decision_profile», else compat; an unknown one is a "
+        "problem",
+        lambda: (D.profile_of({}, True) == ("filing", None) and D.profile_of({"decision_profile": "filing"})[0]
+                 == "filing" and D.profile_of({})[0] == "compat" and D.profile_of({"decision_profile": "compat"})[0]
+                 == "compat" and D.profile_of({"decision_profile": "filling"})[0] is None
+                 and "filling" in (D.profile_of({"decision_profile": "filling"})[1] or "")))
+    chk("k226b: the console - under compat the filing decision's own line; under filing a pincite / placeholder adds "
+        "the line that overrides «never in the exit code»", lambda: (
+            any(ln.startswith("filing profile (`check --filing` makes it the exit code): 4 to fix")
+                for ln in D.console_lines(D.both(every, "compat")))
+            and any("describes the default profile" in ln for ln in D.console_lines(D.both(every, "filing")))
+            and not any("describes the default profile" in ln
+                        for ln in D.console_lines(D.both(ev(exa("ALTERED")), "filing")))))
+
+    # ---- the build: a clone names its commit, anything else says what it cannot prove
+    pk = os.path.join(tmp, "k226b", "pkg-plain", "krokai")
+    pg = os.path.join(tmp, "k226b", "pkg-git", "krokai")
+    os.makedirs(pk)
+    os.makedirs(pg)
+    os.makedirs(os.path.join(tmp, "k226b", "pkg-git", ".git"))
+    chk("k226b: build - a copy of the package with no git and no distribution owning it says «unknown», never a "
+        "version it cannot prove", lambda: (D._build_at(pk).startswith("unknown"), D._build_at(pk)))
+    chk("k226b: build - a folder beside a .git is read as a clone (describe, or why it failed)",
+        lambda: (D._build_at(pg).startswith(("git ", "a git clone")), D._build_at(pg)))
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if os.path.exists(os.path.join(repo, ".git")):
+        chk("k226b: build - this clone names its commit («git <describe>»)", lambda: (D.build().startswith("git "),
+                                                                                     D.build()))
+
+    # ---- the command line: check, REPORT.md, result.json, the record, close
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    m = os.path.join(tmp, "k226b", "m")
+    p = _sp.run([sys.executable, "-m", "krokai", "init", m], cwd=repo, env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=240)
+    if p.returncode != 0:
+        ok("k226b: init failed - the command-line pins were skipped", False, (p.stdout or "")[-200:])
+        return
+
+    def w(rel, text):
+        q = os.path.join(m, rel)
+        os.makedirs(os.path.dirname(q), exist_ok=True)
+        io.open(q, "w", encoding="utf-8", newline="\n").write(text)
+
+    def cli(args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(args)
+            except SystemExit as e:
+                rc = e.code
+        return int(rc or 0), buf.getvalue().replace(chr(92), "/")
+    runs = [0]
+
+    def check(*flags):
+        runs[0] += 1
+        out = os.path.join(tmp, "k226b", "o%d" % runs[0])
+        rc, con = cli(["check", "--dir", m, "--out", out] + list(flags))
+        rp, rr = os.path.join(out, "result.json"), os.path.join(out, "REPORT.md")
+        rj = _json.loads(io.open(rp, encoding="utf-8").read()) if os.path.exists(rp) else {}
+        return rc, con, rj, io.open(rr, encoding="utf-8").read() if os.path.exists(rr) else ""
+
+    def close(*flags):
+        return cli(["close", "--dir", m] + list(flags))
+
+    def casefile(profile):
+        cf = os.path.join(m, "casefile.json")
+        data = _json.loads(io.open(cf, encoding="utf-8").read())
+        if profile is None:
+            data.pop("decision_profile", None)
+        else:
+            data["decision_profile"] = profile
+        io.open(cf, "w", encoding="utf-8", newline="\n").write(_json.dumps(data, indent=1))
+
+    w(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h)(3) Initial evidence. A petition for an alien "
+      "of extraordinary ability must be accompanied by evidence that the alien has sustained national or international "
+      "acclaim and that the achievements have been recognized in the field of expertise.\n")
+    idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
+    w(os.path.join("law", "INDEX.md"), idx + "\n| 8 CFR 204.5 | petitions | `8CFR-204.md` | 2026 | |\n")
+    fill = (" This fixture document was prepared for an invented fixture matter only. It describes invented fixture "
+            "events on an invented coast, and none of its people or places are real.") * 2
+    q7 = "the fixture society honoured her work with its silver lantern award for coastal fixture research"
+    q8 = "her fixture surveys of the northern estuary changed how the regional board counts migrating birds"
+    ql = "must be accompanied by evidence that the alien has sustained national or international acclaim"
+    w(os.path.join("exhibits", "Q-7 Fixture society newsletter.md"), "# Q-7\n\nThe fixture text says: %s.%s\n"
+      % (q7, fill))
+    w(os.path.join("exhibits", "Q-8 Fixture estuary report.md"), "# Q-8\n\nThe fixture text says: %s.%s\n"
+      % (q8.replace("northern estuary", "southern estuary"), fill))
+    gap = "\n\n" + ("The fixture record was long, and the parties briefed every fixture issue at length before the "
+                    "fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    s7 = 'The fixture society wrote that "%s." (Exhibit Q-7)' % q7
+    s8 = 'The fixture report found that "%s." (Exhibit Q-8)' % q8
+    sl = 'A petition "%s" (8 C.F.R. § 204.5(h)(3)).' % ql
+    letter = os.path.join("case", "letter.md")
+    w(letter, gap.join([s7, s8, sl]) + "\n")
+
+    rc1, con1, rj1, rep1 = check()
+    d1 = rj1.get("decision") or {}
+    chk("k226b: check (compat) exits 0 as before and prints both decisions - its own and the filing line",
+        lambda: (rc1 == 0 and "decision - profile compat (`--strict` makes it the exit code): 2 for a human" in con1
+                 and "filing profile (`check --filing` makes it the exit code): 1 to fix, 0 not checked" in con1,
+                 con1[-900:]))
+    chk("k226b: result.json - both decisions: compat 2 evidence rows, filing 1 flagged by its exhibit + 1 passed",
+        lambda: ((d1.get("compat") or {}).get("fix") == {"evidence": 2}
+                 and (d1.get("filing") or {}).get("fix") == {"evidence_flagged": 1}
+                 and (d1.get("filing") or {}).get("passed") == 1 and d1.get("profile") == "compat", d1))
+    chk("k226b: result.json - the krokai version, the build and the drafts' sha256 as read",
+        lambda: (d1.get("krokai") == __import__("krokai").__version__ and d1.get("build") == D.build()
+                 and any(x.get("file", "").replace(chr(92), "/") == "case/letter.md" and x.get("sha256")
+                         == hashlib.sha256(io.open(os.path.join(m, letter), "rb").read()).hexdigest()
+                         for x in rj1.get("drafts") or []), (d1.get("build"), rj1.get("drafts"))))
+    chk("k226b: REPORT.md - «Decision» at the head (after the grader, before the corpus), both profiles side by side",
+        lambda: (0 < rep1.find("Graded by **krokai") < rep1.find("## Decision") < rep1.find("Corpus: ")
+                 and "| to fix - a human reads these | 1 | 2 |" in rep1 and "(%s)" % D.build() in rep1, rep1[:1200]))
+    rec = _json.loads(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8").read())
+    chk("k226b: the record `close` reads carries the build and both decisions (counts only)",
+        lambda: (rec.get("build") == D.build() and (rec.get("decision") or {}).get("filing", {}).get("to_fix") == 1
+                 and (rec.get("decision") or {}).get("profile") == "compat" and q7[:30] not in _json.dumps(rec),
+                 str(rec)[:400]))
+    rc, out = close()
+    chk("k226b: close (compat) - [9] 🟡 as before, never gated, and names the filing decision with its flag",
+        lambda: (rc == 0 and "and left 2 quotation(s) for a human, 0 not checkable  🟡" in out
+                 and "Under the filing profile the check decided 1 to fix, 0 not checked, 0 document(s) not read - "
+                     "`krokai close --filing` gates on it." in out, out[-700:]))
+    rc, out = close("--filing")
+    chk("k226b: close --filing - [9] gates on the recorded filing decision (🔴, exit 1, not ALL CLEAR)",
+        lambda: (rc == 1 and "profile filing (--filing): 1 to fix, 0 not checked, 0 document(s) not read  🔴" in out
+                 and "ALL CLEAR" not in out, out[-700:]))
+    rc2, con2, rj2, _r2 = check("--strict")
+    rc3, con3, rj3, _r3 = check("--filing")
+    chk("k226b: --strict (compat) exits 1 as main did; --filing exits 1 - each the code its own decision names",
+        lambda: (rc2 == 1 and rc3 == 1 and D.decide(rj2, "compat")["code"] == rc2 and D.decide(rj3, "filing")["code"]
+                 == rc3 and "🔴 decision - profile filing (the exit code): 1 to fix" in con3, (rc2, rc3, con3[-500:])))
+
+    w(letter, gap.join([s7, sl]) + "\n")
+    rc4, con4, rj4, _r4 = check("--strict")
+    rc, out = close()
+    rc5, con5, _rj5, _r5 = check("--filing")
+    rcc, outc = close()
+    chk("k226b: the evidence fixed - --strict still exits 1 (compat counts the evidence quotation), --filing exits 0: "
+        "its own exhibit holds it", lambda: (rc4 == 1 and rc5 == 0 and "✅ decision - profile filing (the exit code): "
+                                            "0 to fix, 0 not checked, 0 documents not read; 1 evidence quotation(s) "
+                                            "passed - their own exhibit holds them" in con5, (rc4, rc5, con5[-400:])))
+    chk("k226b: close after check --filing reads the recorded profile - [9] OK under filing and ALL CLEAR",
+        lambda: (rcc == 0 and "profile filing (the last check ran under it): nothing to fix, nothing unchecked; 1 "
+                              "evidence quotation(s) passed - their own exhibit holds them  OK" in outc
+                 and outc.rstrip().endswith("ALL CLEAR"), outc[-600:]))
+    chk("k226b: ... while the same matter under compat stays 🟡, not gated (close after check --strict)",
+        lambda: (rc == 0 and "and left 1 quotation(s) for a human, 0 not checkable  🟡" in out
+                 and "Under the filing profile" not in out, out[-500:]))
+
+    w(letter, gap.join([s7.replace(" (Exhibit Q-7)", ""), sl]) + "\n")
+    rc6, con6, rj6, _r6 = check("--filing")
+    chk("k226b: REMOVED EVIDENCE - the exhibit reference deleted: --filing exits 4 (NOT CHECKED), never 0",
+        lambda: (rc6 == 4 and (rj6.get("decision") or {}).get("filing", {}).get("not") == {"evidence_unanswered": 1},
+                 (rc6, (rj6.get("decision") or {}).get("filing"))))
+    w(letter, gap.join([s7, sl]) + "\n")
+    ex7 = os.path.join(m, "exhibits", "Q-7 Fixture society newsletter.md")
+    keep7 = io.open(ex7, encoding="utf-8").read()
+    os.remove(ex7)
+    rc7, _c7, rj7, _r7 = check("--filing")
+    w(os.path.join("exhibits", "Q-7 Fixture society newsletter.md"), keep7)
+    chk("k226b: REMOVED EVIDENCE - the exhibit's file deleted: --filing exits 4 (NOT CHECKED), never 0",
+        lambda: (rc7 == 4 and (rj7.get("decision") or {}).get("filing", {}).get("passed") == 0, rc7))
+
+    w(letter, gap.join([sl, "Date: [filing date]", "[MISSING: the fixture award certificate]"]) + "\n")
+    rc8, _c8, rj8, _r8 = check("--strict")
+    rc9, con9, rj9, _r9 = check("--filing")
+    chk("k226b: a placeholder and an open marker in a filed draft - --strict exits 0 as before (never in its code), "
+        "--filing exits 1 and names both", lambda: (
+            rc8 == 0 and rc9 == 1 and (rj9.get("decision") or {}).get("filing", {}).get("fix") == {"placeholder": 1,
+                                                                                                  "marker": 1}
+            and "describes the default profile" in con9, (rc8, rc9, (rj9.get("decision") or {}).get("filing"))))
+
+    w(letter, gap.join([s7, s8, sl]) + "\n")
+    casefile("filing")
+    rca, cona, _rja, _ra = check()
+    rcb, outb = close()
+    chk("k226b: casefile.json «decision_profile»: «filing» - a plain check exits with the filing code, a plain close "
+        "gates", lambda: (rca == 1 and "🔴 decision - profile filing" in cona and rcb == 1
+                          and "profile filing (casefile.json «decision_profile»): 1 to fix" in outb, (rca, rcb)))
+    casefile("filling")
+    rcx, conx, _rjx, _rx = check()
+    rcy, outy = close()
+    chk("k226b: an unknown profile stops check (exit 2, nothing checked) - never a silent compat; close refuses",
+        lambda: (rcx == 2 and "casefile.json «decision_profile» is 'filling'" in conx and rcy == 1, (rcx, rcy,
+                                                                                                     conx[-300:])))
+    casefile(None)
+    check()
+    rp = os.path.join(m, ".krokai", "last_check.json")
+    old = _json.loads(io.open(rp, encoding="utf-8").read())
+    old.pop("decision", None)
+    io.open(rp, "w", encoding="utf-8", newline="\n").write(_json.dumps(old))
+    rcz, outz = close("--filing")
+    chk("k226b: a record with no decision (an older krokai) is no filing decision - close --filing refuses",
+        lambda: (rcz == 1 and "recorded no filing decision - a check by an older krokai  🔴" in outz, outz[-400:]))
+    rcd, _cd = cli(["check", "--dir", m])
+    dirs = sorted(d for d in os.listdir(os.path.join(m, "reports")) if d.startswith("check-"))
+    chk("k226b: the default report folder is named to the second - two checks in one minute no longer share one",
+        lambda: (bool(dirs) and all(_re.match(r"check-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}$", d) for d in dirs), dirs))
+
+
 def suite_k111b_pincite(tmp):
     """K111b (2026-12-06): the draft's pincite against the printed page of the match. Before: `check` named the printed
     page («PDF page 2 of 5, printed page 297») and nothing compared it with the pincite beside the quotation, so the
@@ -23941,7 +24288,7 @@ IMPORT_LAYERS = (
     ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
-    ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "exhibit_check",
+    ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "exhibit_check",
                    "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "letters", "library", "mutations",
                    "reading", "salary",
                    "subsections", "verify")),
@@ -24225,6 +24572,7 @@ def main():
         suite_k178_fact_markers(tmp)
         suite_k182_condition_tails(tmp)
         suite_k225_close_record(tmp)
+        suite_k226b_filing_decision(tmp)
         suite_k232_precedents_in_sources(tmp)
         suite_k231_cfr_file_names(tmp)
         suite_k180b_exhibit_figures(tmp)

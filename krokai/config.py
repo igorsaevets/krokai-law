@@ -53,6 +53,7 @@ DEFAULTS = {
     "language": "en",
     "min_quote_length": 45,
     "drop_cyrillic_quotes": False,
+    "decision_profile": "compat",                                  # K226b: krokai/decision.py
     "cache_dir": None,
     "skip_dirs": [".git", "node_modules", "__pycache__", ".venv", "venv",
                   ".playwright-mcp", "archive", "_archive"],
@@ -121,6 +122,13 @@ TEMPLATE = {
     "_drop_cyrillic_quotes": "Set true when you work in Russian but the law is in English: it stops "
                              "your own commentary being checked against a corpus of US statutes.",
     "drop_cyrillic_quotes": False,
+    "_decision_profile": "Which facts block: \"compat\" - `check --strict` decides as it always has (an evidence "
+                         "quotation no law corpus holds counts as a miss); \"filing\" - `check` and `close` gate on "
+                         "the filing decision: an evidence quotation goes by its own exhibit (held clean there it "
+                         "passes, with no answer it is NOT CHECKED), and a pincite to another page, a headnote quoted "
+                         "as the opinion, an EOIR mismatch, an unfilled placeholder and an open marker need a human. "
+                         "Set \"filing\" when the matter is being prepared for filing.",
+    "decision_profile": "compat",
 
     "cache_dir": None,
     "skip_dirs": DEFAULTS["skip_dirs"],

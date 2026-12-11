@@ -231,12 +231,19 @@ def cmd_check(a):
                      print_editions)
 
     cfg = load(a.dir)
+    from . import checkrecord, decision
+    # K226b: the profile that decides the exit code - `--filing`, else casefile.json «decision_profile» (compat). A
+    # profile krokai does not know stops the run: a silent compat would gate less than the matter asked for.
+    profile, why = decision.profile_of(cfg, getattr(a, "filing", False))
+    if why:
+        print("🔴 %s" % why)
+        checkrecord.write(cfg.root, only=a.only, tiers=a.tiers, stopped=why)
+        return 2
     for kind, p in cfg.missing_paths():
         print("🔴 configured %s folder does not exist: %s" % (kind, p))
     from .precedent import print_saved_outside
     print_saved_outside(cfg)                    # K232: decisions an older fetch-precedent left outside «sources»
     res = scan_matter(cfg, only=a.only, tiers=a.tiers, quiet=a.quiet)
-    from . import checkrecord
     if res is None:
         # K225: a run that stopped is recorded too - `close` must not read an older run's verdicts as today's.
         checkrecord.write(cfg.root, only=a.only, tiers=a.tiers,
@@ -259,9 +266,15 @@ def cmd_check(a):
     aao_pass(a, cfg, res)                       # K042b: AAO non-precedent decisions - opt-in network; never in it either
     from .pmhistory import check_pass as pmh_pass
     pmh_pass(a, cfg, res)                       # K044b: the Policy Manual history - opt-in network; never in it either
-    bad, unknown = print_summary(res, cfg["language"])
+    print_summary(res, cfg["language"])
+    # K226b: ONE decision of what blocks (krokai/decision.py) - the exit code below, REPORT.md's head, result.json and
+    # the record `close` reads; the other profile's line is printed too, so the filing decision reaches every run.
+    res["decision"] = dec = decision.both(res, profile)
+    for ln in decision.console_lines(dec):
+        print(ln)
+    # K226b: to the second - two checks in one minute wrote one folder, the second over the first
     out = a.out or os.path.join(cfg.root, "reports",
-                                "check-" + __import__("time").strftime("%Y-%m-%d-%H%M"))
+                                "check-" + __import__("time").strftime("%Y-%m-%d-%H%M%S"))
     path = write_report(res, cfg, out, cfg["language"])
     print("\nreport -> %s" % path)
     if res.get("reading"):                      # K047: the reading list, beside REPORT.md
@@ -278,18 +291,18 @@ def cmd_check(a):
     # to ignore the second entirely, so a quotation citing a source you do not have exited 0 - and
     # the exit code is what a hook and a CI job read. A number a person can see and a machine
     # cannot is half a signal.
-    if a.strict and bad:
-        return 1
     # 🔴 K109: 3 = a document in tiers A+B whose text could not be read - nothing in it was checked. Not K023's
     # «never in the exit code»: that rule covers what a drafter CHOSE (a short quoted term, a paraphrase), where a gate
     # would reward deleting citations; no drafting choice makes a filed document unreadable, and nothing is gained by
     # gaming it. check-exhibits has gated an unread petition since R77 F-E (exit 1, no escape flag), and linters draw
     # the same line: ShellCheck exits 2 when «some files could not be processed», ruff reports an unreadable file as
     # error E902. A file in a format `check` does not read is named, never gated (scan_matter says why).
-    if a.strict and any(u["tier"] in ("A", "B") and u["kind"] != "format" for u in res.get("unread") or []):
-        return 3
-    if a.strict and unknown:
-        return 4
+    # 🔴 K226b: the codes come from ONE decision (krokai/decision.py) - `compat` gives exactly the codes above under
+    # `--strict`; `filing` (`--filing` or the casefile) gates by itself, with the same codes over its own facts.
+    if a.strict or profile == "filing":
+        code = dec[profile]["code"]
+        if code:
+            return code
     # 🔴 R77 (#340, orglm53/lunapro): the address layer's own doctrine - "NO_NEARBY_CITATION on
     # something you file means do not award a green" - was prose without a mechanism: nothing a
     # script reads ever reflected it. Opt-in, because a matter mid-drafting legitimately has
@@ -1718,7 +1731,7 @@ def cmd_close(a):
     clean = False
     try:
         from .checkrecord import judge
-        passes, clean = judge(cfg)
+        passes, clean = judge(cfg, filing=getattr(a, "filing", False))         # K226b: the recorded decision
         if not passes:
             ok = False
     except (SystemExit, Exception) as exc:                            # noqa: BLE001
@@ -2137,6 +2150,12 @@ def build_parser():
     p.add_argument("--strict-address", action="store_true",
                    help="also exit non-zero (5) when a filed-tier quotation has no checkable "
                         "address beside it - 'found somewhere' is not 'found where you said'")
+    p.add_argument("--filing", action="store_true",
+                   help="decide under the FILING profile, and make it the exit code (casefile.json "
+                        "\"decision_profile\": \"filing\" does the same): an evidence quotation goes by its own "
+                        "exhibit - held clean there it passes, with no answer it is NOT CHECKED (4); a pincite to "
+                        "another page, a headnote quoted as the opinion, an EOIR mismatch, an unfilled placeholder "
+                        "and an open marker need a human (1)")
     p.add_argument("--judge", metavar="CHANNEL",
                    help="opt-in: send each clean quotation of the filed documents - its draft sentence, the "
                         "citation and the source passage, through `gate` - to the HTTP channel CHANNEL of "
@@ -2506,6 +2525,9 @@ def build_parser():
     p.set_defaults(fn=cmd_review)
 
     p = common(sub.add_parser("close", help="mechanical end-of-round checks"))
+    p.add_argument("--filing", action="store_true",
+                   help="[9] reads the last check's FILING decision and gates on it (so does casefile.json "
+                        "\"decision_profile\": \"filing\", or a last check run with --filing)")
     p.set_defaults(fn=cmd_close)
 
     p = common(sub.add_parser("doctor", help="what is installed, what is configured, what is missing"))

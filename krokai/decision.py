@@ -1,0 +1,343 @@
+# -*- coding: utf-8 -*-
+"""K226b: which facts block a filing - ONE home for `check`'s exit code, the decision at the head of its REPORT.md and
+result.json, the record `close` reads, and `close` [9].
+
+🔴 K226 (measured, private record K226 part 1, 2026-12-11): every surface decided alone which facts count, and on real
+petitions the one gate that existed was red by construction. Six filed papers (three documents - one petition, one
+letter in three formats, one cover letter in two) run with their exhibit packages: `check --strict` exited 1 on 6 of 6,
+and the exit code was decided by EVIDENCE quotations - words of letters and articles that «a corpus of statutes was
+never going to contain» (the product's own words): 680 of the 725 rows it counted. No petition that quotes its evidence
+could reach green, whatever its law quotations held. Meanwhile the facts `check` computes and keeps out of its exit code
+held three real defects on those papers - a headnote quoted under the opinion's pincite, a decision cited under the
+wrong tribunal, an unfilled «[filing date]» - and none of them moved an exit code. `close` left every flagged quotation
+«not gated», deferring to this one decision.
+
+TWO PROFILES, one function (`decide`):
+
+- `compat` (the default) = today's `check --strict` codes, byte for byte: 1 = a DANGEROUS verdict or a red fact in tiers
+  A+B, 3 = a tier A+B document not read (a format `check` does not read is named, never gated - K109), 4 = a quotation
+  citing a source not on disk. Every «never in the exit code» rule stands for it.
+- `filing` (opt-in: `check --filing`, `close --filing`, or casefile.json «decision_profile»: «filing») reads the same
+  rows, but an EVIDENCE quotation goes by its own exhibit (K183's answer on the row): held clean there -> it passes;
+  flagged where the exhibit has a text layer -> a human; no answer (nothing attached, no file, no text) or flagged where
+  the file has picture pages or an OCR layer -> NOT CHECKED (attach the exhibit, read the page image). To the law's
+  blockers it adds the facts that were real on the measured papers, each already printed red or gated by `close`: a
+  pincite to a page the words are not on (`pincite.LOUD`), words that stand only in a headnote or a separate opinion
+  (`verify.not_own_words`, the two structural kinds), an I&N Dec. citation whose name, year or tribunal differs from
+  EOIR's list, an unfilled placeholder `close` [8] refuses, an open gap marker in a filed document.
+
+🔴 REMOVED EVIDENCE NEVER PASSES. The risk each kept-out rule was written against is a gate that deleting evidence turns
+green. Here an evidence quotation whose exhibit reference or file is deleted gets NO answer - NOT CHECKED, never a pass;
+a pincite deleted from a bound citation reads «no pin» (`pincite.judge`) - NOT CHECKED under filing, never a pass.
+
+KEPT OUT of both profiles, each with its measured reason: an address not standing beside the quotation (on the measured
+petition all but one of such clean law quotations were attributed within 400 characters before or 200 after - by the
+law file's own number, a word naming it, its URL), a recital (`verify.not_own_words` kind «recital»: 74 % false on
+majority sentences, K018e), the meaning of a cited subsection (34 fires, 0 real, K198b), the exhibit figures, stages
+and shared letters (measured false fires, K180c / K222e / K268c), the network advisories (a publisher's list is not
+validity or applicability, and a filing check must not need the network), the reading aids (OCR layers, copies,
+pictures, left-out files: «a clean one may rest on a misread digit, a flagged one may BE the misread»).
+
+Not here: acknowledgments of a false alarm (BACKLOG K295 - no false block a user could not pass honestly was measured),
+a manifest of the sources and exhibits a run read (K197): a decision stands on the evidence as it was when `check` read
+it - after an exhibit changes, `check` again.
+"""
+from __future__ import annotations
+
+import functools
+import os
+import subprocess
+
+from . import __version__
+from . import pincite as pin_mod
+from .verdicts import CLEAN, DANGEROUS, UNCHECKABLE
+
+__all__ = ["PROFILES", "EVIDENCE", "tier_of", "exhibit_answer", "profile_of", "decide", "both", "record",
+           "console_lines", "report_md", "build"]
+
+PROFILES = ("compat", "filing")
+# `run.miss_kind`'s two evidence kinds begin so (K179b: attached to an exhibit / no legal citation anywhere near it) -
+# one home: run.py builds them from this constant, a selftest pins every other kind to NOT begin with it.
+EVIDENCE = "evidentiary - "
+STRUCTURAL = ("headnote", "separate")         # `verify.SPEAKER_KINDS` minus the recital (74 % false - K018e)
+
+# Why a row or a document fact needs a human, and why one is NOT CHECKED - the order a row takes its first reason in.
+FIX = ("law", "evidence", "evidence_flagged", "pincite", "zone", "fact", "eoir", "placeholder", "marker")
+NOT = ("no_source", "evidence_unanswered", "evidence_pictures", "no_pin")
+LABEL = {
+    "law": "law quotations flagged",
+    "evidence": "evidence quotations flagged (a law corpus was never going to hold them)",
+    "evidence_flagged": "evidence quotations their own exhibit does not hold as quoted",
+    "pincite": "pincites naming a printed page the words are not on",
+    "zone": "quotations whose words stand only in a headnote or a separate opinion",
+    "fact": "sentences whose banked fact reads red",
+    "eoir": "I&N Dec. citations whose name, year or tribunal differs from EOIR's list",
+    "placeholder": "unfilled placeholders in filed documents",
+    "marker": "open gap / conflict markers in filed documents",
+    "no_source": "quotations citing a source not on disk",
+    "evidence_unanswered": "evidence quotations no exhibit answered for (none attached, no file, no text)",
+    "evidence_pictures": "evidence quotations flagged where their exhibit has picture pages or an OCR layer",
+    "no_pin": "quotations under a bound citation with no pincite, their words not on its first page",
+}
+WHERE = {                                     # the REPORT.md section that lists each one
+    "law": "the verdict sections below", "evidence": "«Asked of its exhibit»",
+    "evidence_flagged": "«Asked of its exhibit»", "pincite": "«Pincite and printed page disagree»",
+    "zone": "the «Found in» line of each quotation", "fact": "the fact references",
+    "eoir": "«Decisions cited (I&N Dec.)»", "placeholder": "«Unfilled placeholders»", "marker": "the markers section",
+    "no_source": "the verdict sections below", "evidence_unanswered": "«Asked of its exhibit»",
+    "evidence_pictures": "«Asked of its exhibit»", "no_pin": "«Pincite and printed page disagree»",
+}
+DO = {
+    "evidence_unanswered": "put the exhibit reference right after the quotation, the exhibit's file under «exhibits»",
+    "evidence_pictures": "read the page image - the difference may be the picture's or the OCR's, not the drafter's",
+    "no_pin": "add the page the words stand on to the citation",
+    "no_source": "download the cited source (`krokai library --suggest-fetches`)",
+}
+
+
+def tier_of(row):
+    """The row's tier: the highest one any of its sites stands in (A before B before C before D); «?» for none."""
+    ts = {s["tier"][0] for s in row.get("sites") or ()}
+    for t in "ABCD":
+        if t in ts:
+            return t
+    return "?"
+
+
+def exhibit_answer(row):
+    """K183's answers on an evidence row, as one word: «clean» (an exhibit holds the words clean), «text» (flagged by an
+    exhibit read from its text layer), «pictures» (flagged by one with picture pages or an OCR layer - the words may be
+    the picture's), «none» (no exhibit attached, no file, no text, not read)."""
+    cmp_ = [x for x in row.get("exhibit") or () if x.get("state") == "compared"]
+    if any(x.get("verdict") in CLEAN for x in cmp_):
+        return "clean"
+    if not cmp_:
+        return "none"
+    return "pictures" if any(x.get("pictures") or x.get("ocr") for x in cmp_) else "text"
+
+
+def profile_of(cfg, filing=False):
+    """(profile, problem): «filing» when asked by flag, else casefile.json «decision_profile» («compat» by default).
+    `problem` is the line to print when the casefile names a profile krokai does not know - never a silent compat."""
+    if filing:
+        return "filing", None
+    try:
+        p = cfg["decision_profile"]
+    except KeyError:
+        p = None
+    if p is None:
+        return "compat", None
+    if p not in PROFILES:
+        return None, ("casefile.json «decision_profile» is %r - krokai knows %s; nothing was checked"
+                      % (p, " and ".join("«%s»" % x for x in PROFILES)))
+    return p, None
+
+
+def _facts_red(res):
+    """`facts.red_count` - the count `check --strict` has always added - over the in-memory result or a result.json
+    read back (which keeps the refs list itself)."""
+    from .facts import red_count
+    refs = res.get("facts")
+    return red_count(refs if isinstance(refs, dict) else {"refs": refs or []})
+
+
+def _eoir_differs(res):
+    from .eoir import groups
+    return sum(1 for g in groups(res.get("decisions")) if g["status"] == "differs"
+               and any((t or "")[:1] in ("A", "B") for t, _f in g["places"]))
+
+
+def _placeholders(res):
+    from .placeholders import gated
+    return sum(1 for f in (res.get("placeholders") or {}).get("found") or () if f.get("tier") == "A" and gated(f))
+
+
+def _markers(res):
+    return sum(int(o.get("gap") or 0) + int(o.get("conflict") or 0)
+               for o in (res.get("markers") or {}).get("open") or () if o.get("tier") == "A")
+
+
+def _code(to_fix, unread, not_checked):
+    """The order `check --strict` has always tested them in: 1 read these, 3 a document was not read, 4 get a source."""
+    return 1 if to_fix else 3 if unread else 4 if not_checked else 0
+
+
+def decide(res, profile="compat"):
+    """The decision of one profile over `scan_matter`'s result (or a result.json read back): {profile, code, to_fix,
+    not_checked, unread, passed, fix: {reason: n}, not: {reason: n}}. A row counts once, under its first reason (FIX
+    before NOT); a document fact is one each. `code` is the exit code this profile gives where it gates."""
+    if profile not in PROFILES:
+        raise ValueError("unknown decision profile %r" % (profile,))
+    from .verify import not_own_words
+    fix = {k: 0 for k in FIX}
+    nc = {k: 0 for k in NOT}
+    passed = 0
+    for r in res.get("rows") or ():
+        if tier_of(r) not in ("A", "B"):
+            continue
+        v = r.get("verdict")
+        ev = (r.get("kind") or "").startswith(EVIDENCE)
+        why_fix, why_not, ok = [], [], False
+        if profile == "compat":
+            if v in DANGEROUS:
+                why_fix.append("evidence" if ev else "law")
+            elif v in UNCHECKABLE:
+                why_not.append("no_source")
+        else:
+            if ev and v in DANGEROUS + UNCHECKABLE:
+                a = exhibit_answer(r)
+                if a == "clean":
+                    ok = True
+                elif a == "text":
+                    why_fix.append("evidence_flagged")
+                elif a == "pictures":
+                    why_not.append("evidence_pictures")
+                else:
+                    why_not.append("evidence_unanswered")
+            elif v in DANGEROUS:
+                why_fix.append("law")
+            elif v in UNCHECKABLE:
+                why_not.append("no_source")
+            pins = [p for p in r.get("pin") or () if (p.get("tier") or "")[:1] in ("A", "B")]
+            if any(p.get("state") in pin_mod.LOUD for p in pins):
+                why_fix.append("pincite")
+            w = not_own_words(v, r.get("detail"), r.get("zone"))
+            if w and w["kind"] in STRUCTURAL:
+                why_fix.append("zone")
+            if any(p.get("state") == "no pin" for p in pins):
+                why_not.append("no_pin")
+        if why_fix:
+            fix[why_fix[0]] += 1
+        elif why_not:
+            nc[why_not[0]] += 1
+        elif ok:
+            passed += 1
+    fix["fact"] = _facts_red(res)
+    if profile == "filing":
+        fix["eoir"], fix["placeholder"], fix["marker"] = _eoir_differs(res), _placeholders(res), _markers(res)
+    unread = sum(1 for u in res.get("unread") or () if u.get("tier") in ("A", "B") and u.get("kind") != "format")
+    to_fix, not_checked = sum(fix.values()), sum(nc.values())
+    return {"profile": profile, "code": _code(to_fix, unread, not_checked), "to_fix": to_fix,
+            "not_checked": not_checked, "unread": unread, "passed": passed,
+            "fix": {k: n for k, n in fix.items() if n}, "not": {k: n for k, n in nc.items() if n}}
+
+
+def both(res, profile="compat"):
+    """{profile, compat, filing}: the decision of the profile that gates this run, and the other's beside it - every run
+    prints the filing decision's line, and `close --filing` reads it from a compat run's record."""
+    return {"profile": profile, "compat": decide(res, "compat"), "filing": decide(res, "filing")}
+
+
+def record(dec):
+    """What result.json and `.krokai/last_check.json` keep: the decisions and the build that made them (counts only)."""
+    out = dict(dec)
+    out["krokai"], out["build"] = __version__, build()
+    return out
+
+
+def _pl(n, one, many=None):
+    return "%d %s" % (n, one if n == 1 else (many or one + "s"))
+
+
+def passed_words(n):
+    """One wording for every surface (`check`, `close` [9]): the evidence quotations the filing profile let pass."""
+    return "%d evidence quotation(s) passed - their own exhibit holds them" % n
+
+
+def _parts(d, which):
+    return " · ".join("%d %s" % (n, LABEL[k]) for k, n in sorted(d[which].items(), key=lambda kv: (
+        (FIX if which == "fix" else NOT).index(kv[0]))))
+
+
+def console_lines(dec):
+    """The block `check` prints after its summary: the gating profile's decision, then the other's one line."""
+    p = dec["profile"]
+    c, f = dec["compat"], dec["filing"]
+    if p == "compat":
+        lines = ["\ndecision - profile compat (`--strict` makes it the exit code): %d for a human, %d not checked, %s "
+                 "not read" % (c["to_fix"], c["not_checked"], _pl(c["unread"], "document"))]
+        if c["to_fix"]:
+            lines.append("   for a human: " + _parts(c, "fix"))
+        lines.append("filing profile (`check --filing` makes it the exit code): %d to fix, %d not checked, %s not "
+                     "read; %s - REPORT.md «Decision»"
+                     % (f["to_fix"], f["not_checked"], _pl(f["unread"], "document"), passed_words(f["passed"])))
+        return lines
+    mark = "✅" if not f["code"] else "🔴"
+    lines = ["\n%s decision - profile filing (the exit code): %d to fix, %d not checked, %s not read; %s"
+             % (mark, f["to_fix"], f["not_checked"], _pl(f["unread"], "document"), passed_words(f["passed"]))]
+    if f["to_fix"]:
+        lines.append("   to fix: " + _parts(f, "fix"))
+    if f["not_checked"]:
+        lines.append("   not checked: " + _parts(f, "not") + " - " + "; ".join(
+            DO[k] for k in NOT if k in f["not"]))
+    if any(k in f["fix"] for k in ("pincite", "zone", "eoir", "placeholder", "marker")):
+        lines.append("   (a line above that says «never in the exit code» describes the default profile - under filing "
+                     "what this block lists counts)")
+    lines.append("compat profile (`--strict`): %d for a human, %d not checked" % (c["to_fix"], c["not_checked"]))
+    return lines
+
+
+def report_md(dec):
+    """REPORT.md's «Decision» section, at its head: both profiles side by side, which one this run gated with, and what
+    each reason counts, with the section that lists it."""
+    p = dec["profile"]
+    c, f = dec["compat"], dec["filing"]
+    md = ["## Decision", "",
+          "This run's profile: **%s**%s." % (p, " - it decided the exit code" if p == "filing" else
+                                              " - `--strict` makes it the exit code"), "",
+          "| | filing (`check --filing`) | compat (`check --strict`) |", "|---|---|---|",
+          "| to fix - a human reads these | %d | %d |" % (f["to_fix"], c["to_fix"]),
+          "| not checked | %d | %d |" % (f["not_checked"], c["not_checked"]),
+          "| documents in tiers A+B not read | %d | %d |" % (f["unread"], c["unread"]),
+          "| evidence quotations their own exhibit holds clean - pass | %d | - |" % f["passed"],
+          "| exit code where the profile gates | %d | %d |" % (f["code"], c["code"]), ""]
+    for name, d in (("filing", f), ("compat", c)):
+        for which, head in (("fix", "to fix"), ("not", "not checked")):
+            if d[which]:
+                md.append("Under %s, %s:" % (name, head))
+                order = FIX if which == "fix" else NOT
+                md += ["* %s: %d - listed in %s" % (LABEL[k], n, WHERE[k])
+                       for k, n in sorted(d[which].items(), key=lambda kv: order.index(kv[0]))]
+                md.append("")
+    md += ["Under filing an evidence quotation is asked of its own exhibit, not of the law: held clean there it "
+           "passes; with no answer, or flagged where the file has picture pages or an OCR layer, it is NOT CHECKED - "
+           "never a pass. Kept out of both profiles: an address not beside the quotation, a recital, the meaning of a cited "
+           "subsection, the exhibit figures / stages / shared letters, the network advisories and the reading aids "
+           "(`krokai/decision.py` names the measured reason for each).", ""]
+    return md
+
+
+def _git_describe(root):
+    try:
+        p = subprocess.run(["git", "-C", root, "describe", "--tags", "--always", "--dirty"], capture_output=True,
+                           text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = (p.stdout or "").strip()
+    return out if p.returncode == 0 and out else None
+
+
+def _build_at(pkg_dir):
+    """The build of the krokai package in `pkg_dir`: «git <describe>» from a clone (an editable install included),
+    «installed <version>» when an installed distribution owns this very package, «unknown» otherwise - a copy of the
+    files with no git prints the version of its `__init__`, which an unreleased copy shares with the release before
+    it."""
+    root = os.path.dirname(os.path.abspath(pkg_dir))
+    if os.path.exists(os.path.join(root, ".git")):
+        d = _git_describe(root)
+        return "git " + d if d else "a git clone (git describe failed)"
+    try:
+        from importlib import metadata
+        dist = metadata.distribution("krokai")
+        own = os.path.normcase(os.path.abspath(str(dist.locate_file(os.path.join("krokai", "__init__.py")))))
+        if own == os.path.normcase(os.path.join(os.path.abspath(pkg_dir), "__init__.py")):
+            return "installed %s" % dist.version
+    except Exception:                                                     # noqa: BLE001 - no metadata is an answer
+        pass
+    return "unknown (not a git clone, no installed distribution owns it)"
+
+
+@functools.lru_cache(maxsize=1)
+def build():
+    """`_build_at` this package - asked once per process (a `git describe` per check would cost every selftest run)."""
+    return _build_at(os.path.dirname(os.path.abspath(__file__)))

@@ -13,6 +13,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **ONE DECISION of what blocks a filing - `check --filing`, `close --filing`, `"decision_profile"`** (K226b). On
+  six real filed papers `check --strict` exited 1 on every one, decided by EVIDENCE quotations - words of letters
+  and articles a corpus of law was never going to hold - while the facts it kept out of its exit code held real
+  defects (a headnote quoted under the opinion's pincite, a decision under the wrong tribunal, an unfilled
+  placeholder). `krokai/decision.py` is now the one home of «which facts block»: the default profile, `compat`,
+  gives `--strict` exactly the codes it always gave; the `filing` profile (opt-in: `check --filing`, or
+  `"decision_profile": "filing"` in casefile.json) asks an evidence quotation of its OWN exhibit - held clean there
+  it passes, flagged in the exhibit's text it needs a human (exit 1), with no answer or on a picture / OCR page it
+  is NOT CHECKED (exit 4) - and adds a pincite to another page, words only in a headnote or a separate opinion, an
+  EOIR mismatch, an unfilled placeholder and an open marker to what needs a human. Removed evidence never passes:
+  an exhibit reference or file deleted reads NOT CHECKED, a pincite deleted from a bound citation reads «no pin»,
+  NOT CHECKED. Every run prints the filing decision's line; REPORT.md opens with both profiles side by side;
+  `close` [9] gates on the recorded filing decision under that profile (`close --filing`, the casefile, or a last
+  check run with `--filing`), and names it under the default one. An address, a recital, a subsection's meaning,
+  the exhibit heuristics, the network advisories and the reading aids stay out of both, each for its measured
+  reason (`krokai/decision.py`).
+- **The run names its BUILD** (K226b): result.json (`"decision"`, `"drafts"` with the sha256 of each draft as
+  read), `.krokai/last_check.json` (now version 2) and REPORT.md's «Graded by» carry `git <describe>` from a clone,
+  `installed <version>` from an installed package, or `unknown` - a clone of unreleased code used to say the
+  version of the release before it. The default report folder is named to the second.
 - **SALARY COMPARISONS in `check` - the two sides of a salary comparison, side by side** (K271b). An AI chat's
   research for the high-salary criterion compared one occupation with another's category, total pay with base
   salaries, and figures of different years - every number true and quoted right, so every check stayed green.
