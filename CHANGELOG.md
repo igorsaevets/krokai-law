@@ -13,6 +13,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **`facts import <table>` - an outside extractor's table of facts, banked only through krokai's own slice**
+  (K119b). A notebook tool's report exported to a sheet, a chat model's table or a JSON list - a fact, the words
+  quoted for it, the file, the page - reached the fact bank only through a hand-typed `facts add` per row. Measured
+  on a real export of 19 synthetic exhibits: ONE sheet whose headers were the user's own request words; 26 of 28
+  quotations verbatim on the cited page, 2 quoting a scan krokai cannot read; a second extractor read a page image
+  right where the OCR copy was wrong. What no row-by-row «found» shows: a year an OCR engine misread, kept with
+  confidence; a value merged in from the next sentence; a conflicting date no row quotes. Now each row's source cell
+  names its exhibit (the file name, else an id), the quotation is asked of that exhibit's own files, and only words
+  held clean are sliced by `bank add`'s slicer from the exhibit's own text, between anchors that never overlap.
+  One line per row - located on the cited page or another, the words differ, in another exhibit, not found, in
+  pieces, not compared (no file, no text layer, a picture page) - with the fact's own values its slice lacks and
+  the OCR label or caveat; then what no row shows: exhibits no row cites and dated sentences no imported row
+  covers. Dry run by default; `--apply` writes only the rows krokai sliced, re-reads each and never writes one
+  twice; the row's words and its fact never enter the bank. Reads CSV / TSV (UTF-8), .xlsx (standard library
+  only), JSON and markdown tables; columns by their header words or `--quote-col` / `--source-col` /
+  `--page-col` / `--fact-col`; `--exhibit` for a table with no source column; `--strict` exits 1 when a row was
+  not imported.
 - **ONE DECISION of what blocks a filing - `check --filing`, `close --filing`, `"decision_profile"`** (K226b). On
   six real filed papers `check --strict` exited 1 on every one, decided by EVIDENCE quotations - words of letters
   and articles a corpus of law was never going to hold - while the facts it kept out of its exit code held real

@@ -85,6 +85,13 @@ facts add --exhibit <id> --from <words> --to <words>
                            comparison, each value held to the slice; `check` and
                            `petition status` set the two sides side by side - what differs
                            or is not stated, never a verdict
+facts import <table>       an outside extractor's table of facts (a notebook tool's sheet,
+                           a chat model's table; .csv / .tsv / .xlsx / .json / markdown):
+                           each row located in its exhibit and SLICED by krokai - the
+                           row's words and its fact never enter the bank. One line per
+                           row (located, the words differ, in another exhibit, not found,
+                           not compared); then what no row shows - exhibits no row cites,
+                           dated sentences no imported row covers. Dry-run; --apply
 coverage <draft ...>       bank <-> draft: mines (draft cites a rule the bank marks
                            against us), unapplied entries, paraphrases (address cited
                            but the bank's verbatim quotation is not in the draft),
