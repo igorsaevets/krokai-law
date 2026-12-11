@@ -10,7 +10,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.32.0] - 2026-12-11
+
+Take this update if you draft petitions with an AI: 0.31.0 checks the quotations of a draft; 0.32.0 also
+reads what the draft says about its exhibits, and decides in one place what blocks a filing. What changes
+for you, in short:
+
+- `check --filing` and `close --filing` give ONE decision of what blocks a filing as the exit code (or
+  «decision_profile» in casefile.json), and the run names the build that graded it.
+- A petition letter can be kept as section files, each declaring the criteria it argues: `krokai petition
+  init`, `choose`, `confirm`, `status`, `split`, `assemble`; the categories ship as data (`library
+  --category`), and `agents --petition <category> --criterion <id>` prints the research protocol for one
+  criterion.
+- AAO non-precedent decisions are a citation kind: `fetch-aao` downloads one by its file id and keeps it
+  only when its own page 1 proves it, `aao find` points to decisions by criterion offline, and `check
+  --aao` asks uscis.gov whether each cited one is at its address (network, opt-in).
+- The dates the assistant drafts from: `krokai dates` and `krokai research`; `check --ecfr` and `check
+  --pm-history` (network, opt-in) list what changed in a cited regulation or Policy Manual chapter after
+  the date of your copy - a listing, never a verdict or the exit code.
+- `check` reads the exhibits a sentence cites: a figure it states is held to the one exhibit it cites, an
+  act its exhibits show only as the stage before it is named, support letters that share long runs of the
+  same words are named, and the two sides of a salary comparison are set side by side.
+- `facts import <table>` takes an outside extractor's table of facts and banks a row only through krokai's
+  own slice of the exhibit.
+- The subsection a citation names is read against the cited section on disk; every command that reads the
+  corpus starts faster; a new matter loads every citation pack that ships.
+- The PDF, Word and download extras require versions with no known advisory.
+
+How to take it: «Upgrading from 0.31.0» at the end of this section.
 
 ### Added
 - **`facts import <table>` - an outside extractor's table of facts, banked only through krokai's own slice**
@@ -203,111 +230,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   code, and never a claim about who wrote a letter. Measured on one real matter's letters before the build: one pair
   of letters by different signers shared a claim of more than twenty words, and that pair alone is named. It cannot
   see paraphrase, a scanned letter (named, not read), or a letter no exhibit list describes as one.
-
-### Documentation
-- **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),
-  an answer to «AI without hallucinations?» that quotes the study of tools sold as «hallucination-free», a use case
-  built from a real `check` run on an EB-2 NIW demo letter (8 CFR 204.5, *Matter of Dhanasar*), and «What it checks
-  today»; the evidence and the Ninth Circuit example follow the FAQ. New: `README.es.md` (Spanish) and
-  `README.hi.md` (Hindi); the Russian and Chinese versions follow the new order. The language links are absolute
-  URLs, because PyPI does not resolve a README's relative links. The documentation checks of `selftest` read the
-  two new translations too: the detector counts, placeholders, relative links, anchors, the one microdata item and
-  the set of outside links each must share with the English page.
-- **Every link of the README opens on PyPI too.** PyPI shows the README and resolves none of its relative links
-  (pypa/readme_renderer issue #163), so the install guides, the feature list, AGENTS.md, the issues, the
-  discussions and the private security report were 404s on the package page. All five READMEs now link them by
-  absolute URL to `main`; in-page `#` links stay as they are, because the renderer PyPI runs gives headings the
-  ids GitHub does. Fixed on the way: the Hindi README's links to five of its own headings were dead on GitHub -
-  written without the vowel signs, which the documentation check dropped from a heading's id too. `selftest` now
-  refuses a relative link in a README, follows every link into this repository - from the shipped documents and
-  from `pyproject.toml`'s project URLs, which PyPI shows beside the README - to a file or folder that exists, on
-  `main`, with its `#anchor` naming a heading of the target, and builds a heading's id as GitHub does (combining
-  marks kept).
-- **The front page claims only what the tool does.** Outside reviewers read the new page; each accepted point was
-  re-checked against its source before the edit, in all five languages: what `check` compares is quotations of
-  45 characters or more (shorter phrases are listed as not examined); the once-a-day version check is named beside
-  «nothing of yours leaves»; the hallucination study is described as what it measured (legal-research tools, early
-  2024); the court records and the case database are quoted as their sources print them on 9 December 2026; and
-  the 8 CFR 245 example was re-measured with `fetch.revision_diff` on govinfo's 2024 and 2025 annual editions -
-  69 sentences gone, and «alien» replaced by «noncitizen» in § 245.23 only, not throughout the part (the same
-  correction is noted in the docstrings of `fetch` and `appendix`). New: a legend of the tiers under the demo, a
-  «Coming next» list marked as not in the tool yet, three more rows of prior art; one install section instead of two.
-
-### Changed
-- **A sentence with several `[F-nnn]` markers: each marker holds the part of the sentence it closes** (K271c). The
-  fact check held every marker to the whole sentence, so «$X [F-1] tops the mean of $Y [F-2].» read both figures
-  against both slices - two red verdicts for two banked figures, and the same two when the figures were swapped, so
-  the red told nothing; one marker `[F-1, F-2]` holds the sentence to both slices together and reads a swapped pair
-  green. Now each marker holds the text from the marker before it (or the sentence start) to itself, the text after
-  the last marker going to the last one - a citation inside a sentence supports the part it follows. Never stricter
-  than before: each part lies inside the sentence. A figure that stands in another marker's slice of the same
-  sentence is named so («a swapped pair reads so»); a sentence with one marker is held as before.
-- **Imports are held to layers, and a new upward import fails the self-test** (K194, K194b; no behaviour change).
-  Imports placed inside functions had hidden one import cycle through most of the package. `selftest` now reads every module
-  with `ast` - module level, inside functions and `__import__` alike - against a table of layers (primitives,
-  reading files, the text model, judgement, the world outside, commands) and a baseline of the imports that pointed up
-  the day it was written; the baseline may only shrink, so a paid debt cannot come back unseen.
-  Names that commands owned and other modules borrowed moved to modules of their own - the tool-output stamp and
-  the CLAUDE.md block fences (`sentinel`), the folder walker (`walker`), which files are drafts and how one is read
-  (`drafts`), the law register's reader and writer with the library index's record of older editions (`register`),
-  the one constructor of a matter's corpus (now beside the corpus), the USC <-> INA section map (`citations`), the
-  inbox and the save-by-hand advice (beside the download suggestions), how this copy was installed (`layout`), the
-  exhibit-id grammar (`exhibit_ids`) - and every old import path still works. The baseline is empty now: any import
-  that points up fails the self-test. With
-  imports inside functions counted, no import cycle is left but the one the self-test and the command line make by
-  design (each imports the other).
-- **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
-  «ALL CLEAR» printed by eight mechanical checks (queue, index, sidecars, gate, bank ledger, inventory, markers,
-  placeholders), none of which reads a quotation - so it came after a `check` that never ran, or one that stopped on
-  an empty corpus (`check --strict` exit 2, then `close` exit 0). Every `check` now leaves `.krokai/last_check.json`
-  in the matter (when, the sha256 of each draft as it was read, what it could not read, the tier A + B counts; names,
-  hashes and counts only), a run that stops included, and `close` gets a ninth line: a filed (tier A) document that
-  holds a quotation, with no check behind its current bytes - no record, a stopped run, changed or added since, left
-  out by `--only` / `--tiers` - refuses the round (exit 1) and is named; a check that read them all and flagged some
-  quotations or could not check some is named in yellow and never gated (which verdicts block a filing is one decision
-  for every surface, still open), and the last line then says the quotations are not all clear instead of ALL CLEAR.
-  A document is matched by its bytes, so a version folder copied unchanged stays checked; a document with no quotation
-  asks for no check (a fresh matter's empty quote bank). Two silent branches of `close` speak now: [6] names an
-  inventory that could not run (yellow, as [6] always is) instead of printing nothing, and [7] refuses when the marker
-  record cannot be read - the gate that names a marker written away could not run - and the next `check` replaces such
-  a record even when no marker is left.
-- **The legal appendix re-verifies each banked quotation in the file it cites, not anywhere in the library.**
-  `appendix` asked a global `check` and used the entry's address for the heading only, so when a regulation was
-  amended and its old words survived in another document - a Federal Register rule that once printed it, an agency
-  reprint, a manual - the entry still read «Verified: VERIFIED (fresh)» under the regulation's citation, and
-  `appendix --strict` exited 0 (README feature 11 promised the opposite). On a 444-file law shelf, 968 of 9 111
-  regulation sentences also stand verbatim in another document. Binding through the address layer alone would not
-  help: it is soft by design (a chapter that names a part three times may hold it) and takes the other document for
-  the rule in 968 of 977 such cases. Each entry is now bound to the file its «On disk» cell names (the file
-  `bank add` sliced it from: a path from the matter root with either slash, an absolute path, or a file name only one
-  library file carries), which must also be a file of the address it cites; an entry with no usable cell falls back
-  to the current files of its address, printed as the weaker binding («Bound by»). The words are asked in that file;
-  an entry whose words are not there, whose cited file is another rule's, that cites no rule, or whose guidance names
-  no file goes to a new section «Not in the cited source» with both facts - «At the cited source» and «Text: VERIFIED
-  in <the other file>». A file the law register marks superseded is followed to the edition in force; words found only
-  in the old edition are excluded as such, the edition named, never called wrong law (an amendment can govern only
-  filings postmarked after it). A USCIS memo stamped «This policy memo has been partially or fully superseded by the
-  USCIS Policy Manual» is excluded with the stamp quoted; a guidance file changed since banking whose words still
-  stand gets a note. `--json` adds `by_binding`, `bound_by` and `not_at_source` (`by_verdict` stays the whole
-  library's verdict); every exclusion counts in `excluded`, so `--strict` exits 1.
-- **A new matter loads every citation pack that ships.** `krokai init` wrote `"citation_packs": ["us-federal"]`, so
-  in a USCIS petition every I&N Dec., USCIS Policy Manual and Policy Alert citation was a string no pack knew: a
-  quotation beside one got no address, a miss beside one read «not attached» or «evidentiary - no legal citation
-  anywhere near it», and Policy Manual pages that print their own official title left the corpus as notes. `init`
-  now writes `us-federal`, `us-immigration`, `us-tax` and `us-california`; a casefile.json without the key gets the
-  same. Measured on six real filed papers (801 quotations): under `us-federal` alone 108 of them moved against
-  `us-federal` + `us-immigration` (42 addresses lost, six «🔴 legal, the source IS on this disk» misses filed as
-  evidence); all four packs instead of those two moved none and took the same time.
-- **Every command that reads the corpus starts faster.** A warm build of a 437-file law shelf took 16.4 s and now
-  takes under 4 s (one `quote` 18.4 s -> 5 s); a 309-file case corpus 11.8 s, now about 7.5 s (one desktop, same files, the same three indexes
-  byte for byte). The text with no link syntax in it is no longer scanned four times for links, letters and digits
-  are folded at C speed (the same string over every Unicode code point, checked on every supported Python), a PDF's
-  form fields and page count are kept beside its text instead of re-opening the PDF on every run, and the
-  letters-only and hyphen-healed indexes are built only when a lookup needs them. A run that reads its PDFs from the cache
-  no longer imports a PDF engine at all: PyMuPDF 2.0's import alone takes about a second and starts onnxruntime with
-  some ninety threads, which on a laptop's few cores slowed the whole run.
-
-### Added
 - **The petition's criteria, declared on its sections - `krokai petition init`, `choose`, `confirm`, `status`.** A
   section of a petition letter now says, in its krokai block, which criteria it argues (`argues:`), on what evidence
   (`evidence:`) and under which banked rule (`rule:`) - one legal element may be argued in several sections and one
@@ -432,6 +354,109 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `packs_not_loaded`; a miss attached to such a citation names it and the pack instead of «not attached» /
   «evidentiary». `doctor` lists the shipped packs a matter does not load. Never a verdict or the exit code.
 
+### Documentation
+- **The README opens as a product page in five languages.** One table (pain, problem, value, solution, price),
+  an answer to «AI without hallucinations?» that quotes the study of tools sold as «hallucination-free», a use case
+  built from a real `check` run on an EB-2 NIW demo letter (8 CFR 204.5, *Matter of Dhanasar*), and «What it checks
+  today»; the evidence and the Ninth Circuit example follow the FAQ. New: `README.es.md` (Spanish) and
+  `README.hi.md` (Hindi); the Russian and Chinese versions follow the new order. The language links are absolute
+  URLs, because PyPI does not resolve a README's relative links. The documentation checks of `selftest` read the
+  two new translations too: the detector counts, placeholders, relative links, anchors, the one microdata item and
+  the set of outside links each must share with the English page.
+- **Every link of the README opens on PyPI too.** PyPI shows the README and resolves none of its relative links
+  (pypa/readme_renderer issue #163), so the install guides, the feature list, AGENTS.md, the issues, the
+  discussions and the private security report were 404s on the package page. All five READMEs now link them by
+  absolute URL to `main`; in-page `#` links stay as they are, because the renderer PyPI runs gives headings the
+  ids GitHub does. Fixed on the way: the Hindi README's links to five of its own headings were dead on GitHub -
+  written without the vowel signs, which the documentation check dropped from a heading's id too. `selftest` now
+  refuses a relative link in a README, follows every link into this repository - from the shipped documents and
+  from `pyproject.toml`'s project URLs, which PyPI shows beside the README - to a file or folder that exists, on
+  `main`, with its `#anchor` naming a heading of the target, and builds a heading's id as GitHub does (combining
+  marks kept).
+- **The front page claims only what the tool does.** Outside reviewers read the new page; each accepted point was
+  re-checked against its source before the edit, in all five languages: what `check` compares is quotations of
+  45 characters or more (shorter phrases are listed as not examined); the once-a-day version check is named beside
+  «nothing of yours leaves»; the hallucination study is described as what it measured (legal-research tools, early
+  2024); the court records and the case database are quoted as their sources print them on 9 December 2026; and
+  the 8 CFR 245 example was re-measured with `fetch.revision_diff` on govinfo's 2024 and 2025 annual editions -
+  69 sentences gone, and «alien» replaced by «noncitizen» in § 245.23 only, not throughout the part (the same
+  correction is noted in the docstrings of `fetch` and `appendix`). New: a legend of the tiers under the demo, a
+  «Coming next» list marked as not in the tool yet, three more rows of prior art; one install section instead of two.
+
+### Changed
+- **A sentence with several `[F-nnn]` markers: each marker holds the part of the sentence it closes** (K271c). The
+  fact check held every marker to the whole sentence, so «$X [F-1] tops the mean of $Y [F-2].» read both figures
+  against both slices - two red verdicts for two banked figures, and the same two when the figures were swapped, so
+  the red told nothing; one marker `[F-1, F-2]` holds the sentence to both slices together and reads a swapped pair
+  green. Now each marker holds the text from the marker before it (or the sentence start) to itself, the text after
+  the last marker going to the last one - a citation inside a sentence supports the part it follows. Never stricter
+  than before: each part lies inside the sentence. A figure that stands in another marker's slice of the same
+  sentence is named so («a swapped pair reads so»); a sentence with one marker is held as before.
+- **Imports are held to layers, and a new upward import fails the self-test** (K194, K194b; no behaviour change).
+  Imports placed inside functions had hidden one import cycle through most of the package. `selftest` now reads every module
+  with `ast` - module level, inside functions and `__import__` alike - against a table of layers (primitives,
+  reading files, the text model, judgement, the world outside, commands) and a baseline of the imports that pointed up
+  the day it was written; the baseline may only shrink, so a paid debt cannot come back unseen.
+  Names that commands owned and other modules borrowed moved to modules of their own - the tool-output stamp and
+  the CLAUDE.md block fences (`sentinel`), the folder walker (`walker`), which files are drafts and how one is read
+  (`drafts`), the law register's reader and writer with the library index's record of older editions (`register`),
+  the one constructor of a matter's corpus (now beside the corpus), the USC <-> INA section map (`citations`), the
+  inbox and the save-by-hand advice (beside the download suggestions), how this copy was installed (`layout`), the
+  exhibit-id grammar (`exhibit_ids`) - and every old import path still works. The baseline is empty now: any import
+  that points up fails the self-test. With
+  imports inside functions counted, no import cycle is left but the one the self-test and the command line make by
+  design (each imports the other).
+- **`close` says ALL CLEAR only when a `check` read the filed documents as they are now.** Its last line was a bare
+  «ALL CLEAR» printed by eight mechanical checks (queue, index, sidecars, gate, bank ledger, inventory, markers,
+  placeholders), none of which reads a quotation - so it came after a `check` that never ran, or one that stopped on
+  an empty corpus (`check --strict` exit 2, then `close` exit 0). Every `check` now leaves `.krokai/last_check.json`
+  in the matter (when, the sha256 of each draft as it was read, what it could not read, the tier A + B counts; names,
+  hashes and counts only), a run that stops included, and `close` gets a ninth line: a filed (tier A) document that
+  holds a quotation, with no check behind its current bytes - no record, a stopped run, changed or added since, left
+  out by `--only` / `--tiers` - refuses the round (exit 1) and is named; a check that read them all and flagged some
+  quotations or could not check some is named in yellow and never gated (which verdicts block a filing is one decision
+  for every surface, still open), and the last line then says the quotations are not all clear instead of ALL CLEAR.
+  A document is matched by its bytes, so a version folder copied unchanged stays checked; a document with no quotation
+  asks for no check (a fresh matter's empty quote bank). Two silent branches of `close` speak now: [6] names an
+  inventory that could not run (yellow, as [6] always is) instead of printing nothing, and [7] refuses when the marker
+  record cannot be read - the gate that names a marker written away could not run - and the next `check` replaces such
+  a record even when no marker is left.
+- **The legal appendix re-verifies each banked quotation in the file it cites, not anywhere in the library.**
+  `appendix` asked a global `check` and used the entry's address for the heading only, so when a regulation was
+  amended and its old words survived in another document - a Federal Register rule that once printed it, an agency
+  reprint, a manual - the entry still read «Verified: VERIFIED (fresh)» under the regulation's citation, and
+  `appendix --strict` exited 0 (README feature 11 promised the opposite). On a 444-file law shelf, 968 of 9 111
+  regulation sentences also stand verbatim in another document. Binding through the address layer alone would not
+  help: it is soft by design (a chapter that names a part three times may hold it) and takes the other document for
+  the rule in 968 of 977 such cases. Each entry is now bound to the file its «On disk» cell names (the file
+  `bank add` sliced it from: a path from the matter root with either slash, an absolute path, or a file name only one
+  library file carries), which must also be a file of the address it cites; an entry with no usable cell falls back
+  to the current files of its address, printed as the weaker binding («Bound by»). The words are asked in that file;
+  an entry whose words are not there, whose cited file is another rule's, that cites no rule, or whose guidance names
+  no file goes to a new section «Not in the cited source» with both facts - «At the cited source» and «Text: VERIFIED
+  in <the other file>». A file the law register marks superseded is followed to the edition in force; words found only
+  in the old edition are excluded as such, the edition named, never called wrong law (an amendment can govern only
+  filings postmarked after it). A USCIS memo stamped «This policy memo has been partially or fully superseded by the
+  USCIS Policy Manual» is excluded with the stamp quoted; a guidance file changed since banking whose words still
+  stand gets a note. `--json` adds `by_binding`, `bound_by` and `not_at_source` (`by_verdict` stays the whole
+  library's verdict); every exclusion counts in `excluded`, so `--strict` exits 1.
+- **A new matter loads every citation pack that ships.** `krokai init` wrote `"citation_packs": ["us-federal"]`, so
+  in a USCIS petition every I&N Dec., USCIS Policy Manual and Policy Alert citation was a string no pack knew: a
+  quotation beside one got no address, a miss beside one read «not attached» or «evidentiary - no legal citation
+  anywhere near it», and Policy Manual pages that print their own official title left the corpus as notes. `init`
+  now writes `us-federal`, `us-immigration`, `us-tax` and `us-california`; a casefile.json without the key gets the
+  same. Measured on six real filed papers (801 quotations): under `us-federal` alone 108 of them moved against
+  `us-federal` + `us-immigration` (42 addresses lost, six «🔴 legal, the source IS on this disk» misses filed as
+  evidence); all four packs instead of those two moved none and took the same time.
+- **Every command that reads the corpus starts faster.** A warm build of a 437-file law shelf took 16.4 s and now
+  takes under 4 s (one `quote` 18.4 s -> 5 s); a 309-file case corpus 11.8 s, now about 7.5 s (one desktop, same files, the same three indexes
+  byte for byte). The text with no link syntax in it is no longer scanned four times for links, letters and digits
+  are folded at C speed (the same string over every Unicode code point, checked on every supported Python), a PDF's
+  form fields and page count are kept beside its text instead of re-opening the PDF on every run, and the
+  letters-only and hyphen-healed indexes are built only when a lookup needs them. A run that reads its PDFs from the cache
+  no longer imports a PDF engine at all: PyMuPDF 2.0's import alone takes about a second and starts onnxruntime with
+  some ninety threads, which on a laptop's few cores slowed the whole run.
+
 ### Fixed
 - **A quotation's citations are read where it stands quoted.** `check` found a quotation in the draft by its first 60
   characters and read its references, its attachment, the kind of a miss, its address and its pincite at the FIRST
@@ -513,6 +538,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   now brings the fixed versions along. A copy run from a clone keeps whatever is installed - upgrade the engines
   there with `python -m pip install -U pypdf mammoth requests`. GitHub's Dependabot showed no alert for any of this:
   with minimums and no lockfile it does not know which version you have.
+
+### Upgrading from 0.31.0
+
+Measured on Windows on throwaway installs of 0.31.0 from PyPI, with pipx 1.20.0 and uv 0.13.14:
+
+- Installed with pip: run `python -m krokai upgrade` (or `pip install -U krokai`). `krokai upgrade` run
+  through the install's `krokai.exe` stops before pip, changes nothing and prints that command.
+- Installed with pipx: run `pipx upgrade krokai`. 0.31.0's own `krokai upgrade` runs it from inside the
+  `krokai.exe` it was started from, which Windows will not let pipx move: it ends in pipx's own traceback
+  (`PermissionError`, WinError 32), and the install reads 0.32.0 afterwards all the same.
+- Installed as a uv tool: `uv tool upgrade krokai`. 0.31.0's own `krokai upgrade` takes 0.32.0 too and
+  prints «Failed to install entrypoint»; a later `uv tool upgrade krokai` says «Nothing to upgrade». A uv
+  install pinned to a version (`uv tool install krokai==0.31.0`) stays on it, as uv's hint says; `uv tool
+  install krokai@latest` takes the new release.
+- The assistant block 0.31.0 wrote into a matter's CLAUDE.md is the one 0.32.0 writes: nothing to refresh.
+- An installed 0.31.0 states this release by itself once it has been 24 hours on PyPI (one check a day at
+  most; off with `KROKAI_UPDATE_CHECK=0`).
 
 ## [0.31.0] - 2026-12-07
 
