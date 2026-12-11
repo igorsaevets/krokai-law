@@ -30,6 +30,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   only), JSON and markdown tables; columns by their header words or `--quote-col` / `--source-col` /
   `--page-col` / `--fact-col`; `--exhibit` for a table with no source column; `--strict` exits 1 when a row was
   not imported.
+- **`facts import` lists the UNDATED sentences no row covers that name the beneficiary, say he / she, speak in
+  the first person or give an opinion** (K297, K297b). The omission list named only sentences carrying a date, an
+  amount or a number - so a recommendation letter's opinion («In my opinion, Dr. X's method is among the most
+  significant advances ...»), the sentence a drafter most often restates as fact, left no trace when an extraction
+  skipped it: most runs of a ten-run extractor benchmark did. Listing every undated sentence drowns it - a long
+  letter holds dozens. Views frozen before any grade, measured on a synthetic matter and on real exhibits: the ones
+  naming the beneficiary or saying he / she showed every such miss at about one line per long exhibit; widened by
+  first-person and opinion-marker sentences, the view still passed on a held-out real package and also holds the
+  opinions about the person's work that name no one. The ones about the beneficiary come first - in document order
+  a letter's introduction of its own writer pushed them past the fifth line. 5 lines per exhibit, `--all-omissions`
+  lists all; never the exit code. The name comes from the new casefile.json field `"beneficiary"` (a string, or a
+  list of spellings; a title, an initial or a degree in it matches nothing by itself); without it the undated
+  sentences are counted, with the field to set. Both lists now cut sentences with the draft check's splitter: the
+  first build cut after «Dr.», «U.S.», «Inc.», «e.g.» and printed an opinion apart from its holder.
 - **ONE DECISION of what blocks a filing - `check --filing`, `close --filing`, `"decision_profile"`** (K226b). On
   six real filed papers `check --strict` exited 1 on every one, decided by EVIDENCE quotations - words of letters
   and articles a corpus of law was never going to hold - while the facts it kept out of its exit code held real

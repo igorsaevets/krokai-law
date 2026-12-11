@@ -23,6 +23,16 @@ never enter the bank (AGENTS: «slice, never type»), and neither does its fact:
 whose words differ, stand in another exhibit, are not found, or could not be compared (no file, no text layer, a
 picture page) is named and not imported. Dry run by default; `--apply` writes only the rows krokai sliced, re-reads
 each, and never writes one twice. Stdlib only: krokai's core has no dependencies, so the .xlsx reader is zip + XML.
+
+THE UNDATED LIST (K297, K297b - 2026-12-11). The dated list never named what a drafter most often restates as fact: a
+recommendation letter's opinion («In my opinion, Dr. X's method is among the most significant advances ...») carries no
+date, and most extractor runs of a benchmark left it out without a trace. Listing every undated sentence drowns it - a
+long letter holds dozens. Views frozen before any grade, graded on a synthetic matter and on real exhibits: the
+undated sentences that name the beneficiary or say he / she showed every such miss at about one line per long
+exhibit; widened by the ones in the first person or with an opinion marker, the view still passed on a held-out real
+package and holds the opinions about the person's WORK that name no one. The name comes from casefile.json
+«beneficiary»; without it the undated sentences are counted, not listed. Both lists cut sentences with the draft
+check's splitter (`facts.split_sentences`): the first build cut after «Dr.» and printed an opinion apart from its holder.
 """
 from __future__ import annotations
 
@@ -32,9 +42,10 @@ import io
 import json
 import os
 import re
+import unicodedata
 
-from .facts import (NAME, SliceIndex, _SENT_END, _rel, _sha, add_command, bank_body, entry_block, exhibit_id,
-                    layer_of, missing, read_bank, sentence_tokens, FACT_HEADER)
+from .facts import (NAME, SliceIndex, _ABBR, _rel, _sha, add_command, bank_body, entry_block, exhibit_id,
+                    layer_of, missing, read_bank, sentence_tokens, split_sentences, FACT_HEADER)
 
 ROLES = ("quote", "source", "page", "fact")
 # A column is found by the words of its header - the measured export's headers were the user's own request words
@@ -395,13 +406,54 @@ def cut(text, i, j):
     return (nfrom, nto, nth), ""
 
 
-def _sentences(text):
-    out, a = [], 0
-    for m in _SENT_END.finditer(text):
-        out.append((a, m.start()))
-        a = m.end()
-    out.append((a, len(text)))
-    return [(x, y) for x, y in out if text[x:y].strip()]
+# ------------------------------------------------------------------------------- the undated omission list (K297b)
+# A sentence no row covers that carries no date, amount or number is listed when it names the beneficiary
+# (casefile.json «beneficiary»), says he / she, speaks in the first person or gives an opinion - the view K297b froze
+# and graded on a synthetic matter and on a held-out real package. The first-person and opinion tests are K297's and
+# K120's, verbatim.
+_PRONOUN_RE = re.compile(r"\b(?:he|him|his|she|her|hers)\b", re.I)
+_FP_WORDS_RE = re.compile(r"\b(?:[Mm]y|[Mm]e|[Mm]ine|[Mm]yself)\b")
+_FP_I_RE = re.compile(r"(?<![A-Za-z])I(?![-.\w])")
+# «Part I», «World War I», «Exhibit I», «Form I» - a Roman one, not the writer
+_FP_BEFORE_RE = re.compile(r"(?:Part|Title|Volume|Vol|Chapter|Schedule|Phase|Type|Class|Level|Grade|Section|Article"
+                           r"|Appendix|Annex|Tier|Stage|War|Form|Exhibit|No)\.?\s+$")
+_OPINION_RE = re.compile(
+    r"\b(?:in\s+my\s+(?:professional\s+|personal\s+|expert\s+|considered\s+)?(?:opinion|view|judge?ment|assessment"
+    r"|estimation)|i\s+(?:strongly\s+|firmly\s+|sincerely\s+|truly\s+|honestly\s+|do\s+)?(?:believe|think|feel|consider"
+    r"|trust|expect|anticipate|suppose|hope)|i\s+am\s+(?:fully\s+|absolutely\s+|very\s+)?(?:confident|convinced|certain"
+    r"|sure|positive)|it\s+is\s+my\s+(?:opinion|belief|view|conviction|assessment)|i\s+have\s+no\s+doubt|from\s+my\s+"
+    r"(?:perspective|point\s+of\s+view)|to\s+my\s+(?:knowledge|mind)|personally)\b")
+# a word of a configured name that names no one: a title, a suffix, a degree
+_NOT_A_NAME = _ABBR | frozenset("phd md dds esq jd llm mba ii iii iv".split())
+
+
+def beneficiary_names(cfg):
+    """casefile.json «beneficiary»: the person the petition is about, a string or a list of spellings."""
+    v = cfg.get("beneficiary")
+    v = [v] if isinstance(v, str) else (v if isinstance(v, (list, tuple)) else [])
+    return [x.strip() for x in v if isinstance(x, str) and x.strip()]
+
+
+def name_re(names):
+    """Whole words of the names, any case, two letters or more - never a title or an initial: «Dr. Ada Testperson»
+    matches «Ada» and «Testperson», not every «Dr.» of an exhibit. None when no word is left."""
+    words = {w for n in names for w in re.findall(r"[^\W\d_]+", n) if len(w) >= 2 and w.lower() not in _NOT_A_NAME}
+    if not words:
+        return None
+    return re.compile(r"\b(?:%s)\b" % "|".join(re.escape(w) for w in sorted(words, key=lambda w: (-len(w), w))),
+                      re.I)
+
+
+def _first_person(s):
+    if _FP_WORDS_RE.search(s):
+        return True
+    return any(not _FP_BEFORE_RE.search(s[:m.start()]) for m in _FP_I_RE.finditer(s))
+
+
+def _opinion(s):
+    t = unicodedata.normalize("NFKC", s).replace(chr(0xAD), "")              # K120's norm: soft hyphen out,
+    t = re.sub(r"-\s*\n\s*", "", t).replace(chr(0x2019), "'").replace(chr(0x2018), "'").lower()   # straight quotes
+    return bool(_OPINION_RE.search(" ".join(t.split())))
 
 
 def _hard(s):
@@ -594,7 +646,7 @@ def run_import(a, printer=print):
             names_off += sum(1 for t in missing(r["fact"], [sl]) if t["kind"] == NAME) if r["fact"] else 0
             for t in held:
                 values_off += 1
-                same = [text[x:y] for x, y in _sentences(text) if SliceIndex([text[x:y]]).holds(t)]
+                same = [text[x:y] for x, y in split_sentences(text) if SliceIndex([text[x:y]]).holds(t)]
                 if same:
                     r["notes"].append("the fact states «%s» - not in the slice; the same exhibit holds it: «%s» - widen "
                                       "the slice or split the fact" % (t["raw"], _short(same[0], 140)))
@@ -702,30 +754,63 @@ def run_import(a, printer=print):
     printer("WHAT NO ROW SHOWS - a listing to read, never the exit code:")
     left = [e for e in every if e not in cited_ids]
     printer("   exhibits no row cites (%d): %s" % (len(left), ", ".join(left) or "-"))
-    omit, n_ex = [], 0
-    for e in sorted({r["eid"] for r in recs if r["eid"]}):
+    # K297b: the undated sentences too - an opinion a letter gives is undated, and the dated list never named it
+    nre = name_re(beneficiary_names(cfg))
+    cited_eids = sorted({r["eid"] for r in recs if r["eid"]})
+    omit, about, undated, n_und, rest = [], [], 0, 0, 0
+    for e in cited_eids:
         rd = [p for p in files.get(e) or () if p in indexed]
         use = [p for p in rd if spans.get(p)] or rd[:1]
-        found = []
+        found, named, voiced, und0 = [], [], [], undated
         for p in use:
             text = corp.text_of(p)
-            for x, y in _sentences(text):
+            for x, y in split_sentences(text):
                 if any(x < b and a_ < y for a_, b in spans.get(p, ())):
                     continue
-                if _hard(text[x:y]):
-                    found.append(text[x:y])
+                s = text[x:y]
+                if _hard(s):
+                    found.append(s)
+                    continue
+                undated += 1
+                if nre is None:
+                    continue
+                if nre.search(s) or _PRONOUN_RE.search(s):
+                    named.append(s)
+                elif _first_person(s) or _opinion(s):
+                    voiced.append(s)
+                else:
+                    rest += 1
         if found:
-            n_ex += 1
             omit.append((e, found))
+        n_und += undated > und0
+        if named or voiced:
+            # the sentences about the beneficiary FIRST: in document order a letter's introduction of its writer
+            # («I am a professor of ...») pushed them past the fifth line in some real letters (K297b, post-hoc)
+            about.append((e, named + voiced))
+
+    def listing(groups):
+        for e, lst in groups:
+            for s in (lst if a.all_omissions else lst[:OMIT_CAP]):
+                printer("     %-6s «%s»" % (e, _short(s)))
+            if not a.all_omissions and len(lst) > OMIT_CAP:
+                printer("     %-6s … and %d more (--all-omissions lists every one)" % (e, len(lst) - OMIT_CAP))
+
     total = sum(len(f) for _e, f in omit)
     printer("   %d sentence(s) carrying a date, amount or number that no imported row covers, in %d of %d cited "
-            "exhibit(s)%s" % (total, n_ex, len({r["eid"] for r in recs if r["eid"]}),
-                              ":" if total else ""))
-    for e, found in omit:
-        for s in (found if a.all_omissions else found[:OMIT_CAP]):
-            printer("     %-6s «%s»" % (e, _short(s)))
-        if not a.all_omissions and len(found) > OMIT_CAP:
-            printer("     %-6s … and %d more (--all-omissions lists every one)" % (e, len(found) - OMIT_CAP))
+            "exhibit(s)%s" % (total, len(omit), len(cited_eids), ":" if total else ""))
+    listing(omit)
+    if nre is None:
+        printer("   %d sentence(s) with no date, amount or number that no imported row covers, in %d of %d cited "
+                "exhibit(s) - not listed: name the beneficiary in casefile.json («beneficiary»: \"Given Family\"), and "
+                "the ones that name them, say he / she, speak in the first person or give an opinion are listed - an "
+                "opinion or a claim a row left out" % (undated, n_und, len(cited_eids)))
+    else:
+        shown = sum(len(x) for _e, x in about)
+        printer("   %d sentence(s) with no date, amount or number that no imported row covers and that name the "
+                "beneficiary, say he / she, speak in the first person or give an opinion, in %d of %d cited "
+                "exhibit(s) - the ones naming the beneficiary or saying he / she first; %d other undated sentence(s) "
+                "not listed%s" % (shown, len(about), len(cited_eids), rest, ":" if shown else ""))
+        listing(about)
 
     # ------------------------------------------------------------------------------------------------ the write
     new = [r for r in recs if r["kind"] == NEW]

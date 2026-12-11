@@ -8428,6 +8428,161 @@ def suite_k119b_facts_import(tmp):
        "NOT COMPARED - the cited page of P-2 is a PICTURE page" in line(po, "item 5"), line(po, "item 5"))
 
 
+def suite_k297b_omission_undated(tmp):
+    """K297b (2026-12-11): `facts import`'s omission list names the UNDATED sentences no row covers that name the
+    beneficiary (casefile.json «beneficiary»), say he / she, speak in the first person or give an opinion - those about
+    the beneficiary first, 5 per exhibit; one splitter for drafts and exhibits that ends no sentence at «Dr.», «Inc.»,
+    «U.S.», «e.g.». Fictional people and companies only (E-1009)."""
+    import csv as _csv
+    import json
+    import subprocess as _sp
+    from krokai import facts as F
+    from krokai import facts_import as FI
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    # --- the splitter, for exhibits and for drafts ---------------------------------------------------------------
+    t = ("Dr. Ada Testperson joined Example Labs, Inc. Northfield in 2020. The U.S. Army funded the work, e.g. Project "
+         "Lattice. Prof. Example Writer agreed. She left in 2024.")
+    split = getattr(F, "split_sentences", None)          # absent before K297b: a red pin, never a crash of the suite
+    got = [t[x:y] for x, y in split(t)] if split else None
+    ok("k297b: the splitter keeps «Dr. Ada», «Inc. Northfield», «U.S. Army», «e.g. Project» and «Prof. Example» inside "
+       "their sentences - four sentences", got == ["Dr. Ada Testperson joined Example Labs, Inc. Northfield in 2020.",
+                                                   "The U.S. Army funded the work, e.g. Project Lattice.",
+                                                   "Prof. Example Writer agreed.", "She left in 2024."], repr(got))
+    nre, names = getattr(FI, "name_re", None), getattr(FI, "beneficiary_names", None)
+    one = nre(names({"beneficiary": "Ada Testperson"})) if nre and names else None
+    many = nre(names({"beneficiary": ["Ada Testperson", "  ", 7]})) if nre and names else None
+    ok("k297b: «beneficiary» as one string or as a list of spellings - the same whole words, any case, never inside "
+       "another word", bool(one) and bool(many) and one.pattern == many.pattern
+       and bool(one.search("TESTPERSON's method")) and not one.search("Testpersonal notes")
+       and nre(names({"beneficiary": ""})) is None, (one and one.pattern, many and many.pattern))
+    body = ("# Brief\n\nDr. Ada Testperson joined Example Labs, Inc. Northfield in 2020 [F-001]. The U.S. Army funded "
+            "it.\n")
+    i = body.index("[F-001]")
+    ok("k297b: a draft marker's sentence is cut by the same splitter - «Dr.» and «Inc.» end no sentence",
+       F._sentence_at(body, i, i + 7) == "Dr. Ada Testperson joined Example Labs, Inc. Northfield in 2020 [F-001].",
+       repr(F._sentence_at(body, i, i + 7)))
+
+    # --- the omission lists of `facts import` --------------------------------------------------------------------
+    NF13 = ("In my opinion, Dr. Testperson's alloy-screening method is among the most significant advances in our field "
+            "in the past decade.")
+    NF14 = "She is one of the leading young researchers in computational materials science."
+    FILLER = "The valley was quiet in the spring, and the laboratory kept its windows open."
+    DATED = "I supervised Dr. Testperson's doctoral research from 2015 to 2019."
+    EX = {"E-7 Letter of support.md": " ".join([
+              "I am a professor of materials science at Example University.", "I write in support of the petition.",
+              "She joined my laboratory as a doctoral student.", DATED, NF13, NF14, FILLER]) + "\n",
+          "D-3 Prize notice.md": "Ana Testperson received the Coastal Science Prize. The prize honours sustained work on "
+                                 "coastal ecology and on its fisheries. Personally, the prize jury found the work "
+                                 "outstanding.\n",
+          "G-1 Board statement.md": "I am a member of the review board. I have read many such files. I serve as an "
+                                    "editor of the journal. He presented the lattice method to the board. His results "
+                                    "were reproduced by our group. He answered every question with care. His talk drew "
+                                    "a large audience. The statement ends here, read and signed by the whole board.\n",
+          "K-2 Minutes.md": "Dr. Example Writer chaired the panel. The PhD committee met in the hall. Part I of the "
+                            "record lists the attendees. Item J of the agenda was deferred. The minutes were approved "
+                            "by every member present at the meeting.\n"}
+    ROWS = [["She trained in the lab.", "She joined my laboratory as a doctoral student.", "E-7 Letter of support.md", ""],
+            ["The prize's field.", "The prize honours sustained work on coastal ecology and on its fisheries.",
+             "D-3 Prize notice.md", ""],
+            ["The board signed.", "The statement ends here, read and signed by the whole board.",
+             "G-1 Board statement.md", ""],
+            ["Approved.", "The minutes were approved by every member present at the meeting.", "K-2 Minutes.md", ""]]
+    root = os.path.join(tmp, "k297b")
+    for d in ("law", "case", "exhibits"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability must show sustained national acclaim.\n")
+    for fn, text in EX.items():
+        io.open(os.path.join(root, "exhibits", fn), "w", encoding="utf-8").write(text)
+    cf = {"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+          "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+          "exhibits": ["exhibits"], "beneficiary": ["Dr. Ada J. Testperson, PhD"]}
+
+    def casefile(data):
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps(data))
+    casefile(cf)
+    table = os.path.join(tmp, "k297b-rows.csv")
+    with io.open(table, "w", encoding="utf-8", newline="") as fh:
+        _csv.writer(fh).writerows([["Fact", "Exact quote", "Source file name", "Page"]] + ROWS)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def section(out, opening):
+        """the lines «     <id>  «...»» under the omission header that opens with `opening`: [(id, text)]"""
+        got_, on = [], False
+        for ln in out.split("WHAT NO ROW SHOWS")[-1].splitlines():
+            if re.match(r"^   \d+ sentence\(s\) ", ln):
+                on = opening in ln
+                continue
+            m = re.match(r"^     (\S+)\s+(«.*»|… and \d+ more.*)$", ln)
+            if on and m:
+                got_.append((m.group(1), m.group(2)))
+        return got_
+
+    rc, out = kro("facts", "import", table)
+    und, dated = section(out, "with no date"), section(out, "carrying a date")
+    head = [ln for ln in out.splitlines() if "sentence(s) with no date" in ln]
+    f1 = [x for e, x in und if e == "E-7"]
+    ok("k297b: an opinion about the beneficiary that no row covers is listed WHOLE - its holder and its claim on one "
+       "line, never cut after «Dr.»", "«%s»" % NF13 in f1, (f1, head))
+    ok("k297b: a sentence that says «She» about the person, no row covering it, is listed", "«%s»" % NF14 in f1, f1)
+    ok("k297b: a namesake who shares the family name is listed - krokai cannot tell two people apart, the drafter can",
+       ("D-3", "«Ana Testperson received the Coastal Science Prize.»") in und, und)
+    ok("k297b: a filler sentence - no name, no he / she, no first person, no opinion - is not listed, it is counted",
+       FILLER not in out and bool(head) and "; 5 other undated sentence(s) not listed" in head[0], (head, und))
+    ok("k297b: an opinion marker with no first person and no name - «Personally, ...» - is listed",
+       ("D-3", "«Personally, the prize jury found the work outstanding.»") in und, und)
+    ok("k297b: a sentence a row covers is never listed, though it says «She»", bool(head)
+       and "She joined my laboratory" not in out.split("WHAT NO ROW SHOWS")[-1], out.split("WHAT NO ROW SHOWS")[-1][:900])
+    ok("k297b: the writer's own first-person sentences are listed AFTER the ones about the beneficiary",
+       f1 == ["«%s»" % NF13, "«%s»" % NF14, "«I am a professor of materials science at Example University.»",
+              "«I write in support of the petition.»"], f1)
+    g1 = [x for e, x in und if e == "G-1"]
+    ok("k297b: five lines per exhibit - the four that say he / his first, then the writer's first line, then «… and 2 "
+       "more»", g1 == ["«He presented the lattice method to the board.»", "«His results were reproduced by our group.»",
+                       "«He answered every question with care.»", "«His talk drew a large audience.»",
+                       "«I am a member of the review board.»",
+                       "… and 2 more (--all-omissions lists every one)"], g1)
+    k2 = [x for e, x in und if e == "K-2"]
+    ok("k297b: a title, an initial or a degree in the configured name matches nothing by itself - «Dr. Example "
+       "Writer», «The PhD committee», «Item J» are not listed", bool(head) and not any(
+           w in x for x in k2 for w in ("Dr. Example Writer", "PhD committee", "Item J")), k2)
+    ok("k297b: «Part I» is a Roman one, not the writer speaking - not listed",
+       bool(head) and not any("Part I of the record" in x for x in k2), k2)
+    ok("k297b: the dated list prints «I supervised Dr. Testperson's ... 2019.» whole - never cut after «Dr.»",
+       ("E-7", "«%s»" % DATED) in dated and not any(x.startswith("«Testperson's") for _e, x in dated), dated)
+    ok("k297b: the undated header counts the listed lines, the exhibits holding them and the undated sentences left "
+       "out", bool(head) and head[0].startswith("   13 sentence(s) with no date, amount or number that no imported row "
+                                               "covers and that name the beneficiary, say he / she, speak in the first "
+                                               "person or give an opinion, in 3 of 4 cited exhibit(s)"), head)
+    rc_a, out_a = kro("facts", "import", table, "--all-omissions")
+    g1a = [x for e, x in section(out_a, "with no date") if e == "G-1"]
+    ok("k297b: --all-omissions lists every undated line - the he / his ones first, then the writer's three",
+       g1a == ["«He presented the lattice method to the board.»", "«His results were reproduced by our group.»",
+               "«He answered every question with care.»", "«His talk drew a large audience.»",
+               "«I am a member of the review board.»", "«I have read many such files.»",
+               "«I serve as an editor of the journal.»"], g1a)
+    rc_s, out_s = kro("facts", "import", table, "--strict")
+    ok("k297b: never the exit code - --strict exits 0 with every row imported while the undated list names its lines",
+       rc == 0 and rc_a == 0 and rc_s == 0 and "ROWS 4: imported 4" in out_s
+       and "13 sentence(s) with no date" in out_s, (rc, rc_a, rc_s, out_s[-700:]))
+    casefile({k: v for k, v in cf.items() if k != "beneficiary"})
+    rc_n, out_n = kro("facts", "import", table)
+    head_n = [ln for ln in out_n.splitlines() if "sentence(s) with no date" in ln]
+    ok("k297b: no beneficiary in casefile.json - one count line that names the field, and no undated sentence listed",
+       rc_n == 0 and len(head_n) == 1 and head_n[0].startswith("   18 sentence(s) with no date, amount or number that "
+                                                              "no imported row covers, in 4 of 4 cited exhibit(s) - "
+                                                              "not listed: name the beneficiary in casefile.json "
+                                                              "(«beneficiary»") and not section(out_n, "with no date")
+       and NF13 not in out_n, (head_n, out_n[-600:]))
+
+
 def suite_k046_fact_bank(tmp):
     """K046 (2026-11-26): a fact is SLICED from an exhibit (`facts add`, `bank add`'s slicer) and a draft sentence
     cites it as [F-nnn]; `check` holds the sentence's dates, amounts and numbers to the slice - not to the whole
@@ -24927,6 +25082,7 @@ def main():
         suite_k270b_aao_find(tmp)
         suite_k271b_salary_comparisons(tmp)
         suite_k119b_facts_import(tmp)
+        suite_k297b_omission_undated(tmp)
         suite_k044b_pm_history(tmp)
         suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)

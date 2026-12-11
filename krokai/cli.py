@@ -2297,7 +2297,9 @@ def build_parser():
     q.add_argument("--fact-col", dest="fact_col", metavar="HEADER", help="the fact column (never banked)")
     q.add_argument("--exhibit", help="every row cites this exhibit (a table with no source column)")
     q.add_argument("--all-omissions", dest="all_omissions", action="store_true",
-                   help="list every dated sentence no imported row covers (default: 5 per exhibit + the count)")
+                   help="list every line of both omission lists - the dated sentences no imported row covers, and the "
+                        "undated ones that name the beneficiary, say he / she, speak in the first person or give an "
+                        "opinion (default: 5 per exhibit + the count)")
     q.add_argument("--strict", action="store_true", help="exit 1 when any row was not imported")
     q.add_argument("--apply", action="store_true", help="write the rows krokai sliced; without it: a full dry-run")
     q.set_defaults(fn=cmd_facts_import)

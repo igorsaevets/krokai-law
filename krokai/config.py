@@ -50,6 +50,7 @@ DEFAULTS = {
     "library_index": "law/INDEX.md",
     "citation_packs": list(DEFAULT_PACKS),
     "surnames": [],
+    "beneficiary": "",                                             # K297b: facts import's undated omission list
     "language": "en",
     "min_quote_length": 45,
     "drop_cyrillic_quotes": False,
@@ -116,6 +117,14 @@ TEMPLATE = {
                  "no surname was looked for - it used to print `clean` instead, which is how the "
                  "feature stayed unimplemented for five releases.",
     "surnames": [],
+
+    "_beneficiary": "The person the petition is about, as the exhibits write the name (\"Ada Testperson\"; a list "
+                    "for other spellings). `krokai facts import` then lists the sentences of a cited exhibit that no "
+                    "imported row covers, carry no date and name this person, say he / she, speak in the first "
+                    "person or give an opinion - the opinion a letter gives, which an extraction leaves out most "
+                    "often. Empty: those sentences are counted, not listed. The outbound gate does not read it - "
+                    "that is «surnames».",
+    "beneficiary": "",
 
     "language": "en",
     "min_quote_length": 45,

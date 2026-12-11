@@ -83,7 +83,9 @@ not that the rule is still in force ([what `verified` does not mean](#the-verdic
   files on disk; a quotation attributed to an exhibit is looked up in that exhibit's own file; `facts`
   holds the dates, amounts and numbers a sentence cites as `[F-012]` to the exhibit they were sliced from;
   `facts import` takes an outside extractor's table of facts (a sheet, a chat model's table) and banks only the
-  rows whose words krokai located and sliced from the exhibit itself, naming every other row and what no row shows.
+  rows whose words krokai located and sliced from the exhibit itself, naming every other row and what no row shows:
+  the dated sentences no row covers and, once casefile.json names the beneficiary, the undated ones about them or
+  giving an opinion - the letter's praise an extraction leaves out most often.
 - **A filing left unfinished.** An unfilled template placeholder in a filed draft is named, and `close`
   refuses on it.
 - **One decision before filing.** `check --filing` makes the exit code one decision: an evidence quotation

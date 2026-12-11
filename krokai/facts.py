@@ -586,6 +586,34 @@ def run_add(a, printer=print):
 
 # ===================================================================================================== the check
 _SENT_END = re.compile("(?<=[.!?])[\"'”’)\\]]*\\s+(?=[\"'“(\\[]*[A-Z0-9\\[])")
+_STOP_WORD_RE = re.compile(r"([A-Za-z][A-Za-z.]*)[.!?]$")
+
+
+def _abbreviation_stop(text, i):
+    """True when the stop that ends at `i` closes an abbreviation - a word of `_ABBR`, a single letter or a dotted
+    word («Dr.», «Inc.», «U.S.», «e.g.») - and so ends no sentence. A window of 60 characters: the word, never the
+    whole text before it (a 40 000-character exhibit has no paragraph break to bound the search)."""
+    w = _STOP_WORD_RE.search(text, max(0, i - 60), i)
+    return bool(w) and (w.group(1).lower() in _ABBR or len(w.group(1)) == 1 or "." in w.group(1))
+
+
+def sentence_ends(text):
+    """The `_SENT_END` matches of `text` that end a sentence - a stop that closes an abbreviation does not."""
+    return [m for m in _SENT_END.finditer(text) if not _abbreviation_stop(text, m.start())]
+
+
+def split_sentences(text):
+    """[(start, end)] of the sentences of `text`, empty pieces dropped. THE splitter of this module and of
+    `facts import`'s omission lists (K297b, 2026-12-11): `facts import` (K119b) cut on `_SENT_END` alone and printed
+    «In my opinion, Dr.» and «Example's method is among the most significant advances ...» as two sentences - an
+    opinion apart from its holder; K297 part 1 found the cut in about half of a real petition's exhibit files. The
+    cost of the guard, kept: a sentence that truly ends on «Inc.» or «U.S.» runs on into the next one."""
+    out, a = [], 0
+    for m in sentence_ends(text):
+        out.append((a, m.start()))
+        a = m.end()
+    out.append((a, len(text)))
+    return [(x, y) for x, y in out if text[x:y].strip()]
 
 
 def _sentence_at(body, a, b):
@@ -628,13 +656,7 @@ def _sentence_span(body, a, b):
     pe = len(body) if pe < 0 else pe
     par = body[ps:pe]
     ka, kb = a - ps, b - ps
-    cuts = [0]
-    for m in _SENT_END.finditer(par):
-        w = re.search(r"([A-Za-z][A-Za-z.]*)[.!?]$", par[:m.start()])
-        if w and (w.group(1).lower() in _ABBR or len(w.group(1)) == 1 or "." in w.group(1)):
-            continue                                    # «Dr.», «U.S.», «Ex.» - not a sentence end
-        cuts.append(m.end())
-    cuts.append(len(par))
+    cuts = [0] + [m.end() for m in sentence_ends(par)] + [len(par)]   # «Dr.», «U.S.», «Ex.» end no sentence
     k = bisect.bisect_right(cuts, ka) - 1
     lo, hi = cuts[k], cuts[min(k + 1, len(cuts) - 1)]
     if k > 0 and not re.search(r"[A-Za-z0-9]", par[lo:ka]):

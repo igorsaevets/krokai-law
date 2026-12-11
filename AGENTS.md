@@ -91,7 +91,10 @@ facts import <table>       an outside extractor's table of facts (a notebook too
                            row's words and its fact never enter the bank. One line per
                            row (located, the words differ, in another exhibit, not found,
                            not compared); then what no row shows - exhibits no row cites,
-                           dated sentences no imported row covers. Dry-run; --apply
+                           dated sentences no imported row covers, and undated ones that
+                           name the beneficiary (casefile.json «beneficiary»), say he /
+                           she, speak in the first person or give an opinion - the ones
+                           about the beneficiary first. Dry-run; --apply
 coverage <draft ...>       bank <-> draft: mines (draft cites a rule the bank marks
                            against us), unapplied entries, paraphrases (address cited
                            but the bank's verbatim quotation is not in the draft),
