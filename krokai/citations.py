@@ -26,7 +26,9 @@ Address matching is soft by construction. A policy manual chapter that reprints 
 contains that regulation's number, so it passes as an acceptable home for a quotation of it - same
 words, same agency. What gets caught is the opposite and only the provable case: a file in which
 the cited provision is **not mentioned at all**. An accusation is made only where it can be
-demonstrated.
+demonstrated. K228b: for a CFR part or a U.S.C. section the softness ends where a file that IS the
+rule is on disk - `address.KeyMap.strict` / `homes` (a document that only cites the rule is its home
+only while none is).
 
 ADDING YOUR OWN BODY OF LAW
 ---------------------------

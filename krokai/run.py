@@ -374,8 +374,11 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         if not where:
             near_legal = sorted({c for s in rec["sites"] for c in (s.get("attached") or {}).get("near") or ()})
 
+        # K228b: the wide ring's legal citations, read only to tell whether a file that only cites the near ring's rule
+        # is the document the wide ring names (`address._held_at_homes`).
         verdict, where, detail, address = addr_mod.fold(
-            rec["quote"], verdict, where, detail, near_legal, corpus, keymap, packs)
+            rec["quote"], verdict, where, detail, near_legal, corpus, keymap, packs,
+            far_cites=[c for c in far if packs.is_primary(c)])
 
         kind = ""
         ocr_cited = []
@@ -422,7 +425,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         if not w:                                                      # K179b: as above - not held, attached only
             near = sorted({c for row in pieces for s in row["sites"]
                            for c in (s.get("attached") or {}).get("near") or ()})
-        v, w, d, _a = addr_mod.fold(text, v, w, d, near, corpus, keymap, packs)
+        far = sorted({c for row in pieces for s in row["sites"] for c in s.get("far") or () if packs.is_primary(c)})
+        v, w, d, _a = addr_mod.fold(text, v, w, d, near, corpus, keymap, packs, far_cites=far)    # K228b: as above
         return v, w, d
     splits = split_pass(rows, docs, corpus, fold_one, cfg.root)
     # 🔴 K091b: a quotation the corpus does not grade clean, asked once more of the files it LEFT OUT as our own writing

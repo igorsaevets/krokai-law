@@ -434,6 +434,13 @@ A policy manual chapter reprinting a regulation contains that regulation's numbe
 acceptable home — same words, same agency. What gets caught is the provable case: a file in which the
 cited provision is **not mentioned at all**. An accusation is made only where it can be demonstrated.
 
+The softness ends where the rule itself is on disk (K228b). A file that only cites a CFR part or a U.S. Code
+section — a decision, a Federal Register rule, a manual chapter — is its home only while no file that IS the
+rule sits beside it (named for it, or printing its own section heading in the first 8 000 characters). With
+the rule on disk, words found only in the citing document, quoted under the rule's citation, read
+`FOUND_ELSEWHERE`, the document named as one that only cites the rule — unless the rule's own file holds
+the words too, or a citation in the wider ±400-character ring names the document they stand in.
+
 ### Anchor-miss repair, and its floor
 
 If the global search landed in file X while the cited address points at file Y, the text is re-tested

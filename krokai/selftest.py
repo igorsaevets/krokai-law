@@ -17411,8 +17411,8 @@ def suite_k231_cfr_file_names(tmp):
     file (its own number written once) bound to no address: a verbatim 8 CFR 204.5(k)(2) quotation read «address not in
     the corpus», a sentence of nothing on disk «not in your sources folder. Download it», and once a decision that cites
     § 204.5 three times sat beside it (it binds by the body rule) the true quotation read FOUND_ELSEWHERE (K230's demo).
-    The name binds now; a quotation that stands only in another document is still named. NOT covered here: words that
-    stand only in a decision which names the part three times still read MATCHED - the soft layer (BACKLOG K228)."""
+    The name binds now; a quotation that stands only in another document is still named. Words that stand only in a
+    decision which names the part three times: `suite_k228b_strict_home` (K228b)."""
     import json
     import subprocess as _sp
     from krokai.citations import load_packs
@@ -22307,6 +22307,233 @@ def suite_k275_letter_or_numeral(tmp):
             ok("k275 " + name, False, "%s: %s" % (type(exc).__name__, exc))
 
 
+def suite_k228b_strict_home(tmp):
+    """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
+    read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
+    its sections often enough (the body rule). Measured on main: a sentence of a precedent decision under «8 CFR
+    204.5(k)(2)» read clean + MATCHED with the decision on disk (NOT_FOUND without it), and 40 of 40 such quotations on
+    a shelf of 437 law files read clean + MATCHED, named by nothing else (private record K228). Now a CFR / U.S.C. key's
+    homes are the files that ARE the rule whenever one is on disk (`KeyMap.strict`: a filename rule, or the rule's own
+    section heading in the first 8 000 characters); a quotation found in a file that only cites it stays MATCHED when
+    the rule's own file holds it too or the wide ring cites the document it stands in, else reads FOUND_ELSEWHERE that
+    names the file as one that only cites the rule. Every law text below is INVENTED, in the law's shape."""
+    import json
+    import subprocess as _sp
+    from krokai import fetch as F
+    from krokai.citations import load_packs
+    from krokai.config import TEMPLATE, load as load_cfg
+    from krokai.library import INDEX_HEADER
+    try:
+        from krokai.address import KeyMap, own_heading
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        KeyMap = own_heading = None
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    packs = load_packs(["us-federal", "us-immigration"])
+    cfr, usc, frk = ("cfr", "8", "204"), ("usc", "8", "1255"), ("fr", "89", "55501")
+
+    term = ("Qualified expertise in the listed fields means a level of skill clearly above the level ordinarily found "
+            "among practitioners of those fields.")
+    shared = ("A petitioner who relies on peer recognition files the letters together with a statement of how each "
+              "writer knows the work.")
+    short_src = ("In every case the director weighs the whole record before making any finding on the merits of the "
+                 "claim.")
+    short = "the director weighs the whole record before making"
+    op_src = "The director may request additional evidence from the petitioner at any stage of the review."
+    el_a, el_mid = "The petitioner submits the evidence in the order the list sets out", (
+        ", with a table of contents naming each exhibit and the page where it begins, ")
+    el_b = "so that the officer can find each document without a search."
+    dec_only = ("Today the panel sets aside the older test and adopts a three-part framework for every waiver request "
+                "before it.")
+    dec_two = ("The panel adds that a waiver granted under the new framework binds no later petition of the same "
+               "beneficiary.")
+    fr_pre = ("Commenters asked the agency to publish a plain-language guide, and the agency will post one on its "
+              "website within ninety days of this rule.")
+    fr_old = ("A petition under this section must be filed with the fee in effect on the date the agency receives it "
+              "and with every initial document listed below.")
+    reg = ('<?xml version="1.0" encoding="UTF-8"?>\n<SECTION><SECTNO>§ 204.5</SECTNO><SUBJECT>Petitions for '
+           'employment-based immigrants.</SUBJECT>\n<P>(k) <I>Members of the professions and persons of qualified '
+           'expertise.</I></P>\n<P>(2) <I>Definitions.</I> As used in this paragraph:</P>\n<P>' + term + '</P>\n<P>'
+           + shared + '</P>\n<P>' + short_src + '</P>\n<P>' + op_src + '</P>\n<P>' + el_a + el_mid + el_b + '</P>\n'
+           '<P>(3) <I>Initial evidence.</I> The petition must be accompanied by the documentation this paragraph '
+           'describes, and by any other evidence the director requests in writing.</P>\n</SECTION>\n')
+    decision = ("Cite as 26 I&N Dec. 999 (AAO 2016)\nMatter of EXAMPLE-NAME, INC.\nDecided April 9, 2016\n"
+                "Administrative Appeals Office\nIn Visa Petition Proceedings\n"
+                "The petitioner relies on 8 C.F.R. § 204.5(k)(2), on 8 C.F.R. § 204.5(k)(3) and on 8 C.F.R. "
+                "§ 204.5(k)(4)(ii) for the waiver it requests.\n" + dec_only + "\n"
+                'The regulation reads: "' + shared + '"\nIt adds: "' + short_src + '"\nAnd: "' + op_src + '"\n'
+                'And: "' + el_a + el_mid + el_b + '"\nIt also cites 8 C.F.R. § 214.2(f), § 214.3(g) and § 214.4(a) '
+                "for the student's status.\n"
+                + "The record shows sustained work in the field across several years of practice.\n" * 3 + dec_two + "\n")
+    fill = " ".join("Paragraph %d of the discussion answers a comment on the proposed rule and keeps this synthetic "
+                    "notice long enough to reach the regulatory text." % i for i in range(70))
+    fr_rule = ("Federal Register / Vol. 89 / Final rule\nDEPARTMENT OF HOMELAND SECURITY\n8 CFR Parts 204 and 214\n"
+               "SUMMARY: This rule amends 8 CFR 204.5, 8 CFR 204.6 and 8 CFR 204.12.\n" + fill + "\nIV. Discussion\n"
+               + fr_pre + "\n" + fill + "\nList of Subjects in 8 CFR Part 204\nPART 204-IMMIGRANT PETITIONS\n"
+               "§ 204.5 Petitions for employment-based immigrants.\n(a) General. " + fr_old + "\n")
+    menu = "Menu: Home | Browse | Search | Download | Help | Popular Names | Table III | Classification Tables\n"
+    usc_page = ("United States Code - Office of the Law Revision Counsel\n" + menu * 13 + "Title 8 - Aliens and "
+                "Nationality. Chapter 12. Subchapter II. 8 USC 1255: Adjustment of status.\n§1255. Adjustment of "
+                "status of nonimmigrant to that of person admitted for permanent residence\n(a) Status as person "
+                "admitted for permanent residence on application. The status of an alien who was inspected and "
+                "admitted may be adjusted by the agency in its discretion.\n")
+    heading = ("§ 204.5 Petitions for employment-based immigrants.\n(a) General. A petition is filed on the form the "
+               "agency prescribes.\n")
+    ecfr_page = ("eCFR :: 8 CFR Part 204 -- Immigrant Petitions\n" + menu * 10 + "See also 8 CFR 204.1 and 8 CFR "
+                 "204.2 for the other petitions of this part.\n" + heading)
+
+    class _Shelf(object):                               # what `KeyMap` reads of a corpus: paths and texts
+        def __init__(self, files):
+            self.paths = [p for p, _t in files]
+            self.texts = [t for _p, t in files]
+
+    def km(*files):
+        return KeyMap(_Shelf(files), packs)
+
+    rg, dc, fd = ("title-8-part-204-section-204.5.xml", reg), ("3999.txt", decision), ("89-FR-55501-final-rule.txt",
+                                                                                       fr_rule)
+    unit = [
+        ("a file NAMED for the part is the rule's own file",
+         lambda: rg[0] in km(rg, dc).strict(cfr), True),
+        ("a host-named U.S. Code page printing «§1255.» and its (a) near the top is the rule's own file",
+         lambda: km(("uscode.house.gov-3.html", usc_page)).strict(usc), ["uscode.house.gov-3.html"]),
+        ("a host-named eCFR page printing «§ 204.5 Title.» near the top is the rule's own file",
+         lambda: km(("www.ecfr.gov-7.html", ecfr_page)).strict(cfr), ["www.ecfr.gov-7.html"]),
+        ("a decision citing § 204.5 three times is bound but is NOT the rule's own file",
+         lambda: (dc[0] in km(rg, dc).resolve(cfr), dc[0] in km(rg, dc).strict(cfr)), (True, False)),
+        ("a Federal Register rule printing the section's heading only past 8 000 characters is bound, NOT the "
+         "rule's own file", lambda: (fd[0] in km(rg, fd).resolve(cfr), fd[0] in km(rg, fd).strict(cfr)), (True, False)),
+        ("the homes are the rule's own files when one is on disk", lambda: km(rg, dc, fd).homes(cfr), [rg[0]]),
+        ("green: with no file of the rule on disk, the homes are every bound file (a reprint stays a home)",
+         lambda: sorted(km(dc, fd).homes(cfr)), sorted([dc[0], fd[0]])),
+        ("green: a Federal Register key's homes are what it binds", lambda: km(rg, fd).homes(frk), [fd[0]]),
+        ("own_heading: the same heading past 8 000 characters is not the file's own",
+         lambda: (own_heading(cfr, ecfr_page), own_heading(cfr, menu * 90 + heading)), (True, False)),
+        ("own_heading: a heading cited in prose («under § 204.5 ...») is no heading",
+         lambda: own_heading(cfr, "The petitioner relies on the rule under " + heading), False),
+    ]
+    for name, fn, want in unit:
+        try:
+            got = fn() if KeyMap else None
+            ok("k228b " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k228b " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    # ------------------------------------------------------------------------------- `check`, end to end
+    para = ("The agency explained the change at length, answered the comments it received, and set out the "
+            "timetable for the guide it promised, which the drafters of this memorandum summarise in the line below.")
+    drafts = {"d1.md": 'The regulation itself provides: "%s" 8 CFR 204.5(k)(2).\n' % dec_only,
+              "d2.md": 'The regulation defines it: "%s" 8 CFR 204.5(k)(2).\n' % term,
+              "d3.md": 'The regulation provides: "%s" 8 CFR 204.5(k)(2).\n' % shared,
+              "d4.md": 'The regulation says "%s" 8 CFR 204.5(k)(2).\n' % short,
+              "d5.md": ('# Memorandum\n\n## 2. 89 FR 55501, Section IV\n\n%s\n\n"%s"\n\n## 3. 8 CFR 204.5(k)(2)\n\n'
+                        'The definitions follow.\n' % (para, fr_pre)),
+              "d7.md": 'The amended text read: "%s" 8 CFR 204.5(a).\n' % fr_old,
+              "d8.md": 'The regulation provides: "%s ... %s" 8 CFR 204.5(k)(2).\n' % (el_a, el_b),
+              "d9.md": 'The regulation provides: "%s" 8 CFR 204.5(k)(2).\n' % op_src.replace(" may ", " shall "),
+              "d10.md": 'The regulation provides: "%s" 8 CFR 204.5(k)(2).\n\n%s See also 8 CFR 214.2(f).\n' % (
+                  dec_two, para)}
+    reg214 = ("title-8-part-214.xml", "§ 214.2 Special requirements for admission, extension, and maintenance of "
+              "status.\n(a) General. The nonimmigrant classes are listed in this section and in 8 CFR 214.1.\n")
+
+    def matter(name, law, texts, inbox=None):
+        m = os.path.join(tmp, "k228b-" + name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(m, d))
+        io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps(dict(TEMPLATE)))
+        io.open(os.path.join(m, "law", "INDEX.md"), "w", encoding="utf-8", newline="\n").write(INDEX_HEADER)
+        for fname, text in law:
+            io.open(os.path.join(m, "law", fname), "w", encoding="utf-8", newline="\n").write(text)
+        for fname, text in texts.items():
+            io.open(os.path.join(m, "case", fname), "w", encoding="utf-8", newline="\n").write(text)
+        if inbox:
+            inbox(m)
+        r = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", m, "--out", os.path.join(m, "out")], cwd=here,
+                    env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        try:
+            rows = json.load(io.open(os.path.join(m, "out", "result.json"), encoding="utf-8"))["rows"]
+        except (OSError, ValueError, KeyError):
+            rows = []
+        tail = ((r.stdout or "") + (r.stderr or ""))[-300:]
+        return lambda q: next((x for x in rows if x["quote"].startswith(q[:40])), {"detail": tail})
+
+    def row_is(row, verdict, where=None, status="MATCHED"):
+        a = row.get("address") or {}
+        good = row.get("verdict") == verdict and a.get("status") == status and (
+            where is None or os.path.basename(row.get("where") or "") == where)
+        return good, "%s %s %s | %s" % (row.get("verdict"), a.get("status"), os.path.basename(row.get("where") or ""),
+                                         (row.get("detail") or "")[:200])
+
+    at = matter("a", [rg, dc, fd, reg214, ("policy-page.txt", "Policy page on evaluating evidence\n" + "Each request for "
+                                   "evidence names the missing documents and the deadline to submit them.\n" * 3)],
+                drafts)
+    r = at(dec_only)
+    ok("k228b: words that stand only in a decision citing § 204.5, quoted under «8 CFR 204.5(k)(2)», read "
+       "FOUND_ELSEWHERE naming the decision as a file that only cites the part and the regulation it points at",
+       r.get("verdict") == "FOUND_ELSEWHERE" and "«3999.txt», a file that only CITES 8 CFR part 204" in (
+           r.get("detail") or "") and rg[0] in (r.get("detail") or ""), row_is(r, "FOUND_ELSEWHERE")[1])
+    r = at(fr_old)
+    ok("k228b: words of a Federal Register rule's regulatory text (its heading past 8 000 characters) the current "
+       "regulation no longer prints read FOUND_ELSEWHERE naming that rule",
+       r.get("verdict") == "FOUND_ELSEWHERE" and "«%s», a file that only CITES" % fd[0] in (r.get("detail") or ""),
+       row_is(r, "FOUND_ELSEWHERE")[1])
+    for name, q, verdict, where in (
+            ("green: a verbatim quotation of the regulation stays VERIFIED + MATCHED", term, "VERIFIED", rg[0]),
+            ("green: a sentence the regulation prints too, found first in the decision, stays VERIFIED + MATCHED "
+             "where it was found", shared, "VERIFIED", dc[0]),
+            ("green: a %d-character fragment (under the repair's 60 floor) found first in the decision stays "
+             "MATCHED" % len(short), short, "VERIFIED", dc[0]),
+            ("green: an elided quotation of the regulation found first in the decision stays ASSEMBLED + MATCHED",
+             el_a, "ASSEMBLED", dc[0]),
+            ("green: an altered quotation of a regulation the decision reprints keeps OPERATOR and MATCHED",
+             op_src.replace(" may ", " shall "), "OPERATOR", dc[0]),
+            ("green: the Federal Register preamble quoted under its own heading, the next heading's CFR citation in "
+             "its near ring, stays VERIFIED + MATCHED", fr_pre, "VERIFIED", fd[0])):
+        good, note = row_is(at(q), verdict, where)
+        ok("k228b " + name, good, note)
+    a5 = at(fr_pre).get("address") or {}
+    ok("k228b: ... and its address names the document the words stand in, read from the wide ring",
+       a5.get("matched") == "89 FR 55501" and a5.get("ring") == "wide", str(a5))
+    r = at(dec_two)
+    ok("k228b: a wide-ring citation clears such words only through ITS rule's own file - the decision also cites part "
+       "214, whose own file is on disk: still FOUND_ELSEWHERE", r.get("verdict") == "FOUND_ELSEWHERE",
+       row_is(r, "FOUND_ELSEWHERE")[1])
+
+    bt = matter("b", [dc], {"d1.md": drafts["d1.md"]})
+    good, note = row_is(bt(dec_only), "VERIFIED", dc[0])
+    ok("k228b green: with no file of the rule on disk, the decision's words under «8 CFR 204.5(k)(2)» stay MATCHED "
+       "(a file that cites the rule is its home only then)", good, note)
+
+    # A superseded edition behind the address (K028's shape): a Federal Register rule quotes the OLD words
+    old_s = "The former fee schedule applies to every application filed before the effective date of this section."
+    body = " ".join("Paragraph %d of the provision keeps this synthetic source above every floor." % i
+                    for i in range(12))
+    old = "Sec. 245.1 Eligibility. The officer shall consider every relevant factor in the record. %s %s" % (old_s, body)
+    new = old.replace("The former fee schedule applies to every application filed before",
+                      "The current fee schedule applies to every application filed on or after")
+    fr245 = ("Federal Register / Vol. 90 / Final rule\n8 CFR Part 245\nThis rule revises 8 CFR 245.1, 8 CFR 245.2 and "
+             "8 CFR 245.10. Before this rule, the section provided: \"%s\" The new text replaces that sentence.\n%s\n"
+             % (old_s, body))
+    url = "https://www.ecfr.gov/api/versioner/v1/full/%s/title-8.xml?part=245"
+
+    def editions(m):
+        os.makedirs(os.path.join(m, F.INBOX))
+        cfg = load_cfg(m)
+        pk = load_packs(cfg["citation_packs"])
+        for name, text, day, at_ in (("8CFR-245-Adjustment.txt", old, "2024-01-01", "2026-08-05T10:54:01"),
+                                     ("8CFR-245.txt", new, "2026-08-01", "2026-08-05T10:54:11")):
+            io.open(os.path.join(m, F.INBOX, name), "w", encoding="utf-8", newline="\n").write(text)
+            io.open(os.path.join(m, F.INBOX, name + ".meta.json"), "w", encoding="utf-8").write(json.dumps(
+                {"url": url % day, "sha256": F.sha256_of(text.encode("utf-8")), "trust": "primary",
+                 "trust_label": "OFFICIAL", "model_in_path": False, "fetched_at": at_}))
+            F.intake(m, cfg, pk, address="8 CFR 245.1", printer=lambda *a: None)
+
+    ct = matter("c", [("2025-01234.txt", fr245)], {"c1.md": 'Under 8 CFR 245.1, "%s"\n' % old_s}, inbox=editions)
+    good, note = row_is(ct(old_s), "SUPERSEDED_EDITION", "8CFR-245-Adjustment.txt")
+    ok("k228b: the old words of an amended rule, found first in a Federal Register rule that quotes them, read "
+       "SUPERSEDED_EDITION at the old edition behind the address - never clean", good, note)
+
+
 def suite_k268b_letters(tmp):
     """K268b: letters the drafts' exhibit lists name, compared word for word - a shared run of 16+ words or runs covering
     20 % of the smaller letter name the pair; a translator's certificate, stamps and contact lines are set aside and
@@ -25324,6 +25551,7 @@ def main():
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
         suite_k275_letter_or_numeral(tmp)
+        suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)
         suite_k266c_petition_selection(tmp)

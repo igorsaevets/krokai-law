@@ -31,6 +31,23 @@ anchor miss.
 🔴 The repair is gated at 60 characters, contributed by one reviewer. A short stock phrase
 ("not substantially justified") can occur by coincidence inside the file at the cited address, and
 without the floor the repair would bless a coincidence.
+
+A FILE THAT ONLY CITES THE RULE IS NOT ITS HOME (K228b)
+-------------------------------------------------------
+The pack binds a regulation's part (a statute's section) to any file that cites its sections often
+enough - so a policy chapter that reprints the rule stays an acceptable home («deliberately lazy»,
+`citations.py`). But a decision, a Federal Register preamble or a manual chapter writes words the rule
+never prints, and a quotation of THOSE words under the rule's citation read MATCHED: measured on main
+(private record K228), a sentence that stands only in Matter of Dhanasar, cited «8 CFR 204.5(k)(2)»,
+read NOT_FOUND with the regulation alone on disk and PUNCTUATION + MATCHED once the decision sat beside
+it; 40 of 40 such quotations on a shelf of 437 law files read clean + MATCHED, and nothing else named
+them. So for a CFR / U.S.C. key the files that ARE the rule (`KeyMap.strict`: a filename rule, or the
+rule's own section heading near the top) are its homes whenever one is on disk; a file bound only by
+the body rule is a home only when none is (`KeyMap.homes` - the lazy fallback). A quotation found in
+such a file is MATCHED when the rule's own file holds it too (`check` asked there), or when a citation
+in the wide ring names the file it stands in - a filed petition's quotation of a Federal Register
+preamble stands under that document's heading while its ±140 ring holds the NEXT heading's CFR
+citation; else it is a MISMATCH that names the file as one that only cites the rule.
 """
 from __future__ import annotations
 
@@ -39,10 +56,36 @@ import sys                                # R77 minor: address rule failures pri
 
 from .corpus import NEVER_A_SOURCE
 from .normalize import normalise, alnum, dehyph, ellipsis_parts, prepare_quote
+from .subsections import sections_in
 from .verdicts import CLEAN
-from .verify import elision_verdict, leading_cut, truncated_condition
+from .verify import check, elision_verdict, leading_cut, truncated_condition
 
-__all__ = ["KeyMap", "address_check", "repair_anchor_miss", "fold", "ADDRESS_CLEAN"]
+__all__ = ["KeyMap", "address_check", "repair_anchor_miss", "fold", "ADDRESS_CLEAN", "own_heading"]
+
+# K228b: the address kinds whose files are told apart into the rule itself and a document that only cites it, and the
+# window where a file that IS the rule prints its own section heading - the same 8 000 characters `file_matches`
+# reads as a file's head. Measured on the K101b shelf (private record K228 §2): host-named uscode.house.gov copies
+# print it at 1 207-1 338 characters, an agency page reprinting the regulation at 5 956; the 45 Federal Register
+# rules that print an amended section's heading do so in the regulatory text at 13 037 or later - a rule amended
+# since is quoted from there in its OLD words, so a heading anywhere in the file would keep those words MATCHED.
+STRICT_KINDS = ("cfr", "usc")
+OWN_HEAD = 8000
+
+
+def _key_order(k):
+    return tuple(str(x) for x in k)
+
+
+def own_heading(key, text):
+    """K228b: does `text` print the OWN heading of a section of the part `key` names (of the section, for a U.S.C.
+    key) within its first `OWN_HEAD` characters? `subsections.sections_in` reads the heading - a «§ 204.5 Title.»
+    followed by «(a)» or a capital, never one cited in prose («under § 204.5 ...»)."""
+    part = str(key[2]).lower()
+    for sid, (start, _end) in sections_in((text or "")[:OWN_HEAD + 1000], key[0]).items():
+        mine = sid.split(".")[0] if key[0] == "cfr" else sid
+        if start < OWN_HEAD and mine.lower() == part:
+            return True
+    return False
 
 # Verdicts for which a mismatched address is worth upgrading into its own finding. If the text
 # already failed on its own, the address note is appended rather than promoted - two complaints
@@ -68,6 +111,33 @@ class KeyMap(object):
         self.corpus = corpus
         self.packs = packs
         self._cache = {}
+        self._strict = {}
+        self._texts = None
+
+    def strict(self, key):
+        """K228b: the files of `resolve(key)` that ARE the rule - for a CFR / U.S.C. key a filename rule holds
+        (`file_matches` with no body) or the file prints the rule's own section heading in its head (`own_heading`).
+        Other kinds: `resolve(key)` unchanged."""
+        if key[0] not in STRICT_KINDS:
+            return self.resolve(key)
+        if key not in self._strict:
+            if self._texts is None:
+                self._texts = dict(zip(self.corpus.paths, self.corpus.texts))
+            out = []
+            for p in self.resolve(key):
+                try:
+                    named = self.packs.file_matches(key, p, "")
+                except Exception:                    # noqa: BLE001 - `resolve` already named a broken rule
+                    named = False
+                if named or own_heading(key, self._texts.get(p, "")):
+                    out.append(p)
+            self._strict[key] = out
+        return self._strict[key]
+
+    def homes(self, key):
+        """K228b: the files a citation of `key` sends the reader to - the rule's own files when one is on disk, else
+        every file `resolve` binds (a reprint of a rule that is not downloaded stays its home: `citations.py`)."""
+        return self.strict(key) or self.resolve(key)
 
     def resolve(self, key):
         if key not in self._cache:
@@ -177,14 +247,22 @@ def address_check(near_cites, found_path, keymap, packs):
     if not known:
         return {"status": "ADDRESS_NOT_IN_CORPUS",
                 "keys": sorted(packs.label(k) for k in keys)}
-    for k, paths in known.items():
-        if found_path in paths:
+    # K228b: MATCHED by a key's HOMES (`KeyMap.homes`), keys read in one order - the label of a file two keys bind no
+    # longer depends on the hash seed of a set.
+    for k in sorted(known, key=_key_order):
+        if found_path in keymap.homes(k):
             return {"status": "MATCHED", "matched": packs.label(k),
                     "keys": sorted(packs.label(x) for x in keys)}
-    better = sorted({p for v in known.values() for p in v})
-    out = {"status": "MISMATCH",
-           "keys": sorted(packs.label(k) for k in known),
-           "expected_files": better}
+    names = sorted(packs.label(k) for k, v in known.items() if found_path in v)
+    if names:
+        # K228b: the found file only CITES the rule, whose own file is on disk: the address points at the homes -
+        # `fold` asks there first, then the wide ring (`_held_at_homes`).
+        out = {"status": "MISMATCH", "keys": sorted(packs.label(k) for k in known),
+               "expected_files": sorted({p for k in known for p in keymap.homes(k)}), "names_only": names}
+    else:
+        out = {"status": "MISMATCH",
+               "keys": sorted(packs.label(k) for k in known),
+               "expected_files": sorted({p for v in known.values() for p in v})}
     # K104c: the cited keys that resolve NOWHERE ride along (only when there are any, so a row with none is unchanged) -
     # `fold` names them, or a MISMATCH would silently drop the download advice its other neighbour still needs.
     absent = sorted(packs.label(k) for k in keys if not mapped[k])
@@ -283,13 +361,43 @@ def _decision_fetch(keys, keymap):
          "how)" % "; ".join(pm[:3])) if pm else "")
 
 
-def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
+def _held_at_homes(quote, verdict, path, addr, near_cites, far_cites, corpus, keymap, packs):
+    """K228b: a quotation found in a file that only CITES the rule (`address_check`'s «names_only») - the address
+    dict that keeps it MATCHED, or None.
+
+    1. `check` asked at the rule's own files in force (superseded editions out - `Corpus.only` keeps no superseded
+       mark): clean there, or the verdict it read in the other file -> MATCHED, the row unchanged. That keeps a
+       sentence the rule prints too (a reprint, a decision quoting it), a fragment under the repair's 60-character
+       floor, an elided quotation and an altered one of a reprinted rule where they stood.
+    2. Else a citation of the WIDE ring whose own home is the file the words stand in (K127 item 3: the ring's
+       direction): a filed petition quotes a Federal Register preamble under that document's heading and its ±140 ring
+       holds only the next heading's CFR citation - accused on the near ring alone, the drafter who cited the right
+       document read FOUND_ELSEWHERE (private record K228 §3)."""
+    near = sorted(packs.keys(near_cites), key=_key_order)
+    labels = sorted(packs.label(k) for k in near)
+    sup = getattr(corpus, "is_superseded", None)
+    cur = [p for p in addr.get("expected_files") or () if not (sup and sup(p))]
+    if cur and hasattr(corpus, "only"):
+        v2, w2, _d2 = check(quote, corpus.only(cur))
+        if v2 in CLEAN or v2 == verdict:
+            at = next((packs.label(k) for k in near if w2 in keymap.homes(k)), labels[0] if labels else "")
+            return {"status": "MATCHED", "matched": at, "keys": labels}
+    for k in sorted(set(packs.keys(far_cites or ())) - set(near), key=_key_order):
+        if path in keymap.homes(k):
+            return {"status": "MATCHED", "matched": packs.label(k), "keys": labels, "ring": "wide"}
+    return None
+
+
+def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs, far_cites=None):
     """Fold the address layer into a text verdict. Returns `(verdict, path, detail, address)`.
 
     🔴 The address is taken from the NEAR ring only (see ``extract.citation_window``). The wide ring
     stays available to the miss classifier, because a neighbour in the same paragraph tells you
     whether the source ought to be downloaded - but it is not this quotation's address, and treating
     it as one produced accusations against innocent documents in the first build of this layer.
+
+    K228b: `far_cites` (the wide ring's legal citations) is read for one question only - whether a quotation found
+    in a file that only cites the near ring's rule stands in a document the wide ring names (`_held_at_homes`).
     """
     if not path:
         # 🔴 THE MISS THAT IS NOT A MISS. Until 2026-08-03 the address layer was skipped entirely
@@ -357,6 +465,10 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
     addr = address_check(near_cites, path, keymap, packs)
     if addr["status"] != "MISMATCH":
         return verdict, path, detail, addr
+    if addr.get("names_only"):
+        held = _held_at_homes(quote, verdict, path, addr, near_cites, far_cites, corpus, keymap, packs)
+        if held:
+            return verdict, path, detail, held
 
     # 🔴 R76 — THE REPAIR MAY NO LONGER BLESS BLINDLY. The old form returned VERIFIED for ANY
     # incoming verdict the moment the text was (even loosely) contained in the cited file. A
@@ -426,15 +538,19 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs):
             note = ("the fragments stand in order at the cited address «%s»; the global anchor "
                     "pointed at «%s»" % (os.path.basename(one), os.path.basename(path)))
             return v2, one, (why + " · " if why else "") + note, matched
+    # K228b: a file that only CITES the rule is named as such - its name alone (a decision, a Federal Register rule)
+    # reads like the source the citation means.
+    only = ((", a file that only CITES %s - not the rule's own text -" % "; ".join(addr["names_only"]))
+            if addr.get("names_only") else "")
     if verdict in ADDRESS_CLEAN:
-        detail = ("found verbatim in «%s», but the address printed beside it (%s) points at %s - "
+        detail = ("found verbatim in «%s»%s but the address printed beside it (%s) points at %s - "
                   "and the string is NOT there%s"
-                  % (os.path.basename(path), "; ".join(addr["keys"]),
+                  % (os.path.basename(path), only or ",", "; ".join(addr["keys"]),
                      "; ".join(os.path.basename(b) for b in addr["expected_files"][:3]),
                      ("" if not detail else ". Previously: " + detail)))
         return "FOUND_ELSEWHERE", path, detail, addr
 
     detail = (detail + " · " if detail else "") + (
-        "address mismatch: cited %s, found in «%s»"
-        % ("; ".join(addr["keys"]), os.path.basename(path)))
+        "address mismatch: cited %s, found in «%s»%s"
+        % ("; ".join(addr["keys"]), os.path.basename(path), only.rstrip(" -")))
     return verdict, path, detail, addr

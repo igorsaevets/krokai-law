@@ -28,6 +28,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   only the fifth and sixth levels in italics) is never a letter where the section prints its letters plain. A
   list's last item with no successor (a tenth item «(x)», no «(xi)») still reads as a letter: the test that would
   catch it read the real 8 CFR 245a.2(v) as a numeral, and was dropped.
+- **A quotation found only in a document that CITES the rule no longer reads MATCHED under the rule's citation**
+  (K228b). `check` binds a CFR part (a U.S. Code section) to any file that cites its sections often enough - so a
+  decision, a Federal Register rule or a manual chapter that cites the part counted as the part's home, and a
+  sentence only that document writes, quoted under the rule's citation, read clean and MATCHED: measured with
+  8 CFR 204.5 and Matter of Dhanasar on disk (the same row read NOT_FOUND with the regulation alone), and on 40 of 40
+  such quotations sampled from a shelf of 437 law files - nothing else in the report named them. Now, when a file
+  that IS the rule is on disk (its file name names it, or it prints the rule's own section heading in its first
+  8 000 characters - a download named after its host, an agency page reprinting the regulation), a quotation found in
+  a file that only cites the rule reads FOUND_ELSEWHERE, and the detail names that file as one that only cites the
+  rule. It stays MATCHED when the rule's own file holds the words too (asked with the same comparison, so a short
+  fragment, an elided or an altered quotation keeps its verdict), or when a citation in the wider ±400-character ring
+  names the document the words stand in - a petition that quotes a Federal Register preamble under that document's
+  heading, with the next heading's CFR citation closest to the quotation. The old words of an amended rule, found
+  first in a Federal Register rule that quotes them, read SUPERSEDED_EDITION when the older edition is on disk -
+  never clean. With no file of the rule on disk, a file that cites it stays its home, as before. On six filed papers
+  no verdict moved; on the shelf, 33 of the 40 sampled quotations now read FOUND_ELSEWHERE.
 
 ## [0.32.0] - 2026-12-11
 
