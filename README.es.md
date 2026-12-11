@@ -82,7 +82,7 @@ krokai init .
 krokai check
 ```
 
-**No necesita saber programar** — un solo comando en una terminal, o un asistente de IA que pueda ejecutar comandos en su computadora (Claude Code, Codex CLI y similares): envíele el enlace de este repositorio y diga *«instala esto para mí, incluyendo los hooks»* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) está escrito para el asistente, y verifica su propio trabajo al final. Un chat en un navegador no puede instalarlo. Sin cuenta, sin clave de API. Cinco métodos de instalación, incluyendo copia simple de archivos para un portátil de trabajo con restricciones: [INSTALL.md](INSTALL.md). Actualización y la única solicitud que la herramienta hace por sí sola: [más abajo](#actualización-y-qué-pasa-por-la-red).
+**No necesita saber programar** — un solo comando en una terminal, o un asistente de IA que pueda ejecutar comandos en su computadora (Claude Code, Codex CLI y similares): envíele el enlace de este repositorio y diga *«instala esto para mí, incluyendo los hooks»* — [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md) está escrito para el asistente, y verifica su propio trabajo al final. Un chat en un navegador no puede instalarlo. Sin cuenta, sin clave de API. Cinco métodos de instalación, incluyendo copia simple de archivos para un portátil de trabajo con restricciones: [INSTALL.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL.md). Actualización y la única solicitud que la herramienta hace por sí sola: [más abajo](#actualización-y-qué-pasa-por-la-red).
 
 ## Para quién es
 
@@ -268,7 +268,7 @@ Una instalación con pipx o uv tool se actualiza a través de su propio gestor (
 
 **Qué pasa por la red.** Las citas textuales se verifican sin conexión, contra los archivos en su disco. La única solicitud que krokai hace por sí mismo: como máximo una vez al día, un GET HTTPS anónimo a `https://pypi.org/simple/krokai/` (la página que pip lee para instalar), para saber si existe una versión más nueva de krokai o si PyPI retiró la suya. No envía nada sobre usted, el caso ni la máquina — solo un User-Agent que nombra a krokai y su versión. Nunca se ejecuta desde un hook, nunca imprime a stdout, espera como máximo 3 s al final de un comando, y anuncia una nueva versión solo después de que haya estado en PyPI por 24 horas. Se desactiva con `KROKAI_UPDATE_CHECK=0` (o `NO_UPDATE_NOTIFIER`, `DO_NOT_TRACK=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`); desactivado en CI y bajo `selftest`. `krokai doctor` muestra su estado. Nunca actualiza nada: `krokai upgrade` sí lo hace, cuando usted lo ejecuta.
 
-**O entrégueselo a su IA.** Envíele el enlace del repositorio y diga *«actualiza esto para mí»* — el mismo archivo [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) tiene una sección «Updating» escrita para el asistente.
+**O entrégueselo a su IA.** Envíele el enlace del repositorio y diga *«actualiza esto para mí»* — el mismo archivo [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md#updating-an-existing-install) tiene una sección «Updating» escrita para el asistente.
 
 ---
 
@@ -352,7 +352,7 @@ La mayoría de estas fueron encontradas por los revisores externos de este dise�
 | [citefact](https://github.com/hearthresearch/citefact) (código abierto) | audita un manuscrito contra el texto completo de sus fuentes citadas: *"citations exist, quotes verbatim, claims supported"* (es decir: las referencias existen, las citas son textuales, las afirmaciones están respaldadas; la última por un modelo de lenguaje) | construida para manuscritos y bibliografías; esta lee formatos de citas jurídicas y las partes de una norma que una cita textual puede omitir |
 | [PelAIkan](https://pelaikan-app.web.app/) | del autor de la base de datos AI Hallucination Cases: *"an automated reference checker that also detects hallucinations"* (es decir: un verificador automático de referencias que también detecta alucinaciones) | un verificador de referencias; esta compara las palabras citadas, cláusula por cláusula, con las copias que usted conserva |
 
-No se encontró que ninguna de ellas haga la combinación: **verificación palabra por palabra — después de una normalización que está documentada en [FEATURES.md](FEATURES.md) — contra un corpus en su propio disco, más segundas opiniones de múltiples modelos cuyas citas textuales luego pasan por esa misma verificación.** Tres búsquedas independientes no reportaron confirmación de alguna. Eso es una afirmación sobre tres búsquedas, no prueba de que ninguna exista — si conoce una, por favor abra un issue, porque usarla sería menos trabajo que mantener esto.
+No se encontró que ninguna de ellas haga la combinación: **verificación palabra por palabra — después de una normalización que está documentada en [FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md) — contra un corpus en su propio disco, más segundas opiniones de múltiples modelos cuyas citas textuales luego pasan por esa misma verificación.** Tres búsquedas independientes no reportaron confirmación de alguna. Eso es una afirmación sobre tres búsquedas, no prueba de que ninguna exista — si conoce una, por favor abra un issue, porque usarla sería menos trabajo que mantener esto.
 
 ---
 
@@ -369,7 +369,7 @@ No se encontró que ninguna de ellas haga la combinación: **verificación palab
 ## También incluido
 
 - **Una protección contra enviar datos del cliente a una IA.** 10 detectores de credenciales sin posibilidad de excepción, 12 de identificadores personales con una. Reporta el tipo y el número de línea y **nunca el valor** — imprimir la coincidencia para probar que la verificación funciona la filtraría al registro, que es el mismo error un paso antes.
-- **Lenguaje para prompts que impide que un modelo rechace trabajo legal** — y la medición que muestra que el rechazo era cuestión de encuadre, no de materia. Las mismas seis preguntas, rechazadas como *estrategia*, respondidas completas como *verificación de fuentes*. [FEATURES.md](FEATURES.md#prompts)
+- **Lenguaje para prompts que impide que un modelo rechace trabajo legal** — y la medición que muestra que el rechazo era cuestión de encuadre, no de materia. Las mismas seis preguntas, rechazadas como *estrategia*, respondidas completas como *verificación de fuentes*. [FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md#prompts)
 - **Una línea que detuvo las citas textuales fabricadas en la prueba del autor:** *una cita textual fabricada es peor que un rechazo.* Con ella, un modelo respondió "I do not recall the exact wording" (es decir: no recuerdo la redacción exacta) en cada una de tres ejecuciones y nombró esa línea como su razón.
 - **Sidecars de texto para PDF,** porque su herramienta de búsqueda no lee PDF y nunca se lo dijo. En una biblioteca eso era 67 archivos — el 35 % de ella — invisibles para cada búsqueda, así que cada «busqué y no encontré nada» sobre ellos había sido un falso negativo.
 - **Un conjunto de pruebas de regresión** que muta citas textuales que el verificador ya aprobó — insertando un `not`, cortando antes de una condición, uniendo dos fuentes — y cuenta cuántas sigue llamando correctas. Huecos encontrados gratis en vez de en una presentación.
@@ -379,10 +379,10 @@ No se encontró que ninguna de ellas haga la combinación: **verificación palab
 ## Referencia
 
 Referencia función por función completa, con el incidente detrás de cada una:
-**[FEATURES.md](FEATURES.md)**
+**[FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md)**
 
 Si el lector es su asistente de IA, la disciplina de trabajo escrita para él está en
-**[AGENTS.md](AGENTS.md)** — el mismo texto que `krokai agents` imprime desde cualquier instalación, clon o pip.
+**[AGENTS.md](https://github.com/igorsaevets/krokai-law/blob/main/AGENTS.md)** — el mismo texto que `krokai agents` imprime desde cualquier instalación, clon o pip.
 
 ---
 
@@ -390,9 +390,9 @@ Si el lector es su asistente de IA, la disciplina de trabajo escrita para él es
 
 | qué | dónde |
 |---|---|
-| algo no funciona, o un veredicto es incorrecto | [abra un issue](../../issues) — incluya la cita textual, el texto de la fuente, el veredicto que obtuvo y el que esperaba |
-| una idea, una pregunta, una rama del derecho para la que quiere un paquete | [discussions](../../discussions) |
-| un problema de seguridad | [aviso privado](../../security/advisories/new) — **no** un issue público |
+| algo no funciona, o un veredicto es incorrecto | [abra un issue](https://github.com/igorsaevets/krokai-law/issues) — incluya la cita textual, el texto de la fuente, el veredicto que obtuvo y el que esperaba |
+| una idea, una pregunta, una rama del derecho para la que quiere un paquete | [discussions](https://github.com/igorsaevets/krokai-law/discussions) |
+| un problema de seguridad | [aviso privado](https://github.com/igorsaevets/krokai-law/security/advisories/new) — **no** un issue público |
 | colaboración, consultoría, o simplemente conversar | [LinkedIn](https://www.linkedin.com/in/igorsaevets/) · [Facebook](https://facebook.com/igorsaevets) · [GitHub](https://github.com/igorsaevets) |
 
 **Deliberadamente no hay correo de contacto.** La dirección en los commits de este repositorio es el relay de no-respuesta de GitHub: atribuye los commits correctamente y **no tiene registro de intercambio de correo**, así que el correo enviado ahí se descarta sin rebote. Un canal de reporte que silenciosamente se traga un reporte de error es peor que uno ausente. Use los enlaces de arriba.

@@ -126,9 +126,9 @@ krokai check
 
 **No programming needed** — one command in a terminal, or an AI assistant that can run commands on your
 computer (Claude Code, Codex CLI and the like): send it this repository's link and say *"install this
-for me, including the hooks"* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) is written for the assistant, and
+for me, including the hooks"* — [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md) is written for the assistant, and
 it verifies its own work at the end. A chat in a browser cannot install it. No account, no API key.
-Five install methods, including plain file copy for a locked-down work laptop: [INSTALL.md](INSTALL.md).
+Five install methods, including plain file copy for a locked-down work laptop: [INSTALL.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL.md).
 Updating, and the one request the tool makes on its own: [below](#updating-and-what-goes-over-the-network).
 
 ## Who it is for
@@ -509,7 +509,7 @@ stops before pip and prints that command.
 **What goes over the network.** Quotations are checked offline, against the files on your disk. The one request krokai makes by itself: at most once a day, an anonymous HTTPS GET of `https://pypi.org/simple/krokai/` (the page pip reads to install), to learn whether a newer krokai exists or whether PyPI withdrew yours. It sends nothing about you, the matter or the machine - only a User-Agent naming krokai and its version. It never runs from a hook, never prints to stdout, waits at most 3 s at the end of a command, and announces a release only after it has been on PyPI for 24 hours. Off with `KROKAI_UPDATE_CHECK=0` (or `NO_UPDATE_NOTIFIER`, `DO_NOT_TRACK=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`); off in CI and under `selftest`. `krokai doctor` shows its state. It never updates anything: `krokai upgrade` does, when you run it.
 
 **Or hand it to your AI.** Send it the repository link and say *"update this for me"* — the
-same [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) file has an "Updating"
+same [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md#updating-an-existing-install) file has an "Updating"
 section written for the assistant.
 
 ---
@@ -658,7 +658,7 @@ last three on 9 December 2026. Feature descriptions are from each project's own 
 | [PelAIkan](https://pelaikan-app.web.app/) | from the author of the AI Hallucination Cases database: *"an automated reference checker that also detects hallucinations"* | a reference checker; this one compares the quoted words, clause by clause, with the copies you keep |
 
 None of them was found to do the combination: **word-for-word checking - after a normalisation that
-is written down in [FEATURES.md](FEATURES.md) - against a corpus on your own disk, plus multi-model
+is written down in [FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md) - against a corpus on your own disk, plus multi-model
 second opinions whose quotations are then run through that same check.** Three
 independent searches reported no confirmation of one. That is a statement about three searches, not
 proof that none exists — if you know of one, please open an issue, because using it would be less
@@ -697,7 +697,7 @@ work than maintaining this.
   the same mistake one step earlier.
 - **Prompt language that stops a model refusing legal work** — and the measurement showing the
   refusal was about framing, not subject matter. Same six questions, refused as *strategy*, answered
-  in full as *source verification*. [FEATURES.md](FEATURES.md#prompts)
+  in full as *source verification*. [FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md#prompts)
 - **A line that stopped fabricated quotations in the author's probe:** *a fabricated quotation is
   worse than a refusal.* With it, one model answered "I do not recall the exact wording" in each of
   three runs and named that line as its reason.
@@ -713,10 +713,10 @@ work than maintaining this.
 ## Reference
 
 Full function-by-function reference, with the incident behind each one:
-**[FEATURES.md](FEATURES.md)**
+**[FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md)**
 
 If the reader is your AI assistant, the working discipline written for it is
-**[AGENTS.md](AGENTS.md)** — the same text `krokai agents` prints from any install, clone or pip.
+**[AGENTS.md](https://github.com/igorsaevets/krokai-law/blob/main/AGENTS.md)** — the same text `krokai agents` prints from any install, clone or pip.
 
 ---
 
@@ -724,9 +724,9 @@ If the reader is your AI assistant, the working discipline written for it is
 
 | what | where |
 |---|---|
-| something is broken, or a verdict is wrong | [open an issue](../../issues) — include the quotation, the source text, the verdict you got and the one you expected |
-| an idea, a question, a body of law you want a pack for | [discussions](../../discussions) |
-| a security problem | [private advisory](../../security/advisories/new) — **not** a public issue |
+| something is broken, or a verdict is wrong | [open an issue](https://github.com/igorsaevets/krokai-law/issues) — include the quotation, the source text, the verdict you got and the one you expected |
+| an idea, a question, a body of law you want a pack for | [discussions](https://github.com/igorsaevets/krokai-law/discussions) |
+| a security problem | [private advisory](https://github.com/igorsaevets/krokai-law/security/advisories/new) — **not** a public issue |
 | collaboration, consulting, or just to talk | [LinkedIn](https://www.linkedin.com/in/igorsaevets/) · [Facebook](https://facebook.com/igorsaevets) · [GitHub](https://github.com/igorsaevets) |
 
 **There is deliberately no contact email.** The address on this repository's commits is GitHub's

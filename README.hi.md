@@ -49,7 +49,7 @@ OK verified                     1       0       0       0
 
 चौथा उद्धरण, *Dhanasar* का पहला prong, शब्दशः निर्णय में मौजूद है। दाखिल करने से पहले तीन findings की समीक्षा करनी है: उपकरण बताता है कि क्या अलग है, और पिटीशन अभी भी टिकती है या नहीं यह आप या आपके वकील तय करेंगे। `krokai close`, राउंड-समाप्ति जाँच, ALL CLEAR तभी कहता है जब एक `check` ने हर दाखिल दस्तावेज़ को उसकी वर्तमान स्थिति में पढ़ा हो।
 
-**यह वकील नहीं है और कोई सलाह नहीं देता।** `verified` का मतलब है कि शब्द आपकी स्रोत-प्रति में हैं — यह नहीं कि नियम अभी भी लागू है ([`verified` का मतलब क्या नहीं है](#फसल-verdicts-सरल-शबद-म))।
+**यह वकील नहीं है और कोई सलाह नहीं देता।** `verified` का मतलब है कि शब्द आपकी स्रोत-प्रति में हैं — यह नहीं कि नियम अभी भी लागू है ([`verified` का मतलब क्या नहीं है](#फ़ैसले-verdicts-सरल-शब्दों-में))।
 
 ## यह आज क्या जाँचता है
 
@@ -83,9 +83,9 @@ krokai init .
 krokai check
 ```
 
-**कोई programming ज़रूरी नहीं** — terminal में एक कमांड, या एक AI असिस्टेंट जो आपके कंप्यूटर पर कमांड चला सके (Claude Code, Codex CLI और इसी तरह के): उसे इस repository का लिंक भेजें और कहें *"इसे मेरे लिए इंस्टॉल करो, hooks सहित"* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) असिस्टेंट के लिए लिखा गया है, और यह अंत में अपना काम स्वयं verify करता है। ब्राउज़र में चैट से install नहीं हो सकता। कोई अकाउंट नहीं, कोई API key नहीं।
-पाँच install तरीके, locked-down work laptop के लिए plain file copy सहित: [INSTALL.md](INSTALL.md)।
-अपडेट, और वह एक request जो उपकरण स्वयं करता है: [नीचे](#अपडट-और-नटवरक-पर-कय-जत-ह)।
+**कोई programming ज़रूरी नहीं** — terminal में एक कमांड, या एक AI असिस्टेंट जो आपके कंप्यूटर पर कमांड चला सके (Claude Code, Codex CLI और इसी तरह के): उसे इस repository का लिंक भेजें और कहें *"इसे मेरे लिए इंस्टॉल करो, hooks सहित"* — [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md) असिस्टेंट के लिए लिखा गया है, और यह अंत में अपना काम स्वयं verify करता है। ब्राउज़र में चैट से install नहीं हो सकता। कोई अकाउंट नहीं, कोई API key नहीं।
+पाँच install तरीके, locked-down work laptop के लिए plain file copy सहित: [INSTALL.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL.md)।
+अपडेट, और वह एक request जो उपकरण स्वयं करता है: [नीचे](#अपडेट-और-नेटवर्क-पर-क्या-जाता-है)।
 
 ## यह किनके लिए है
 
@@ -100,7 +100,7 @@ krokai check
 
 अधिकतर citation checkers उत्तर देते हैं "क्या यह केस मौजूद है?" कुछ व्यावसायिक (commercial) उपकरण ब्रीफ़ के
 उद्धरणों की तुलना अपने डेटाबेस में उद्धृत केस से भी करते हैं (देखें
-[पहले से मौजूद उपकरण](#पहल-स-मजद-उपकरण-और-यह-उनस-कस-अलग-ह))। KrokAI Law:
+[पहले से मौजूद उपकरण](#पहले-से-मौजूद-उपकरण-और-यह-उनसे-कैसे-अलग-है))। KrokAI Law:
 
 - **शब्दों की जाँच करता है**, सिर्फ़ citation की नहीं — और उसके तुरंत बाद क्या आता है (`but`, `unless`,
   `except`), क्योंकि एक clause पहले रुक जाने वाला उद्धरण एक अलग नियम बताता है;
@@ -146,7 +146,7 @@ AI-सहायित फ़ाइलिंग पर 2026 के अनेक s
 निर्णय को तभी रखता है जब आपके द्वारा नामित पक्ष, विषय और न्यायालय उसके पाठ में दिखें, इसलिए एक
 केस जो अस्तित्व में नहीं है उसे आपके स्रोतों में फ़ेच नहीं किया जा सकता, और उसे जिम्मेदार ठहराया गया
 उद्धरण `not found` लौटता है — जब तक कि शब्द वास्तविक न हों और आपके पास मौजूद किसी अन्य निर्णय
-से आते हों ([नीचे दिया गया उदाहरण](#उदहरण-वह-उदधरण-जस-पर-ninth-circuit-न-दड-लगय) यही केस है)।
+से आते हों ([नीचे दिया गया उदाहरण](#उदाहरण-वह-उद्धरण-जिस-पर-ninth-circuit-ने-दंड-लगाया) यही केस है)।
 
 ### मैं अपनी EB-2 NIW या EB-1A पिटीशन ChatGPT या Claude से लिखता/लिखती हूँ। यह क्या जाँचता है?
 
@@ -160,13 +160,13 @@ credentials और व्यक्तिगत पहचान-जानका�
 नंबर भेजता है — कभी ड्राफ़्ट के शब्द नहीं — और opt-in `library --refresh` प्रकाशकों से कानून
 डाउनलोड करता है और आपका कुछ नहीं भेजता। स्वयं उपकरण एक request करता है: दिन में एक बार version
 जाँच जो आपके या आपकी फ़ाइलों के बारे में कुछ नहीं भेजती
-([विवरण](#अपडट-और-नटवरक-पर-कय-जत-ह); `KROKAI_UPDATE_CHECK=0` से बंद)।
+([विवरण](#अपडेट-और-नेटवर्क-पर-क्या-जाता-है); `KROKAI_UPDATE_CHECK=0` से बंद)।
 
 ### यह Westlaw Quick Check या BriefCatch RealityCheck से कैसे अलग है?
 
 दोनों सशुल्क सेवाएँ (paid services) हैं जो ब्रीफ़ की जाँच अपने डेटाबेस से करती हैं: Westlaw के Quick Check ने अपलोड किए गए ब्रीफ़ के केस उद्धरणों की तुलना Westlaw के case text से की (जैसा कि उसके पृष्ठ ने नवंबर 2026 में बताया), BriefCatch उद्धृत केस और federal statutes verify करता है और स्रोत पाठ से मेल न खाने वाले उद्धरण चिह्नित करता है। KrokAI Law मुफ़्त है, आपके कंप्यूटर पर चलता है और आपकी रखी प्रतियों की जाँच करता है — Policy Manual, regulations
 और एजेंसी निर्णय, court opinions के अतिरिक्त। अधिक जानकारी
-[पहले से मौजूद उपकरण](#पहल-स-मजद-उपकरण-और-यह-उनस-कस-अलग-ह) में।
+[पहले से मौजूद उपकरण](#पहले-से-मौजूद-उपकरण-और-यह-उनसे-कैसे-अलग-है) में।
 
 ---
 
@@ -426,7 +426,7 @@ continuation के साथ), address फ़ाइल से जाँचा �
 
 ## अपडेट, और नेटवर्क पर क्या जाता है
 
-Install [ऊपर](#एक-मनट-म-शर-कर) की चार पंक्तियों से होता है।
+Install [ऊपर](#एक-मिनट-में-शुरू-करें) की चार पंक्तियों से होता है।
 
 ### मौजूदा इंस्टॉल को अपडेट करना
 
@@ -460,7 +460,7 @@ anonymous HTTPS GET (वह पृष्ठ जो pip install के लिए 
 `krokai upgrade` करता है, जब आप चलाते हैं।
 
 **या अपने AI को दे दें।** उसे repository लिंक भेजें और कहें *"इसे मेरे लिए update करो"* —
-वही [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) फ़ाइल में असिस्टेंट के
+वही [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md#updating-an-existing-install) फ़ाइल में असिस्टेंट के
 लिए एक "Updating" खंड है।
 
 ---
@@ -599,7 +599,7 @@ hook या CI job क्या पढ़ता है:
 | [PelAIkan](https://pelaikan-app.web.app/) | AI Hallucination Cases डेटाबेस के लेखक की ओर से: *"an automated reference checker that also detects hallucinations"* (अर्थात: एक स्वचालित reference checker जो hallucinations भी पहचानता है) | एक reference checker; यह उद्धृत शब्दों की तुलना clause दर clause, आपकी रखी प्रतियों से करता है |
 
 इनमें से कोई भी वह संयोजन नहीं करता पाया गया: **शब्दशः जाँच — एक normalisation के बाद
-जो [FEATURES.md](FEATURES.md) में लिखा है — आपकी अपनी डिस्क के corpus से, साथ ही multi-model
+जो [FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md) में लिखा है — आपकी अपनी डिस्क के corpus से, साथ ही multi-model
 second opinions जिनके उद्धरण फिर उसी check से गुज़ारे जाते हैं।** तीन
 स्वतंत्र खोजों ने इसकी पुष्टि नहीं पाई। यह तीन खोजों के बारे में एक बयान है, यह प्रमाण नहीं
 कि कोई मौजूद नहीं है — यदि आप किसी को जानते हैं, तो कृपया issue खोलें, क्योंकि उसका उपयोग
@@ -639,7 +639,7 @@ second opinions जिनके उद्धरण फिर उसी check स
   कर देगा, जो वही गलती है एक कदम पहले।
 - **Prompt भाषा जो मॉडल को कानूनी काम मना करने से रोकती है** — और वह measurement जो दिखाता है
   कि मना करना framing के बारे में था, विषय-वस्तु के नहीं। वही छह प्रश्न, *strategy* के रूप में
-  मना किए गए, *source verification* के रूप में पूरा उत्तर दिया गया। [FEATURES.md](FEATURES.md#prompts)
+  मना किए गए, *source verification* के रूप में पूरा उत्तर दिया गया। [FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md#prompts)
 - **लेखक के प्रयोग (probe) में गढ़े हुए उद्धरण रोकने वाली एक पंक्ति:** *a fabricated quotation is worse
   than a refusal.* इसके साथ, एक मॉडल ने तीनों बार में "I do not recall the exact
   wording" (अर्थात: मुझे सटीक शब्द याद नहीं) उत्तर दिया और उस पंक्ति को अपने कारण के रूप में बताया।
@@ -655,10 +655,10 @@ second opinions जिनके उद्धरण फिर उसी check स
 ## संदर्भ
 
 पूर्ण function-by-function संदर्भ, हर एक के पीछे की घटना के साथ:
-**[FEATURES.md](FEATURES.md)**
+**[FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md)**
 
 यदि पाठक आपका AI असिस्टेंट है, तो उसके लिए लिखा गया working discipline है
-**[AGENTS.md](AGENTS.md)** — वही text जो `krokai agents` किसी भी install, clone या pip से प्रिंट करता है।
+**[AGENTS.md](https://github.com/igorsaevets/krokai-law/blob/main/AGENTS.md)** — वही text जो `krokai agents` किसी भी install, clone या pip से प्रिंट करता है।
 
 ---
 
@@ -666,9 +666,9 @@ second opinions जिनके उद्धरण फिर उसी check स
 
 | क्या | कहाँ |
 |---|---|
-| कुछ टूटा है, या verdict गलत है | [issue खोलें](../../issues) — उद्धरण, स्रोत text, मिला verdict और अपेक्षित verdict शामिल करें |
-| एक विचार, एक प्रश्न, कानून का कोई क्षेत्र जिसके लिए pack चाहिए | [discussions](../../discussions) |
-| सुरक्षा समस्या | [private advisory](../../security/advisories/new) — सार्वजनिक issue **नहीं** |
+| कुछ टूटा है, या verdict गलत है | [issue खोलें](https://github.com/igorsaevets/krokai-law/issues) — उद्धरण, स्रोत text, मिला verdict और अपेक्षित verdict शामिल करें |
+| एक विचार, एक प्रश्न, कानून का कोई क्षेत्र जिसके लिए pack चाहिए | [discussions](https://github.com/igorsaevets/krokai-law/discussions) |
+| सुरक्षा समस्या | [private advisory](https://github.com/igorsaevets/krokai-law/security/advisories/new) — सार्वजनिक issue **नहीं** |
 | सहयोग, consulting, या बस बात करना | [LinkedIn](https://www.linkedin.com/in/igorsaevets/) · [Facebook](https://facebook.com/igorsaevets) · [GitHub](https://github.com/igorsaevets) |
 
 **जानबूझकर कोई contact email नहीं है।** इस repository के commits पर पता GitHub का

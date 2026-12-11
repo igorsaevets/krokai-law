@@ -118,10 +118,10 @@ krokai check
 
 **Программировать не нужно** — одна команда в терминале или ИИ-помощник, способный запускать команды
 на вашем компьютере (Claude Code, Codex CLI и подобные): отправьте ему ссылку на этот репозиторий и
-скажите *«установи мне это, вместе с хуками»* — [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) написан для
+скажите *«установи мне это, вместе с хуками»* — [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md) написан для
 помощника, и в конце он сам проверяет свою работу. Чат в браузере установить не может. Без аккаунта
 и API-ключа. Пять способов установки, включая простое копирование папки на закрытый рабочий ноутбук:
-[INSTALL.md](INSTALL.md). Обновление и единственный запрос, который инструмент делает сам:
+[INSTALL.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL.md). Обновление и единственный запрос, который инструмент делает сам:
 [ниже](#обновление-и-что-уходит-в-сеть).
 
 ## Для кого
@@ -492,7 +492,7 @@ python -m krokai upgrade         # или:  python /путь/к/krokai-law/kroka
 **Что уходит в сеть.** Цитаты сверяются офлайн, с файлами на вашем диске. Сам krokai делает один запрос: не чаще раза в сутки анонимный HTTPS GET `https://pypi.org/simple/krokai/` (страница, по которой ставит pip), чтобы узнать, вышла ли версия новее и не отозвал ли PyPI вашу. О вас, деле и компьютере не отправляется ничего - только User-Agent с именем и версией krokai. Запрос никогда не идёт из хука, ничего не печатает в stdout, ждёт не больше 3 с в конце команды, а о выпуске сообщает только через 24 часа после его появления на PyPI. Выключается `KROKAI_UPDATE_CHECK=0` (или `NO_UPDATE_NOTIFIER`, `DO_NOT_TRACK=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`); в CI и под `selftest` выключен. Состояние показывает `krokai doctor`. Сам он ничего не обновляет: обновляет `krokai upgrade`, когда вы его запускаете.
 
 **Или отдайте это ИИ.** Пришлите ему ссылку на репозиторий и скажите *«обнови мне это»* — в том
-же файле [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) есть раздел
+же файле [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md#updating-an-existing-install) есть раздел
 «Updating», написанный для ассистента.
 
 ---
@@ -585,7 +585,7 @@ verified                    38      12      61
 | [PelAIkan](https://pelaikan-app.web.app/) | от автора базы AI Hallucination Cases: *«an automated reference checker that also detects hallucinations»* | проверщик ссылок; здесь сверяются процитированные слова, оговорка за оговоркой, с копиями, которые вы храните |
 
 Ни у одного не нашлось сочетания: **пословная сверка — после нормализации, которая записана в
-[FEATURES.md](FEATURES.md), — с корпусом на вашем собственном диске плюс второе мнение нескольких
+[FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md), — с корпусом на вашем собственном диске плюс второе мнение нескольких
 моделей, чьи цитаты затем проходят через ту же сверку.** Три независимых
 поиска не нашли подтверждения, что такой есть. Это утверждение о трёх поисках, а не доказательство
 отсутствия — если вы знаете такой инструмент, откройте issue: пользоваться им будет дешевле, чем
@@ -638,7 +638,7 @@ verified                    38      12      61
 
 ## Справка
 
-Полный разбор по функциям, с инцидентом за каждой: **[FEATURES.md](FEATURES.md)** (на английском).
+Полный разбор по функциям, с инцидентом за каждой: **[FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md)** (на английском).
 
 ---
 
@@ -646,9 +646,9 @@ verified                    38      12      61
 
 | что | куда |
 |---|---|
-| что-то сломано или вердикт неверен | [issue](../../issues) — приложите цитату, текст источника, полученный вердикт и ожидаемый |
-| идея, вопрос, нужен набор под ваш корпус права | [discussions](../../discussions) |
-| проблема безопасности | [приватный advisory](../../security/advisories/new) — **не** публичный issue |
+| что-то сломано или вердикт неверен | [issue](https://github.com/igorsaevets/krokai-law/issues) — приложите цитату, текст источника, полученный вердикт и ожидаемый |
+| идея, вопрос, нужен набор под ваш корпус права | [discussions](https://github.com/igorsaevets/krokai-law/discussions) |
+| проблема безопасности | [приватный advisory](https://github.com/igorsaevets/krokai-law/security/advisories/new) — **не** публичный issue |
 | сотрудничество, консультация или просто поговорить | [LinkedIn](https://www.linkedin.com/in/igorsaevets/) · [Facebook](https://facebook.com/igorsaevets) · [GitHub](https://github.com/igorsaevets) |
 
 **Контактного e-mail здесь намеренно нет.** Адрес в коммитах этого репозитория — no-reply-релей

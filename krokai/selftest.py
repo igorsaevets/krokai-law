@@ -1452,6 +1452,173 @@ def suite_consult(tmp):
        "cannot be detected mechanically" in t2)
 
 
+# -- K233 (2026-12-11): the links of the shipped documents, read the way GitHub and PyPI read them ----
+# PyPI shows README.md and resolves no relative link (pypa/readme_renderer issue #163, open since 2020):
+# every `](INSTALL.md)` was a 404 on the package page - the page a `pip install krokai` user reaches
+# first. So the READMEs link this repository by absolute URL, and those links are checked the way the
+# relative ones were: the file or folder exists in the tree, the URL names `main` (a link to a tag puts
+# a version number in prose - the version has one home), a #fragment names a heading of the target.
+# A heading's id is GitHub's: lower case; letters, combining marks, decimal digits, connector
+# punctuation and «-» kept, a space -> «-», the rest dropped (Ruby's \p{Word}; comrak, the renderer
+# PyPI runs, gives the same ids). Until K233 this file kept only Python's `\w`, which drops combining
+# marks: README.hi.md's links to five of its own headings were written without their vowel signs,
+# passed, and were dead on GitHub (measured on the live page 2026-12-11: 5 dead anchors, 7 links).
+REPO_URL = "https://github.com/igorsaevets/krokai-law"
+_REPO_PAGES = ("issues", "issues/new", "discussions", "pulls", "releases", "releases/latest",
+               "security", "security/policy", "security/advisories/new")
+
+
+def _doc_slug(heading):
+    import unicodedata as _ud
+    out = []
+    for ch in heading.strip().lower():
+        cat = _ud.category(ch)
+        if ch == " ":
+            out.append("-")
+        elif ch == "-" or cat[0] in "LM" or cat in ("Nd", "Pc"):
+            out.append(ch)
+    return "".join(out)
+
+
+def _doc_anchors(t):
+    """The ids GitHub gives the headings of a markdown text (a repeated heading «-1», «-2»), plus any
+    explicit `<a id>` / `<a name>`. Headings inside a code fence are not headings."""
+    ids, seen, fence = set(), {}, False
+    for line in t.splitlines():
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        m = None if fence else re.match(r"#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if m:
+            base = _doc_slug(m.group(1))
+            n = seen.get(base, 0)
+            seen[base] = n + 1
+            ids.add(base if n == 0 else "%s-%d" % (base, n))
+    ids.update(re.findall(r"""<a\s+(?:id|name)=["']([^"']+)["']""", t))
+    return ids
+
+
+def _doc_code_masked(t):
+    """The text with every fenced block and code span blanked, same length: a link in code is text."""
+    out, fence, pos = list(t), None, 0
+    for line in t.splitlines(True):
+        s = line.lstrip()
+        m = re.match(r"(`{3,}|~{3,})", s)
+        if fence or m:
+            if fence and m and s.startswith(fence):
+                fence = None
+            elif not fence:
+                fence = m.group(1)
+            out[pos:pos + len(line)] = [c if c == "\n" else " " for c in line]
+        else:
+            for k in re.finditer(r"(`+)(.+?)\1", line):
+                out[pos + k.start():pos + k.end()] = [" "] * (k.end() - k.start())
+        pos += len(line)
+    return "".join(out)
+
+
+def _doc_relative_links(t):
+    """The link targets a markdown text gives as a path - no scheme, not an in-page #anchor: inline
+    links and images, HTML href / src, reference definitions; outside code."""
+    m = _doc_code_masked(t)
+    found = re.findall(r"\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'(][^)]*)?\)", m)
+    found += re.findall(r"""\b(?:href|src)\s*=\s*["']([^"']*)["']""", m)
+    found += re.findall(r"^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)", m, re.M)
+    return [x for x in found if not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|#", x)]
+
+
+def _self_link_problems(root, t, where):
+    """Each link into this repository by absolute URL, against the tree at `root`: returns
+    (problems, how many links were read). Known repository pages (issues, discussions, releases, the
+    private security report) are accepted by name; any other path is named, not waved through."""
+    from urllib.parse import unquote
+    problems, cache, n = [], {}, 0
+    for url in re.findall(re.escape(REPO_URL) + r"""[^\s)\]"'<>`]*""", t):
+        url = url.rstrip(".,;:!?")
+        rest = url[len(REPO_URL):]
+        if rest[:1] not in ("", "/", "#", "?"):
+            continue                        # «.git» or another repository whose name starts the same
+        n += 1
+        path, _, frag = rest.partition("#")
+        path, frag = path.split("?")[0].strip("/"), unquote(frag)
+        kind, target = "file", "README.md"  # the landing page renders README.md
+        m = re.match(r"(blob|tree)/([^/]+)/(.+)$", path)
+        w = re.match(r"actions/workflows/([^/]+?)(?:/badge\.svg)?$", path)
+        if m:
+            if m.group(2) != "main":
+                problems.append("%s: %s names the ref %r, not main" % (where, url, m.group(2)))
+                continue
+            kind, target = ("file" if m.group(1) == "blob" else "folder"), m.group(3)
+        elif w:
+            target = ".github/workflows/" + w.group(1)
+        elif path in _REPO_PAGES:
+            continue
+        elif path:
+            problems.append("%s: %s is no page of the repository this check knows" % (where, url))
+            continue
+        full = os.path.join(root, *target.split("/"))
+        if not (os.path.isfile(full) if kind == "file" else os.path.isdir(full)):
+            problems.append("%s: %s - no such %s in the tree: %s" % (where, url, kind, target))
+        elif frag and target.lower().endswith(".md"):
+            if full not in cache:
+                cache[full] = _doc_anchors(io.open(full, encoding="utf-8", errors="replace").read())
+            if frag not in cache[full]:
+                problems.append("%s: %s - #%s names no heading of %s" % (where, url, frag, target))
+    return problems, n
+
+
+def suite_k233_doc_links(tmp):
+    """K233: the link readers of `suite_docs` on a tree built here - they run in every copy, not only in
+    a source checkout, and each class of broken link must be NAMED, not merely «something failed»."""
+    root = os.path.join(tmp, "k233")
+    files = {"INSTALL.md": "# Install\n\n## Updating an existing install\n\ntext\n",
+             "README.md": u"# T\n\n## एक मिनट में शुरू करें\n\ntext\n",
+             "docs/a.md": "# A\n",
+             ".github/workflows/selftest.yml": "name: selftest\n"}
+    for rel, body in files.items():
+        p = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+    U = REPO_URL
+    good = [U + "/blob/main/INSTALL.md", U + "/blob/main/INSTALL.md#updating-an-existing-install",
+            U + "/tree/main/docs", U + "/issues", U + "/security/advisories/new",
+            U + "/actions/workflows/selftest.yml/badge.svg", U, U + u"#एक-मिनट-में-शुरू-करें"]
+    bad = [U + "/blob/main/INSTALL-GUIDE.md",                 # the file was renamed
+           U + "/blob/main/INSTALL.md#updating",              # the heading was reworded
+           U + "/blob/v0.31.0/INSTALL.md",                    # a tag: a version number in prose
+           U + "/tree/main/nodir",                            # no such folder
+           U + "/isues",                                      # no page of the repository
+           U + "/actions/workflows/gone.yml",                 # no such workflow
+           U + u"#एक-मनट-म-शर-कर"]                            # the `\w` slug: vowel signs dropped
+    md = "\n".join("- [%d](%s)" % (i, u) for i, u in enumerate(good + bad))
+    problems, n = _self_link_problems(root, md, "fixture")
+    hit = lambda u: any(("fixture: %s " % u) in p for p in problems)
+    ok("k233: a link into the repository is followed - a renamed file, a reworded heading, a tag, a missing "
+       "folder, an unknown page, a missing workflow and a vowel-less Hindi anchor are each named",
+       all(hit(u) for u in bad) and len(problems) == len(bad), "\n".join(problems))
+    ok("k233: ...and a file, its heading, a folder, the issues, the security report, the CI badge, the landing "
+       "page and its Hindi heading are not", not any(hit(u) for u in good), "\n".join(problems))
+    ok("k233: ...every link of the fixture was read", n == len(good) + len(bad), "read %d" % n)
+    rel = _doc_relative_links("[a](INSTALL.md) [b](../../issues) ![c](img/x.png) <a href=\"docs/a.md\">d</a>\n"
+                              "[ref]: CONTRIBUTING.md\n"
+                              "in-page [e](#updating), [f](https://example.org/x) and [g](ftp://example.org/y)\n"
+                              "a code span `[h](INSTALL.md)` is text\n\n```\n[i](FEATURES.md)\n```\n")
+    ok("k233: a relative link is found in each form - a link, ../, an image, an HTML href, a reference - "
+       "and not in code, an in-page anchor or a URL with a scheme",
+       sorted(rel) == sorted(["INSTALL.md", "../../issues", "img/x.png", "docs/a.md", "CONTRIBUTING.md"]),
+       str(rel))
+    want = {u"एक मिनट में शुरू करें": u"एक-मिनट-में-शुरू-करें",
+            u"फ़ैसले (verdicts), सरल शब्दों में": u"फ़ैसले-verdicts-सरल-शब्दों-में",
+            u"Код выхода `check`": u"код-выхода-check",
+            u"常见问题：免费吗？": u"常见问题免费吗",
+            u"¿Para quién es?": u"para-quién-es",
+            u"krokai-law — free": u"krokai-law--free"}
+    wrong = {h: _doc_slug(h) for h, s in want.items() if _doc_slug(h) != s}
+    ok("k233: a heading's id is GitHub's - combining marks (the Devanagari vowel signs) kept, punctuation "
+       "dropped", not wrong, str(wrong))
+
+
 def suite_docs(root):
     """The prose is checked against the code, because prose has no error signal.
 
@@ -1593,44 +1760,40 @@ def suite_docs(root):
     ok("docs: no placeholder survives in a shipped document", not holes, ", ".join(holes))
 
     # -- a link on the front page that 404s is the dead-button failure again -----------------------
+    # K233: PyPI resolves no relative link (see REPO_URL above), so a README gives none; every link into
+    # this repository is an absolute URL, followed into the tree here - from every shipped document but
+    # CHANGELOG.md (its links name commits and tags: history, not today's tree) and from pyproject.toml,
+    # whose project URLs PyPI shows beside the README.
     READMES = ("README.md", "README.ru.md", "README.zh-CN.md", "README.es.md", "README.hi.md")
     for f in READMES:
         if f not in text:
             continue
-        rel = set(re.findall(r"\]\((?!https?:|\.\./)([^)#\s]+)", text[f]))
-        missing = sorted(r for r in rel if not os.path.exists(os.path.join(root, r)))
-        ok("docs: every relative link in %s resolves to a file" % f, not missing,
-           ", ".join(missing))
+        rel = _doc_relative_links(text[f])
+        ok("docs: %s gives no link as a relative path - PyPI resolves none (readme_renderer #163)" % f,
+           not rel, ", ".join(rel))
+    linked = [(f, text[f]) for f in docs if f != "CHANGELOG.md"]
+    if os.path.isfile(os.path.join(root, "pyproject.toml")):
+        linked.append(("pyproject.toml", io.open(os.path.join(root, "pyproject.toml"), encoding="utf-8").read()))
+    for f, t in linked:
+        bad, n = _self_link_problems(root, t, f)
+        ok("docs: every link into this repository from %s names what exists on main (file, folder, heading)"
+           % f, not bad, "; ".join(bad))
+        if f in READMES:
+            # coverage: a README the reader cannot see links in has links nobody checks
+            ok("docs: %s links into this repository where the check reads them" % f, n > 0, "0 read")
 
     # -- an anchor that names no heading is a dead link too ----------------------------------------
     # K073c (2026-11-28): README.zh-CN.md links its own sections by Chinese anchors, which nobody
-    # types correctly by eye. GitHub builds a heading's anchor the way github-slugger does: lower
-    # case, every character that is not a letter, a digit, a space, a hyphen or an underscore dropped
-    # (full-width punctuation such as «：» and «，» included), each space -> «-», a repeated heading
-    # «-1», «-2». Checked against the ids of the live pages (K073b: `questions-people-ask`; the
-    # Cyrillic and Chinese ids arrive as raw UTF-8). Headings inside a code fence are not headings.
-    def _anchors(t):
-        ids, seen, fence = set(), {}, False
-        for line in t.splitlines():
-            if line.lstrip().startswith("```"):
-                fence = not fence
-                continue
-            m = None if fence else re.match(r"#{1,6}\s+(.+?)\s*#*\s*$", line)
-            if m:
-                base = re.sub(r"[^\w\- ]", "", m.group(1).strip().lower()).replace(" ", "-")
-                n = seen.get(base, 0)
-                seen[base] = n + 1
-                ids.add(base if n == 0 else "%s-%d" % (base, n))
-        ids.update(re.findall(r"""<a\s+(?:id|name)=["']([^"']+)["']""", t))
-        return ids
-
+    # types correctly by eye; the ids are built by `_doc_anchors` (K233: GitHub's rule, combining
+    # marks kept - the Devanagari vowel signs) and were checked against the ids of the live pages
+    # (K073b: `questions-people-ask`; the Cyrillic, Chinese and Hindi ids arrive as raw UTF-8).
     for f in READMES:
         if f not in text:
             continue
         dead = []
         for target, frag in re.findall(r"\]\(((?:[\w.\-]+\.md)?)#([^)\s]+)\)", text[f]):
             page = target or f
-            if page in text and frag not in _anchors(text[page]):
+            if page in text and frag not in _doc_anchors(text[page]):
                 dead.append((target + "#" + frag))
         ok("docs: every #anchor link in %s names a heading that exists" % f, not dead,
            ", ".join(dead))
@@ -25083,6 +25246,7 @@ def main():
         suite_k271b_salary_comparisons(tmp)
         suite_k119b_facts_import(tmp)
         suite_k297b_omission_undated(tmp)
+        suite_k233_doc_links(tmp)
         suite_k044b_pm_history(tmp)
         suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)

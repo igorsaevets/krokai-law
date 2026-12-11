@@ -213,6 +213,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   URLs, because PyPI does not resolve a README's relative links. The documentation checks of `selftest` read the
   two new translations too: the detector counts, placeholders, relative links, anchors, the one microdata item and
   the set of outside links each must share with the English page.
+- **Every link of the README opens on PyPI too.** PyPI shows the README and resolves none of its relative links
+  (pypa/readme_renderer issue #163), so the install guides, the feature list, AGENTS.md, the issues, the
+  discussions and the private security report were 404s on the package page. All five READMEs now link them by
+  absolute URL to `main`; in-page `#` links stay as they are, because the renderer PyPI runs gives headings the
+  ids GitHub does. Fixed on the way: the Hindi README's links to five of its own headings were dead on GitHub -
+  written without the vowel signs, which the documentation check dropped from a heading's id too. `selftest` now
+  refuses a relative link in a README, follows every link into this repository - from the shipped documents and
+  from `pyproject.toml`'s project URLs, which PyPI shows beside the README - to a file or folder that exists, on
+  `main`, with its `#anchor` naming a heading of the target, and builds a heading's id as GitHub does (combining
+  marks kept).
 - **The front page claims only what the tool does.** Outside reviewers read the new page; each accepted point was
   re-checked against its source before the edit, in all five languages: what `check` compares is quotations of
   45 characters or more (shorter phrases are listed as not examined); the once-a-day version check is named beside

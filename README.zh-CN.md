@@ -82,7 +82,7 @@ krokai init .
 krokai check
 ```
 
-**不需要编程**——在终端里一条命令，或者让一个能在你电脑上运行命令的 AI 助手来做（Claude Code、Codex CLI 之类）：把本仓库的链接发给它，告诉它 *"install this for me, including the hooks"*（帮我安装，包括钩子）——[INSTALL-FOR-AI.md](INSTALL-FOR-AI.md) 就是写给助手看的，它在最后会自己验证安装结果。浏览器里的聊天无法安装。无需账号，无需 API key。五种安装方式，包括为受限的工作电脑准备的纯文件复制：[INSTALL.md](INSTALL.md)。更新方式，以及工具自己发出的那一个请求：[见下文](#更新以及会经过网络的内容)。
+**不需要编程**——在终端里一条命令，或者让一个能在你电脑上运行命令的 AI 助手来做（Claude Code、Codex CLI 之类）：把本仓库的链接发给它，告诉它 *"install this for me, including the hooks"*（帮我安装，包括钩子）——[INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md) 就是写给助手看的，它在最后会自己验证安装结果。浏览器里的聊天无法安装。无需账号，无需 API key。五种安装方式，包括为受限的工作电脑准备的纯文件复制：[INSTALL.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL.md)。更新方式，以及工具自己发出的那一个请求：[见下文](#更新以及会经过网络的内容)。
 
 ## 适用人群
 
@@ -272,7 +272,7 @@ python -m krokai upgrade         # or:  python /path/to/krokai-law/krokai upgrad
 
 **会经过网络的内容。** 引文核对完全离线，只对照你磁盘上的文件。krokai 自己发出的唯一请求：每天最多一次，匿名 HTTPS GET `https://pypi.org/simple/krokai/` （pip 安装时读取的页面），用来得知是否有更新的版本、PyPI 是否撤回了你的版本。不发送任何关于你、案件或电脑的信息——只有写着 krokai 及其版本的 User-Agent。它从不在钩子里运行，从不写入 stdout，命令结束时最多等待 3 秒，新版本在 PyPI 上满 24 小时后才会提示。关闭方式：`KROKAI_UPDATE_CHECK=0`（或 `NO_UPDATE_NOTIFIER`、`DO_NOT_TRACK=1`、`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`）；在 CI 中和 `selftest` 运行时自动关闭。`krokai doctor` 显示其状态。它从不自行更新：只有你运行 `krokai upgrade` 时才会更新。
 
-**或者交给你的 AI。** 把仓库链接发给它，告诉它 *"update this for me"*——同一个 [INSTALL-FOR-AI.md](INSTALL-FOR-AI.md#updating-an-existing-install) 文件里有一个写给助手的"Updating"部分。
+**或者交给你的 AI。** 把仓库链接发给它，告诉它 *"update this for me"*——同一个 [INSTALL-FOR-AI.md](https://github.com/igorsaevets/krokai-law/blob/main/INSTALL-FOR-AI.md#updating-an-existing-install) 文件里有一个写给助手的"Updating"部分。
 
 ---
 
@@ -356,7 +356,7 @@ verified                    38      12      61
 | [citefact](https://github.com/hearthresearch/citefact)（开源） | 把手稿与其引用来源的全文对照审核：*"citations exist, quotes verbatim, claims supported"*（大意：引用存在、引文逐字、主张有据）（最后一项由语言模型判断） | 为手稿和参考文献而建；本工具读取法律引用格式，以及一条规则中引文可能截掉的部分 |
 | [PelAIkan](https://pelaikan-app.web.app/) | 来自 AI Hallucination Cases 数据库的作者：*"an automated reference checker that also detects hallucinations"*（大意：一个同时检测幻觉的自动参考文献检查器） | 一个参考文献检查器；本工具逐句比对引用的文字与你持有的副本 |
 
-没有发现其中任何一个做到这种组合：**在你自己硬盘上的资料库中逐字核对（经过 [FEATURES.md](FEATURES.md) 中写明的规范化之后），再加上多模型第二意见、并把它们的引文送进同一个检查器。** 三次独立检索都没有确认存在这样的工具。这只是关于三次检索的陈述，不能证明不存在——如果你知道有，请提一个 issue，因为用现成的工具比维护这个省事得多。
+没有发现其中任何一个做到这种组合：**在你自己硬盘上的资料库中逐字核对（经过 [FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md) 中写明的规范化之后），再加上多模型第二意见、并把它们的引文送进同一个检查器。** 三次独立检索都没有确认存在这样的工具。这只是关于三次检索的陈述，不能证明不存在——如果你知道有，请提一个 issue，因为用现成的工具比维护这个省事得多。
 
 ---
 
@@ -373,7 +373,7 @@ verified                    38      12      61
 ## 箱子里还有
 
 - **一道防止把客户数据发给 AI 的闸门。** 其中 10 种凭据检测器不允许绕过，12 种个人身份信息检测器可以显式放行。它报告类型和行号，**从不报告具体值**——为了证明检查有效而把匹配内容打印出来，会把它泄露到对话记录里，那是早一步犯同样的错误。
-- **防止模型拒绝法律工作的提示语**——以及证明拒绝是因为措辞而不是因为话题的测量。同样六个问题，作为*策略*提问被拒绝，作为*原文核验*提问则得到完整回答。[FEATURES.md](FEATURES.md#prompts)
+- **防止模型拒绝法律工作的提示语**——以及证明拒绝是因为措辞而不是因为话题的测量。同样六个问题，作为*策略*提问被拒绝，作为*原文核验*提问则得到完整回答。[FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md#prompts)
 - **在作者的测试中阻止了编造引文的一行话：** *a fabricated quotation is worse than a refusal*（编造的引文比拒绝回答更糟）。加上这句话后，一个模型在三次运行中每次都回答"我不记得确切的措辞"，并指出这句话就是原因。
 - **PDF 文本副本（sidecar），** 因为你的搜索工具不读 PDF，而且从没告诉过你。在一个资料库里，这样的文件有 67 个——占 35%——对所有搜索都不可见，所以关于它们的每一次"我找过了，什么也没有"都是假阴性。
 - **一套回归测试工具（regression harness）**，它对检查器已经放行的引文做变异——插入一个 `not`、在但书之前截断、把两份原文焊在一起——然后统计其中还有多少被判为干净。在测试中免费发现漏洞，而不是在提交的文件里。
@@ -382,9 +382,9 @@ verified                    38      12      61
 
 ## 参考
 
-逐个功能的完整参考，附每个功能背后的事件：**[FEATURES.md](FEATURES.md)**（英文）
+逐个功能的完整参考，附每个功能背后的事件：**[FEATURES.md](https://github.com/igorsaevets/krokai-law/blob/main/FEATURES.md)**（英文）
 
-如果读者是你的 AI 助手，为它写的工作规范是 **[AGENTS.md](AGENTS.md)**——与 `krokai agents` 在任何安装方式（克隆或 pip）下打印的文本相同。
+如果读者是你的 AI 助手，为它写的工作规范是 **[AGENTS.md](https://github.com/igorsaevets/krokai-law/blob/main/AGENTS.md)**——与 `krokai agents` 在任何安装方式（克隆或 pip）下打印的文本相同。
 
 ---
 
@@ -392,9 +392,9 @@ verified                    38      12      61
 
 | 什么事 | 去哪里 |
 |---|---|
-| 有东西坏了，或者某个判定是错的 | [提一个 issue](../../issues)——附上引文、原文、你得到的判定和你期望的判定 |
-| 想法、问题、你希望有引用格式包的某个法律体系 | [discussions](../../discussions) |
-| 安全问题 | [私密报告](../../security/advisories/new)——**不要**发公开 issue |
+| 有东西坏了，或者某个判定是错的 | [提一个 issue](https://github.com/igorsaevets/krokai-law/issues)——附上引文、原文、你得到的判定和你期望的判定 |
+| 想法、问题、你希望有引用格式包的某个法律体系 | [discussions](https://github.com/igorsaevets/krokai-law/discussions) |
+| 安全问题 | [私密报告](https://github.com/igorsaevets/krokai-law/security/advisories/new)——**不要**发公开 issue |
 | 合作、咨询，或者只是聊聊 | [LinkedIn](https://www.linkedin.com/in/igorsaevets/) · [Facebook](https://facebook.com/igorsaevets) · [GitHub](https://github.com/igorsaevets) |
 
 **这里有意不提供联系邮箱。** 本仓库提交记录上的地址是 GitHub 的 no-reply 中转地址：它能正确标注提交者，但**根本没有邮件交换服务器**，发到这个地址的邮件会被直接丢弃，不会退信。一个悄悄吞掉 bug 报告的渠道，比没有渠道更糟。请使用上面的链接。
