@@ -13,6 +13,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Fixed
+- **A paragraph that does not exist no longer reads present from the last item of a list** (K304). A list's last
+  item - a tenth item «(x)» with no «(xi)», a fifth «(v)» with no «(vi)», a one-item list's «(i)», a statute's last
+  subclause «(V)» - has no later numeral to show that it is a list item, and it read as the letter of the top level:
+  an invented 8 CFR 214.2(x) read present from the last item of a list in 214.2(q), and so did about forty other
+  invented paragraphs - 8 CFR 204.5(x) and 8 U.S.C. 1153(b)(5)(V) among them - where `check` should say «the cited
+  section does not print this subsection». Now what follows such an item decides: the next letter («(y)» after
+  «(x)») keeps it a letter; a list item's own first child («(A)»; in the U.S. Code «(I)» or «(aa)»), or a marker
+  that continues a list open since the letter before it («(3)» after a «(2)», the letter «(r)» after a «(q)»), makes
+  it a list item. Measured on 192 CFR and U.S. Code sections downloaded from their publishers: no real paragraph
+  lost - the real 8 CFR 245a.2(v), after a list in (u) that ends at (iv), and the V visa paragraph
+  8 U.S.C. 1101(a)(15)(V), which an earlier version of this test read as list items, stay letters.
 - **On eCFR's own copy - the one krokai downloads by default - the last paragraph of a list reads to its true end**
   (K307). When a paragraph is the last of its list, krokai looks for the next sibling in any print form (0.32.0, for
   an italic list's last item read at a shallow level). For a plain paragraph that second search took the first italic
@@ -47,8 +58,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   first reading. Now lists are matched like brackets - a (ii) proves an (i) a list item only when it closes THAT
   (i) before the next letter; a list item (i) is no reading of the letter (i); and an italic «( i )» (eCFR prints
   only the fifth and sixth levels in italics) is never a letter where the section prints its letters plain. A
-  list's last item with no successor (a tenth item «(x)», no «(xi)») still reads as a letter: the test that would
-  catch it read the real 8 CFR 245a.2(v) as a numeral, and was dropped.
+  list's last item, which has no successor, is the K304 entry above.
 - **A quotation found only in a document that CITES the rule no longer reads MATCHED under the rule's citation**
   (K228b). `check` binds a CFR part (a U.S. Code section) to any file that cites its sections often enough - so a
   decision, a Federal Register rule or a manual chapter that cites the part counted as the part's home, and a

@@ -269,6 +269,7 @@ class _Reader(object):
         self.text, self.lo, self.hi, self.gram = text, lo, hi, gram
         self._occ, self._chain, self.proj = {}, {}, None
         self._marks, self._deep = None, {}                    # K276b: the section's markers, `_deeper`'s answers
+        self._opk = None                                      # K304: the opening markers by token and form
 
     def occ(self, tok, a, b, spaced=None):
         """The structural occurrences of the marker `tok` in [a, b); `spaced` True / False keeps only the «( 4 )» /
@@ -300,8 +301,8 @@ class _Reader(object):
         anywhere before (j)» - took the (ii) of a list INSIDE the letter (i) for x's own. 8 CFR 204.5(i) holds
         (i)(3)(i)-(iv): the (h) reading ran to the section's end (44 950 characters past (i)) and 204.5(i)(2) was read
         at (g)(2); the same shape in 204.2, 212.2, 214.15, 214.211, 245.24, 8 U.S.C. 1184(h), 1255(h) and the capital
-        (I) of 1101(a)(27), 1153(b)(5), 1154(a)(1). A list's last item with no successor (a «(v)» after «(iv)», no
-        «(vi)») reads as a letter, as it did before."""
+        (I) of 1101(a)(27), 1153(b)(5), 1154(a)(1). A list's LAST item has no successor to close it (a «(v)» after
+        «(iv)», no «(vi)»): what follows it decides (`_last_item`, K304)."""
         alt = {"lower": "rlower", "upper": "rupper"}.get(typ)
         r = _val(tok, alt) if alt else None
         n = _val(tok, typ)
@@ -328,10 +329,60 @@ class _Reader(object):
                 return True
             else:
                 depth -= 1
-        # K275 built and DROPPED the mirror test for a list's last item («(iv)» before it, no «(v)» between): it read
-        # the real letter 8 CFR 245a.2(v) as a numeral (its (u) ends with a list at (iv)) - so an invented 214.2(x)
-        # still reads present from the tenth item of a list in (w)
+        return self._last_item(x, tok, typ, b)
+
+    def _last_item(self, x, tok, typ, b):
+        """K304: is x - read at a letter level, no later numeral closing it - the LAST item of a list? What FOLLOWS it
+        decides: the first marker after it that opens a paragraph, before `b`. The next letter («(y)» after «(x)»): a
+        letter. The first child of a list item («(A)»; U.S.C. «(I)», «(aa)»), or a marker that CONTINUES a run open
+        since the elder letter («(16)» after a «(15)», the letter «(r)» after a «(q)»): a list item. Nothing after it,
+        or anything else - the letter's own first child «(1)» among them (a first child continues nothing): a letter,
+        as before. A marker that does not open a paragraph (a cross-reference in running text) keeps the old answer."""
+        # 🔴 K304 (2026-12-11), measured on every CFR / U.S.C. copy on disk (private record K304): a list's last item
+        # with no successor read as the letter of the top level - an invented 8 CFR 214.2(x) read present from «(x) What
+        # happens if a principal alien loses his/her job?», the last item of a list in (q), with (r) next. K275 built
+        # and DROPPED the mirror test («(iv)» before it, no letter between): the real 245a.2(v) - childless, after (u)'s
+        # list ending at (iv), (w) next - and the V visa paragraph 8 U.S.C. 1101(a)(15)(V) - after a list ending at
+        # (IV), its own (i) next - both read «not printed». Neither is touched here: what follows each is a letter's.
+        if not self._opens(x):
+            return False
+        alt = {"lower": "rlower", "upper": "rupper"}[typ]
+        n = _val(tok, typ)
+        f = self._open_after(x[1], b)
+        if f is None:
+            return False
+        fs, ft = f
+        if _val(ft, typ) == n + 1:
+            return False
+        rc = next((self.gram[lv + 1] for lv, t in enumerate(self.gram[:-1]) if t == alt), None)
+        if rc and _val(ft, rc) == 1:
+            return True
+        el = _tok(n - 1, typ)
+        q = self._open_before(el, self._spaced(x[0]), x[0]) if el else None
+        for t in _TYPES:
+            v = _val(ft, t)
+            if v is not None and v > 1:
+                p = self._open_before(_tok(v - 1, t), self._spaced(fs), x[0])
+                if p is not None and (q is None or p > q):
+                    return True
         return False
+
+    def _open_after(self, e, b):
+        """The first marker in [e, b) that opens a paragraph, `(start, token)`, or None (K304)."""
+        self._all_marks()
+        j = bisect.bisect_left(self._opos, e)
+        return self._open[j] if j < len(self._open) and self._open[j][0] < b else None
+
+    def _open_before(self, tok, spaced, s):
+        """Where the last opening marker `tok` of the form `spaced` before `s` begins, or None (K304)."""
+        if self._opk is None:
+            self._all_marks()
+            self._opk = {}
+            for p, t in self._open:
+                self._opk.setdefault((t, self._spaced(p)), []).append(p)
+        lst = self._opk.get((tok, spaced), ())
+        j = bisect.bisect_left(lst, s) - 1
+        return lst[j] if j >= 0 else None
 
     def _sibling(self, tok, nxt, typ, e, b, spaced):
         """Where the next sibling «(n+1)» of the marker ending at `e` begins inside [e, b), or None: it opens a heading,

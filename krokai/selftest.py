@@ -22465,6 +22465,164 @@ def suite_k307_last_plain_item(tmp):
             ok("k307 " + name, False, "%s: %s" % (type(exc).__name__, exc))
 
 
+def suite_k304_last_numeral_item(tmp):
+    """K304: a list's LAST item - a tenth «(x)» with no «(xi)», a fifth «(v)» with no «(vi)», a one-item list's «(i)»,
+    a statute's last subclause «(V)» - has no later numeral to prove it an item (K275's test), and it read as the
+    letter of the top level: an invented 8 CFR 214.2(x) read present from the last item of a list in (q), with (r)
+    next, and so did some forty other invented letters on every copy on disk. What follows the item decides now
+    (`_Reader._last_item`). The green pins hold the real letters K275's mirror test read as list items - a childless
+    (v) after (u)'s list ending at (iv) (8 CFR 245a.2), a statute's subparagraph (V) after a subclause list ending at
+    (IV), its own (i) next (8 U.S.C. 1101(a)(15)(V)) - and the letters the new test must leave alone: a last (v) at
+    the section's end, a capital (I) followed by its parent's next item, a (V) whose first child (i) comes after a
+    subsection (h). Every law text below is INVENTED, in the law's shape."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    try:
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+    cfr = ("§ 992.2 Dock permits. (a) General. Permits are issued to dock crews of the fixture port. (b) Conditions "
+           "-(1) Scope. Every holder keeps the rules below. (2) Rules. A holder must: (i) Wear a vest; (ii) Carry a "
+           "light; (iii) Keep the gangway clear; (iv) Log each shift; (v) Report each spill; (vi) Store fuel apart; "
+           "(vii) Lock the gate; (viii) Test the alarm; (ix) Sweep the quay; and (x) Lost permits. A holder who loses "
+           "the permit stops work until a new one issues. (c) Fees. The fee is paid each year.\n"
+           "§ 992.3 Crane licenses. (a) General. Crane operators hold a license. (b) Tests -(1) Scope. Each operator "
+           "is tested. (2) Parts of the test. The test covers: (i) Signals; (ii) Loads; (iii) Wind limits; (iv) "
+           "Rigging; and (v) Emergency stops. (3) Retests. An operator who fails may test again after thirty days. "
+           "(c) Renewal. A license is renewed every three years.\n"
+           "§ 992.4 Pilot boats. (a) General. Pilot boats carry pilots to ships. (b) Equipment -(1) Scope. Every boat "
+           "carries the gear below. (2) Gear. A boat carries: (i) A radio; (ii) A searchlight; (iii) A boarding "
+           "ladder; (iv) A first aid kit; and (v) Survival gear, namely: (A) Immersion suits for each crew member; and "
+           "(B) A life raft. (c) Inspection. Boats are inspected each spring.\n"
+           "§ 992.5 Night transits. (a) General. Night transits need a permit. (b) Conditions -(1) Scope. A night "
+           "transit is allowed when the conditions below are met. (2) Weather. The following applies: (i) "
+           "Visibility. (A) The pilot confirms visibility of two miles. (B) The pilot logs the reading. (3) Escort. A "
+           "tug escorts every night transit. (c) Records. The office keeps night logs.\n"
+           "§ 992.6 Harbor fines. (a) General. Fines are posted at the pier. (t) Waivers. The board may waive a fine. "
+           "(u) Reductions -(1) Scope. A fine may be reduced. (2) Grounds. A fine is reduced when: (i) The vessel was "
+           "in distress; (ii) The pilot reported the breach; (iii) The breach caused no harm; (iv) The owner paid "
+           "within ten days; or (v) The board finds good cause. (v) Appeals. An appeal is filed in writing within "
+           "thirty days. (w) Records. The office keeps fine records.\n"
+           "§ 992.7 Diver permits. (a) General. Divers hold a permit. (t) Training. Divers train each year. (u) Gear "
+           "-(1) Scope. Divers carry gear. (2) Kinds. The gear includes: (i) A mask; (ii) Fins; (iii) A knife; and "
+           "(iv) A light. (v) Medical exam. A diver passes a medical exam each year. (w) Records. The office keeps "
+           "diver records.\n"
+           "§ 992.8 Harbor leases. (a) General. Leases are written. (u) Transfers. A lease may be transferred with the "
+           "board's consent. (v) Effective date. A lease takes effect on the day it is signed.\n"
+           "§ 992.9 Deck safety. (a) General. Safety rules apply to every vessel. (b) Duties -(1) Scope. Crews keep "
+           "these duties. (2) Duties. The duties are: (i) Keep watch; (ii) Keep the deck clear of: (A) Rope; (B) "
+           "Chain; (C) Oil; (D) Nets; (E) Crates; (F) Ice; (G) Tools; (H) Paint; and (I) Debris; and (iii) Report "
+           "each injury. (c) Records. The office keeps safety records.\n")
+    usc_v = ("§1992. Harbor classes (a) General. The harbor board classes the workers of the fixture port. (h) "
+             "Classes. As used in this section- (1) The term \"harbor worker\" means- (T) an alien who repairs nets; "
+             "(U)(i) an alien who is a diver and who- (I) has served a year; (II) holds a license; (III) has trained "
+             "abroad; or (IV) is certified by the board; or (ii) an alien who is the spouse of such a diver; or "
+             "(V)(i) an alien who is the child of a harbor worker; or (ii) an alien who is the parent of such a "
+             "child. (2) The term \"harbor\" means the fixture port.\n")
+    usc_s = ("§1993. Harbor visas (a) In general. (1) A visa may issue to- (A) an alien who pilots a ship, if- (i) "
+             "the alien holds a license; (ii) the alien- (I) has served a year; (II) holds a bond; (III) has trained "
+             "abroad; (IV) speaks the port language; or (V) passes the board's test; or (iii) the alien is the "
+             "master of a vessel; or (B) an alien who repairs ships. (2) The board may waive a requirement. (b) "
+             "Fees. The fee is set by the board.\n")
+
+    def reader(text, kind, sec):
+        sp = sub.sections_in(text, kind).get(sec)
+        return sub._Reader(text, sp[0], sp[1], sub._GRAMMAR[kind])
+
+    def first(text, kind, sec, path):
+        sps = reader(text, kind, sec).spans(path)
+        return sps[0] if sps else None
+
+    def stands(text, kind, sec, path):
+        return reader(text, kind, sec).deepest(path) == len(path)
+
+    at = cfr.index
+    pins = [  # (name, callable, expected)
+        ("214.2(q)(15) shape: an invented (x) is absent - the last item (x) of a list in (b)(2), the letter (c) after "
+         "it", lambda: stands(cfr, "cfr", "992.2", ("x",)), False),
+        ("214.2(q)(15) shape green: the list's last item (b)(2)(x) stands",
+         lambda: stands(cfr, "cfr", "992.2", ("b", "2", "x")), True),
+        ("a list's last (v), the paragraph (3) after it: an invented (v) is absent",
+         lambda: stands(cfr, "cfr", "992.3", ("v",)), False),
+        ("a list's last (v) green: (b)(2)(v) and (b)(3) stand",
+         lambda: stands(cfr, "cfr", "992.3", ("b", "2", "v")) and stands(cfr, "cfr", "992.3", ("b", "3")), True),
+        ("a list's last (v) holding its own (A): an invented (v) is absent",
+         lambda: stands(cfr, "cfr", "992.4", ("v",)), False),
+        ("a list's last (v) holding its own (A) green: (b)(2)(v)(B) stands",
+         lambda: stands(cfr, "cfr", "992.4", ("b", "2", "v", "B")), True),
+        ("245a.4 shape, a one-item list: an invented (i) is absent - the only item (i) holds its own (A)",
+         lambda: stands(cfr, "cfr", "992.5", ("i",)), False),
+        ("245a.4 shape green: (b)(2)(i)(A) stands", lambda: stands(cfr, "cfr", "992.5", ("b", "2", "i", "A")), True),
+        ("(u)'s list ends at (v), the letter (v) after it: (u) ends where the letter (v) begins",
+         lambda: first(cfr, "cfr", "992.6", ("u",))[1], at("(v) Appeals")),
+        ("(u)'s list ends at (v), the letter (v) after it: the first reading of (v) is the letter, not the list item",
+         lambda: first(cfr, "cfr", "992.6", ("v",))[0], at("(v) Appeals")),
+        ("(u)'s list ends at (v): the list's last item (u)(2)(v) stands - (u) no longer ends at it",
+         lambda: stands(cfr, "cfr", "992.6", ("u", "2", "v")), True),
+        ("245a.2 shape green: a childless letter (v) after (u)'s list ending at (iv), (w) next, stands",
+         lambda: stands(cfr, "cfr", "992.7", ("v",)), True),
+        ("245a.2 shape green: (u) ends where the letter (v) begins",
+         lambda: first(cfr, "cfr", "992.7", ("u",))[1], at("(v) Medical")),
+        ("245.15 shape green: a childless last letter (v) at the section's end stands",
+         lambda: stands(cfr, "cfr", "992.8", ("v",)), True),
+        ("capital green: (b)(2)(ii)(I), the last of (A)-(I), its parent's next item (iii) after it, stands",
+         lambda: stands(cfr, "cfr", "992.9", ("b", "2", "ii", "I")), True),
+        ("1101(a)(15)(V) shape green: the subparagraph (V) after (U)'s subclause list ending at (IV), its own (i) "
+         "next and a subsection (h) before both, stands", lambda: stands(usc_v, "usc", "1992", ("h", "1", "V")), True),
+        ("1101(a)(15)(V) shape green: (h)(1)(V)(ii) stands",
+         lambda: stands(usc_v, "usc", "1992", ("h", "1", "V", "ii")), True),
+        ("1101(a)(15)(V) shape green: (h)(1)(U) ends where (V) begins",
+         lambda: first(usc_v, "usc", "1992", ("h", "1", "U"))[1], usc_v.index("(V)(i) an alien")),
+        ("a statute's subclause list's last (V), the clause (iii) after it: an invented subparagraph (a)(1)(V) is "
+         "absent", lambda: stands(usc_s, "usc", "1993", ("a", "1", "V")), False),
+        ("a statute's subclause list's last (V) green: the real subclause (a)(1)(A)(ii)(V) stands",
+         lambda: stands(usc_s, "usc", "1993", ("a", "1", "A", "ii", "V")), True),
+    ]
+    for name, fn, want in pins:
+        try:
+            got = fn() if sub else None
+            ok("k304 " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k304 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+    # the code the CLI runs: `check` on a matter whose law files print the same sections
+    root = os.path.join(tmp, "k304", "matter")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    law = {"8CFR-part-992.md": "PART 992 - FIXTURE HARBOR WORK\n\n" + cfr, "8USC-1992.md": usc_v,
+           "8USC-1993.md": usc_s}
+    for fn, text in law.items():
+        io.open(os.path.join(root, "law", fn), "w", encoding="utf-8").write(text)
+    io.open(os.path.join(root, "case", "brief.md"), "w", encoding="utf-8").write(
+        "# Fixture petition for harbor work\n\n"
+        "A holder who loses the permit stops work under 8 C.F.R. § 992.2(x).\n\n"
+        "A diver passes a medical exam each year under 8 C.F.R. § 992.7(v).\n\n"
+        "A visa for a pilot who passes the board's test falls under 8 U.S.C. § 1993(a)(1)(V).\n\n"
+        "The child of a harbor worker is classed under 8 U.S.C. § 1992(h)(1)(V).\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+        "drafts": [{"tier": "A", "label": "brief", "path": "case"}]}))
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            cli_main(["check", "--dir", root, "--out", out])
+        except SystemExit:
+            pass
+    p = os.path.join(out, "result.json")
+    res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    sb = res.get("subsections") or {}
+    absent = {a.get("cite"): a.get("deepest") for a in sb.get("absent") or ()}
+    nchk = [c for e in sb.get("not_checked") or () for c in e.get("cites", ())]
+    real = ("8 C.F.R. § 992.7(v)", "8 U.S.C. § 1992(h)(1)(V)")
+    ok("k304 `check` names an invented 8 CFR (x) read from a list's last item - none of it stands",
+       absent.get("8 C.F.R. § 992.2(x)") == "", sorted(absent))
+    ok("k304 `check` names an invented statutory subparagraph (V) read from a subclause list's last item - (a)(1) "
+       "stands", absent.get("8 U.S.C. § 1993(a)(1)(V)") == "(a)(1)", sorted(absent))
+    ok("k304 `check` green: the real letter (v) and the real subparagraph (V) are read - neither named, neither «not "
+       "checked»", (sb.get("exists") or 0) >= 2 and not [c for c in real if c in absent or c in nchk],
+       (sb.get("exists"), sorted(absent), nchk))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -25711,6 +25869,7 @@ def main():
         suite_k275_letter_or_numeral(tmp)
         suite_k276b_flat_copy(tmp)
         suite_k307_last_plain_item(tmp)
+        suite_k304_last_numeral_item(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)
