@@ -22382,6 +22382,89 @@ def suite_k276b_flat_copy(tmp):
             ok("k276b " + name, False, "%s: %s" % (type(exc).__name__, exc))
 
 
+def suite_k307_last_plain_item(tmp):
+    """K307: on eCFR's OWN copy (the italic fifth / sixth level «( 1 )», «( i )»), the second search for a paragraph's
+    end - any form, when no sibling of the marker's own form follows (K274) - took, for the LAST plain item of a list,
+    the first italic «( n+1 )» of a deeper list inside that item: the OPT rules 8 CFR 214.2(f)(10)(ii)(D) and (E) and the
+    affidavit of support's income rules in 213a.2(c)(2) read «not printed». The text below is INVENTED, in eCFR's shape:
+    a last plain roman item holding an italic roman list, a last plain digit item holding an italic digit list, K274's
+    italic run whose last item is read at a shallow level, a plain «(1)» beside an italic «( 2 ) [Reserved]» (how eCFR
+    prints 8 CFR 274a.2) and an italic list item printed «(3 )»."""
+    try:
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+    cfr = ("§ 996.6 Harbor training. (a) General. Training is offered to pilots of the fixture port. (b) Training -(1) "
+           "Scope. Pilots may train before and after a course. (2) Kinds of training -(i) Course training. A pilot may "
+           "train while a course runs. (ii) Practical training -(A) General. A pilot may train after the course. (B) "
+           "End of training. Training ends when the license issues. (C) Extension. A pilot may extend practical "
+           "training when: ( 1 ) Accreditation. The school is accredited. ( 2 ) Degree. The degree is on the board's "
+           "list. ( i ) The board keeps the list. ( ii ) The board updates the list each year. ( iii ) A degree on the "
+           "list when the pilot files counts. ( 3 ) Employer. The employer is enrolled in the harbor program. (D) "
+           "Extension of stay. A pilot's stay is extended while the request is pending. (E) Unemployment. A pilot may "
+           "be unemployed for ninety days. (3) Records. The school keeps a record of every pilot. (c) Sponsors -(1) Who "
+           "signs. (i) A sponsor signs the form. (ii) A joint sponsor signs a form of its own. (2) Proof of income -(i) "
+           "Returns. (A) A sponsor files tax returns. (B) A sponsor with no duty to file says so. (C)( 1 ) A sponsor's "
+           "income is shown by the returns. ( 2 ) A spouse's income may be added. ( 3 ) A child's income may be added "
+           "when the child signs. (D) Failure to file. A sponsor who did not file is refused. (ii) Sufficiency. The "
+           "income must reach the line. (d) Employers -(1) Scope. Employers may file. (2) Who may file. The following "
+           "may file: ( 1 ) A harbor board; ( 2 ) A guild of pilots; or ( 3 ) A foreign employer who hires pilots. (3) "
+           "Evidence -(i) General. Evidence is weighed. (ii) Criteria. (A) A medal; or (B) A letter. (4) Crews -(i) "
+           "General. Crews file. (ii) Lists. (A) A log; (B) A chart; or (C) A badge. (e) Receipts -(1) General. (i) A "
+           "receipt is accepted for a lost card. (ii) Special cases. (A) Lost cards. (1) In the case of a pilot whose "
+           "card was lost, a receipt is accepted for ninety days. ( 2 ) [Reserved] (iii) Special rules. A receipt is "
+           "not accepted for a new license. (2) Fees. A receipt costs nothing. (f) Caps -(1) Annual caps -(i) Numbers. "
+           "(A) The caps are: ( 1 ) 900 in the first year; ( 2 ) 800 in the second year; (3 ) 700 in the third year; "
+           "and ( 4 ) 600 in the fourth year. (B) A cap is not transferred. (ii) Notice. The office publishes the caps. "
+           "(2) Transfers. A cap moves with the license. (g) Effect. The license binds the pilot.\n")
+
+    def reader():
+        sp = sub.sections_in(cfr, "cfr").get("996.6")
+        return sub._Reader(cfr, sp[0], sp[1], sub._GRAMMAR["cfr"])
+
+    def stands(path):
+        return reader().deepest(path) == len(path)
+
+    at = cfr.index
+
+    def end_of(path, opening):
+        """The end of the reading of `path` that starts at the words `opening` (every occurrence is a reading)."""
+        ends = [b for a, b in reader().spans(path) if a == at(opening)]
+        return ends[0] if ends else None
+
+    pins = [  # (name, callable, expected)
+        ("214.2(f)(10)(ii) shape: (D) after the italic list stands", lambda: stands(("b", "2", "ii", "D")), True),
+        ("214.2(f)(10)(ii) shape: (E) stands", lambda: stands(("b", "2", "ii", "E")), True),
+        ("214.2(f)(10)(ii) shape: the last plain item (ii) ends at the parent's next (3), not at the italic ( iii ) "
+         "inside it", lambda: end_of(("b", "2", "ii"), "(ii) Practical"), at("(3) Records")),
+        ("214.2(f)(10)(ii) shape: the italic ( iii ) of its own deeper list stands",
+         lambda: stands(("b", "2", "ii", "C", "2", "iii")), True),
+        ("214.2(f)(10)(ii) shape green: an invented (F) is absent", lambda: stands(("b", "2", "ii", "F")), False),
+        ("213a.2(c)(2) shape: the italic list's ( 3 ) stands", lambda: stands(("c", "2", "i", "C", "3")), True),
+        ("213a.2(c)(2) shape: (D) after the list stands", lambda: stands(("c", "2", "i", "D")), True),
+        ("213a.2(c)(2) shape: (c)(2)(ii) stands", lambda: stands(("c", "2", "ii")), True),
+        ("213a.2(c)(2) shape: the last plain item (2) ends at (d), not at the italic ( 3 ) inside it",
+         lambda: end_of(("c", "2"), "(2) Proof"), at("(d) Employers")),
+        ("213a.2(c)(2) shape green: an invented ( 4 ) of the list is absent", lambda: stands(("c", "2", "i", "C", "4")),
+         False),
+        ("213a.2(c)(2) shape green: an invented (c)(2)(iii) is absent", lambda: stands(("c", "2", "iii")), False),
+        ("K274 green: an italic run's last item ( 3 ) read as (d)(3) ends at the plain (4)",
+         lambda: end_of(("d", "3"), "( 3 ) A foreign"), at("(4) Crews")),
+        ("K274 green: an invented (d)(3)(ii)(C) is absent - the reading at ( 3 ) does not run into (d)(4)",
+         lambda: stands(("d", "3", "ii", "C")), False),
+        ("274a.2 shape green: a plain (1) beside an italic ( 2 ) [Reserved] ends at that ( 2 )",
+         lambda: end_of(("e", "1", "ii", "A", "1"), "(1) In the case"), at("( 2 ) [Reserved]")),
+        ("typo green: an italic list item printed «(3 )» ends at the italic ( 4 ) after it",
+         lambda: end_of(("f", "1", "i", "A", "3"), "(3 ) 700"), at("( 4 ) 600")),
+    ]
+    for name, fn, want in pins:
+        try:
+            got = fn() if sub else None
+            ok("k307 " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k307 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -25627,6 +25710,7 @@ def main():
         suite_k274_subsection_readings(tmp)
         suite_k275_letter_or_numeral(tmp)
         suite_k276b_flat_copy(tmp)
+        suite_k307_last_plain_item(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)

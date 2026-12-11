@@ -13,6 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Fixed
+- **On eCFR's own copy - the one krokai downloads by default - the last paragraph of a list reads to its true end**
+  (K307). When a paragraph is the last of its list, krokai looks for the next sibling in any print form (0.32.0, for
+  an italic list's last item read at a shallow level). For a plain paragraph that second search took the first italic
+  «( n+1 )» of a deeper list INSIDE the paragraph: 8 CFR 214.2(f)(10)(ii) (optional practical training) ended inside
+  its own (C), so (f)(10)(ii)(D) and (E) read «the cited section does not print this subsection»; so did
+  212.19(c)(2)(ii)(B)(3) and (c)(2)(iii), and the affidavit of support's income rules 213a.2(c)(2)(i)(C)(3)-(5),
+  (c)(2)(i)(D) and (c)(2)(iii)-(vi). The second search now skips an «( n+1 )» that continues a deeper list of its own
+  print form. Measured on every CFR section on disk: no path lost, those paths read with their true ends - the same
+  ends a copy without the italics has read since K276b - and an italic list's last item read at a shallow level still
+  ends at the plain paragraph after it.
 - **A CFR copy without eCFR's italics - a govinfo PDF, LII's page, a text export - reads its deep paragraphs again**
   (K276b). eCFR prints a CFR path's fifth level in italics, «( 4 )»; a PDF, LII and a text copy print it «(4)», like
   the second level, so on such a copy 8 CFR 214.2(o)(3) ended at its own criterion (o)(3)(iii)(B)(4), and 25 real O-1

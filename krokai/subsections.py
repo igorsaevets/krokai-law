@@ -16,7 +16,9 @@ an italic fifth-level «( 4 )» taken for a second-level sibling, a cross-refere
 paragraph, a statutory list item that opens lower-case refused as a sibling: 13 real O-1 criteria read absent and 2
 invented paths present. The three rules stand beside `_OPENS`. K276b (2026-12-11): a copy WITHOUT eCFR's italics (a
 govinfo PDF, LII's page, a text export) prints the fifth level «(4)» like the second, and 25 real O-1 criteria read
-absent; `_Reader._continues` reads the levels from the lists themselves there.
+absent; `_Reader._continues` reads the levels from the lists themselves there. K307 (2026-12-11): on eCFR's OWN copy
+the last plain item of a list ended at an italic «( n+1 )» of a deeper list inside it (214.2(f)(10)(ii)(D) and (E),
+213a.2(c)(2)) - the any-form search asks each candidate in its own form now.
 
 What is read, for tiers A and B:
 * S1 - every law citation the packs find (CFR, U.S.C., INA, the Policy Manual) whose string carries a path, quoted or
@@ -333,12 +335,13 @@ class _Reader(object):
 
     def _sibling(self, tok, nxt, typ, e, b, spaced):
         """Where the next sibling «(n+1)» of the marker ending at `e` begins inside [e, b), or None: it opens a heading,
-        a sentence or a list item, and an «(i)» after «(h)» that is a roman numeral is no sibling (`numeral`). A
-        candidate that continues a deeper run is no sibling either (`_continues`); when every candidate does, the
+        a sentence or a list item, and an «(i)» after «(h)» that is a roman numeral is no sibling (`numeral`). `spaced`
+        True / False asks in that form only, None in any form (`_search`'s second search, K274). A candidate that
+        continues a deeper run of its own form is no sibling either (`_continues`); when every candidate does, the
         reading runs to `b` - never to the any-form search, which would take the first of them back."""
         o = [x for x in self.occ(nxt, e, b, spaced) if self._opens(x)]
         o = [x for x in o if not self.numeral(x, nxt, typ, b)]
-        if not o or spaced is not False or self.gram.count(typ) < 2:
+        if not o or spaced or self.gram.count(typ) < 2:
             return o[0][0] if o else None
         # 🔴 K276b (2026-12-11), measured on main (private record K276): a copy without eCFR's italics - the same XML
         # flattened, LII's page (its «(3)» sits inside the tag), a govinfo PDF - reads the fifth level «(4)» like the
@@ -351,11 +354,19 @@ class _Reader(object):
         # «(3)» asks: an italic call is told by its form (K274), and 101 of the 102 italic-copy calls an any-form version
         # changed were readings of a cross-reference «(A)( 1 ) or ( 2 ) of this section». Our own marker a stray (it does
         # not open) or a deeper item read at a shallow level: the old answer.
+        # 🔴 K307 (2026-12-11), measured on main (private record K276 §9): the any-form search (spaced None) of a PLAIN
+        # marker that is the LAST item of its list took the first italic «( n+1 )» of a deeper list INSIDE that item, on
+        # eCFR's own copy - the default download: 8 CFR 214.2(f)(10)(ii) ended at an «( iii )» of (f)(10)(ii)(C), so the
+        # OPT rules (D) and (E) read «not printed»; 212.19(c)(2)(ii)(B)(3) and (c)(2)(iii), and the affidavit of support's
+        # income rules 213a.2(c)(2)(i)(C)(3) to (c)(2)(vi) the same (since K276b a flattened copy read them right). Each
+        # candidate is asked in ITS OWN form: on every CFR section on disk 100 calls changed, 0 paths lost, the eCFR
+        # copy's K275 letter census moved 4 rows, each to the right answer. An italic marker's any-form search keeps the
+        # first candidate - K274's case, an italic run's last item read at a shallow level, ends at the plain next one.
         ms = self.text.rfind("(", max(self.lo, e - 12), e)
-        if ms < 0 or not self._opens((ms, e)) or self._deeper(typ, ms, spaced):
+        if ms < 0 or self._spaced(ms) or not self._opens((ms, e)) or self._deeper(typ, ms, False):
             return o[0][0]
         for x in o:
-            if not self._continues(tok, typ, e, x, spaced):
+            if not self._continues(tok, typ, e, x, self._spaced(x[0])):
                 return x[0]
         return b
 
@@ -488,7 +499,8 @@ class _Reader(object):
             end = b
             if nxt:
                 # K274: a sibling has its elder sibling's form; with none of that form, any form (the last item of an
-                # italic run read at a shallow level - «( 3 )» ending a list in (o)(2) - ran to the end of (o))
+                # italic run read at a shallow level - «( 3 )» ending a list in (o)(2) - ran to the end of (o)); for a
+                # plain marker each candidate is asked in its own form (K307, `_sibling`)
                 end = self._sibling(tok, nxt, typ, e, b, self._spaced(s))
                 if end is None:
                     end = self._sibling(tok, nxt, typ, e, b, None)
