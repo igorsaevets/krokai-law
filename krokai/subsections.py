@@ -14,7 +14,9 @@ named none of the 146 absent and refused every invented path it was given. K274 
 five petition categories off copies downloaded that day and found three ways a reading still ran past its paragraph -
 an italic fifth-level «( 4 )» taken for a second-level sibling, a cross-reference in a severability clause read as a
 paragraph, a statutory list item that opens lower-case refused as a sibling: 13 real O-1 criteria read absent and 2
-invented paths present. The three rules stand beside `_OPENS`.
+invented paths present. The three rules stand beside `_OPENS`. K276b (2026-12-11): a copy WITHOUT eCFR's italics (a
+govinfo PDF, LII's page, a text export) prints the fifth level «(4)» like the second, and 25 real O-1 criteria read
+absent; `_Reader._continues` reads the levels from the lists themselves there.
 
 What is read, for tiers A and B:
 * S1 - every law citation the packs find (CFR, U.S.C., INA, the Policy Manual) whose string carries a path, quoted or
@@ -37,6 +39,7 @@ subsection» fired 34 times on the papers with 0 real errors (the drafter's own 
 not built, as a flag or as an ordering key.
 """
 
+import bisect
 import os
 import re
 
@@ -182,7 +185,7 @@ _XREF_AFTER = re.compile(r"(?:\( ?[^()\s]{1,8} ?\))*(?:[,;.)]|\s+of\s+(?:this|th
 _ITEM_END = re.compile(r"(?:[;:.]|[-–—])\s*(?:(?:or|and)\s+)?$")
 # * a sibling has its elder sibling's form: eCFR prints a CFR path's fifth and sixth levels in italics (`(<I>4</I>)`,
 #   read «( 4 )») and the grammar repeats their types at the second and third, so the real 214.2(o)(3) ended at
-#   «( 4 )» under (o)(3)(iii)(B). A copy that lost the italics (a PDF, a flat text) keeps the old cut (`_sibling`).
+#   «( 4 )» under (o)(3)(iii)(B). A copy that lost the italics (a PDF, LII, a flat text): `_Reader._continues` (K276b).
 
 
 def _toroman(n):
@@ -263,6 +266,7 @@ class _Reader(object):
     def __init__(self, text, lo, hi, gram):
         self.text, self.lo, self.hi, self.gram = text, lo, hi, gram
         self._occ, self._chain, self.proj = {}, {}, None
+        self._marks, self._deep = None, {}                    # K276b: the section's markers, `_deeper`'s answers
 
     def occ(self, tok, a, b, spaced=None):
         """The structural occurrences of the marker `tok` in [a, b); `spaced` True / False keeps only the «( 4 )» /
@@ -329,13 +333,112 @@ class _Reader(object):
 
     def _sibling(self, tok, nxt, typ, e, b, spaced):
         """Where the next sibling «(n+1)» of the marker ending at `e` begins inside [e, b), or None: it opens a heading,
-        a sentence or a list item, and an «(i)» after «(h)» that is a roman numeral is no sibling (`numeral`)."""
+        a sentence or a list item, and an «(i)» after «(h)» that is a roman numeral is no sibling (`numeral`). A
+        candidate that continues a deeper run is no sibling either (`_continues`); when every candidate does, the
+        reading runs to `b` - never to the any-form search, which would take the first of them back."""
         o = [x for x in self.occ(nxt, e, b, spaced) if self._opens(x)]
         o = [x for x in o if not self.numeral(x, nxt, typ, b)]
-        # K274 built and dropped a «continues a deeper run» test for a copy without the italics (refuse an «(n+1)» that
-        # follows a deeper «(n)»): inside a parent read too wide - 204.5(h) runs past the letter (i) - every later (4)
-        # follows its own (3), and an invented 204.5(h)(3)(xi) read present from (m)(7). A plain copy keeps the old cut.
-        return o[0][0] if o else None
+        if not o or spaced is not False or self.gram.count(typ) < 2:
+            return o[0][0] if o else None
+        # 🔴 K276b (2026-12-11), measured on main (private record K276): a copy without eCFR's italics - the same XML
+        # flattened, LII's page (its «(3)» sits inside the tag), a govinfo PDF - reads the fifth level «(4)» like the
+        # second, so 214.2(o)(3) ended at (o)(3)(iii)(B)(4) and 25 real O-1 criteria read «not in the cited section»;
+        # on every CFR section on disk, flattened, 59 of 5 426 paragraph ends moved to a former italic marker. K274 had
+        # dropped the plain «continues a deeper run» test because a parent read too wide made every later (4) follow its
+        # own (3); `_deeper` and `_closed` narrow it: 59 -> 4 (an eCFR typo «(vi)» for «(iv)» in 274a.2, a plain «(1)»
+        # beside an italic «( 2 )», and K304's last list item), none of the 5 426 read past its own end, and K275's
+        # letter census on the flattened copies moved 32 rows, each to the right answer. Only a call in the PLAIN form
+        # «(3)» asks: an italic call is told by its form (K274), and 101 of the 102 italic-copy calls an any-form version
+        # changed were readings of a cross-reference «(A)( 1 ) or ( 2 ) of this section». Our own marker a stray (it does
+        # not open) or a deeper item read at a shallow level: the old answer.
+        ms = self.text.rfind("(", max(self.lo, e - 12), e)
+        if ms < 0 or not self._opens((ms, e)) or self._deeper(typ, ms, spaced):
+            return o[0][0]
+        for x in o:
+            if not self._continues(tok, typ, e, x, spaced):
+                return x[0]
+        return b
+
+    def _all_marks(self):
+        """The section's structural markers, `(start, token, opens)`, in order - built once (K276b)."""
+        if self._marks is None:
+            self._marks = [(m.start(), m.group(1), self._opens((m.start(), m.end())))
+                           for m in _MARK.finditer(self.text, self.lo, self.hi)
+                           if _structural(self.text, self.lo, m.start(), m.end())]
+            self._mpos = [s for s, _t, _o in self._marks]
+            self._open = [(s, t) for s, t, op in self._marks if op]
+            self._opos = [s for s, _t in self._open]
+        return self._marks
+
+    def _deeper(self, typ, s, form, guard=0):
+        """K276b: is the opening marker at `s` an item of a DEEPER run of its type (CFR: a digit at the fifth level, a
+        roman at the sixth)? Its run is walked back item by item over markers of its own form - (k), (k-1) ... (1) - and
+        the opening marker right before the run's first item must be of the deeper level's parent type: an upper letter
+        before a digit run; before a roman run, a digit whose own run is deeper. A run that cannot be walked back to its
+        first item, or with a marker of its type in the other form between two items (eCFR's plain «(1)» beside an
+        italic «( 2 ) [Reserved]» in 274a.2), is not deeper. A heading's «(2), or (3) priority date» (8 CFR 204.5(e))
+        and a list in a table read as a paragraph (214.6(c)) are runs of the SECOND level - the test the plain rule
+        lacked."""
+        lv = [i for i, t in enumerate(self.gram) if t == typ]
+        if len(lv) < 2 or guard > 2:
+            return False
+        k = (typ, s, form)
+        if k in self._deep:
+            return self._deep[k]
+        self._all_marks()
+        mk, i = self._open, bisect.bisect_left(self._opos, s)
+        ans = False
+        if i < len(mk) and mk[i][0] == s:
+            v = _val(mk[i][1], typ)
+            while v is not None and v > 1:
+                j, other = i - 1, False
+                while j >= 0 and (_val(mk[j][1], typ) is None or self._spaced(mk[j][0]) != form):
+                    other = other or _val(mk[j][1], typ) is not None      # the other form between: no clean run
+                    j -= 1
+                if other or j < 0 or _val(mk[j][1], typ) != v - 1:
+                    v = None
+                    break
+                i, v = j, v - 1
+            if v == 1 and i > 0:
+                ps, pt = mk[i - 1]
+                par = self.gram[lv[-1] - 1]
+                ans = _val(pt, par) is not None and (self.gram.count(par) < 2 or
+                                                    self._deeper(par, ps, self._spaced(ps), guard + 1))
+        self._deep[k] = ans
+        return ans
+
+    def _closed(self, typ, d, x0):
+        """K276b: is the deeper run of the marker at `d` closed before `x0`? A marker opens between them that the run
+        cannot hold: one readable only above the deeper level (a letter for a digit run; a digit or a letter for a
+        roman run), or one of the deeper item's child type that is not the next of ITS list «(i), (ii) …» (an outer
+        «(vi)»). Measured: 8 of the plain rule's 12 left-overs were real siblings after such a closed run (214.2(l)(4)
+        after (l)(3)(v)(C)(3), (vi)(A)-(C); 212.7, 214.3, 245.25, 103.3)."""
+        lv = [i for i, t in enumerate(self.gram) if t == typ]
+        above = set(self.gram[:lv[-1]]) - {typ}
+        kid = self.gram[lv[-1] + 1] if lv[-1] + 1 < len(self.gram) else None
+        self._all_marks()
+        want = 1
+        for _s, t in self._open[bisect.bisect_right(self._opos, d):bisect.bisect_left(self._opos, x0)]:
+            if kid and _val(t, kid) == want:
+                want += 1
+                continue
+            if any(_val(t, a) is not None for a in above):
+                return True
+        return False
+
+    def _continues(self, tok, typ, e, x, spaced):
+        """K276b: does the candidate «(n+1)» at x continue a DEEPER run «(1) … (n)» rather than follow our «(n)» ending
+        at `e`? The last structural marker of its type and form before x is another «(n)», an item of a deeper run
+        (`_deeper`) that no marker closed (`_closed`)."""
+        n = _val(tok, typ)
+        mk = self._all_marks()
+        j = bisect.bisect_left(self._mpos, x[0]) - 1
+        while j >= 0 and mk[j][0] >= e:
+            s, t, _op = mk[j]
+            if _val(t, typ) is not None and self._spaced(s) == spaced:
+                return _val(t, typ) == n and self._deeper(typ, s, spaced) and not self._closed(typ, s, x[0])
+            j -= 1
+        return False
 
     def _typ(self, tok, level):
         if _val(tok, self.gram[level]) is not None:

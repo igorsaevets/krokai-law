@@ -13,6 +13,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Fixed
+- **A CFR copy without eCFR's italics - a govinfo PDF, LII's page, a text export - reads its deep paragraphs again**
+  (K276b). eCFR prints a CFR path's fifth level in italics, «( 4 )»; a PDF, LII and a text copy print it «(4)», like
+  the second level, so on such a copy 8 CFR 214.2(o)(3) ended at its own criterion (o)(3)(iii)(B)(4), and 25 real O-1
+  criteria - (o)(3)(iii)(B)(4)-(8), (iii)(C), (iv), (v) and their items - read «the cited section does not print this
+  subsection». On every CFR section on disk, flattened, 59 of 5 426 paragraph ends moved to a deeper marker. A
+  paragraph now skips an «(n+1)» that continues a deeper list ending at another «(n)» - a list that starts right after
+  an upper letter (a roman list: after such a list's digit) and that no outer marker has closed before it. Measured
+  after the change: 4 of the 59 left (an eCFR typo «(vi)» for «(iv)» in 274a.2, eCFR's own plain «(1)» beside an
+  italic «( 2 )», and a list's last item whose letter-or-numeral question is still open), none of the 5 426 read past
+  its own end, and an eCFR copy reads as before - except 8 CFR 245.1, which eCFR prints with no italics at all and where
+  (e)(3)(v)(A)(4)-(7), (B), (vi) and (vii) were missing too.
 - **A letter paragraph that is also a roman numeral - (i) after (h), a capital (I) after (H) - is read where it
   stands** (K275). The subsection check (`check`'s cited-subsection lines, `library --category`, the petition
   workspace) decides whether a cited CFR or U.S.C. paragraph exists and where its words are. Where the letter (i)

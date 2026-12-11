@@ -22307,6 +22307,81 @@ def suite_k275_letter_or_numeral(tmp):
             ok("k275 " + name, False, "%s: %s" % (type(exc).__name__, exc))
 
 
+def suite_k276b_flat_copy(tmp):
+    """K276b: a CFR copy WITHOUT eCFR's italics (a PDF, LII's page, a text export) prints the fifth level «(4)» like the
+    second, and the real 214.2(o)(3) ended at its own criterion (o)(3)(iii)(B)(4) - 25 O-1 criteria read absent. The
+    text below is INVENTED, in the law's shape, printed flat: a criteria list under a second-level (3), a deeper list
+    ending at our own number and CLOSED by an outer «(iii)» or «(C)», a last item whose list runs on, a cross-reference
+    «(1) or (2)» in running text. The italic copy's pins are K274's."""
+    try:
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+    cfr = ("§ 996.4 Harbor licenses. (a) General. Licenses go to pilots. (b) Fees -(1) Scope. Fees are posted. (2) "
+           "Payment. The fee is paid when- (i) the form is filed; or (ii) the office asks: (A) by check; or (B) by "
+           "these: (1) cash; (2) a card; and (3) a voucher. (c) Pilots of distinction. (1) Scope. A pilot of "
+           "distinction is rare. (2) Filing. The pilot files once. (3) Evidence -(i) General. Evidence is weighed as a "
+           "whole. (ii) Evidentiary criteria. (A) A major award; or (B) At least three of the following: (1) A medal "
+           "for navigation; (2) Membership in a guild of pilots; (3) Press about the pilot's work - (i) in print; or "
+           "(ii) on air; (4) Service as a judge of other pilots; (5) Original contributions to navigation; and (6) A "
+           "high salary. (C) If a criterion "
+           "does not apply, comparable evidence may be submitted. (iii) Second list. (A) Not a medal; or (B) Two of "
+           "these: (1) A transit log; (2) A letter from a senior pilot. (4) Crews of distinction -(i) General. A crew "
+           "files as a crew. (ii) Criteria. (A) A log; or (B) These: (1) A chart; (2) A logbook; (3) A badge; and (4) "
+           "A flag. (iii) Posting. The crew list is posted. (5) Renewal. A license runs five years. (d) Tolls -(1) "
+           "Scope. Tolls are paid. (2) Classes -(i) General. Boats are classed. (ii) Lists. (A) Small boats; or (B) "
+           "Large boats with these: (1) A hull number; and (2) A crew list. (C) Rafts are not classed. (3) Exemptions. "
+           "Ferries are exempt. (e) Late forms. A form under paragraph (d)(2)(ii)(B)(1) or (2) will be rejected. (1) "
+           "Notice. (i) General. The office writes. (ii) Lists. (A) One copy; or (B) These: (1) A log; (2) A chart; "
+           "and (3) A badge. (2) Appeals. An appeal is heard. (f) Records. The office keeps every record.\n")
+
+    def reader():
+        sp = sub.sections_in(cfr, "cfr").get("996.4")
+        return sub._Reader(cfr, sp[0], sp[1], sub._GRAMMAR["cfr"])
+
+    def stands(path):
+        return reader().deepest(path) == len(path)
+
+    at = cfr.index
+
+    def end_of(path, opening):
+        """The end of the reading of `path` that starts at the words `opening` (every occurrence of a marker is a
+        reading - the list's own «(4)» stands before (c)(4))."""
+        ends = [b for a, b in reader().spans(path) if a == at(opening)]
+        return ends[0] if ends else None
+
+    pins = [  # (name, callable, expected)
+        ("214.2(o)(3) shape: the fourth item of a criteria list under a second-level (3) stands",
+         lambda: stands(("c", "3", "ii", "B", "4")), True),
+        ("214.2(o)(3) shape: the sixth item stands", lambda: stands(("c", "3", "ii", "B", "6")), True),
+        ("214.2(o)(3) shape: (C) after the list stands", lambda: stands(("c", "3", "ii", "C")), True),
+        ("214.2(o)(3) shape: the second list after it stands", lambda: stands(("c", "3", "iii", "B", "2")), True),
+        ("214.2(o)(3) shape: (c)(3) ends where (c)(4) begins, not at the list's (4)",
+         lambda: end_of(("c", "3"), "(3) Evidence"), at("(4) Crews")),
+        ("214.2(o)(3) shape green: an invented seventh item is absent", lambda: stands(("c", "3", "ii", "B", "7")),
+         False),
+        ("214.2(o)(3) shape green: an invented (c)(3)(iv) is absent", lambda: stands(("c", "3", "iv")), False),
+        ("closed green: a list ending at our own (4), closed by an outer (iii), ends (c)(4) at (c)(5)",
+         lambda: end_of(("c", "4"), "(4) Crews"), at("(5) Renewal")),
+        ("closed green: a list ending at our own (2), closed by (C), ends (d)(2) at (d)(3)",
+         lambda: end_of(("d", "2"), "(2) Classes"), at("(3) Exemptions")),
+        ("last item: a second-level item whose list runs to (3) holds that (3) - its reading runs to the parent's end",
+         lambda: stands(("b", "2", "ii", "B", "3")), True),
+        ("cross-reference green: an invented (e)(2)(ii)(B)(3) is absent - «(1) or (2) will be» is no paragraph",
+         lambda: stands(("e", "2", "ii", "B", "3")), False),
+        ("cross-reference: the real (e)(1)(ii)(B)(3) stands - (e)(1) ends at (e)(2), not at the list's (2)",
+         lambda: stands(("e", "1", "ii", "B", "3")), True),
+        ("children: the list item's own (i) and (ii) do not close its list - (c)(3)(ii)(B)(3)(ii) stands",
+         lambda: stands(("c", "3", "ii", "B", "3", "ii")), True),
+    ]
+    for name, fn, want in pins:
+        try:
+            got = fn() if sub else None
+            ok("k276b " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k276b " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -25551,6 +25626,7 @@ def main():
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
         suite_k275_letter_or_numeral(tmp)
+        suite_k276b_flat_copy(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)
