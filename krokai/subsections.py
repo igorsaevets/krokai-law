@@ -285,21 +285,53 @@ class _Reader(object):
         k = _head(self.text, self.lo, x[0])
         return bool(_ITEM_END.search(self.text, max(self.lo, k - 12), k))
 
+    def numeral(self, x, tok, typ, b):
+        """Is the marker `tok` at x = (start, end), read at a LETTER level (`typ` «lower» / «upper»), a roman numeral
+        - an item of a list «(i) … (ii)» - rather than the letter of that level? Matched like brackets inside
+        [end of x, b), in x's own form («(i)» / «( i )»): each later «(i)» opens a list of its own and each «(ii)»
+        closes the nearest open one; x is a numeral when a «(ii)» closes x ITSELF before the letter after it, «(j)».
+        🔴 K275 (2026-12-11), measured on every CFR / U.S.C. copy on disk (`k275_census.py`): the old test - «(ii)
+        anywhere before (j)» - took the (ii) of a list INSIDE the letter (i) for x's own. 8 CFR 204.5(i) holds
+        (i)(3)(i)-(iv): the (h) reading ran to the section's end (44 950 characters past (i)) and 204.5(i)(2) was read
+        at (g)(2); the same shape in 204.2, 212.2, 214.15, 214.211, 245.24, 8 U.S.C. 1184(h), 1255(h) and the capital
+        (I) of 1101(a)(27), 1153(b)(5), 1154(a)(1). A list's last item with no successor (a «(v)» after «(iv)», no
+        «(vi)») reads as a letter, as it did before."""
+        alt = {"lower": "rlower", "upper": "rupper"}.get(typ)
+        r = _val(tok, alt) if alt else None
+        n = _val(tok, typ)
+        if r is None or n is None:
+            return False
+        sp = self._spaced(x[0])
+        if sp and self.occ(_tok(1, typ), self.lo, self.hi, False):
+            # eCFR prints only the fifth and sixth levels in italics («( x )», K274); where the section prints its
+            # letters plain, an italic «( x )» is a numeral - an invented 214.2(x) read present from one, and a
+            # cross-reference «(A)( 1 )( i ) through» was 204.3(i)'s first reading (K275 census)
+            return True
+        closer, stop = _tok(r + 1, alt), _tok(n + 1, typ)
+        lim = b
+        if stop:
+            st = [s for s, _e in self.occ(stop, self.lo, self.hi, sp) if x[1] <= s < b]
+            lim = st[0] if st else b
+        ev = sorted([(s, 1) for s, _e in self.occ(tok, self.lo, self.hi, sp) if x[1] <= s < lim] +
+                    [(s, -1) for s, _e in (self.occ(closer, self.lo, self.hi, sp) if closer else ()) if x[1] <= s < lim])
+        depth = 0
+        for _s, d in ev:
+            if d > 0:
+                depth += 1
+            elif not depth:
+                return True
+            else:
+                depth -= 1
+        # K275 built and DROPPED the mirror test for a list's last item («(iv)» before it, no «(v)» between): it read
+        # the real letter 8 CFR 245a.2(v) as a numeral (its (u) ends with a list at (iv)) - so an invented 214.2(x)
+        # still reads present from the tenth item of a list in (w)
+        return False
+
     def _sibling(self, tok, nxt, typ, e, b, spaced):
         """Where the next sibling «(n+1)» of the marker ending at `e` begins inside [e, b), or None: it opens a heading,
-        a sentence or a list item, and «(i)» after «(h)» is the letter only if «(j)» comes before «(ii)»."""
+        a sentence or a list item, and an «(i)» after «(h)» that is a roman numeral is no sibling (`numeral`)."""
         o = [x for x in self.occ(nxt, e, b, spaced) if self._opens(x)]
-        alt = {"lower": "rlower", "rlower": "lower", "upper": "rupper", "rupper": "upper"}.get(typ)
-        if alt and _val(nxt, alt) is not None:             # «(i)» after «(h)»: the letter only if «(j)» comes first
-            alt_next, own_next = _tok(_val(nxt, alt) + 1, alt), _tok(_val(nxt, typ) + 1, typ)
-            keep = []
-            for x in o:
-                ao = self.occ(alt_next, x[1], b, spaced) if alt_next else []
-                oo = self.occ(own_next, x[1], b, spaced) if own_next else []
-                if ao and (not oo or ao[0][0] < oo[0][0]):
-                    continue
-                keep.append(x)
-            o = keep
+        o = [x for x in o if not self.numeral(x, nxt, typ, b)]
         # K274 built and dropped a «continues a deeper run» test for a copy without the italics (refuse an «(n+1)» that
         # follows a deeper «(n)»): inside a parent read too wide - 204.5(h) runs past the letter (i) - every later (4)
         # follows its own (3), and an invented 204.5(h)(3)(xi) read present from (m)(7). A plain copy keeps the old cut.
@@ -348,6 +380,8 @@ class _Reader(object):
         for s, e in self.occ(tok, a, b):
             if len(out) >= cap:
                 return
+            if self.numeral((s, e), tok, typ, b):          # K275: a list's «(i)» is no reading of the letter (i)
+                continue
             end = b
             if nxt:
                 # K274: a sibling has its elder sibling's form; with none of that form, any form (the last item of an

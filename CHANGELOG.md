@@ -10,6 +10,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Fixed
+- **A letter paragraph that is also a roman numeral - (i) after (h), a capital (I) after (H) - is read where it
+  stands** (K275). The subsection check (`check`'s cited-subsection lines, `library --category`, the petition
+  workspace) decides whether a cited CFR or U.S.C. paragraph exists and where its words are. Where the letter (i)
+  holds a list of its own, the walker took that list's (ii) as proof that the (i) itself was a list item: in
+  8 CFR 204.5, the EB-1 section, the reading of (h) «Aliens with extraordinary ability» ran on past (i)
+  «Outstanding professors and researchers» to the end of the section, and 204.5(i)(2) was read at (g)(2) - a
+  quotation could be judged against the wrong paragraph, and an invented 204.5(h)(3)(xi) read absent only by luck.
+  Measured on every CFR and U.S.C. copy on disk: the same shape in 8 CFR 204.2, 212.2, 214.15, 214.211, 245.24,
+  8 U.S.C. 1184(i) (the specialty occupation definition), 1255(i) and the capital (I) of 1101(a)(27), 1153(b)(5)
+  and 1154(a)(1); and in most sections with a letter (i), a list item (i) earlier in the section was the letter's
+  first reading. Now lists are matched like brackets - a (ii) proves an (i) a list item only when it closes THAT
+  (i) before the next letter; a list item (i) is no reading of the letter (i); and an italic «( i )» (eCFR prints
+  only the fifth and sixth levels in italics) is never a letter where the section prints its letters plain. A
+  list's last item with no successor (a tenth item «(x)», no «(xi)») still reads as a letter: the test that would
+  catch it read the real 8 CFR 245a.2(v) as a numeral, and was dropped.
+
 ## [0.32.0] - 2026-12-11
 
 Take this update if you draft petitions with an AI: 0.31.0 checks the quotations of a draft; 0.32.0 also

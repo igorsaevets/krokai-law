@@ -22220,6 +22220,93 @@ def suite_k274_subsection_readings(tmp):
             ok("k274 " + name, False, "%s: %s" % (type(exc).__name__, exc))
 
 
+def suite_k275_letter_or_numeral(tmp):
+    """K275: a letter paragraph that is also a roman numeral - «(i)» after «(h)», a capital «(I)» after «(H)» - was
+    read wrong wherever the letter holds a list of its own: the elder's reading ran past it to the section's end and
+    a list item «(i)» elsewhere was read as the letter (8 CFR 204.5: (i)(2) at (g)(2); the census of every copy on
+    disk found the shape in both titles). Every law text below is INVENTED, in the law's shape."""
+    try:
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+    cfr = ("§ 996.5 Harbor awards. (a) General. Awards go to pilots. (b) Filing. A pilot files once. (c) Fees. The fee "
+           "is paid when- (i) the form is filed; or (ii) the office asks. (d) Forms. The harbor form is used. (e) Notice. The office gives notice. (f) Records. "
+           "The office keeps records. (g) Wages -(1) Scope. Wages are reported. (2) Ability to pay. The port shows it "
+           "can pay the wage. (h) Pilots of distinction -(1) Scope. A pilot of distinction is rare. (2) Filing. The "
+           "pilot files once. (3) Evidence. A petition carries at least three of these: (i) A medal for navigation; "
+           "(ii) Membership in a guild of pilots; or (iii) Press about the pilot's work. (4) Comparable evidence. "
+           "Other evidence may be weighed. (i) Pilots of renown -(1) Scope. A pilot of renown is known abroad. (2) "
+           "Definitions. As used in this paragraph, renown means wide recognition. (3) Evidence. A petition carries "
+           "two of these: (i) A prize from a harbor board; (ii) Authorship of a navigation manual; (iii) Service as a "
+           "judge of other pilots; or (iv) Original contributions to navigation. (j) Renewal. A permit runs five "
+           "years and covers-(i)the permit; and (ii) the badge.\n"
+           "§ 996.6 Harbor lights. (a) General. Lights are kept lit. (b) Keepers -(1) Duty. A keeper must- (i) light "
+           "the lamp; and (ii) log the hour. (2) Relief. A keeper is relieved at dawn. (c) Fees. A failure under "
+           "paragraphs (b)(2)(iii)(A)( 1 ) and (b)(2)(iii)(A)( 1 )( i ) through (b)(2)(iii)(A)( 1 )( iii ) of this "
+           "section ends the permit. (d) Oil. Oil is stored dry. (e) Glass. Glass is cleaned. (f) Bells. Bells ring "
+           "in fog. (g) Logs. Logs are kept. (h) Inspection -(1) Scope. The office inspects- (i) the lamp; or (ii) "
+           "the log.\n"
+           "§ 996.7 Harbor tolls. (a) General. Tolls are paid. (b) Rates -(1) Scope. Rates are posted. (u) Refunds "
+           "-(1) Scope. A refund is paid when- (i) the toll was paid twice; (ii) the vessel turned back; (iii) the "
+           "gate was closed; or (iv) the office erred. (v) Appeals. (1) Filing. An appeal is filed in writing. (w) "
+           "Records. The office keeps records.\n"
+           "§ 996.8 Harbor buoys. ( a ) General. Buoys mark the channel. ( h ) Colors. Buoys are red. ( i ) Lights. "
+           "Buoys carry lights. ( 1 ) Scope. Every buoy is lit. ( j ) Records. The office keeps records.\n")
+    usc = ("§1997. Harbor classes (a) As used in this chapter- (27) The term \"special pilot\" means- (G) an alien who "
+           "pilots a barge; (H) an alien who pilots a ferry; (I)(i) an alien who is the child of a pilot and who- (I) "
+           "has served a year; or (II) has trained abroad; (ii) an alien who is the spouse of such a pilot; or (J) an "
+           "alien who pilots a tug. (b) Other terms. The harbor board defines other terms.\n")
+
+    def reader(text, kind, sec):
+        sp = sub.sections_in(text, kind).get(sec)
+        return sub._Reader(text, sp[0], sp[1], sub._GRAMMAR[kind])
+
+    def first(text, kind, sec, path):
+        sps = reader(text, kind, sec).spans(path)
+        return sps[0] if sps else None
+
+    def stands(text, kind, sec, path):
+        r = reader(text, kind, sec)
+        return r.deepest(path) == len(path)
+
+    at = cfr.index
+    pins = [  # (name, callable, expected)
+        ("204.5 shape: (h) ends where the letter (i) holding its own list begins",
+         lambda: first(cfr, "cfr", "996.5", ("h",))[1], at("(i) Pilots of renown")),
+        ("204.5 shape: (i)(2) is read inside the letter (i), not at (g)(2)",
+         lambda: first(cfr, "cfr", "996.5", ("i", "2"))[0], at("(2) Definitions")),
+        ("204.5 shape: the first reading of (i) is the letter, not a list item (i) before it",
+         lambda: first(cfr, "cfr", "996.5", ("i",))[0], at("(i) Pilots of renown")),
+        ("204.5 shape: an invented (h)(3)(iv) is absent - it stood in (i)(3) while (h) ran on",
+         lambda: stands(cfr, "cfr", "996.5", ("h", "3", "iv")), False),
+        ("204.5 shape: an invented (i)(4) is absent", lambda: stands(cfr, "cfr", "996.5", ("i", "4")), False),
+        ("204.5 shape green: the real (h)(3)(iii) stands", lambda: stands(cfr, "cfr", "996.5", ("h", "3", "iii")), True),
+        ("204.5 shape green: the real (i)(3)(iv) stands", lambda: stands(cfr, "cfr", "996.5", ("i", "3", "iv")), True),
+        ("no letter (i): an invented (i) is absent - list items (i) and an italic cross-reference «( i )» are no letter",
+         lambda: stands(cfr, "cfr", "996.6", ("i",)), False),
+        ("no letter (i): an invented (i)(1) is absent", lambda: stands(cfr, "cfr", "996.6", ("i", "1")), False),
+        ("no letter (i) green: the real (h)(1)(ii) stands", lambda: stands(cfr, "cfr", "996.6", ("h", "1", "ii")), True),
+        ("last item: the letter (v) after a list ending at (iv) stays a letter - (u) ends where (v) begins",
+         lambda: first(cfr, "cfr", "996.7", ("u",))[1], at("(v) Appeals")),
+        ("last item: the letter (v)(1) stands", lambda: stands(cfr, "cfr", "996.7", ("v", "1")), True),
+        ("spaced copy: where no plain (a) stands, ( i ) is the letter - ( i )( 1 ) stands",
+         lambda: stands(cfr, "cfr", "996.8", ("i", "1")), True),
+        ("capital: (a)(27)(H) ends where the letter (I) holding its own (I) / (II) begins",
+         lambda: first(usc, "usc", "1997", ("a", "27", "H"))[1], usc.index("(I)(i) an alien")),
+        ("capital: an invented (a)(27)(H)(ii) is absent", lambda: stands(usc, "usc", "1997", ("a", "27", "H", "ii")),
+         False),
+        ("capital green: the real (a)(27)(I)(ii) stands", lambda: stands(usc, "usc", "1997", ("a", "27", "I", "ii")),
+         True),
+        ("capital green: the real (a)(27)(J) stands", lambda: stands(usc, "usc", "1997", ("a", "27", "J")), True),
+    ]
+    for name, fn, want in pins:
+        try:
+            got = fn() if sub else None
+            ok("k275 " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k275 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+
 def suite_k268b_letters(tmp):
     """K268b: letters the drafts' exhibit lists name, compared word for word - a shared run of 16+ words or runs covering
     20 % of the smaller letter name the pair; a translator's certificate, stamps and contact lines are set aside and
@@ -25236,6 +25323,7 @@ def main():
         suite_k268b_letters(tmp)
         suite_k198b_subsections(tmp)
         suite_k274_subsection_readings(tmp)
+        suite_k275_letter_or_numeral(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)
         suite_k266c_petition_selection(tmp)
