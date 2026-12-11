@@ -830,9 +830,12 @@ def cmd_fetch_precedent(a):
 
 def cmd_fetch_aao(a, printer=print, sleep=None):
     """K042b: download an AAO non-precedent decision by its uscis.gov file id - the URL built from the id, robots.txt
-    first, paced - and keep it only when its own page 1 prints the non-precedent title, the id's date and the folder's
-    category (`aao.identity`). A sibling of `fetch-precedent`, not a flag of it: that command's three required
-    criteria guard the «another Smith» download and stay required."""
+    first, paced - and keep it only when its own page 1 proves it (`aao.identity`): the non-precedent title, the id's
+    date and the folder's category; K042e: or the older page (2005-2015) - «Administrative Appeals Office»,
+    «PETITION:», the category, and a date stamp that prints no other month or day, kept with a 🟡 line where the
+    stamp does not prove the date. Two file names (`aao.urls_of`), the second asked after a 404 at the first. A sibling
+    of `fetch-precedent`, not a flag of it: that command's three required criteria guard the «another Smith» download
+    and stay required."""
     import random
     import time as _time
     from . import aao
@@ -846,8 +849,8 @@ def cmd_fetch_aao(a, printer=print, sleep=None):
         printer("🔴 «%s» is not an AAO file id (MMMDDYYYY_NN + a folder code + three digits, e.g. OCT282099_05B2203)"
                 " - nothing asked" % a.id)
         return 2
-    url = aao.url_of(p["id"])
-    if not url:
+    urls = aao.urls_of(p["id"])
+    if not urls:
         printer("🔴 krokai does not know uscis.gov's folder for the code %s (known: %s) - nothing asked. uscis.gov's "
                 "«AAO Non-Precedent Decisions» list (Decision Category, Year) links the PDF; then `krokai "
                 "fetch-precedent <its URL> --party <the id> --subject <the category> --court \"Administrative Appeals "
@@ -855,19 +858,40 @@ def cmd_fetch_aao(a, printer=print, sleep=None):
         return 2
     cfg = load(a.dir)
     rb = read_robots(aao.BASE, same_host=True)
-    if not rb.reachable or not rb.allows(url):
-        printer("🔴 %s - nothing downloaded" % (rb.note if not rb.reachable else "robots.txt disallows " + url))
+    allowed = [u for u in urls if rb.allows(u)] if rb.reachable else []
+    if not allowed:
+        printer("🔴 %s - nothing downloaded" % (rb.note if not rb.reachable else "robots.txt disallows " + urls[0]))
         return 3
-    wait = max(rb.delay or 0.0, random.uniform(*aao.PACE))
-    printer("robots.txt read; waiting %.0f s before the download (uscis.gov asks %s s between requests)"
-            % (wait, "%g" % rb.delay if rb.delay else "no delay"))
-    (sleep or _time.sleep)(wait)
-    ok, dest, meta = fetch_precedent(
-        url, party=p["id"], subject=aao.FOLDERS[p["code"]][1], court="AAO non-precedent decision, %s"
-        % aao.printed_date(p), root=cfg.root, cfg=cfg, packs=load_packs(cfg["citation_packs"]), dest_dir=a.into,
-        timeout=a.timeout, printer=printer, identity=lambda text: aao.identity(text, p["id"]))
-    if ok:
-        return 0
+    # K042e: uscis.gov names most 2006-2012 files with a Title-case month, every other year in capitals, on a
+    # case-sensitive path (K042d: 27 of 29). The likelier name first; a 404 / 410 there asks the other, paced again.
+    meta, gone = None, []
+    for n, url in enumerate(allowed):
+        wait = max(rb.delay or 0.0, random.uniform(*aao.PACE))
+        if n == 0:
+            printer("robots.txt read; waiting %.0f s before the download (uscis.gov asks %s s between requests)"
+                    % (wait, "%g" % rb.delay if rb.delay else "no delay"))
+        else:
+            printer("   not at that file name (HTTP %s) - uscis.gov names many 2006-2012 files with a Title-case month "
+                    "and the rest in capitals; asking the other name in %.0f s" % (gone[-1], wait))
+        (sleep or _time.sleep)(wait)
+        out = {}
+        ok, dest, meta = fetch_precedent(
+            url, party=p["id"], subject=aao.FOLDERS[p["code"]][1], court="AAO non-precedent decision, %s"
+            % aao.printed_date(p), root=cfg.root, cfg=cfg, packs=load_packs(cfg["citation_packs"]), dest_dir=a.into,
+            timeout=a.timeout, printer=printer, outcome=out,
+            identity=lambda text, path=None: aao.identity(text, p["id"], path=path))
+        if ok:
+            return 0
+        if (meta or {}).get("stage") == "fetch" and out.get("kind") == "http" and out.get("status") in (404, 410):
+            gone.append(out.get("status"))
+            continue
+        break
+    if len(gone) == len(allowed):
+        printer("🔴 NOT at the address krokai builds from the id, at %s (%s) - this is not «does not exist»: the id "
+                "may be mistyped, filed under another folder or year, or not posted yet (measured: posted 23-79 days "
+                "after the decision). uscis.gov's «AAO Non-Precedent Decisions» list (Decision Category, Year) shows "
+                "what it holds." % ("either file name it tries" if len(allowed) > 1 else "the one file name "
+                                    "robots.txt allows", " / ".join(u.rsplit("/", 1)[-1] for u in allowed)))
     return {"refuse": 2, "fetch": 3, "read": 4, "verify": 5}.get((meta or {}).get("stage"), 1)
 
 

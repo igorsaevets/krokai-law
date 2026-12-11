@@ -24,6 +24,26 @@ record is ``private/history/K042-part1-aao-measured.md`` in the developer's work
 * robots.txt: ``Crawl-delay: 10``; ``/sites/default/files/err/`` allowed; ``/search/`` disallowed - so a caption
   number with no file id has no address krokai may ask.
 
+K042e (2026-12-11) - the OLDER decisions, measured in K042d part 1 on 34 decisions of 2005-2015, ~80 of 2019-2026 and
+239 other official documents (``private/history/K042d-part1-aao-older-measured.md``):
+
+* Two file names. uscis.gov names most 2006-2012 files with a Title-case month (``Jun312009_01B5203.pdf``, an invented
+  id: 27 of 29 measured) on a case-sensitive path, every other year in capitals; no third shape in 846 names seen.
+  `names` gives
+  both, the likelier first, and a 404 at the first asks the second (`fetch-aao`, `check --aao`).
+* Two page-1 templates. The older page (2005 to spring 2015) prints no non-precedent title: «Administrative Appeals
+  Office», «PETITION:» and the category stand there, and the date is a STAMP the OCR layer reads well, badly
+  («AUG 2 7 2014», «MAY 272014»), with another year (an OCR misreading or a wrong year in the file name - both
+  happen) or not at all. So an older page is kept when its stamp is the id's date; refused when a COMPLETE stamp
+  prints another month or day; kept with a 🟡 line when the stamp prints only another year, or nothing legible.
+* What page 1 cannot prove, whatever the template: the running number (two decisions of one day in one folder print
+  the same page-1 date), and for an older page with no legible stamp the date - a decision filed under another
+  decision's name in the same folder passes as «date not proven» (74 of 220 measured same-folder pairs). The 🟡 line
+  says so where it applies; refusing those pages would push 8 of 22 real decisions to `krokai fetch`, which checks
+  nothing.
+* The newer page's date as its OCR layer reads it: JULY as «WLY» (4 of 7 July decisions), «SEPT.», «NOV . 26» -
+  7 of ~70 newer decisions refused before K042e.
+
 Every line this module prints is advice beside the verdicts: never a verdict, never the exit code.
 """
 from __future__ import annotations
@@ -72,7 +92,32 @@ _MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT",
 ID = re.compile(r"(?<![A-Za-z0-9])(%s)(\d{2})(\d{4})_(\d{2})([A-Z]\d)(\d{3})(?![A-Za-z0-9])" % "|".join(_MONTHS), re.I)
 CAPTION = re.compile(r"\bIn\s+Re:?\s*(\d{6,10})(?![0-9])", re.I)
 IDENTITY_CHARS = 1500        # page 1's header: the title at 0, «In Re:» at 106, the date at 122 (13 of 13 files)
-_TITLE = re.compile(r"non-?\s?precedent\s+decision\s+of\s+the\s+administrative\s+appeals\s+office")
+# K042e: up to 40 characters may stand between «of the» and «Administrative Appeals Office» - one 2023 page's text layer
+# interleaves the letterhead's column there («... Decision of the and Immigration Administrative Appeals Office»;
+# 1 of 67 newer decisions on the shelf, refused before K042e).
+_TITLE = re.compile(r"non-?\s?precedent\s+decision\s+of\s+the\b.{0,40}?\badministrative\s+appeals\s+office")
+
+# K042e: the older page - measured on I-140 folders (B2, B5); «Administrative Appeals Office» 31 of 34 in the product's
+# window (33 on page 1 of one engine; one OCR layer read «Administrative» illegibly, so only «appeals office» is
+# asked), «PETITION:» 33 of 34. Its «Immigrant Petition for Alien Worker» line is NOT asked: one held-out OCR layer
+# damaged it on a real decision. D8 (I-129) is not measured - a D8 page without the title stays refused. The label
+# may read «APPLICATION:» instead of «PETITION:» (one 2014 decision of K042e's fresh sample, its stamp the id's date).
+I140 = ("B2", "B3", "B5")
+_OLDER = (re.compile(r"appeals\s+office"), re.compile(r"\b(?:petition|application)\s*:"))
+TITLE_YEARS = (2006, 2012)   # the years whose files carry a Title-case month first (27 of 29); others capitals first
+_WHOLE = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december")
+# The only OCR month read mapped: «WLY» for JULY, 4 of 4 sightings (no other month ends «LY»). Others were seen once
+# each («jub», «et», «dei:», «fiar») - «et» could be OCT or SEPT, so a guessed map would pass a wrong month.
+_OCR_MONTH = {"wly": "jul"}
+_MONTH = (r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|wly|aug(?:ust)?|sept?(?:ember)?|"
+          r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_LABELLED = re.compile(r"\bdate\s*:\s*(.{0,45})", re.I)
+# A date as the OCR layers print it: «OCT. 28, 2026», «NOV . 26, 2025», «AUG 2 7 2014» (spaced digits), «MAY 272014»
+# (joined); a month alone is no date (a day or a year must follow), and no letter may touch the month («dec» of
+# «decision» is no month).
+_DATE_IN = re.compile(r"(?<![a-z])" + _MONTH + r"(?![a-z])\s*\.?\s*(\d(?:\s?\d)?)?\s*[,.]?\s*((?:19|20)(?:\s?\d){2})?"
+                      r"(?![0-9])", re.I)
 
 
 def parse_id(s):
@@ -94,40 +139,168 @@ def printed_date(p):
     return "%s. %d, %d" % (p["month"], p["day"], p["year"])
 
 
-def url_of(fid):
-    """The URL uscis.gov files the decision under - None when its folder code is not in `FOLDERS`."""
-    p = parse_id(fid)
-    if not p or p["code"] not in FOLDERS:
-        return None
-    return "%s%s%s/Decisions_Issued_in_%d/%s.pdf" % (BASE, ERR, FOLDERS[p["code"]][0], p["year"], p["id"])
-
-
-def identity(text, fid):
-    """D4: is this text the decision `fid` names? ``(ok, rows)`` - rows ``(what, expected, found_instead)`` for each
-    test page 1 failed. Page 1 must print the non-precedent title, the id's date (the day padded or not, any case,
-    the month abbreviated or whole) and one of the folder's category words. Never «Form I-140» (the OCR layer read
-    «1-140» on 4 of 10)."""
+def names(fid):
+    """K042e: the file names uscis.gov may serve the decision under, the likelier first - the id in capitals
+    (``OCT282099_05B2203``) and with a Title-case month (``Oct282099_05B2203``); for 2006-2012 the Title-case one
+    first (27 of 29 measured). [] for another shape."""
     p = parse_id(fid)
     if not p:
-        return False, [("file id", fid, "not the shape MMMDDYYYY_NN + folder code + three digits")]
-    from .normalize import normalise
-    raw = re.sub(r"\s+", " ", normalise((text or "")[:IDENTITY_CHARS]))
-    head = raw.lower()
-    rows = []
-    if not _TITLE.search(head):
-        rows.append(("title", "Non-Precedent Decision of the Administrative Appeals Office",
-                     "the first %d characters print no such title" % IDENTITY_CHARS))
+        return []
+    up = p["id"]
+    title = up[0] + up[1:3].lower() + up[3:]
+    return [title, up] if TITLE_YEARS[0] <= p["year"] <= TITLE_YEARS[1] else [up, title]
+
+
+def urls_of(fid):
+    """The URLs to ask, in `names` order - [] when the folder code is not in `FOLDERS`."""
+    p = parse_id(fid)
+    if not p or p["code"] not in FOLDERS:
+        return []
+    return ["%s%s%s/Decisions_Issued_in_%d/%s.pdf" % (BASE, ERR, FOLDERS[p["code"]][0], p["year"], n)
+            for n in names(fid)]
+
+
+def url_of(fid):
+    """The first URL to ask (`urls_of`) - None when its folder code is not in `FOLDERS`."""
+    u = urls_of(fid)
+    return u[0] if u else None
+
+
+def page_ones(path):
+    """K042e: page 1 of a PDF as each installed engine reads it (PyMuPDF, pypdf) - [] for another file or with no
+    engine. The product's reader keeps ONE engine's text for the whole file; on one measured older decision that
+    engine's page 1 was damaged where the other engine's read every marker (K042d, JUL122012)."""
+    out = []
+    if not path or not str(path).lower().endswith(".pdf"):
+        return out
+    from . import _pdfengine
+    try:
+        fitz = _pdfengine.load()
+    except ImportError:
+        fitz = None
+    if fitz is not None:
+        try:
+            d = fitz.open(path)
+            try:
+                if d.page_count:
+                    out.append(d[0].get_text() or "")
+            finally:
+                d.close()
+        except Exception:                                                        # noqa: BLE001 - advisory
+            pass
+    try:
+        import pypdf
+        r = pypdf.PdfReader(path)
+        if len(r.pages):
+            out.append(r.pages[0].extract_text() or "")
+    except Exception:                                                            # noqa: BLE001 - advisory
+        pass
+    return out
+
+
+def _digits(n, pad):
+    s = ("%02d" % n) if pad else str(n)
+    return r"\s?".join(s)                       # the OCR layers space a stamp's digits: «AUG 2 7 2014»
+
+
+def _id_date_rx(p):
+    """The id's date as page 1 may print it: the month abbreviated, whole, «SEPT» or its one mapped OCR read («WLY»),
+    a stray space around the period («NOV . 26»), the day padded or not, the digits spaced or joined to the year."""
     mon = p["month"].lower()
-    whole = _dt.date(2000, _MONTHS.index(p["month"]) + 1, 1).strftime("%B").lower()
-    date_rx = r"(?:%s|%s)\.?\s*0?%d\s*,?\s*%d(?![0-9])" % (mon, whole, p["day"], p["year"])
-    if not re.search(date_rx, head):
-        seen = re.search(r"date\s*:?\s*([a-z]{3,9}\.?\s*\d{1,2}\s*,?\s*\d{4})", raw, re.I)  # as page 1 prints it
-        rows.append(("date", printed_date(p), "page 1 prints «%s»" % seen.group(1) if seen else
-                     "page 1 prints no date of that shape"))
+    names_ = [mon, _WHOLE[_MONTHS.index(p["month"])]] + (["sept"] if mon == "sep" else [])
+    names_ += [k for k, v in _OCR_MONTH.items() if v == mon]
+    day = r"(?:%s|%s)" % (_digits(p["day"], True), _digits(p["day"], False))
+    return re.compile(r"(?<![a-z])(?:%s)\s*\.?\s*%s\s*,?\s*%s(?![0-9])" % ("|".join(names_), day,
+                                                                            _digits(p["year"], False)), re.I)
+
+
+def _page_date(view):
+    """The date after the view's FIRST «Date:» label - the header's on both templates (the older page: «Date:» before
+    «IN RE:» / «PETITION:»; the newer: at ~122 characters) - so a body's «priority date: ...» is never read as the
+    decision's date. ``(month, day, year, as printed)``, a part None where it is not legible; None with no label."""
+    m = _LABELLED.search(view)
+    if not m:
+        return None
+    d = next((x for x in _DATE_IN.finditer(m.group(1)) if x.group(2) or x.group(3)), None)
+    if not d:
+        return (None, None, None, m.group(1)[:20].strip())
+    tok = d.group(1).lower()
+    tok = _OCR_MONTH.get(tok, tok)
+    month = next(i + 1 for i, w in enumerate(_WHOLE) if w.startswith(tok[:3]))
+    day = int(d.group(2).replace(" ", "")) if d.group(2) else None
+    year = int(d.group(3).replace(" ", "")) if d.group(3) else None
+    if day is not None and not 1 <= day <= 31:
+        day = None
+    return (month, day, year, d.group(0).strip())
+
+
+def identity(text, fid, path=None, pages=None):
+    """D4: is this text the decision `fid` names? ``(ok, rows, info)`` - rows ``(what, expected, found_instead)`` for
+    each test page 1 failed; ``info``: ``page`` (``newer`` | ``older`` | None), ``proved`` (one line, what page 1
+    proved) and ``notes`` (🟡 lines to print beside a kept file: what page 1 could NOT prove).
+
+    The views read: the product's text (its first `IDENTITY_CHARS`) and page 1 of each PDF engine (`page_ones(path)`,
+    or `pages` given). Never «Form I-140» (the OCR layer read «1-140» on 4 of 10).
+
+    * Newer page (the non-precedent title): the title, one of the folder's category words and the id's date - and the
+      header's «Date:» may print no OTHER complete date (K042e: before, a body date could prove the id's date).
+    * Older page (no title; I-140 folders only): «appeals office» + «PETITION:» + a category word in one view; the
+      header's date stamp: the id's date -> proven; a COMPLETE stamp of another month or day -> refused (115 of 220
+      measured same-folder pairs refused by it); the same month and day, another year -> kept with a 🟡 line (both an
+      OCR misreading and a wrong year in uscis.gov's file name happen: 4 measured); nothing complete -> kept with a
+      🟡 line («date not proven»).
+    """
+    p = parse_id(fid)
+    if not p:
+        return False, [("file id", fid, "not the shape MMMDDYYYY_NN + folder code + three digits")], {
+            "page": None, "proved": "", "notes": []}
+    from .normalize import normalise
+    texts = [text] + list(page_ones(path) if pages is None else pages)
+    raws = [re.sub(r"\s+", " ", normalise((t or "")[:IDENTITY_CHARS])) for t in texts]
+    raws = [r for r in raws if r.strip()] or [""]
+    lows = [r.lower() for r in raws]
     folder = FOLDERS.get(p["code"])
-    if folder and not any(w in head for w in folder[2]):
+    older_ok = p["code"] in I140
+    newer = [i for i, low in enumerate(lows) if _TITLE.search(low)]
+    older = [] if newer else [i for i, low in enumerate(lows) if older_ok and all(rx.search(low) for rx in _OLDER)]
+    page = "newer" if newer else "older" if older else None
+    marked = newer or older or list(range(len(lows)))
+    rows, notes = [], []
+    if not page:
+        rows.append(("title", "Non-Precedent Decision of the Administrative Appeals Office",
+                     "the first %d characters print no such title%s" % (
+                         IDENTITY_CHARS, " - nor the older page's «Administrative Appeals Office» and «PETITION:» "
+                                         "(or «APPLICATION:»)"
+                         if older_ok else "")))
+    want = (_MONTHS.index(p["month"]) + 1, p["day"], p["year"])
+    stamps = [d for d in (_page_date(r) for r in raws) if d]
+    other = [d for d in stamps if None not in d[:3] and tuple(d[:3]) != want]       # a complete date, not the id's
+    proven = any(_id_date_rx(p).search(r) for r in raws)
+    if page == "older":
+        contra = [d for d in other if tuple(d[:2]) != want[:2]]
+        if contra:
+            rows.append(("date", printed_date(p), "the date stamp on page 1 reads «%s» - another month or day"
+                         % contra[0][3]))
+        elif other:
+            notes.append("the date stamp on page 1 reads «%s»: another year than the file name's (%d) - an OCR "
+                         "misreading or a wrong year in uscis.gov's file name; compare page 1's image before citing "
+                         "a date" % (other[0][3], p["year"]))
+        elif not proven:
+            notes.append("page 1's text layer holds no legible date (the older page stamps it): the date is the file "
+                         "name's, NOT proven - compare page 1's image before citing a date. A decision uscis.gov "
+                         "filed under another decision's name in the same folder would pass this check too")
+    elif other or not proven:
+        shown = (other or [d for d in stamps if d[0]] or [None])[0]
+        rows.append(("date", printed_date(p), "page 1 prints «%s»" % shown[3] if shown else
+                     "page 1 prints no date of that shape"))
+    if folder and not any(any(w in lows[i] for w in folder[2]) for i in marked):
         rows.append(("category", " / ".join(folder[2]), "page 1 names none of them"))
-    return not rows, rows
+    proved = ("page 1: the non-precedent title, the id's date, the category" if page == "newer" else
+              "page 1 (the older page, no title): «Administrative Appeals Office», «PETITION:», the category, %s"
+              % ("the date stamp" if not notes else "NOT the date (%s)" % ("another year" if other else
+                                                                              "no legible stamp")))
+    proved += "; never the running number (page 1 does not print it)"
+    return not rows, rows, {"page": page, "proved": proved, "notes": notes if not rows else []}
 
 
 # ------------------------------------------------------------------------------------------------------- the scan
@@ -191,9 +364,14 @@ def _stamp(t):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
-def _fresh(rec, now):
+def _fresh(rec, now, fid=None):
+    """A cached answer not asked again: «posted» never; another within `AGAIN_DAYS` - and «not at the address» only
+    when EVERY file name `urls_of` builds was asked (K042e: a K042b record asked the capitals name alone, so a
+    Title-case 2006-2012 file stood «not at the address» for a week)."""
     if rec.get("status") == "posted":
         return True
+    if rec.get("status") == "not at the address" and fid and not set(urls_of(fid)) <= set(rec.get("urls") or ()):
+        return False
     try:
         asked = _dt.datetime.strptime(rec.get("asked", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=_dt.timezone.utc)
     except ValueError:
@@ -202,16 +380,18 @@ def _fresh(rec, now):
 
 
 def ask(ids, root, printer=print, requests_mod=None, sleep=None, clock=None, rng=None):
-    """`check --aao`: robots.txt first (the product's reader), then a HEAD of each id's built URL not answered in the
-    cache, `PACE` apart, at most `MAX_REQUESTS` a run. Returns ``(answers, run)``."""
+    """`check --aao`: robots.txt first (the product's reader), then a HEAD of each id's file names (`urls_of`, the
+    likelier first; the second only after a 404 / 410 at the first) not answered in the cache, `PACE` apart, at most
+    `MAX_REQUESTS` a run - every HEAD counted, and an id whose second name the run cannot ask is not recorded (half an
+    answer is no «not at the address»). Returns ``(answers, run)``."""
     from .fetch import _UA
     from .refresh import read_robots
     sleep, clock, rng = sleep or time.sleep, clock or time.time, rng or random
     answers, problem = load_cache(root)
     now = clock()
-    todo = [i for i in ids if url_of(i) and not _fresh(answers.get(i) or {}, now)]
+    todo = [i for i in ids if urls_of(i) and not _fresh(answers.get(i) or {}, now, i)]
     run = {"at": _stamp(now), "requests": 0, "asked": [], "not_asked": [], "stopped": "", "cache_problem": problem,
-           "from_cache": len([i for i in ids if url_of(i)]) - len(todo)}
+           "from_cache": len([i for i in ids if urls_of(i)]) - len(todo)}
     if not todo:
         return answers, run
     rb = read_robots(BASE, same_host=True)
@@ -221,34 +401,45 @@ def ask(ids, root, printer=print, requests_mod=None, sleep=None, clock=None, rng
         return answers, run
     if requests_mod is None:
         import requests as requests_mod
+    past = "past this run's %d requests - `krokai check --aao` again asks the rest" % MAX_REQUESTS
     for fid in todo:
-        url = url_of(fid)
         if run["stopped"] or run["requests"] >= MAX_REQUESTS:
-            run["not_asked"].append([fid, run["stopped"] or "past this run's %d requests - `krokai check --aao` "
-                                                             "again asks the rest" % MAX_REQUESTS])
+            run["not_asked"].append([fid, run["stopped"] or past])
             continue
-        if not rb.allows(url):
+        urls = [u for u in urls_of(fid) if rb.allows(u)]
+        if not urls:
             run["not_asked"].append([fid, "robots.txt disallows it"])
             continue
-        sleep(max(rb.delay or 0.0, rng.uniform(*PACE)))
-        run["requests"] += 1
-        try:
-            r = requests_mod.head(url, headers={"User-Agent": _UA}, timeout=45, allow_redirects=True)
-        except Exception as exc:                                                     # noqa: BLE001
-            run["not_asked"].append([fid, "no answer (%s)" % type(exc).__name__])
-            continue
-        code, ctype = r.status_code, (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        rec = {"code": code, "asked": _stamp(clock()), "url": url}
-        if code == 200 and ctype == "application/pdf":
-            rec.update(status="posted", last_modified=r.headers.get("Last-Modified") or "")
-        elif code == 200:
-            rec.update(status="not a PDF", ctype=ctype)
-        elif code in (404, 410):
-            rec.update(status="not at the address")
-        else:
-            run["not_asked"].append([fid, "uscis.gov answered HTTP %d" % code])
+        rec, tried, why = None, [], ""
+        for url in urls:
+            if run["requests"] >= MAX_REQUESTS:
+                rec, why = None, "the other file name not asked: " + past
+                break
+            sleep(max(rb.delay or 0.0, rng.uniform(*PACE)))
+            run["requests"] += 1
+            try:
+                r = requests_mod.head(url, headers={"User-Agent": _UA}, timeout=45, allow_redirects=True)
+            except Exception as exc:                                                 # noqa: BLE001
+                rec, why = None, "no answer (%s)" % type(exc).__name__
+                break
+            code, ctype = r.status_code, (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            rec = {"code": code, "asked": _stamp(clock()), "url": url}
+            if code == 200 and ctype == "application/pdf":
+                rec.update(status="posted", last_modified=r.headers.get("Last-Modified") or "")
+                break
+            if code == 200:
+                rec.update(status="not a PDF", ctype=ctype)
+                break
+            if code in (404, 410):
+                tried.append(url)
+                rec.update(status="not at the address", urls=list(tried))
+                continue                                    # the next file name
+            rec, why = None, "uscis.gov answered HTTP %d" % code
             if code == 429 or code >= 500:
                 run["stopped"] = "uscis.gov answered HTTP %d - the rest is not asked this run" % code
+            break
+        if rec is None:
+            run["not_asked"].append([fid, why])
             continue
         answers[fid] = rec
         run["asked"].append(fid)
@@ -309,9 +500,12 @@ def uscis_line(g, dec):
                      "the decision)" % (_dt.date.fromisoformat(asked) - p["date"]).days)
     except ValueError:
         pass
-    return ("NOT at the address krokai builds from the id (HTTP %s, asked %s) - this is not «does not exist»: the "
-            "id may be mistyped, filed under another folder or year, or not posted yet%s" % (rec.get("code"), asked,
-                                                                                             young))
+    both = set(urls_of(g["id"])) <= set(rec.get("urls") or ())
+    where = ("at either file name it tries (%s)" % " / ".join(names(g["id"])) if both else
+             "at one file name - the other (%s) is asked by the next `krokai check --aao`" % names(g["id"])[-1])
+    return ("NOT at the address krokai builds from the id, %s (HTTP %s, asked %s) - this is not «does not exist»: "
+            "the id may be mistyped, filed under another folder or year, or not posted yet%s"
+            % (where, rec.get("code"), asked, young))
 
 
 def _fetch_cmd(g):
@@ -337,8 +531,9 @@ def lines(dec, limit=SHOW):
         disk = {True: "yes", False: "no", None: "-"}[g.get("on_disk")]
         extra = [uscis_line(g, dec)]
         if _fetch_cmd(g):
-            extra.append("not in your sources: `%s` (keeps it only when page 1 proves the date and category)"
-                         % _fetch_cmd(g))
+            extra.append("not in your sources: `%s` (keeps it only when page 1 proves it is an AAO decision of that "
+                         "category and does not print another date; an older page's illegible date stamp is said "
+                         "with a 🟡 line)" % _fetch_cmd(g))
         rows.append(("·", "%s - %s - a file in your sources: %s - %s" % (g["id"], what, disk, _places(g["places"])),
                      extra))
     if limit and len(gs) > limit:

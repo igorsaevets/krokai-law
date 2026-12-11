@@ -19850,12 +19850,13 @@ def suite_k042b_aao(tmp):
                           "Ability/Decisions_Issued_in_2099/OCT282099_05B2203.pdf"
        and aao.url_of("MAR032099_01H2212") is None and aao.parse_id("OCT282099-05B2203") is None,
        aao.url_of(fid))
-    good, rows = aao.identity(head, fid)
-    unpadded, _r = aao.identity(head.replace("OCT. 28", "JAN. 2"), "JAN022099_01B2203")
-    wrong, wrows = aao.identity(head.replace("OCT. 28", "OCT. 29"), fid)
-    nocat, crows = aao.identity(head.replace("(Extraordinary Ability)", "(Skilled Worker)"), fid)
-    notitle, trows = aao.identity(head.replace("Non-Precedent", "Precedent"), fid)
-    far, frows = aao.identity(head.replace("OCT. 28", "OCT. 29") + "x " * 900 + "Decided OCT. 28, 2099.", fid)
+    ident = lambda t, i: tuple(aao.identity(t, i))[:2]          # noqa: E731  (K042e answers a third item, `info`)
+    good, rows = ident(head, fid)
+    unpadded, _r = ident(head.replace("OCT. 28", "JAN. 2"), "JAN022099_01B2203")
+    wrong, wrows = ident(head.replace("OCT. 28", "OCT. 29"), fid)
+    nocat, crows = ident(head.replace("(Extraordinary Ability)", "(Skilled Worker)"), fid)
+    notitle, trows = ident(head.replace("Non-Precedent", "Precedent"), fid)
+    far, frows = ident(head.replace("OCT. 28", "OCT. 29") + "x " * 900 + "Decided OCT. 28, 2099.", fid)
     ok("k042b page-1 identity: title + the id's date (day padded or not) + the category - with an OCR «1-140» it "
        "still holds (the form number is never asked)", good and unpadded and not rows, rows)
     ok("k042b page-1 identity refuses another date, another category, a page with no non-precedent title - and says "
@@ -19889,7 +19890,7 @@ def suite_k042b_aao(tmp):
         sys.modules["requests"] = fake
         try:
             res = precedent.fetch_precedent(url, fid, "I-140", "AAO", m, cfg=load(m), packs=packs, printer=out.append,
-                                            identity=lambda t: aao.identity(t, fid))
+                                            identity=lambda t, path=None: aao.identity(t, fid))
         finally:
             if real_mod is not None:
                 sys.modules["requests"] = real_mod
@@ -19964,9 +19965,10 @@ def suite_k042b_aao(tmp):
     dec = {"answers": ans, "cites": []}
     g = lambda i: {"kind": "file id", "id": i}                                   # noqa: E731
     l404 = aao.uscis_line(g("JAN012099_99B2203"), dec)
+    # K042e: a 404 at the first file name asks the second (the Title-case month) - the 404 id costs two HEADs
     ok("k042b check --aao: one HEAD per buildable id, 10-11 s apart (krokai's own pace: this robots.txt names no "
-       "delay); posted / not at the address / not a PDF kept; an unknown code never asked",
-       n1 == 3 and len(w1) == 3 and all(10.0 <= w <= 11.0 for w in w1) and ans["OCT282099_05B2203"]["status"] ==
+       "delay) - two for a 404 (K042e); posted / not at the address / not a PDF kept; an unknown code never asked",
+       n1 == 4 and len(w1) == 4 and all(10.0 <= w <= 11.0 for w in w1) and ans["OCT282099_05B2203"]["status"] ==
        "posted" and ans["JAN012099_99B2203"]["status"] == "not at the address"
        and ans["FEB022099_01B5203"]["status"] == "not a PDF" and "MAR032099_01H2212" not in ans
        and os.path.exists(os.path.join(m3, ".krokai", "aao.json")), (heads[:n1], w1, run))
@@ -19979,12 +19981,14 @@ def suite_k042b_aao(tmp):
        "robots.txt stops the run before any HEAD, a Crawl-delay longer than krokai's own pace is obeyed",
        r_dis["not_asked"] == [[fid, "robots.txt disallows it"]] and r_un["stopped"] == "robots.txt not read "
        "(stand-in)" and len(hr) == 1 and wr == [30.0] and a_slow[fid]["status"] == "posted", (r_dis, r_un, hr, wr))
+    # K042e: every id here 404s at both names - two HEADs each, so 9 ids are answered and the 10th, its second name
+    # past the cap, is not recorded (half an answer)
     ok("k042b the run's limits: a 503 stops the rest («not asked this run»); at most 20 requests a run, robots.txt "
-       "counted - the rest left for the next `check --aao`", len(hl) == 2
+       "counted - the rest left for the next `check --aao`", len(hl) == 3
        and (a503.get(ids3[0]) or {}).get("status") == "not at the address"
        and [x[0] for x in r503["not_asked"]] == ids3[1:] and "the rest is not asked this run" in r503["not_asked"][-1][1]
        and len(hm) == 19 and r25["requests"] == 20
-       and len([x for x in r25["not_asked"] if "past this run's 20 requests" in x[1]]) == 6, (hl, r503, len(hm), r25))
+       and len([x for x in r25["not_asked"] if "past this run's 20 requests" in x[1]]) == 16, (hl, r503, len(hm), r25))
     ok("k042b a 404 reads «NOT at the address krokai builds» and «not «does not exist»» - never a bare «does not "
        "exist»; a posted decision names its posting day", "NOT at the address krokai builds" in l404
        and "this is not «does not exist»" in l404 and "posted 2099-11-24" in aao.uscis_line(g(fid), dec), l404)
@@ -20003,8 +20007,10 @@ def suite_k042b_aao(tmp):
         mod.get = lambda u, **kw: gets.append(u) or _Resp(u, data)
         return mod
 
-    real_url, real_req = aao.url_of, sys.modules.get("requests")
+    real_url, real_req, real_urls = aao.url_of, sys.modules.get("requests"), getattr(aao, "urls_of", None)
     aao.url_of = lambda i: (real_url(i)[:-4] + ".txt") if real_url(i) else None
+    if real_urls is not None:                           # K042e: `fetch-aao` asks `urls_of` (two file names)
+        aao.urls_of = lambda i: [u[:-4] + ".txt" for u in real_urls(i)]
     refresh.read_robots = lambda base, **kw: robots[0]
     try:
         for name, data, rb in (("f-keep", body, _RB()), ("f-wrong", body.replace(b"OCT. 28", b"OCT. 29"), _RB()),
@@ -20017,6 +20023,8 @@ def suite_k042b_aao(tmp):
             codes.append((rc, sorted(os.listdir(os.path.join(mf, "law")))))
     finally:
         aao.url_of, refresh.read_robots, robots[0] = real_url, real_rr, _RB()
+        if real_urls is not None:
+            aao.urls_of = real_urls
         if real_req is not None:
             sys.modules["requests"] = real_req
         else:
@@ -20097,6 +20105,259 @@ def suite_k042b_aao(tmp):
     ok("k042b REPORT.md carries the block under its own heading: the label in uscis.gov's words, every decision",
        "binding on the parties involved in the case, but do not create or modify USCIS policy or practice" in sec
        and "DEC012099_02B5203 - I-140" in sec and "In Re: 99999997 - a caption number" in sec, sec[-800:] or rep[-400:])
+
+
+def suite_k042e_aao_older(tmp):
+    """K042e: the older AAO decisions (2005-2015) and the newer page's OCR date reads - two file names, the older
+    page-1 template, the date stamp's four outcomes, what page 1 cannot prove printed beside a kept file. Every id below
+    is INVENTED (2099, or a day the month has not - JUN312009); the page texts are generic templates, not a real
+    decision's words. No network: stand-ins answer."""
+    import json
+    import types
+    try:
+        from krokai import aao
+    except ImportError:
+        aao = None
+    from krokai import refresh
+    from krokai import cli as _cli
+    from krokai.config import TEMPLATE
+    if aao is None:
+        ok("k042e krokai.aao exists", False)
+        return
+
+    def ident(text, fid, **kw):                         # main's identity takes no `pages`: a red row, never a crash
+        try:
+            res = tuple(aao.identity(text, fid, **kw))
+        except TypeError as exc:
+            return False, [("raised", "", "TypeError %s" % exc)], {}
+        return res[0], res[1], (res[2] if len(res) > 2 else {})
+
+    names = getattr(aao, "names", lambda i: [])
+    urls = getattr(aao, "urls_of", lambda i: [])
+    ok("k042e two file names: 2006-2012 the Title-case month first, every other year the capitals first; the URL "
+       "asked first follows that order; an unknown folder code builds none",
+       names("JUN312009_01B5203") == ["Jun312009_01B5203", "JUN312009_01B5203"]
+       and names("OCT282099_05B2203") == ["OCT282099_05B2203", "Oct282099_05B2203"]
+       and names("JUN312005_01B2203")[0] == "JUN312005_01B2203" and names("JUN312012_01B2203")[0][:3] == "Jun"
+       and names("JUN312013_01B2203")[0][:3] == "JUN" and urls("MAR032099_01H2212") == []
+       and (aao.url_of("JUN312009_01B5203") or "").endswith("/Decisions_Issued_in_2009/Jun312009_01B5203.pdf"),
+       (names("JUN312009_01B5203"), names("OCT282099_05B2203"), aao.url_of("JUN312009_01B5203")))
+
+    def newer(date, cat="Extraordinary Ability"):
+        return ("Non-Precedent Decision of the\nAdministrative Appeals Office\nU.S. Citizenship\nand Immigration\n"
+                "Services\nIn Re: 99999999\nDate: %s\nAppeal of U.S. Citizenship and Immigration Services (USCIS) "
+                "Decision\nForm 1-140, Immigrant Petition for Alien Workers (%s)\n" % (date, cat))
+    wly = ident(newer("WLY 27, 2099"), "JUL272099_01B2203")
+    sept = ident(newer("SEPT. 13, 2099"), "SEP132099_01B2203")
+    dot = ident(newer("NOV . 26, 2099", "National Interest Waiver"), "NOV262099_01B5203")
+    ok("k042e the newer page's date as its OCR layer reads it: JULY as «WLY», «SEPT.», a stray space before the period "
+       "- each proves the id's date (refused before K042e)", wly[0] and sept[0] and dot[0]
+       and not (wly[2].get("notes") or sept[2].get("notes") or dot[2].get("notes")), (wly, sept, dot))
+    aug = ident(newer("WLY 27, 2099"), "AUG272099_01B2203")
+    ok("k042e «WLY» is read as JULY only: it never proves another month", not aug[0] and aug[1][0][0] == "date", aug)
+    body = ident(newer("OCT. 29, 2099") + "The director's decision of OCT. 28, 2099 is withdrawn.\n",
+                 "OCT282099_05B2203")
+    ok("k042e the newer page's «Date:» printing another complete date refuses it - even when the id's date stands "
+       "further down page 1 (before K042e a body date proved it)", not body[0] and body[1][0][0] == "date"
+       and "OCT. 29, 2099" in body[1][0][2], body)
+
+    def older(stamp, cat="as an Alien of Extraordinary Ability Pursuant to Section 203(b)(1)(A)", extra=""):
+        return ("U.S. Department of Homeland Security\nU.S. Citizenship and Immigration Services\nFILE: Office: "
+                "TEXAS SERVICE CENTER Date: %s\nIN RE: Petitioner: Beneficiary:\nPETITION: Immigrant Petition for "
+                "Alien Worker %s of the Immigration and Nationality Act\nON BEHALF OF PETITIONER:\nINSTRUCTIONS: This "
+                "is the decision of the Administrative Appeals Office in your case.\n%s" % (stamp, cat, extra))
+    fo = "AUG272099_01B2203"
+    spaced, joined = ident(older("AUG 2 7 2099"), fo), ident(older("AUG 272099"), fo)
+    ok("k042e the older page (no title): «Administrative Appeals Office», «PETITION:», the category and a date stamp "
+       "with spaced or joined digits that is the id's date - kept, date proven, no 🟡 line",
+       spaced[0] and joined[0] and spaced[2].get("page") == "older" and not spaced[2].get("notes")
+       and not joined[2].get("notes") and "the date stamp" in spaced[2].get("proved", ""), (spaced, joined))
+    appl = ident(older("AUG 2 7 2099").replace("PETITION:", "APPLICATION:"), fo)
+    cols = ident(newer("OCT. 28, 2099").replace("Decision of the\n", "Decision of the\nand Immigration\n"),
+                 "OCT282099_05B2203")
+    ok("k042e two variants the fresh sample met: an older page labelled «APPLICATION:» (not «PETITION:»), a newer title "
+       "with the letterhead's column between «of the» and «Administrative Appeals Office» - both proven",
+       appl[0] and appl[2].get("page") == "older" and not appl[2].get("notes") and cols[0]
+       and cols[2].get("page") == "newer", (appl, cols))
+    blank = ident(older(""), fo)
+    ok("k042e an older page with no legible stamp is KEPT with a 🟡 line that says the date is not proven and what "
+       "would pass it (a same-folder decision under another name)", blank[0] and len(blank[2].get("notes") or ()) == 1
+       and "NOT proven" in blank[2]["notes"][0] and "another decision's name" in blank[2]["notes"][0], blank)
+    year = ident(older("AUG 2 7 2098"), fo)
+    ok("k042e an older stamp printing the id's month and day in another year is KEPT with a 🟡 line naming the year "
+       "(an OCR misreading or a wrong year in the file name - both measured)", year[0]
+       and "another year than the file name's (2099)" in " ".join(year[2].get("notes") or ()), year)
+    day = ident(older("AUG 2 6 2099"), fo)
+    month = ident(older("SEP 2 7 2099"), fo)
+    ok("k042e a COMPLETE older stamp of another day or month is refused, the row naming the stamp",
+       not day[0] and [r[0] for r in day[1]] == ["date"] and "date stamp on page 1 reads «AUG 2 6 2099»" in day[1][0][2]
+       and not month[0] and [r[0] for r in month[1]] == ["date"], (day, month))
+    part = ident(older("AUG 2 6"), fo)
+    prio = ident(older("", extra="The petition's priority date: AUG 26, 2099 was not established.\n"), fo)
+    ok("k042e a partial stamp (no year) refutes nothing - kept with the 🟡 line; only the header's FIRST «Date:» is the "
+       "stamp, a body's «priority date:» is not", part[0] and part[2].get("notes") and prio[0]
+       and prio[2].get("notes"), (part, prio))
+    multi = ident(older("AUG 2 7 2099", "as a Multinational Executive or Manager Pursuant to Section 203(b)(1)(C)"), fo)
+    ok("k042e an older page of ANOTHER category is refused on the category alone", not multi[0]
+       and [r[0] for r in multi[1]] == ["category"], multi)
+    d8 = ident(older("AUG 2 7 2099", "for a Nonimmigrant of Extraordinary Ability"), "AUG272099_01D8203")
+    memo = ident("A memorandum about the Administrative Appeals Office and the extraordinary ability category, "
+                 "AUG 27, 2099.", fo)
+    ok("k042e still refused: an older page under D8 (I-129 - not measured) and a text with the AAO's name but no "
+       "«PETITION:» - both on the title row", not d8[0] and d8[1][0][0] == "title" and not memo[0]
+       and memo[1][0][0] == "title" and "PETITION:" in memo[1][0][2], (d8, memo))
+    damaged = ident("FILE Off1ce TEXAS SERV1CE CENTER Dale AUG 2 7 2099 lN RE PETIT1ON", fo,
+                    pages=[older("AUG 2 7 2099")])
+    ok("k042e page 1 of a PDF engine is read beside the product's text: a damaged text proves the decision through "
+       "the other engine's page 1", damaged[0] and damaged[2].get("page") == "older", damaged)
+    pone = getattr(aao, "page_ones", None)
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    txt = os.path.join(tmp, "k042e-page.txt")
+    io.open(txt, "w", encoding="utf-8").write("not a PDF")
+    if pone is None:
+        ok("k042e aao.page_ones exists", False)
+    elif fz is None:
+        ok("k042e page_ones: no PDF engine here - [] for a PDF and for a text file, no crash",
+           pone(txt) == [] and pone(os.path.join(tmp, "k042e-missing.pdf")) == [])
+    else:
+        pdfp = os.path.join(tmp, "k042e-two-pages.pdf")
+        d = fz.open()
+        d.new_page().insert_text((72, 72), "PAGE ONE Appeals Office")
+        d.new_page().insert_text((72, 72), "PAGE TWO")
+        d.save(pdfp)
+        d.close()
+        got = pone(pdfp)
+        ok("k042e page_ones reads page 1 of a PDF with each engine here - page 1's text, never page 2's; [] for a text "
+           "file", got and all("PAGE ONE" in g for g in got) and not [g for g in got if "PAGE TWO" in g]
+           and pone(txt) == [], got)
+
+    # fetch-aao end to end (a stand-in `requests` answers; the URLs swapped to .txt - the bare CI legs write no PDF)
+    class _Resp(object):
+        def __init__(self, url, data, code=200, ctype="text/plain", lm=""):
+            self.url, self.status_code, self.content = url, code, data
+            self.headers = {"Content-Type": ctype, "Last-Modified": lm}
+
+    class _RB(object):
+        reachable, delay, note = True, None, "robots.txt read"
+
+        def allows(self, u):
+            return True
+
+    def matter(name):
+        m = os.path.join(tmp, "k042e-" + name)
+        for dd in ("law", "case"):
+            os.makedirs(os.path.join(m, dd))
+        io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps(dict(TEMPLATE)))
+        return m
+
+    gets, slept, said, runs = [], [], [], []
+    real_url, real_urls, real_rr = aao.url_of, getattr(aao, "urls_of", None), refresh.read_robots
+    real_req = sys.modules.get("requests")
+
+    def served(answer):
+        mod = types.ModuleType("requests")
+
+        def _get(u, **kw):
+            gets.append(u)
+            code, data = answer(u)
+            return _Resp(u, data, code)
+        mod.get = _get
+        return mod
+
+    aao.url_of = lambda i: (real_url(i)[:-4] + ".txt") if real_url(i) else None
+    if real_urls is not None:
+        aao.urls_of = lambda i: [u[:-4] + ".txt" for u in real_urls(i)]
+    refresh.read_robots = lambda base, **kw: _RB()
+    page = older("").encode("utf-8") + b"The record does not establish the claimed acclaim.\n" * 3
+    newpage = newer("OCT. 28, 2099").encode("utf-8") + b"The record does not establish the claimed acclaim.\n" * 3
+    try:
+        for name, fid, answer in (
+                ("blank", fo, lambda u: (200, page)),
+                ("second", "OCT282099_05B2203", lambda u: (200, newpage) if "Oct282099" in u else (404, b"gone")),
+                ("none", "OCT282099_05B2203", lambda u: (404, b"gone"))):
+            sys.modules["requests"] = served(answer)
+            mf = matter(name)
+            n0, s0 = len(gets), len(said)
+            rc = _cli.cmd_fetch_aao(types.SimpleNamespace(id=fid, dir=mf, into=None, timeout=5),
+                                    printer=said.append, sleep=slept.append)
+            kept = sorted(f for f in os.listdir(os.path.join(mf, "law")) if not f.endswith(".json"))
+            meta = {}
+            for f in os.listdir(os.path.join(mf, "law")):
+                if f.endswith(".meta.json"):
+                    meta = json.load(io.open(os.path.join(mf, "law", f), encoding="utf-8"))
+            runs.append((rc, kept, gets[n0:], "\n".join(said[s0:]), meta))
+    finally:
+        aao.url_of, refresh.read_robots = real_url, real_rr
+        if real_urls is not None:
+            aao.urls_of = real_urls
+        if real_req is not None:
+            sys.modules["requests"] = real_req
+        else:
+            sys.modules.pop("requests", None)
+    rb, rs, rn = runs
+    ok("k042e fetch-aao keeps an older decision whose stamp is illegible: exit 0, the file in law/, the 🟡 line printed "
+       "beside «saved, page 1 does not prove all of it», the record beside the file carrying it",
+       rb[0] == 0 and rb[1] and "saved, page 1 does not prove all of it" in rb[3] and "🟡 page 1's text layer holds "
+       "no legible date" in rb[3] and (rb[4].get("verified_criteria") or {}).get("not_proven"), (rb[0], rb[1],
+                                                                                                rb[3][-600:]))
+    ok("k042e fetch-aao: a 404 at the first file name asks the second, paced again (10-11 s before each GET) - kept "
+       "from the second", rs[0] == 0 and rs[1] and len(rs[2]) == 2 and "OCT282099" in rs[2][0]
+       and "Oct282099" in rs[2][1] and "asking the other name" in rs[3]
+       and len([w for w in slept if 10.0 <= w <= 11.0]) >= 4, (rs[0], rs[2], rs[3][-500:], slept))
+    ok("k042e fetch-aao: 404 at both names - exit 3, nothing kept, and the line says «not at the address krokai builds» "
+       "at either name, never «does not exist»", rn[0] == 3 and not rn[1] and len(rn[2]) == 2
+       and "NOT at the address krokai builds from the id, at either file name" in rn[3]
+       and "this is not «does not exist»" in rn[3], (rn[0], rn[2], rn[3][-500:]))
+
+    # check --aao: the Title-case name asked after a 404; a K042b record of one name asked again; half an answer
+    heads = []
+
+    def headed(table):
+        def _head(u, **kw):
+            heads.append(u)
+            hit = [k for k in table if k in u]
+            return _Resp(u, b"", *(table[hit[0]] if hit else (404, "text/html", "")))
+        return types.SimpleNamespace(head=_head)
+    clock = lambda: 4100000000.0                                                 # noqa: E731  (2099-12-03)
+    refresh.read_robots = lambda base, **kw: _RB()
+    m1, m2 = matter("ask"), matter("cap")
+    old = {"JUN302099_01B2203": {"status": "not at the address", "code": 404, "asked": "2099-12-02T00:00:00Z",
+                                 "url": real_url("JUN302099_01B2203")}}
+    os.makedirs(os.path.join(m1, ".krokai"), exist_ok=True)
+    io.open(os.path.join(m1, ".krokai", "aao.json"), "w", encoding="utf-8").write(json.dumps({"answers": old}))
+    try:
+        ans, run = aao.ask(["OCT282099_05B2203", "JUN302099_01B2203"], m1, requests_mod=headed(
+            {"Oct282099_05B2203": (200, "application/pdf", "Tue, 24 Nov 2099 10:00:00 GMT")}), sleep=lambda s: None,
+            clock=clock)
+        n_first = len(heads)
+        _a, run_again = aao.ask(["OCT282099_05B2203", "JUN302099_01B2203"], m1, requests_mod=headed({}),
+                                sleep=lambda s: None, clock=clock)
+        ten = ["JUL%02d2099_01B2203" % d for d in range(1, 11)]
+        _a, r10 = aao.ask(ten, m2, requests_mod=headed({}), sleep=lambda s: None, clock=clock)
+    finally:
+        refresh.read_robots = real_rr
+    rec, rec2 = ans.get("OCT282099_05B2203") or {}, ans.get("JUN302099_01B2203") or {}
+    ok("k042e check --aao: a 404 at the capitals name asks the Title-case one; the cache keeps the URL that answered; a "
+       "K042b record of one name is asked again, at both names", rec.get("status") == "posted"
+       and (rec.get("url") or "").endswith("/Oct282099_05B2203.pdf") and n_first == 4
+       and len(rec2.get("urls") or ()) == 2 and run_again["requests"] == 0, (rec, rec2, heads[:n_first], run_again))
+    ok("k042e check --aao never records half an answer: the 10th id's first name 404s at the run's 20th request - not "
+       "recorded, «the other file name not asked»", "JUL102099_01B2203" not in _a and r10["requests"] == 20
+       and [x for x in r10["not_asked"] if x[0] == "JUL102099_01B2203" and "other file name not asked" in x[1]],
+       r10["not_asked"])
+    dec = {"answers": {"OCT282099_05B2203": {"status": "not at the address", "code": 404, "asked": "2099-12-03T00:00:00Z",
+                                             "urls": real_urls("OCT282099_05B2203") if real_urls else []},
+                       "OCT272099_05B2203": {"status": "not at the address", "code": 404,
+                                             "asked": "2099-12-03T00:00:00Z", "url": real_url("OCT272099_05B2203")}}}
+    lb = aao.uscis_line({"kind": "file id", "id": "OCT282099_05B2203"}, dec)
+    l1 = aao.uscis_line({"kind": "file id", "id": "OCT272099_05B2203"}, dec)
+    ok("k042e the 404 line names both file names when both were asked, and the one still to ask when a K042b record "
+       "asked one", "at either file name it tries (OCT282099_05B2203 / Oct282099_05B2203)" in lb
+       and "the other (Oct272099_05B2203) is asked by the next" in l1 and "this is not «does not exist»" in l1, (lb, l1))
 
 
 def suite_k267_protocol(tmp):
@@ -23406,6 +23667,7 @@ def main():
         suite_k266c_petition_selection(tmp)
         suite_k277_quoted_place(tmp)
         suite_k042b_aao(tmp)
+        suite_k042e_aao_older(tmp)
         suite_k044b_pm_history(tmp)
         suite_k267_protocol(tmp)
         suite_k193b_currency(tmp)

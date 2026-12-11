@@ -240,7 +240,7 @@ def _delete_from_inbox(inbox_path, printer):
 
 
 def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
-                    dest_dir=None, allow_unknown=False, timeout=45, printer=print, identity=None):
+                    dest_dir=None, allow_unknown=False, timeout=45, printer=print, identity=None, outcome=None):
     """Download a precedent and keep it only if it names the party, subject and court.
 
     Returns `(True, dest_path, meta)` on success, `(False, None, reason_dict)` on failure.
@@ -261,8 +261,10 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
     from .fetch import fetch_url, INBOX
     from .readers import read_any
 
+    # K042e: `outcome` - `fetch_url`'s record of WHY nothing was saved (an HTTP 404 among them), so `fetch-aao` can
+    # ask uscis.gov's other file name without reading the printed words.
     meta = fetch_url(url, root, cfg=cfg, packs=packs, allow_unknown=allow_unknown,
-                     timeout=timeout, printer=printer, hint=False)
+                     timeout=timeout, printer=printer, hint=False, outcome=outcome)
     if not meta:
         return False, None, {"stage": "fetch", "reason": "download refused or failed"}
 
@@ -317,8 +319,14 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
     # 🔴 K042b: an AAO non-precedent decision proves itself on PAGE 1 (`aao.identity`: the non-precedent title, the
     # file id's date, the folder's category words) - three free-text criteria anywhere in 200 KB cannot say «the day
     # padded or not» or «one of these category words», and «Form I-140» reads «1-140» in 4 of 10 OCR layers.
+    # K042e: the hook gets the file too (page 1 of each PDF engine - the older AAO page) and may answer a third item,
+    # ``{"proved": <what page 1 proved>, "notes": [🟡 lines]}``: what it could NOT prove is printed beside the keep.
+    proved, notes = "", []
     if identity is not None:
-        ok, rows = identity(text)
+        res = identity(text, inbox_path)
+        ok, rows = res[0], res[1]
+        if len(res) > 2 and res[2]:
+            proved, notes = res[2].get("proved") or "", list(res[2].get("notes") or ())
         if not ok:
             printer("")
             printer("🔴 NOT KEPT - page 1 does not prove this is the decision asked for:")
@@ -385,7 +393,10 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
         "search_head_bytes": SEARCH_HEAD_BYTES,
     }
     if identity is not None:                       # K042b: proved on page 1, not by the three strings above
-        meta_out["verified_criteria"]["identity"] = "page 1: the non-precedent title, the id's date, the category"
+        meta_out["verified_criteria"]["identity"] = proved or "page 1: the non-precedent title, the id's date, the " \
+                                                              "category"
+        if notes:                                  # K042e: what page 1 could not prove travels with the file
+            meta_out["verified_criteria"]["not_proven"] = notes
     dest_root, searched = _destination(root, cfg, dest_dir)
     if searched:
         # K232: the same bytes already in the sources (`fetch` + `intake` took this decision in, or a copy by hand)
@@ -394,8 +405,10 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
         if same:
             _delete_from_inbox(inbox_path, printer)
             printer("")
-            printer("✅ verified - these exact bytes are already in your sources: %s. Nothing new kept."
-                    % os.path.relpath(same, root))
+            printer("✅ %s - these exact bytes are already in your sources: %s. Nothing new kept."
+                    % ("kept, page 1 does not prove all of it (🟡 below)" if notes else "verified",
+                       os.path.relpath(same, root)))
+            _print_notes(notes, printer)
             _print_criteria(party, subject, court, printer)
             return True, same, meta_out
     os.makedirs(dest_root, exist_ok=True)
@@ -417,7 +430,9 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
     except OSError:
         pass
     printer("")
-    printer("✅ verified and saved -> %s" % os.path.relpath(dest, root))
+    printer("✅ %s -> %s" % ("saved, page 1 does not prove all of it (🟡 below)" if notes else "verified and saved",
+                             os.path.relpath(dest, root)))
+    _print_notes(notes, printer)
     _print_criteria(party, subject, court, printer)
     if searched:
         _index_row(cfg, dest, meta_out, party, printer)
@@ -427,6 +442,12 @@ def fetch_precedent(url, party, subject, court, root, cfg=None, packs=None,
                 "Move it into one of them, or add its folder to «sources»."
                 % (", ".join(_source_names(root, cfg)) or "none"))
     return True, dest, meta_out
+
+
+def _print_notes(notes, printer):
+    """K042e: what the identity hook could not prove about a kept file - printed, never hidden."""
+    for n in notes:
+        printer("   🟡 %s" % n)
 
 
 def _print_criteria(party, subject, court, printer):

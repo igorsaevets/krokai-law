@@ -47,9 +47,11 @@ check --ecfr               network, opt-in: eCFR's own lists asked for each cite
                            .krokai/ecfr.json, repeated offline by every later check
 check --aao                network, opt-in: uscis.gov asked with a HEAD whether each cited
                            AAO non-precedent decision (its file id, OCT282099_05B2203) is
-                           at the address krokai builds from the id; robots.txt first,
-                           10-11 s apart; a 404 is «not at the address», never «does not
-                           exist»; kept in .krokai/aao.json, read offline later
+                           at the address krokai builds from the id - at both file names
+                           uscis.gov uses (capitals; a Title-case month for most of
+                           2006-2012); robots.txt first, 10-11 s apart; a 404 is «not at
+                           the address», never «does not exist»; kept in .krokai/aao.json,
+                           read offline later
 check --pm-history         network, opt-in: USCIS's Policy Manual updates page, read at
                            most once a week (robots.txt first, 10-11 s): for each chapter
                            or part tiers A+B cite or link, the entries naming it, the part
@@ -116,8 +118,11 @@ fetch-precedent <URL> ...  download a court decision AND require --party X --sub
                            --court Z to appear in the head of the extracted text
                            before the file is kept
 fetch-aao <ID>             download an AAO non-precedent decision by its uscis.gov file
-                           id; kept only when its own page 1 prints the non-precedent
-                           title, the id's date and the category
+                           id (both file names); kept only when its own page 1 proves it:
+                           the non-precedent title, the id's date and the category - or,
+                           on an older decision (2005-2015), the AAO's name, «PETITION:»,
+                           the category and a date stamp of no other month or day; a
+                           stamp that proves no date is kept with a 🟡 line
 close                      end-of-round checks; ALL CLEAR only when a `check`
                            read every filed document as it is now
 gate <file>                outbound check for secrets and personal identifiers,
@@ -158,7 +163,9 @@ downloads the decision AND requires `--party`, `--subject` and `--court` to appe
 of the extracted text before the file is kept. A `Matter of Smith` URL can serve `another
 Smith` with a different disposition; only reading the text catches it. There is no `--force`
 flag on that command, on purpose. `krokai fetch-aao <ID>` does the same for an AAO non-precedent
-decision: its page 1 must print the non-precedent title, the date in the id and the category.
+decision: its page 1 must print the non-precedent title, the date in the id and the category. An
+older decision's page 1 has no title, and its date is a stamp the OCR layer often cannot read: it is
+kept with a 🟡 line saying the date is not proven - compare page 1's image before citing a date.
 Such a decision binds the parties to that case only and does not create or modify USCIS policy
 or practice (uscis.gov's words, which `check` prints beside each one cited) - never cite it as
 a precedent.

@@ -13,6 +13,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **Older AAO decisions and the newer page's OCR dates** (K042e, a fix of K042b's unreleased `fetch-aao` /
+  `check --aao`). Measured on 34 decisions of 2005-2015, ~80 of 2019-2026 and the shelf's other official documents:
+  - Two file names. uscis.gov names most 2006-2012 files with a Title-case month (``Jun312009_01B5203.pdf``, an
+    invented id) on a case-sensitive path and every other year in capitals; krokai built the capitals name only, so
+    27 of 29 measured 2006-2012 decisions were «not at the address». `fetch-aao` and `check --aao` now ask the
+    likelier name first and the other after a 404; `check --aao` keeps the URL that answered, asks a one-name «not at
+    the address» again, counts every request against the run's 20 and never records half an answer.
+  - The older page 1 (2005 to spring 2015) prints no non-precedent title: «Administrative Appeals Office»,
+    «PETITION:» (or «APPLICATION:») and the category stand there, and the date is a stamp the OCR layer reads well,
+    badly («AUG 2 7 2014»), with another year or not at all. Such a page is kept when the stamp is the id's date;
+    refused when a complete stamp prints another month or day; kept with a 🟡 line when the stamp prints only
+    another year or nothing legible - the line says the date is not proven and that a same-folder decision filed
+    under another name would pass too. Page 1 of each PDF engine is read beside the product's text.
+  - The newer page: JULY read «WLY» by the OCR layer, «SEPT.», «NOV . 26» and a title split by the letterhead's
+    column now prove the id's date; a «Date:» line printing another complete date refuses the page even when the id's
+    date stands further down.
+  - Graded on a fresh held-out sample of 22 older decisions: the rule as first built kept 21 against 0 before (the
+    22nd labels its page «APPLICATION:», accepted since: 14 proven, 8 🟡); no wrong decision proven except the
+    inherent pair of two decisions of one day in one folder (page 1 prints no running number); every other official
+    document refused.
 - **The Policy Manual history** (K044b) - `check --pm-history`, opt-in network. A draft that cites a USCIS Policy
   Manual chapter by its address alone, with no quotation, was invisible to every check when USCIS changed that
   chapter - even when the whole regime it argues switched between the copy on disk and the filing. USCIS dates every
