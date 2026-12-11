@@ -506,7 +506,7 @@ def run_add(a, printer=print):
                                                for ln in side_lines[1:]}})
         miss = dict(salary.unsaid({"slice": sl}, d))
         printer("side    : %s of a salary comparison - `check` sets it beside the other side when one sentence "
-                "cites both: [F-001, F-002]" % a.side)
+                "cites both, each marker right after its figure: «$X [F-001] ... $Y [F-002]»" % a.side)
         for k in salary.ATTRS:
             if d.get(k):
                 printer("   %-12s %s%s" % (k, d[k], "   🟡 the slice does not say it - the comparison rests on your "
@@ -550,7 +550,11 @@ def run_add(a, printer=print):
                 % (new, bank_path))
         return 1
     printer("\nwritten : %s (re-read from disk: %s holds the slice as sliced)" % (bank_path, new))
-    printer("cite it : end the draft sentence with [%s]; `krokai check` holds the sentence to this slice." % new)
+    if side_lines:                      # K271c: a comparison sentence cites two sides - each right after its figure
+        printer("cite it : put [%s] right after the figure it holds; `krokai check` holds the part of the sentence "
+                "the marker closes to this slice." % new)
+    else:
+        printer("cite it : end the draft sentence with [%s]; `krokai check` holds the sentence to this slice." % new)
     return 0
 
 
@@ -561,6 +565,37 @@ _SENT_END = re.compile("(?<=[.!?])[\"'”’)\\]]*\\s+(?=[\"'“(\\[]*[A-Z0-9\\[
 def _sentence_at(body, a, b):
     """The sentence of `body` that the marker at [a, b) closes - a marker standing right after a full stop («… 2020.
     [F-3]») belongs to the sentence before it."""
+    lo, hi = _sentence_span(body, a, b)
+    return body[lo:hi].strip()
+
+
+def _segments(body, marks):
+    """K271c: in a sentence with two or more markers, each marker is held to the part of the sentence it closes - from
+    the marker before it (or the sentence start) to its own end; the text after the last marker goes to the last one.
+    `marks` = [(sentence start, sentence end, marker start, marker end, ref)] of one file; sets ref["segment"] and
+    ref["peers"] (the other markers' ids) on a sentence with several markers, nothing on a single-marker sentence.
+    WHY (K271b, measured on the salary comparison «$X [F-1] tops the mean of $Y [F-2].»): each marker held to the
+    WHOLE sentence read both figures against both slices - two 🔴 for two banked figures, and the same two 🔴 when the
+    figures were SWAPPED, so the red told nothing; one marker [F-1, F-2] holds the sentence to the union of the slices
+    and reads a swapped pair green. A citation inside a sentence supports the part it follows (law library guides to
+    Bluebook Rule 1.1: «Citation clauses support only part of the sentence ... immediately following the proposition
+    that they support», libguides.nova.edu, read 2026-12-11). Never stricter than the whole sentence: each part lies
+    inside it, so no figure turns red that was not red before."""
+    by = collections.OrderedDict()
+    for lo, hi, a, b, r in marks:
+        by.setdefault(lo, []).append((a, b, hi, r))
+    for lo, ms in by.items():
+        if len(ms) < 2:
+            continue
+        ms.sort(key=lambda x: x[0])
+        end = max(x[2] for x in ms)
+        for k, (_a, b, _hi, r) in enumerate(ms):
+            r["segment"] = body[ms[k - 1][1] if k else lo:b if k < len(ms) - 1 else end].strip()
+            r["peers"] = [x[3]["ids"] for x in ms if x[3] is not r]
+
+
+def _sentence_span(body, a, b):
+    """(start, end) in `body` of the sentence the marker at [a, b) closes (`_sentence_at`)."""
     ps = body.rfind("\n\n", 0, a)
     ps = 0 if ps < 0 else ps + 2
     pe = body.find("\n\n", b)
@@ -578,7 +613,7 @@ def _sentence_at(body, a, b):
     lo, hi = cuts[k], cuts[min(k + 1, len(cuts) - 1)]
     if k > 0 and not re.search(r"[A-Za-z0-9]", par[lo:ka]):
         lo, hi = cuts[k - 1], kb
-    return par[lo:max(hi, kb)].strip()
+    return ps + lo, ps + max(hi, kb)
 
 
 def _slice_state(cfg, e):
@@ -611,10 +646,14 @@ def check_docs(cfg, docs, packs=None):
     from .exhibit_check import FACT_MARKER_RE, ids_in_text
     refs = []
     for tier, rel, body, _mt in docs:
+        marks = []
         for m in FACT_MARKER_RE.finditer(body or ""):
+            lo, hi = _sentence_span(body, m.start(), m.end())
             refs.append({"tier": tier, "file": rel, "line": body.count("\n", 0, m.start()) + 1,
                          "ids": [fid(x) for x in re.findall(r"F-\d{1,4}", m.group(1))],
-                         "sentence": _sentence_at(body, m.start(), m.end())})
+                         "sentence": body[lo:hi].strip()})
+            marks.append((lo, hi, m.start(), m.end(), refs[-1]))
+        _segments(body, marks)
     bank_path = cfg.abs(cfg["fact_bank"])
     if not refs:
         return {"refs": [], "bank": _rel(bank_path, cfg.root), "entries": 0}
@@ -639,9 +678,19 @@ def check_docs(cfg, docs, packs=None):
             continue
         r["notes"] = ["%s: %s" % (i, state[i][1]) for i, _e in entries if state[i][1]]
         idx = SliceIndex([e["slice"] for _i, e in entries])
-        toks = sentence_tokens(r["sentence"], packs)
+        toks = sentence_tokens(r.get("segment") or r["sentence"], packs)
         hard = [t for t in toks if t["kind"] != NAME]
         r["missing"] = [_fmt(t, idx) for t in hard if not idx.holds(t)]
+        elsewhere = []                                          # K271c: a figure another marker of the sentence holds
+        for pid in r.get("peers") or ():
+            pe = [(bank or {}).get(i) for i in pid]
+            if all(pe):
+                pix = SliceIndex([e["slice"] for e in pe])
+                there = [t["raw"] for t in hard if not idx.holds(t) and pix.holds(t)]
+                if there:
+                    elsewhere.append("%s stand(s) in the slice of %s - in a sentence with several markers each "
+                                     "marker holds the part it closes; a swapped pair reads so"
+                                     % (", ".join(there), ", ".join(pid)))
         r["names"] = [t["raw"] for t in toks if t["kind"] == NAME and not idx.holds(t)]
         r["ocr"] = [i for i, e in entries if (e.get("text layer") or "").lower().startswith("ocr")]
         cited = ids_in_text(r["sentence"])
@@ -657,7 +706,7 @@ def check_docs(cfg, docs, packs=None):
         else:
             r["verdict"] = SUPPORTED
         if r["missing"]:
-            miss = "not in the slice: %s" % ", ".join(r["missing"])
+            miss = "; ".join(["not in the slice: %s" % ", ".join(r["missing"])] + elsewhere)
             r["detail"] = "%s; %s" % (r["detail"], miss) if r["detail"] else miss
     return {"refs": refs, "bank": _rel(bank_path, cfg.root), "entries": len(bank or {})}
 
@@ -697,7 +746,8 @@ def report_md(fres, cap=200):
         return []
     md = ["## Facts held to their slices", "",
           "Each sentence carrying `[F-nnn]` is held to the banked slice(s): every date, amount and number of the "
-          "sentence must stand in it, and the exhibit the sentence cites must be the entry's. Names are listed when "
+          "sentence must stand in it (in a sentence with several markers, each marker holds the part of the sentence "
+          "it closes), and the exhibit the sentence cites must be the entry's. Names are listed when "
           "the slice does not hold them - for reading, never counted (measured: a red on names would be wrong about "
           "half the time). Bank: `%s`." % fres["bank"], ""]
     order = {v: k for k, v in enumerate(RED + (NOTHING, SUPPORTED))}

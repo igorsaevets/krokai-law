@@ -683,7 +683,9 @@ def _one(cfg, sp, row, packs, printer):
     if where and crit.get("compares") == "salary":           # K271b: the category data names a salary criterion
         from . import salary
         from .facts import check_docs, read_bank
-        texts = [(W._rel(sp.section(n)["path"], cfg.root), sp.section(n)["text"].decode("utf-8", "replace"))
+        # the whole file, its block included: a line number is the file's (K271c - the letter text alone printed
+        # :4 for a sentence `check` names at :8, the block's lines left out)
+        texts = [(W._rel(sp.section(n)["path"], cfg.root), (sp.section(n)["data"] or b"").decode("utf-8", "replace"))
                  for n in where]
         fres = check_docs(cfg, [("A", rel, body, 0) for rel, body in texts], packs)
         sres = salary.compare(fres, read_bank(cfg.abs(cfg["fact_bank"])), _bank(cfg))

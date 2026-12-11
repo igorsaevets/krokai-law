@@ -215,7 +215,8 @@ def _pair(x, y, eq=None):
 
 def rows(o, b):
     """[(row, own value, benchmark value, state, why)] - one per attribute, in ROWS order."""
-    occ = lambda d: " · ".join(x for x in (d["occupation"], "SOC %s" % d["soc"] if d["soc"] else "") if x) or "-"
+    # the SOC code first: it settles the occupation, and a narrow console column cut it off behind a long title (K271c)
+    occ = lambda d: " · ".join(x for x in ("SOC %s" % d["soc"] if d["soc"] else "", d["occupation"]) if x) or "-"
     per = lambda d: (d["period"] + (" (prospective)" if d["prospective"] else "")) if d["period"] else "-"
     out = []
     st = _occupation(o, b)
@@ -352,10 +353,17 @@ def console_lines(sres, cap=10):
                                                           "; ".join(bits) or "nothing named"))
     if len(cs) > cap:
         out.append("   … and %d more (REPORT.md)" % (len(cs) - cap))
-    if any(c["markers"] > 1 for c in cs):
-        out.append("   🟡 a comparison cites its sides in two markers - the fact check holds each marker to its own "
-                   "slice, so cite both in ONE marker at the sentence end: [F-001, F-002]")
+    one = sum(1 for c in cs if c["markers"] < 2)
+    if one:
+        out.append("   🟡 %d comparison(s) cite both sides in ONE marker: %s" % (one, ONE_MARKER))
     return out
+
+
+# K271c: one marker [F-1, F-2] holds the sentence to the UNION of the two slices, so a swapped pair (the benchmark's
+# figure written as the own pay) reads green; two markers, each right after its figure, hold each part to its own
+# slice (`facts._segments`) and read the swap red.
+ONE_MARKER = ("it holds both figures to both slices, so a swapped pair reads green - cite each side right after its "
+              "figure: «$X [F-own] ... $Y [F-benchmark]»")
 
 
 def _cell(s):
@@ -380,6 +388,8 @@ def detail_lines(c, md=False):
     for u in c["unsaid"]:
         out.append("%s🟡 %s %s «%s»: its slice does not say it - the comparison rests on the drafter's word there"
                    % ("- " if md else "   ", u["id"], u["attribute"], u["value"]))
+    if c["markers"] < 2:
+        out.append("%s🟡 one marker cites both sides: %s" % ("- " if md else "   ", ONE_MARKER))
     for k, w in c["words"].items():
         lead = "- " if md else "   "
         for e in w["bank"]:

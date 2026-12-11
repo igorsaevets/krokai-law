@@ -19,7 +19,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `krokai facts add --side own|benchmark` now banks each side with what the drafter read in its exhibit: the
   occupation (`--soc` first), the measure (`--unit`, `--pay`), `--period` (`--prospective`), `--place`,
   `--currency`, and a benchmark's `--statistic` and `--source-kind`; each value is held to the slice, and a value
-  the slice does not say is named. A sentence citing both sides (`[F-001, F-002]`) is set side by side in `check`
+  the slice does not say is named. A sentence citing both sides («$X [F-001] ... $Y [F-002]», each marker right
+  after its figure - one marker for both reads a swapped pair green, and is named) is set side by side in `check`
   (console, REPORT.md «Salary comparisons», result.json `salary_comparisons`) and in `petition status` for a
   salary criterion: each attribute that differs or is not stated is named, with the words for that kind from your
   bank or a ready `bank add` dry run of the Policy Manual's sentence. Titles are never judged by their words (the
@@ -170,6 +171,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   «Coming next» list marked as not in the tool yet, three more rows of prior art; one install section instead of two.
 
 ### Changed
+- **A sentence with several `[F-nnn]` markers: each marker holds the part of the sentence it closes** (K271c). The
+  fact check held every marker to the whole sentence, so «$X [F-1] tops the mean of $Y [F-2].» read both figures
+  against both slices - two red verdicts for two banked figures, and the same two when the figures were swapped, so
+  the red told nothing; one marker `[F-1, F-2]` holds the sentence to both slices together and reads a swapped pair
+  green. Now each marker holds the text from the marker before it (or the sentence start) to itself, the text after
+  the last marker going to the last one - a citation inside a sentence supports the part it follows. Never stricter
+  than before: each part lies inside the sentence. A figure that stands in another marker's slice of the same
+  sentence is named so («a swapped pair reads so»); a sentence with one marker is held as before.
 - **Imports are held to layers, and a new upward import fails the self-test** (K194, K194b; no behaviour change).
   Imports placed inside functions had hidden one import cycle through most of the package. `selftest` now reads every module
   with `ast` - module level, inside functions and `__import__` alike - against a table of layers (primitives,

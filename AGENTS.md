@@ -66,6 +66,16 @@ bank add                   write a bank entry: the quotation is SLICED from the 
                            between your --from/--to anchors, never typed, and verified
                            BEFORE the write. Dry-run by default; --apply writes
 bank dismiss "<fragment>"  tick one queue line WITHOUT banking it; --why is required
+facts add --exhibit <id> --from <words> --to <words>
+                           bank a fact: the passage of an exhibit a draft sentence asserts,
+                           SLICED between your anchors; `check` holds a sentence citing
+                           [F-001] to it (with several markers in one sentence, each
+                           marker holds the part it closes). --side own|benchmark (with
+                           --soc, --unit, --pay, --period, --place, --currency,
+                           --statistic, --source-kind) banks a side of a salary
+                           comparison, each value held to the slice; `check` and
+                           `petition status` set the two sides side by side - what differs
+                           or is not stated, never a verdict
 coverage <draft ...>       bank <-> draft: mines (draft cites a rule the bank marks
                            against us), unapplied entries, paraphrases (address cited
                            but the bank's verbatim quotation is not in the draft),
@@ -157,6 +167,12 @@ rule the bank marks against us), the bank entries for us that the draft never us
 addresses the draft cites without the verbatim wording the bank already has, and the bank
 entries themselves that are missing an application boundary. The categories are not opinions;
 each was paid for by a measured filing in the sister project.
+
+**A comparison cites each side right after its figure.** `$X [F-001] ... $Y [F-002]` holds each
+figure to its own slice, so a swapped pair reads red; one marker `[F-001, F-002]` holds both
+figures to both slices and reads the swap green. The SOC code settles the occupation, never the
+title's words, and krokai never says whether two figures may be compared - the Policy Manual's
+and the AAO's words do, from your bank.
 
 **The appendix is built from the current corpus, not from memory.** `krokai appendix` re-runs
 `check` on every banked entry at build time. Never assemble the appendix by hand: an entry

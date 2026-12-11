@@ -41,7 +41,8 @@ REVIEW = (
     ("comparator", "Comparator mismatch", "Is every figure compared with others in the same occupation (its SOC "
      "code), by the same measure (the rate, the pay parts), for the same period, place and currency, against more "
      "than an average, from a source that is not user-reported? A salary: bank each side with `krokai facts add "
-     "--side own|benchmark`, cite both in one marker - `krokai check` sets the sides side by side.", "all"),
+     "--side own|benchmark`, cite each side right after its figure - `krokai check` sets the sides side by side.",
+     "all"),
     ("self-serving", "A self-serving source", "Is any source written, paid for or controlled by the petitioner - an "
      "own site or press release, a count from the petitioner's own account - offered as independent?", "all"),
     ("popularity", "Popularity without a comparator", "Does every count - stars, downloads, citations, views, "

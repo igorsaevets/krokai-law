@@ -20633,7 +20633,8 @@ def suite_k271b_salary_comparisons(tmp):
     chk("k271b: facts add writes each side's attributes into its entry (Side, SOC, Pay, Period, Prospective ...)",
         lambda: (all(logs[i][0] == 0 for i in logs) and "- Side: own\n- Occupation: Lattice Fabrication Lead\n"
                  "- SOC: 99-9911\n- Unit: year\n- Pay: base\n- Period: 2031\n- Prospective: yes\n- Place: Nevada\n"
-                 "- Currency: USD\n- Source kind: contract\n" in bank_text,
+                 "- Currency: USD\n- Source kind: contract\n" in bank_text
+                 and "put [F-001] right after the figure it holds" in logs["F-001"][1],
                  [(i, l[0], l[1][-200:]) for i, l in logs.items() if l[0]] or bank_text[:600]))
     chk("k271b: facts add refuses an attribute without --side and a malformed SOC code - nothing written",
         lambda: (bad1[0] == 2 and "--side own or --side benchmark" in bad1[1] and bad2[0] == 2 and "NN-NNNN" in bad2[1]
@@ -20643,7 +20644,7 @@ def suite_k271b_salary_comparisons(tmp):
                  and "the slice does not say it" not in logs["F-001"][1], logs["F-002"][1][-500:]))
 
     out = os.path.join(base, "m-out")
-    rc1, log1 = kro("check", "--out", out)
+    rc1, log1 = kro("check", "--out", out, "--strict")     # K271c: only --strict exits 1 on red
     res = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8")) \
         if os.path.isfile(os.path.join(out, "result.json")) else {}
     rep = io.open(os.path.join(out, "REPORT.md"), encoding="utf-8").read() \
@@ -20680,10 +20681,12 @@ def suite_k271b_salary_comparisons(tmp):
                  and "krokai aao find eb1a high-salary" in rep, rep[rep.find("## Salary"):][:1500]))
     chk("k271b: REPORT.md carries «Salary comparisons» with the sides side by side; the console names the section",
         lambda: ("## Salary comparisons" in rep and "| | F-001 own | F-002 benchmark | |" in rep
-                 and "SALARY COMPARISONS: 4 sentence(s)" in log1 and "| period | 2031 (prospective) | 2029 |" in rep,
-                 log1[-600:]))
-    chk("k271b: two markers in one sentence: the console says to cite both sides in ONE marker",
-        lambda: ("cite both in ONE marker at the sentence end" in log1, log1[-600:]))
+                 and "SALARY COMPARISONS: 4 sentence(s)" in log1
+                 and "| period | 2031 (prospective) | 2029 | **differ** |" in rep and "> " + s1 in rep
+                 and (res.get("salary_comparisons") or {}).get("sided") == 6, log1[-600:]))
+    chk("k271c: one marker for both sides: the console and REPORT.md say a swapped pair reads green there",
+        lambda: ("3 comparison(s) cite both sides in ONE marker" in log1 and "a swapped pair reads green" in log1
+                 and "🟡 one marker cites both sides" in rep, log1[-600:]))
 
     # --- never a verdict: the same matter without the sides' attribute lines - the exit code and every fact verdict
     plain = os.path.join(base, "plain")
@@ -20695,7 +20698,7 @@ def suite_k271b_salary_comparisons(tmp):
             r"- (Side|Occupation|SOC|Unit|Pay|Period|Prospective|Place|Currency|Statistic|Source kind): ", ln)]
     touch(os.path.join("facts", "FACT-BANK.md"), "\n".join(keep), at=plain)
     out0 = os.path.join(base, "plain-out")
-    rc0, log0 = kro("check", "--out", out0, at=plain)
+    rc0, log0 = kro("check", "--out", out0, "--strict", at=plain)
     res0 = json.load(io.open(os.path.join(out0, "result.json"), encoding="utf-8")) \
         if os.path.isfile(os.path.join(out0, "result.json")) else {}
     verd = lambda r: sorted((f["file"], f["line"], f["verdict"]) for f in r.get("facts") or ())    # noqa: E731
@@ -20731,6 +20734,171 @@ def suite_k271b_salary_comparisons(tmp):
             "krokai bank add --side pro --address \"6 USCIS-PM F.2\""), S.words("occupation", []))
     chk("k271b: a bank entry holding the Policy Manual's sentence is found by its opening words, any claim", by_words)
 
+    # --- K271c: the rules no K271b pin read (listed against the 17 pins before the first control run, E-1153)
+    def refusals():
+        import contextlib
+        import types
+        from krokai.cli import build_parser
+        N = lambda **kw: types.SimpleNamespace(**dict({"side": "benchmark"}, **kw))   # noqa: E731
+        got = {k: S.problems(N(**kw)) for k, kw in (
+            ("pay", {"pay": "base,tips"}), ("period", {"period": "FY2030"}), ("currency", {"currency": "US$"}),
+            ("statistic", {"statistic": "p90"}), ("own", {"side": "own", "statistic": "median"}),
+            ("ownsrc", {"side": "own", "source_kind": "survey"}),
+            ("good", {"pay": "base, bonus", "period": "2029-2031", "currency": "eur", "statistic": "Percentile-75",
+                      "soc": "99-9911.01"}))}
+        want = {"pay": "--pay «tips»", "period": "--period «FY2030»", "currency": "--currency «US$»",
+                "statistic": "--statistic «p90»", "own": "describe a benchmark", "ownsrc": "describe a benchmark"}
+        unit = {}
+        for u in ("year", "fortnight"):
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    build_parser().parse_args(["facts", "add", "--exhibit", "C-1", "--from", "a", "--to", "b",
+                                               "--side", "own", "--unit", u])
+                    unit[u] = 0
+                except SystemExit as e:
+                    unit[u] = e.code
+        return (all(any(w in ln for ln in got[k]) for k, w in want.items()) and got["good"] == []
+                and unit == {"year": 0, "fortnight": 2}, (got, unit))
+    chk("k271c: facts add refuses a pay part, period, currency or statistic of another shape, an own side's statistic "
+        "or survey source, and a --unit outside its list", refusals)
+
+    def said_rules():
+        cases = [("occupation", "Engineer", "a Software Engineer, at", True),
+                 ("occupation", "Engineer", "an Engineering lead", False), ("place", "Nevada", "in Nevada, 2030", True),
+                 ("place", "Nevada", "a Nevadan firm", False), ("soc", "99-9911.01", "SOC 99-9911 lists", True),
+                 ("soc", "99-9911", "code 199-9911", False), ("soc", "99-9911", "code 99-99112", False),
+                 ("period", "2028-2030", "from 2028 to 2030", True), ("period", "2028-2030", "in 2028 only", False),
+                 ("currency", "USD", "paid $5", True), ("currency", "EUR", "5 euros", True),
+                 ("currency", "NOK", "9 NOK", True), ("currency", "USD", "5 euros", False),
+                 ("pay", "base, bonus", "base salary and a bonus", True), ("pay", "base, bonus", "base salary", False),
+                 ("statistic", "percentile-75", "the 75th percentile", True),
+                 ("statistic", "percentile-75", "the 90th percentile", False),
+                 ("statistic", "percentile-75", "75 hours", False), ("statistic", "median", "the median wage", True),
+                 ("statistic", "median", "the mean wage", False), ("statistic", "mean", "the average wage", True),
+                 ("unit", "hour", "$40 per hour", True), ("unit", "hour", "an annual wage", False),
+                 ("unit", "year", "per annum", True), ("statistic", "single", "one figure", None),
+                 ("source kind", "government", "a government survey", None)]
+        bad = [(a, v, s, w, S.said(a, v, s)) for a, v, s, w in cases if S.said(a, v, s) is not w]
+        single = S.unsaid({"slice": "x"}, S.side_of({"side": "benchmark", "statistic": "single", "slice": "x"}))
+        return not bad and single == [], (bad, single)
+    chk("k271c: a declared value is read in its slice by its own words - never inside another word or code, a span "
+        "by both ends, every pay part, the percentile's number", said_rules)
+
+    def row_rules():
+        st_ = lambda rs: {r[0]: r[3] for r in rs}                                     # noqa: E731
+        a = S.rows(side(occupation="Kiln Lead", soc="99-9941.01", period="2029-2031", pay="bonus, base, bonus"),
+                   side(side="benchmark", occupation="Kiln Workers", soc="99-9941", period="2030", statistic="Median",
+                        pay="base, bonus", **{"source kind": "user-reported"}))
+        b = S.rows(side(occupation="Kiln Lead", period="2027"),
+                   side(side="benchmark", occupation="Kiln Lead", period="2029-2030"))
+        c = S.rows(side(unit="year"), side(side="benchmark", occupation="Kiln Workers", unit="year"))
+        sa, sb, sc = st_(a), st_(b), st_(c)
+        return (sa["occupation"] == "same" and sa["period"] == "same" and sa["statistic"] == "named"
+                and sa["source"] == "named" and "user-reported" in a[7][4] and a[2][1] == "base, bonus"
+                and sa["pay"] == "same" and sb["occupation"] == "same" and sb["period"] == "differ"
+                and sc["occupation"] == "not stated" and "one side" in c[0][4] and sc["period"] == "not stated",
+                (a, b, c))
+    chk("k271c: an O*NET suffix keeps the SOC code, one title on both sides is the same, an undeclared side is not "
+        "stated, overlapping years are the same period, a median and user-reported figures are named", row_rules)
+
+    def kinds():
+        bank = {"F-1": {"side": "own", "place": "Bergen", "currency": "NOK", "slice": "x"},
+                "F-2": {"side": "benchmark", "place": "Oslo", "currency": "NOK", "slice": "x"},
+                "F-3": {"side": "own", "place": "Utah", "currency": "usd", "slice": "x"},     # typed by hand
+                "F-4": {"side": "benchmark", "place": "national", "currency": "USD", "slice": "x"},
+                "F-5": {"side": "own", "place": "Utah", "currency": "USD", "slice": "x"},
+                "F-6": {"side": "plaintiff", "place": "Utah", "slice": "x"}}                   # no side of a comparison
+        ref = lambda ids, s: {"tier": "A", "file": "l.md", "line": 1, "sentence": s, "ids": ids}  # noqa: E731
+        three = "c [F-3] d [F-5] e [F-4]."
+        r = S.compare({"refs": [ref(["F-1", "F-2"], "a [F-1, F-2]."), ref(["F-3", "F-4"], "b [F-3, F-4]."),
+                                ref(["F-3"], three), ref(["F-5"], three), ref(["F-4"], three),
+                                ref(["F-6", "F-4"], "f [F-6, F-4].")]}, bank, [])
+        cs = r["comparisons"]
+        w1, w2 = cs[0]["words"], cs[1]["words"]
+        return (len(cs) == 4 and r["sided"] == 5 and "currency" in w1 and "place" not in w1
+                and S._PM["currency"][0] in w1["currency"]["how"] and "lists no place consideration" in w2["place"]["how"]
+                and [(c["own"], c["benchmark"]) for c in cs[2:]] == [("F-3", "F-4"), ("F-5", "F-4")], cs)
+    chk("k271c: places abroad in one currency get the Policy Manual's sentence on pay abroad, a US place the AAO "
+        "pointer; every own side of a sentence is set against every benchmark; a side of another name is none", kinds)
+
+    def caps():
+        c0 = {"file": "l.md", "line": 1, "own": "F-1", "benchmark": "F-2", "sentence": "s", "markers": 2, "unsaid": [],
+              "words": {}, "rows": [{"row": k, "own": "x", "benchmark": "x", "state": "same", "why": ""}
+                                    for k in S.ROWS]}
+        one, many = S.console_lines({"comparisons": [c0]}), S.console_lines({"comparisons": [c0] * 11})
+        rep_, none = S.report_md({"comparisons": [c0] * 51}), S.section_lines({}, 3)
+        return (one[0].startswith("⚪") and one[1].endswith("nothing named") and many[-1] == "   … and 1 more (REPORT.md)"
+                and any(x.startswith("… and 1 more") for x in rep_) and "salary comparisons: none" in none[0]
+                and "3 fact reference(s)" in none[0], (one, many[-2:], none))
+    chk("k271c: ⚪ when nothing is named; the console's cap of 10, REPORT.md's 50; `petition status` with no comparison",
+        caps)
+
+    def data():
+        from krokai import petitions as PE
+        got = {c: [x.get("id") for x in PE.load(c).get("criteria") or () if isinstance(x, dict)
+                   and x.get("compares") == "salary"] for c in ("eb1a", "eb1b", "eb2-niw", "o1a", "o1b-arts", "o1b-mptv")}
+        return got == {"eb1a": ["high-salary"], "eb1b": [], "eb2-niw": ["salary"], "o1a": ["high-salary"],
+                       "o1b-arts": ["high-salary"], "o1b-mptv": ["high-salary"]}, got
+    chk("k271c: the category data marks the salary criterion of EB-1A, EB-2 NIW and the three O-1 categories, none of "
+        "EB-1B", data)
+
+    def boom_run():
+        import contextlib
+        from krokai import salary as SAL
+        from krokai.cli import main as cli_main
+        real = SAL.compare
+
+        def boom(*_a, **_k):
+            raise RuntimeError("k271c boom")
+        SAL.compare = boom
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                try:
+                    rcb = cli_main(["check", "--strict", "--dir", root, "--out", os.path.join(base, "boom-out")])
+                except SystemExit as e:
+                    rcb = e.code
+        finally:
+            SAL.compare = real
+        con = buf.getvalue()
+        return rcb == rc1 and "🔴 SALARY COMPARISONS could not run (RuntimeError: k271c boom)" in con, (rcb, rc1,
+                                                                                                    con[-500:])
+    chk("k271c: a comparison that raises - `check` completes, one 🔴 line, the exit code unchanged", boom_run)
+
+    # --- K271c: several markers in one sentence - each holds the part of the sentence it closes (`facts._segments`)
+    seg = os.path.join(base, "seg")
+    shutil.copytree(root, seg)
+    shutil.rmtree(os.path.join(seg, "notes"))
+    touch(os.path.join("case", "letter.md"), "\n\n".join([
+        "Her salary of $412,345 [F-001] tops the mean of $301,222 [F-002].",
+        "Her salary of $301,222 [F-001] tops the mean of $412,345 [F-002].",
+        "As offered [F-001], her salary of $412,345 tops the mean of $301,222 [F-002].",
+        "The mean wage was $301,222 [F-002].", "The offered $412,345 tops $301,222 [F-001].",
+        "Her salary of $301,222 tops the mean of $412,345 [F-001, F-002].",
+        "Her salary of $412,345 [F-001] tops the mean [F-002] of $301,222 a year.", ""]), at=seg)
+    out_s = os.path.join(base, "seg-out")
+    rc_s, log_s = kro("check", "--out", out_s, at=seg)
+    res_s = json.load(io.open(os.path.join(out_s, "result.json"), encoding="utf-8")) \
+        if os.path.isfile(os.path.join(out_s, "result.json")) else {}
+    fv = {(f["line"], ",".join(f["ids"])): (f["verdict"], f.get("detail") or "") for f in res_s.get("facts") or ()}
+    chk("k271c: two markers, each right after its figure - each holds the part it closes: both held; the text after "
+        "the last marker is held by it",
+        lambda: (fv.get((1, "F-001"), ("",))[0] == "SUPPORTED" and fv.get((1, "F-002"), ("",))[0] == "SUPPORTED"
+                 and fv.get((13, "F-001"), ("",))[0] == "SUPPORTED" and fv.get((13, "F-002"), ("",))[0] == "SUPPORTED",
+                 fv))
+    chk("k271c: the same figures swapped - both red, each naming the other marker's slice",
+        lambda: (fv.get((3, "F-001"), ("",))[0] == "NOT_IN_SLICE" and fv.get((3, "F-002"), ("",))[0] == "NOT_IN_SLICE"
+                 and "$301,222 stand(s) in the slice of F-002" in fv[(3, "F-001")][1]
+                 and "$412,345 stand(s) in the slice of F-001" in fv[(3, "F-002")][1], fv))
+    chk("k271c: a marker before its figure holds no figure; the figure after it is named in the other marker's slice",
+        lambda: (fv.get((5, "F-001"), ("",))[0] == "NOTHING_TO_HOLD" and fv.get((5, "F-002"), ("",))[0]
+                 == "NOT_IN_SLICE" and "$412,345 stand(s) in the slice of F-001" in fv[(5, "F-002")][1], fv))
+    chk("k271c: a sentence with ONE marker is held whole, as before - and one marker for both sides reads a swapped "
+        "pair green (the comparison names it)",
+        lambda: (fv.get((7, "F-002"), ("",))[0] == "SUPPORTED" and fv.get((9, "F-001"), ("",))[0] == "NOT_IN_SLICE"
+                 and "stand(s) in" not in fv[(9, "F-001")][1] and fv.get((11, "F-001,F-002"), ("",))[0] == "SUPPORTED"
+                 and "1 comparison(s) cite both sides in ONE marker" in log_s, (fv, log_s[-500:])))
+
     # --- petition status
     pet = os.path.join(base, "pet")
     shutil.copytree(root, pet)
@@ -20742,9 +20910,22 @@ def suite_k271b_salary_comparisons(tmp):
         with io.open(sec, "a", encoding="utf-8", newline="\n") as fh:
             fh.write("\n" + s1 + "\n")
     rcs, logs_ = kro("petition", "status", "high-salary", at=pet)
-    chk("k271b: `petition status high-salary` lists the comparisons of its sections, side by side",
+    s1_line = (io.open(sec, encoding="utf-8").read().split("\n").index(s1) + 1) if os.path.isfile(sec) else 0
+    chk("k271b: `petition status high-salary` lists the comparisons of its sections, side by side - at the file's "
+        "line, the SOC code first",
         lambda: (rcc == 0 and rcs == 0 and "salary comparisons in its section(s): 1" in logs_
-                 and "F-001 own | F-002 benchmark" in logs_ and "<- differ" in logs_, (rcc, logc[-300:], logs_[-900:])))
+                 and "01-high-salary.md:%d  F-001 own | F-002 benchmark" % s1_line in logs_ and "<- differ" in logs_
+                 and "SOC 99-9911 · Lattice" in logs_, (rcc, s1_line, logc[-300:], logs_[-900:])))
+    rcj, logj = kro("petition", "choose", "judging", "--evidence", "F-003", at=pet)
+    for fn in os.listdir(os.path.dirname(sec)) if os.path.isdir(os.path.dirname(sec)) else ():
+        if "judging" in fn:
+            with io.open(os.path.join(os.path.dirname(sec), fn), "a", encoding="utf-8", newline="\n") as fh:
+                fh.write("\n" + s1 + "\n")
+    rcj2, logj2 = kro("petition", "status", "judging", at=pet)
+    chk("k271c: `petition status` of a criterion whose data names no salary comparison prints none - though its "
+        "section holds one", lambda: (rcj == 0 and rcj2 == 0 and "judging" in logj2 and s1[:40] in io.open(
+            os.path.join(os.path.dirname(sec), next(f for f in os.listdir(os.path.dirname(sec)) if "judging" in f)),
+            encoding="utf-8").read() and "salary comparisons" not in logj2, (rcj, logj[-300:], logj2[-600:])))
     from krokai import protocol as PR
     chk("k271b: the review step of `agents --petition` names the sides' command",
         lambda: any(k == "comparator" and "--side own|benchmark" in q for k, _n, q, _s in PR.REVIEW))
