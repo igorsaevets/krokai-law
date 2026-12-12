@@ -113,7 +113,7 @@ def hits_of(body, packs):
         body_k, sec, path = p
         h = {"cite": cite, "start": st, "end": en, "path": path, "how": "full"}
         if body_k == "bare":
-            mem = memory.get(sec)
+            mem = memory.get(sec.lower())                              # K254: «§ 245A(b)» after «INA § 245A»
             if mem is None:
                 if path:
                     h.update(kind="", key=None, sec=sec, how="not resolved")
@@ -129,7 +129,7 @@ def hits_of(body, packs):
         kind = key[0]
         sid = sec if kind in ("cfr", "pm") else str(key[2])
         h.update(kind=kind, key=key, sec=sid)
-        memory[sec] = (kind, key, sid)                                 # «INA § 245» -> «§ 245(k)» later
+        memory[sec.lower()] = (kind, key, sid)                         # «INA § 245» -> «§ 245(k)» later
         out.append(h)
     return out
 
@@ -669,8 +669,17 @@ class _Sections(object):
         return self._files[k]
 
     def holders(self, h):
-        """`[(path, reader-or-text)]` - the files holding the section's own text (a PM chapter: the chapter's files)."""
-        k = (h["kind"], tuple(h["key"]), h["sec"])
+        """`[(path, reader-or-text)]` - the files holding the section's own text (a PM chapter: the chapter's files).
+
+        🔴 K254 (2026-12-12): a lettered CFR part is one part in either case - eCFR's own text of part 274a writes
+        «pursuant to 274A.12(c)», a final rule «under 8 CFR 274A.12(c)(10)», govinfo's 2025 volume «245A.2», while
+        every copy prints its headings in lower case («§ 274a.12»; measured: no upper-case heading in 491 files on
+        disk that print a lettered part). The table was asked in the draft's case, so an upper-case citation read «not
+        checked» with the part's copy beside it - an invented paragraph under it passed in silence - and `currency`
+        read «no copy» whenever a draft's first spelling of the section was upper-case. The lookup is in the copies'
+        case now; every line keeps the draft's spelling. `hits_of`'s short-form memory is keyed the same way."""
+        sid = h["sec"].lower() if h["kind"] == "cfr" else h["sec"]
+        k = (h["kind"], tuple(h["key"]), sid)
         if k in self._held:
             return self._held[k]
         out = []
@@ -678,9 +687,9 @@ class _Sections(object):
             if h["kind"] == "pm":
                 out.append((p, self.corpus.text_of(p)))
                 continue
-            sp = self._sections(p, h["kind"]).get(h["sec"])
+            sp = self._sections(p, h["kind"]).get(sid)
             if sp:
-                rk = (p, h["sec"], h["kind"])
+                rk = (p, sid, h["kind"])
                 if rk not in self._readers:
                     self._readers[rk] = _Reader(self.corpus.text_of(p), sp[0], sp[1], _GRAMMAR[h["kind"]])
                 out.append((p, self._readers[rk]))

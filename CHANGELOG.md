@@ -13,6 +13,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Fixed
+- **A lettered part cited in upper case is read against its copy** (K254). A CFR part with a letter - 274a, 245a,
+  213a - prints its headings in lower case in every copy (eCFR, govinfo's PDF and XML, LII: no upper-case heading in
+  491 files on disk), but the law's own texts write it both ways: eCFR's text of part 274a says «pursuant to
+  274A.12(c)», a final rule «under 8 CFR 274A.12(c)(10)», govinfo's volume «8 CFR 210.2 and 245A.2». krokai looked
+  the cited section up in the draft's case, so a citation written «274A.12» read «not checked - the cited section's
+  own text is not in your corpus» beside the part's copy, and an invented paragraph under it passed in silence; `check
+  --ecfr` read «no copy» for a section whose first spelling in the drafts was upper case. The short form of an INA
+  section written in the Act's own upper case («Section 245A(b)» after «INA § 245A(a)») was «not resolved» - never
+  read - the same way. Both lookups are in the copies' case now; every line keeps the draft's spelling. Measured on a
+  matter built from real copies (eCFR's parts 274a, 245a and 245, govinfo's 2025 title 8 volume, uscode.house.gov):
+  4 of 14 citations read «exists» before, 9 after, and two invented paths are named that were not. On 1 003
+  files on disk (law copies, final rules, decisions, a petition matter, the two built matters) the citations that moved are the short forms
+  of INA sections with a letter, now read, and three final rules' «8 CFR 274A.12»; no section's text moved.
 - **A CFR copy saved from govinfo's annual-edition PDF reads its sections whole** (K306). Every page of the annual
   edition prints a running head - the page number, «8 CFR Ch. I (1-1-25 Edition)» or the chapter's agency, and the
   section number «§ 214.2» - and krokai took such a head for the section's own heading wherever the page's text opens

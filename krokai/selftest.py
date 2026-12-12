@@ -22771,6 +22771,125 @@ def suite_k306_running_heads(tmp):
        "not read in it", absent.get("8 C.F.R. § 997.10(c)(2)") == "(c)", sorted(absent.items()))
 
 
+def suite_k254_lettered_parts(tmp):
+    """K254: a lettered CFR part (274a, 245a) is one part in either case - eCFR's own text, final rules and govinfo's
+    volume write «274A.12» / «245A.2» in prose while every copy prints its headings «§ 274a.12» - but the holders'
+    table was asked in the draft's case: an upper-case citation read «not checked» beside the part's copy (an
+    invented paragraph under it passed in silence), `currency` read «no copy» when a draft spelled the section in upper
+    case first, and a short form of an INA section written in the Act's upper case («Section 274C(a)») after its full
+    citation was «not resolved». The red pins hold each face on an eCFR copy and on a text export of a govinfo
+    volume; the green pins the lower case, an unlettered part beside the lettered one with the same section number, a
+    lettered part the matter does not hold, the draft's spelling kept on the line. Every law text below is INVENTED."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    try:
+        from krokai.citations import load_packs
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+
+    def hit(text, cite):
+        hs = [h for h in sub.hits_of(text, load_packs(["us-federal", "us-immigration"])) if h["cite"] == cite]
+        return (hs[0].get("kind"), hs[0].get("sec"), hs[0].get("how")) if hs else None
+
+    for name, text, cite, want in (
+            ("an INA section's short form in the Act's upper case inherits its full citation", "INA § 274C(a)(1) bars "
+             "it. Under Section 274C(a)(2) it is barred.", "Section 274C(a)(2)", ("usc", "1324c", "inherited")),
+            ("a CFR short form in the copies' case inherits an upper-case full citation", "Under 8 C.F.R. § 998A.4(b)(1) "
+             "a pass is renewed; the gate itself is in § 998a.4(a).", "§ 998a.4(a)", ("cfr", "998A.4", "inherited")),
+            ("green: a short form of ANOTHER section stays not resolved", "INA § 274C(a)(1) bars it. Under Section "
+             "274B(a)(2) it is barred.", "Section 274B(a)(2)", ("", "274B", "not resolved"))):
+        try:
+            got = hit(text, cite) if sub else None
+            ok("k254 " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k254 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    ecfr_998a = ('<?xml version="1.0" encoding="UTF-8"?>\n<DIV5 N="998a" TYPE="PART"><HEAD>PART 998a-FIXTURE CREW '
+                 'PASSES</HEAD><DIV8 N="998a.1" TYPE="SECTION"><HEAD>&#xA7; 998a.1 Scope.</HEAD><P>(a) <I>General.</I> '
+                 'This part governs crew passes at the fixture gate.</P></DIV8><DIV8 N="998a.4" TYPE="SECTION"><HEAD>'
+                 '&#xA7; 998a.4 Crew passes.</HEAD><P>(a) <I>Passes.</I> A crew member shows a pass at the fixture gate '
+                 'every morning.</P><P>(b) <I>Renewal.</I> (1) A pass is renewed by the gate office each spring.</P>'
+                 '<P>(2) A lost pass is replaced once in a season by the gate office.</P></DIV8><DIV8 N="998a.5" '
+                 'TYPE="SECTION"><HEAD>&#xA7; 998a.5 Gate logs.</HEAD><P>(a) <I>Logs.</I> The gate office keeps a log '
+                 'of every pass it issues.</P></DIV8></DIV5>\n')
+    ecfr_998 = ('<?xml version="1.0" encoding="UTF-8"?>\n<DIV5 N="998" TYPE="PART"><HEAD>PART 998-FIXTURE DOCK FEES'
+                '</HEAD><DIV8 N="998.4" TYPE="SECTION"><HEAD>&#xA7; 998.4 Dock fees.</HEAD><P>(a) <I>Fees.</I> Each '
+                'vessel pays the dock fee the board sets.</P><P>(b) <I>Payment.</I> (1) The fee is paid at the dock '
+                'office.</P><P>(2) A late fee is added after thirty days.</P></DIV8></DIV5>\n')
+    usc_1324c = ("§1324c. Fixture card penalties\n\n(a) Fixture acts. A fixture clerk shall not- (1) stamp a fixture card "
+                 "twice in one day; (2) stamp a fixture card after it lapsed; (3) lend a fixture stamp to another "
+                 "clerk.\n\n(b) Exception. This section does not reach a stamp the board itself orders.\n")
+    volume = ("PART 998-FIXTURE DOCK FEES § 998.4 Dock fees. (a) Fees. Each vessel pays the dock fee the board sets. (b) "
+              "Payment. (1) The fee is paid at the dock office. (2) A late fee is added after thirty days. PART 998a-"
+              "FIXTURE CREW PASSES § 998a.1 Scope. (a) General. This part governs crew passes at the fixture gate. "
+              "§ 998a.4 Crew passes. (a) Passes. A crew member shows a pass at the fixture gate every morning. 512 8 CFR "
+              "Ch. IX (1-1-25 Edition) § 998a.4 (b) Renewal. (1) A pass is renewed by the gate office each spring. (2) "
+              "A lost pass is replaced once in a season by the gate office. § 998a.5 Gate logs. (a) Logs. The gate "
+              "office keeps a log of every pass it issues.\n")
+    brief = ("# Fixture petition for a crew pass\n\n"
+             "A pass is replaced under 8 C.F.R. § 998A.4(b)(2); the gate itself is in § 998a.4(a).\n\n"
+             "The same rule in the copies' case: 8 C.F.R. § 998a.4(b)(2).\n\n"
+             "Renewal is yearly under 8 CFR 998A.4(b)(9).\n\n"
+             "The rule reads \"A crew member shows a pass at the fixture gate every morning\" (8 C.F.R. § 998A.4(b)(2)).\n\n"
+             "Dock fees are paid under 8 C.F.R. § 998.4(b)(1). A late fee follows 8 C.F.R. § 998.4(b)(9).\n\n"
+             "Gate logs are kept under 8 C.F.R. § 999a.1(a).\n\n"
+             "INA § 274C(a)(1) bars a double stamp. A lapsed card is covered by Section 274C(a)(2). Lending falls under "
+             "Section 274C(a)(9).\n")
+
+    def run(name, law):
+        root = os.path.join(tmp, "k254", name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        for fn, text in law.items():
+            io.open(os.path.join(root, "law", fn), "w", encoding="utf-8", newline="\n").write(text)
+        io.open(os.path.join(root, "case", "brief.md"), "w", encoding="utf-8", newline="\n").write(brief)
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+            "drafts": [{"tier": "A", "label": "brief", "path": "case"}]}))
+        out = os.path.join(root, "out")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                cli_main(["check", "--dir", root, "--out", out])
+            except SystemExit:
+                pass
+        p = os.path.join(out, "result.json")
+        return _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+
+    res = run("ecfr", {"8CFR-part-998a-ecfr.xml": ecfr_998a, "8CFR-part-998-ecfr.xml": ecfr_998,
+                       "8USC-1324c-uscode.txt": usc_1324c})
+    sb = res.get("subsections") or {}
+    absent = {a.get("cite"): (a.get("deepest"), [c.replace(os.sep, "/") for c in a.get("copies") or ()])
+              for a in sb.get("absent") or ()}
+    nchk = sorted(c for e in sb.get("not_checked") or () for c in e.get("cites", ()))
+    elsew = {e.get("cite"): (e.get("stands") or (e.get("detail") or {}).get("stands")) for e in sb.get("elsewhere") or ()}
+    cur = {s.get("label"): len(s.get("copies") or ()) for s in (res.get("currency") or {}).get("sections") or ()}
+    ok("k254 eCFR copy: an upper-case citation of a lettered part is read against the copy - none «not checked» but "
+       "the part the matter does not hold", nchk == ["8 C.F.R. § 999a.1(a)"], nchk)
+    ok("k254 eCFR copy: an invented paragraph under an upper-case citation is named - (b) stands",
+       absent.get("8 CFR 998A.4(b)(9)") == ("(b)", ["law/8CFR-part-998a-ecfr.xml"]), sorted(absent.items()))
+    ok("k254 eCFR copy: words of (a) quoted under an upper-case citation of (b)(2) are named where they stand",
+       len(elsew) == 1 and "(a)" in str(list(elsew.values())), (sb.get("elsewhere"), nchk))
+    ok("k254 an INA short form in the Act's upper case is read: an invented (a)(9) is named, «not resolved» none",
+       absent.get("Section 274C(a)(9)") == ("(a)", ["law/8USC-1324c-uscode.txt"]) and sb.get("not_resolved") == 0,
+       (sorted(absent.items()), sb.get("not_resolved")))
+    ok("k254 `currency`: the section spelled in upper case FIRST has its copy - no «no copy» to come; the line keeps "
+       "the draft's spelling", cur.get("8 CFR § 998A.4") == 1 and "8 CFR § 998a.4" not in cur, cur)
+    ok("k254 green: the lower-case citation and the unlettered part beside it with the same section number read as "
+       "before - their real paths stand, the unlettered part's invented path is named in ITS copy only",
+       not [c for c in ("8 C.F.R. § 998a.4(b)(2)", "8 C.F.R. § 998.4(b)(1)") if c in absent or c in nchk]
+       and absent.get("8 C.F.R. § 998.4(b)(9)") == ("(b)", ["law/8CFR-part-998-ecfr.xml"])
+       and cur.get("8 CFR § 998.4") == 1, (sorted(absent.items()), nchk, cur))
+    res2 = run("pdf", {"CFR-2025-title8-vol9.txt": volume})
+    sb2 = res2.get("subsections") or {}
+    absent2 = {a.get("cite"): a.get("deepest") for a in sb2.get("absent") or ()}
+    nchk2 = sorted(c for e in sb2.get("not_checked") or () for c in e.get("cites", ()))
+    ok("k254 a govinfo volume's text: an upper-case citation is read against the lettered part inside it - (b)(9) "
+       "named, (b)(2) exists", absent2.get("8 CFR 998A.4(b)(9)") == "(b)" and "8 C.F.R. § 998A.4(b)(2)" not in nchk2
+       and "8 C.F.R. § 998A.4(b)(2)" not in absent2, (sorted(absent2.items()), nchk2))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -24264,7 +24383,8 @@ def suite_k193b_currency(tmp):
             "PART 994 - FIXTURE HARBOR TOLLS\n\n§ 994.2 Toll rates. (a) Rate. Each vessel pays the toll the harbor board "
             "sets. (b) Review. The board reviews the toll each year.\n\n§ 994.5 Ferry tolls. (a) Ferries. A ferry pays "
             "half the toll.\n",
-        "8CFR-part-996A.md": "PART 996A - FIXTURE CREW PASSES\n\n§ 996A.3 Crew passes. (a) Passes. A crew member shows "
+        # K254: the copy prints its heading in lower case, as every copy of a lettered part does (eCFR, govinfo, LII)
+        "8CFR-part-996A.md": "PART 996a - FIXTURE CREW PASSES\n\n§ 996a.3 Crew passes. (a) Passes. A crew member shows "
                              "a pass at the gate.\n",
         "8CFR-part-995.md": "PART 995 - FIXTURE PILOT FEES\n\n§ 995.1 Pilot fees. (a) Scope. This section sets pilot fees. "
                             "(b) Rate. A pilot fee is paid per transit. (c) Waiver. The board may waive a fee for a "
@@ -24680,8 +24800,10 @@ def suite_k193b_currency(tmp):
        "hold a newer text (F4)",
        str(g(s1, "8 CFR § 994.2").get("decider")).replace(os.sep, "/") == "law/8CFR-part-994.md"
        and nu == ["law/old/8CFR-part-994.md"] and "may hold a newer text" in con1, g(s1, "8 CFR § 994.2"))
-    # the copy on disk is not found for a lettered part (`subsections` holders - a BACKLOG row since K193d); the pin
-    # holds the eCFR side only: the list asked in eCFR's case and matched to the draft's
+    ok("k254: the copy of a lettered part cited in upper case («996A.3») is found - it prints «§ 996a.3» as real copies "
+       "do, and the line names it as the deciding copy",
+       str(g(s1, "8 CFR § 996A.3").get("decider")).replace(os.sep, "/") == "law/8CFR-part-996A.md",
+       g(s1, "8 CFR § 996A.3"))
     ok("k193d: a lettered part cited in upper case («996A.3») is asked as eCFR's lower case and matched; the line keeps "
        "the draft's spelling (F6)",
        B + "/api/versioner/v1/versions/title-8.json?part=996a" in asked1
@@ -26019,6 +26141,7 @@ def main():
         suite_k307_last_plain_item(tmp)
         suite_k304_last_numeral_item(tmp)
         suite_k306_running_heads(tmp)
+        suite_k254_lettered_parts(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)
