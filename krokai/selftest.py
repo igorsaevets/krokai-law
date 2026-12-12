@@ -25839,7 +25839,7 @@ def suite_k185_operator_edge(tmp):
 IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "citations", "config", "held", "layout", "markers", "normalize",
                     "placeholders", "sentinel", "verdicts", "walker")),
-    ("reading files", ("_pdfengine", "engines", "form_dump", "readers", "repair", "sidecar")),
+    ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "exhibit_check",
@@ -25962,6 +25962,237 @@ def _layer_problems(pkg_dir, layers, baseline, harness=IMPORT_HARNESS, pkg="krok
     p["stale"] = sorted("%s -> %s" % ab for ab in baseline if ab not in ups)
     p["cycles"] = _sccs({a: {b for b in edges[a] if b != test and (a, b) not in baseline} for a in mods})
     return p
+
+
+def _k330b_pdf(fitz, path, kind, password=None):
+    """K330b's synthetic exhibits - invented words only. `kind` names the face under test."""
+    d = fitz.open()
+
+    def page(text="An invented letter of support, its first sentence.", rot=0):
+        p = d.new_page(width=612, height=792)
+        p.insert_text((72, 100), text, fontsize=11)
+        if rot:
+            p.set_rotation(rot)
+        return p
+
+    def ink(p):                                      # a full-page picture of stripes: no blank spot anywhere
+        w, h = 120, 160
+        rows = b"".join((b"\x10\x10\x10" if (y // 2) % 2 else b"\xf0\xf0\xf0") * w for y in range(h))
+        p.insert_image(p.rect, pixmap=fitz.Pixmap(fitz.csRGB, w, h, rows, 0))
+
+    if kind in ("plain", "three"):
+        p = page()
+        p.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(72, 120, 300, 135), "uri": "https://example.org/x"})
+        if kind == "three":
+            page("A rotated second page of invented text.", rot=90)
+            ink(d.new_page(width=612, height=792))
+    elif kind == "inkfirst":
+        ink(d.new_page(width=612, height=792))
+        page()
+    elif kind == "ocrcorner":                        # an invisible OCR word where the label would go first
+        p = page()
+        p.insert_text((520, 774), "invisible", fontsize=10, render_mode=3)
+    elif kind == "foreign":                          # what another tool's second pass leaves behind
+        p = page()
+        p.insert_text((72, 300), "A sentence a web page's own panel covers.", fontsize=11)
+        p.draw_rect(fitz.Rect(0, 290, 612, 310), color=None, fill=(1, 1, 1))      # full width, mid-page: design
+        p.insert_text((260, 782), "Exhibit Q-7", fontsize=10)                     # the first pass's label
+        p.insert_text((20, 14), "https://example.org/printed-address", fontsize=8)  # the browser's header
+        p.draw_rect(fitz.Rect(0, 764, 612, 792), color=None, fill=(1, 1, 1))      # the second pass's bands
+        p.draw_rect(fitz.Rect(0, 0, 612, 26), color=None, fill=(1, 1, 1))
+        p.insert_text((262, 782), "Exhibit Q-7", fontsize=10)                     # the second pass's label
+    elif kind == "onepass":                          # one pass labels the top AND the bottom
+        p = page()
+        p.insert_text((270, 20), "Exhibit Q-8", fontsize=10)
+        p.insert_text((270, 782), "Exhibit Q-8", fontsize=10)
+    elif kind == "picture":                          # a photo of a page, then a label: the only text is the label
+        p = d.new_page(width=612, height=792)
+        w, h = 60, 80
+        p.insert_image(fitz.Rect(36, 36, 576, 756),
+                       pixmap=fitz.Pixmap(fitz.csRGB, w, h, b"".join(bytes((x * 4 % 256, 90, 160)) for _ in range(h) for x in range(w)), 0))
+        p.insert_text((270, 782), "Exhibit Q-9", fontsize=10)
+    if password:
+        d.save(path, encryption=fitz.PDF_ENCRYPT_AES_256, user_pw=password, owner_pw=password + "-o")
+    else:
+        d.save(path)
+    d.close()
+
+
+def suite_k330b_labels(tmp):
+    """K330b: `krokai labels add` writes a labelled COPY as one appended revision and proves every page unchanged
+    (bytes, streams, paint order, text, pixels); refuses what it cannot prove; `labels audit` names K330's three
+    harms by signatures a page's own design does not share; `init` installs the agent skill where Claude Code and
+    Codex read project skills. Fixtures are invented PDFs built here."""
+    from . import cli, labels, _pdfengine
+    import contextlib
+    import hashlib
+    import json
+    base = os.path.join(tmp, "k330b")
+    os.makedirs(base)
+
+    def run(*args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = cli.main(list(args))
+        return code, buf.getvalue()
+
+    try:
+        fitz = _pdfengine.load()
+    except ImportError:
+        fitz = None
+    real_load = _pdfengine.load
+
+    def no_engine():
+        raise ImportError("simulated")
+    _pdfengine.load = no_engine
+    try:
+        src0 = os.path.join(base, "none.pdf")
+        io.open(src0, "wb").write(b"%PDF-1.4\n%%EOF\n")
+        code, out = run("labels", "add", src0, "--text", "Exhibit A-1", "--out", os.path.join(base, "none-out"))
+    finally:
+        _pdfengine.load = real_load
+    ok("k330b: without PyMuPDF `labels add` refuses in one line naming krokai[pdf] (exit 2)",
+       code == 2 and "krokai[pdf]" in out and "Traceback" not in out, (code, out[-300:]))
+    if fitz is None:
+        print("note: k330b labels pins need PyMuPDF (krokai[pdf]) - only the refusal above ran")
+        return
+
+    inn = os.path.join(base, "in")
+    os.makedirs(inn)
+    mk = {}
+    for kind in ("plain", "three", "inkfirst", "ocrcorner", "foreign", "onepass", "picture"):
+        mk[kind] = os.path.join(inn, kind + ".pdf")
+        _k330b_pdf(fitz, mk[kind], kind)
+    mk["locked"] = os.path.join(inn, "locked.pdf")
+    _k330b_pdf(fitz, mk["locked"], "plain", password="invented")
+    raw0 = io.open(mk["three"], "rb").read()
+    out = os.path.join(base, "out")
+
+    code, txt = run("labels", "add", mk["three"], "--text", "Exhibit A-1, page {page} of {pages}", "--out", out)
+    dst = os.path.join(out, "three.pdf")
+    ok("k330b: `labels add` writes the copy and exits 0", code == 0 and os.path.isfile(dst), txt[-400:])
+    raw1 = io.open(dst, "rb").read() if os.path.isfile(dst) else b""
+    ok("k330b: the original file is untouched", io.open(mk["three"], "rb").read() == raw0)
+    ok("k330b: the copy begins with the original's bytes - one appended revision", raw1[:len(raw0)] == raw0 and
+       len(raw1) > len(raw0), (len(raw0), len(raw1)))
+    ok("k330b: the copy proves itself - verify() finds nothing", os.path.isfile(dst) and labels.verify(dst) == [],
+       repr(labels.verify(dst)) if os.path.isfile(dst) else "no copy")
+    man = os.path.join(out, labels.MANIFEST)
+    entry = (json.load(io.open(man, encoding="utf-8")) or [{}])[0] if os.path.isfile(man) else {}
+    ok("k330b: the manifest names both SHA-256 hashes, the pages labelled and the page skipped",
+       entry.get("original", {}).get("sha256") == hashlib.sha256(raw0).hexdigest()
+       and entry.get("copy", {}).get("sha256") == hashlib.sha256(raw1).hexdigest()
+       and entry.get("labelled") == [1, 2] and entry.get("skipped") == [3], repr(entry)[:400])
+    if os.path.isfile(dst):
+        d = fitz.open(dst)
+        p1 = [labels._text(s).strip() for s in d[0].get_texttrace()]
+        p2 = [labels._text(s).strip() for s in d[1].get_texttrace()]
+        links = len(d[0].get_links())
+        d.close()
+    else:
+        p1 = p2 = []
+        links = 0
+    ok("k330b: each page carries its own label, {page} / {pages} filled; the rotated page too",
+       "Exhibit A-1, page 1 of 3" in p1 and "Exhibit A-1, page 2 of 3" in p2, (p1, p2))
+    ok("k330b: the original's link survives (a wrap-into-a-new-page tool drops links)", links == 1, links)
+    ok("k330b: a page with no blank margin is left unlabelled and named (🟡), not painted over",
+       "no free margin: page(s) 3" in txt, txt[-300:])
+
+    code, txt = run("labels", "add", dst, "--text", "Exhibit A-1", "--out", os.path.join(base, "out2"))
+    ok("k330b: a krokai-labelled copy is refused - label the original, once", code == 1 and "already" in txt, txt[-300:])
+    code, txt = run("labels", "add", mk["onepass"], "--text", "Exhibit A-1", "--out", os.path.join(base, "out3"))
+    ok("k330b: a file another tool labelled is refused, naming the label it carries",
+       code == 1 and "already carries a label" in txt and "Exhibit Q-8" in txt, txt[-300:])
+    code, txt = run("labels", "add", mk["onepass"], "--text", "Exhibit A-1", "--out", os.path.join(base, "out3b"),
+                    "--over-existing-label")
+    ok("k330b: --over-existing-label (a person's call) labels it", code == 0, txt[-300:])
+    code, txt = run("labels", "add", mk["inkfirst"], "--text", "Exhibit A-1", "--out", os.path.join(base, "out4"))
+    ok("k330b: page 1 without a blank margin refuses the file and leaves no copy",
+       code == 1 and "page 1 has no free margin" in txt and not os.path.exists(os.path.join(base, "out4", "inkfirst.pdf")),
+       txt[-300:])
+    code, txt = run("labels", "add", mk["ocrcorner"], "--text", "Exhibit A-1", "--out", os.path.join(base, "out5"))
+    e5 = json.load(io.open(os.path.join(base, "out5", labels.MANIFEST), encoding="utf-8"))[0] if code == 0 else {}
+    ok("k330b: the label avoids an invisible OCR word in its first spot and takes the next free one",
+       code == 0 and e5.get("positions") == ["bottom-left"], (code, e5.get("positions"), txt[-200:]))
+    code, txt = run("labels", "add", mk["plain"], "--text", "Exhibit A-1", "--out", inn)
+    ok("k330b: --out = the originals' folder is refused (keep the originals untouched)",
+       code == 1 and "NEW folder" in txt, txt[-300:])
+    code, txt = run("labels", "add", mk["three"], "--text", "Exhibit A-1", "--out", out)
+    ok("k330b: an existing copy is never overwritten", code == 1 and "never overwrites" in txt, txt[-300:])
+    code, txt = run("labels", "add", mk["plain"], "--text", "Exhibit A-1 № 2", "--out", os.path.join(base, "out6"))
+    ok("k330b: a label outside plain ASCII is refused (its glyphs outrun the measured box)",
+       code == 1 and "plain ASCII" in txt, txt[-300:])
+    code, txt = run("labels", "add", mk["locked"], "--text", "Exhibit A-1", "--out", os.path.join(base, "out7"))
+    ok("k330b: an encrypted PDF is refused with USCIS's own rule", code == 1 and "encrypted" in txt, txt[-300:])
+
+    # a copy changed after labelling: another revision paints a white box over the body text
+    tam = os.path.join(base, "tamper")
+    os.makedirs(tam)
+    t1 = os.path.join(tam, "three.pdf")
+    shutil.copyfile(dst, t1)
+    d = fitz.open(t1)
+    d[0].draw_rect(fitz.Rect(60, 85, 400, 105), color=None, fill=(1, 1, 1))
+    d.saveIncr()
+    d.close()
+    probs = labels.verify(t1) or []
+    ok("k330b: a later revision that covers body text is named - painted beyond the label, the page looks different",
+       any("besides the label" in p for p in probs) and any("looks different" in p for p in probs), probs)
+    t2 = os.path.join(tam, "flip.pdf")
+    raw2 = bytearray(raw1)
+    i = raw2.find(b"invented letter")
+    if i < 0:
+        i = len(raw0) // 2
+    raw2[i] ^= 0x01
+    io.open(t2, "wb").write(bytes(raw2))
+    probs2 = labels.verify(t2) or ["unreadable"]
+    ok("k330b: one changed byte inside the original part is named", any("no longer the original" in p for p in probs2),
+       probs2)
+    code, txt = run("labels", "audit", tam)
+    ok("k330b: `labels audit` re-proves krokai-labelled files without their originals and exits 1 on a changed one",
+       code == 1 and "CHANGED" in txt, txt[-400:])
+
+    r = labels.audit_file(mk["foreign"])
+    hid = [t for v in r.get("hidden", {}).values() for t in v]
+    ok("k330b: audit - the old label and the browser's address under the edge bands are named, nothing else",
+       sorted(hid) == sorted(["Exhibit Q-7", "https://example.org/printed-address"]), hid)
+    ok("k330b: audit - a full-width white box mid-page (a web page's own panel) is not called hidden",
+       not any("own panel" in t for t in hid), hid)
+    ok("k330b: audit - two labels at one edge read «labelled more than once»", r.get("stacked") == {1: 2},
+       r.get("stacked"))
+    r2 = labels.audit_file(mk["onepass"])
+    ok("k330b: audit - a label at the top and one at the bottom are one pass", not r2.get("stacked"), r2)
+    r3 = labels.audit_file(mk["picture"])
+    ok("k330b: audit - a picture page whose only text is the label is named (margin text only)",
+       r3.get("label_only") == [1], r3)
+    code, txt = run("labels", "audit", mk["picture"], mk["plain"])
+    ok("k330b: audit exits 0 when it names only 🟡 pages", code == 0 and "🟡" in txt, txt[-300:])
+    code, txt = run("labels", "audit", mk["foreign"])
+    ok("k330b: audit exits 1 on a hidden span", code == 1 and "hidden under a white band" in txt, txt[-300:])
+
+    matter = os.path.join(base, "matter")
+    os.makedirs(matter)
+    code, txt = run("init", matter)
+    skill = labels.skill_text()
+    paths = [os.path.join(matter, b, "skills", labels.SKILL_NAME, "SKILL.md") for b in (".claude", ".agents")]
+    ok("k330b: `init` installs the skill for Claude Code (.claude/skills) and Codex (.agents/skills)",
+       code == 0 and skill and all(os.path.isfile(p) and io.open(p, encoding="utf-8").read() == skill for p in paths),
+       txt[-300:])
+    head = skill.split("---")[1] if skill.count("---") >= 2 else ""
+    desc = re.search(r"^description: (.+)$", head, re.M)
+    ok("k330b: the skill's frontmatter meets the Agent Skills spec (name = its folder, description <= 1024 chars)",
+       re.search(r"^name: %s$" % labels.SKILL_NAME, head, re.M) and desc and len(desc.group(1)) <= 1024
+       and "label" in desc.group(1), head[:300])
+    os.makedirs(os.path.dirname(paths[1]), exist_ok=True)           # a crash here hid the pins below (control M10)
+    io.open(paths[1], "w", encoding="utf-8").write("stale")
+    code, txt = run("init", matter, "--claude-md-only")
+    ok("k330b: `init --claude-md-only` refreshes a stale skill copy",
+       io.open(paths[1], encoding="utf-8").read() == skill and "skill refreshed" in txt, txt[-300:])
+    m2 = os.path.join(base, "matter2")
+    os.makedirs(m2)
+    run("init", m2, "--no-skills")
+    ok("k330b: `init --no-skills` installs none", not os.path.exists(os.path.join(m2, ".claude", "skills")))
+    code, txt = run("labels", "skill")
+    ok("k330b: `labels skill` prints the skill", code == 0 and "krokai labels add" in txt, txt[:200])
 
 
 def suite_k194_import_layers(tmp):
@@ -26159,6 +26390,7 @@ def main():
         suite_k193b_currency(tmp)
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)
+        suite_k330b_labels(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

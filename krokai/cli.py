@@ -166,6 +166,8 @@ def cmd_init(a):
         # refreshed the block, the exact run 0.27.0's upgrade notes and `krokai upgrade` ask for.
         target, action = write_claude_block(root)
         print("assistant block %s %s" % (action, target))
+        if not getattr(a, "no_skills", False):
+            _print_skills(root, print)
         return 0
     if os.path.exists(cfgp) and not a.force:
         print("%s already exists. Nothing was touched. Use --force to overwrite." % cfgp)
@@ -207,6 +209,11 @@ def cmd_init(a):
     if not getattr(a, "no_claude_md", False):
         target, action = write_claude_block(root)
         made.append("%s (assistant block %s)" % (os.path.basename(target), action))
+    if not getattr(a, "no_skills", False):
+        # K330b: the exhibit-labels skill, where Claude Code and Codex look for a project's skills
+        from .labels import write_skills
+        for path, action in write_skills(root):
+            made.append("%s (skill %s)" % (os.path.relpath(path, root), action))
 
     print("created in %s:" % root)
     for m in made:
@@ -221,6 +228,44 @@ Next:
   4. krokai check        - the whole-matter pass
   5. krokai install-hooks - so steps 3-4 stop depending on anyone remembering them
 """)
+    return 0
+
+
+def _print_skills(root, printer):
+    from .labels import write_skills
+    for path, action in write_skills(root):
+        printer("skill %s %s" % (action, path))
+
+
+def cmd_labels(a):
+    """K330b: exhibit labels written as an appended revision that proves the original unchanged, and an
+    audit of a labelled package - see `labels.py` for why a command and not a skill alone."""
+    from . import labels
+    sub = getattr(a, "labels_cmd", None)
+    try:
+        if sub == "skill":
+            text = labels.skill_text()
+            if not text:
+                raise SystemExit("the skill file is missing from this install - reinstall krokai")
+            print(text)
+            return 0
+        if sub == "audit":
+            return labels.cmd_audit(a.paths)
+        if sub == "add":
+            if bool(a.map) == bool(a.pdf):
+                raise labels.LabelError("give either PDF file(s) with --text, or --map <file> (one «file<TAB>label» "
+                                        "row per file)")
+            if a.map:
+                jobs = labels.read_map(a.map)
+            elif not a.text:
+                raise labels.LabelError("--text is required with PDF files, e.g. --text \"Exhibit A-1\"")
+            else:
+                jobs = [(f, a.text) for f in a.pdf]
+            return labels.cmd_add(jobs, a.out, a.where, a.first_page, a.over_existing_label)
+    except labels.LabelError as exc:
+        print("🔴 %s" % exc)
+        return 2
+    print("krokai labels add | audit | skill - `krokai labels <subcommand> --help`")
     return 0
 
 
@@ -2142,8 +2187,31 @@ def build_parser():
     p.add_argument("--no-claude-md", action="store_true",
                    help="do not touch CLAUDE.md/AGENTS.md")
     p.add_argument("--claude-md-only", action="store_true",
-                   help="only append/refresh the assistant block; touch nothing else")
+                   help="only append/refresh the assistant block (and the skills); touch nothing else")
+    p.add_argument("--no-skills", action="store_true",
+                   help="do not install the agent skills (.claude/skills, .agents/skills)")
     p.set_defaults(fn=cmd_init)
+
+    p = sub.add_parser("labels", help="exhibit labels on PDF pages: `add` writes labelled COPIES and proves every "
+                                      "page unchanged; `audit` checks a package someone else labelled")
+    lsub = p.add_subparsers(dest="labels_cmd")
+    q = lsub.add_parser("add", help="label copies of PDFs; the originals stay untouched")
+    q.add_argument("pdf", nargs="*", help="the ORIGINAL PDF file(s)")
+    q.add_argument("--text", help="the label, e.g. \"Exhibit A-1\"; {page} and {pages} are filled per page")
+    q.add_argument("--map", help="a file of «file<TAB>label» rows instead of PDF arguments")
+    q.add_argument("--out", required=True, help="a NEW folder for the labelled copies (never the originals' folder)")
+    q.add_argument("--where", default="bottom-right",
+                   choices=("bottom-right", "bottom-left", "bottom-center", "top-right", "top-left", "top-center"),
+                   help="where to try first; another free margin is used when that one is not blank")
+    q.add_argument("--first-page", action="store_true", help="label the first page only (USCIS's suggestion)")
+    q.add_argument("--over-existing-label", action="store_true",
+                   help="label a file that already carries an exhibit label - only when a person says that "
+                        "label belongs to the document itself")
+    q = lsub.add_parser("audit", help="name text hidden under white bands at page edges, pages labelled more than "
+                                      "once, label-only pages; re-prove krokai-labelled files")
+    q.add_argument("paths", nargs="+", help="PDF files or folders")
+    lsub.add_parser("skill", help="print the agent skill that `init` installs")
+    p.set_defaults(fn=cmd_labels)
 
     p = common(sub.add_parser("check", help="check every quotation in everything you wrote"))
     p.add_argument("--only", help="substring of a path, to check one file")

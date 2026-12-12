@@ -159,6 +159,13 @@ aao find <category> <criterion> ...
                            never a finding, text or date of the dataset (a model's reading). It
                            ends with 2026-03: later decisions only on uscis.gov's listing,
                            which the command names
+labels add <pdf> --text "Exhibit A-1" --out <new folder>
+                           label COPIES of exhibits: one appended revision with the label's
+                           text in a blank margin, each page proved unchanged (bytes,
+                           streams, paint order, text, pixels), else the copy is deleted;
+                           never write your own stamping script (skill krokai-exhibit-labels)
+labels audit <folder>      a package someone else labelled: text hidden under white bands at
+                           the page edges, pages labelled twice, pages with margin text only
 close                      end-of-round checks; ALL CLEAR only when a `check`
                            read every filed document as it is now
 gate <file>                outbound check for secrets and personal identifiers,

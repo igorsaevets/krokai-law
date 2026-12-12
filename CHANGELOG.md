@@ -12,6 +12,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Added
+- **`krokai labels add` - exhibit labels that cannot change the page** (K330b). Measured on a real petition package:
+  an AI agent asked to put the exhibit name on every page wrote its own stamping scripts and ran them several times,
+  and each pass painted white bands over the previous label and over the browser's printed date, title and address -
+  295 text spans in 22 of 203 files stayed in the text layer while the page no longer showed them. The command copies
+  the original byte for byte and appends ONE revision (a PDF incremental update) holding only the label's text, in a
+  margin a render shows blank and no text - an invisible OCR layer included - occupies; then five instruments must
+  agree before the copy is kept: the copy's first N bytes hash to the original's SHA-256, every content stream of the
+  original is still there byte for byte, MuPDF's paint log is the original's plus one block of label text, the text is
+  the original's plus the label, and a render differs only inside the label's box. Refused with the reason, never
+  rewritten: a file that already carries a label, no blank margin on page 1, an encrypted or damaged PDF, a label
+  outside plain ASCII, the originals' own folder as the output, an existing copy. `krokai-labels.json` keeps both
+  hashes; `{page}` / `{pages}` in the text, `--first-page`, `--where`, `--map` for many files.
+- **`krokai labels audit`** names, in a package labelled by another tool, the three harms K330 measured by signatures
+  a page's own design does not share: text under a later opaque white band that spans the page's width at its top or
+  bottom edge, pages labelled more than once at one edge, pages whose only text stands in the margin. On the measured
+  package it names the same 22 files and 295 spans as the measurement, the same 11 stacked files, and not a web page's
+  own modal panel or a page shown as two clipped halves. A krokai-labelled file is re-proved from its own first bytes.
+- **An agent skill, `krokai-exhibit-labels`**: `krokai init` installs it where Claude Code (`.claude/skills/`) and
+  Codex (`.agents/skills/`) read a project's skills (`--no-skills` to skip; `init --claude-md-only` refreshes it;
+  `krokai labels skill` prints it). Short on purpose: label with the command, the original once, a refusal is the
+  answer, print web pages to PDF instead of a screenshot.
+
 ### Fixed
 - **A lettered part cited in upper case is read against its copy** (K254). A CFR part with a letter - 274a, 245a,
   213a - prints its headings in lower case in every copy (eCFR, govinfo's PDF and XML, LII: no upper-case heading in
