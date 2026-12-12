@@ -26018,6 +26018,231 @@ def _k330b_pdf(fitz, path, kind, password=None):
     d.close()
 
 
+def suite_k330c_labels(tmp):
+    """K330c: the K330b panel's findings that a probe reproduced, each pinned. `labels add` refuses an owner-password,
+    a signed and a layered file; keeps a label off annotations, light rules and dark grounds; keeps another tool's
+    /PieceInfo; `verify` names a later revision and a catalog change; `labels audit` reads a krokai copy's original
+    too, calls a page number a page number, and one engine failure never ends a batch. Invented PDFs built here."""
+    from . import labels, _pdfengine
+    import contextlib
+    import shutil
+    try:
+        fitz = _pdfengine.load()
+    except ImportError:
+        print("note: k330c labels pins need PyMuPDF (krokai[pdf])")
+        return
+    base = os.path.join(tmp, "k330c")
+    src, out = os.path.join(base, "src"), os.path.join(base, "out")
+    os.makedirs(src)
+    text = "Exhibit Q-7"
+
+    def page_doc(body=True):
+        doc = fitz.open()
+        page = doc.new_page(width=612, height=792)
+        if body:
+            page.insert_text((72, 100), "An invented body line of the exhibit.", fontsize=12)
+        return doc, page
+
+    def keep(doc, name, **kw):
+        p = os.path.join(src, name)
+        doc.save(p, **kw)
+        doc.close()
+        return p
+
+    def add(p, **kw):
+        try:
+            return labels.add(p, out, text, **kw), ""
+        except labels.LabelError as exc:
+            return None, str(exc)
+
+    def box_of(e):
+        d = fitz.open(e["output"])
+        try:
+            rec = labels._page_record(d, d[0])
+            return fitz.Rect(rec[1]) if rec else None
+        finally:
+            d.close()
+
+    doc, page = page_doc()
+    a = page.add_freetext_annot(fitz.Rect(500, 740, 566, 792), " ", fill_color=(1, 1, 1), border_width=0)
+    a.update()
+    e, why = add(keep(doc, "annot.pdf"))
+    b = box_of(e) if e else None
+    ok("k330c: the label keeps off an annotation's box (a white FreeText once hid half of it)",
+       bool(b) and not b.intersects(fitz.Rect(500, 740, 566, 792)), (b, why))
+
+    doc, page = page_doc()
+    a = page.add_rect_annot(fitz.Rect(480, 750, 600, 785))
+    a.set_colors(stroke=(0, 0, 0), fill=(0, 0, 0))
+    a.set_flags(fitz.PDF_ANNOT_IS_NO_VIEW | fitz.PDF_ANNOT_IS_PRINT)
+    a.update()
+    e, why = add(keep(doc, "printonly.pdf"))
+    b = box_of(e) if e else None
+    ok("k330c: the label keeps off a print-only annotation the screen render does not show",
+       bool(b) and not b.intersects(fitz.Rect(480, 750, 600, 785)), (b, why))
+
+    doc, page = page_doc()
+    page.draw_line((300, 766), (612, 766), color=(0.88, 0.88, 0.88), width=1)
+    e, why = add(keep(doc, "greyrule.pdf"))
+    b = box_of(e) if e else None
+    ok("k330c: the label keeps off a light-grey rule the pixel test read as paper",
+       bool(b) and not (b.y0 <= 766 <= b.y1 and b.x1 > 300), (b, why))
+
+    doc, page = page_doc(body=False)
+    page.draw_rect(page.rect, color=None, fill=(0.1, 0.12, 0.35))
+    page.insert_text((72, 100), "White words on a dark page", fontsize=12, color=(1, 1, 1))
+    e, why = add(keep(doc, "dark.pdf"))
+    ok("k330c: a dark page takes no black label - refused as having no free margin",
+       e is None and "no free margin" in why, why[:160])
+
+    doc, page = page_doc()
+    oc = doc.add_ocg("invented layer", on=False)
+    page.insert_text((470, 774), "WORDS OF A HIDDEN LAYER", fontsize=10, oc=oc)
+    e, why = add(keep(doc, "layer.pdf"))
+    ok("k330c: a layer hidden by default is refused by name", e is None and "layers hidden by default" in why
+       and "invented layer" in why, why[:160])
+
+    doc, page = page_doc()
+    p = os.path.join(src, "owner.pdf")
+    doc.save(p, encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw="invented-owner", user_pw="")
+    doc.close()
+    e, why = add(p)
+    ok("k330c: an owner-password file (it opens without asking) is refused as protected",
+       e is None and "owner password" in why, why[:160])
+
+    doc, page = page_doc()
+    w = fitz.Widget()
+    w.field_type = fitz.PDF_WIDGET_TYPE_SIGNATURE
+    w.rect = fitz.Rect(72, 600, 272, 650)
+    w.field_name = "InventedSig"
+    page.add_widget(w)
+    sx = doc.get_new_xref()
+    doc.update_object(sx, "<</Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 0 0 0] /Contents <00>>>")
+    doc.xref_set_key([x.xref for x in page.widgets()][0], "V", "%d 0 R" % sx)
+    e, why = add(keep(doc, "signed.pdf"))
+    ok("k330c: a signed PDF is refused - a later revision reads «changed since signing»",
+       e is None and "digitally signed" in why, why[:160])
+    doc, page = page_doc()
+    w = fitz.Widget()
+    w.field_type = fitz.PDF_WIDGET_TYPE_SIGNATURE
+    w.rect = fitz.Rect(72, 600, 272, 650)
+    w.field_name = "EmptySig"
+    page.add_widget(w)
+    e, why = add(keep(doc, "emptysig.pdf"))
+    ok("k330c: an EMPTY signature field is no signature - that form is labelled", e is not None, why[:160])
+
+    doc, page = page_doc()
+    piece = "<</InventedTool <</LastModified (D:20200101000000Z) /Private <</Keep (kept)>> >> >>"
+    doc.xref_set_key(doc.pdf_catalog(), "PieceInfo", piece)
+    doc.xref_set_key(page.xref, "PieceInfo", piece)
+    doc.xref_set_key(page.xref, "LastModified", "(D:20200101000000Z)")
+    e, why = add(keep(doc, "piece.pdf"))
+    got = ()
+    if e:
+        d = fitz.open(e["output"])
+        got = (d.xref_get_key(d.pdf_catalog(), "PieceInfo/InventedTool/Private/Keep")[1],
+               d.xref_get_key(d[0].xref, "PieceInfo/InventedTool/Private/Keep")[1],
+               labels._record(d) is not None, labels._page_record(d, d[0]) is not None)
+        d.close()
+    ok("k330c: another tool's /PieceInfo stays beside krokai's (catalog and page)",
+       got[:2] in (("kept", "kept"), ("(kept)", "(kept)")) and all(got[2:]), (got, why))
+
+    doc, page = page_doc()
+    plain = keep(doc, "plain.pdf")
+    e, why = add(plain)
+    cp = e["output"] if e else ""
+    for tag, change in (("a catalog entry", "catalog"), ("the label taken out", "unlabel")):
+        t = os.path.join(base, "later-%s.pdf" % change)
+        if cp:
+            shutil.copyfile(cp, t)
+            d = fitz.open(t)
+            if change == "catalog":
+                d.xref_set_key(d.pdf_catalog(), "PageMode", "/FullScreen")
+            else:
+                pg = d[0]
+                d.xref_set_key(pg.xref, "Contents", "[%s]" % " ".join("%d 0 R" % c for c in pg.get_contents()[:-1]))
+                d.xref_set_key(pg.xref, "PieceInfo", "null")
+            d.saveIncr()
+            d.close()
+        v = labels.verify(t) if cp else None
+        ok("k330c: verify names a revision appended after krokai's (%s)" % tag,
+           bool(v) and "appended after krokai" in v[0], v)
+    ok("k330c: a fresh copy still proves itself (krokai's revision is the last)", bool(cp) and labels.verify(cp) == [],
+       labels.verify(cp) if cp else why)
+
+    doc, page = page_doc()
+    plain2 = keep(doc, "plain2.pdf")
+    real_si = fitz.Document.saveIncr
+
+    def writer_changes_catalog(self):
+        self.xref_set_key(self.pdf_catalog(), "PageMode", "/FullScreen")
+        return real_si(self)
+    fitz.Document.saveIncr = writer_changes_catalog
+    try:
+        e3, why = add(plain2)
+    finally:
+        fitz.Document.saveIncr = real_si
+    ok("k330c: a catalog entry the writer changes fails the proof (MuPDF turns /PageMode to /UseAttachments "
+       "when a file carries attachments)", e3 is None and "catalog changed (/PageMode)" in why, why[:200])
+
+    doc, page = page_doc()
+    plain3 = keep(doc, "plain3.pdf")
+    real_fs = labels.free_spot
+
+    def onto_body(fz, pg, label, where, pix=None, spans=None):
+        return "top-left", fz.Rect(68, 86, 140, 104), fz.Point(71, 100)
+    labels.free_spot = onto_body
+    try:
+        e4, why = add(plain3)
+    finally:
+        labels.free_spot = real_fs
+    ok("k330c: verify re-proves the recorded spot on the ORIGINAL page - a label set onto text is refused",
+       e4 is None and "spot was not free on the original page" in why, why[:200])
+
+    doc, page = page_doc(body=False)
+    doc.xref_set_key(page.xref, "Resources", "<</Font <</F1 <</Type /Font /Subtype /Type1 /BaseFont /Helvetica>> >> >>")
+    x = doc.get_new_xref()
+    doc.update_object(x, "<<>>")
+    doc.update_stream(x, b"BT /F1 9 Tf 72 10 Td (Printed 01/02/2030 https://invented.example/page) Tj ET\n"
+                      b"1 1 1 rg 0 0 612 22 re f\n")
+    doc.xref_set_key(page.xref, "Contents", "[%s %d 0 R]" % (" ".join("%d 0 R" % c for c in page.get_contents()), x))
+    damaged = keep(doc, "damaged.pdf")
+    e2, why = add(damaged)
+    r = labels.audit_file(e2["output"]) if e2 else {}
+    ok("k330c: audit reads a krokai copy's original too - text hidden under a band before labelling is named",
+       r.get("kind") == "krokai" and r.get("problems") == [] and bool(r.get("hidden")), (r, why))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = labels.cmd_audit([e2["output"]] if e2 else [], printer=print)
+    ok("k330c: the audit's console shows both lines for that copy and exits 1",
+       code == 1 and "labelled by krokai" in buf.getvalue() and "hidden under a white band" in buf.getvalue(),
+       buf.getvalue()[-400:])
+    ok("k330c: a hidden «Page 1 of 5» is a page number, not an old label",
+       labels.kind_of("Page 1 of 5") == "a page number" and labels.kind_of("Exhibit B-2") == "an old label")
+
+    real_add = labels.add
+    calls = []
+
+    def fails_first(p, *a, **k):
+        calls.append(p)
+        if len(calls) == 1:
+            raise RuntimeError("an invented engine failure")
+        return real_add(p, *a, **k)
+    labels.add = fails_first
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            code = labels.cmd_add([(plain, text), (os.path.join(src, "greyrule.pdf"), text)],
+                                  os.path.join(base, "out-batch"), "bottom-right", False, False, printer=print)
+        raised = ""
+    except RuntimeError as exc:
+        code, raised = None, str(exc)
+    finally:
+        labels.add = real_add
+    ok("k330c: one engine failure is a refusal line - the batch goes on to the next file",
+       not raised and len(calls) == 2 and "PDF engine failed" in buf.getvalue(), (raised, buf.getvalue()[-300:]))
+
+
 def suite_k330b_labels(tmp):
     """K330b: `krokai labels add` writes a labelled COPY as one appended revision and proves every page unchanged
     (bytes, streams, paint order, text, pixels); refuses what it cannot prove; `labels audit` names K330's three
@@ -26391,6 +26616,7 @@ def main():
         suite_k262_list_rendered(tmp)
         suite_k264_dates(tmp)
         suite_k330b_labels(tmp)
+        suite_k330c_labels(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

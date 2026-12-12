@@ -28,9 +28,17 @@ font it names, and a record of the revision in the document's page-piece diction
   5. pixels - a render differs from the original's only inside the label's box, and does differ
      there (a label nobody can see is refused too).
 A failure deletes the copy. The label goes where the original page SHOWS nothing (a render of the
-spot is one colour) and holds no text, visible or an invisible OCR layer - never over content,
-never on a white box of its own. A file that already carries a label is refused: label the
-original, once.
+spot is one LIGHT colour), holds no text, visible or an invisible OCR layer, no annotation or form
+field (they paint after the content; a print-only one shows on paper alone) and no drawn line,
+picture or shape smaller than a quarter of the page (a light rule passed the pixels) - never over
+content, never on a white box of its own; `verify` re-proves that spot on the original page. Also
+refused (K330c, the K330b panel, each reproduced on a synthetic PDF): a file that already carries a
+label (label the original, once), an owner-password file (it opens without asking - MuPDF reads it
+unencrypted - and the copy kept the encryption USCIS asks to leave out), a digitally signed one
+(readers report the copy «changed since signing»), one with layers hidden by default (a label could
+cover what they show). `verify` also names a revision appended after krokai's (its /Prev must point
+at the original's cross-reference) and any catalog entry the revision changed (MuPDF's writer turns
+/PageMode to /UseAttachments in a file with attachments); another tool's /PieceInfo entry is kept.
 
 WHY AN APPENDED REVISION AND NOT A REWRITE. A rewritten file can keep every stream and still prove
 nothing byte-level - the original's bytes would exist only in a backup the reader of the copy never
@@ -45,7 +53,8 @@ that spans the page's full width and touches its top or bottom edge (the stampin
 signature - a web page's modal panel over its list and a clipped half-page read «hidden» to any
 wider test, and are the page's design, K330 part 1); pages that carry more than one exhibit label
 (stacked passes); pages whose only text is a label (a picture - nothing to check a quotation
-against). A krokai-labelled file is re-proved instead. PyMuPDF does the reading and the writing
+against). A krokai-labelled file is re-proved AND read the same way - its original may hide text
+already (K330c). PyMuPDF does the reading and the writing
 (the optional `krokai[pdf]`); without it the command refuses in one line.
 """
 from __future__ import print_function
@@ -71,6 +80,9 @@ BAND = 0.12                 # audit: an edge band is thinner than 12 % of the pa
 EDGE_TOL = 1.5              # audit: points within which a band «touches» the page edge / spans its width
 WHITE = 0.97                # audit: a fill this close to white in every channel
 EDGE_ZONE = 0.12            # a label at a page edge: its centre within 12 % of the top or bottom
+LIGHT = 160                 # the spot's colour must be at least this light (0-255 luma) for a black label
+SMALL = 0.25                # a painted item under this share of the page is tested by its box, not by pixels
+PAINT = ("fill-path", "stroke-path", "fill-image", "fill-imagemask", "fill-shade")
 POSITIONS = ("bottom-right", "bottom-left", "bottom-center", "top-right", "top-left", "top-center")
 KEY = "Krokai"              # our entry in /PieceInfo
 MANIFEST = "krokai-labels.json"
@@ -139,7 +151,9 @@ def _px(box, pix, page, grow=0):
 
 
 def _blank(pix, page, box):
-    """True when the render shows one colour inside `box` - paper, or a background of one colour."""
+    """True when the render shows one LIGHT colour inside `box` - paper, or a light background of one colour.
+    A dark one would take a black label nobody can read (K330c, panel: a navy page took one, every check
+    green, because black on navy still changes pixels)."""
     x0, y0, x1, y1 = _px(box, pix, page)
     if x1 <= x0 or y1 <= y0:
         return False
@@ -152,7 +166,46 @@ def _blank(pix, page, box):
     med = [sorted(v)[len(v) // 2] for v in vals]
     total = len(vals[0])
     ink = sum(1 for i in range(total) if any(abs(vals[c][i] - med[c]) > BLANK_TOL for c in range(n)))
-    return ink <= (1 - BLANK_SHARE) * total
+    luma = (0.299 * med[0] + 0.587 * med[1] + 0.114 * med[2]) if n >= 3 else med[0]
+    return ink <= (1 - BLANK_SHARE) * total and luma >= LIGHT
+
+
+def _paint_boxes(fitz, page):
+    """Boxes (as shown) of what the page paints besides text, each under SMALL of the page: a rule, a logo, a
+    stamp image, an annotation's frame. Measured (K330c, panel): a 0.88-grey rule across the spot read as paper
+    to the pixel test (within its 40 levels). A page-sized item - a scan, a background - is left to the pixels."""
+    area = abs(page.rect) or 1.0
+    out = []
+    for t, r in page.get_bboxlog():
+        if t in PAINT:
+            b = _vis(fitz, page, r)
+            if abs(b) < SMALL * area:
+                out.append(b)
+    return out
+
+
+def _annot_boxes(fitz, page):
+    """Every annotation's and form field's box (as shown), whatever its flags: they paint AFTER the page's
+    content, so a label under one is covered (K330c, panel: a white FreeText hid half a label and a print-only
+    one shows only on paper - both passed the five checks)."""
+    return [_vis(fitz, page, a.rect) for a in page.annots()] + [_vis(fitz, page, w.rect) for w in page.widgets()]
+
+
+def why_not_free(fitz, page, box, pix, spans, paints, annots):
+    """'' when the label's box is free on this page, else why not. `add` chooses a spot with it and
+    `verify` re-proves the recorded spot on the original page with it (K330c: the pixel instrument confines
+    the change to the box, it never proved the box was empty)."""
+    if not page.rect.contains(box):
+        return "it is off the page"
+    if any(box.intersects(b) for _, b in spans):
+        return "it crosses text the page holds (visible or not)"
+    if any(box.intersects(b) for b in annots):
+        return "an annotation or a form field lies over it"
+    if any(box.intersects(b) for b in paints):
+        return "the page draws a line, a picture or a shape there"
+    if not _blank(pix, page, box):
+        return "it is not one light colour there"
+    return ""
 
 
 def _box_for(fitz, page, text, where):
@@ -178,13 +231,10 @@ def free_spot(fitz, page, text, where, pix=None, spans=None):
     be read into that line) and covers only pixels of one colour. None when there is none."""
     pix = pix or _render(page)
     spans = _spans(fitz, page) if spans is None else spans
+    paints, annots = _paint_boxes(fitz, page), _annot_boxes(fitz, page)
     for pos in _order(where):
         box, pt = _box_for(fitz, page, text, pos)
-        if not page.rect.contains(box):
-            continue
-        if any(box.intersects(b) for _, b in spans):
-            continue
-        if _blank(pix, page, box):
+        if not why_not_free(fitz, page, box, pix, spans, paints, annots):
             return pos, box, pt
     return None
 
@@ -246,6 +296,26 @@ def _page_record(doc, page):
     return lab, nums
 
 
+def _signed(fitz, doc):
+    """True when a signature field holds a signature or the catalog certifies the file (/Perms)."""
+    if doc.xref_get_key(doc.pdf_catalog(), "Perms")[0] != "null":
+        return True
+    return any(w.field_type == fitz.PDF_WIDGET_TYPE_SIGNATURE and doc.xref_get_key(w.xref, "V")[0] != "null"
+               for page in doc for w in page.widgets())
+
+
+def _put_piece(doc, xref, value):
+    """Add our entry to an object's /PieceInfo, keeping every other product's entry (ISO 32000-1 §14.5; K330c,
+    panel: the whole dictionary was replaced and another tool's private data lost)."""
+    kind, v = doc.xref_get_key(xref, "PieceInfo")
+    if kind == "xref":
+        doc.xref_set_key(int(v.split()[0]), KEY, value)
+    elif kind == "dict":
+        doc.xref_set_key(xref, "PieceInfo/" + KEY, value)
+    else:
+        doc.xref_set_key(xref, "PieceInfo", "<</%s %s>>" % (KEY, value))
+
+
 def _fill(text, page_no, pages):
     return text.replace("{page}", str(page_no)).replace("{pages}", str(pages))
 
@@ -278,9 +348,20 @@ def add(src, out_dir, text, where="bottom-right", first_only=False, over_existin
     orig_bytes = io.open(src, "rb").read()
     doc = fitz.open(stream=orig_bytes, filetype="pdf")
     try:
-        if doc.needs_pass or doc.is_encrypted:
-            raise LabelError("the PDF is encrypted or password-protected - USCIS asks for files that are not; "
-                             "remove the protection from a copy, keep the original, label the copy")
+        # an owner password alone opens without asking: MuPDF then reads is_encrypted False (K330c, panel) - the
+        # trailer's /Encrypt says it, and an appended revision keeps the encryption USCIS asks to leave out
+        if doc.needs_pass or doc.is_encrypted or doc.xref_get_key(-1, "Encrypt")[0] != "null":
+            raise LabelError("the PDF is encrypted or password-protected (an owner password counts) - USCIS asks "
+                             "for files that are not; ask the person for an unprotected copy, keep the original, "
+                             "label the copy")
+        if _signed(fitz, doc):
+            raise LabelError("the PDF is digitally signed: a label appended after the signature makes PDF readers "
+                             "report the document changed since signing (a certified one turns invalid) - keep "
+                             "the signed original as it is; label a copy printed to PDF, or a cover page")
+        off = sorted(v.get("name") or "?" for v in (doc.get_ocgs() or {}).values() if not v.get("on"))
+        if off:
+            raise LabelError("the PDF holds layers hidden by default (%s): a label could cover what they show when "
+                             "switched on - print the file to PDF and label the printed copy" % ", ".join(off[:3]))
         if doc.is_repaired or not doc.can_save_incrementally():
             raise LabelError("the PDF is damaged (MuPDF had to repair its cross-reference table), so a label "
                              "cannot be appended without rewriting the whole file - and then nothing proves the "
@@ -326,12 +407,10 @@ def add(src, out_dir, text, where="bottom-right", first_only=False, over_existin
                             doc.update_stream(x, b"/Artifact <</Type /Pagination /Subtype /" + sub + b">> BDC\n"
                                               + data + b"\nEMC\n")
                 doc.xref_set_key(page.xref, "LastModified", "(%s)" % stamp)
-                doc.xref_set_key(page.xref, "PieceInfo", "<</%s <</LastModified (%s) /Private <</Label <%s> "
-                                 "/Box [%.2f %.2f %.2f %.2f]>> >> >>" % (KEY, stamp, label.encode("cp1252").hex(),
-                                                                         box.x0, box.y0, box.x1, box.y1))
-            doc.xref_set_key(doc.pdf_catalog(), "PieceInfo", "<</%s <</LastModified (%s) /Private <</OriginalBytes %d "
-                             "/OriginalSHA256 (%s) /Tool (krokai %s)>> >> >>" % (KEY, stamp, len(orig_bytes),
-                                                                                _sha(orig_bytes), __version__))
+                _put_piece(doc, page.xref, "<</LastModified (%s) /Private <</Label <%s> /Box [%.2f %.2f %.2f %.2f]>> >>"
+                           % (stamp, label.encode("cp1252").hex(), box.x0, box.y0, box.x1, box.y1))
+            _put_piece(doc, doc.pdf_catalog(), "<</LastModified (%s) /Private <</OriginalBytes %d /OriginalSHA256 (%s) "
+                       "/Tool (krokai %s)>> >>" % (stamp, len(orig_bytes), _sha(orig_bytes), __version__))
             doc.saveIncr()
         finally:
             doc.close()
@@ -391,10 +470,22 @@ def verify(path, expect_sha=None):
                     "the file was changed after krokai labelled it" % n]
         if expect_sha and rec["sha256"] != expect_sha:
             problems.append("the recorded original is not the file that was labelled")
+        # krokai's revision must be the LAST one: its cross-reference section points back at the original's
+        # (K330c, panel: a revision appended later - a catalog change, the label taken out - read clean)
+        ends = re.findall(rb"startxref\s+(\d+)", raw[:n])
+        k, prev = lab.xref_get_key(-1, "Prev")
+        if not ends or k != "int" or int(prev) != int(ends[-1]):
+            problems.append("a revision was appended after krokai's - the file was changed after krokai labelled it")
         org = fitz.open(stream=raw[:n], filetype="pdf")
         try:
             if org.page_count != lab.page_count:
                 return problems + ["the page count changed (%d -> %d)" % (org.page_count, lab.page_count)]
+            # the catalog keeps every entry but our /PieceInfo (K330c, panel: MuPDF's writer turns /PageMode to
+            # /UseAttachments when the file carries attachments - a change no page shows)
+            oc, lc = org.pdf_catalog(), lab.pdf_catalog()
+            for key in sorted(set(org.xref_get_keys(oc)) | set(lab.xref_get_keys(lc))):
+                if key != "PieceInfo" and org.xref_get_key(oc, key) != lab.xref_get_key(lc, key):
+                    problems.append("the document's catalog changed (/%s)" % key)
             for po, pl in zip(org, lab):
                 problems.extend("page %d: %s" % (po.number + 1, p) for p in _page_problems(fitz, lab, po, pl))
         finally:
@@ -439,6 +530,10 @@ def _page_problems(fitz, lab, po, pl):
     if len(po.get_links()) != len(pl.get_links()) or len(list(po.annots())) != len(list(pl.annots())):
         out.append("a link or an annotation was lost or added")
     pa, pb = _render(po), _render(pl)
+    if rec:
+        why = why_not_free(fitz, po, box, pa, _spans(fitz, po), _paint_boxes(fitz, po), _annot_boxes(fitz, po))
+        if why:
+            out.append("the label's spot was not free on the original page: " + why)
     keep = [_px(box, pb, pl, grow=1)] if rec else []
     outside, inside = _diff_outside(pa, pb, keep)
     if outside:
@@ -477,7 +572,9 @@ def _hidden_under_bands(fitz, page):
 
 
 def kind_of(text):
-    if is_label(text):
+    if PAGE_RE.match(text):
+        return "a page number"                           # K330c, panel: «Page 1 of 5» was called an old label
+    if LABEL_RE.match(text):
         return "an old label"
     if URL_RE.search(text):
         return "a URL"
@@ -494,9 +591,10 @@ def audit_file(path):
     except Exception as exc:                             # noqa: BLE001 - named, never a traceback
         return {"kind": "unread", "why": "%s: %s" % (type(exc).__name__, str(exc)[:120])}
     try:
-        if _record(doc):
-            doc.close()
-            return {"kind": "krokai", "problems": verify(path) or []}
+        # a krokai copy is re-proved AND read like any other file: its original may hide text already (K330c,
+        # panel: a band-damaged original labelled by krokai read ✅)
+        kind = "krokai" if _record(doc) else "other"
+        problems = (verify(path) or []) if kind == "krokai" else []
         hidden, stacked, only = {}, {}, []
         for page in doc:
             h = _hidden_under_bands(fitz, page)
@@ -518,7 +616,10 @@ def audit_file(path):
             g = readers._page_geometry(fitz, page, text=True)
             if g["edge"] and not g["body"]:
                 only.append(page.number + 1)
-        return {"kind": "other", "pages": doc.page_count, "hidden": hidden, "stacked": stacked, "label_only": only}
+        return {"kind": kind, "problems": problems, "pages": doc.page_count, "hidden": hidden, "stacked": stacked,
+                "label_only": only}
+    except Exception as exc:                             # noqa: BLE001 - one bad file is named, the audit goes on
+        return {"kind": "unread", "why": "%s: %s" % (type(exc).__name__, str(exc)[:120])}
     finally:
         if not doc.is_closed:
             doc.close()
@@ -559,16 +660,14 @@ def cmd_audit(paths, printer=print):
             unread += 1
             printer("⚪ NOT READ %s - %s" % (name, r["why"]))
             continue
+        lines = []
         if r["kind"] == "krokai":
             tally["krokai"] += 1
             if r["problems"]:
-                red += 1
-                printer("🔴 %s: labelled by krokai, and CHANGED since - %s" % (name, "; ".join(r["problems"][:4])))
+                lines.append("🔴 labelled by krokai, and CHANGED since - %s" % "; ".join(r["problems"][:4]))
             else:
-                printer("✅ %s: labelled by krokai - the original is intact and every page shows it unchanged "
-                        "but for the label" % name)
-            continue
-        lines = []
+                lines.append("✅ labelled by krokai - the original is intact and every page shows it unchanged but "
+                             "for the label")
         if r["hidden"]:
             spans = [t for v in r["hidden"].values() for t in v]
             tally["hidden_files"] += 1
@@ -591,7 +690,9 @@ def cmd_audit(paths, printer=print):
                          "scan with an OCR engine)"
                          % ("every page" if len(r["label_only"]) == r["pages"] else "page(s) " + _ranges(r["label_only"])))
         red += any(x.startswith("🔴") for x in lines)
-        if lines:
+        if len(lines) == 1 and lines[0].startswith("✅"):
+            printer("%s: %s" % (name, lines[0]))
+        elif lines:
             printer("%s:" % name)
             for x in lines:
                 printer("   " + x)
@@ -642,6 +743,11 @@ def cmd_add(jobs, out_dir, where, first_only, over_existing, printer=print):
         except LabelError as exc:
             refused += 1
             printer("🔴 not labelled: %s - %s" % (src, exc))
+            continue
+        except Exception as exc:                         # noqa: BLE001 - K330c: one bad file never ends the batch
+            refused += 1
+            printer("🔴 not labelled: %s - the PDF engine failed on it (%s: %s); no copy kept"
+                    % (src, type(exc).__name__, str(exc)[:160]))
             continue
         done.append(e)
         printer("✅ %s «%s» - page(s) %s of %d; the original is its first %d bytes (SHA-256 %s...), every page "

@@ -36,6 +36,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   answer, print web pages to PDF instead of a screenshot.
 
 ### Fixed
+- **`krokai labels`: what the K330b review found, each reproduced on an invented PDF first** (K330c). `labels add`
+  set a label under an annotation (a white one hid half of it; a print-only one shows on paper alone), across a light
+  rule the pixel test read as paper, and black on a dark page; it labelled an owner-password file (it opens without
+  asking, and the copy kept the encryption USCIS asks to leave out), a digitally signed file (readers then report it
+  changed since signing) and a file whose layer hidden by default held words under the label; and it replaced another
+  tool's /PieceInfo entry. Now those spots are not free, those files are refused with the reason, and the entry is
+  kept. `verify` now names a revision appended after krokai's and any catalog entry the revision changed (MuPDF's
+  writer turns /PageMode to /UseAttachments in a file with attachments), and re-proves the label's spot on the
+  original page. `labels audit` reads a krokai-labelled copy's original too (a band-damaged original read ✅), calls a
+  hidden «Page 1 of 5» a page number, and one file the PDF engine fails on no longer ends a batch.
 - **A lettered part cited in upper case is read against its copy** (K254). A CFR part with a letter - 274a, 245a,
   213a - prints its headings in lower case in every copy (eCFR, govinfo's PDF and XML, LII: no upper-case heading in
   491 files on disk), but the law's own texts write it both ways: eCFR's text of part 274a says «pursuant to
