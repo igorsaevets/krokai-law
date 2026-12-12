@@ -42,7 +42,7 @@ import time
 from . import __version__
 from . import held
 
-__all__ = ["STATE", "sha256_of", "write", "load", "judge"]
+__all__ = ["STATE", "sha256_of", "write", "load", "judge", "last_line"]
 
 STATE = os.path.join(".krokai", "last_check.json")
 SHOWN = 8               # files listed by name in `close`; the rest are counted
@@ -84,7 +84,7 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None):
         grid = res.get("grid") or {}
         dec = res.get("decision")
         if isinstance(dec, dict):
-            rec["decision"] = {k: dec.get(k) for k in ("profile", "compat", "filing")}
+            rec["decision"] = {k: dec.get(k) for k in ("profile", "compat", "filing", "strict_address")}
         rec.update(state="done",
                    read=[{"tier": t, "file": rel, "sha256": shas[rel]} for t, rel, _n in res.get("per_file") or []
                          if rel in shas],
@@ -124,11 +124,17 @@ def _at(rec):
     return (rec.get("at") or "?").replace("T", " ").replace("Z", " UTC")
 
 
-def judge(cfg, printer=print, filing=False):
+def judge(cfg, printer=print, filing=False, info=None):
     """Print `close`'s [9]. Returns (passes, clean): `passes` False gates `close` (no check stands behind a filed
     document as it is now, or - under the filing profile - the check's filing decision holds something); `clean` True
     only when the last check read every filed document as it stands and left nothing flagged or uncheckable in tier A
-    (under filing: nothing its filing decision holds) - the one state the last line may call ALL CLEAR."""
+    (under filing: nothing its filing decision holds) - the one state the last line may call ALL CLEAR.
+    K332: `info`, a dict when given, receives the profile [9] judged under and what the clean result covers (the
+    record's `filed` counts) - `last_line` words the scope from it, never from a count of its own."""
+    from .decision import profile_of
+    info = {} if info is None else info
+    cfg_profile, _bad = profile_of(cfg)
+    info.update(profile="filing" if filing or cfg_profile == "filing" else "compat", quotations=0, documents=0)
     from .drafts import iter_drafts, read_draft as _read_draft   # K194: `check`'s own walk and reader, not `.run`
     from .extract import extract_quotes
 
@@ -153,7 +159,13 @@ def judge(cfg, printer=print, filing=False):
         if (sha is None or sha not in read) and quoting(p):      # matched by BYTES: only these are read again
             behind.append(_rel(p, cfg.root).replace(os.sep, "/"))
     head = "\n[9] quotations checked - the last `krokai check` against the filed documents (tier A)"
-    if not behind and rec.get("state") != "done":
+    if not rec and not problem and info["profile"] == "filing":
+        # 🔴 K332: under filing nothing checked is never a pass - a fresh matter closed «ALL CLEAR» under --filing.
+        printer(head + ": no record of a check in this matter  🔴")
+        printer("      The filing profile reads the filing decision a `krokai check` records, and none is recorded: run "
+                "`krokai check --filing`.")
+        return False, False
+    if not behind and rec.get("state") != "done" and info["profile"] != "filing":
         printer(head + ": no filed document holds a quotation yet  OK")
         return True, True
     if problem:
@@ -199,6 +211,18 @@ def judge(cfg, printer=print, filing=False):
         return False, False
     why = ("--filing" if filing else "casefile.json «decision_profile»" if cfg_profile == "filing"
            else "the last check ran under it" if dec.get("profile") == "filing" else None)
+    cov = (fd or dec.get("compat") or {}).get("filed") if isinstance(fd or dec.get("compat"), dict) else None
+    info.update(profile="filing" if why else "compat", quotations=(cov or {}).get("quotations"),
+                facts=(cov or {}).get("facts"), documents=(cov or {}).get("documents"))
+    sa = dec.get("strict_address") if isinstance(dec.get("strict_address"), dict) else {}
+    if sa.get("asked") and int(sa.get("missing") or 0):
+        # 🔴 K332 (Codex F13): the check was asked `--strict-address` and exited 5 on it - the record says so now, and
+        # `close` never reads that run as clear. Gated where the filing profile gates; named (🟡) under the default.
+        printer(head + ": the last check (%s) was asked --strict-address and found %d filed-tier quotation(s) with "
+                       "no checkable address (exit 5)  %s" % (_at(rec), int(sa["missing"]), "🔴" if why else "🟡"))
+        printer("      Put the citation beside each quotation it names (its report lists them), then run `krokai "
+                "check` again.")
+        return (False, False) if why else (True, False)
     if why:
         # K226b: under the filing profile the check's own filing decision gates - one decision for every surface.
         if fd is None:
@@ -228,6 +252,33 @@ def judge(cfg, printer=print, filing=False):
     printer(head + ": read every one as it stands (%s), nothing flagged, nothing uncheckable  OK" % _at(rec))
     _filing_line(fd, printer)
     return True, True
+
+
+NOT_CHECKED = ("Not checked: the argument, statements without quotation marks, the forms and the package - that is a "
+               "lawyer's review.")
+
+
+def last_line(ok, clean, info):
+    """K332 + K241: `close`'s last line - the one a non-lawyer reads and an agent repeats. «ALL CLEAR» was printed bare
+    and read as «ready to file» (K230b panel); K331 measured it on rounds where nothing had been checked. It now says
+    what the clean result covers - the quotations of the filed documents, counted from the record - and what krokai
+    does not check; with no filed quotation behind it there is no ALL CLEAR (the default profile still exits 0 there,
+    its codes unchanged; the filing profile has gated already)."""
+    if not ok:
+        return "🔴 there are things to decide - see above"
+    if not clean:
+        return "🟡 nothing above is gated, but the quotations are not all clear - see [9]"
+    q, d, f = info.get("quotations"), info.get("documents"), int(info.get("facts") or 0)
+    if q == 0 and not f:
+        return ("🟡 nothing above is gated, and no quotation of a filed document was checked - nothing here is a verdict "
+                "on a filing (`krokai close --filing` refuses one)")
+    what = ("%d quotation(s)%s in %d filed document(s)" % (q, " and %d banked fact(s)" % f if f else "", d or 0)
+            if q is not None else "the quotations of the filed documents")
+    if info.get("profile") == "filing":
+        return ("ALL CLEAR for krokai's checks (filing profile): %s hold against the sources on disk and the exhibits "
+                "they cite. %s" % (what, NOT_CHECKED))
+    return ("ALL CLEAR for krokai's checks (default profile): %s hold against the sources on disk. %s "
+            "`krokai close --filing` also asks each evidence quotation of its own exhibit." % (what, NOT_CHECKED))
 
 
 def _filing_line(fd, printer):

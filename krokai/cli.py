@@ -314,7 +314,15 @@ def cmd_check(a):
     print_summary(res, cfg["language"])
     # K226b: ONE decision of what blocks (krokai/decision.py) - the exit code below, REPORT.md's head, result.json and
     # the record `close` reads; the other profile's line is printed too, so the filing decision reaches every run.
-    res["decision"] = dec = decision.both(res, profile)
+    # 🔴 K332 (Codex F13, re-measured by K331): `--strict-address` exited 5 AFTER the report and the record were written
+    # with filing 0, and `close --filing` read that record - ALL CLEAR over a failed check the user had asked for. Its
+    # count is taken here, before either is written, and goes into the decision beside the profiles (not into them).
+    sa = None
+    if getattr(a, "strict_address", False):
+        from .run import _tier_of
+        sa = {"asked": True, "missing": sum(1 for r in res["rows"] if _tier_of(r) in ("A", "B") and (
+            r.get("address") or {}).get("status") in ("NO_NEARBY_CITATION", "ADDRESS_NOT_IN_CORPUS"))}
+    res["decision"] = dec = decision.both(res, profile, strict_address=sa)
     for ln in decision.console_lines(dec):
         print(ln)
     # K226b: to the second - two checks in one minute wrote one folder, the second over the first
@@ -352,15 +360,9 @@ def cmd_check(a):
     # something you file means do not award a green" - was prose without a mechanism: nothing a
     # script reads ever reflected it. Opt-in, because a matter mid-drafting legitimately has
     # unaddressed quotations and a default-on gate would teach people to pass it by reflex.
-    if getattr(a, "strict_address", False):
-        from .run import _tier_of
-        na = sum(1 for r in res["rows"]
-                 if _tier_of(r) in ("A", "B")
-                 and (r.get("address") or {}).get("status") in ("NO_NEARBY_CITATION",
-                                                                "ADDRESS_NOT_IN_CORPUS"))
-        if na:
-            print("--strict-address: %d filed-tier quotation(s) have no checkable address" % na)
-            return 5
+    if sa and sa["missing"]:
+        print("--strict-address: %d filed-tier quotation(s) have no checkable address" % sa["missing"])
+        return 5
     return 0
 
 
@@ -1779,9 +1781,10 @@ def cmd_close(a):
     # (minutes, and it writes); it reads the record every check leaves and hashes the filed documents as they are now
     # (krokai/checkrecord.py says what gates and what only names).
     clean = False
+    info = {"profile": "filing" if getattr(a, "filing", False) else "compat"}
     try:
         from .checkrecord import judge
-        passes, clean = judge(cfg, filing=getattr(a, "filing", False))         # K226b: the recorded decision
+        passes, clean = judge(cfg, filing=getattr(a, "filing", False), info=info)     # K226b: the recorded decision
         if not passes:
             ok = False
     except (SystemExit, Exception) as exc:                            # noqa: BLE001
@@ -1801,7 +1804,7 @@ def cmd_close(a):
     # when the matter has a workspace; gated on a broken manifest or a stale letter; the criteria count is advisory.
     try:
         from .criteria import close_lines
-        got = close_lines(cfg)
+        got = close_lines(cfg, filing=info.get("profile") == "filing")      # K332: the profile [9] judged under
         if got is not None:
             print("\n%s" % "\n".join(got[0]))
             if not got[1]:
@@ -1810,9 +1813,8 @@ def cmd_close(a):
         print("\n[11] petition workspace: could not be told (%s)  🔴" % type(exc).__name__)
         ok = False
 
-    print("\n%s" % ("ALL CLEAR" if ok and clean
-                    else "🟡 nothing above is gated, but the quotations are not all clear - see [9]" if ok
-                    else "🔴 there are things to decide - see above"))
+    from .checkrecord import last_line
+    print("\n%s" % last_line(ok, clean, info))                       # K332 + K241: the scope, never «ready to file»
     return 0 if ok else 1
 
 

@@ -553,11 +553,14 @@ def _threshold(sp, argued):
     return ("🔴" if n < need else None), line + (", or the one-time achievement" if th.get("one_time") else "")
 
 
-def status(cfg, criterion=None, printer=print):
+def status(cfg, criterion=None, printer=print, findings=None):
     """`krokai petition status [<criterion>]` - per criterion: argued or a candidate, the sections arguing it, its
     evidence, its rule's bank entries; the threshold; the prongs; summaries and holistic sections; what is missing
     before filing. With a criterion: its rule's words FROM THE BANK, with the law file's dates, or how to bank them.
-    0 a readable workspace (whatever is missing), 1 manifest problems, 2 no workspace / category / such criterion."""
+    0 a readable workspace (whatever is missing), 1 manifest problems, 2 no workspace / category / such criterion.
+    K332: `findings`, a list when given, receives the «before filing» items `(severity, line)` but the letter's own
+    state (not assembled, sections changed - `close` [11] names those itself): `close --filing` gates on the red ones,
+    ONE home for what status calls red - never a second reading of the printed text."""
     from .citations import load_packs
     sp = _Space(cfg)
     rc = sp.load(printer)
@@ -586,10 +589,16 @@ def status(cfg, criterion=None, printer=print):
                            "krokai check" % len(pet["changed"])))
     else:
         printer("letter: it holds every section as it stands now")
+    own_state = list(miss)                        # K332: the letter's state - `close` [11] prints it itself
     for line in pet.get("problems") or ():
         miss.append(("🔴", line))
     for s in sp.secs:
         rel = W._rel(s["path"], cfg.root)
+        if s["data"] is not None and s["fields"].get("argues") and not (s.get("text") or "").strip():
+            # 🔴 K332 (Codex F-03, K331 row 3): three criteria «argued» by sections holding only their block - the
+            # letter assembled to 0 bytes and the filing closed ALL CLEAR. Declared is not written.
+            miss.append(("🔴", "%s argues %s and holds no text yet - declared, not written"
+                         % (rel, ", ".join(s["fields"]["argues"]))))
         if s["problem"]:
             miss.append(("🔴", "%s: %s" % (rel, "the file is missing" if s["problem"] == "missing"
                                            else W._PROBLEM[s["problem"]])))
@@ -655,6 +664,8 @@ def status(cfg, criterion=None, printer=print):
     else:
         _one(cfg, sp, rows[0], packs, printer)
     printer("")
+    if findings is not None:
+        findings.extend(m for m in miss if m not in own_state)
     if miss:
         miss.sort(key=lambda m: m[0] != "🔴")
         printer("before filing (%d):" % len(miss))
@@ -786,9 +797,13 @@ def _bank_add_command(address, packs, secs, cfg):
 
 
 # ------------------------------------------------------------------------------------------------ close [11]
-def close_lines(cfg):
+def close_lines(cfg, filing=False):
     """`krokai close` [11]: `(lines, ok)`, or None when the matter has no petition workspace. Gated (ok False): a broken
-    manifest, a section whose words are not in the letter `check` reads. Advisory: the criteria count."""
+    manifest, a section whose words are not in the letter `check` reads. Advisory: the criteria count.
+    🔴 K332 (Codex F-01 / F-03, K331 rows 1-3): under the FILING profile a workspace with no section, and every red
+    «before filing» item of `petition status` (a required prong or base argued nowhere, a section declared and not
+    written, evidence the matter does not hold, the criteria count below the category's minimum ...), gate too - an
+    empty NIW / O-1A workspace and three empty EB-1A sections closed ALL CLEAR. The default profile lists them, ungated."""
     ws = W.workspace_dir(cfg)
     if not ws or not os.path.isfile(os.path.join(ws, W.MANIFEST)):
         return None
@@ -797,6 +812,9 @@ def close_lines(cfg):
     if sp.load(quiet.append, need_category=False):
         return ["[11] petition workspace: %s  🔴" % (quiet[0].lstrip("🔴 ") if quiet else "it cannot be read")], False
     if not sp.secs:
+        if filing:
+            return ["[11] petition workspace: no section yet - under the filing profile nothing of the letter is "
+                    "written  🔴"], False
         return ["[11] petition workspace: no section yet"], True
     pet = _letter_state(cfg)
     lines, ok = [], True
@@ -815,5 +833,18 @@ def close_lines(cfg):
     if sp.cat:
         sev, line = _threshold(sp, sp.argued())
         if line:
-            lines.append("     %s (advisory)%s" % (line, "  🟡" if sev else ""))
+            lines.append("     %s (%s)%s" % (line, "see below" if filing and sev == "🔴" else "advisory",
+                                              "  🟡" if sev else ""))
+        got = []
+        status(cfg, printer=lambda _s: None, findings=got)
+        red = [m for sev2, m in got if sev2 == "🔴"]
+        if red and filing:
+            lines.append("[11] before filing (krokai petition status): %d red - gated under the filing profile  🔴"
+                         % len(red))
+            lines += ["      • %s" % m for m in red[:8]] + (["      ... and %d more" % (len(red) - 8)] if len(red) > 8
+                                                             else [])
+            ok = False
+        elif red:
+            lines.append("     before filing (krokai petition status): %d red - advisory here; `krokai close --filing` "
+                         "gates on them  🟡" % len(red))
     return lines, ok

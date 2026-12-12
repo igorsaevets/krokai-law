@@ -47,7 +47,7 @@ OK verified                     1       0       0       0
 | "the petition may be accompanied by at least three of the following:" 8 CFR 204.5(k)(3)(ii), the exceptional-ability evidence | **operator** — `may` 对 `must` |
 | "an endeavor in a STEM field is presumed to have national importance for the purposes of the waiver." *Matter of Dhanasar* | **not found** — 被引用的原文确实在硬盘上，但这些文字不在里面 |
 
-第四处引文——*Dhanasar* 的第一项要求（first prong）——在裁决中逐字存在。提交之前有三处发现需要审核：工具指出了差在哪里，而申请是否仍然成立，由你或你的律师来判断。`krokai close`，即回合结束检查，只有在一次 `check` 读取了当前版本的所有提交文件之后才会显示 ALL CLEAR。
+第四处引文——*Dhanasar* 的第一项要求（first prong）——在裁决中逐字存在。提交之前有三处发现需要审核：工具指出了差在哪里，而申请是否仍然成立，由你或你的律师来判断。`krokai close`，即回合结束检查，只有在一次 `check` 读取了当前版本的所有提交文件之后才会显示 ALL CLEAR，并且这一行会说明它覆盖了什么：提交文件中的引文——从不包括论证或整个材料包。
 
 **它不是律师，也不提供法律意见。** `verified` 意味着这些文字出现在你持有的原文副本中——不代表这条规则现行有效（[`verified` 不代表什么](#判定结果用大白话说)）。
 

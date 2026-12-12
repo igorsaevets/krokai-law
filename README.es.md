@@ -47,7 +47,7 @@ Las columnas son niveles (tiers), ordenados por lo que cuesta una cita textual e
 | "the petition may be accompanied by at least three of the following:" 8 CFR 204.5(k)(3)(ii), la evidencia de habilidad excepcional | **operator** — `may`, `must` |
 | "an endeavor in a STEM field is presumed to have national importance for the purposes of the waiver." *Matter of Dhanasar* | **not found** — la fuente citada SÍ está en disco y estas palabras no están en ella |
 
-La cuarta cita textual, el primer requisito de *Dhanasar*, está en la decisión palabra por palabra. Tres hallazgos que revisar antes de presentar: la herramienta indica qué difiere, y si la petición se sostiene es para que usted o su abogado lo juzguen. `krokai close`, la verificación de cierre de ronda, dice ALL CLEAR solo cuando un `check` ha leído cada documento presentado tal como está ahora.
+La cuarta cita textual, el primer requisito de *Dhanasar*, está en la decisión palabra por palabra. Tres hallazgos que revisar antes de presentar: la herramienta indica qué difiere, y si la petición se sostiene es para que usted o su abogado lo juzguen. `krokai close`, la verificación de cierre de ronda, dice ALL CLEAR solo cuando un `check` ha leído cada documento presentado tal como está ahora, y esa línea dice qué cubrió: las citas de los documentos presentados, nunca el argumento ni el paquete.
 
 **No es un abogado y no da consejos.** `verified` significa que las palabras están en su copia de la fuente — no que la norma siga vigente ([lo que `verified` no significa](#los-veredictos-en-palabras-simples)).
 

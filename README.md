@@ -62,7 +62,8 @@ answers. `REPORT.md` names what differs in each flagged quotation:
 The fourth quotation, the first prong of *Dhanasar*, is in the decision word for word. Three findings to
 review before filing: the tool names what differs, and whether the petition still holds is for you or
 your lawyer to judge. `krokai close`, the end-of-round check, says ALL CLEAR only when a `check` has read
-every filed document as it is now.
+every filed document as it is now, and that line names what it covered: the quotations of the filed
+documents - never the argument or the package.
 
 **It is not a lawyer and gives no advice.** `verified` means the words are in your copy of the source —
 not that the rule is still in force ([what `verified` does not mean](#the-verdicts-in-plain-words)).

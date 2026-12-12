@@ -35,7 +35,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `krokai labels skill` prints it). Short on purpose: label with the command, the original once, a refusal is the
   answer, print web pages to PDF instead of a screenshot.
 
+### Changed
+- **`close`'s last line says what a clean result covers** (K332, K241). It was a bare «ALL CLEAR», which a non-lawyer
+  reads as «ready to file». It now reads «ALL CLEAR for krokai's checks (filing profile): 12 quotation(s) in 2 filed
+  document(s) hold against the sources on disk and the exhibits they cite. Not checked: the argument, statements
+  without quotation marks, the forms and the package - that is a lawyer's review.» (the default profile names itself
+  and points to `close --filing`). With no quotation of a filed document checked there is no ALL CLEAR: the default
+  profile still exits 0 there, with a 🟡 line that says nothing was checked. Exit codes of the default profile are
+  unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
+
 ### Fixed
+- **Under the filing profile, nothing checked is no longer a pass** (K332; an outside audit's first finding,
+  re-measured on invented matters). `check --filing` exited 0 and `close --filing` printed ALL CLEAR on an empty
+  EB-2 NIW or O-1A petition workspace, on three EB-1A sections declared and never written, on a letter kept only in
+  `research/` (tier C), on a filed letter in PDF - damaged, valid with an invented quotation, or scanned - on a letter
+  citing an exhibit no file holds, and after `check --strict-address` had exited 5. Now, under filing: no quotation in
+  a tier A document (krokai's own bank, queue and register aside) and an exhibit cited with no file are NOT CHECKED
+  (exit 4); a document of tiers A+B in a format `check` does not read is NOT READ (exit 3) unless a .docx / .md / .txt
+  of the same name stands beside it; `close --filing` gates a workspace with no section and every red item of
+  `petition status` - which now names a section that declares a criterion and holds no text; `--strict-address` is
+  written into the report and the record before they are kept, and `close` reads it (gated under filing, 🟡
+  otherwise); `close --filing` with no check recorded is red. Every surface shows the same decision; the default
+  profile's codes are unchanged (a .pdf beside the drafts is still named, never gated, there).
 - **`krokai labels`: what the K330b review found, each reproduced on an invented PDF first** (K330c). `labels add`
   set a label under an annotation (a white one hid half of it; a print-only one shows on paper alone), across a light
   rule the pixel test read as paper, and black on a dark page; it labelled an owner-password file (it opens without

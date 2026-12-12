@@ -5945,7 +5945,7 @@ def suite_k027_markers(tmp):
     rc, out = run("close", "--dir", matter)
     ok("k027: once a person has closed every filed marker and a check has named it, close is clear "
        "again (tier C notes are listed, never gated)",
-       rc == 0 and "tiers B+C: 1 open in 1 file(s)" in out and "ALL CLEAR" in out, out[-400:])
+       rc == 0 and "tiers B+C: 1 open in 1 file(s)" in out and _k332_closed_clear(out), out[-400:])
 
 
 def suite_k028_editions(tmp):
@@ -17246,8 +17246,8 @@ def suite_k052_placeholders(tmp):
     w(os.path.join("case", "cover.md"), cover % "March 3, 2026")
     rc3, out3 = run("check", "--dir", matter, "--out", os.path.join(tmp, "k052o2"))
     rc4, out4 = run("close", "--dir", matter)
-    ok("k052: filled, the draft keeps only the quoted slot (🟡) and close comes back ALL CLEAR (the green path)",
-       rc3 == 0 and "🔴 case/cover.md" not in out3 and rc4 == 0 and "ALL CLEAR" in out4
+    ok("k052: filled, the draft keeps only the quoted slot (🟡) and close comes back clear (the green path)",
+       rc3 == 0 and "🔴 case/cover.md" not in out3 and rc4 == 0 and _k332_closed_clear(out4)
        and "[8] unfilled placeholders in filed documents (tier A): 0 in 0 file(s)  OK" in out4, out4[-600:])
 
 
@@ -17543,7 +17543,7 @@ def suite_k225_close_record(tmp):
     rc2, out2 = run("close", "--dir", m)
     ok("k225: check leaves its record in the matter; close after it reads every filed document as it stands - "
        "ALL CLEAR (the green path)",
-       rc1 == 0 and os.path.isfile(rec_p) and rc2 == 0 and out2.rstrip().endswith("ALL CLEAR")
+       rc1 == 0 and os.path.isfile(rec_p) and rc2 == 0 and _k332_all_clear(out2)
        and head + ": read every one as it stands (" in out2 and "nothing flagged, nothing uncheckable  OK" in out2,
        out1[-300:] + " || " + out2[-500:])
     try:
@@ -17562,7 +17562,7 @@ def suite_k225_close_record(tmp):
     shutil.copyfile(os.path.join(m, "case", "draft.md"), os.path.join(m, "case", "v2.md"))
     rc, out = run("close", "--dir", m)
     ok("k225: a filed document copied unchanged under a new name is matched by its bytes - still ALL CLEAR",
-       rc == 0 and out.rstrip().endswith("ALL CLEAR") and "nothing flagged, nothing uncheckable  OK" in out, out[-400:])
+       rc == 0 and _k332_all_clear(out) and "nothing flagged, nothing uncheckable  OK" in out, out[-400:])
 
     w(m, os.path.join("case", "draft.md"), good + "A sentence added after the check.\n")
     rc, out = run("close", "--dir", m)
@@ -17598,7 +17598,7 @@ def suite_k225_close_record(tmp):
         repaired = False
     rc, out = run("close", "--dir", m)
     ok("k225: check replaces an unreadable marker record even with no marker left - close is clear again",
-       repaired and rc == 0 and out.rstrip().endswith("ALL CLEAR"), out[-400:])
+       repaired and rc == 0 and _k332_all_clear(out), out[-400:])
 
     # [6]: an error that is not the law register's printed NOTHING. In-process, through the CLI's own entry point.
     import contextlib
@@ -17636,8 +17636,8 @@ def suite_k225_close_record(tmp):
     f = os.path.join(tmp, "k225f")
     run("init", f)
     rc, out = run("close", "--dir", f)
-    ok("k225: a fresh matter (its empty QUOTE-BANK.md is filed tier) closes ALL CLEAR - [9] has nothing to ask for",
-       rc == 0 and head + ": no filed document holds a quotation yet  OK" in out and out.rstrip().endswith("ALL CLEAR"),
+    ok("k225: a fresh matter (its empty QUOTE-BANK.md is filed tier) closes with exit 0 and says no quotation was checked (K332) - [9] has nothing to ask for",
+       rc == 0 and head + ": no filed document holds a quotation yet  OK" in out and (out.rstrip().splitlines() or [""])[-1].startswith("🟡 nothing above is gated, and no quotation of a filed document was checked"),
        out[-400:])
 
 
@@ -17763,14 +17763,15 @@ def suite_k226b_filing_decision(tmp):
                               detail="the span follows «the commenters argued» - check")), "filing"),
                  code(res(row("VERIFIED", zone={"zone": "opinion"})), "filing")] == [1, 1, 0, 0])
     chk("k226b: filing - EOIR «differs» in A+B needs a human; tier C or another status does not",
-        lambda: [code(res(decisions={"cites": [cite()]}), "filing"),
-                 code(res(decisions={"cites": [cite(tier="C")]}), "filing"),
-                 code(res(decisions={"cites": [cite(status="newer")]}), "filing")] == [1, 0, 0])
+        lambda: [code(res(row("VERIFIED"), decisions={"cites": [cite()]}), "filing"),
+                 code(res(row("VERIFIED"), decisions={"cites": [cite(tier="C")]}), "filing"),
+                 code(res(row("VERIFIED"), decisions={"cites": [cite(status="newer")]}), "filing")] == [1, 0, 0])
     chk("k226b: filing - a placeholder `close` [8] refuses (tier A, outside a quotation) needs a human; a blank, one "
-        "inside a quotation and tier B do not", lambda: [code(res(placeholders={"found": [p]}), "filing") for p in (
+        "inside a quotation and tier B do not", lambda: [code(res(row("VERIFIED"), placeholders={"found": [p]}), "filing") for p in (
             slot(), slot(kind="blank"), slot(in_quote=True), slot(tier="B"))] == [1, 0, 0, 0])
     chk("k226b: filing - an open marker in a filed document needs a human; tier B does not", lambda: [
-        code(res(markers={"open": [{"tier": t, "gap": 0, "conflict": 1}]}), "filing") for t in ("A", "B")] == [1, 0])
+        code(res(row("VERIFIED"), markers={"open": [{"tier": t, "gap": 0, "conflict": 1}]}), "filing")
+        for t in ("A", "B")] == [1, 0])
     chk("k226b: filing keeps an address out - a clean quotation with no citation beside it changes nothing",
         lambda: code(res(row("VERIFIED", address={"status": "NO_NEARBY_CITATION"})), "filing") == 0)
     chk("k226b: a row counts once, under its first reason - a pincite AND a headnote on one quotation = 1 to fix",
@@ -17928,7 +17929,7 @@ def suite_k226b_filing_decision(tmp):
     chk("k226b: close after check --filing reads the recorded profile - [9] OK under filing and ALL CLEAR",
         lambda: (rcc == 0 and "profile filing (the last check ran under it): nothing to fix, nothing unchecked; 1 "
                               "evidence quotation(s) passed - their own exhibit holds them  OK" in outc
-                 and outc.rstrip().endswith("ALL CLEAR"), outc[-600:]))
+                 and _k332_all_clear(outc), outc[-600:]))
     chk("k226b: ... while the same matter under compat stays 🟡, not gated (close after check --strict)",
         lambda: (rc == 0 and "and left 1 quotation(s) for a human, 0 not checkable  🟡" in out
                  and "Under the filing profile" not in out, out[-500:]))
@@ -25130,9 +25131,9 @@ def suite_k264_dates(tmp):
     w(m3, ".krokai/law_registry.json", json.dumps({"k|9905": {"address": "Rule 9905", "path": "law/9905-fresh.md",
                                                                "fetched_at": "2026-01-02T08:00:00"}}))
     rc7, out7 = run("close", "--dir", m3)
-    ok("k264: close [10] is never gated - an old law file leaves ALL CLEAR and exit 0; no law / all fresh read OK",
+    ok("k264: close [10] is never gated - an old law file leaves close clear (exit 0); no law / all fresh read OK",
        rc7 == 0 and "[10] law dates (advisory): 1 of 1 law file(s) not confirmed at the publisher within 20 days" in out7
-       and "\nALL CLEAR" in out7 and D.close_line(cfg)[1] is False
+       and _k332_closed_clear(out7) and D.close_line(cfg)[1] is False
        and empty_line == ("[10] law dates (advisory): no law file yet  OK", False)
        and fresh_line == ("[10] law dates (advisory): every law file confirmed within 20 days  OK", False),
        (rc7, out7[-500:], empty_line, fresh_line))
@@ -26018,6 +26019,215 @@ def _k330b_pdf(fitz, path, kind, password=None):
     d.close()
 
 
+def _k332_all_clear(out):
+    """K332: `close`'s clean last line names its scope - «ALL CLEAR for krokai's checks (<profile>): ...»; the pins
+    before K332 matched a bare «ALL CLEAR»."""
+    return (out.rstrip().splitlines() or [""])[-1].startswith("ALL CLEAR for krokai's checks (")
+
+
+def _k332_closed_clear(out):
+    """K332: `close` with nothing to decide - ALL CLEAR with its scope, or, when no quotation of a filed document was
+    checked, the 🟡 line that says so (exit 0 under the default profile; never a bare «ALL CLEAR»)."""
+    last = (out.rstrip().splitlines() or [""])[-1]
+    return last.startswith("ALL CLEAR for krokai's checks (") or last.startswith(
+        "🟡 nothing above is gated, and no quotation of a filed document was checked")
+
+
+def suite_k332_close_scope(tmp):
+    """K332 (Codex's audit of 2026-12-11 F-01 / F-03 / F-04 / F-05 / F13, re-measured by K331 on `2ea0fc4` and on
+    `e333128`): `check --filing` 0 and `close --filing` «ALL CLEAR» where nothing was checked - an empty NIW / O-1A
+    workspace, EB-1A sections declared and never written, the letter kept in tier C only, the filed letter in PDF, an
+    exhibit cited with no file, a `--strict-address` run that exited 5. Under filing each is not a pass now; the
+    default profile keeps its codes; the last line of `close` says what a clean result covers (K241)."""
+    import json
+    import subprocess as _sp
+    from krokai import decision as D
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def last(out):
+        lines = [ln for ln in out.splitlines() if ln.strip()]
+        return lines[-1] if lines else ""
+
+    def w(m, rel, text):
+        p = os.path.join(m, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
+           "eligibility at the time of filing and at every later stage of the review.")
+    good = ('As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved unless the '
+            'applicant establishes eligibility at the time of filing."\n')
+    bare = '"No application for adjustment of status shall be approved unless the applicant establishes eligibility."\n'
+
+    def mk(name):
+        m = os.path.join(tmp, "k332-" + name)
+        rc, out = run("init", m)
+        if rc != 0:
+            return None
+        w(m, os.path.join("law", "8USC-1255.md"), law)
+        idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
+        w(m, os.path.join("law", "INDEX.md"), idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+        return m
+
+    def chk_(m, *extra):
+        return run("check", "--dir", m, "--out", os.path.join(m, "out-%d" % len(os.listdir(m))), *extra)
+
+    # ---- the decision itself, synthetic: filing counts the new facts, compat keeps its codes byte for byte
+    def res(*rows, **kw):
+        out = {"rows": list(rows), "unread": [], "facts": {"refs": []}, "decisions": {"cites": []},
+               "placeholders": {"found": []}, "markers": {"open": [], "gone": []}}
+        out.update(kw)
+        return out
+
+    def row(file="case/l.md", tier="A"):
+        return {"verdict": "VERIFIED", "sites": [{"tier": tier, "file": file}], "kind": "", "detail": "", "quote": "q"}
+
+    fmt = [{"tier": "A", "file": "case/l.pdf", "kind": "format", "why": "fixture"}]
+    cases = [
+        ("nothing at all", res(), 0, 4, {"nothing_filed": 1}),
+        ("a quotation in tier C only", res(row("research/x.md", "C")), 0, 4, {"nothing_filed": 1}),
+        ("only the bank's quotation", res(row("case/QUOTE-BANK.md"), own_files=["case/QUOTE-BANK.md"]), 0, 4,
+         {"nothing_filed": 1}),
+        ("a fact reference in tier A", res(facts={"refs": [{"verdict": "fixture-green", "tier": "A",
+                                                            "file": "case/l.md"}]}), 0, 0, {}),
+        ("a PDF with no twin", res(row(), unread=fmt), 0, 3, {}),
+        ("a PDF beside its read twin", res(row(), unread=fmt, per_file=[["A", "case/l.md", 1]]), 0, 0, {}),
+        ("an exhibit cited with no file", res(row(), exhibit_refs={"cited_no_file": ["Q-77"]}), 0, 4,
+         {"exhibit_no_file": 1}),
+        ("a clean filed quotation", res(row()), 0, 0, {})]
+    got = [(n, D.decide(r, "compat")["code"], D.decide(r, "filing")["code"], D.decide(r, "filing")["not"])
+           for n, r, _c, _f, _w in cases]
+    ok("k332: the filing decision counts nothing checked (tier A empty, tier C only, the bank alone), a PDF with no read "
+       "twin (exit 3) and an exhibit cited with no file (4); a fact reference is examined; compat codes unchanged",
+       got == [(n, c, f, wn) for n, _r, c, f, wn in cases], got)
+
+    # ---- the K331 states through the real CLI
+    m = mk("niw")
+    if m is None:
+        ok("k332: init failed - the CLI pins were skipped", False)
+        return
+    rc0, out0 = run("petition", "init", "eb2-niw", "--dir", m)
+    rc1, out1 = chk_(m, "--filing")
+    rc2, out2 = run("close", "--dir", m, "--filing")
+    chk_(m)
+    rc3, out3 = run("close", "--dir", m)
+    ok("k332: an empty NIW workspace - check --filing 4 (nothing examined), close --filing 1 ([11] no section is red), "
+       "no ALL CLEAR; the default close keeps exit 0 and says no filed quotation was checked",
+       rc0 == 0 and rc1 == 4 and "filing with nothing krokai examined" in out1 and rc2 == 1
+       and "[11] petition workspace: no section yet - under the filing profile nothing of the letter is written  🔴"
+       in out2 and "ALL CLEAR" not in out2 + out3 and rc3 == 0
+       and last(out3).startswith("🟡 nothing above is gated, and no quotation of a filed document was checked"),
+       "%s %s %s | %s || %s" % (rc1, rc2, rc3, out2[-400:], last(out3)))
+
+    m = mk("eb1a")
+    w(m, os.path.join("exhibits", "A-1 note.txt"), "A short note about rain on a spring morning in a coastal town.\n")
+    run("petition", "init", "eb1a", "--dir", m)
+    for crit in ("awards", "membership", "judging"):
+        run("petition", "choose", crit, "--evidence", "A-1", "--dir", m)
+    run("petition", "assemble", "--dir", m)
+    rs, outs = run("petition", "status", "--dir", m)
+    chk_(m, "--filing")
+    rc2, out2 = run("close", "--dir", m, "--filing")
+    chk_(m)
+    rc3, out3 = run("close", "--dir", m)
+    ok("k332: three EB-1A sections declared on one exhibit and never written - status names each red (declared, not "
+       "written), close --filing gates on status's reds; the default close lists them as advisory",
+       rs == 0 and outs.count("and holds no text yet - declared, not written") == 3 and rc2 == 1
+       and "[11] before filing (krokai petition status): 3 red - gated under the filing profile  🔴" in out2
+       and "ALL CLEAR" not in out2 and "3 red - advisory here; `krokai close --filing` gates on them  🟡" in out3,
+       "%s %s | %s || %s" % (rs, rc2, out2[-500:], out3[-300:]))
+
+    m = mk("tierc")
+    w(m, os.path.join("research", "FINAL-LETTER.md"), good)
+    rc1, out1 = chk_(m, "--filing")
+    rc2, out2 = chk_(m, "--strict")
+    rc3, out3 = run("close", "--dir", m, "--filing")
+    ok("k332: the letter kept in tier C only - check --filing 4 (nothing examined in tier A), check --strict still 0 "
+       "(compat), close --filing 1",
+       rc1 == 4 and "filing with nothing krokai examined" in out1 and rc2 == 0 and rc3 == 1 and "ALL CLEAR" not in out3,
+       "%s %s %s | %s" % (rc1, rc2, rc3, out1[-400:]))
+
+    m = mk("pdf")
+    with io.open(os.path.join(m, "case", "letter.pdf"), "wb") as fh:
+        fh.write(b"%PDF-1.4\n% K332 fixture - check reads no PDF in a drafts folder\n")
+    pdf_line = "not read: case/letter.pdf - a document of tiers A+B `check` did not read is never a pass under filing"
+    rc1, out1 = chk_(m, "--filing")
+    rc2, out2 = chk_(m, "--strict")
+    rc3, out3 = run("close", "--dir", m, "--filing")
+    w(m, os.path.join("case", "letter.md"), good)
+    rc4, out4 = chk_(m, "--filing")
+    rc5, out5 = run("close", "--dir", m, "--filing")
+    ok("k332: a filed PDF with no twin - check --filing 3 and names it, check --strict 0 (K109's compat), close --filing "
+       "1; with letter.md beside it the twin is read - 0, and close --filing says what the clean result covers",
+       rc1 == 3 and pdf_line in out1 and rc2 == 0 and rc3 == 1 and "ALL CLEAR" not in out3
+       and rc4 == 0 and pdf_line not in out4 and rc5 == 0
+       and last(out5).startswith("ALL CLEAR for krokai's checks (filing profile): 1 quotation(s) in 1 filed document(s)"
+                                 " hold against the sources on disk and the exhibits they cite.")
+       and "Not checked: the argument" in last(out5) and "ready to file" not in out5,
+       "%s %s %s %s %s | %s || %s" % (rc1, rc2, rc3, rc4, rc5, out1[-300:], last(out5)))
+
+    m = mk("exh")
+    w(m, os.path.join("case", "letter.md"), good + "\nThe award is shown at Exhibit A-77.\n")
+    w(m, os.path.join("exhibits", "A-1 note.txt"), "A short note.\n")
+    o = os.path.join(m, "out-exh")
+    rc1, out1 = run("check", "--dir", m, "--filing", "--out", o)
+    rc2, out2 = chk_(m, "--strict")
+    rc3, out3 = run("close", "--dir", m, "--filing")
+    try:
+        rj = json.loads(io.open(os.path.join(o, "result.json"), encoding="utf-8").read())["decision"]["filing"]["code"]
+        rr = json.loads(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8").read())
+        rr = rr["decision"]["filing"]["code"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        rj = rr = repr(exc)
+    w(m, os.path.join("exhibits", "A-77 award.txt"), "The award certificate.\n")
+    rc4, out4 = chk_(m, "--filing")
+    ok("k332: a letter citing an exhibit no file holds - check --filing 4 and names it (result.json and the record "
+       "carry the same code), check --strict 0, close --filing 1; with the file added, 0",
+       rc1 == 4 and "exhibit ids cited with no file: A-77" in out1 and rj == 4 and rr == 4 and rc2 == 0
+       and rc3 == 1 and "ALL CLEAR" not in out3 and rc4 == 0,
+       "%s %s %s %s %s %s | %s" % (rc1, rj, rr, rc2, rc3, rc4, out1[-400:]))
+
+    m = mk("addr")
+    w(m, os.path.join("case", "letter.md"), "The rule reads: " + bare)
+    rc0, out0 = chk_(m, "--filing")
+    rc1, out1 = chk_(m, "--filing", "--strict-address")
+    try:
+        sa = json.loads(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8").read())
+        sa = sa["decision"]["strict_address"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        sa = repr(exc)
+    rc2, out2 = run("close", "--dir", m, "--filing")
+    rc4, _o4 = chk_(m, "--strict-address")
+    rc3, out3 = run("close", "--dir", m)
+    ok("k332: --strict-address exit 5 is in the record now - close --filing 1 names it, the default close 0 with 🟡 "
+       "(never ALL CLEAR); the same letter without the flag still checks 0",
+       rc0 == 0 and rc1 == 5 and sa == {"asked": True, "missing": 1} and rc2 == 1
+       and "was asked --strict-address and found 1 filed-tier quotation(s) with no checkable address (exit 5)  🔴" in out2
+       and rc4 == 5 and rc3 == 0 and last(out3).startswith("🟡 nothing above is gated, but the quotations are not all "
+                                                          "clear"),
+       "%s %s %s %s %s | %s || %s" % (rc0, rc1, sa, rc2, rc3, out2[-400:], last(out3)))
+
+    m = mk("fresh")
+    rc1, out1 = run("close", "--dir", m, "--filing")
+    w(m, os.path.join("case", "letter.md"), good)
+    chk_(m)
+    rc2, out2 = run("close", "--dir", m)
+    ok("k332: close --filing on a matter no check has run is red ([9] no record); after a check the default close "
+       "says what it covers and sends to --filing - no bare ALL CLEAR",
+       rc1 == 1 and "no record of a check in this matter  🔴" in out1 and "run `krokai check --filing`" in out1
+       and rc2 == 0 and last(out2).startswith("ALL CLEAR for krokai's checks (default profile): 1 quotation(s) in 1 "
+                                              "filed document(s) hold against the sources on disk.")
+       and last(out2).endswith("`krokai close --filing` also asks each evidence quotation of its own exhibit."),
+       "%s %s | %s || %s" % (rc1, rc2, out1[-300:], last(out2)))
+
+
 def suite_k330c_labels(tmp):
     """K330c: the K330b panel's findings that a probe reproduced, each pinned. `labels add` refuses an owner-password,
     a signed and a layered file; keeps a label off annotations, light rules and dark grounds; keeps another tool's
@@ -26617,6 +26827,7 @@ def main():
         suite_k264_dates(tmp)
         suite_k330b_labels(tmp)
         suite_k330c_labels(tmp)
+        suite_k332_close_scope(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

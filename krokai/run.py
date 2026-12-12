@@ -285,6 +285,12 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     docs = []                                   # K027: every draft as read, for the marker pass
     shas = {}                                   # K225: each draft's sha256 as read; `close` walks `iter_drafts` too
     pet = {}                                    # K266b: which petition sections the letter holds, for the line below
+    own = []                                    # K332: krokai's own files in tier A - never «a filed document»
+    for k in ("bank", "queue", "fabrication_register"):
+        try:
+            own.append(os.path.relpath(cfg.abs(cfg[k]), cfg.root))
+        except (KeyError, TypeError, ValueError):   # not configured, or on another drive (E-1098) - never a draft rel
+            pass
     for t, p in iter_drafts(cfg, only=only, petition=pet):
         if only and only.lower() not in p.lower():
             continue
@@ -519,7 +525,26 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "packs": packs, "mixed": mixed_provisions(rows, packs),
             "seconds": round(time.time() - t0, 1),
             "draft_sha256": shas,                                 # K225: `check`'s record for `close`
+            "own_files": own,                                     # K332: tier A files krokai keeps, not filed ones
+            "exhibit_refs": _exhibit_refs(cfg, docs, own),        # K332: ids tier A cites with no file
             "tier_labels": {t: l for t, l, _p in cfg.draft_tiers}}
+
+
+def _exhibit_refs(cfg, docs, own):
+    """K332: {documents, cited_no_file} - the exhibit ids the tier A documents this run read cite with no file under
+    casefile.json «exhibits», by `check-exhibits`' own engine (`exhibit_check.reconcile`: one home of «referenced, no
+    file», series, aliases and lists). Read-only and file names only (0.1 s on a real package, K332). A failure is
+    named in the result, never a silent «nothing missing»."""
+    own = {os.path.normcase(f) for f in own}
+    paths = [os.path.join(cfg.root, rel) for t, rel, _b, _m in docs if t == "A" and os.path.normcase(rel) not in own]
+    if not paths:
+        return {"documents": 0, "cited_no_file": []}
+    from .exhibit_check import reconcile
+    try:
+        r = reconcile(paths, [cfg.abs(d) for d in cfg["exhibits"] or () if os.path.isdir(cfg.abs(d))])
+    except Exception as exc:                                              # noqa: BLE001 - named, never a pass
+        return {"documents": len(paths), "cited_no_file": ["(not read: %s)" % type(exc).__name__]}
+    return {"documents": len(paths), "cited_no_file": sorted(r.get("cited_no_file") or ())}
 
 
 # Verdicts that read as "this quotation is fine" for the purposes of the pairing below.
@@ -1586,6 +1611,8 @@ def write_report(res, cfg, out_dir, lang="en"):
                "grid": grid, "per_file": res["per_file"],
                "not_examined": res.get("not_examined") or [],
                "unread": res.get("unread") or [],                                          # K109
+               "own_files": res.get("own_files") or [],                                    # K332
+               "exhibit_refs": res.get("exhibit_refs") or {},                              # K332
                "corpus_not_read": res.get("not_read") or [],                               # K089b: SOURCES not read
                "packs_not_loaded": res.get("packs_not_loaded") or [],                      # K192
                "markers": {k: (res.get("markers") or {}).get(k) or [] for k in ("open", "gone")},

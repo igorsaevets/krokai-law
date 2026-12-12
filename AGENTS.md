@@ -38,8 +38,12 @@ check --filing             the FILING decision as the exit code (or «decision_p
                            opinion's words, EOIR «differs», a placeholder `close`
                            refuses or an open marker -> 1; no exhibit answered, or only
                            picture pages / an OCR layer did, or a deleted pin -> 4, NOT
-                           CHECKED - a removed exhibit never passes. Every check prints
-                           both decisions; `close --filing` gates [9] on the recorded one
+                           CHECKED - a removed exhibit never passes. Nothing checked is
+                           never a pass either: no quotation in tier A (the letter kept
+                           in research/) or an exhibit cited with no file -> 4; a filed
+                           .pdf with no .docx / .md / .txt of its name beside it -> 3.
+                           Every check prints both decisions; `close --filing` gates [9]
+                           on the recorded one
 check --judge <channel>    opt-in: an HTTP channel's model reads each clean filed
                            quotation against its passage; its doubts go FIRST in part 2
                            of READING-LIST.md. Order only - never a verdict, a REPORT.md
@@ -167,7 +171,11 @@ labels add <pdf> --text "Exhibit A-1" --out <new folder>
 labels audit <folder>      a package someone else labelled: text hidden under white bands at
                            the page edges, pages labelled twice, pages with margin text only
 close                      end-of-round checks; ALL CLEAR only when a `check`
-                           read every filed document as it is now
+                           read every filed document as it is now - and the line says
+                           what it covered (the filed quotations), never «ready to
+                           file». `close --filing` also gates a petition workspace with
+                           no section or a red `petition status` item, and a check
+                           whose --strict-address failed
 gate <file>                outbound check for secrets and personal identifiers,
                            BEFORE pasting anything into another AI
 doctor --probe-sites       live probe of the four known-good publisher URLs; the ONLY

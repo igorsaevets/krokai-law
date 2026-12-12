@@ -38,6 +38,27 @@ and shared letters (measured false fires, K180c / K222e / K268c), the network ad
 validity or applicability, and a filing check must not need the network), the reading aids (OCR layers, copies,
 pictures, left-out files: «a clean one may rest on a misread digit, a flagged one may BE the misread»).
 
+🔴 K332 - NOTHING CHECKED IS NEVER A PASS under filing (Codex's audit of 2026-12-11, F-01 / F-04 / F-05 / F13, each
+re-measured by K331 on `2ea0fc4` and again on `e333128`: `check --filing` 0 and `close --filing` «ALL CLEAR» on an empty
+petition workspace, on a letter kept only in tier C, on a filed letter in PDF - damaged, valid with an invented
+quotation, scanned - and on a letter citing an exhibit no file holds). The filing decision quantifies over the filed
+documents' quotations; over an empty set it decided nothing, and «0 to fix» read as a pass. Three facts now count
+under filing, never under compat (whose codes stay byte for byte):
+- `nothing_filed` (not checked): no quotation of 45+ characters in a tier A document - krokai's own bank, queue and
+  fabrication register aside (`init` puts them in tier A; a banked quotation is not a filed one) - and no tier A+B
+  document left unread (that one says more). The K316 field study saw a real agent keep its deliverable in tier C.
+- a file in a format `check` does not read (a .pdf ...) in tiers A+B is a document NOT READ (exit 3), unless a document
+  `check` read stands beside it under the same name (`letter.pdf` beside `letter.docx`): K109 kept such files out of
+  the exit code because a printed copy sits beside its checked source, and with no twin there is no checked source -
+  the PDF is the only copy of that document (K331: a valid PDF letter holding an invented quotation passed).
+- `exhibit_no_file` (not checked): an exhibit id a tier A document cites with no file under «exhibits» - read by
+  `check-exhibits`' own engine (`exhibit_check.reconcile`), the deleted-evidence rule above for a reference with no
+  quotation beside it. Measured on two real-matter copies (K332): every cited id read «no file» on both - one package
+  whose exhibit file names the reader does not take, one copy made without its exhibits - and under filing both were
+  red already for the same reader's reason (their evidence quotations had no answer): a reason more, not a verdict.
+`--strict-address` stays its own exit code (5) and its own record (`strict_address`, written before the report and the
+record now): an optional policy is never folded into the decision of a run that did not ask for it.
+
 Not here: acknowledgments of a false alarm (BACKLOG K295 - no false block a user could not pass honestly was measured),
 a manifest of the sources and exhibits a run read (K197): a decision stands on the evidence as it was when `check` read
 it - after an exhibit changes, `check` again.
@@ -63,7 +84,7 @@ STRUCTURAL = ("headnote", "separate")         # `verify.SPEAKER_KINDS` minus the
 
 # Why a row or a document fact needs a human, and why one is NOT CHECKED - the order a row takes its first reason in.
 FIX = ("law", "evidence", "evidence_flagged", "pincite", "zone", "fact", "eoir", "placeholder", "marker")
-NOT = ("no_source", "evidence_unanswered", "evidence_pictures", "no_pin")
+NOT = ("no_source", "evidence_unanswered", "evidence_pictures", "no_pin", "exhibit_no_file", "nothing_filed")
 LABEL = {
     "law": "law quotations flagged",
     "evidence": "evidence quotations flagged (a law corpus was never going to hold them)",
@@ -78,6 +99,9 @@ LABEL = {
     "evidence_unanswered": "evidence quotations no exhibit answered for (none attached, no file, no text)",
     "evidence_pictures": "evidence quotations flagged where their exhibit has picture pages or an OCR layer",
     "no_pin": "quotations under a bound citation with no pincite, their words not on its first page",
+    "exhibit_no_file": "exhibit ids the filed documents cite with no file under «exhibits»",
+    "nothing_filed": "filing with nothing krokai examined: no quotation of 45+ characters in a tier A document (its "
+                     "own bank, queue and register aside)",
 }
 WHERE = {                                     # the REPORT.md section that lists each one
     "law": "the verdict sections below", "evidence": "«Asked of its exhibit»",
@@ -86,12 +110,17 @@ WHERE = {                                     # the REPORT.md section that lists
     "eoir": "«Decisions cited (I&N Dec.)»", "placeholder": "«Unfilled placeholders»", "marker": "the markers section",
     "no_source": "the verdict sections below", "evidence_unanswered": "«Asked of its exhibit»",
     "evidence_pictures": "«Asked of its exhibit»", "no_pin": "«Pincite and printed page disagree»",
+    "exhibit_no_file": "this section, below", "nothing_filed": "this section, below",
 }
 DO = {
     "evidence_unanswered": "put the exhibit reference right after the quotation, the exhibit's file under «exhibits»",
     "evidence_pictures": "read the page image - the difference may be the picture's or the OCR's, not the drafter's",
     "no_pin": "add the page the words stand on to the citation",
     "no_source": "download the cited source (`krokai library --suggest-fetches`)",
+    "exhibit_no_file": "put the exhibit's file under «exhibits» (its id in the file name) or correct the reference - "
+                       "`krokai check-exhibits` lists every reference",
+    "nothing_filed": "keep the letter you file in tier A (the «case» folder) as .docx, .md or .txt - a filing that "
+                     "quotes nothing gets no verdict from krokai",
 }
 
 
@@ -215,17 +244,57 @@ def decide(res, profile="compat"):
     fix["fact"] = _facts_red(res)
     if profile == "filing":
         fix["eoir"], fix["placeholder"], fix["marker"] = _eoir_differs(res), _placeholders(res), _markers(res)
-    unread = sum(1 for u in res.get("unread") or () if u.get("tier") in ("A", "B") and u.get("kind") != "format")
+    # K332: under filing a format file counts as NOT READ unless a document `check` read has its name in its folder.
+    read = {_stem(e[1]) for e in res.get("per_file") or () if (e[0] or "")[:1] in ("A", "B")}
+    unread_files = [u.get("file") for u in res.get("unread") or () if u.get("tier") in ("A", "B") and (
+        u.get("kind") != "format" or (profile == "filing" and _stem(u.get("file")) not in read))]
+    unread = len(unread_files)
+    filed = _filed(res)
+    missing = sorted((res.get("exhibit_refs") or {}).get("cited_no_file") or ())
+    if profile == "filing":
+        nc["exhibit_no_file"] = len(missing)
+        nc["nothing_filed"] = int(not filed["quotations"] and not filed["facts"] and not unread)
     to_fix, not_checked = sum(fix.values()), sum(nc.values())
-    return {"profile": profile, "code": _code(to_fix, unread, not_checked), "to_fix": to_fix,
-            "not_checked": not_checked, "unread": unread, "passed": passed,
-            "fix": {k: n for k, n in fix.items() if n}, "not": {k: n for k, n in nc.items() if n}}
+    out = {"profile": profile, "code": _code(to_fix, unread, not_checked), "to_fix": to_fix,
+           "not_checked": not_checked, "unread": unread, "passed": passed,
+           "fix": {k: n for k, n in fix.items() if n}, "not": {k: n for k, n in nc.items() if n}, "filed": filed}
+    if profile == "filing":
+        out["unread_files"] = unread_files[:SHOWN]
+        out["exhibits_no_file"] = missing[:SHOWN]
+    return out
 
 
-def both(res, profile="compat"):
-    """{profile, compat, filing}: the decision of the profile that gates this run, and the other's beside it - every run
-    prints the filing decision's line, and `close --filing` reads it from a compat run's record."""
-    return {"profile": profile, "compat": decide(res, "compat"), "filing": decide(res, "filing")}
+SHOWN = 20                                    # names a decision keeps of a list; the counts above are whole
+
+
+def _stem(rel):
+    return os.path.normcase(os.path.splitext(rel or "")[0])
+
+
+def _filed(res):
+    """K332: {quotations, documents} of tier A outside krokai's own files (`res["own_files"]`: the bank, the queue, the
+    fabrication register) - what the last line of `close` says the clean result covers."""
+    own = {os.path.normcase(f) for f in res.get("own_files") or ()}
+
+    def mine(s):
+        return (s.get("tier") or "")[:1] == "A" and os.path.normcase(s.get("file") or "") not in own
+    docs = {os.path.normcase(e[1]) for e in res.get("per_file") or () if (e[0] or "")[:1] == "A"
+            and os.path.normcase(e[1]) not in own}
+    refs = res.get("facts")
+    refs = refs.get("refs") if isinstance(refs, dict) else refs
+    return {"quotations": sum(1 for r in res.get("rows") or () if any(mine(s) for s in r.get("sites") or ())),
+            # a sentence held to a banked fact ([F-001]) is examined too - a letter of such sentences is not «nothing»
+            "facts": sum(1 for f in refs or () if isinstance(f, dict) and mine(f)),
+            "documents": len(docs)}
+
+
+def both(res, profile="compat", strict_address=None):
+    """{profile, compat, filing, strict_address}: the decision of the profile that gates this run, and the other's
+    beside it - every run prints the filing decision's line, and `close --filing` reads it from a compat run's record.
+    `strict_address` (K332): {asked, missing} when the run asked `--strict-address`, else None - recorded, never folded
+    into either decision."""
+    return {"profile": profile, "compat": decide(res, "compat"), "filing": decide(res, "filing"),
+            "strict_address": strict_address}
 
 
 def record(dec):
@@ -261,7 +330,7 @@ def console_lines(dec):
         lines.append("filing profile (`check --filing` makes it the exit code): %d to fix, %d not checked, %s not "
                      "read; %s - REPORT.md «Decision»"
                      % (f["to_fix"], f["not_checked"], _pl(f["unread"], "document"), passed_words(f["passed"])))
-        return lines
+        return lines + strict_lines(dec.get("strict_address"))
     mark = "✅" if not f["code"] else "🔴"
     lines = ["\n%s decision - profile filing (the exit code): %d to fix, %d not checked, %s not read; %s"
              % (mark, f["to_fix"], f["not_checked"], _pl(f["unread"], "document"), passed_words(f["passed"]))]
@@ -270,11 +339,38 @@ def console_lines(dec):
     if f["not_checked"]:
         lines.append("   not checked: " + _parts(f, "not") + " - " + "; ".join(
             DO[k] for k in NOT if k in f["not"]))
+    lines += _named(f, "   ")
     if any(k in f["fix"] for k in ("pincite", "zone", "eoir", "placeholder", "marker")):
         lines.append("   (a line above that says «never in the exit code» describes the default profile - under filing "
                      "what this block lists counts)")
     lines.append("compat profile (`--strict`): %d for a human, %d not checked" % (c["to_fix"], c["not_checked"]))
-    return lines
+    return lines + strict_lines(dec.get("strict_address"))
+
+
+def _named(f, ind):
+    """K332: the files and exhibit ids behind the filing decision's counts, by name (the counts are whole, the names
+    stop at SHOWN)."""
+    out = []
+    if f.get("unread_files"):
+        out.append(ind + "not read: %s - a document of tiers A+B `check` did not read is never a pass under filing; "
+                   "a .docx, .md or .txt of the same name beside it is read instead" % ", ".join(f["unread_files"]))
+    if f.get("exhibits_no_file"):
+        out.append(ind + "exhibit ids cited with no file: %s" % ", ".join(f["exhibits_no_file"]))
+    if (f.get("not") or {}).get("nothing_filed"):
+        fd = f.get("filed") or {}
+        out.append(ind + "tier A holds %s other than krokai's own bank, queue and register, and no quotation krokai "
+                   "examined" % _pl(int(fd.get("documents") or 0), "document"))
+    return out
+
+
+def strict_lines(sa):
+    """K332: what a `--strict-address` run found, on every surface that shows the decision (the exit code stays 5)."""
+    if not sa or not sa.get("asked"):
+        return []
+    n = int(sa.get("missing") or 0)
+    return ["--strict-address (asked for this run): %s" % (
+        "%d filed-tier quotation(s) have no checkable address - exit 5; `close` reads it from the record" % n if n
+        else "every filed-tier quotation has a checkable address")]
 
 
 def report_md(dec):
@@ -299,6 +395,9 @@ def report_md(dec):
                 md += ["* %s: %d - listed in %s" % (LABEL[k], n, WHERE[k])
                        for k, n in sorted(d[which].items(), key=lambda kv: order.index(kv[0]))]
                 md.append("")
+    named = _named(f, "* ") + ["* " + s for s in strict_lines(dec.get("strict_address"))]
+    if named:
+        md += named + [""]
     md += ["Under filing an evidence quotation is asked of its own exhibit, not of the law: held clean there it "
            "passes; with no answer, or flagged where the file has picture pages or an OCR layer, it is NOT CHECKED - "
            "never a pass. Kept out of both profiles: an address not beside the quotation, a recital, the meaning of a cited "
