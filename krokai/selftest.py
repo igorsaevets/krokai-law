@@ -22623,6 +22623,154 @@ def suite_k304_last_numeral_item(tmp):
        (sb.get("exists"), sorted(absent), nchk))
 
 
+def suite_k306_running_heads(tmp):
+    """K306: the CFR annual edition's PDF prints a running head on every page - «412 8 CFR Ch. I (1-1-25 Edition)
+    § 214.2» on an even page, «357 Department of Homeland Security § 214.2» on an odd one, whose head names the LAST
+    section on the page - and in the extracted text it stands right before the page's first words. `_CFR_HEAD` took
+    such a head for the section's heading wherever the page opens with a capital, and the longer of two spans won: on
+    govinfo's PDF of 8 CFR 214.2 the section ran between two page heads and 34 real O-1 paths read absent. The red
+    pins hold each face - an even head, an edition date without «Edition», an odd head of the section, an odd head
+    naming the NEXT section inside the one before it; the green pins the real headings measured beside them: a
+    subpart line «... of 45 CFR. Subpart C-Duties of ...» before a heading (govinfo's XML of title 22, which a looser
+    odd shape cut), a heading after a source note, a section ending at its effective-date note's reprint (the note's
+    paragraphs never read inside the section's last one), a real heading at the top of a page right after the head
+    that names it, a number and ONE word or a form id before a heading. Every law text below is INVENTED."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    try:
+        from krokai import subsections as sub
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        sub = None
+    cfr = ("PART 997 - FIXTURE HARBOR RULES "
+           "§ 997.1 Scope. (a) General. This part governs the fixture harbor. (b) Terms. Terms are defined in § 997.2 "
+           "of this part. "
+           "§ 997.2 Definitions. (a) Terms. As used in this part: (1) Berth means a place where a vessel moors at the "
+           "fixture quay and loads cargo for the port. (2) Pilot means a person licensed by the board to steer a vessel "
+           "within the fixture harbor limits. 412 8 CFR Ch. IX (1-1-25 Edition) § 997.2 Tug means a vessel that tows. "
+           "(b) Usage. A defined term keeps its meaning. "
+           "§ 997.3 Fees. (a) General. Each vessel pays a fee. 413 8 CFR Ch. IX (1-1-25 Edition) § 997.3 Tugs pay the "
+           "base fee. (b) Rates. The base fee is set each year by the board after notice in the harbor bulletin and a "
+           "hearing open to every vessel owner of the fixture port. (c) Waivers. The board may waive a fee for a vessel "
+           "in distress or a vessel that serves the board. "
+           "§ 997.4 Berths. (a) General. Berths are assigned by the harbor master. 88 8 CFR Ch. IX (7-1-24) § 997.4 "
+           "Requests are made in writing. (b) Priority. A vessel in distress is berthed first, then a vessel carrying "
+           "passengers, then every other vessel in the order its request was received by the harbor master's office. "
+           "§ 997.5 Pilots. (a) General. Pilots board inbound vessels. 415 Fixture Harbor Board § 997.5 Each pilot "
+           "carries a license. (b) Duties. A pilot keeps the vessel clear of the marked channels and reports every "
+           "hazard to the harbor master before the vessel moors. "
+           "§ 997.6 Anchorage. (a) General. Vessels anchor in marked areas. (b) Limits. A vessel may anchor for three "
+           "days. 417 Office for Fixture Harbor Review, Port Authority § 997.7 Masters report each anchorage to the "
+           "board. (c) Extensions. The board may extend the limit once. "
+           "§ 997.7 Moorings. (a) General. Moorings are inspected yearly. (b) Repairs. The owner repairs a mooring "
+           "within thirty days of a failed inspection, and the board may close the mooring until the repair is made. "
+           "§ 997.8 Grants. (a) General. Grants are made under part 61 (chiefly subpart D) of 77 CFR. Subpart C-Duties "
+           "of Harbor Recipients § 997.9 General duties. (a) Each recipient keeps records. (b) Each recipient reports "
+           "yearly. [99 FR 1234, Jan. 2, 2025] "
+           "§ 997.10 Inspections. (a) General. Inspectors visit each berth. (b) Reports. (1) The inspector writes a "
+           "report. (2) The report is filed with the board within ten days of the visit. (c) Records. The office keeps "
+           "the reports for five years and shows them to any vessel owner who asks. [99 FR 2345, Mar. 3, 2025] "
+           "EFFECTIVE DATE NOTE: At 99 FR 9876, Apr. 5, 2025, § 997.10 was amended by revising paragraph (b), "
+           "effective June 6, 2025. For the convenience of the user, the revised text is set forth as follows: "
+           "§ 997.10 Inspections. * * * * * (b) Reports. Each report is signed. (1) The inspector signs the report. "
+           "(2) The report is filed within five days. (3) A copy goes to the owner. * * * * * "
+           "§ 997.11 Lights. (a) General. Every berth is lit at night. (b) Checks. The lights are checked each week by "
+           "the harbor master. 420 8 CFR Ch. IX (1-1-25 Edition) § 997.12 § 997.12 Signals. (a) General. Signals are "
+           "flown from the tower. (b) Storms. A storm flag is flown when winds exceed forty knots. 421 Fixture Harbor "
+           "Board § 997.14 § 997.13 Logs. (a) General. Every vessel keeps a log. (b) Entries. The master signs each "
+           "entry. "
+           "§ 997.14 Closing. (a) General. The harbor closes at midnight. "
+           "§ 997.15 Tonnage. (a) Table. The limits are: Tug 40 Tons Barge 90 Tons § 997.16 Dredging. (a) General. "
+           "Dredging needs a permit. (b) Season. Dredging stops in spring. "
+           "§ 997.17 Forms. (a) List. The forms are: Form DB-77 Dock Worker Registration Card § 997.18 Penalties. (a) "
+           "General. A late form costs a fee. (b) Appeals. A fee may be appealed. ")
+
+    def span(sec):
+        return sub.sections_in(cfr, "cfr").get(sec)
+
+    def stands(sec, path):
+        sp = span(sec)
+        return sub._Reader(cfr, sp[0], sp[1], sub._GRAMMAR["cfr"]).deepest(path) == len(path) if sp else None
+
+    at = cfr.index
+    pins = [  # (name, callable, expected)
+        ("an even page's head inside a section, the stretch before it the longer: 997.2 runs to the next section's "
+         "heading, not to the head", lambda: span("997.2"), (at("§ 997.2 Definitions"), at("§ 997.3 Fees"))),
+        ("even head: (b), printed after the head, stands", lambda: stands("997.2", ("b",)), True),
+        ("an even page's head, the stretch after it the longer: 997.3 starts at its own heading, not at the head",
+         lambda: span("997.3"), (at("§ 997.3 Fees"), at("§ 997.4 Berths"))),
+        ("even head: (a), printed before the head, stands", lambda: stands("997.3", ("a",)), True),
+        ("an edition date without «Edition» («(7-1-24)», title 20's face): 997.4 starts at its own heading",
+         lambda: span("997.4"), (at("§ 997.4 Berths"), at("§ 997.5 Pilots"))),
+        ("an edition date without «Edition»: (a) stands", lambda: stands("997.4", ("a",)), True),
+        ("an odd page's head of the section: 997.5 starts at its own heading", lambda: span("997.5"),
+         (at("§ 997.5 Pilots"), at("§ 997.6 Anchorage"))),
+        ("odd head: (a) stands", lambda: stands("997.5", ("a",)), True),
+        ("an odd page's head naming the NEXT section (a comma, «for», 52 characters), inside the section before it: "
+         "997.6 runs to 997.7's own heading", lambda: span("997.6"),
+         (at("§ 997.6 Anchorage"), at("§ 997.7 Moorings"))),
+        ("odd head naming the next section: 997.6(c), printed after it, stands", lambda: stands("997.6", ("c",)), True),
+        ("odd head naming the next section green: 997.7 starts at its own heading", lambda: span("997.7"),
+         (at("§ 997.7 Moorings"), at("§ 997.8 Grants"))),
+        ("title 22's face green: the real heading after «... of 77 CFR. Subpart C-Duties of Harbor Recipients» stays "
+         "a heading", lambda: span("997.9"), (at("§ 997.9 General duties"), at("§ 997.10 Inspections. (a)"))),
+        ("green: a heading after a source note starts its section, and the section ends at its effective-date "
+         "note's reprint of the heading, as before", lambda: span("997.10"),
+         (at("§ 997.10 Inspections. (a)"), at("§ 997.10 Inspections. * * *"))),
+        ("green: an invented 997.10(c)(2) is absent - the note's reprinted (1)-(3) are not read inside the section's "
+         "last paragraph (c)", lambda: stands("997.10", ("c", "2")), False),
+        ("green: the real 997.10(b)(2) stands", lambda: stands("997.10", ("b", "2")), True),
+        ("green: a real heading at the top of an even page, right after the head that names it, starts its section",
+         lambda: span("997.12"), (at("§ 997.12 Signals"), at("§ 997.13 Logs"))),
+        ("green: a real heading at the top of an odd page, after the head naming the page's last section, starts its "
+         "section", lambda: span("997.13"), (at("§ 997.13 Logs"), at("§ 997.14 Closing"))),
+        ("green: a number and ONE capitalised word before a real heading («... Barge 90 Tons») is no running head",
+         lambda: span("997.16"), (at("§ 997.16 Dredging"), at("§ 997.17 Forms"))),
+        ("green: a form id joined by a hyphen («DB-77 Dock Worker Registration Card») before a real heading is no "
+         "running head", lambda: span("997.18"), (at("§ 997.18 Penalties"), len(cfr))),
+    ]
+    for name, fn, want in pins:
+        try:
+            got = fn() if sub else None
+            ok("k306 " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k306 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+    # the code the CLI runs: `check` on a matter whose law copy is a text export of the edition's PDF, heads and all
+    root = os.path.join(tmp, "k306", "matter")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-part-997.txt"), "w", encoding="utf-8").write(cfr + "\n")
+    io.open(os.path.join(root, "case", "brief.md"), "w", encoding="utf-8").write(
+        "# Fixture petition for harbor work\n\n"
+        "A defined term keeps its meaning under 8 C.F.R. § 997.2(b).\n\n"
+        "Each vessel pays a fee under 8 C.F.R. § 997.3(a).\n\n"
+        "The board may extend an anchorage once under 8 C.F.R. § 997.6(c).\n\n"
+        "A tug is defined in 8 C.F.R. § 997.2(c).\n\n"
+        "The owner receives a copy of each inspection report under 8 C.F.R. § 997.10(c)(2).\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+        "drafts": [{"tier": "A", "label": "brief", "path": "case"}]}))
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            cli_main(["check", "--dir", root, "--out", out])
+        except SystemExit:
+            pass
+    p = os.path.join(out, "result.json")
+    res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    sb = res.get("subsections") or {}
+    absent = {a.get("cite"): a.get("deepest") for a in sb.get("absent") or ()}
+    nchk = [c for e in sb.get("not_checked") or () for c in e.get("cites", ())]
+    real = ("8 C.F.R. § 997.2(b)", "8 C.F.R. § 997.3(a)", "8 C.F.R. § 997.6(c)")
+    ok("k306 `check` reads the real paths printed beside the running heads - none named, none «not checked»",
+       (sb.get("exists") or 0) >= 3 and not [c for c in real if c in absent or c in nchk],
+       (sb.get("exists"), sorted(absent), nchk))
+    ok("k306 `check` green: an invented 8 CFR 997.2(c) is named - none of it stands",
+       absent.get("8 C.F.R. § 997.2(c)") == "", sorted(absent.items()))
+    ok("k306 `check` green: an invented 8 CFR 997.10(c)(2) is named - (c) stands, the effective-date note's (2) is "
+       "not read in it", absent.get("8 C.F.R. § 997.10(c)(2)") == "(c)", sorted(absent.items()))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -25870,6 +26018,7 @@ def main():
         suite_k276b_flat_copy(tmp)
         suite_k307_last_plain_item(tmp)
         suite_k304_last_numeral_item(tmp)
+        suite_k306_running_heads(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)

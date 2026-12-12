@@ -13,6 +13,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Fixed
+- **A CFR copy saved from govinfo's annual-edition PDF reads its sections whole** (K306). Every page of the annual
+  edition prints a running head - the page number, «8 CFR Ch. I (1-1-25 Edition)» or the chapter's agency, and the
+  section number «§ 214.2» - and krokai took such a head for the section's own heading wherever the page's text opens
+  with a capital. Of two headings of one section krokai keeps the longer stretch, so on govinfo's PDF of
+  8 CFR 214.2 the section shrank to the text between two page heads and 34 real O-1 paths - all of paragraph (o) -
+  read «the cited section does not print this subsection»; an odd page's head, which names the LAST section on the
+  page, also cut the section before it. A running head is no heading now: the text before it ends in the edition's
+  even-page head or in a page number and the chapter's agency, two to ten words of letters. Measured on 20 govinfo
+  PDFs - the whole 2025 volume of title 8, parts, single sections, the 2012 to 2025 editions, titles 20 and 22: 107 of
+  1 117 sections started at a page head or were cut by one, now none; on 1 737 other copies on disk (eCFR, LII,
+  govinfo's XML, publishers' pages) no section moved. A section still ends where its effective-date note prints its
+  heading again, as before.
 - **A paragraph that does not exist no longer reads present from the last item of a list** (K304). A list's last
   item - a tenth item «(x)» with no «(xi)», a fifth «(v)» with no «(vi)», a one-item list's «(i)», a statute's last
   subclause «(V)» - has no later numeral to show that it is a list item, and it read as the letter of the top level:

@@ -139,18 +139,43 @@ _CFR_HEAD = re.compile(r"§\s?(\d{1,4}[a-z]?)\.(\d{1,4}[a-z]?)\s+[A-Z][^§]{2,40
 _USC_HEAD = re.compile(r"§\s?(\d{1,5}[a-z]?)\s?[.\-–—]\s*[A-Z]")
 _USC_END = re.compile(r"\(June 27, 1952|Editorial Notes|Statutory Notes|\bAmendments\s+\d{4}")
 _CITED_HERE = re.compile(r"(?:\bof|\bunder|\bin|\bsee|\band|\bto|\btitle|C\.?\s?F\.?\s?R\.?|U\.?\s?S\.?\s?C\.?)\s*$", re.I)
+# K306 (2026-12-12) - the CFR annual edition's PDF (govinfo) prints a running head on every page, and in the extracted
+# text it stands right before the page's first words: «364 8 CFR Ch. I (1-1-25 Edition) § 214.2 Peer group means ...»
+# on an even page, «357 Department of Homeland Security § 214.2 ...» on an odd one - whose head names the LAST section
+# on the page, so «§ 103.6 ...» stands inside 103.5's text. `_CFR_HEAD` took such a head for the section's heading
+# wherever the page opens with a capital, and of two headings of one section the longer span won: on govinfo's PDF of
+# 8 CFR 214.2 the section ran from one page head to the next and 34 real O-1 paths read absent. Measured on 20 govinfo
+# PDFs (the whole 2025 volume of title 8; parts, sections; the 2012-2025 editions; titles 20 and 22): 107 of 1 117
+# sections began at a head or were cut by one; with the two shapes below none, the section's own text whole in each -
+# and on 1 737 other copies on disk (eCFR, LII, govinfo's XML, publishers' pages, a petition matter's law and
+# decisions) no section moved. Title 20's edition prints «(4-1-25)», no «Edition». The odd shape is TIGHT - letters
+# only after the page number, two to ten words, «of / for / and / the / on / in / &» between, a comma closing a word:
+# the looser one first tried (any word characters) also took the real heading after «... of 45 CFR. Subpart C-Duties
+# of Agency Recipients» in govinfo's XML of title 22. Both shapes end where the heading begins: a real heading at the
+# top of a page follows the head that names it («(1-1-25 Edition) § 214.2 § 214.2 Special ...») and stays a heading.
+# An effective-date note's reprint of the heading still ends its section, as before: joining the two would read the
+# note's reprinted paragraphs inside the section's last one.
+_RUN_EVEN = re.compile(r"\bCFR\s+Ch\.\s+[IVXLC]+\s+\(\d{1,2}[-–]\d{1,2}[-–]\d{2,4}(?:\s+Edition)?\)\s*$")
+_RUN_ODD = re.compile(r"(?:^|\s)\d{1,4}\s+[A-Z][A-Za-z']*,?(?:\s+(?:[A-Z][A-Za-z']*,?|of|for|and|the|on|in|&)){1,9}\s*$")
+
+
+def _running_head(before):
+    """True when the text just before a «§ 214.2 Title.» match ends in a GPO running head (K306)."""
+    return bool(_RUN_EVEN.search(before) or _RUN_ODD.search(before))
 
 
 def sections_in(text, kind):
     """`{section id: (start, end)}` - each section whose OWN heading the text prints. A CFR heading is «§ 204.5 Title.»
     followed by «(a)», «[Reserved]» or a capital; a U.S.C. heading «§1255. Title» with its «(a)» within 500 characters.
-    A heading cited in prose («under § 204.5», «8 U.S.C. § 1255. …» in a decision) is no heading. Of two headings of
-    one section the longer span is the section (a heading in a list of sections spans nothing)."""
+    A heading cited in prose («under § 204.5», «8 U.S.C. § 1255. …» in a decision) is no heading, nor is a page's
+    running head in a CFR annual-edition PDF (K306). Of two headings of one section the longer span is the section (a
+    heading in a list of sections spans nothing)."""
     out = {}
     if kind == "cfr":
         heads = [(m.group(1) + "." + m.group(2), m.start()) for m in _CFR_HEAD.finditer(text)
                  if "(a)" in text[m.end():m.end() + 40] or text[m.end():m.end() + 1].isupper()]
-        heads = [h for h in heads if not _CITED_HERE.search(text[max(0, h[1] - 12):h[1]])]
+        heads = [h for h in heads if not _CITED_HERE.search(text[max(0, h[1] - 12):h[1]])
+                 and not _running_head(text[max(0, h[1] - 120):h[1]])]
         for i, (sid, st) in enumerate(heads):
             en = heads[i + 1][1] if i + 1 < len(heads) else len(text)
             if sid not in out or (en - st) > (out[sid][1] - out[sid][0]):
