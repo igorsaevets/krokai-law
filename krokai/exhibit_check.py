@@ -323,6 +323,114 @@ def exhibit_list(text, series=None):
     return entries, used
 
 
+# 🔴 K350 (2026-12-13): A ROW INSIDE THE ARGUMENT INTRODUCES ITS EXHIBIT. A petition drafted the way AI assistants
+# draft them introduces each exhibit inside its argument - a row «**Exhibit 12** – title» right after the paragraph (or
+# its «Link: https://…» line) that relies on it - and repeats every row in a final list. `exhibit_list` read all those
+# rows as the list, so «LISTED, NEVER CITED IN A SENTENCE» named the very exhibits the argument introduces - nearly the
+# whole list of such a petition, an I-140 letter and filed I-485 briefs (private record K350 part 1, four populations).
+# Yet a cover letter prints two REAL lists - index tables and a sectioned «LIST OF EXHIBITS» whose headings a .docx
+# gives as plain short lines - and its true «never cited» findings must survive: «every row outside the biggest list
+# is a citation» lost some of them, and walking back over every short line lost the .docx's. The rule kept: a run of
+# list rows (blank lines inside) INTRODUCES its exhibits when the nearest line before it - past blank lines, lines that
+# open like a row (the reader refused them: over INDEX_LINE_MAX, a visa name «H-1 - …»), table lines and lead-ins
+# ending «:» - is argument prose: over INTRO_PROSE_MIN characters, ending a sentence (. ! ? … ; - closing quotes,
+# brackets, emphasis and footnote marks aside) or holding a web address. A heading (markdown #, a bold-only line), a
+# short line of any other shape or the document's start keeps it a list, and the document's MAIN list never
+# introduces: the region (runs joined across every line that is not prose) naming the most ids - at least half of the
+# document's listed ids, in LIST_RUN_MIN rows or more. An introduced id counts as cited in a sentence AND stays
+# listed, so «cited, not listed» and «file not listed» read as before. Still read as a list: rows under a criterion
+# heading inside the argument (as before K350). Read wrong: a list section, outside the main list, whose own heading
+# ends a sentence («A. Identity documents.») - it introduces, and its true «never cited» are lost.
+INTRO_PROSE_MIN = 120
+# a line that opens like a row - the capital word (K347) or a bare id with its dash or colon («H-1 - …», «W7 – …»)
+_ROWLIKE = re.compile(r"^\s*(?:[-*+•]\s+|\d{1,3}[.)]\s+)?(?:"
+                      r"(?:(?:Exhibits?|EXHIBITS?)\s*|(?:Exh|EXH|Ex|EX)\.\s*)(?:(?:Nos?|NOS?)\.?\s*|#\s*)?"
+                      r"(?:[A-Z]{1,3}-?)?\d{1,4}[A-Za-z]?(?:[-.]\d{1,3})?\s*[—–:\-.)]"
+                      r"|[A-Z]{1,3}-?\d{1,4}[A-Za-z]?(?:[-.]\d{1,3})?\s*[—–:\-])\s*\S")
+_URL = re.compile(r"https?://|www\.", re.I)
+_BOLD_ONLY = re.compile(r"(\*\*|__)[^*_]+(\*\*|__)[:.]?")
+_PROSE_END = re.compile(r"[.!?…;](?:[\"'”’»)\]*_\s]|\[\^[^\]]*\])*$")
+_SKIP_BACK = ("blank", "row", "table", "lead")       # a group's own lines: look past them
+
+
+def _line_role(line, n, used):
+    """K350: what line `n` is to the rows after it - «blank», «row» (a list row, or a line that opens like one),
+    «table», «head» (markdown #, a bold-only line), «prose» (the argument), «lead» (a short line ending in «:») or
+    «short» (any other line)."""
+    s = line.strip()
+    if not s:
+        return "blank"
+    t = _plain(line).strip()
+    if n in used or _ROWLIKE.match(t):
+        return "row"
+    if s.startswith("|"):
+        return "table"
+    if s.startswith("#") or _BOLD_ONLY.fullmatch(s):
+        return "head"
+    if len(t) > INTRO_PROSE_MIN or _URL.search(t):
+        return "prose"
+    if _PROSE_END.search(t):
+        return "head" if _titled(t) else "prose"
+    if t.rstrip(" *_").endswith(":"):
+        return "lead"
+    return "short"
+
+
+def _titled(t):
+    """K350: every word of four letters or more opens with a capital - a heading set as a sentence («A. Identity
+    Documents.»), never the argument's own short sentence («This is shown below.»). On the measured populations every
+    short line that decided an introduction by its ending was such a sentence; the guard keeps a list section whose
+    heading ends in a period a list."""
+    words = [w for w in t.split() if sum(ch.isalpha() for ch in w) >= 4]
+    return bool(words) and all(w.lstrip("\"'“‘«(*_[")[:1].isupper() for w in words)
+
+
+def introductions(text, series=None, listing=None):
+    """K350: {line numbers} of the list rows that introduce their exhibit inside the argument - a run of the rows
+    `exhibit_list` reads (blank lines inside) whose nearest line before it, past blank lines, row-like lines, tables and
+    «…:» lead-ins, is argument prose; never a run of the document's main list. `listing`: `exhibit_list`'s answer for
+    `text`, when the caller has it."""
+    entries, used = listing if listing is not None else exhibit_list(text, series)
+    if not used:
+        return set()
+    lines = (text or "").splitlines()
+    role = [_line_role(ln, k + 1, used) for k, ln in enumerate(lines)]
+    runs, cur = [], []
+    for k in range(len(lines) + 1):
+        if k < len(lines) and k + 1 in used:
+            cur.append(k + 1)
+        elif not (k < len(lines) and cur and role[k] == "blank"):
+            if cur:
+                runs.append(cur)
+            cur = []
+    regions = []
+    for r in runs:
+        if regions and all(role[k] != "prose" for k in range(regions[-1][-1], r[0] - 1)):
+            regions[-1] = regions[-1] + r
+        else:
+            regions.append(list(r))
+    ids = collections.defaultdict(set)
+    for n, eid, _al in entries:
+        ids[n].add(eid)
+    named = [set().union(*(ids[n] for n in g)) for g in regions]
+    every = set().union(*named) if named else set()
+    main = set()
+    if regions:
+        top = max(range(len(regions)), key=lambda j: len(named[j]))
+        if 2 * len(named[top]) >= len(every) and len(regions[top]) >= LIST_RUN_MIN:
+            main = set(regions[top])
+    decides, last = [], "start"          # decides[k]: the nearest line before k that is not a group's own line
+    for k in range(len(lines)):
+        decides.append(last)
+        if role[k] not in _SKIP_BACK:
+            last = role[k]
+    out = set()
+    for r in runs:
+        if r[0] not in main and decides[r[0] - 1] == "prose":
+            out.update(r)
+    return out
+
+
 def range_ids(text, series=None):
     """Every id a range names, both ends included: «Exhibits B-1 through B-5», «B-1 – B-5», «(K60-K66)» (🔴 K045 - the
     same letter on both ends, rising, at most RANGE_MAX apart; a part «V-67-1» or a date «A-12-2024» is not a range)."""
@@ -605,6 +713,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     # reference living only in the PDFs was simply absent from the reconciliation.
     unread = []
     listed, argued, aliases = {}, {}, {}
+    introduced = {}                     # K350: document -> list rows that introduce their exhibit in the argument
 
     def _take(fp, fn):
         nonlocal docs_read
@@ -630,15 +739,23 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         found = text_ids(text, active)
         # 🔴 K045: the exhibit LIST this document prints, and the ids its sentences cite (the list lines blanked)
         entries, list_lines = exhibit_list(text, active)
+        # 🔴 K350: a run of rows right after a paragraph of the argument introduces its exhibits there - cited AND listed
+        intro = introductions(text, active, (entries, list_lines))
         # 🔴 K045d: an id the list names is a reference too - a cell «Y69» under a column headed «Exhibit» is read by
         # the list alone (the header is its context word), and its file was «listed» and «not cited» at once
         refs = {eid for eid, _m in found} | range_ids(text, active) | {e for _n, e, _a in entries}
-        for _n, eid, al in entries:
+        for n, eid, al in entries:
             listed.setdefault(eid, set()).add(fn)
             for a in al:
                 aliases.setdefault(eid, set()).add(a)
                 aliases.setdefault(a, set()).add(eid)
-        body = "\n".join("" if k + 1 in list_lines else ln for k, ln in enumerate(text.splitlines()))
+            if n in intro:
+                for e in [eid] + list(al):
+                    argued.setdefault(e, set()).add(fn)
+        if intro:
+            introduced[fn] = len(intro)
+        body = "\n".join("" if k + 1 in list_lines and k + 1 not in intro else ln
+                         for k, ln in enumerate(text.splitlines()))
         for eid in {e for e, _m in text_ids(body, active)} | range_ids(body, active):
             argued.setdefault(eid, set()).add(fn)
         for eid, m in found:
@@ -792,6 +909,11 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         say("in: %s" % ", ".join("`%s` (%d)" % (d, n) for d, n in sorted(docs_l.items())))
         say("A part and its whole count as one exhibit here («H-10a» / «H-10»), and so do two ids the list "
             "joins with «=».")
+        if introduced:
+            say("%d row(s) «Exhibit B-3 - …» stand right after a paragraph of the argument (%s): each introduces its "
+                "exhibit where the argument relies on it, so its id counts as cited in a sentence - and stays in the "
+                "list. A row under a heading, and every row of a document's main list, reads as the list."
+                % (sum(introduced.values()), ", ".join("`%s` %d" % kv for kv in sorted(introduced.items()))))
         say("")
         for title, ids, why in (
                 ("LISTED, NEVER CITED IN A SENTENCE", listed_not_cited,
@@ -1026,6 +1148,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         "not_exhibit": notex,
         "listed": {e: sorted(v) for e, v in listed.items()},
         "argued": sorted(argued),
+        "introductions": dict(sorted(introduced.items())),   # K350: document -> list rows read as introductions
         "aliases": {e: sorted(v) for e, v in aliases.items()},
         "alias_ok": alias_ok,
         "listed_not_cited": listed_not_cited,

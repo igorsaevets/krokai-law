@@ -66,6 +66,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A row that introduces an exhibit inside the argument cites it, and its final-list twin states no second figure**
+  (K350; found on a real EB-2 NIW petition). A petition drafted the way AI assistants draft them introduces each
+  exhibit right after the paragraph that relies on it - «**Exhibit 12** – title», often after a «Link: https://…»
+  line - and repeats every row in a final list. `check-exhibits` read all those rows as the list, so «LISTED, NEVER
+  CITED IN A SENTENCE» named the very exhibits the argument introduces, and EXHIBIT FIGURES held a final-list row's
+  date to its exhibit a second time. A run of rows whose nearest line before it - past blank lines, row-like lines,
+  tables and «…:» lead-ins - is argument prose (over 120 characters, a sentence's end or a web address) introduces
+  its exhibits: they count as cited AND stay listed, so «cited, not listed» and «file not listed» read as before. A
+  heading, any other short line, the document's start and the document's main list (the most ids, at least half of
+  them, three rows or more) keep a list: a cover letter's index tables and its second, sectioned list - plain short
+  headings in a .docx - keep every true «never cited». The EXHIBIT LIST section says how many rows it read as
+  introductions (result.json «introductions»). In EXHIBIT FIGURES a row of the document's own list drops each figure
+  another sentence of the same document states for that exhibit, in any shape (counted once; REPORT.md says how
+  many); a figure only the list row states is still compared. Measured before the build on four real populations
+  (an NIW petition, an I-140 letter as .md and .docx, filed I-485 briefs, an EB-1A petition): no true finding lost.
+  Still read as a list: rows under a criterion heading inside the argument. Read wrong: a list section outside the
+  main list whose own heading ends a sentence («A. Identity documents.») - it introduces.
 - **A petition that NUMBERS its exhibits is read like a lettered one** (K347 + K349; found on a real EB-2 NIW
   petition). «Exhibit 12», «(Exhibit 31, 38)», «Exhibits 61-64», «Exhibits 8 through 10», «Exh. 7», «Exhibit No. 5»,
   «Exhibit 3B» (a sub-exhibit) and «Exhibit 2.1» are exhibit ids now; the id grammar demanded a series letter, so a

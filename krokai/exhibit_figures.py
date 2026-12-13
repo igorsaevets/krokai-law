@@ -146,8 +146,54 @@ def _rel(path, root):
     return rel(path, root).replace(os.sep, "/")
 
 
-def candidates(docs, cfg, packs=None):
-    """Every tier A / B sentence citing exactly one exhibit, carrying no `[F-nnn]` and stating a figure."""
+def _fkey(tok):
+    """A figure as `facts` normalised it: «May 14, 2015» and «05/14/2015» are one date, «$4.35M» one amount."""
+    k = tok["key"]
+    try:
+        hash(k)
+    except TypeError:
+        k = repr(k)
+    return tok["kind"], k
+
+
+# 🔴 K350 (2026-12-13): A FIGURE COUNTS ONCE PER DOCUMENT. A petition that introduces each exhibit with a row inside its
+# argument («**Exhibit 12** – Diploma, May 2015») repeats the row in its final list, so the list row's figures were held
+# to the exhibit a second time: one figure the exhibit lacks came back as two fires, one figure it holds as two «held»
+# (private record K350 part 1: on an NIW petition every final-list candidate stated only figures its introduction row
+# already stated). A row of the document's own list (`exhibit_check.exhibit_list`, not one `introductions` reads as the
+# argument's) drops each figure another sentence of the same document states for the same exhibit; a row left with
+# none is no candidate. A figure the list row alone states is still compared - a list that dates an exhibit
+# differently is the error this advisory exists for.
+def _once(cands, body, series, stats=None):
+    """K350: `cands` of one document, without the figures its list rows repeat from the argument."""
+    if not cands:
+        return cands
+    from .exhibit_check import exhibit_list, introductions
+    entries, used = exhibit_list(body or "", series)
+    rows = used - introductions(body or "", series, (entries, used)) if used else set()
+    if not rows:
+        return cands
+    stated = {}
+    for c in cands:
+        if c["line"] not in rows:
+            stated.setdefault(c["exhibit"], set()).update(_fkey(t) for t in c["toks"])
+    out = []
+    for c in cands:
+        if c["line"] in rows:
+            keep = [t for t in c["toks"] if _fkey(t) not in stated.get(c["exhibit"], ())]
+            if stats is not None:
+                stats["list_repeats"] = stats.get("list_repeats", 0) + len(c["toks"]) - len(keep)
+            if not keep:
+                continue
+            c = dict(c, toks=keep)
+        out.append(c)
+    return out
+
+
+def candidates(docs, cfg, packs=None, stats=None):
+    """Every tier A / B sentence citing exactly one exhibit, carrying no `[F-nnn]` and stating a figure - a row of the
+    document's own exhibit list only for a figure no other sentence of it states for that exhibit (K350, `_once`).
+    `stats`: a dict that receives «list_repeats», the figures counted once that way."""
     from .exhibit_check import DEFAULT_SERIES, FACT_MARKER_RE, declared_series, range_ids, text_ids
     series = set(DEFAULT_SERIES)
     for d in cfg["exhibits"] or ():
@@ -158,6 +204,7 @@ def candidates(docs, cfg, packs=None):
     for tier, rel, body, _mt in docs:
         if tier not in TIERS:
             continue
+        mine = []
         for kind, s, line in units(body):
             if kind == "table" or FACT_MARKER_RE.search(s):
                 continue
@@ -168,19 +215,21 @@ def candidates(docs, cfg, packs=None):
                 continue
             toks = figures(s, packs)
             if toks:
-                out.append({"tier": tier, "file": rel.replace(os.sep, "/"), "line": line, "exhibit": ids[0],
-                            "sentence": s, "toks": toks})
+                mine.append({"tier": tier, "file": rel.replace(os.sep, "/"), "line": line, "exhibit": ids[0],
+                             "sentence": s, "toks": toks})
+        out.extend(_once(mine, body, series, stats))
     return out
 
 
 def compare(docs, cfg, packs=None, printer=print, quiet=False):
     """Hold each candidate sentence's figures to its exhibit's files. Returns the summary result.json carries as
     «exhibit_figures»: the fires, the sentences whose exhibit could not be compared (with why), the counts."""
-    cands = candidates(docs, cfg, packs)
+    stats = {}
+    cands = candidates(docs, cfg, packs, stats)
     folders = list(cfg["exhibits"] or ())
     on_disk = [d for d in folders if os.path.isdir(cfg.abs(d))]
     out = {"folders": folders, "folders_on_disk": on_disk, "sentences": len(cands), "files_read": 0, "held": 0,
-           "fires": [], "not_compared": []}
+           "fires": [], "not_compared": [], "list_repeats": stats.get("list_repeats", 0)}
     if not cands or not on_disk:
         return out
     from .exhibit_quote import exhibit_files, other_note, text_split
@@ -287,7 +336,9 @@ def report_md(summary, cap=80):
           "Each sentence of a tier A / B draft that cites exactly one exhibit and carries no `[F-nnn]` has its dates, "
           "amounts and numbers looked for in the text of that exhibit's file(s) under casefile.json «exhibits», in any "
           "shape («$4.35M» = «$4,350,000»). Not compared: a table row, a sentence citing two exhibits, a number below "
-          "10, a floor «250+», a page count or page reference. Advisory: it never changes a verdict or the exit code. "
+          "10, a floor «250+», a page count or page reference, and a figure a row of the draft's own exhibit list "
+          "repeats from another of its sentences about the same exhibit (counted once). Advisory: it never changes a "
+          "verdict or the exit code. "
           "A figure not in its exhibit may be an error (another exhibit's figure, a swapped value, another document "
           "under that id) - or the date of another clause of the sentence, the exhibit's capture or print date, an "
           "id's digits, your own projection or computation. It cannot see a value swapped inside one exhibit (bank a "
@@ -299,9 +350,12 @@ def report_md(summary, cap=80):
     fires = summary.get("fires") or []
     nc = summary.get("not_compared") or []
     why = _why_counts(summary)
-    md += ["Sentences: %d - not in the exhibit's text %d · held %d · not compared %d%s; %d exhibit file(s) read."
+    rep = summary.get("list_repeats") or 0
+    md += ["Sentences: %d - not in the exhibit's text %d · held %d · not compared %d%s; %d exhibit file(s) read.%s"
            % (summary["sentences"], len(fires), summary.get("held", 0), len(nc), " (%s)" % why if why else "",
-              summary.get("files_read", 0)), ""]
+              summary.get("files_read", 0),
+              " %d figure(s) of exhibit list rows counted once: another sentence of the same draft states each for "
+              "that exhibit." % rep if rep else ""), ""]
     for f in fires[:cap]:
         md += ["* %s" % fire_text(f), "  > %s" % f["sentence"][:300].replace("\n", " ")]
     if len(fires) > cap:

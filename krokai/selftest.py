@@ -26325,6 +26325,222 @@ def suite_k317_rules_first(tmp):
            bool(text7) and text7 in inst.split("## Step 1", 1)[0], text7[:90])
 
 
+def suite_k350_evidence_rows(tmp):
+    """K350: a petition that introduces each exhibit inside its argument - a row «**Exhibit 12** – title» right after
+    the paragraph that relies on it - and repeats every row in a final list was read as one long list: «LISTED, NEVER
+    CITED IN A SENTENCE» named the very exhibits the argument introduces, and a date in such a row was held to its
+    exhibit twice. A run of rows whose nearest line before it (past blank lines, row-like lines, tables, «…:» lead-ins)
+    is argument prose introduces its exhibits - cited AND listed; a heading, a short line, the document's start and the
+    main list keep a list, so a cover letter's second, sectioned list keeps its true findings."""
+    import contextlib
+    import json as _json
+    import zipfile as _zf
+    from xml.sax.saxutils import escape as _xesc
+    from krokai import exhibit_check as XC
+    from krokai.cli import main as cli_main
+
+    def _write(p, t):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+
+    role = getattr(XC, "_line_role", None)
+    intro = getattr(XC, "introductions", None)
+
+    def introduced(text):
+        if intro is None:
+            return None
+        ent, used = XC.exhibit_list(text)
+        got = intro(text, None, (ent, used))
+        return sorted({e for n, e, _a in ent if n in got})
+
+    PA = ("The fixture engineer led the estuary survey for three seasons, and the fixture guild relies on its maps for "
+          "every tidal permit it reviews.")
+    PB = ("The survey's maps are kept in a public archive that any harbour office may consult, and the fixture guild "
+          "cites them in its own reports.")
+    PC = ("The fixture society, which reviews every survey of the coast, wrote that the engineer's method changed how "
+          "its members plan their seasons.")
+    PD = ("The photographs of the estuary record the survey's work in the field and show the instruments the engineer "
+          "built for the tidal flats.")
+    PE = ("Every exhibit named above is listed below in the order the petition relies on it, with the title each "
+          "document prints on its first page.")
+    LONG = ("The fixture engineer led the estuary survey for three seasons and the fixture guild relies on its maps for "
+            "every tidal permit it reviews")                                  # over 120 characters, no sentence end
+    roles = {"": "blank", "**Exhibit 4** – Survey report": "row", "EXHIBIT 12 – Fixture survey": "row",
+             "H-1 - Approval notice of the fixture petition.": "row", "| 4 | Survey report |": "table",
+             "## Supporting letters": "head", "**Supporting letters**": "head", "**Awards and prizes:**": "head",
+             PA: "prose", LONG: "prose", "This is shown below.": "prose", "Link: https://example.org/fixture": "prose",
+             "The fixture society confirms:": "lead", "Source: fixture register": "short", "B2. Awards": "short",
+             "exhibits 31-33: fixture photos": "short", "A. Identity Documents.": "head"}
+    got = {t: role(t, 999, set()) for t in roles} if role else None
+    ok("k350: a line's role before a run of rows - a row (or a line that opens like one: the capital word, a bare id "
+       "with its dash «H-1 - …»), a table, a heading, argument prose (over 120 characters, a sentence's end, a web "
+       "address), a lead-in «…:», any other short line; never an outline label «B2. Awards» or a lower-case «exhibits»",
+       got == roles, {t: g for t, g in (got or {}).items() if g != roles[t]} if got else "no `_line_role`")
+
+    # --- the NIW shape: rows after paragraphs, a «Link:» line, a lead-in, rows under a heading, the final list
+    rows = ["**Exhibit %d** – %s" % kv for kv in ((1, "Fixture survey report"), (2, "Fixture map archive"),
+                                                  (3, "Letter of the fixture society"),
+                                                  (4, "Letter of the fixture harbour"),
+                                                  (5, "Letter of the fixture port"), (6, "Fixture map index"))]
+    niw = "\n\n".join([
+        "# Petition for the fixture engineer", "## Prong one", PA, rows[0], PB + "\nLink: https://example.org/maps",
+        rows[1] + " (its index is Exhibit 6)", PC + "\nThe fixture society confirms:", rows[2], PD,
+        "**Exhibit 7** – Fixture photographs", "### Letters of support:", rows[3], rows[4], PE,
+        "## Exhibit list", "\n".join(rows)]) + "\n"
+    root = os.path.join(tmp, "k350")
+    case, ex = os.path.join(root, "niw", "case"), os.path.join(root, "niw", "exhibits")
+    _write(os.path.join(case, "petition.md"), niw)
+    os.makedirs(ex, exist_ok=True)
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as e:
+                rc = e.code
+        return rc, buf.getvalue()
+
+    def section(rep, title):
+        i = rep.find("## " + title)
+        j = rep.find("\n## ", i + 3)
+        return rep[i:j if j > 0 else len(rep)] if i >= 0 else ""
+
+    _rc, rep = run(["check-exhibits", "--petition", case, "--exhibits", ex])
+    nev = section(rep, "LISTED, NEVER CITED IN A SENTENCE")
+    ok("k350: check-exhibits on the NIW shape - a row right after a paragraph, after a «Link: https://…» line or after "
+       "a lead-in «…:» introduces its exhibit (cited); rows under a heading «### Letters of support:» and an id only "
+       "the final list names stay «never cited»; an id in an introduced row's title (its index) is cited too",
+       "## LISTED, NEVER CITED IN A SENTENCE — 2" in nev and "**4**, **5**" in nev, nev[:300])
+    ok("k350: the EXHIBIT LIST section says how many rows it read as introductions, in which document, and what that "
+       "means", "4 row(s) «Exhibit B-3 - …» stand right after a paragraph of the argument (`petition.md` 4)" in rep
+       and "so its id counts as cited in a sentence - and stays in the list" in rep,
+       rep[rep.find("## EXHIBIT LIST"):rep.find("## EXHIBIT LIST") + 700])
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = XC.reconcile([case], [ex])
+    ok("k350: result.json-side - «introductions» per document; an introduced exhibit stays LISTED (one the final list "
+       "leaves out, Exhibit 7, is no «cited, not listed»), and the list itself is unchanged",
+       r.get("introductions") == {"petition.md": 4} and r.get("cited_not_listed") == []
+       and sorted(r.get("listed") or {}) == ["1", "2", "3", "4", "5", "6", "7"]
+       and r.get("listed_not_cited") == ["4", "5"],
+       (r.get("introductions"), r.get("cited_not_listed"), sorted(r.get("listed") or {}), r.get("listed_not_cited")))
+
+    # --- a cover letter: index table (the main list), a paragraph, then a sectioned second list - .md and .docx
+    CA = ("We submit the enclosed petition for the fixture engineer; the exhibits are indexed below and listed again "
+          "by section for the officer's convenience.")
+    CB = ("The petitioner relies on the fixture award (Exhibit B-11) and the fixture contract (Exhibit C-11); every "
+          "other exhibit supports those two documents.")
+    index = [["Exhibit", "Description"], ["A-11", "Fixture passport"], ["A-12", "Fixture birth record"],
+             ["B-11", "Fixture award"], ["B-12", "Fixture medal"], ["C-11", "Fixture contract"],
+             ["C-12", "Fixture invoice"]]
+    second = ["LIST OF EXHIBITS", "Identity documents", "A-11 - Fixture passport", "A-12 - Fixture birth record",
+              "Employment documents",
+              "H-1 - Approval notice of the fixture employer's petition, issued in the fixture year.",
+              "C-11 - Fixture contract", "C-12 - Fixture invoice", "C-13 - Fixture ledger"]
+    md = ("Dear Officer,\n\n" + CA + "\n\nINDEX OF EXHIBITS\n\n" + "\n".join(
+        ["| %s |" % " | ".join(index[0]), "|---|---|"] + ["| %s |" % " | ".join(rw) for rw in index[1:]])
+        + "\n\n" + CB + "\n\n" + "\n".join(second) + "\n")
+    _write(os.path.join(root, "cover-md", "cover.md"), md)
+    para = lambda t: '<w:p><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>' % _xesc(t)  # noqa: E731
+    tbl = "<w:tbl>%s</w:tbl>" % "".join("<w:tr>%s</w:tr>" % "".join("<w:tc>%s</w:tc>" % para(c) for c in rw)
+                                        for rw in index)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/'
+           'wordprocessingml/2006/main"><w:body>%s</w:body></w:document>'
+           % "".join([para("Dear Officer,"), para(CA), para("INDEX OF EXHIBITS"), tbl, para(CB)]
+                     + [para(t) for t in second]))
+    os.makedirs(os.path.join(root, "cover-docx"), exist_ok=True)
+    with _zf.ZipFile(os.path.join(root, "cover-docx", "cover.docx"), "w") as z:
+        z.writestr("word/document.xml", xml.encode("utf-8"))
+    true_lnc = ["A-11", "A-12", "B-12", "C-12", "C-13"]
+    for kind in ("md", "docx"):
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = XC.reconcile([os.path.join(root, "cover-" + kind)], [ex])
+        ok("k350: a cover letter (.%s) prints two real lists - index tables and, after a paragraph, a list in sections "
+           "under plain short headings with a refused visa-name row «H-1 - …» among its rows: nothing introduces, and "
+           "every id no sentence cites stays «never cited» (C-13 only the second list names)" % kind,
+           r.get("listed_not_cited") == true_lnc and not r.get("introductions")
+           and r.get("cited_not_listed") == [], (r.get("listed_not_cited"), r.get("introductions")))
+
+    # --- each clause on its own
+    ok("k350: a sentence's end makes a short line argument prose - «The fixture award is shown below.» then a row: "
+       "an introduction", introduced("The fixture award is shown below.\n\nExhibit E-11 - Fixture award\n") == ["E-11"],
+       introduced("The fixture award is shown below.\n\nExhibit E-11 - Fixture award\n"))
+    ok("k350: a line over 120 characters is argument prose with no sentence end", introduced(
+        LONG + "\n\nExhibit E-13 - Fixture survey\n") == ["E-13"], introduced(LONG + "\n\nExhibit E-13 - Fixture survey\n"))
+    ok("k350: the document's start keeps a list - a row on the first line introduces nothing",
+       introduced("Exhibit E-12 - Fixture medal\n\n" + PA + "\n") == [], introduced("Exhibit E-12 - Fixture medal\n"))
+    ok("k350: a short line of no other shape («Source: fixture register») keeps a list - never looked past (the .docx "
+       "headings are such lines)",
+       introduced(PA + "\nSource: fixture register\n\nExhibit E-14 - Fixture register\n") == [],
+       introduced(PA + "\nSource: fixture register\n\nExhibit E-14 - Fixture register\n"))
+    tab = "| Exhibit | What it shows |\n|---|---|\n| F-11 | Fixture contract |\n| F-12 | Fixture invoice |\n"
+    ok("k350: an argument table after a paragraph introduces its exhibits (its header lines are looked past); the same "
+       "table under a heading is a list",
+       introduced(PA + "\n\n" + tab) == ["F-11", "F-12"] and introduced("## Exhibit index\n\n" + tab) == [],
+       (introduced(PA + "\n\n" + tab), introduced("## Exhibit index\n\n" + tab)))
+    ok("k350: an outline label «B2. Awards» between a paragraph and its rows keeps them a list (not a row: a bare id "
+       "opens a row with its dash or colon only)",
+       introduced(PA + "\n\nB2. Awards\nExhibit B-21 - Fixture award\nExhibit B-22 - Fixture medal\n") == [],
+       introduced(PA + "\n\nB2. Awards\nExhibit B-21 - Fixture award\nExhibit B-22 - Fixture medal\n"))
+    titled = PA + "\n\nA. Identity Documents.\nExhibit A-21 - Fixture passport\nExhibit A-22 - Fixture birth record\n"
+    ok("k350: a heading set as a sentence - «A. Identity Documents.», every longer word capitalised - keeps its rows a "
+       "list; the argument's own short sentence («This is shown below.») introduces",
+       introduced(titled) == [] and introduced("This is shown below.\n\nExhibit E-16 - Fixture map\n") == ["E-16"],
+       (introduced(titled), introduced("This is shown below.\n\nExhibit E-16 - Fixture map\n")))
+    guard = PA + "\n\n" + "\n".join("Exhibit B-3%d - Fixture document %d" % (k, k) for k in range(1, 5)) + "\n"
+    ok("k350: the guard - a document's main list (the most ids, at least half of them, 3+ rows) never introduces, even "
+       "right after a paragraph", introduced(guard) == [], introduced(guard))
+    scat = "\n\n".join([PA, "Exhibit C-21 - Fixture contract\nExhibit C-22 - Fixture invoice\nExhibit C-23 - Fixture "
+                        "ledger", PB, "Exhibit C-24 - Fixture permit", PC, "Exhibit C-25 - Fixture licence", PD,
+                        "Exhibit C-26 - Fixture deed", PE, "Exhibit C-27 - Fixture survey"]) + "\n"
+    ok("k350: an argument with no final list - no run names half of the ids, so every run after a paragraph introduces",
+       introduced(scat) == ["C-21", "C-22", "C-23", "C-24", "C-25", "C-26", "C-27"], introduced(scat))
+    two = PA + "\n\nExhibit D-21 - Fixture permit\nExhibit D-22 - Fixture licence\n\n" + PB + "\n\nExhibit D-23 - " \
+        "Fixture deed\n"
+    ok("k350: a main list needs 3+ rows - two rows after a paragraph introduce even when they name most of the ids",
+       introduced(two) == ["D-21", "D-22", "D-23"], introduced(two))
+
+    # --- EXHIBIT FIGURES: a list row's figure counts once; another figure in it is still compared
+    fx = os.path.join(root, "fig")
+    fill = (" This fixture record was written for an invented fixture matter only; none of its people or places are "
+            "real, and the fixture clerk filed it by subject.") * 2
+    _write(os.path.join(fx, "law", "8CFR-204.md"), "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for "
+           "employment-based immigrants.\n\n(h)(3) Initial evidence. A petition for an alien of extraordinary ability "
+           "must be accompanied by evidence that the alien has sustained national or international acclaim.\n")
+    for n, said in ((4, "The fixture society paid the grant on March 3, 2019."),
+                    (5, "The fixture survey report was published in 2020."),
+                    (6, "The fixture ledger was closed on June 9, 2022.")):
+        _write(os.path.join(fx, "exhibits", "Exhibit %d - Fixture document %d.md" % (n, n)), said + fill + "\n")
+    _write(os.path.join(fx, "case", "letter.md"), "\n\n".join([
+        PA, "**Exhibit 4** – Fixture grant notice of March 3, 2019", PB,
+        "**Exhibit 5** – Fixture survey report of May 14, 2021", PE, "## Exhibit list",
+        "**Exhibit 4** – Fixture grant notice of March 5, 2019", "**Exhibit 5** – Fixture survey report of 14 May 2021",
+        "**Exhibit 6** – Fixture ledger of June 9, 2022"]) + "\n")
+    _write(os.path.join(fx, "casefile.json"), _json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": ["exhibits"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+    out = os.path.join(fx, "out")
+    run(["check", "--dir", fx, "--out", out])
+    p = os.path.join(out, "result.json")
+    xf = (_json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}).get("exhibit_figures") or {}
+    fires = xf.get("fires") or []
+    five = [f for f in fires if f.get("exhibit") == "5"]
+    ok("k350: EXHIBIT FIGURES counts a figure once per document - the final list's row repeats the introduction row's "
+       "date (another shape: «14 May 2021») and is no second candidate; the one miss fires once",
+       xf.get("sentences") == 4 and len(five) == 1 and xf.get("list_repeats") == 1,
+       (xf.get("sentences"), [(f.get("line"), f.get("missing")) for f in five], xf.get("list_repeats")))
+    ok("k350: a figure only the list row states is still compared - a different date for the same exhibit fires, a "
+       "list-only date its exhibit holds is held",
+       any(f.get("exhibit") == "4" and f.get("missing") == ["March 5, 2019"] for f in fires) and xf.get("held") == 2,
+       ([(f.get("exhibit"), f.get("missing")) for f in fires], xf.get("held")))
+    rp = os.path.join(out, "REPORT.md")
+    rmd = io.open(rp, encoding="utf-8").read() if os.path.exists(rp) else ""
+    ok("k350: REPORT.md says a list row's repeated figure is counted once, and how many",
+       "repeats from another of its sentences about the same exhibit (counted once)" in rmd
+       and "1 figure(s) of exhibit list rows counted once" in rmd, rmd[rmd.find("## Figures"):][:900])
+
+
 def suite_k347_numbered_exhibits(tmp):
     """K347 + K349: a petition that NUMBERS its exhibits («Exhibit 12», «(Exhibit 31, 38)», «Exhibits 61-64», a list row
     «**Exhibit 12** – title») was read as citing no exhibit at all - the id grammar demanded a series letter - so no file
@@ -27382,6 +27598,7 @@ def main():
         suite_k346_advice_where_read(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
+        suite_k350_evidence_rows(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()
