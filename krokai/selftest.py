@@ -26368,7 +26368,9 @@ def suite_k347_numbered_exhibits(tmp):
         "Exhibit 12-2024", "Exhibit 2.E.a", "Officer EX4711 signed it", "Table 3 and Section 4", "in 2019 the firm grew")}
     ok("k347: never a numbered exhibit - a lower-case verb «exhibit 30%», a bare number, a year, a date «12-2024», «2.E.a», "
        "an officer's «EX4711» (no dot)",
-       all(v == [] for v in neg.values()), neg)
+       all(v == [] for v in neg.values())
+       and ids("Exhibit 3 shows that the alloys exhibit 30% higher strength.") == ["3"],     # the verb beside the word
+       (neg, ids("Exhibit 3 shows that the alloys exhibit 30% higher strength.")))
     ok("k347: a list stops where the citation does - «Exhibit 5 and 6 months later» is one id, «(Exhibits 12, 13; 8 CFR "
        "204.5)» two, a list row «Exhibit 12 – 15 letters of support» one (its title, no range)",
        ids("Exhibit 5 and 6 months later") == ["5"] and ids("(Exhibits 12, 13; 8 CFR 204.5)") == ["12", "13"]
