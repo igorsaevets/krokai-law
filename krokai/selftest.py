@@ -25838,8 +25838,8 @@ def suite_k185_operator_edge(tmp):
 # `suggest` placed in the text model (it makes no request; it imports `eoir` and `citations`). The baseline is EMPTY:
 # every upward import is red now, and with imports inside functions counted the only cycle is cli <-> selftest.
 IMPORT_LAYERS = (
-    ("primitives", ("__init__", "_datadir", "citations", "config", "held", "layout", "markers", "normalize",
-                    "placeholders", "sentinel", "verdicts", "walker")),
+    ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "held", "layout", "markers",
+                    "normalize", "placeholders", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
@@ -26226,6 +26226,102 @@ def suite_k332_close_scope(tmp):
                                               "filed document(s) hold against the sources on disk.")
        and last(out2).endswith("`krokai close --filing` also asks each evidence quotation of its own exhibit."),
        "%s %s | %s || %s" % (rc1, rc2, out1[-300:], last(out2)))
+
+
+def suite_k317_rules_first(tmp):
+    """K317: a field study followed two real AI agents through two petition checks with krokai at hand (2026-12-10/12).
+    Neither met krokai's working rules - one read only the first screen of `krokai agents` while the discipline began far
+    below it, the other never opened it, and neither matter folder held krokai's block where its harness would load it;
+    both read `--help` and `init`'s printout. The rules now have ONE home (`agent_rules.RULES`) and stand where an agent
+    meets them: first in `agents` (AGENTS.md opens with the same text), ending inside the first 2 000 characters - the
+    preview Claude Code shows of an output past its inline limit; at the end of `--help`; in every `init` printout with
+    the line that sends them into the session's own CLAUDE.md / AGENTS.md; first in the matter block; rule 7 in
+    INSTALL-FOR-AI.md. `agent_rules.py` names the vendor pages behind each place."""
+    import contextlib
+    import subprocess as _sp
+    from krokai import agent_rules as AR
+    from krokai import cli as C
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or ""), (p.stderr or "")
+
+    R = AR.RULES.strip()
+    lines = R.splitlines()
+    nums = [ln.split(".", 1)[0] for ln in AR.rule_lines()]
+    ok("k317: the rules' one home is short and plain - ASCII (every console prints it), a heading, then rules numbered "
+       "from 1 without a gap, each one line, at most 40 lines",
+       all(ord(ch) < 128 for ch in R + AR.COPY_LINE) and lines[0].startswith("## ") and len(lines) <= 40
+       and len(nums) >= 5 and nums == [str(i) for i in range(1, len(nums) + 1)]
+       and all(ln[:1].isdigit() or not ln.strip() for ln in lines[1:]), (len(lines), nums))
+
+    rc, out, err = run("--help")
+    rc0, out0, _e0 = run()
+    ok("k317: `krokai --help` ends with the rules, its top sends an assistant there, and bare `krokai` prints the same",
+       rc == 0 and out.rstrip().endswith(R) and "read the rules at the end of this help" in out.split(
+           "positional arguments:", 1)[0] and rc0 == 0 and out0 == out, (rc, rc0, out[-300:]))
+
+    rc, out, err = run("agents")
+    at = out.find(R)
+    ok("k317: `krokai agents` opens with the rules, once - they start within its first 15 lines and END inside its first "
+       "2 000 characters (an output past Claude Code's inline limit reaches the model as a preview of that length)",
+       rc == 0 and at >= 0 and out.count(R) == 1 and out[:at].count("\n") < 15 and at + len(R) <= 2000, (rc, at))
+    agents_md = io.open(data_file("AGENTS.md"), encoding="utf-8").read()
+    at = agents_md.find(R)
+    ok("k317: AGENTS.md itself opens with the rules, word for word and once - the copy a clone and GitHub show",
+       at >= 0 and agents_md.count(R) == 1 and agents_md[:at].count("\n") < 15, agents_md[:160])
+
+    real_df = C.data_file
+    C.data_file = lambda rel: os.path.join(tmp, "k317-no-such-dir", rel)
+    buf, raised = io.StringIO(), False
+    try:
+        with contextlib.redirect_stdout(buf):
+            C.cmd_agents(type("A", (), {"petition": None, "criterion": None})())
+    except SystemExit:
+        raised = True
+    finally:
+        C.data_file = real_df
+    ok("k317: an install that lost AGENTS.md still prints the rules before it says so", raised and R in buf.getvalue(),
+       buf.getvalue()[:200])
+
+    def matter(name):
+        m = os.path.join(tmp, "k317-" + name)
+        os.makedirs(m, exist_ok=True)
+        return m
+    m1, m2, m3 = matter("default"), matter("bare"), matter("md-only")
+    outs = {"default": run("init", m1), "--no-claude-md": run("init", m2, "--no-claude-md"),
+            "a matter that exists": run("init", m1), "--claude-md-only": run("init", m3, "--claude-md-only")}
+    want = {"default": 0, "--no-claude-md": 0, "a matter that exists": 1, "--claude-md-only": 0}
+    bad = ["%s rc %s" % (k, v[0]) for k, v in outs.items()
+           if v[0] != want[k] or R not in v[1] or not v[1].rstrip().endswith(AR.COPY_LINE)]
+    ok("k317: every `init` - default, --no-claude-md, --claude-md-only, on a matter that exists - ends with the rules "
+       "and the line that sends them into the CLAUDE.md / AGENTS.md of the folder the session starts in",
+       not bad, "; ".join(bad) or "")
+    o = outs["default"][1]
+    ok("k317: `init`'s step 2 says what rule 1 says - research/ is never graded as filed, drafts are not sent there",
+       "research/ holds notes" in o and "krokai never grades as filed" in o and "Put your drafts in" not in o, o[-900:])
+
+    snip = io.open(os.path.join(data_dir("templates"), "CLAUDE.md.snippet"), encoding="utf-8").read()
+    body = C._claude_block_body()
+    content = [ln for ln in body.splitlines() if ln.strip() and not ln.lstrip().startswith("<!--")]
+    p = os.path.join(m1, "CLAUDE.md")
+    written = io.open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+    q = "## Quotations of law"
+    ok("k317: the matter block opens with the rules - the template's body (below its comment for a human) holds "
+       "{KROKAI_RULES} once, and the rendered block and the CLAUDE.md `init` wrote carry the rules before any other line",
+       snip.split("-->", 1)[-1].count("{KROKAI_RULES}") == 1 and "{KROKAI_RULES}" not in body and body.count(R) == 1
+       and bool(content) and content[0] == lines[0] and 0 <= written.find(R) < written.find(q),
+       content[:1])
+
+    if _is_source_checkout(root):
+        inst = " ".join(io.open(os.path.join(root, "INSTALL-FOR-AI.md"), encoding="utf-8").read().split())
+        r7 = [ln for ln in AR.rule_lines() if ln.split(".", 1)[1].strip().lower().startswith("version:")]
+        text7 = r7[0].split(":", 1)[1].strip() if r7 else ""
+        ok("k317: INSTALL-FOR-AI.md's opening section carries the Version rule word for word",
+           bool(text7) and text7 in inst.split("## Step 1", 1)[0], text7[:90])
 
 
 def suite_k330c_labels(tmp):
@@ -26828,6 +26924,7 @@ def main():
         suite_k330b_labels(tmp)
         suite_k330c_labels(tmp)
         suite_k332_close_scope(tmp)
+        suite_k317_rules_first(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

@@ -30,6 +30,9 @@ ROOT = os.path.dirname(HERE)
 
 # ---------------------------------------------------------------------------------- init
 from .sentinel import CLAUDE_BEGIN, CLAUDE_END   # noqa: E402 - K194: their home (`upgrade` reads them too)
+# K317: the rules' one home - printed at the end of `--help`, by every `init`, first in the matter block (and AGENTS.md
+# opens with the same text); `agent_rules.py` says why each place.
+from .agent_rules import RULES as AGENT_RULES, COPY_LINE as AGENT_COPY_LINE   # noqa: E402
 
 
 def _krokai_command():
@@ -56,7 +59,9 @@ def _render_snippet():
         end = stripped.find("-->")
         if end >= 0:
             tpl = stripped[end + 3:]
-    return tpl.strip().replace("{KROKAI}", _krokai_command())
+    # K317: the block OPENS with the rules - a CLAUDE.md that loads on demand past its size limit reaches the model by
+    # its start only (code.claude.com/docs/en/memory), and the start is where a skimming reader stops.
+    return tpl.strip().replace("{KROKAI_RULES}", AGENT_RULES.strip()).replace("{KROKAI}", _krokai_command())
 
 
 def _claude_block_body():
@@ -168,10 +173,12 @@ def cmd_init(a):
         print("assistant block %s %s" % (action, target))
         if not getattr(a, "no_skills", False):
             _print_skills(root, print)
+        _print_agent_rules(print)
         return 0
     if os.path.exists(cfgp) and not a.force:
         print("%s already exists. Nothing was touched. Use --force to overwrite." % cfgp)
         print("(the assistant block can still be refreshed on its own: `krokai init . --claude-md-only`)")
+        _print_agent_rules(print)
         return 1
 
     made = []
@@ -223,12 +230,24 @@ Next:
   1. Put PRIMARY SOURCES in law/  - statutes, regulations, decisions, agency manuals AS PUBLISHED.
      🔴 Nothing of your own in there. A quotation copied out of your own memo would otherwise
      verify against your own memo, and a mistake made once would validate itself forever.
-  2. Put your drafts in case/ (what gets filed), guides/ and research/.
+  2. Put what gets filed, and what it rests on, in case/; your guides in guides/; research/ holds notes
+     krokai never grades as filed (rule 1 below).
   3. krokai sidecar      - so grep can see inside your PDFs
   4. krokai check        - the whole-matter pass
-  5. krokai install-hooks - so steps 3-4 stop depending on anyone remembering them
-""")
+  5. krokai install-hooks - so steps 3-4 stop depending on anyone remembering them""")
+    _print_agent_rules(print)
     return 0
+
+
+def _print_agent_rules(printer):
+    """K317: every `init` - whatever its flags, and on a matter that already exists - ends with the rules and the line
+    that sends them into the session's own CLAUDE.md / AGENTS.md, the one surface a compaction does not erase
+    (`agent_rules.py` names the vendor pages). A real agent made its matter with `--no-claude-md`; another worked from a
+    folder whose harness never loaded the matter's block - both read this printout."""
+    printer("")
+    printer(AGENT_RULES.strip())
+    printer("")
+    printer(AGENT_COPY_LINE)
 
 
 def _print_skills(root, printer):
@@ -2066,6 +2085,7 @@ def cmd_agents(a):
         return cli_protocol(getattr(a, "petition", None), getattr(a, "criterion", None))
     path = data_file("AGENTS.md")
     if not os.path.isfile(path):
+        print(AGENT_RULES.strip())     # K317: the rules live in the code too - a broken install still prints them
         raise SystemExit("AGENTS.md is missing from this install. Reinstall the package, or run "
                          "from a full clone of the repository.")
     print(io.open(path, encoding="utf-8").read())
@@ -2171,9 +2191,14 @@ def cmd_fix_pdfs(a):
 
 # ----------------------------------------------------------------------------------------
 def build_parser():
+    # K317: the help ENDS with the rules (both real agents of the field study ran `--help`; neither reached AGENTS.md's
+    # discipline) and its top says so. Raw: the epilog's line breaks are the rules' numbering - argparse would refill it.
     ap = argparse.ArgumentParser(
         prog="krokai",
-        description="Check that every quotation of law in your documents is really in the source.")
+        description="Check that every quotation of law in your documents is really in the source.\n"
+                    "An AI assistant: read the rules at the end of this help before you rely on any result.",
+        epilog=AGENT_RULES.strip(),
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version="krokai " + __version__)
     sub = ap.add_subparsers(dest="cmd")
 

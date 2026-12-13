@@ -10,7 +10,7 @@ Everything below is addressed to the assistant.
 
 ## Assistant: read this section before touching anything
 
-You are installing a citation-verification toolkit into a legal matter folder. Five things matter
+You are installing a citation-verification toolkit into a legal matter folder. These things matter
 more than speed.
 
 **1. You are editing the user's `settings.json`.** It may already contain hooks that belong to
@@ -32,6 +32,12 @@ test it, see nothing, and conclude the install failed.
 
 **5. Report what you actually verified.** Not "installed successfully" — the counts, from commands
 you ran, in this turn.
+
+**6. Know which krokai runs** (the Version rule in the list `krokai agents` opens with): run an install that
+does not change while you work (pip, or your own clone), never a folder someone develops krokai in;
+write `--version` (from a clone, also the commit) into your log. A folder someone develops krokai in
+changes between your runs, and a result whose code nobody can name cannot be reproduced. If the
+user points you at such a folder, say so and install your own copy (Step 2).
 
 ---
 
@@ -122,6 +128,13 @@ instruction surface that is re-read at every session start **and after every `/c
 your successor session still knows how this matter works after your context is gone. Everything
 you were told in chat will not survive that; this block and the hooks will. `--no-claude-md`
 skips it; `krokai init . --claude-md-only` refreshes just the block later.
+
+🔴 That holds for a session that STARTS in the matter folder. Claude Code re-reads after a
+`/compact` the `CLAUDE.md` of the folder a session started in; a subfolder's file loads again only
+when a file there is touched, and a folder outside it not at all by default; Codex reads `AGENTS.md`
+from the repository root down to where it started. So `init` ends its printout with krokai's rules
+and a line saying where they go: if the user's sessions start anywhere else, copy those rules,
+unchanged, into the `CLAUDE.md` / `AGENTS.md` of the folder they start in.
 
 Now edit `casefile.json` to match reality:
 
@@ -235,7 +248,8 @@ Self-test: N/N.
 Corpus: N source files, N MB. N excluded as your own writing: <list>. N with no text layer: <list>.
 First check: N quotations, N needing a human in the filed tier.
 Hooks: 3 registered in <path to settings.json>, backup at <path>.
-Assistant block: written into <path to CLAUDE.md> — it survives session restarts and /compact.
+Assistant block: written into <path to CLAUDE.md> — re-read after /compact by sessions that start in that folder.
+Rules: copied into <the CLAUDE.md / AGENTS.md where the sessions start>, or "not needed: they start in the matter folder".
 🔴 Hooks start working at your NEXT session, not this one.
 Not checked: whether any rule is still in force, and whether any quotation is apt.
 ```

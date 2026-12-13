@@ -36,6 +36,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   answer, print web pages to PDF instead of a screenshot.
 
 ### Changed
+- **krokai's rules for an AI assistant now stand where an agent meets them** (K317). A field study followed two real
+  agents checking two petitions with krokai: neither reached the working discipline - one read only the first screen
+  of `krokai agents`, the other never opened it, and neither matter block was in a folder their harness loads - and
+  each then did what the discipline forbids. Short numbered rules (tiers, one library, open lines, exhibits, pictures,
+  counts, which install runs) now have one home in the package and are printed first by `krokai agents` (AGENTS.md
+  opens with them, inside the first 2 000 characters - the preview Claude Code shows of a long output), at the end of
+  `krokai --help`, by every `krokai init` whatever its flags - with a line to copy them into the CLAUDE.md /
+  AGENTS.md of the folder the session starts in, the file a compaction does not erase - and at the top of the matter
+  block. `init`'s step 2 no longer sends drafts to `research/`. INSTALL-FOR-AI.md carries the version rule and says
+  where the block is and is not read. A matter made earlier: `krokai init . --claude-md-only` refreshes its block.
 - **`close`'s last line says what a clean result covers** (K332, K241). It was a bare «ALL CLEAR», which a non-lawyer
   reads as «ready to file». It now reads «ALL CLEAR for krokai's checks (filing profile): 12 quotation(s) in 2 filed
   document(s) hold against the sources on disk and the exhibits they cite. Not checked: the argument, statements

@@ -1,5 +1,15 @@
 # AGENTS.md — how an AI assistant works with krokai
 
+## krokai: rules for an AI assistant - read them before you rely on any result
+
+1. Tiers: put what gets filed, and what it rests on, in tier A (case/), your guides in tier B (guides/). Never rely on tier C (research/): it is never graded as filed, and a check whose tiers A+B hold no quotation checked nothing.
+2. Library: quote law only from files in law/ that came in through a krokai fetch command or `intake`, with the law's citation right beside each quotation. Never keep a second folder of sources; never anchor a quotation to your own notes or a summary.
+3. Open lines: "not checked", "not a pass" and "no source on disk" close only when that source is on disk and you run again - never by your own search. Judge a flag at the source its own line cites, from its reason ("Difference:" in REPORT.md), before calling it false.
+4. Exhibits: run `check-exhibits` first. "Exhibits matched" 0, or files under "FILES WITHOUT RECOGNIZED EXHIBIT ID", means those exhibits were never checked - say so. Write "Exhibit A-1" beside each exhibit quotation; rename COPIES of files, never renumber the filed text.
+5. Pictures: a picture page or an image file holds no text krokai checked - decide what it shows or lacks (a year, a seal, a handwritten date) on the image, by eye. OCR goes into the PDF as its text layer, never into a loose .txt or .md beside an exhibit.
+6. Counts: a count is a reading list, not a score - never drop quotation marks or a citation to move it, never publish it as a badge. What to do stands on the console and in REPORT.md, not in result.json's counts.
+7. Version: run an install that does not change while you work (pip, or your own clone), never a folder someone develops krokai in; write `--version` (from a clone, also the commit) into your log.
+
 You are reading the working discipline for **krokai**, a citation safety harness for
 AI-assisted legal work. One sentence explains the whole tool: **a grounded citation does not
 prove the quotation is real.** Measured, in a real matter: a model fetched the correct page,
