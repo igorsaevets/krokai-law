@@ -292,7 +292,7 @@ def cmd_labels(a):
 def cmd_check(a):
     from .config import load
     from .run import (scan_matter, print_summary, write_report, print_not_examined, print_markers,
-                     print_editions)
+                     print_editions, advice_line, CHECK_START)
 
     cfg = load(a.dir)
     from . import checkrecord, decision
@@ -303,6 +303,7 @@ def cmd_check(a):
         print("🔴 %s" % why)
         checkrecord.write(cfg.root, only=a.only, tiers=a.tiers, stopped=why)
         return 2
+    print(CHECK_START)                          # K346: where the decision and the advice stand - for a reader of the start
     for kind, p in cfg.missing_paths():
         print("🔴 configured %s folder does not exist: %s" % (kind, p))
     from .precedent import print_saved_outside
@@ -344,6 +345,13 @@ def cmd_check(a):
     res["decision"] = dec = decision.both(res, profile, strict_address=sa)
     for ln in decision.console_lines(dec):
         print(ln)
+    # 🔴 K346: what to do about each count, then which advisory lines stand above - in the last lines of the output,
+    # where an agent reading it through `tail` meets them (the field study's agent read it through `tail`; on a real
+    # petition a long list stood between the advisories and the end). The words come from `decision.DO`
+    # and from the advisory lines `print_summary` kept - result.json and REPORT.md print the same.
+    for ln in decision.do_lines(dec) + [advice_line(res.get("advice"))]:
+        if ln:
+            print(ln)
     # K226b: to the second - two checks in one minute wrote one folder, the second over the first
     out = a.out or os.path.join(cfg.root, "reports",
                                 "check-" + __import__("time").strftime("%Y-%m-%d-%H%M%S"))

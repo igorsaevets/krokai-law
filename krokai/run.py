@@ -1234,8 +1234,68 @@ def _copies_md(res, cap=60):
     return md
 
 
+ADVICE_HEAD = "What to do"                    # K346: REPORT.md's section of the console's advisory lines
+# K346: the first line `check` prints. Claude Code shows a command's output past ~30 000 characters as a file path and
+# a preview of its first 2 000 characters (code.claude.com/docs/en/tools-reference, «Output limits», read 2026-12-13), and
+# a real petition's `check` ran past that limit (field study, 2026-12) - an agent that sees only
+# the start learns here where the decision and the advice stand.
+CHECK_START = ("krokai check - the decision and what to do stand at the END of this output, and in result.json "
+               "«decision» and «advice» (REPORT.md «Decision» and «%s»)" % ADVICE_HEAD)
+LEVELS = (("🔴", "red"), ("🟡", "yellow"), ("?", "not checked"), ("ℹ", "info"), ("✅", "ok"))
+KEY_LABEL = {"mixed": "QUOTED BOTH CLEAN AND FLAGGED", "address": "NO_NEARBY_CITATION"}
+
+
+def _level(line):
+    s = line.lstrip()
+    return next((name for mark, name in LEVELS if s.startswith(mark)), "note")
+
+
+def _advice_head(a):
+    """The short name of one advisory line: its capitals up to the first «,» or «:» («ATTACHED EXHIBITS»), else the
+    name of its key."""
+    s = a["text"].lstrip("🔴🟡?ℹ✅️ ")
+    cut = min([i for i in (s.find(","), s.find(":")) if i > 0] or [len(s)])
+    return KEY_LABEL.get(a["key"]) or (s[:cut] if cut <= 40 else a["key"].replace("_", " ").upper())
+
+
+def advice_line(advice, cap=8):
+    """K346: the one line `check` prints after the decision - which advisory lines stand above it and where they stand
+    word for word, so an agent reading the output's last lines learns they exist."""
+    heads, n = [], {}
+    for a in advice or ():
+        h = _advice_head(a)
+        if h not in n:
+            heads.append(h)
+        n[h] = n.get(h, 0) + 1
+    if not heads:
+        return ""
+    names = ["%s%s" % (h, " (%d lines)" % n[h] if n[h] > 1 else "") for h in heads]
+    return ("advisory lines above, word for word in result.json «advice» and REPORT.md «%s»: %s%s"
+            % (ADVICE_HEAD, " · ".join(names[:cap]), " and %d more" % (len(names) - cap) if len(names) > cap else ""))
+
+
+def advice_md(res):
+    """K346: REPORT.md «What to do» - the console's advisory lines word for word, in the console's order."""
+    adv = res.get("advice") or []
+    if not adv:
+        return []
+    return (["## %s - %d advisory line(s), word for word as the console printed them" % (ADVICE_HEAD, len(adv)), "",
+             "result.json carries the same lines under «advice» (each with its key and level); the counts behind the "
+             "decision carry their own «what to do» in «Decision» above.", ""]
+            + ["* `%s` %s" % (a["key"], a["text"]) for a in adv] + [""])
+
+
 def print_summary(res, lang="en", printer=print):
     grid = res["grid"]
+    # 🔴 K346: every advisory line below is printed AND kept - result.json «advice» and REPORT.md «What to do» carry the
+    # same words from this one place. Measured (a field study, 2026-12-10/11): an agent read result.json by its own code
+    # dozens of times and the console through `tail`; the advisories stood on the console alone, and a long list printed
+    # after them pushed them out of the tail it read.
+    advice = res["advice"] = []
+
+    def say(key, line):
+        printer(line)
+        advice.append({"key": key, "level": _level(line), "text": line.strip()})
     printer("\n%-25s %7s %7s %7s %7s" % ("verdict", "A filed", "B guides", "C research", "D tool"))
     for s in ORDER:
         n = sum(grid[t][s] for t in "ABCD")
@@ -1256,7 +1316,7 @@ def print_summary(res, lang="en", printer=print):
     # it is its own fact, and it comes with the only action that resolves it.
     ab_unknown = sum(grid[t][s] for t in "AB" for s in UNCHECKABLE)
     if ab_unknown:
-        printer("? NOT CHECKED in tiers A+B: %d - the address beside them names sources you have "
+        say("not_checked", "? NOT CHECKED in tiers A+B: %d - the address beside them names sources you have "
                 "not downloaded. This is neither a pass nor an accusation; get the sources and "
                 "run again. `krokai library` lists what is missing." % ab_unknown)
     # 🔴 K109: its own line, like the one above and for the same reason - folded into «needs a human» it would read
@@ -1265,11 +1325,11 @@ def print_summary(res, lang="en", printer=print):
     hard = [u["file"] for u in nr if u["kind"] != "format"]
     soft = [u["file"] for u in nr if u["kind"] == "format"]
     if hard:
-        printer("🔴 NOT READ in tiers A+B: %d document(s) - nothing in them was checked, so no count above covers "
+        say("unread", "🔴 NOT READ in tiers A+B: %d document(s) - nothing in them was checked, so no count above covers "
                 "them: %s. The reason for each is listed above; fix it and run again (`--strict` exits 3)."
                 % (len(hard), ", ".join(hard[:5]) + (" and %d more" % (len(hard) - 5) if len(hard) > 5 else "")))
     if soft:
-        printer("🟡 NOT READ in tiers A+B: %d file(s) in a format `check` does not read: %s - if you file one, its "
+        say("unread", "🟡 NOT READ in tiers A+B: %d file(s) in a format `check` does not read: %s - if you file one, its "
                 "quotations were never checked; keep the text you file as .docx, .md or .txt."
                 % (len(soft), ", ".join(soft[:5]) + (" and %d more" % (len(soft) - 5) if len(soft) > 5 else "")))
 
@@ -1277,20 +1337,20 @@ def print_summary(res, lang="en", printer=print):
     # an OCR layer - a clean one may rest on a misread digit, a flagged one may BE the misread.
     o = ocr_counts(res)
     if o["clean"]:
-        printer("🟡 OCR TEXT LAYER, tiers A+B: %d clean quotation(s) matched what an OCR engine read "
-                "(%d file(s)) - %s. REPORT.md lists them." % (o["clean"], o["files"], OCR_CHECK))
+        say("ocr_layers", "🟡 OCR TEXT LAYER, tiers A+B: %d clean quotation(s) matched what an OCR engine read "
+                          "(%d file(s)) - %s. REPORT.md lists them." % (o["clean"], o["files"], OCR_CHECK))
     if o["flagged"]:
-        printer("🟡 OCR TEXT LAYER, tiers A+B: %d flagged quotation(s) were compared with an OCR "
-                "layer - the difference may be the OCR's misread, not the drafter's: compare with "
-                "the page image before changing the quotation." % o["flagged"])
+        say("ocr_layers", "🟡 OCR TEXT LAYER, tiers A+B: %d flagged quotation(s) were compared with an OCR "
+                          "layer - the difference may be the OCR's misread, not the drafter's: compare with "
+                          "the page image before changing the quotation." % o["flagged"])
     if o["not_found"]:
-        printer("🟡 OCR TEXT LAYER, tiers A+B: %d NOT FOUND cite a source whose text is an OCR layer "
-                "- rule out cause 3 (an OCR misread) before fabrication." % o["not_found"])
+        say("ocr_layers", "🟡 OCR TEXT LAYER, tiers A+B: %d NOT FOUND cite a source whose text is an OCR layer "
+                          "- rule out cause 3 (an OCR misread) before fabrication." % o["not_found"])
     # K096: advisory as well - a NOT FOUND may quote a picture's words that were never in the text.
     nf = sum(1 for r in res["rows"] if r["verdict"] == "NOT_FOUND")
     pics = res["corpus"].picture_files() if hasattr(res["corpus"], "picture_files") else []
     if nf and pics:
-        printer("🟡 PICTURE PAGES: %d indexed file(s) have pages whose words are in a picture, not in "
+        say("picture_pages", "🟡 PICTURE PAGES: %d indexed file(s) have pages whose words are in a picture, not in "
                 "the text - %d NOT FOUND may quote one of them (REPORT.md lists the pages)."
                 % (len(pics), nf))
     # K183: advisory as well - what the exhibit attached to each NOT FOUND quotation says of its words.
@@ -1301,18 +1361,18 @@ def print_summary(res, lang="en", printer=print):
                        ("letters_shared", let_mod.console_lines)):          # K268b: advisory as well
         failed = _advisory_failed(res, key)                                 # K222d: one line when it could not run
         for line in ([failed] if failed else lines(res.get(key))):
-            printer(line)
+            say(key, line)
     # K091b: advisory as well - a flagged quotation whose words stand in a file the corpus left out as our own writing.
     lo = [r for r in res["rows"] if r.get("left_out") and _tier_of(r) in ("A", "B")]
     if lo:
         files = sorted({h["file"] for r in lo for h in r["left_out"]})
-        printer("🟡 LEFT OUT, tiers A+B: %d flagged quotation(s) stand in a file the corpus left out as our own "
+        say("left_out", "🟡 LEFT OUT, tiers A+B: %d flagged quotation(s) stand in a file the corpus left out as our own "
                 "writing (%s) - REPORT.md names the file and why it was left out. %s"
                 % (len(lo), ", ".join(files[:3]) + (" and %d more" % (len(files) - 3) if len(files) > 3 else ""),
                    LEFT_OUT_DO))
     # K192: advisory - a shipped pack this matter does not load knows citations in the drafts.
     for d in res.get("packs_not_loaded") or []:
-        printer("🟡 PACK NOT LOADED: %s (%s) - %d citation(s) of its kind stand in your drafts (%s); %d quotation(s) stand "
+        say("packs_not_loaded", "🟡 PACK NOT LOADED: %s (%s) - %d citation(s) of its kind stand in your drafts (%s); %d quotation(s) stand "
                 "near one - their address and kind were decided without it. Add \"%s\" to \"citation_packs\" in casefile.json and run "
                 "again (REPORT.md «%s»)." % (d["pack"], d["what"], d["cites"], ", ".join("«%s»" % c for c in d["examples"]),
                                              d["quotations"], d["pack"], PACKS_HEAD))
@@ -1325,7 +1385,7 @@ def print_summary(res, lang="en", printer=print):
             if d["do"] not in dos:
                 dos.append(d["do"])
         files = [d["file"] for d in nrd]
-        printer("🟡 NOT READ by this install, tiers A+B: %d flagged quotation(s) were graded while %d source file(s) on "
+        say("corpus_not_read", "🟡 NOT READ by this install, tiers A+B: %d flagged quotation(s) were graded while %d source file(s) on "
                 "disk stood unread (%s) - their words may stand there; REPORT.md «Sources this install could not "
                 "read» says why for each. %s"
                 % (len(fl), len(nrd), ", ".join(files[:3]) + (" and %d more" % (len(files) - 3) if len(files) > 3
@@ -1333,37 +1393,37 @@ def print_summary(res, lang="en", printer=print):
     # K097: a quotation cut in two pieces that stand beside each other is graded as one.
     sp = res.get("splits") or []
     if sp:
-        printer("ℹ SPLIT QUOTATIONS: %d quotation(s) are pieces of one source passage quoted right beside "
+        say("splits", "ℹ SPLIT QUOTATIONS: %d quotation(s) are pieces of one source passage quoted right beside "
                 "each other - graded together (%d at every place they are used); REPORT.md «Split "
                 "quotations read together» lists them." % (len(sp), sum(1 for j in sp if j["places"] == j["of"])))
     # K111b: a pincite naming a page the words are not on - its own line, whatever the verdict; never in the counts.
     pl = pin_mod.console_line(res["rows"])
     if pl:
-        printer(pl)
+        say("pincite", pl)
     # K198b: a cited subsection path the section does not print, a quotation under another subsection - its own line,
     # whatever the verdict; never in the counts or the exit code (`subsections` says why).
     sl = _advisory_failed(res, "subsections") or sub_mod.console_line(res.get("subsections"))     # K222d
     if sl:
-        printer(sl)
+        say("subsections", sl)
     # K046: sentences that cite the fact bank - a red one in tiers A+B counts in the exit code below.
     for ln in facts_mod.console_lines(res.get("facts")):
-        printer(ln)
+        say("facts", ln)
     ab_bad += facts_mod.red_count(res.get("facts"))
     failed = _advisory_failed(res, "salary_comparisons")          # K271b: advisory - never added to ab_bad
     for ln in ([failed] if failed else sal_mod.console_lines(res.get("salary_comparisons"))):
-        printer(ln)
+        say("salary_comparisons", ln)
     # K025: advisory too - a quotation that reads differently in another copy of its source.
     cc = copy_counts(res)
     if cc["disagree"]:
-        printer("🟡 COPIES DISAGREE, tiers A+B: %d quotation(s) read differently in another copy of "
+        say("copies", "🟡 COPIES DISAGREE, tiers A+B: %d quotation(s) read differently in another copy of "
                 "the same document (%d file(s)) - one of the copies is an OCR misread: compare both "
                 "with the page image. REPORT.md shows both readings." % (cc["disagree"], cc["files"]))
     if cc["confirmed"]:
-        printer("✅ SECOND COPY, tiers A+B: %d quotation(s) read the same way in every copy of their "
+        say("copies", "✅ SECOND COPY, tiers A+B: %d quotation(s) read the same way in every copy of their "
                 "source." % cc["confirmed"])
 
     for lbl, clean, flagged in res.get("mixed") or []:
-        printer("🔴 %s is quoted both CLEAN (%d) and FLAGGED (%d) in this matter - the flagged "
+        say("mixed", "🔴 %s is quoted both CLEAN (%d) and FLAGGED (%d) in this matter - the flagged "
                 "copies are the same provision. Fix EVERY occurrence, not the first: measured, a "
                 "correction landed in a memo body and missed the exhibit caption below it."
                 % (lbl, len(clean), len(flagged)))
@@ -1376,8 +1436,9 @@ def print_summary(res, lang="en", printer=print):
     if astat:
         printer("address binding (found quotations only): "
                 + " · ".join("%s %d" % (k, v) for k, v in sorted(astat.items())))
-        printer("   NO_NEARBY_CITATION on something you file means DO NOT award a green: there is "
-                "no address to check.")
+        (say if astat.get("NO_NEARBY_CITATION") else lambda _k, ln: printer(ln))(          # K346: kept when it applies
+            "address", "   NO_NEARBY_CITATION on something you file means DO NOT award a green: there is "
+                       "no address to check.")
     # 🔴 BOTH numbers, because the EXIT CODE is the surface a hook and a CI job read, and it used
     # to be driven by `ab_bad` alone. A reviewer put it precisely: cite a source you do not have,
     # and a fabricated quotation lands in `NO_SOURCE_ON_DISK`, the headline count reads
@@ -1447,7 +1508,7 @@ def write_report(res, cfg, out_dir, lang="en"):
         # of unreleased code said the version of the release before it.
         "Graded by **krokai %s** (%s). Another version can grade the same quotation differently; compare "
         "rounds graded by one version." % (__version__, decision_mod.build()), "",
-    ] + decision_mod.report_md(dec) + [
+    ] + decision_mod.report_md(dec) + advice_md(res) + [                       # K346: what to do, right below it
         "Corpus: **primary sources only** - %d files, %.1f MB. Excluded as our own derived text: "
         "%d. Without a text layer: %d."
         % (len(c.paths), len(c.joined) / 1e6, len(c.excluded_derived), len(c.excluded_stub)), "",
@@ -1601,6 +1662,10 @@ def write_report(res, cfg, out_dir, lang="en"):
 
     shas = res.get("draft_sha256") or {}
     payload = {"generated_by": SENTINEL,
+               # 🔴 K346: FIRST - the console's advisory lines word for word ({key, level, text}). An agent that reads
+               # this file by its own code, by `head` or by a tool that shows only its start meets them before the rows
+               # (agents read the first chunk of a tool's answer and do not ask for the next: arXiv 2608.26130).
+               "advice": res.get("advice") or [],
                # K226b: the decision of both profiles, the krokai version and the BUILD that made it, and the drafts'
                # sha256 as read - a result.json names what it decided and on which bytes
                "decision": decision_mod.record(dec),

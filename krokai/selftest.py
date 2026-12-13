@@ -26324,6 +26324,131 @@ def suite_k317_rules_first(tmp):
            bool(text7) and text7 in inst.split("## Step 1", 1)[0], text7[:90])
 
 
+def suite_k346_advice_where_read(tmp):
+    """K346: a field study followed two AI agents through two real petition checks (2026-12-10/12). One read result.json
+    by its own code dozens of times and `check`'s console only through `tail`; the other read REPORT.md
+    through grep. The advice of a run - an advisory's «name it there», why a count is «not checked» and what to do -
+    stood on the console alone: result.json kept counts, the default profile printed the filing counts without a reason,
+    and on a real petition a long list stood between the advisories and the end of the output. Now the advisory
+    lines are kept as printed (result.json «advice», FIRST; REPORT.md «What to do»), each count of the decision carries
+    its «do» (`decision.DO`, one home: the console's last lines, result.json, REPORT.md «Decision»), the output's last
+    lines name the advisories above, and its first line says where all of it stands. Counts, verdicts and codes stay."""
+    import contextlib
+    import json as _json
+    from krokai import agent_rules as AR
+    from krokai import decision as D
+    from krokai import run as RN
+    from krokai.cli import main as cli_main
+    DO = dict(getattr(D, "DO", {}))
+    do_of = getattr(D, "do_of", lambda _d: "no do_of")
+    do_head = getattr(D, "DO_HEAD", "what to do - one line per count")
+    adv_head = getattr(RN, "ADVICE_HEAD", "What to do")
+    start = getattr(RN, "CHECK_START", "<no CHECK_START>")
+    cfr = "8 C.F.R. § 204.5(h)(3)"
+    gap = "\n\n" + ("The fixture record in this matter was long, and the parties briefed every fixture issue at length "
+                    "before the fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    law_ok = "must be accompanied by evidence that the alien has sustained national or international acclaim"
+    sites = {"ok": "The rule says \"%s\" %s." % (law_ok, cfr),
+             "bad": "The rule says \"a petitioner must show sustained fixture acclaim by at least four invented fixture "
+                    "criteria of this rule\" %s." % cfr,
+             "ev": "The fixture society wrote that \"the fixture society honoured her work with its silver lantern award "
+                   "for coastal fixture research.\" (Exhibit Q-7)"}
+
+    def matter(name, keys):
+        root = os.path.join(tmp, "k346", name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+            "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+            "evidence. A petition for an alien of extraordinary ability %s and that his or her achievements have been "
+            "recognized in the field of expertise.\n" % law_ok)
+        io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(
+            gap.join(sites[k] for k in keys) + "\n")
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": ["no-exhibits-here"],
+            "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+        return root
+
+    def run(root, tag, *extra):
+        out, buf = os.path.join(root, "out-" + tag), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out] + list(extra))
+            except SystemExit as e:
+                rc = e.code
+        p = os.path.join(out, "result.json")
+        rj = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return rc, rj, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else ""
+
+    m = matter("m", ("ok", "bad", "ev"))
+    rc1, rj1, con1, rep1 = run(m, "compat")
+    rc2, rj2, con2, rep2 = run(m, "filing", "--filing")
+    adv = rj1.get("advice") or []
+    texts = [a.get("text") for a in adv]
+    lines1 = con1.splitlines()
+    att = next((a for a in adv if "ATTACHED EXHIBITS" in (a.get("text") or "")), {})
+    ok("k346: result.json opens with «advice» - the first key after its stamp - each line {key, level, text}; the "
+       "no-exhibit-folder advisory stands there with its key and level",
+       list(rj1)[:2] == ["generated_by", "advice"] and all(set(a) == {"key", "level", "text"} for a in adv)
+       and att.get("key") == "exhibit_quotes" and att.get("level") == "yellow"
+       and "name it there" in att.get("text", ""), list(rj1)[:3])
+    i0 = next((i for i, ln in enumerate(lines1) if ln.startswith("🔴 needs a human")), -1)
+    i1 = next((i for i, ln in enumerate(lines1) if ln.startswith("address binding")), -1)
+    printed = [ln.strip() for ln in lines1[i0 + 1:i1] if ln.strip()[:1] in ("🔴", "🟡", "?", "ℹ", "✅")
+               or ln.lstrip().startswith(("🔴", "🟡", "ℹ", "✅"))]
+    ok("k346: every advisory line the console printed stands in «advice» word for word, in the console's order",
+       0 <= i0 < i1 and len(printed) >= 2 and texts == printed, (printed, texts))
+    w = rep1.find("## %s" % adv_head)
+    ok("k346: REPORT.md «What to do» carries the same lines word for word, right below «Decision» and above the "
+       "corpus line",
+       0 <= rep1.find("## Decision") < w < rep1.find("Corpus: ") and all(t in rep1[w:rep1.find("Corpus: ")]
+                                                                         for t in texts), w)
+    dec1 = rj1.get("decision") or {}
+    f1, c1 = dec1.get("filing") or {}, dec1.get("compat") or {}
+    ok("k346: result.json's decision carries «do» beside each profile's counts - the sentence `decision.DO` holds for "
+       "every reason it counts, and nothing for a reason it does not",
+       f1.get("do") == do_of(f1) and c1.get("do") == do_of(c1)
+       and f1["do"].get("evidence_unanswered") == DO.get("evidence_unanswered", "<no DO>")
+       and set(c1["do"]) == {"law", "evidence"} and set(f1["do"]) == set(f1.get("fix") or {}) | set(f1.get("not") or {}),
+       (c1.get("do"), f1.get("do")))
+    same = all({k: v for k, v in D.decide(rj1, p).items() if k != "unread_files"}
+               == {k: v for k, v in (dec1.get(p) or {}).items() if k not in ("do", "unread_files")} for p in D.PROFILES)
+    ok("k346: «do» adds words, never a count - each profile's recorded counts and code equal `decide` over the same "
+       "result.json", same, (D.decide(rj1, "filing"), f1))
+    want = [DO.get(k, "<no DO>") for k in ("law", "evidence", "evidence_unanswered", "exhibit_no_file")]
+    ok("k346: the console prints what to do once per reason, after the decision - default profile and --filing alike "
+       "(the filing block no longer repeats it)",
+       all(con1.count(s) == 1 and con2.count(s) == (0 if s == DO.get("evidence", "<no DO>") else 1) for s in want)
+       and con1.find(do_head) > con1.find("filing profile (") > 0 and con2.find(do_head) > 0,
+       [(con1.count(s), con2.count(s)) for s in want])
+    ok("k346: REPORT.md's «Decision» carries the same sentence beside each count",
+       "what to do: %s" % DO.get("evidence_unanswered", "<no DO>") in rep1 and "what to do: %s" % DO.get("law", "<no DO>") in rep1, rep1[:300])
+    tail = lines1[-12:]
+    ok("k346: the output's last 12 lines - what an agent reading it through `tail -12` sees - name the advisories above "
+       "and where they stand word for word, and hold a «what to do» line",
+       any(ln.startswith("advisory lines above") and "ATTACHED EXHIBITS" in ln and "«advice»" in ln for ln in tail)
+       and any(DO.get("exhibit_no_file", "<no DO>") in ln for ln in tail), tail)
+    ok("k346: the output's first line says where the decision and what to do stand - for a reader of its start only",
+       lines1[:1] == [start] and con2.splitlines()[:1] == [start], lines1[:2])
+    ok("k346: `decision.DO` has a sentence for every reason either profile counts, and for documents not read",
+       all((DO.get(k) or "").strip() for k in list(D.FIX) + list(D.NOT) + ["unread"]), sorted(DO))
+    ok("k346: the advice changes no verdict and no exit code - the same matter run twice reads the same, and --filing "
+       "gates by the same counts it records",
+       rc1 == 0 and rc2 == (dec1.get("filing") or {}).get("code") == 1
+       and [r.get("verdict") for r in rj1.get("rows") or []] == [r.get("verdict") for r in rj2.get("rows") or []],
+       (rc1, rc2))
+    k = matter("k", ("ok",))
+    rc3, rj3, con3, rep3 = run(k, "clean")
+    ok("k346: a run with nothing to advise keeps «advice» empty and prints no «what to do» block, no advisory line and "
+       "no «What to do» section",
+       rc3 == 0 and rj3.get("advice") == [] and do_head not in con3 and "advisory lines above" not in con3
+       and "## %s" % adv_head not in rep3, (rc3, rj3.get("advice")))
+    ok("k346: rule 6 of the rules for an AI assistant says where what to do stands now - result.json «advice» and the "
+       "decision's «do», the end of `check`'s output",
+       '"advice"' in AR.RULES and '"do"' in AR.RULES and "not in result.json" not in AR.RULES, "")
+
+
 def suite_k330c_labels(tmp):
     """K330c: the K330b panel's findings that a probe reproduced, each pinned. `labels add` refuses an owner-password,
     a signed and a layered file; keeps a label off annotations, light rules and dark grounds; keeps another tool's
@@ -26925,6 +27050,7 @@ def main():
         suite_k330c_labels(tmp)
         suite_k332_close_scope(tmp)
         suite_k317_rules_first(tmp)
+        suite_k346_advice_where_read(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

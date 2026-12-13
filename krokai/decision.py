@@ -73,8 +73,8 @@ from . import __version__
 from . import pincite as pin_mod
 from .verdicts import CLEAN, DANGEROUS, UNCHECKABLE
 
-__all__ = ["PROFILES", "EVIDENCE", "tier_of", "exhibit_answer", "profile_of", "decide", "both", "record",
-           "console_lines", "report_md", "build"]
+__all__ = ["PROFILES", "EVIDENCE", "DO", "tier_of", "exhibit_answer", "profile_of", "decide", "both", "do_of", "record",
+           "console_lines", "do_lines", "report_md", "build"]
 
 PROFILES = ("compat", "filing")
 # `run.miss_kind`'s two evidence kinds begin so (K179b: attached to an exhibit / no legal citation anywhere near it) -
@@ -112,7 +112,28 @@ WHERE = {                                     # the REPORT.md section that lists
     "evidence_pictures": "«Asked of its exhibit»", "no_pin": "«Pincite and printed page disagree»",
     "exhibit_no_file": "this section, below", "nothing_filed": "this section, below",
 }
+# 🔴 K346: what to do about each count - ONE home for every surface that shows the count: the console's «what to do»
+# lines (`do_lines`), result.json's decision («do» beside each profile's counts, `record`) and REPORT.md's «Decision».
+# Measured in a field study (2026-12-10/11, two real petition checks by AI agents): one agent read result.json by its own
+# code dozens of times and the console only through `tail`; the reasons and actions behind «0 to fix, N not checked»
+# stood on neither - the default profile printed the filing counts alone, result.json kept counts only - and the agent
+# copied the counts into its review without acting on them. Every reason in FIX and NOT, and «unread», has a sentence.
 DO = {
+    "law": "read each at its source - REPORT.md names the difference beside it, READING-LIST.md lists them first - and "
+           "correct the quotation or its citation; never drop the quotation marks or the citation to move a count",
+    "evidence": "this profile asks an evidence quotation of the law corpus, which was never going to hold it - "
+                "`check --filing` asks each of its own exhibit (casefile.json «exhibits»)",
+    "evidence_flagged": "compare the quotation with its exhibit's words (REPORT.md «Asked of its exhibit») and correct "
+                        "the quotation - never the filed exhibit",
+    "pincite": "correct the pincite to the printed page the words stand on - never delete it",
+    "zone": "quote the opinion's own words, not the headnote's or a separate opinion's",
+    "fact": "read the sentence against its banked fact and correct the sentence, or bank the fact again with "
+            "`krokai facts add`",
+    "eoir": "correct the decision's name, year or tribunal from EOIR's list (REPORT.md «Decisions cited (I&N Dec.)»)",
+    "placeholder": "fill the placeholder before filing",
+    "marker": "settle the open gap or conflict, then remove its marker",
+    "unread": "fix the reason printed for each document and run again - a .pdf counts as read only when a .docx, .md "
+              "or .txt of its name stands beside it",
     "evidence_unanswered": "put the exhibit reference right after the quotation, the exhibit's file under «exhibits»",
     "evidence_pictures": "read the page image - the difference may be the picture's or the OCR's, not the drafter's",
     "no_pin": "add the page the words stand on to the citation",
@@ -297,9 +318,24 @@ def both(res, profile="compat", strict_address=None):
             "strict_address": strict_address}
 
 
+def do_of(d):
+    """K346: {reason: what to do} for every reason one profile's decision counts (FIX, then NOT, then «unread») - the
+    sentence that stands beside the count on every surface (`DO`)."""
+    out = {k: DO[k] for k in FIX if (d.get("fix") or {}).get(k)}
+    out.update((k, DO[k]) for k in NOT if (d.get("not") or {}).get(k))
+    if d.get("unread"):
+        out["unread"] = DO["unread"]
+    return out
+
+
 def record(dec):
-    """What result.json and `.krokai/last_check.json` keep: the decisions and the build that made them (counts only)."""
+    """What result.json keeps: the decisions, the build that made them, and (K346) beside each profile's counts its
+    «do» - what to do about each reason it counts. `.krokai/last_check.json` keeps the decisions alone
+    (`checkrecord.write`)."""
     out = dict(dec)
+    for p in PROFILES:
+        if isinstance(out.get(p), dict):
+            out[p] = dict(out[p], do=do_of(out[p]))
     out["krokai"], out["build"] = __version__, build()
     return out
 
@@ -337,14 +373,36 @@ def console_lines(dec):
     if f["to_fix"]:
         lines.append("   to fix: " + _parts(f, "fix"))
     if f["not_checked"]:
-        lines.append("   not checked: " + _parts(f, "not") + " - " + "; ".join(
-            DO[k] for k in NOT if k in f["not"]))
+        lines.append("   not checked: " + _parts(f, "not"))       # K346: what to do follows in `do_lines`, once
+
     lines += _named(f, "   ")
     if any(k in f["fix"] for k in ("pincite", "zone", "eoir", "placeholder", "marker")):
         lines.append("   (a line above that says «never in the exit code» describes the default profile - under filing "
                      "what this block lists counts)")
     lines.append("compat profile (`--strict`): %d for a human, %d not checked" % (c["to_fix"], c["not_checked"]))
     return lines + strict_lines(dec.get("strict_address"))
+
+
+DO_HEAD = "what to do - one line per count above that needs an action (result.json «decision» «do», REPORT.md «Decision»):"
+
+
+def do_lines(dec):
+    """K346: the console's «what to do» block, printed right after the decision lines - inside the last lines of every
+    `check`, where an agent reading the output through `tail` meets it: one line per reason a profile counts, with each
+    profile's count, and the sentence `DO` holds for it (the same words result.json's «do» and REPORT.md carry). Under
+    the default profile both profiles' reasons (the filing counts are printed on every run); under filing its own only -
+    compat's «run `check --filing`» would tell a filing run to do what it did."""
+    c, f = dec.get("compat") or {}, dec.get("filing") or {}
+    shown = (("compat", c), ("filing", f)) if dec.get("profile") != "filing" else (("filing", f),)
+    rows = []
+    for k in list(FIX) + list(NOT) + ["unread"]:
+        n = [(name, (d.get("unread") if k == "unread" else (d.get("fix") or {}).get(k) or (d.get("not") or {}).get(k))
+              or 0) for name, d in shown]
+        n = [(name, x) for name, x in n if x]
+        if n:
+            what = "documents in tiers A+B not read" if k == "unread" else LABEL[k]
+            rows.append("   %s (%s): %s" % (what, " · ".join("%s %d" % nx for nx in n), DO[k]))
+    return [DO_HEAD] + rows if rows else []
 
 
 def _named(f, ind):
@@ -392,9 +450,12 @@ def report_md(dec):
             if d[which]:
                 md.append("Under %s, %s:" % (name, head))
                 order = FIX if which == "fix" else NOT
-                md += ["* %s: %d - listed in %s" % (LABEL[k], n, WHERE[k])
+                md += ["* %s: %d - listed in %s - what to do: %s" % (LABEL[k], n, WHERE[k], DO[k])   # K346: `DO`
                        for k, n in sorted(d[which].items(), key=lambda kv: order.index(kv[0]))]
                 md.append("")
+        if d.get("unread"):
+            md += ["Under %s, %d document(s) in tiers A+B not read - what to do: %s" % (name, d["unread"], DO["unread"]),
+                   ""]
     named = _named(f, "* ") + ["* " + s for s in strict_lines(dec.get("strict_address"))]
     if named:
         md += named + [""]

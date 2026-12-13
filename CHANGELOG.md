@@ -36,6 +36,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   answer, print web pages to PDF instead of a screenshot.
 
 ### Changed
+- **What to do after a `check` now stands where an agent reads the run** (K346). The same field study saw one agent
+  read result.json with its own code dozens of times and the console only through `tail`, the other read REPORT.md
+  through grep. The advice of a run stood on the console alone: result.json kept the counts, the default profile printed
+  the filing counts without a reason, and on a real petition a long list stood between the advisories and the end of the
+  output. Now result.json opens with `advice` - every advisory line the console printed, word for word, each with its
+  key and level - and its `decision` carries `do` beside each profile's counts: what to do about each reason it counts.
+  One table (`decision.DO`) holds those sentences for every surface: the console's last lines (a «what to do» block
+  after the decision, one line per reason, then one line naming the advisories above), result.json and REPORT.md's
+  «Decision»; REPORT.md gains «What to do» with the advisory lines right below it. The console's first line says where
+  the decision and the advice stand - Claude Code shows an output past ~30 000 characters only by its first 2 000. Rule 6
+  of the rules for an AI assistant says where what to do stands now. Counts, verdicts and exit codes do not change.
 - **krokai's rules for an AI assistant now stand where an agent meets them** (K317). A field study followed two real
   agents checking two petitions with krokai: neither reached the working discipline - one read only the first screen
   of `krokai agents`, the other never opened it, and neither matter block was in a folder their harness loads - and
