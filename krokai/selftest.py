@@ -26324,6 +26324,156 @@ def suite_k317_rules_first(tmp):
            bool(text7) and text7 in inst.split("## Step 1", 1)[0], text7[:90])
 
 
+def suite_k280_image_exhibits(tmp):
+    """K280 + K348: a picture placed as an exhibit was read as TEXT - its bytes decoded. On a real petition's exhibits a
+    phone photo came back as tens of thousands of characters; the advisories compared quotations and figures with that
+    noise («NOT in its text» of a .jpg, figures «not in» a photo) and the filing profile's only «to fix» rested on it,
+    while a .heic photo and a .numbers sheet were walked by nobody («no file»). One rule now, `readers.text_kind`: a
+    picture or another format that is not text is never decoded - `read_any` gives no text, a corpus lists it unread,
+    every reader of exhibit files splits it off (`exhibit_quote.text_split`); its rows say «an image file», and under
+    filing a quotation it touches is a picture question (NOT CHECKED, read the image), never «to fix»."""
+    import contextlib
+    import json as _json
+    import zipfile as _zip
+    from krokai import exhibit_ids as EI
+    from krokai import readers as R
+    from krokai.cli import main as cli_main
+    from krokai.corpus import Corpus
+    text_kind = getattr(R, "text_kind", lambda _p: ("", ""))
+    IMG, FMT = getattr(R, "IMAGE", "image file"), getattr(R, "OTHER_FORMAT", "other format")
+    root = os.path.join(tmp, "k280")
+    ex, loose = os.path.join(root, "exhibits"), os.path.join(root, "loose")
+    for d in ("law", "case", "exhibits", "loose"):
+        os.makedirs(os.path.join(root, d))
+    noise = bytes(range(32, 127)) * 30 + bytes(range(256)) * 8      # a picture's bytes hold printable runs too
+    jpg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00" + noise
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + noise
+    heic = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + noise
+    for name, data in (("Exhibit Q-1.jpg", jpg), ("Exhibit Q-2.png", png), ("Exhibit Q-4 - photo.heic", heic),
+                       ("Exhibit Q-7.jpg", jpg), ("Exhibit Q-8.jpg", jpg)):
+        with open(os.path.join(ex, name), "wb") as fh:
+            fh.write(data)
+    with _zip.ZipFile(os.path.join(ex, "Exhibit Q-5.numbers"), "w") as z:
+        z.writestr("Index/Document.iwa", noise)
+    for name, text in (("Exhibit Q-3.md", "The fixture society confirms that it awarded the bronze compass for tidal "
+                                          "fixture surveys. It paid a stipend of $12,400 on June 9, 2020.\n"),
+                       ("Exhibit Q-7.md", "The fixture guild states that the medal was struck for estuary fixture "
+                                          "mapping in 2021.\n"),
+                       ("Exhibit Q-8.md", "The fixture guild met twice that spring and kept no other record of it.\n")):
+        io.open(os.path.join(ex, name), "w", encoding="utf-8").write(text)
+    for name, data in (("a.jpg", jpg), ("b.txt", png), ("c.md", b"Section 1. The fixture rule applies to every "
+                                                                    b"fixture record.\n"),
+                       ("d.txt", b"Section 1. The fixture rule applies\x00 to every fixture record.\x00\n")):
+        with open(os.path.join(loose, name), "wb") as fh:
+            fh.write(data)
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that the alien "
+        "has sustained national or international acclaim.\n")
+    gap = "\n\n" + ("The fixture record in this matter was long, and the parties briefed every fixture issue at length "
+                    "before the fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    sites = ["The society wrote that \"the society awarded the silver lantern for coastal fixture research in the "
+             "harbor district\" (Exhibit Q-1).",
+             "The fixture society paid a grant of $47,350 on March 3, 2019 (Exhibit Q-2).",
+             "The society confirms that \"it awarded the bronze compass for tidal fixture surveys\" (Exhibit Q-3).",
+             "The society paid a stipend of $12,400 on June 9, 2020 (Exhibit Q-3).",
+             "The guild states that \"the medal was struck for estuary fixture mapping in 2021\" (Exhibit Q-7).",
+             "The guild photo shows that \"the guild struck a medal for its estuary fixture mapping award\" (Exhibit "
+             "Q-4).",
+             "The ledger notes that \"the fixture ledger closed the year with every account reconciled\" (Exhibit "
+             "Q-5).",
+             "The guild minutes say that \"the fixture guild elected a new treasurer at its spring meeting\" (Exhibit "
+             "Q-8)."]
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(gap.join(sites) + "\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": ["exhibits"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+
+    def run(tag, *extra):
+        out, buf = os.path.join(root, "out-" + tag), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out] + list(extra))
+            except SystemExit as e:
+                rc = e.code
+        p = os.path.join(out, "result.json")
+        rj = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return rc, rj, buf.getvalue(), io.open(rep, encoding="utf-8").read() if os.path.exists(rep) else ""
+
+    def entry(rj, eid):
+        return next((x for r in rj.get("rows") or () for x in r.get("exhibit") or () if x.get("id") == eid), {})
+
+    kinds = {n: text_kind(os.path.join(loose, n))[0] for n in ("a.jpg", "b.txt", "c.md", "d.txt", "e.pdf")}
+    kinds.update({n: text_kind(os.path.join(ex, n))[0] for n in ("Exhibit Q-4 - photo.heic", "Exhibit Q-5.numbers")})
+    ok("k280: `text_kind`, the one rule - a .jpg and a .heic are image files, a .numbers another format, a .txt whose "
+       "bytes are a PNG an image file; a plain .md, a .txt with stray NUL bytes (a saved page, K146) and a .pdf are text",
+       kinds == {"a.jpg": IMG, "b.txt": IMG, "c.md": "", "d.txt": "", "e.pdf": "", "Exhibit Q-4 - photo.heic": IMG,
+                 "Exhibit Q-5.numbers": FMT}, kinds)
+    got = {n: R.read_any(os.path.join(loose, n)) for n in ("a.jpg", "b.txt", "c.md", "d.txt")}
+    try:
+        R.read_any(os.path.join(loose, "a.jpg"), strict=True)
+        raised = "nothing raised"
+    except R.MissingReader as exc:
+        raised = str(exc)
+    ok("k280: `read_any` gives no text from a picture's bytes (by its name or by its bytes); a draft (`strict`) raises a "
+       "MissingReader naming it; text files read as before, stray NUL bytes and all",
+       got["a.jpg"] == "" and got["b.txt"] == "" and "fixture rule" in got["c.md"] and "fixture rule" in got["d.txt"]
+       and "image file" in raised and "never compared" in raised, ({k: len(v) for k, v in got.items()}, raised[:200]))
+    corp = Corpus([], files=[os.path.join(loose, "a.jpg"), os.path.join(loose, "c.md")], derived_re=None, quiet=True)
+    nr = {os.path.basename(d["path"]): d["why"] for d in corp.not_read()}
+    ok("k280: a corpus never indexes a picture - it lists it unread with the reason; the text file beside it is indexed",
+       [os.path.basename(p) for p in corp.paths] == ["c.md"] and "image file" in nr.get("a.jpg", ""),
+       (corp.paths, nr))
+    before = {".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".jpg", ".jpeg", ".png", ".gif", ".tif",
+              ".tiff", ".bmp", ".webp", ".md", ".txt", ".rtf", ".odt", ".html", ".htm"}
+    ok("k280: the exhibit walker takes a .heic photo and a .numbers sheet (walked by nobody before) and every type it "
+       "took before", before <= set(EI.DOC_EXTS) and {".heic", ".numbers"} <= set(EI.DOC_EXTS), sorted(EI.DOC_EXTS))
+
+    rc1, rj1, con1, rep1 = run("compat")
+    rc2, rj2, con2, rep2 = run("filing", "--filing")
+    e1, e4, e5, e8 = (entry(rj1, e) for e in ("Q-1", "Q-4", "Q-5", "Q-8"))
+    att = next((ln for ln in con1.splitlines() if "ATTACHED EXHIBITS" in ln), "")
+    ok("k280: a quotation attached to an exhibit that is only a .jpg is never compared with its bytes - «no text», an "
+       "image file; the console counts the text file that lacks the words (Q-8) «not in its text», the pictures, the "
+       ".heic and the .numbers «no text»",
+       e1.get("state") == "no text" and e1.get("images") == 1 and "image file" in (e1.get("detail") or "")
+       and "not in its text 1 · not compared 3 (no text 3)" in att, (e1, att))
+    ok("k280: REPORT.md says what to do with the picture - read it by eye, or a PDF with an OCR text layer (rule 5)",
+       "Exhibit Q-1 (`exhibits/Exhibit Q-1.jpg`): an image file (.jpg)" in rep1
+       and "read it by eye, or put it into a PDF with an OCR text layer" in rep1, rep1[rep1.find("Exhibit Q-1"):][:300])
+    ef = rj1.get("exhibit_figures") or {}
+    nc2 = next((f for f in ef.get("not_compared") or () if f.get("exhibit") == "Q-2"), {})
+    ok("k280: figures beside an exhibit that is only a .png are never held to its bytes - not compared, an image file; "
+       "no fire", not any(f.get("exhibit") == "Q-2" for f in ef.get("fires") or ())
+       and nc2.get("why") == "no text" and "image file" in (nc2.get("detail") or ""), (ef.get("fires"), nc2))
+    d2 = (rj2.get("decision") or {}).get("filing") or {}
+    ok("k280: under filing a quotation a picture touches is a picture question - a .jpg, a .heic, a text file lacking "
+       "the words beside a .jpg: NOT CHECKED, never «to fix»; the run exits 4, not 1",
+       rc2 == 4 and not (d2.get("fix") or {}).get("evidence_flagged")
+       and (d2.get("not") or {}).get("evidence_pictures") == 3, (rc2, d2.get("fix"), d2.get("not")))
+    ok("k280: the decision's «do» for a picture question says to read the image",
+       "read the image itself" in ((d2.get("do") or {}).get("evidence_pictures") or ""), d2.get("do"))
+    e3, e7 = entry(rj2, "Q-3"), entry(rj2, "Q-7")
+    ok("k280: the green path - a text exhibit answers as before (Q-3 clean, its figures held) and a text file beside a "
+       "picture of the same id answers from the text (Q-7 clean); both pass under filing",
+       e3.get("verdict") == "VERIFIED" and e7.get("state") == "compared" and e7.get("verdict") == "VERIFIED"
+       and (e7.get("file") or "").endswith("Q-7.md") and d2.get("passed") == 2 and ef.get("held") == 2,
+       (e3, e7, d2.get("passed"), ef.get("held")))
+    ok("k280: a text file that lacks the words beside a picture of the same id - compared, and «the words may stand "
+       "there» named beside the miss",
+       e8.get("state") == "compared" and e8.get("verdict") == "NOT_FOUND" and e8.get("images") == 1
+       and "image file(s) of this exhibit krokai reads no text from" in rep1, e8)
+    cnf = (rj2.get("exhibit_refs") or {}).get("cited_no_file") or []
+    ok("k280: a .heic photo and a .numbers sheet are files of their exhibits - «no text» with what they are, never «no "
+       "file»; filing does not count them as cited with no file",
+       e4.get("state") == "no text" and e4.get("kind") == IMG and e5.get("state") == "no text"
+       and e5.get("kind") == FMT and "Q-4" not in cnf and "Q-5" not in cnf, (e4, e5, cnf))
+    ok("k280: the progress line counts the files read as text and names the pictures it did not read",
+       any(ln.startswith("exhibits: reading 2 file(s)") and "image file(s)" in ln and "no text krokai reads" in ln
+           for ln in con1.splitlines()), [ln for ln in con1.splitlines() if ln.startswith("exhibits:")])
+
+
 def suite_k346_advice_where_read(tmp):
     """K346: a field study followed two AI agents through two real petition checks (2026-12-10/12). One read result.json
     by its own code dozens of times and `check`'s console only through `tail`; the other read REPORT.md
@@ -27051,6 +27201,7 @@ def main():
         suite_k332_close_scope(tmp)
         suite_k317_rules_first(tmp)
         suite_k346_advice_where_read(tmp)
+        suite_k280_image_exhibits(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

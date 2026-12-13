@@ -296,10 +296,10 @@ def pair_stats(A, B, stretches):
 
 
 # ------------------------------------------------------------------------------------------------ the check
-def _why_not(p, corp, indexed, nread, text_ext):
-    """Why a letter's file gave no words - "" when it did."""
-    if os.path.splitext(p)[1].lower() not in text_ext:
-        return "a picture or a format krokai does not read as text"
+def _why_not(p, corp, indexed, nread, other):
+    """Why a letter's file gave no words - "" when it did. `other`: `exhibit_quote.text_split`'s - K280's one rule."""
+    if p in other:
+        return other[p][1]
     if corp is None:
         return "not read"
     if p in nread:
@@ -334,12 +334,11 @@ def scan(docs, cfg, printer=print, quiet=False):
            "letter_pairs": 0, "pairs": [], "same_text": [], "near": 0}
     if not ids or not on_disk:
         return out
-    from .corpus import DEFAULT_EXT, Corpus
-    from .exhibit_quote import exhibit_files
-    from .readers import WORD_XML_EXT, read_any
+    from .corpus import Corpus
+    from .exhibit_quote import exhibit_files, text_split
+    from .readers import read_any
     files_of = exhibit_files(cfg, ids)
-    text_ext = set(DEFAULT_EXT) | set(WORD_XML_EXT) | {".markdown"}
-    paths = sorted({p for e in ids for p in files_of.get(e, ()) if os.path.splitext(p)[1].lower() in text_ext})
+    paths, other = text_split(sorted({p for e in ids for p in files_of.get(e, ())}))
     corp = None
     if paths:
         if not quiet:
@@ -354,7 +353,7 @@ def scan(docs, cfg, printer=print, quiet=False):
         ps = files_of.get(e) or []
         unread, got, cert = [], 0, False
         for p in ps:
-            why = _why_not(p, corp, indexed, nread, text_ext)
+            why = _why_not(p, corp, indexed, nread, other)
             f = None
             if not why:
                 try:

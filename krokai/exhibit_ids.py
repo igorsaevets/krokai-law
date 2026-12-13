@@ -13,6 +13,8 @@ import bisect
 import itertools
 import re
 
+from .readers import IMAGE_EXT, OTHER_FORMAT_EXT
+
 
 # ------------------------------------------------------------------------------- exhibit IDs
 
@@ -122,11 +124,13 @@ PART_RE = re.compile(r"[-_](\d{1,2})(?:\D|$)")
 
 # Document file extensions. Sidecar files (.evidence.json, .unconfirmed.json, .progress.json,
 # .txt sidecars) are auxiliary data, not exhibits. Including them inflates duplicate counts.
+# 🔴 K280 + K348: a phone's own photo format (.heic) and an Apple spreadsheet (.numbers) were walked by nobody - their
+# exhibits read «no file named with the id» while the file stood in the folder (a real petition's exhibits, private
+# record K316f2). Every picture and other format `readers.text_kind` names is an exhibit file: krokai reads no text from
+# it and says so beside each quotation or figure it touches.
 DOC_EXTS = frozenset({
-    ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt",
-    ".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".webp",
-    ".md", ".txt", ".rtf", ".odt", ".html", ".htm",
-})
+    ".pdf", ".docx", ".doc", ".md", ".txt", ".html", ".htm",
+}) | frozenset(IMAGE_EXT) | frozenset(OTHER_FORMAT_EXT)
 
 # Action markers left in filenames by humans — an unclosed task.
 ACTION_RE = re.compile(

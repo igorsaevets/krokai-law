@@ -66,6 +66,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A picture placed as an exhibit is no longer read as text** (K280 + K348; found by a probe, then on a real
+  petition's exhibits). `read_any`'s plain-text reader decoded a phone photo's bytes - a .jpg or .png exhibit came back
+  as thousands of characters of noise, and the exhibit advisories compared quotations and figures with it: an evidence
+  quotation read «NOT in its text» of a .jpg, a figure «not in» a photo, and under the filing profile that «NOT in its
+  text» counted as «to fix». The NUL-byte guard never ran there (it guards the drafts `check` examines; a saved web page
+  can hold a stray NUL, so a NUL proves nothing). One rule now, `readers.text_kind`: an image file (.jpg, .png, .heic
+  ...) or another format that is not text (.xlsx, .numbers, .rtf ...), by its name or by its own first bytes, is never
+  decoded - `read_any` gives no text, a corpus lists it unread with the reason, and every reader of exhibit files
+  (quotations, figures, stages, shared letters) splits it off before reading. An exhibit made of pictures says «an
+  image file - read it by eye, or put it into a PDF with an OCR text layer»; a quotation a picture touches (an exhibit
+  that is only an image, or a text file lacking the words beside an image of the same id) is NOT CHECKED under filing
+  as a picture question - «read the image itself» - never «to fix», unless a text file of the exhibit holds the words
+  clean. The exhibit walker now takes a .heic photo, a .numbers / .pages / .key file and their kin: such files read
+  «no file named with the id» before. A text exhibit answers as before.
 - **Under the filing profile, nothing checked is no longer a pass** (K332; an outside audit's first finding,
   re-measured on invented matters). `check --filing` exited 0 and `close --filing` printed ALL CLEAR on an empty
   EB-2 NIW or O-1A petition workspace, on three EB-1A sections declared and never written, on a letter kept only in

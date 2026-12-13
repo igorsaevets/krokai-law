@@ -67,6 +67,30 @@ def exhibit_files(cfg, ids):
     return files
 
 
+def text_split(paths):
+    """K280 + K348: ``(text, other)`` of an exhibit's files - `text` the ones krokai reads as text, `other` {path:
+    (kind, why)} for pictures and other formats (`readers.text_kind`, the one rule): their bytes never reach a corpus.
+    Every reader of exhibit files splits them here - quotations, figures, stages, letters."""
+    from .readers import text_kind
+    text, other = [], {}
+    for p in paths:
+        kind, why = text_kind(p)
+        if kind:
+            other[p] = (kind, why)
+        else:
+            text.append(p)
+    return text, other
+
+
+def other_note(other):
+    """«, N image file(s) ... not read as text» for a progress line; «» when there is none."""
+    from .readers import IMAGE
+    n_img = sum(1 for k, _w in other.values() if k == IMAGE)
+    n_fmt = len(other) - n_img
+    parts = (["%d image file(s)" % n_img] if n_img else []) + (["%d file(s) of another format" % n_fmt] if n_fmt else [])
+    return (" (%s: no text krokai reads)" % " and ".join(parts)) if parts else ""
+
+
 def compare(rows, cfg, printer=print, quiet=False):
     """Ask each NOT_FOUND row attached to an exhibit of that exhibit's file(s): `row["exhibit"]` = one entry per
     attached id. Returns the summary result.json carries as «exhibit_quotes»."""
@@ -79,12 +103,13 @@ def compare(rows, cfg, printer=print, quiet=False):
         return out
     ids = sorted({e for r in want for e in attached_ids(r)})
     files = exhibit_files(cfg, ids)
-    paths = sorted({p for ps in files.values() for p in ps})
+    paths, other = text_split(sorted({p for ps in files.values() for p in ps}))
     corp = None
-    if paths:
+    if paths or other:
         if not quiet:
-            printer("exhibits: reading %d file(s) of the %d exhibit(s) attached to NOT FOUND quotations"
-                    % (len(paths), len(ids)))
+            printer("exhibits: reading %d file(s) of the %d exhibit(s) attached to NOT FOUND quotations%s"
+                    % (len(paths), len(ids), other_note(other)))
+    if paths:
         from .corpus import Corpus
         # every file of the exhibit is evidence, whatever its name - `facts add` reads one the same way (no
         # derived-name rule: an exhibit «… Review article.pdf» is the article, not our review - K181)
@@ -94,7 +119,7 @@ def compare(rows, cfg, printer=print, quiet=False):
     from .verify import check
     indexed = set(corp.paths) if corp is not None else set()
     for r in want:
-        r["exhibit"] = [_ask(r["quote"], e, files.get(e) or [], corp, indexed, nr, cfg, check)
+        r["exhibit"] = [_ask(r["quote"], e, files.get(e) or [], corp, indexed, nr, cfg, check, other)
                         for e in attached_ids(r)]
         for x in r["exhibit"]:
             out["states"][x["state"]] = out["states"].get(x["state"], 0) + 1
@@ -103,17 +128,23 @@ def compare(rows, cfg, printer=print, quiet=False):
     return out
 
 
-def _ask(quote, eid, paths, corp, indexed, nr, cfg, check):
+def _ask(quote, eid, paths, corp, indexed, nr, cfg, check, other=None):
+    # K280: «images» - the exhibit's image files, never read as text: the words may stand in one of them, so the
+    # decision reads a row they touch as a picture question (`decision.exhibit_answer`), never «not in its text».
+    from .readers import IMAGE
+    other = other or {}
     x = {"id": eid, "state": "", "verdict": "", "file": "", "files": len(paths), "detail": "",
-         "ocr": False, "pictures": False}
+         "ocr": False, "pictures": False, "images": sum(1 for p in paths if other.get(p, ("",))[0] == IMAGE)}
     if not paths:
         x["state"] = "no file"
         return x
     rd = [p for p in paths if p in indexed]
     if not rd:
-        p = paths[0]
+        p = next((q for q in paths if q not in other), paths[0])
         x["file"] = _rel(p, cfg.root)
-        if p in nr:
+        if p in other:
+            x["state"], x["kind"], x["detail"] = "no text", other[p][0], other[p][1]
+        elif p in nr:
             x["state"], x["detail"] = "not read", nr[p].get("why") or ""
         else:
             x["state"] = "no text"
@@ -137,11 +168,20 @@ def entry_text(x):
         return "🟡 %s: no file under the exhibit folder carries this id in its name - not compared" % head
     if st == "not read":
         return "🟡 %s (`%s`): this install could not read it (%s) - not compared" % (head, x["file"], x["detail"])
+    if st == "no text" and x.get("kind") == "image file":           # K280: rule 5 - by eye, or OCR into a PDF
+        return ("🟡 %s (`%s`): %s; not compared (never «not in it»): read it by eye, or put it into a PDF with an OCR "
+                "text layer and run `check` again" % (head, x["file"], x.get("detail") or "an image file"))
+    if st == "no text" and x.get("kind"):
+        return ("🟡 %s (`%s`): %s; not compared (never «not in it»): export it to PDF or text, or read it yourself"
+                % (head, x["file"], x.get("detail") or "a format krokai does not read as text"))
     if st == "no text":
         return ("🟡 %s (`%s`): no text layer - a scan or a stub; not compared (never «not in it»): OCR it, then run "
                 "`check` again" % (head, x["file"]))
     where = "`%s`%s" % (x["file"], " - the most favourable of its %d files" % x["files"] if x["files"] > 1 else "")
     caveat = ""
+    if x.get("images") and x.get("verdict") not in CLEAN:
+        caveat += (" · 🟡 %d image file(s) of this exhibit krokai reads no text from - the words may stand there: look "
+                   "at it before changing the quotation" % x["images"])
     if x.get("pictures"):
         caveat += (" · 🟡 a page of that file is a PICTURE: words in a picture are not in its text - look at the page "
                    "before changing the quotation")

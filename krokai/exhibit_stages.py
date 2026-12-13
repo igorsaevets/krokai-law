@@ -54,8 +54,6 @@ import os
 import re
 import unicodedata
 
-from .readers import WORD_XML_EXT
-
 TIERS = ("A", "B")
 STATES = ("no file", "no text", "not read")
 STATE_TEXT = {"no file": "no file named with the id",
@@ -322,14 +320,13 @@ def scan(docs, cfg, printer=print, quiet=False):
            "files_read": 0, "quiet": 0, "quiet_at": [], "quiet_why": [], "fires": [], "not_compared": []}
     if not with_act or not on_disk:
         return out
-    from .corpus import DEFAULT_EXT
-    from .exhibit_quote import exhibit_files
+    from .exhibit_quote import exhibit_files, text_split
     ids = sorted({e for c in with_act for e in c["exhibits"]})
     files = exhibit_files(cfg, ids)
     # 🔴 K222d: only a format krokai reads as TEXT goes to the corpus - a .png was indexed as 9 887 characters of its
     # decoded bytes and counted «read» (K222c); a picture is «no text» here, said beside the sentence it touches.
-    text_ext = set(DEFAULT_EXT) | set(WORD_XML_EXT) | {".markdown"}
-    paths = sorted({p for ps in files.values() for p in ps if os.path.splitext(p)[1].lower() in text_ext})
+    # K280: the rule is `text_split` (`readers.text_kind`), the one every reader of exhibit files uses.
+    paths, _other = text_split(sorted({p for ps in files.values() for p in ps}))
     corp = None
     if paths:
         if not quiet:

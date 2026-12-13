@@ -183,15 +183,17 @@ def compare(docs, cfg, packs=None, printer=print, quiet=False):
            "fires": [], "not_compared": []}
     if not cands or not on_disk:
         return out
-    from .exhibit_quote import exhibit_files
+    from .exhibit_quote import exhibit_files, other_note, text_split
     ids = sorted({c["exhibit"] for c in cands})
     files = exhibit_files(cfg, ids)
-    paths = sorted({p for ps in files.values() for p in ps})
+    # K280: a picture's bytes never reach the corpus - a photo's decoded JPEG «held» or «missed» figures (K348)
+    paths, other = text_split(sorted({p for ps in files.values() for p in ps}))
     corp = None
-    if paths:
+    if paths or other:
         if not quiet:
-            printer("exhibits: reading %d file(s) of the %d exhibit(s) cited alone beside a date, amount or number"
-                    % (len(paths), len(ids)))
+            printer("exhibits: reading %d file(s) of the %d exhibit(s) cited alone beside a date, amount or number%s"
+                    % (len(paths), len(ids), other_note(other)))
+    if paths:
         from .corpus import Corpus
         # as `exhibit_quote`: every file of the exhibit is evidence, whatever its name (K181)
         corp = Corpus([], files=paths, derived_re=None, cache_dir=cfg.cache, quiet=True)
@@ -211,6 +213,9 @@ def compare(docs, cfg, packs=None, printer=print, quiet=False):
                 x["state"] = "no file"
             elif not rd:
                 x["state"] = "not read" if any(p in nread for p in ps) else "no text"
+                kinds = [other[p] for p in ps if p in other]
+                if kinds and x["state"] == "no text":
+                    x["detail"] = kinds[0][1]               # K280: an image file or another format, said as such
             else:
                 x["index"] = facts.SliceIndex([corp.text_of(p) for p in rd])
             seen[e] = x
@@ -220,7 +225,8 @@ def compare(docs, cfg, packs=None, printer=print, quiet=False):
         toks = c.pop("toks")
         x = exhibit(c["exhibit"])
         if x["state"] != "compared":
-            out["not_compared"].append(dict(c, why=x["state"], figures=[t["raw"] for t in toks]))
+            out["not_compared"].append(dict(c, why=x["state"], figures=[t["raw"] for t in toks],
+                                            **({"detail": x["detail"]} if x.get("detail") else {})))
             continue
         miss = [t for t in toks if not x["index"].holds(t)]
         if not miss:
@@ -267,7 +273,8 @@ def fire_text(f):
     if f.get("ocr"):
         extra += " · 🟡 its text is an OCR layer: %s" % OCR_CHECK
     if f.get("untexted"):
-        extra += " · 🟡 %d of its files have no text this install read - the figure may stand there" % f["untexted"]
+        extra += (" · 🟡 %d of its files have no text krokai read (a scan, a picture, another format) - the figure may "
+                  "stand there" % f["untexted"])
     return ("🟡 `%s:%d` · Exhibit %s (%s): not in its text - %s%s"
             % (f["file"], f["line"], f["exhibit"], where, ", ".join("«%s»" % m for m in f["missing"]), extra))
 
@@ -302,8 +309,9 @@ def report_md(summary, cap=80):
     if nc:
         md += ["", "Not compared:"]
         for r in nc[:cap]:
-            md += ["* `%s:%d` · Exhibit %s: %s - %s" % (r["file"], r["line"], r["exhibit"], r["why"],
-                                                      ", ".join("«%s»" % m for m in r["figures"]))]
+            md += ["* `%s:%d` · Exhibit %s: %s%s - %s" % (r["file"], r["line"], r["exhibit"], r["why"],
+                                                        " (%s)" % r["detail"] if r.get("detail") else "",
+                                                        ", ".join("«%s»" % m for m in r["figures"]))]
         if len(nc) > cap:
             md += ["* … and %d more" % (len(nc) - cap)]
     return md + [""]

@@ -68,6 +68,69 @@ def _looks_like_text(head):
 # them as UTF-8 text before, so `intake` filed a .docm as ZIP soup.
 WORD_XML_EXT = (".docx", ".docm", ".dotx", ".dotm")
 
+# 🔴 K280 + K348 (2026-12-13): A PICTURE WAS READ AS TEXT - ITS BYTES DECODED. A phone photo placed as an exhibit went
+# through `read_any`'s plain-text reader and came back as tens of thousands of characters of decoded JPEG; the exhibit
+# advisories then compared quotations and figures with that noise - «NOT in its text» of a .jpg, a figure «not in its
+# exhibit» of a photo, and under the filing profile a «to fix» resting on it (measured on a real petition's exhibits,
+# private record K316f2; first seen on a .png by the K222c probe and fixed then in one advisory only). The K113b NUL
+# guard did not stop it: it runs only for the drafts `check` examines (`strict`) - a saved web page can hold a few stray
+# NUL bytes (K146), so a NUL proves nothing. A picture's extension and its own first bytes do. ONE rule for every reader
+# of a file: `text_kind`. `read_any` returns no text for such a file («» - `strict`: NotText), `corpus_text` refuses it
+# (the corpus names it unread, with the reason), and the exhibit advisories never hand it to a corpus.
+IMAGE_EXT = (".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".heic", ".heif",
+             ".avif")
+OTHER_FORMAT_EXT = (".xlsx", ".xlsm", ".xls", ".pptx", ".ppt", ".rtf", ".odt", ".ods", ".odp", ".numbers", ".pages",
+                    ".key")
+IMAGE, OTHER_FORMAT = "image file", "other format"
+# A file's own first bytes, for a name that says text: (prefix, offset, kind, what it is)
+_SIGNATURES = ((b"\xff\xd8\xff", 0, IMAGE, "a JPEG image"), (b"\x89PNG\r\n\x1a\n", 0, IMAGE, "a PNG image"),
+               (b"GIF87a", 0, IMAGE, "a GIF image"), (b"GIF89a", 0, IMAGE, "a GIF image"),
+               (b"II*\x00", 0, IMAGE, "a TIFF image"), (b"MM\x00*", 0, IMAGE, "a TIFF image"),
+               (b"WEBP", 8, IMAGE, "a WebP image"), (b"PK\x03\x04", 0, OTHER_FORMAT, "a ZIP package (a spreadsheet, "
+               "a presentation, an archive)"), (_CFB_SIGNATURE, 0, OTHER_FORMAT, "an OLE compound file (an old Office "
+               "file)"), (b"%PDF-", 0, OTHER_FORMAT, "a PDF"))
+_HEIF_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif", b"avis")
+
+
+def text_kind(path):
+    """K280: ``("", "")`` when krokai reads `path` as text (its reader decides the rest: a scan, a damaged file, a
+    .doc); else ``(IMAGE | OTHER_FORMAT, why)`` - a picture or a format whose bytes are not text, never decoded."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in IMAGE_EXT:
+        return IMAGE, "an image file (%s) - krokai reads no text from a picture" % ext
+    if ext in OTHER_FORMAT_EXT:
+        return OTHER_FORMAT, "a %s file - a format krokai does not read as text" % ext
+    if ext == ".pdf" or ext == ".doc" or ext in WORD_XML_EXT:
+        return "", ""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(4096)            # never under 2000: the R77b F-C pin greps every short `.read(N)`
+    except OSError:
+        return "", ""                       # its reader says why it cannot be opened
+    if head[4:8] == b"ftyp" and head[8:12] in _HEIF_BRANDS:
+        sig = (IMAGE, "a HEIF image")
+    elif head.startswith(b"BM") and head[6:10] == b"\x00\x00\x00\x00":
+        sig = (IMAGE, "a BMP image")
+    else:
+        sig = next(((k, what) for pre, at, k, what in _SIGNATURES
+                    if head[at:at + len(pre)] == pre and (at == 0 or head[:4] == b"RIFF")), None)
+    if not sig:
+        return "", ""
+    return sig[0], ("a file whose bytes are %s though its name ends «%s» - krokai reads no text from it"
+                    % (sig[1], ext or "-"))
+
+
+class NotText(MissingReader):
+    """K280: a picture or another format whose bytes are not text (`text_kind`) - its words were never compared. A
+    subclass of MissingReader, so every `except MissingReader` names it."""
+
+    def __init__(self, path, kind, why):
+        self.kind, self.why = kind, why
+        super().__init__("%s is %s, so its words were never compared.\nThis is NOT the same as 'the words are not in "
+                         "it' - nothing was examined.\nConvert it once: read a picture by eye, or put it into a PDF with "
+                         "an OCR text layer; export a spreadsheet or a presentation to PDF." % (os.path.basename(path),
+                                                                                                  why))
+
 
 def _docx_shape_problem(path):
     """Why `path` cannot be a readable .docx package, or «». Stdlib only, so the answer does not wait for an engine:
@@ -107,7 +170,8 @@ def unread_reason(exc):
     return lines[0] + ((" " + fix[0]) if fix else "")
 
 
-__all__ = ["MissingReader", "UnreadableDocument", "unread_reason", "read_any", "read_pdf", "read_docx", "no_text_layer", "engines_available",
+__all__ = ["MissingReader", "UnreadableDocument", "NotText", "text_kind", "IMAGE_EXT", "OTHER_FORMAT_EXT", "IMAGE",
+           "OTHER_FORMAT", "unread_reason", "read_any", "read_pdf", "read_docx", "no_text_layer", "engines_available",
            "_choose_extraction", "_form_values", "EXTRACTOR_VERSION", "MIN_CHARS_PER_PAGE",
            "is_broken_type3", "text_layer", "ocr_label", "ocr_pages_cell", "OCR_PAGE_SHARE",
            "OCR_CHECK", "LAYER_VERSION", "page_table", "page_check", "PAGES_VERSION",
@@ -1740,6 +1804,11 @@ def read_any(path, cache_dir=None, strict=False):
             "text was never read.\nThis is NOT the same as 'the document contains no "
             "quotations' - nothing was examined.\nConvert it once:  open in Word/LibreOffice "
             "and save as .docx (or export to PDF)." % os.path.basename(path))
+    kind, why = text_kind(path)
+    if kind:                                # K280: a picture's bytes are never text - «» as a reader's failure (K109)
+        if strict:
+            raise NotText(path, kind, why)
+        return ""
     try:
         raw = _text_body(path, low)
     except OSError as exc:
@@ -2283,5 +2352,9 @@ def corpus_text(path, cache_dir=None):
 
     The scrape-artefact strip runs here and not on the quotation side, and the asymmetry is the
     whole point - see ``normalize.strip_scrape_artifacts`` for the measurement that produced it.
+    K280: a picture or another format that is not text raises NotText - the corpus lists it unread, with the reason.
     """
+    kind, why = text_kind(path)
+    if kind:
+        raise NotText(path, kind, why)
     return normalise(strip_scrape_artifacts(read_any(path, cache_dir)))

@@ -97,7 +97,8 @@ LABEL = {
     "marker": "open gap / conflict markers in filed documents",
     "no_source": "quotations citing a source not on disk",
     "evidence_unanswered": "evidence quotations no exhibit answered for (none attached, no file, no text)",
-    "evidence_pictures": "evidence quotations flagged where their exhibit has picture pages or an OCR layer",
+    "evidence_pictures": "evidence quotations whose exhibit's words may be in a picture (a picture page, an OCR layer, "
+                         "an image file krokai reads no text from)",
     "no_pin": "quotations under a bound citation with no pincite, their words not on its first page",
     "exhibit_no_file": "exhibit ids the filed documents cite with no file under «exhibits»",
     "nothing_filed": "filing with nothing krokai examined: no quotation of 45+ characters in a tier A document (its "
@@ -134,8 +135,11 @@ DO = {
     "marker": "settle the open gap or conflict, then remove its marker",
     "unread": "fix the reason printed for each document and run again - a .pdf counts as read only when a .docx, .md "
               "or .txt of its name stands beside it",
-    "evidence_unanswered": "put the exhibit reference right after the quotation, the exhibit's file under «exhibits»",
-    "evidence_pictures": "read the page image - the difference may be the picture's or the OCR's, not the drafter's",
+    "evidence_unanswered": "put the exhibit reference right after the quotation, the exhibit's file under «exhibits» - "
+                           "one krokai reads as text (a PDF with a text layer, .docx, .md, .txt); REPORT.md «Asked of "
+                           "its exhibit» says what each one lacks",
+    "evidence_pictures": "read the image itself - the page or the image file: words in a picture are not in its text "
+                         "and an OCR layer can misread them; correct the quotation only after reading it there",
     "no_pin": "add the page the words stand on to the citation",
     "no_source": "download the cited source (`krokai library --suggest-fetches`)",
     "exhibit_no_file": "put the exhibit's file under «exhibits» (its id in the file name) or correct the reference - "
@@ -157,10 +161,16 @@ def tier_of(row):
 def exhibit_answer(row):
     """K183's answers on an evidence row, as one word: «clean» (an exhibit holds the words clean), «text» (flagged by an
     exhibit read from its text layer), «pictures» (flagged by one with picture pages or an OCR layer - the words may be
-    the picture's), «none» (no exhibit attached, no file, no text, not read)."""
-    cmp_ = [x for x in row.get("exhibit") or () if x.get("state") == "compared"]
+    the picture's), «none» (no exhibit attached, no file, no text, not read).
+    🔴 K280 + K348: an exhibit file that is a picture (`readers.text_kind`, «images») is never read as text, so a row
+    it touches is a picture question - «pictures» - unless a file krokai read holds the words clean. Its decoded bytes
+    had made a .jpg's «NOT in its text» the filing profile's only «to fix» on a real petition (private record K316f2)."""
+    xs = row.get("exhibit") or ()
+    cmp_ = [x for x in xs if x.get("state") == "compared"]
     if any(x.get("verdict") in CLEAN for x in cmp_):
         return "clean"
+    if any(x.get("images") for x in xs):
+        return "pictures"
     if not cmp_:
         return "none"
     return "pictures" if any(x.get("pictures") or x.get("ocr") for x in cmp_) else "text"
@@ -460,7 +470,8 @@ def report_md(dec):
     if named:
         md += named + [""]
     md += ["Under filing an evidence quotation is asked of its own exhibit, not of the law: held clean there it "
-           "passes; with no answer, or flagged where the file has picture pages or an OCR layer, it is NOT CHECKED - "
+           "passes; with no answer, or flagged where the file has picture pages or an OCR layer, or touched by an image "
+           "file krokai reads no text from, it is NOT CHECKED - "
            "never a pass. Kept out of both profiles: an address not beside the quotation, a recital, the meaning of a cited "
            "subsection, the exhibit figures / stages / shared letters, the network advisories and the reading aids "
            "(`krokai/decision.py` names the measured reason for each).", ""]
