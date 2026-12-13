@@ -26,11 +26,20 @@ DEFAULT_SERIES = "A B C D E F G H J K L M P V W X".split()
 # Form numbers that LOOK like exhibit IDs but are not. Without this, "Form G-1145" in the
 # petition text would register as exhibit G-1145 and then be reported missing from the exhibit
 # folder — a false alarm on every run.
+# 🔴 K349 (2026-12-13): «Form G-1650, Authorization for ACH Transactions» was read as exhibit G-1650 - G is a default
+# series and this list lacked the form - so `check-exhibits` called it CITED-NO-FILE and `check --filing` an exhibit
+# with no file, a false «not checked» (a real EB-2 NIW petition, private record K316f2). USCIS's Filing Fees page
+# (https://www.uscis.gov/forms/filing-fees, read 2026-12-13) names the three fee-payment forms: G-1450 (Authorization
+# for Credit Card Transactions), G-1650 (Authorization for ACH Transactions), G-1651 (Exemption for Paper Fee Payment).
+# A bare id right after the word «Form» / «Forms» is a form whatever this list holds (`text_ids`, `_FORM_BEFORE`).
 NOT_EXHIBIT = frozenset({
-    "G-28", "G-325", "G-884", "G-1055", "G-1145", "G-1450",
+    "G-28", "G-325", "G-884", "G-1055", "G-1145", "G-1450", "G-1650", "G-1651",
     "F-1", "F-2", "F-3", "H-1", "H-1b", "H-2",
     "J-1", "J-2", "L-1", "L-1a", "L-1b",
 })
+# The forms reader's own context word (`exhibit_check.FORM_TEXT_RE`): «Form G-639», «Forms G-1450» - never a word ending
+# in «form» («Platforms G-12»).
+_FORM_BEFORE = re.compile(r"(?<![^\W\d_])Forms?\s+(?:No\.\s*)?$", re.I)
 
 # Series whose "exhibits" are the documents themselves (memoranda, legal-base appendices),
 # not files in the exhibit tree. They live in the petition folder, not the exhibit folder.
@@ -85,7 +94,9 @@ def _letter_class(series):
     """The Latin letters of `series` and every look-alike of them; `series` None = any letter."""
     if series is None:
         return "[A-Z%s]" % _LOOK
-    lat = "".join(sorted({s.upper() for s in series if len(s) == 1}))
+    # K347: callers add an id's part before its dash to the series («Y-3» -> Y); a numbered id («3») has no letter, and
+    # a digit here would make «3-12» an id of series 3
+    lat = "".join(sorted({s.upper() for s in series if len(s) == 1 and s.isalpha()}))
     return "[%s%s]" % (lat, "".join(c for c in sorted(LOOKALIKE) if LOOKALIKE[c] in lat))
 
 
@@ -232,13 +243,124 @@ def _chain(text, out, act):
 FACT_MARKER_RE = re.compile(r"\[\s*(F-\d{1,4}(?:\s*[,;]\s*F-\d{1,4})*)\s*\]")
 
 
+# 🔴 K347 (2026-12-13): a NUMBERED exhibit - «Exhibit 12», «(Exhibit 31, 38)», «Exhibits 61-64», «Exh. 7», «Exhibit 3B».
+# A real EB-2 NIW petition numbers its exhibits and lists each as «**Exhibit N** – title», a common US practice (private
+# record K316f2); this grammar demanded a series letter, so no file of the package matched, no missing exhibit was named,
+# its list read «none found» and every exhibit advisory compared nothing - short of rewriting the filed text, which a
+# filer must never do. The rules, each measured before it was written (private census K347 - real petitions, drafts and
+# exhibit folders, numbered and lettered):
+#  - the WORD decides, a capital one: «Exhibit», «Exhibits», «EXHIBIT», «Exh.», «Ex.» (the dot required: «EX» glued
+#    to digits is a USCIS officer's number), «No.» or «#» allowed between. A lower-case «exhibit 3» is a verb as often
+#    as a reference («the alloys exhibit 30% higher strength»), and a bare number is never an exhibit - in a text, a
+#    table under a «No.» / «#» column (row numbers) or a file name («01-cover-memo.md» is a numbered note; a numbered
+#    exhibit's file is named «Exhibit 12 - …»);
+#  - 1-3 digits: «Exhibit 2019 report» or a date «Exhibit 12-2024» is no id. One letter right after the number is a
+#    sub-exhibit («Exhibit 1A – …», as older filings write), a dotted number another id («Exhibit 2.1»); «2.E.a» and
+#    «2.1.3» are refused whole;
+#  - «61-64» right after the word is a RANGE when it rises by at most RANGE_MAX, else «12-1» is part 1 of 12 (as the
+#    lettered «V-67-1»); «8 through 10» / «8 to 10» is a range, «61 – 64» with spaces only when punctuation or the end
+#    follows - a list row «Exhibit 12 – 15 letters of support» is exhibit 12 and its title;
+#  - a LIST goes on after «,» «and» «&» «or» «/» with a bare number that closes it (punctuation or the end after it) or,
+#    after the plural word, one an «and» / «or» joins («Exhibits 4 and 5 show …»); never after «;», which ends a
+#    citation in a parenthetical («(Exhibits 12, 13; 8 CFR 204.5)»), and «Exhibit 5 and 6 months later» stays one id;
+#  - the canonical id is the number itself - «12», «3b», «2.1» - so it never meets a lettered id, and a letter id
+#    standing inside a numbered one («Exhibit 1A-2») is the numbered one's.
+# Lettered packages read as before but where their text writes a number after the word: a series letter left out of a
+# list («Exhibit Q12-1, Exhibit 12-2») cites no file as written, and `check-exhibits` names the lettered file beside it.
+_NUM_TOK = r"0*(?P<num>\d{1,3})(?:\.(?P<sub>\d{1,2}))?(?P<suf>[a-zA-Z](?![^\W\d_]))?"
+_NUM_END = r"(?![^\W_]|[-–—]?\d|\.[^\W_])"
+NUM_ID_RE = re.compile(r"(?<![^\W\d_])(?P<anch>(?:Exhibits?|EXHIBITS?)\s+|(?:Exh|EXH|Ex|EX)\.\s*)(?:(?:Nos?|NOS?)\.\s*|#\s*)?"
+                       + _NUM_TOK + r"(?:[-–—](?P<to>\d{1,3}))?" + _NUM_END)
+_NUM_BARE_RE = re.compile(_NUM_TOK + r"(?:[-–—](?P<to>\d{1,3}))?" + _NUM_END)
+_NUM_SPAN_TO = re.compile(r"\s*(?:(?P<w>(?i:to|through|thru))\b|(?P<d>[-–—]))\s*(?:(?:Exhibits?|EXHIBITS?)\s+)?"
+                          r"(?=\d)")
+_NUM_JOINT = re.compile(r"\s*(?:[,&/]|\band\b|\bor\b)(?:\s*(?:[,&/]|\band\b|\bor\b))*\s*", re.I)
+_NUM_CLOSES = re.compile(r"\s*(?:[^\w\s]|$)|\s+(?:and|or)\s+(?=\d)", re.I)
+# A file name that OPENS with the word (any case, the dot optional: «exhibit_12.pdf», «Ex 12 letter.pdf», «EX4711» no).
+NUM_NAME_RE = re.compile(r"^(?:Exhibits?|Exh\.?|Ex\.?)[\s_.-]*(?:(?:Nos?\.?|#)\s*)?0*(?P<num>\d{1,3})"
+                         r"(?:\.(?P<sub>\d{1,2}))?(?P<suf>[a-zA-Z](?![a-zA-Z]))?(?![0-9])", re.I)
+# What a user types after `--exhibit`: the flag is the context word («12», «#12», «3b»).
+NUM_FLAG_RE = re.compile(r"(?:#\s*)?0*(?P<num>\d{1,3})(?:\.(?P<sub>\d{1,2}))?(?P<suf>[a-zA-Z])?")
+
+
+def canon_num(num, sub=None, suf=None):
+    """A numbered exhibit's canonical id: the number without its leading zeros, «.sub», a lower-case letter («3b»)."""
+    return "%d%s%s" % (int(num), ".%d" % int(sub) if sub else "", (suf or "").lower())
+
+
+def is_num_id(eid):
+    """True for a numbered exhibit's id («12», «3b», «2.1») - it opens with a digit, a lettered one never does."""
+    return bool(eid) and eid[:1].isdigit()
+
+
+def id_key(eid):
+    """A sort key: lettered ids by series and number (the order `check-exhibits` always printed), then numbered ones."""
+    m = re.match(r"(\d+)(?:\.(\d+))?(.*)$", eid or "")
+    if m:
+        return (1, "", int(m.group(1)), int(m.group(2) or 0), eid)
+    s = eid or ""
+    return (0, s[:1], int(re.sub(r"\D", "", s[2:]) or "0"), 0, s)
+
+
+def _num_plain(m):
+    return not m.group("sub") and not m.group("suf")
+
+
+def _numeric(text):
+    """([(canonical id, match)], [(first, last)]) - the numbered ids `text` cites (K347) and the ranges among them: a
+    worded id, the second end of its range, the numbers that continue its list. A range's inside is `num_ranges`'."""
+    out, ranges = [], []
+
+    def ends(m, first, plain, pos):
+        """The range or part after the token `m` (whose number is `first`); returns where the item ends."""
+        if m.group("to"):
+            b = int(m.group("to"))
+            if plain and first < b:                          # a rising pair: both ends, as a lettered range's
+                out.append((str(b), _NUM_BARE_RE.match(text, m.start("to"))))
+                if b <= first + RANGE_MAX:
+                    ranges.append((first, b))
+            return m.end()
+        r = _NUM_SPAN_TO.match(text, pos)
+        if r and plain:
+            e = _NUM_BARE_RE.match(text, r.end())
+            if e and _num_plain(e) and not e.group("to") and first < int(e.group("num")) <= first + RANGE_MAX and \
+                    (r.group("w") or _NUM_CLOSES.match(text, e.end())):
+                out.append((str(int(e.group("num"))), e))
+                ranges.append((first, int(e.group("num"))))
+                return e.end()
+        return pos
+
+    for m in NUM_ID_RE.finditer(text):
+        first = int(m.group("num"))
+        out.append((canon_num(m.group("num"), m.group("sub"), m.group("suf")), m))
+        pos = ends(m, first, _num_plain(m), m.end())
+        plural = m.group("anch").rstrip().endswith(("s", "S"))
+        while True:                                          # the list this word opened
+            j = _NUM_JOINT.match(text, pos)
+            if not j or j.end() == pos or j.end() - pos > CHAIN_GAP_MAX:
+                break
+            t = _NUM_BARE_RE.match(text, j.end())
+            if not t or not (_NUM_CLOSES.match(text, t.end()) or t.group("to") or
+                             (plural and re.search(r"(?i)\band\b|\bor\b|&", text[pos:j.end()]))):
+                break
+            out.append((canon_num(t.group("num"), t.group("sub"), t.group("suf")), t))
+            pos = ends(t, int(t.group("num")), _num_plain(t), t.end())
+    return out, ranges
+
+
+def num_ranges(text):
+    """Every numbered id a range of `text` names, both ends included («Exhibits 61-64» -> 61 … 64)."""
+    return {str(k) for a, b in _numeric(text or "")[1] for k in range(a, b + 1)}
+
+
 def text_ids(text, series=None):
     """(canonical id, match) for every exhibit id `text` cites. After the word Exhibit / Exhibits / Ex. / Exh. any
     letter is an id (the word says so, codes included: «Exhibit J-1»), its dash optional («Exhibit O2» - K045d); a
     BARE token needs its dash and a letter of `series`, and must be neither a code (NOT_EXHIBIT) nor a bare form number
     - or continue a list of ids (`_chain`). The memoranda series (DOC_SERIES) never count, nor an id inside a fact-bank
     marker (FACT_MARKER_RE - K178; a list continuation never reaches one: a marker opens with «[», and the list joint
-    `_CHAIN_GAP` holds separators only)."""
+    `_CHAIN_GAP` holds separators only), nor a bare id right after the word Form (K349). A NUMBERED id (K347,
+    `_numeric`) needs the capital word before it or a list that word opened; its canonical form is the number."""
     text = text or ""
     act = {s.upper() for s in (DEFAULT_SERIES if series is None else series)}
     marks = [m.span() for m in FACT_MARKER_RE.finditer(text)] if "[" in text else []
@@ -255,6 +377,8 @@ def text_ids(text, series=None):
             continue
         if not m.group("anch") and (letter not in act or eid in NOT_EXHIBIT or _FORM_SHAPED.match(eid)):
             continue
+        if not m.group("anch") and _FORM_BEFORE.search(text, max(0, m.start() - 16), m.start()):
+            continue                                         # K349: «Form G-1650» - the forms reader's, never an exhibit
         out.append((eid, m))
     if "K" in act:
         taken = [(m.start(), m.end()) for _e, m in out]
@@ -264,6 +388,14 @@ def text_ids(text, series=None):
             if not any(a < m.end() and m.start() < b for a, b in taken):
                 out.append((canon("K", m.group(1), m.group(2)), m))
     _chain(text or "", out, act)                             # K045e: a list may open with a range and no id at all
+    num = _numeric(text)[0] if re.search(r"(?:EX|Ex)", text) else []
+    if num:                                                  # K347: «Exhibit 1A-2» is numbered 1a, never letter id A-2
+        spans = sorted((m.start(), m.end()) for _e, m in num)
+        starts = [a for a, _b in spans]
+        out = [(e, m) for e, m in out
+               if not (bisect.bisect_right(starts, m.start()) and
+                       m.start() < spans[bisect.bisect_right(starts, m.start()) - 1][1])]
+        out += num
     return out
 
 

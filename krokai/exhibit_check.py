@@ -62,7 +62,8 @@ from .exhibit_ids import (ACTION_RE, _ANCH, ANCHORED_ID_RE, _build_file_re, _bui
                           _CHAIN_GAP, CHAIN_GAP_MAX, _CHAIN_RE, _DASH, DEFAULT_SERIES, DOC_EXTS, DOC_SERIES,
                           _END_NODASH, FACT_MARKER_RE, _fold, _FORM_NAME, _FORM_SHAPED, _ID_TEXT_RE, _K_RE,
                           _letter_class, _LOOK, LOOKALIKE, _NAME_RE, NOT_EXHIBIT, _NUM, PART_RE, RANGE_MAX,
-                          RANGE_RE, _range_spans, _SEP_ANCH, _SERIES_DIR, text_ids)
+                          RANGE_RE, _range_spans, _SEP_ANCH, _SERIES_DIR, text_ids,
+                          canon_num, id_key, is_num_id, num_ranges, NUM_FLAG_RE, NUM_ID_RE, NUM_NAME_RE)
 
 
 def ids_in_text(text, series=None):
@@ -80,7 +81,11 @@ def id_of(s):
     if m:
         return canon("K", m.group(1), m.group(2))
     m = _NAME_RE.fullmatch((s or "").strip())
-    return _canon_m(m) if m else None
+    if m:
+        return _canon_m(m)
+    # K347: a numbered exhibit - «Exhibit 12» anywhere, a name opening with the word, or the bare number the flag names
+    m = NUM_ID_RE.search(s or "") or NUM_NAME_RE.match((s or "").strip()) or NUM_FLAG_RE.fullmatch((s or "").strip())
+    return canon_num(m.group("num"), m.group("sub"), m.group("suf")) if m else None
 
 
 def name_id(fn, series=None):
@@ -91,9 +96,16 @@ def name_id(fn, series=None):
     m = _NAME_RE.match(fn)
     if m and (act is None or _fold(m.group("let")) in act):
         return _canon_m(m), m.group("let"), m
+    m = NUM_NAME_RE.match(fn)                               # K347: «Exhibit 12 - …», «exhibit_12.pdf»
+    if m:
+        return canon_num(m.group("num"), m.group("sub"), m.group("suf")), "", m
     for m in _ID_TEXT_RE.finditer(fn[:50]):
         if act is None or m.group("anch") or _fold(m.group("let")) in act:
             return _canon_m(m), m.group("let"), m
+    # «Copy of Exhibit 12.pdf» - the word decides; the stem, as «12.pdf» would end like a dotted word («2.E.a»)
+    m = NUM_ID_RE.search(os.path.splitext(fn)[0][:50])
+    if m:
+        return canon_num(m.group("num"), m.group("sub"), m.group("suf")), "", m
     return None
 
 
@@ -192,6 +204,10 @@ def _cell_entries(cell, series, anchored):
         return []
     probe = c if (not anchored or re.match(r"(?i)ex", c)) else "Exhibit " + c
     found = sorted(text_ids(probe, series), key=lambda t: t[1].start())
+    # K347: a number under a «No.» / «#» / «ID» column is a row number - only a column the word Exhibit heads makes it one
+    numbered = probe == c or anchored == "exhibit"
+    if not numbered:
+        found = [t for t in found if not is_num_id(t[0])]
     if not found or re.sub(r"(?i)\b(?:exhibits?|exh|ex|tabs?|no)\b\.?|[#\s.:(]", "", probe[:found[0][1].start()]):
         return []
     out = [(found[0][0], [])]
@@ -201,7 +217,8 @@ def _cell_entries(cell, series, anchored):
         else:
             out.append((found[k][0], []))
     have = {e for e, _a in out} | {a for _e, al in out for a in al}
-    out.extend((e, []) for e in sorted(range_ids(probe, series) - have))      # «B-1 – B-5» lists B-2 … B-4 too
+    out.extend((e, []) for e in sorted(range_ids(probe, series) - have, key=id_key)    # «B-1 – B-5» lists B-2 … B-4
+               if numbered or not is_num_id(e))
     return out
 
 
@@ -210,10 +227,10 @@ def _runs(ids):
     alone. `ids` sorted by series and number."""
     out, i = [], 0
     while i < len(ids):
-        m = re.match(r"^([A-Z])-(\d+)$", ids[i])
+        m = re.match(r"^(?:([A-Z])-)?(\d+)$", ids[i])          # K347: «12, 13, 14» runs like «K-1, K-2»
         j = i
         while m and j + 1 < len(ids):
-            n = re.match(r"^([A-Z])-(\d+)$", ids[j + 1])
+            n = re.match(r"^(?:([A-Z])-)?(\d+)$", ids[j + 1])
             if not (n and n.group(1) == m.group(1) and int(n.group(2)) == int(m.group(2)) + j + 1 - i):
                 break
             j += 1
@@ -239,7 +256,7 @@ def _table_entries(rows, series):
     col, anchored, start = None, False, 0
     if cells and any(_ID_HEADER.match(_plain(c)) for c in cells[0]):
         col = next(k for k, c in enumerate(cells[0]) if _ID_HEADER.match(_plain(c)))
-        anchored, start = True, 1
+        anchored, start = ("exhibit" if re.match(r"(?i)\s*ex", _plain(cells[0][col])) else "column"), 1
     data = [(n, c) for (n, r), c in list(zip(rows, cells))[start:] if not _TABLE_SEP.match(r)]
     if col is None:
         if cells and len(rows) > 1 and _TABLE_SEP.match(rows[1][1]):
@@ -313,7 +330,7 @@ def range_ids(text, series=None):
     out = set()
     for _m, let, a, b, _w in _range_spans(text, act):
         out.update("%s-%d" % (let, k) for k in range(a, b + 1))
-    return out
+    return out | num_ranges(text)                           # K347: «Exhibits 61-64» -> 61 … 64
 
 
 def id_spans(text, series=None):
@@ -711,8 +728,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         say("")
 
     # --- exhibits: cited but no file ---
-    def _idkey(s):
-        return (s[0], int(re.sub(r"\D", "", s[2:]) or "0"), s)
+    _idkey = id_key                                          # K347: numbered ids after the lettered, in number order
 
     cited_no_file = cited - set(on_disk)
     # 🔴 K045: «X-13 (= P-07)» in an exhibit list - a file under either id serves both
@@ -727,8 +743,12 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         say("")
         for eid in sorted(cited_no_file, key=_idkey):
             who = sorted(d for d, ss in per_doc.items() if eid in ss)
-            say("* **%s** — cited in: %s%s" % (eid, ", ".join(who),
-                                              " · in the exhibit list" if eid in listed else ""))
+            # K347: a number cited where the package's files carry a series letter - «Exhibit Q12-1, Exhibit 12-2»
+            twins = sorted(e for e in on_disk if is_num_id(eid) and re.fullmatch(r"[A-Z]-" + re.escape(eid), e))
+            say("* **%s** — cited in: %s%s%s" % (eid, ", ".join(who),
+                                                " · in the exhibit list" if eid in listed else "",
+                                                " · on disk as %s: a series letter left out?" % ", ".join(twins)
+                                                if twins else ""))
     else:
         say("*(none)*")
     if alias_ok:
@@ -931,6 +951,9 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             if m and _fold(m.group("let")) not in active:
                 hint = (" — starts like an id of series %s, which krokai's list lacks and no other file here uses; a "
                         "folder «Exhibit %s» declares it" % (_fold(m.group("let")), _fold(m.group("let"))))
+            elif re.match(r"0*\d{1,3}(?:[\s._-]|$)", b):
+                hint = (" — opens with a number: a NUMBERED exhibit's file opens with the word, «Exhibit %d - …» "
+                        "(K347: a bare number is read nowhere)" % int(re.match(r"\d+", b).group(0)))
             say("* `%s`%s" % (b, hint))
         say("")
 
@@ -941,6 +964,9 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     say("")
     by_s = {}
     for eid in on_disk:
+        if is_num_id(eid):                                   # K347: a numbered package's own row
+            by_s.setdefault("numbered", set()).add(int(re.match(r"\d+", eid).group(0)))
+            continue
         parts = eid.split("-", 1)
         if len(parts) == 2:
             try:

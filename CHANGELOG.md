@@ -66,6 +66,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A petition that NUMBERS its exhibits is read like a lettered one** (K347 + K349; found on a real EB-2 NIW
+  petition). «Exhibit 12», «(Exhibit 31, 38)», «Exhibits 61-64», «Exhibits 8 through 10», «Exh. 7», «Exhibit No. 5»,
+  «Exhibit 3B» (a sub-exhibit) and «Exhibit 2.1» are exhibit ids now; the id grammar demanded a series letter, so a
+  numbered package had no exhibit krokai saw - no file matched, no missing exhibit was named, its list read «none
+  found» and every exhibit advisory compared nothing, short of rewriting the filed text. A number counts only after
+  the capital word (Exhibit / Exh. / Ex. - a lower-case «exhibit 30%» is a verb) or in the list that word opened, 1-3
+  digits (no year, no date), and a file named «Exhibit 12 - …» (any case, «exhibit_12.pdf», «Ex 12 …») carries it - a
+  file named with a bare number («01-memo.md») never does, and `check-exhibits` says how to name it. A «No.» or «#»
+  column's row numbers are no exhibits; a list stops at «;» and at a number a word follows («Exhibit 5 and 6 months»).
+  Lettered packages read as before, except a number written where a series letter belongs («Exhibit Q12-1, Exhibit
+  12-2»): `check-exhibits` names it with the lettered file beside it. `--exhibit 12` names a numbered exhibit.
+- **«Form G-1650» is a form, not an exhibit with no file** (K349). USCIS's fee-payment forms G-1650 (ACH) and G-1651
+  (paper fee exemption) joined G-1450 in the code list (uscis.gov «Filing Fees», read 2026-12-13), and a bare id right
+  after the word «Form» / «Forms» is never an exhibit - under `check --filing` it was a false «not checked».
 - **A picture placed as an exhibit is no longer read as text** (K280 + K348; found by a probe, then on a real
   petition's exhibits). `read_any`'s plain-text reader decoded a phone photo's bytes - a .jpg or .png exhibit came back
   as thousands of characters of noise, and the exhibit advisories compared quotations and figures with it: an evidence

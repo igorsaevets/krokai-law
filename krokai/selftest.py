@@ -9200,9 +9200,10 @@ def suite_k045d_dashless_ids(tmp):
     ok("k045d: after the word the dash is optional - «Exhibit O2», «Exhibits Y12-1» (part 1 of Y-12), «Ex. B7» and a "
        "look-alike «Exhibit О3» are ids", got == ["O-2", "Y-12", "B-7", "O-3"], str(got))
     got = X.ids_in_text("An O2 visa, a B12 form, Q4 2024 and a W2. Exhibit A 2019 tax return; Ex. 5.", ser)
+    # K347 (2026-12-13): «Ex. 5» - a number after the word - is numbered exhibit 5 now, by design; the rest stays no id
     ok("k045d: a BARE dashless token is no id («O2», «B12», «Q4», «W2» name visas, forms, quarters, tax forms - even in "
        "a series in play), and after the word the letter and the number must touch («Exhibit A 2019»)",
-       got == set(), str(sorted(got)))
+       got == {"5"}, str(sorted(got)))
     got = [e for e, _m in X.text_ids("EXHIBITS K1-K102 and Exhibits B1-B5")]
     rr = X.range_ids("EXHIBITS K1-K102 and Exhibits B1-B5")
     ok("k045d: a dashless id that a dash and a letter follow starts a RANGE, never an id of its own - «EXHIBITS K1-K102» "
@@ -26324,6 +26325,182 @@ def suite_k317_rules_first(tmp):
            bool(text7) and text7 in inst.split("## Step 1", 1)[0], text7[:90])
 
 
+def suite_k347_numbered_exhibits(tmp):
+    """K347 + K349: a petition that NUMBERS its exhibits («Exhibit 12», «(Exhibit 31, 38)», «Exhibits 61-64», a list row
+    «**Exhibit 12** – title») was read as citing no exhibit at all - the id grammar demanded a series letter - so no file
+    of a numbered package matched, no missing exhibit was named, its list read «none found» and every exhibit advisory
+    compared nothing; and «Form G-1650» (USCIS's ACH payment form) was read as exhibit G-1650 with no file, a false «not
+    checked» under filing. A number is an exhibit after the capital word (Exhibit / Exh. / Ex.) or in the list that word
+    opened, never bare; its canonical id is the number. Lettered packages read as before."""
+    import contextlib
+    import json as _json
+    from krokai import exhibit_check as XC
+    from krokai import exhibit_ids as EI
+    from krokai import letters as LT
+    from krokai.cli import main as cli_main
+
+    def _write(p, t):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+
+    def ids(t, series=None):
+        return [e for e, _m in EI.text_ids(t, series)]
+
+    def rng(t, series=None):
+        return sorted(XC.range_ids(t, series), key=getattr(EI, "id_key", str))
+
+    ok("k347: a number after the capital word is a numbered exhibit - «Exhibit 12», «(Exh. 7)», «Ex. 5», «EXHIBIT 12», "
+       "«Exhibit No. 5», «Exhibit #5»; a letter right after it a sub-exhibit, a dotted number another id, «12-1» part 1",
+       [ids(t) for t in ("See Exhibit 12.", "(Exh. 7)", "Ex. 5 shows it", "EXHIBIT 12", "Exhibit No. 5", "Exhibit #5",
+                         "Exhibit 3B", "Exhibit 2.1", "Exhibit 12-1")]
+       == [["12"], ["7"], ["5"], ["12"], ["5"], ["5"], ["3b"], ["2.1"], ["12"]],
+       [ids(t) for t in ("See Exhibit 12.", "Exhibit 3B", "Exhibit 2.1", "Exhibit 12-1")])
+    ok("k347: a list the word opens and a range - «(Exhibit 31, 38)», «Exhibits 4 and 5 show», «Exhibits 1-3, 5»; "
+       "«Exhibits 61-64», «Exhibits 8 through 10» and «(Exhibits 61 – 64)» name their insides too",
+       [ids(t) for t in ("(Exhibit 31, 38).", "Exhibits 4 and 5 show the grant", "Exhibits 1-3, 5")]
+       == [["31", "38"], ["4", "5"], ["1", "3", "5"]]
+       and rng("Exhibits 61-64") == ["61", "62", "63", "64"] and rng("Exhibits 8 through 10") == ["8", "9", "10"]
+       and rng("(Exhibits 61 – 64)") == ["61", "62", "63", "64"] and rng("Exhibits 1-3, 5") == ["1", "2", "3"],
+       (ids("(Exhibit 31, 38)."), rng("Exhibits 61-64"), rng("(Exhibits 61 – 64)")))
+    neg = {t: ids(t) for t in (
+        "The alloys exhibit 30% higher strength.", "on page 45 of the report", "Exhibit 2019 annual report",
+        "Exhibit 12-2024", "Exhibit 2.E.a", "Officer EX4711 signed it", "Table 3 and Section 4", "in 2019 the firm grew")}
+    ok("k347: never a numbered exhibit - a lower-case verb «exhibit 30%», a bare number, a year, a date «12-2024», «2.E.a», "
+       "an officer's «EX4711» (no dot)",
+       all(v == [] for v in neg.values()), neg)
+    ok("k347: a list stops where the citation does - «Exhibit 5 and 6 months later» is one id, «(Exhibits 12, 13; 8 CFR "
+       "204.5)» two, a list row «Exhibit 12 – 15 letters of support» one (its title, no range)",
+       ids("Exhibit 5 and 6 months later") == ["5"] and ids("(Exhibits 12, 13; 8 CFR 204.5)") == ["12", "13"]
+       and ids("Exhibit 12 – 15 letters of support") == ["12"]
+       and rng("Exhibit 12 – 15 letters of support") == [] and ids("(Exhibit 12; 4)") == ["12"],
+       (ids("Exhibit 5 and 6 months later"), ids("(Exhibits 12, 13; 8 CFR 204.5)"),
+        ids("Exhibit 12 – 15 letters of support")))
+    ok("k349: a fee-payment form is never an exhibit - «Form G-1650, Authorization for ACH Transactions», a bare «G-1651», "
+       "and any id right after the word Form («Form G-639»)",
+       ids("Form G-1650, Authorization for ACH Transactions") == [] and ids("Enclosed: G-1651.") == []
+       and ids("Form G-639 is attached") == [] and ids("Forms G-1450 and G-1650") == [],
+       (ids("Form G-1650, Authorization for ACH Transactions"), ids("Enclosed: G-1651."), ids("Form G-639 is attached")))
+    ok("k347 + k349: the green path - lettered ids read as before («(Exhibits Y42, Y43)», a range B-1 … B-5, «(Exhibit "
+       "J-1)», a bare «(G-12)», «Platforms G-12» - no form word), and «Exhibit 1A-2» is numbered 1a, never letter id A-2",
+       ids("(Exhibits Y42, Y43)", list(EI.DEFAULT_SERIES) + ["Y"]) == ["Y-42", "Y-43"]
+       and rng("Exhibits B-1 through B-5") == ["B-1", "B-2", "B-3", "B-4", "B-5"] and ids("(Exhibit J-1)") == ["J-1"]
+       and ids("(G-12)") == ["G-12"] and ids("Platforms G-12") == ["G-12"] and ids("Exhibit 1A-2") == ["1a"]
+       and "3" not in EI._letter_class(["A", "3"]),
+       (ids("(Exhibits Y42, Y43)", list(EI.DEFAULT_SERIES) + ["Y"]), ids("Platforms G-12"), ids("Exhibit 1A-2")))
+    names = {n: (XC.name_id(n, None) or (None,))[0] for n in (
+        "Exhibit 12 - letter.pdf", "exhibit_12.pdf", "Ex 7 deed.pdf", "Exhibit 3B - photos.pdf", "Copy of Exhibit 9.pdf",
+        "12 - letter.pdf", "01_cover-memo.md", "2024-05-01 receipt.pdf", "EX4711.pdf", "Exhibit Q-4 - x.pdf")}
+    ok("k347: a file name that opens with the word is a numbered exhibit (any case, «Exhibit 12», «exhibit_12», «Ex 7», "
+       "«Exhibit 3B», «Copy of Exhibit 9»); a bare number, a date or «EX4711» never; lettered names as before",
+       names == {"Exhibit 12 - letter.pdf": "12", "exhibit_12.pdf": "12", "Ex 7 deed.pdf": "7",
+                 "Exhibit 3B - photos.pdf": "3b", "Copy of Exhibit 9.pdf": "9", "12 - letter.pdf": None,
+                 "01_cover-memo.md": None, "2024-05-01 receipt.pdf": None, "EX4711.pdf": None,
+                 "Exhibit Q-4 - x.pdf": "Q-4"}, names)
+    ok("k347: `--exhibit` names a numbered exhibit as typed - «12», «Exhibit 12», «#12» -> 12; «E-12» stays E-12",
+       [XC.id_of(s) for s in ("12", "Exhibit 12", "#12", "E-12")] == ["12", "12", "12", "E-12"],
+       [XC.id_of(s) for s in ("12", "Exhibit 12", "#12", "E-12")])
+    ok("k347: the letters advisory sorts numbered ids by number and sets a page stamp «Exhibit 12» aside like «Exhibit "
+       "B-3»", sorted(["12", "3", "B-2"], key=LT._idkey) == ["3", "12", "B-2"] and bool(LT._STAMP.match("Exhibit 12"))
+       and bool(LT._STAMP.match("Exhibit B-3")), sorted(["12", "3", "B-2"], key=LT._idkey))
+
+    # --- a numbered matter: check-exhibits and check
+    root = os.path.join(tmp, "k347")
+    ex, case = os.path.join(root, "exhibits"), os.path.join(root, "case")
+    for d in (os.path.join(root, "law"), case, ex):
+        os.makedirs(d, exist_ok=True)
+    body = {1: "Curriculum vitae of the fixture engineer.", 2: "The fixture guild writes in support.",
+            3: "The fixture society confirms that it awarded the bronze compass for tidal fixture surveys.",
+            4: "The fixture society paid a grant of $47,350 on March 3, 2019.", 5: "A fixture ledger.",
+            6: "A fixture deed.", 7: "A record of the estuary fixture survey of 2021.", 8: "Fixture article one.",
+            9: "Fixture article two.", 10: "Fixture article three.", 11: "Fixture article four."}
+    for n, t in body.items():
+        _write(os.path.join(ex, "Exhibit %d - doc%d.md" % (n, n)), t + "\n")
+    _write(os.path.join(ex, "12 - bare.md"), "A file named with a bare number.\n")
+    _write(os.path.join(root, "law", "8CFR-204.md"), "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for "
+           "employment-based immigrants.\n\n(h)(3) Initial evidence. A petition for an alien of extraordinary ability must "
+           "be accompanied by evidence that the alien has sustained national or international acclaim.\n")
+    gap = "\n\n" + ("The fixture record in this matter was long, and every fixture issue was briefed at length before "
+                    "the panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    rows = "\n".join("**Exhibit %d** – Document %d of the fixture record" % (n, n) for n in range(1, 12))
+    sites = ["## Exhibit list\n\n" + rows,
+             "| No. | Document |\n|---|---|\n| 21 | the fixture brief |\n| 22 | the fixture memo |\n| 23 | the plan |",
+             "The society confirms that \"it awarded the bronze compass for tidal fixture surveys\" (Exhibit 3).",
+             "The fixture society paid a grant of $47,350 on March 3, 2019 (Exhibit 4).",
+             "The survey of 2021 mapped the estuary (Exh. 7).",
+             "Exhibits 1, 2 and 5 show the rest of the fixture record.",
+             "Exhibits 6-8 show the deed and the articles.",
+             "Form G-1650, Authorization for ACH Transactions, is enclosed with the filing fee.",
+             "The fixture award of $99,000 is shown in Exhibit 14.",
+             "The fixture plan stands in Exhibit 5-1."]
+    _write(os.path.join(case, "letter.md"), gap.join(sites) + "\n")
+    _write(os.path.join(root, "casefile.json"), _json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": ["exhibits"],
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as e:
+                rc = e.code
+        return rc, buf.getvalue()
+
+    rc, rep = run(["check-exhibits", "--petition", case, "--exhibits", ex])
+
+    def section(title):
+        i = rep.find("## " + title)
+        j = rep.find("\n## ", i + 3)
+        return rep[i:j if j > 0 else len(rep)] if i >= 0 else ""
+    cnf = section("CITED-NO-FILE")
+    ok("k347: check-exhibits on a numbered package - every «Exhibit N - …» file matched, the one cited with no file named "
+       "(14), «Form G-1650» a form and no exhibit, exit 1 for the missing one",
+       rc == 1 and "| Exhibits matched | 11 |" in rep and "* **14** — cited in: letter.md" in cnf
+       and "G-1650" not in cnf and "form IDs cited in petitions: **1** — G-1650" in rep, (rc, cnf[:400]))
+    nev = section("LISTED, NEVER CITED IN A SENTENCE")
+    ok("k347: its list rows «**Exhibit N** – title» are read as the list; a numbered run prints as one («**9…11**»), and "
+       "a «No.» column's row numbers are no exhibits",
+       "## EXHIBIT LIST — 11 ids listed" in rep and "**9…11**" in nev and "**21**" not in rep
+       and "exhibit IDs cited in petitions: **12**" in rep,
+       (nev[:300], rep[rep.find("## EXHIBIT LIST"):rep.find("## EXHIBIT LIST") + 120]))
+    ok("k347: a file named with a bare number is NO-ID with how to name it, and the numbered package has its own "
+       "numbering row",
+       "`12 - bare.md` — opens with a number" in rep and "«Exhibit 12 - …»" in rep
+       and "* **numbered**: 11 IDs, max 11, gaps: none" in rep, section("FILES WITHOUT RECOGNIZED EXHIBIT ID")[:400])
+    out = os.path.join(root, "out")
+    rc2, con = run(["check", "--dir", root, "--out", out, "--filing"])
+    rj = _json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))
+    att = [x for r in rj.get("rows") or () for x in (r.get("exhibit") or ())]
+    d = rj["decision"]["filing"]
+    ef = rj.get("exhibit_figures") or {}
+    ok("k347: check asks the quotation of its numbered exhibit's own file (VERIFIED in «Exhibit 3 - doc3.md») and passes "
+       "it under filing; only the exhibit truly missing is «cited with no file» - never the form",
+       [(x.get("id"), x.get("verdict")) for x in att] == [("3", "VERIFIED")] and d.get("passed") == 1
+       and (rj.get("exhibit_refs") or {}).get("cited_no_file") == ["14"] and rc2 == 4,
+       (att, d.get("passed"), rj.get("exhibit_refs"), rc2))
+    ok("k347: the figure advisory holds a sentence to its numbered exhibit ($47,350 and 2019 at Exhibit 4, 2021 at Exh. "
+       "7 - held), the id's own digits no figure, the missing exhibit «no file»",
+       ef.get("held") == 2 and not ef.get("fires")
+       and [(f.get("exhibit"), f.get("why")) for f in ef.get("not_compared") or ()] == [("14", "no file")],
+       (ef.get("held"), ef.get("fires"), ef.get("not_compared")))
+
+    # --- a lettered package: unchanged, but a number written where its series letter belongs is named
+    lroot = os.path.join(tmp, "k347-lettered")
+    lex, lcase = os.path.join(lroot, "exhibits"), os.path.join(lroot, "case")
+    for d2 in (lex, lcase):
+        os.makedirs(d2, exist_ok=True)
+    for n in (1, 2, 12):
+        _write(os.path.join(lex, "Q-%d - doc.md" % n), "Fixture document %d.\n" % n)
+    _write(os.path.join(lcase, "letter.md"), "The fixture deed is filed (Exhibit Q-1). The fixture plan is filed "
+           "(Exhibit Q-2).\n\nExhibit Q12-1, Exhibit 12-2 - two photographs of the fixture survey.\n")
+    rc3, rep3 = run(["check-exhibits", "--petition", lcase, "--exhibits", lex])
+    ok("k347: a lettered package reads as before (Q-1, Q-2, Q-12 matched) and a number cited where its series letter "
+       "belongs is named with the lettered file beside it",
+       "| Exhibits matched | 3 |" in rep3 and "* **12** — cited in: letter.md · on disk as Q-12: a series letter left "
+       "out?" in rep3 and rc3 == 1, rep3[rep3.find("## CITED-NO-FILE"):rep3.find("## CITED-NO-FILE") + 300])
+
+
 def suite_k280_image_exhibits(tmp):
     """K280 + K348: a picture placed as an exhibit was read as TEXT - its bytes decoded. On a real petition's exhibits a
     phone photo came back as tens of thousands of characters; the advisories compared quotations and figures with that
@@ -27202,6 +27379,7 @@ def main():
         suite_k317_rules_first(tmp)
         suite_k346_advice_where_read(tmp)
         suite_k280_image_exhibits(tmp)
+        suite_k347_numbered_exhibits(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

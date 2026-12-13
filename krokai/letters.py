@@ -101,12 +101,12 @@ def letters_named(docs, cfg):
 
 
 def _idkey(e):
-    m = re.match(r"([A-Za-z]+)-?(\d+)(.*)$", e or "")
+    m = re.match(r"([A-Za-z]*)-?(\d+)(.*)$", e or "")      # K347: a numbered id «12» has no letter
     return (m.group(1).upper(), int(m.group(2)), m.group(3)) if m else ((e or "").upper(), 0, "")
 
 
 # ------------------------------------------------------------------------------------- the blocks set aside
-_STAMP = re.compile(r"^[\W_]*(?:exhibits?|exh\.?|ex\.)\s*[A-Za-z]{1,3}\s?-?\s?\d+", re.I)
+_STAMP = re.compile(r"^[\W_]*(?:exhibits?|exh\.?|ex\.)\s*(?:[A-Za-z]{1,3}\s?-?\s?)?\d+", re.I)   # K347: «Exhibit 12» too
 _PAGE = re.compile(r"^[\W_]*(?:page|стр\.?|страница)?\s*\d{1,4}(?:\s*(?:of|из|/)\s*\d{1,4})?[\W_]*$", re.I)
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _WEB = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|gov|edu|io|info|ru|by|ua|kz|uk|de|"
