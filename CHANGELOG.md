@@ -66,6 +66,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A Federal Register citation binds the document itself, not the files that cite it** (K305 + K321; found on an AI
+  agent's matter). «91 FR 22952» is the document that begins on page 22952 of volume 91, and a pincite is any page
+  inside it - but krokai bound such a citation only by a file NAME holding it or by a text that PRINTS it, and the
+  second is every later rule that cites the document and every eCFR source note. A document saved under its FR Doc
+  number (as govinfo and federalregister.gov name it) bound nothing: a quotation of an April rule read FOUND_ELSEWHERE
+  because its citation bound a May rule that cites it, and a quotation of the rule's own words read «not in your
+  sources folder» while the rule was there. The pack's `[[Page N]]` test never fired (the corpus strips the markers
+  before indexing). Now the document names itself - GPO's text header «[Federal Register Volume 91, Number 82 (...)]
+  [Pages 22952-22973]», or the running heads of a PDF's pages (also the head of a page that opens a section) - and is
+  the citation's home whenever it is on disk; a page two documents share (one ends on it, the next begins) binds both,
+  and the same page number in another volume binds neither. A file that only prints the citation is a home only when
+  no such document is on disk, as for a CFR part since K228b - so words that stand only in a later rule citing it read
+  FOUND_ELSEWHERE «a file that only CITES 91 FR 22952» instead of MATCHED.
 - **The exhibit advisory counts apart a quotation the exhibit beside it does not own, and never asks a file in
   another script** (K341; found on an AI agent's audit of a filed petition). `check` asks a NOT FOUND quotation of the
   exhibit attached to it (K183) - but the audit labelled each quotation with its own source («[LABEL: "…"]», «LABEL

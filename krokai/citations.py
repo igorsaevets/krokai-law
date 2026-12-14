@@ -405,8 +405,86 @@ def _num_token(needle, hay):
     return rx.search(hay) is not None
 
 
+# 🔴 K305 (2026-12-14): A FEDERAL REGISTER DOCUMENT'S OWN PAGES. «91 FR 22952» is the document that begins on page 22952
+# of volume 91 - federalregister.gov's own record of FR Doc. 2026-08333 reads citation «91 FR 22952», start_page 22952,
+# end_page 22973 - and a pincite is any page between. The pack bound such a citation by the file NAME or by a body that
+# PRINTS «91 FR 22952» - and the second is every later document that cites it: on an agent's matter (private record
+# K316 F-9) a quotation of the April rule read FOUND_ELSEWHERE because its «91 FR 22952» bound only a May rule citing it
+# twice, while the April rule itself - named by its FR Doc number, as govinfo and federalregister.gov name it - bound
+# nothing; on the K101b shelf none of 37 Federal Register documents bound its own citation (private record K305). The
+# pack's `[[Page N]]` alternative never fired: the corpus strips the markers before indexing (K018b, `readers`). So the
+# document now names itself: GPO's text header «[Federal Register Volume 91, Number 82 (...)] ... [Pages 22952-22973]»
+# (its first page carries no marker), or a PDF page's running head «22954 Federal Register / Vol. 91, No. 82 / ...» with
+# the page number beside it. One page can hold two documents - 2026-08358 ends on 22952, where 2026-08333 begins - so a
+# page binds every document on disk whose own pages hold it.
+_FR_GPO_HEAD = re.compile(r"\[\s*Federal\s+Register\s+Volume\s+(\d{1,3}),\s*Number\s+\d{1,4}[^\]]{0,80}\]\s*"
+                          r"(?:\[[^\]\n]{1,80}\]\s*){0,3}?\[\s*Pages?\s+(\d{1,6})(?:\s*-\s*(\d{1,6}))?\s*\]", re.I)
+_FR_RUN_HEAD = re.compile(r"Federal\s+Register\s*/\s*Vol\.\s*(\d{1,3}),\s*No\.\s*\d{1,4}\s*/\s*[A-Za-z]+day,\s+"
+                          r"[A-Za-z]+\.?\s+\d{1,2},\s+\d{4}(?:\s*/\s*(Rules\s+and\s+Regulations|Proposed\s+Rules|"
+                          r"Notices|Presidential\s+Documents))?", re.I)
+# The page that OPENS a section of the issue prints its head another way - «Proposed Rules Federal Register 57807 Vol. 91,
+# No. 175 Friday, September 11, 2026» (govinfo's PDF of a proposed rule, K101b shelf): without it the document's first
+# page - the page its citation names - was missing from 3 of 31 PDF ranges graded against the shelf's manifest.
+_FR_FIRST_HEAD = re.compile(r"Federal\s+Register\s+(\d{1,6})\s+Vol\.\s*(\d{1,3}),\s*No\.\s*\d{1,4}\s+[A-Za-z]+day,\s+"
+                            r"[A-Za-z]+\.?\s+\d{1,2},\s+\d{4}", re.I)
+_FR_PAGES_CACHE = {}
+
+
+def fr_pages(text):
+    """K305: ``(volume, first, last)`` - the Federal Register pages this text IS, read from its own furniture: GPO's
+    text header in the first 3 000 characters, else the running heads of a PDF's pages (the page number stands before
+    the head on an even page, after its section name on an odd one; the pages kept are those within 2 000 of their
+    median, so a stray number cannot stretch the range). None for a text that is no Federal Register document."""
+    if not text:
+        return None
+    key = (len(text), hash(text))
+    if key in _FR_PAGES_CACHE:
+        return _FR_PAGES_CACHE[key]
+    out = None
+    g = _FR_GPO_HEAD.search(text[:3000])
+    if g:
+        first = int(g.group(2))
+        out = (str(int(g.group(1))), first, max(first, int(g.group(3) or first)))
+    else:
+        vols, pages = {}, {}
+        for m in _FR_RUN_HEAD.finditer(text):
+            v = str(int(m.group(1)))
+            vols[v] = vols.get(v, 0) + 1
+            before = re.search(r"(?<![\d.,])(\d{1,6})\s*$", text[max(0, m.start() - 12):m.start()])
+            after = re.match(r"\s*(\d{1,6})(?![\d.,])", text[m.end():m.end() + 12]) if m.group(2) else None
+            for n in (before, after):
+                if n:
+                    pages.setdefault(v, []).append(int(n.group(1)))
+        for m in _FR_FIRST_HEAD.finditer(text):
+            v = str(int(m.group(2)))
+            vols[v] = vols.get(v, 0) + 1
+            pages.setdefault(v, []).append(int(m.group(1)))
+        if vols:
+            v = max(vols, key=lambda x: (vols[x], x))
+            ps = sorted(pages.get(v) or ())
+            if ps:
+                med = ps[len(ps) // 2]
+                ps = [p for p in ps if abs(p - med) <= 2000]
+                out = (v, ps[0], ps[-1])
+    if len(_FR_PAGES_CACHE) > 4096:
+        _FR_PAGES_CACHE.clear()
+    _FR_PAGES_CACHE[key] = out
+    return out
+
+
+def fr_own(groups, body):
+    """K305: does `body` print the Federal Register pages of the address `groups` (volume, page) as its own?"""
+    own = fr_pages(body)
+    try:
+        return bool(own) and own[0] == str(int(groups[0])) and own[1] <= int(groups[1]) <= own[2]
+    except (TypeError, ValueError, IndexError):
+        return False
+
+
 def _rule_holds(rule, flat, sep, body, head, groups):
     where = rule.get("where", "filename_flat")
+    if where == "own_pages":                        # K305: a Federal Register document's own pages (`fr_pages`)
+        return fr_own(groups, body)
     hay = {"filename_flat": flat, "body": body, "body_head": head}.get(where, flat)
     # 🔴 K104 (2026-11-30): `body_top` - the first `chars` characters of the text (300 by default), where a decision
     # names ITSELF (a slip opinion's caption, a reporter page's title). `body_head` (8 000) is too wide for that: an

@@ -79,7 +79,9 @@
         "label": "%s FR %s",
         "file_match": [
           {"where": "filename_flat", "all": ["{g1}fr{g2}"]},
-          {"_what": "GPO text carries [[Page NNNNN]] markers, which is how a pincite into a Federal Register preamble is recovered at all.",
+          {"_what": "K305: the document's OWN pages - GPO's text header «[Federal Register Volume 91, Number 82 (...)] [Pages 22952-22973]» or a PDF page's running head «22954 Federal Register / Vol. 91, No. 82 / ...» (citations.fr_pages); a page binds every document on disk whose pages hold it. A file bound only by the rule below (it PRINTS the citation: a later rule, eCFR's source notes) is a home only when no such document is on disk (address.KeyMap.strict).",
+           "where": "own_pages"},
+          {"_what": "A file that PRINTS the citation. The [[Page NNNNN]] alternative no longer fires on an indexed text (the corpus strips the markers, K018b); the document's own pages are the rule above.",
            "where": "body", "regex_all": [
              {"pattern": "\\b{g1}\\s*FR\\s*{g2}|\\[\\[Page\\s*{g2}\\]\\]", "min_count": 1}]}
         ]

@@ -48,12 +48,18 @@ such a file is MATCHED when the rule's own file holds it too (`check` asked ther
 in the wide ring names the file it stands in - a filed petition's quotation of a Federal Register
 preamble stands under that document's heading while its ±140 ring holds the NEXT heading's CFR
 citation; else it is a MISMATCH that names the file as one that only cites the rule.
+
+K305: a Federal Register citation the same way - its homes are the documents whose own pages hold
+the cited page (`citations.fr_pages`: GPO's «[Pages a-b]» header, a PDF page's running head), and a
+later rule or an eCFR source note that prints «91 FR 22952» is one only when no such document is on
+disk.
 """
 from __future__ import annotations
 
 import os
 import sys                                # R77 minor: address rule failures print to stderr.
 
+from .citations import fr_own
 from .corpus import NEVER_A_SOURCE
 from .normalize import normalise, alnum, dehyph, ellipsis_parts, prepare_quote
 from .subsections import sections_in
@@ -68,7 +74,13 @@ __all__ = ["KeyMap", "address_check", "repair_anchor_miss", "fold", "ADDRESS_CLE
 # print it at 1 207-1 338 characters, an agency page reprinting the regulation at 5 956; the 45 Federal Register
 # rules that print an amended section's heading do so in the regulatory text at 13 037 or later - a rule amended
 # since is quoted from there in its OLD words, so a heading anywhere in the file would keep those words MATCHED.
-STRICT_KINDS = ("cfr", "usc")
+# K305: a Federal Register citation too - its own document is the file whose GPO header or running heads print the
+# cited page (`citations.fr_pages`); a later document, a decision or an eCFR source note that PRINTS «91 FR 22952» is a
+# home only when no such document is on disk. Measured on an agent's matter (private record K305): rows read «not on
+# disk» while the cited rule was, a quotation of the April rule read FOUND_ELSEWHERE through a May rule that cites it,
+# a MISMATCH listed citing files beside the proposed rule on disk, and a MATCHED rested on a citing file of another
+# citation in the wide ring.
+STRICT_KINDS = ("cfr", "usc", "fr")
 OWN_HEAD = 8000
 
 
@@ -117,6 +129,7 @@ class KeyMap(object):
     def strict(self, key):
         """K228b: the files of `resolve(key)` that ARE the rule - for a CFR / U.S.C. key a filename rule holds
         (`file_matches` with no body) or the file prints the rule's own section heading in its head (`own_heading`).
+        K305: for a Federal Register key a filename rule, or the file prints the cited page as its own (`fr_own`).
         Other kinds: `resolve(key)` unchanged."""
         if key[0] not in STRICT_KINDS:
             return self.resolve(key)
@@ -129,7 +142,8 @@ class KeyMap(object):
                     named = self.packs.file_matches(key, p, "")
                 except Exception:                    # noqa: BLE001 - `resolve` already named a broken rule
                     named = False
-                if named or own_heading(key, self._texts.get(p, "")):
+                text = self._texts.get(p, "")
+                if named or (fr_own(key[1:], text) if key[0] == "fr" else own_heading(key, text)):
                     out.append(p)
             self._strict[key] = out
         return self._strict[key]

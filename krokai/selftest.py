@@ -26427,6 +26427,179 @@ def suite_k324_hyphen_ids(tmp):
        "never from a table" in out, (a, b, out[:300]))
 
 
+def suite_k305_fr_own_pages(tmp):
+    """K305 (2026-12-14): a Federal Register citation bound the files that PRINT it - a later rule citing it, an eCFR
+    source note - and never the document itself when its file is named by its FR Doc number (the pack's `[[Page N]]`
+    test sees no marker: the corpus strips them). Measured: an agent's quotation of an April rule read FOUND_ELSEWHERE
+    through a May rule that cites the April rule's page, and on the K101b shelf none of 37 FR documents bound its own
+    citation (private record K305). Now the document names itself - GPO's «[Pages a-b]» header, a PDF page's running
+    head - and is the citation's home when it is on disk (`KeyMap.strict`); a file that only prints the citation is one
+    only when no such document is. Every law text below is INVENTED, in the law's shape."""
+    import json
+    import subprocess as _sp
+    from krokai.citations import load_packs
+    from krokai.config import TEMPLATE
+    from krokai.library import INDEX_HEADER
+    try:
+        from krokai.citations import fr_pages
+    except ImportError:                                 # an older checkout: every pin below reads red, none crashes
+        fr_pages = None
+    from krokai.address import KeyMap
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    packs = load_packs(["us-federal", "us-immigration"])
+
+    def gpo(vol, num, day, first, last, docno, body):
+        return ("<html>\n<head>\n<title>Federal Register, Volume %d Issue %d (%s)</title>\n</head>\n<body><pre>\n"
+                "[Federal Register Volume %d, Number %d (%s)]\n[Rules and Regulations]\n[Pages %d-%d]\nFrom the "
+                "Federal Register Online via the Government Publishing Office [www.gpo.gov]\n[FR Doc No: %s]\n\n%s\n"
+                "</pre></body>\n</html>\n" % (vol, num, day, vol, num, day, first, last, docno, body))
+
+    fill = " ".join("Paragraph %d of the preamble answers a comment and keeps this synthetic rule above every floor."
+                    % i for i in range(8))
+    own_s = ("The agency adopts the fee schedule in this rule so that every request filed after the effective date pays "
+             "the amount the statute sets.")
+    own_p3 = ("The agency will accept the former fee for thirty days after the rule takes effect, as the grace period "
+              "the preamble describes.")
+    shared_s = ("A request that arrives without the correct fee is rejected and returned to the filer together with a "
+                "notice that names the missing amount.")
+    a_last = ("This final page of the earlier rule closes its discussion of the comments before the regulatory text "
+              "begins on the page below.")
+    later_s = ("The May rule explains that a signature stamped by a machine is no signature, and that the agency will "
+               "reject such a request on receipt.")
+    c_s = ("The second document of the issue begins on the same printed page and announces a separate change to the "
+           "filing locations of two forms.")
+    other_s = ("In the earlier volume the agency published a different schedule, which a later rule in another year "
+               "replaced in full.")
+    pdf_s = ("The notice invites comment on the proposed collection of information and gives sixty days for the public "
+             "to respond to it.")
+    cfr_s = ("Each request must be signed by the person who files it, and a request that lacks the signature is "
+             "rejected without a decision.")
+    rule_a = gpo(77, 61, "Thursday, March 29, 2029", 50001, 50004, "2099-01234",
+                 "DEPARTMENT OF HOMELAND SECURITY\n8 CFR Part 299\nSUMMARY: %s\n%s\n%s\n\n[[Page 50002]]\n\n%s\n%s\n\n"
+                 "[[Page 50003]]\n\n%s\n%s\n\n[[Page 50004]]\n\n%s\n" % (own_s, fill, shared_s, fill, fill, own_p3,
+                                                                       fill, a_last))
+    rule_c = gpo(77, 61, "Thursday, March 29, 2029", 50004, 50009, "2099-01300",
+                 "DEPARTMENT OF STATE\n22 CFR Part 41\nSUMMARY: %s\n%s\n\n[[Page 50005]]\n\n%s\n" % (c_s, fill, fill))
+    later = gpo(77, 90, "Monday, May 14, 2029", 61001, 61003, "2099-00321",
+                "DEPARTMENT OF HOMELAND SECURITY\n8 CFR Part 103\nSUMMARY: %s\n%s\nThe fee rule, 77 FR 50001 (Mar. "
+                "29, 2029), adopted the schedule; see 77 FR 50001, 50003. As that rule put it: \"%s\"\n\n"
+                "[[Page 61002]]\n\n%s\n" % (later_s, fill, shared_s, fill))
+    other = gpo(76, 40, "Friday, March 2, 2028", 50001, 50003, "2098-04444",
+                "DEPARTMENT OF LABOR\n20 CFR Part 655\nSUMMARY: %s\n%s\n\n[[Page 50002]]\n\n%s\n" % (other_s, fill, fill))
+    pdf_text = ("77006 Federal Register / Vol. 77, No. 99 / Monday, May 21, 2029 / Notices\n%s\n%s\n"
+                "Federal Register / Vol. 77, No. 99 / Monday, May 21, 2029 / Notices 77007\n%s\n"
+                "77008 Federal Register / Vol. 77, No. 99 / Monday, May 21, 2029 / Notices\n%s\n" % (fill, pdf_s, fill,
+                                                                                                    fill))
+    cfr_file = ('<?xml version="1.0" encoding="UTF-8"?>\n<SECTION><SECTNO>§ 299.9</SECTNO><SUBJECT>Signatures.'
+                '</SUBJECT>\n<P>(a) %s</P>\n<CITA>[77 FR 50001, Mar. 29, 2029; 77 FR 40001, Jan. 5, 2029]</CITA>\n'
+                '</SECTION>\n' % cfr_s)
+    A, C, L, O, P, X = (("2099-01234.txt", rule_a), ("2099-01300.txt", rule_c), ("2099-00321.txt", later),
+                        ("2098-04444.txt", other), ("2099-07777.txt", pdf_text),
+                        ("title-8-part-299-section-299.9.xml", cfr_file))
+
+    class _Shelf(object):                               # what `KeyMap` reads of a corpus: paths and texts
+        def __init__(self, files):
+            self.paths = [p for p, _t in files]
+            self.texts = [t for _p, t in files]
+
+    def km(*files):
+        return KeyMap(_Shelf(files), packs)
+
+    k1, k4 = ("fr", "77", "50001"), ("fr", "77", "50004")
+    unit = [
+        ("fr_pages reads GPO's header «[Pages 50001-50004]» as the text's own pages",
+         lambda: fr_pages(rule_a), ("77", 50001, 50004)),
+        ("fr_pages reads a PDF's running heads (the number before the head, or after its section name)",
+         lambda: fr_pages(pdf_text), ("77", 77006, 77008)),
+        ("fr_pages reads the head of a page that OPENS a section («Proposed Rules Federal Register 77101 Vol. 77, "
+         "No. 98 ...») - the document's first page, the one its citation names",
+         lambda: fr_pages("This section of the FEDERAL REGISTER contains notices to the public.\nProposed Rules Federal "
+                          "Register\n77101 \nVol. 77, No. 98 \nFriday, May 18, 2029 \nDEPARTMENT OF HOMELAND SECURITY\n"
+                          + fill + "\n77102 Federal Register / Vol. 77, No. 98 / Friday, May 18, 2029 / Proposed Rules\n"
+                          + fill), ("77", 77101, 77102)),
+        ("a later rule that PRINTS «77 FR 50001» in its prose has its own pages, never those",
+         lambda: fr_pages(later), ("77", 61001, 61003)),
+        ("an eCFR source note «[77 FR 50001, ...]» makes no Federal Register document", lambda: fr_pages(cfr_file),
+         None),
+        ("the citation's homes are the document itself when it is on disk, not the files that print it",
+         lambda: (sorted(km(A, L, X).resolve(k1)), km(A, L, X).homes(k1)), (sorted([A[0], L[0], X[0]]), [A[0]])),
+        ("a page two documents share binds both (one ends on it, the next begins on it)",
+         lambda: sorted(km(A, C, L).homes(k4)), sorted([A[0], C[0]])),
+        ("the same pages of ANOTHER volume are no home", lambda: km(O, L).strict(("fr", "77", "50002")), []),
+        ("green: with the document not on disk, the files that print the citation stay its homes",
+         lambda: sorted(km(L, X).homes(k1)), sorted([L[0], X[0]])),
+    ]
+    for name, fn, want in unit:
+        try:
+            got = fn() if fr_pages else None
+            ok("k305 " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k305 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+
+    # ------------------------------------------------------------------------------- `check`, end to end
+    drafts = {"d1.md": 'The rule states: "%s" 77 FR 50001.\n' % own_s,
+              "d2.md": 'The rule answered the comment: "%s" 77 FR 50003.\n' % own_p3,
+              "d3.md": 'The rule states: "%s" 77 FR 50001.\n' % later_s,
+              "d4.md": 'The rule states: "%s" 77 FR 50001.\n' % shared_s,
+              "d5.md": 'The rule states: "%s" 77 FR 50002.\n' % other_s,
+              "d6.md": 'The notice states: "%s" 77 FR 77007.\n' % pdf_s,
+              "d7.md": 'The rule requires: "%s" 77 FR 40001.\n' % cfr_s,
+              "d8.md": 'The rule closes: "%s" 77 FR 50004.\n' % a_last,
+              "d9.md": 'The next document states: "%s" 77 FR 50004.\n' % c_s}
+    m = os.path.join(tmp, "k305-matter")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(m, d))
+    io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps(dict(TEMPLATE)))
+    io.open(os.path.join(m, "law", "INDEX.md"), "w", encoding="utf-8", newline="\n").write(INDEX_HEADER)
+    for fname, text in (A, C, L, O, P, X):
+        io.open(os.path.join(m, "law", fname), "w", encoding="utf-8", newline="\n").write(text)
+    for fname, text in drafts.items():
+        io.open(os.path.join(m, "case", fname), "w", encoding="utf-8", newline="\n").write(text)
+    r = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", m, "--out", os.path.join(m, "out")], cwd=here,
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    try:
+        rows = json.load(io.open(os.path.join(m, "out", "result.json"), encoding="utf-8"))["rows"]
+    except (OSError, ValueError, KeyError):
+        rows = []
+    tail = ((r.stdout or "") + (r.stderr or ""))[-300:]
+
+    def row(q):
+        return next((x for x in rows if x["quote"].startswith(q[:40])), {"detail": tail})
+
+    def shown(x):
+        a = x.get("address") or {}
+        return "%s %s %s %s | %s" % (x.get("verdict"), a.get("status"), a.get("matched", ""),
+                                     os.path.basename(x.get("where") or ""), (x.get("detail") or "")[:220])
+
+    for name, q, verdict, where, matched in (
+            ("the rule's own words under its citation, its file named by the FR Doc number, read VERIFIED + "
+             "MATCHED - no longer FOUND_ELSEWHERE through a later rule that cites it", own_s, "VERIFIED", A[0],
+             "77 FR 50001"),
+            ("a pincite inside the rule (a page its markers carried, stripped from the text) binds the rule",
+             own_p3, "VERIFIED", A[0], "77 FR 50003"),
+            ("green: a sentence the later rule quotes from the rule, found first in the later rule, stays VERIFIED + "
+             "MATCHED where it was found", shared_s, "VERIFIED", L[0], "77 FR 50001"),
+            ("a PDF's running heads bind a pincite of the pages they print", pdf_s, "VERIFIED", P[0], "77 FR 77007"),
+            ("green: a citation of a document not on disk keeps its home in a file that prints it (an eCFR source "
+             "note)", cfr_s, "VERIFIED", X[0], "77 FR 40001"),
+            ("a page two documents share: the last page of the earlier one", a_last, "VERIFIED", A[0], "77 FR 50004"),
+            ("a page two documents share: the first page of the next one", c_s, "VERIFIED", C[0], "77 FR 50004")):
+        x = row(q)
+        a = x.get("address") or {}
+        ok("k305 " + name, x.get("verdict") == verdict and a.get("status") == "MATCHED" and a.get("matched") == matched
+           and os.path.basename(x.get("where") or "") == where, shown(x))
+    x = row(later_s)
+    ok("k305: words that stand only in a later rule that CITES «77 FR 50001» read FOUND_ELSEWHERE naming it as a file "
+       "that only cites it and the rule's own file - no longer MATCHED in silence",
+       x.get("verdict") == "FOUND_ELSEWHERE" and "«%s», a file that only CITES 77 FR 50001" % L[0] in (
+           x.get("detail") or "") and A[0] in (x.get("detail") or ""), shown(x))
+    x = row(other_s)
+    ok("k305: the same page number in ANOTHER volume is no home - a quotation of the volume 76 document under «77 FR "
+       "50002» reads FOUND_ELSEWHERE", x.get("verdict") == "FOUND_ELSEWHERE" and O[0] in (x.get("detail") or ""),
+       shown(x))
+
+
 def suite_k341_whose_quotation(tmp):
     """K341: the exhibit beside a quotation is asked as before, but an answer other than «the words stand there» on a
     link that is not the quotation's own - its own label names another source, the exhibit stands on another table row
@@ -27875,6 +28048,7 @@ def main():
         suite_k350_evidence_rows(tmp)
         suite_k324_hyphen_ids(tmp)
         suite_k341_whose_quotation(tmp)
+        suite_k305_fr_own_pages(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()
