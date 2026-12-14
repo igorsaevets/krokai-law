@@ -26427,6 +26427,178 @@ def suite_k324_hyphen_ids(tmp):
        "never from a table" in out, (a, b, out[:300]))
 
 
+def suite_k341_whose_quotation(tmp):
+    """K341: the exhibit beside a quotation is asked as before, but an answer other than «the words stand there» on a
+    link that is not the quotation's own - its own label names another source, the exhibit stands on another table row
+    or list item, a note outside tier A quotes the filed draft - is counted apart with its reason; a file in another
+    script than the quotation's words is «another script», never «not in it». A petition's own links stay counted:
+    a parenthetical after the quotation, a label naming the exhibit, a prose label, a reference a parenthetical
+    explains, a nested list item, a lead-in ending in «:». The kind, the verdict and the address never move."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    from krokai.citations import load_packs
+    from krokai.extract import citation_sites, _anchor_like, _names_loosely
+    from krokai import decision as D
+
+    q = {"p1": "the fixture lantern society praised her coastal survey methods in its annual winter bulletin",
+         "p2": "her survey of the invented harbour reshaped how the fixture board counts its wading birds",
+         "p3": "the fixture article called her mapping of the invented dunes the most careful in a decade",
+         "p4": "the fixture committee thanked her for the invented lectures on estuary tides she gave twice",
+         "p5": "the fixture board letter said her tide tables were adopted by every invented harbour office",
+         "p6": "the fixture gazette reported that her lantern award was the first given to a tide surveyor",
+         "b1": "the fixture memo recorded that the invented survey ran for nine seasons without a pause",
+         "b1r": "the fixture translation records that her invented tide survey was funded by the guild",
+         "b2": "the fixture memo noted that the invented harbour office relied on her maps every season",
+         "b3": "the fixture table lists the invented award ceremony as held in the old lighthouse hall",
+         "b3r": "the fixture table row names the invented guild that published her estuary atlas twice",
+         "b4": "The fixture beneficiary organised the winter lantern survey of the northern estuary for six seasons",
+         "b4r": "The fixture beneficiary trained the invented harbour pilots in reading her tide tables each spring",
+         "b5": "фикстурный совет отметил её зимние исследования вымышленного эстуария в течение шести сезонов",
+         "b5r": "фикстурная газета написала, что её карты вымышленных дюн были самыми точными за десятилетие"}
+    gap = "\n\n" + ("The fixture record was long, and the parties briefed every invented issue at length before the "
+                    "fixture panel heard it. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    letter = gap.join([
+        "The fixture society wrote that \"%s.\" (Exhibit Q-1)" % q["p1"],
+        "Exhibit Q-2 (\"%s\")" % q["p2"],
+        "The fixture review (the fixture article states: \"%s\") (Exhibit Q-3) shows care." % q["p3"],
+        "The record holds Exhibit Q-4 (stating \"%s\") among the minutes." % q["p4"],
+        "- Exhibit Q-5, the fixture board letter\n  - \"%s\"" % q["p5"],
+        "- Exhibit Q-6 says:\n- \"%s\"" % q["p6"],
+        "%s. %s. The fixture panel noted both." % (q["b4"], q["b4r"])]) + "\n"
+    audit = gap.join([
+        "| Exhibit | Quotation |\n|---|---|\n| Exhibit Q-7 | [memo-3: \"%s\"] |" % q["b1"],
+        "| Exhibit Q-7 | [Q7_EN: \"%s\"] |" % q["b1r"],
+        "See the fixture note (memo-4 (\"%s\")) and Exhibit Q-8." % q["b2"],
+        "| Exhibit Q-9 | the fixture ceremony notes |\n| no exhibit here | \"%s\" |" % q["b3"],
+        "| Exhibit Q-10 | \"%s\" |" % q["b3r"],
+        "Exhibit Q-11: \"%s\"" % q["b4"],
+        "Exhibit Q-12: \"%s\"" % q["b4r"],
+        "Exhibit Q-13: «%s»" % q["b5"],
+        "Exhibit Q-14: «%s»" % q["b5r"]]) + "\n"
+    fill = (" This fixture document was prepared for an invented fixture matter only; none of its people or places "
+            "are real, and the fixture clerk kept it with the other invented papers of that season.") * 2
+    root = os.path.join(tmp, "k341", "matter")
+    for d in ("law", "case", "guides", "exhibits"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-204.md"), "w", encoding="utf-8").write(
+        "PART 204 - IMMIGRANT PETITIONS\n\n§ 204.5 Petitions for employment-based immigrants.\n\n(h)(3) Initial "
+        "evidence. A petition for an alien of extraordinary ability must be accompanied by evidence of acclaim.\n")
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(letter)
+    io.open(os.path.join(root, "guides", "audit.md"), "w", encoding="utf-8").write(audit)
+    ex = {"Q-1 Fixture bulletin.md": "", "Q-2 Fixture harbour report.md": "", "Q-3 Fixture article.md": "",
+          "Q-4 Fixture minutes.md": "", "Q-5 Fixture board letter.md": "", "Q-6 Fixture gazette.md": "",
+          "Q-7 Fixture survey file.md": "", "Q-8 Fixture harbour memo.md": "", "Q-9 Fixture ceremony notes.md": "",
+          "Q-10 Fixture guild atlas.md": "", "Q-11 Fixture lantern survey.md": "",
+          "Q-12 Fixture pilots course.md": "The fixture course says: %s." % q["b4r"],
+          "Q-13 Fixture council translation EN.md": "",
+          "Q-14 Fixture gazette ru.md": "Вымышленная газета писала о совете и о зимних сезонах на побережье. " * 4}
+    for fn, said in ex.items():
+        io.open(os.path.join(root, "exhibits", fn), "w", encoding="utf-8").write(
+            "# %s\n\n%s%s\n" % (fn[:-3], said, fill if "ru" not in fn else ""))
+    io.open(os.path.join(root, "exhibits", "Q-13 Fixture council scan.md"), "w", encoding="utf-8").write("\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": ["exhibits"],
+        "drop_cyrillic_quotes": False,
+        "drafts": [{"tier": "A", "label": "letter", "path": "case"}, {"tier": "B", "label": "audit",
+                                                                      "path": "guides"}]}))
+    out, buf = os.path.join(root, "out"), io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            rc = cli_main(["check", "--dir", root, "--out", out])
+        except SystemExit as e:
+            rc = e.code
+    con = buf.getvalue()
+    p = os.path.join(out, "result.json")
+    res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    rp = os.path.join(out, "REPORT.md")
+    rep = io.open(rp, encoding="utf-8").read() if os.path.exists(rp) else ""
+
+    def row(k):
+        return next((x for x in res.get("rows") or [] if q[k][:40] in x.get("quote", "")), None) or {}
+
+    def ent(k):
+        return (row(k).get("exhibit") or [{}])[0]
+
+    ok("k341: the fixture ran - every quotation a NOT_FOUND row asked of its exhibit (rc %s)" % rc,
+       all(row(k).get("verdict") == "NOT_FOUND" and ent(k).get("id") for k in q), [(k, row(k).get("verdict"),
+                                                                                     ent(k).get("id")) for k in q])
+    for k, why in (("p1", "a parenthetical after the quotation"), ("p2", "a label holding the exhibit"),
+                   ("p3", "a label of words, not a source token"), ("p4", "a parenthetical explaining the reference"),
+                   ("p5", "a list item nested under the item naming the exhibit"), ("p6", "a lead-in ending in «:»"),
+                   ("b1r", "a label naming the exhibit in a suffixed form krokai does not read as an id"),
+                   ("b3r", "a table row naming its own exhibit")):
+        e = ent(k)
+        ok("k341: %s keeps the link its own - asked, «not in its text» counted as before" % why,
+           e.get("state") == "compared" and e.get("verdict") == "NOT_FOUND" and not e.get("not_own"), e)
+    e = ent("b1")
+    ok("k341: «[LABEL: «…»]» whose label names another source - its answer counted apart, the label named",
+       e.get("not_own") == "another source" and e.get("label") == "memo-3" and e.get("state") == "compared", e)
+    e = ent("b2")
+    ok("k341: «LABEL («…»)» - the token before a bracket holding the quotation alone is its label", e.get("not_own")
+       == "another source" and e.get("label") == "memo-4", e)
+    e = ent("b3")
+    ok("k341: a table row's paragraph link to the exhibit on ANOTHER row - counted apart", e.get("not_own")
+       == "another row", e)
+    e = ent("b4")
+    ok("k341: a tier B note quoting the filed draft's words - counted apart as the filed draft's", e.get("not_own")
+       == "the filed draft" and e.get("verdict") == "NOT_FOUND", e)
+    e = ent("b4r")
+    ok("k341: ... but asked all the same - an exhibit that holds the words answers clean, nothing counted apart",
+       e.get("verdict") == "VERIFIED" and not e.get("not_own"), e)
+    e = ent("b5")
+    ok("k341: Cyrillic words, the id's only text an English translation - «another script», the original named",
+       e.get("state") == "another script" and e.get("original") == "exhibits/Q-13 Fixture council scan.md"
+       and not e.get("verdict"), e)
+    e = ent("b5r")
+    ok("k341: ... a file in the quotation's own script is compared - «not in its text»", e.get("state") == "compared"
+       and e.get("verdict") == "NOT_FOUND", e)
+    ok("k341: the kind of a miss never moves - still «attached to Exhibit Q-7» on the row whose label names another",
+       "attached to Exhibit Q-7" in (row("b1").get("kind") or ""), row("b1").get("kind"))
+    ok("k341: result.json counts the links not its own by reason; the states / verdicts count the rest",
+       (res.get("exhibit_quotes") or {}).get("not_own") == {"another source": 2, "another row": 1,
+                                                             "the filed draft": 1}
+       and (res.get("exhibit_quotes") or {}).get("verdicts", {}).get("NOT_FOUND") == 9,
+       (res.get("exhibit_quotes") or {}))
+    ok("k341: the console counts them apart - «not in its text» 9, «another script» among «not compared»",
+       "not in its text 9 · not compared 1 (another script 1) · not its own quotation 4 (" in con
+       and "another source 2" in con, [ln for ln in con.splitlines() if "ATTACHED EXHIBITS" in ln])
+    ok("k341: REPORT.md names each one with its reason and its label",
+       "Not its own quotation: 4" in rep and "names «memo-3»" in rep
+       and "its text is in another script than the quotation's words" in rep, rep[-600:])
+    ok("k341: the filing decision - a link not its own answers nothing (NOT CHECKED), its own «not in» stays to fix",
+       [D.exhibit_answer(row(k)) for k in ("b1", "b2", "b3", "b4", "b5", "p1", "b4r")]
+       == ["none"] * 5 + ["text", "clean"]
+       and (res.get("decision") or {}).get("filing", {}).get("not", {}).get("evidence_unanswered") == 5
+       and (res.get("decision") or {}).get("filing", {}).get("fix", {}).get("evidence_flagged") == 9,
+       (res.get("decision") or {}).get("filing"))
+
+    # the marks themselves, read off the ring - and the rules behind them
+    packs = load_packs(["us-federal", "us-immigration"])
+    qq = "the fixture lantern society praised her survey methods in its annual winter bulletin"
+
+    def mark(text):
+        return (citation_sites(text, qq, packs)[3] or {}).get("whose", "")
+    path_label = "notes" + chr(92) + "part-2.md"
+    ok("k341: marks - «[path: «…»]» another source; «Exhibit Q-1 («…»)» its own; ««…» (Exhibit Q-1)» none; a lead-in "
+       "item ending in «:» none; a sibling item or another table row - another row",
+       mark("The note [%s: \"%s\"] sits beside Exhibit Q-1." % (path_label, qq)) == "another source"
+       and mark("Exhibit Q-1 (\"%s\")" % qq) == "label" and mark("It said \"%s\" (Exhibit Q-1)." % qq) == ""
+       and mark("- Exhibit Q-1 says:\n- \"%s\"" % qq) == ""
+       and mark("- Exhibit Q-1, the bulletin\n- \"%s\"" % qq) == "another row"
+       and mark("| Exhibit Q-1 | the bulletin |\n| a row | \"%s\" |" % qq) == "another row",
+       [mark("The note [%s: \"%s\"] sits beside Exhibit Q-1." % (path_label, qq)), mark("Exhibit Q-1 (\"%s\")" % qq),
+        mark("- Exhibit Q-1 says:\n- \"%s\"" % qq), mark("- Exhibit Q-1, the bulletin\n- \"%s\"" % qq),
+        mark("| Exhibit Q-1 | the bulletin |\n| a row | \"%s\" |" % qq)])
+    ok("k341: a source token mixes a letter and a digit, or is a path / URL - never a year, an ordinal, a word",
+       [_anchor_like(x) for x in ("memo-3", path_label, "https://example.org/a", "Exhibit Z4_EN, p. 2", "2019",
+                                  "1st", "the letter", "Forbes", "4.3")]
+       == [True, True, True, True, False, False, False, False, False])
+    ok("k341: an exhibit named loosely - joined, dashed, suffixed - but never another number or a one-letter suffix",
+       [_names_loosely(x, "Q-7") for x in ("Q7_EN", "Q-7", "Q 7 en", "Exhibit Q7", "Q-70", "Q-7a", "AQ7", "Q07")]
+       == [True, True, True, True, False, False, False, True])
+
+
 def suite_k350_evidence_rows(tmp):
     """K350: a petition that introduces each exhibit inside its argument - a row «**Exhibit 12** – title» right after
     the paragraph that relies on it - and repeats every row in a final list was read as one long list: «LISTED, NEVER
@@ -27702,6 +27874,7 @@ def main():
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)
         suite_k324_hyphen_ids(tmp)
+        suite_k341_whose_quotation(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()

@@ -66,6 +66,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **The exhibit advisory counts apart a quotation the exhibit beside it does not own, and never asks a file in
+  another script** (K341; found on an AI agent's audit of a filed petition). `check` asks a NOT FOUND quotation of the
+  exhibit attached to it (K183) - but the audit labelled each quotation with its own source («[LABEL: "…"]», «LABEL
+  ("…")»: a line of the petition, a practice page, a file path) while the line or the table named an exhibit for
+  another quotation; a table row took another row's exhibit; the audit quoted the petition's own words; and Russian
+  words were asked of an English translation. Most of its «not in its text» lines were not that exhibit's quotations.
+  Now every attached exhibit is still asked - no clean answer is lost - but an answer other than «the words stand
+  there» is counted apart, «not its own quotation», with its reason, when the quotation's own label names a source
+  and not this exhibit (a reference krokai reads, or a token mixing a letter and a digit, a path, a URL - a label of
+  words never counts; a label naming the exhibit in any spelling, «Z4_EN», confirms it), when a table row or list
+  item takes the exhibit from another row or item (a lead-in ending in «:» above it and the item it is nested under
+  still count), or when a note outside tier A quotes words that stand in a tier A draft. A file holding fewer letters
+  of the quotation's script than the quotation is «another script», not compared, and the id's original with no text
+  layer is named. Under `--filing` such a row reads NOT CHECKED, never «to fix». The kind of a miss, the verdict and
+  the address do not move: on two real petitions not one answer changed.
 - **An exhibit id joined by a hyphen or an underscore is read - in file names and in text; an original beside its
   translation is no DUPLICATE; a package whose files carry no id says so first** (K324 + K296; found on two real
   packages built by AI agents). One named every exhibit file «Exhibit-A1-<name>.pdf» (its translation «…_EN (1).pdf»)

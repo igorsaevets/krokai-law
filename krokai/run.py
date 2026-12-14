@@ -456,7 +456,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             r["sources_not_read"] = len(nrl)
     # 🔴 K183: a NOT_FOUND attached to an exhibit is asked of that exhibit's own file(s) under «exhibits» - an advisory
     # beside its kind (`exhibit_quote` says why); the verdict, the exit code, the corpus and the address stay as they are.
-    exq = _advisory(exq_mod.compare, rows, cfg, printer=printer, quiet=quiet)
+    exq = _advisory(exq_mod.compare, rows, cfg, printer=printer, quiet=quiet, docs=docs)   # docs: K341
     fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
     # K271b: a sentence citing a banked OWN pay and a banked BENCHMARK, side by side - an advisory (`salary` says
     # why and what it never says); never a verdict, never the exit code.

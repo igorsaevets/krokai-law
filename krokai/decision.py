@@ -96,7 +96,8 @@ LABEL = {
     "placeholder": "unfilled placeholders in filed documents",
     "marker": "open gap / conflict markers in filed documents",
     "no_source": "quotations citing a source not on disk",
-    "evidence_unanswered": "evidence quotations no exhibit answered for (none attached, no file, no text)",
+    "evidence_unanswered": "evidence quotations no exhibit answered for (none attached, no file, no text, another "
+                           "script, or the exhibit beside them is not their own source)",
     "evidence_pictures": "evidence quotations whose exhibit's words may be in a picture (a picture page, an OCR layer, "
                          "an image file krokai reads no text from)",
     "no_pin": "quotations under a bound citation with no pincite, their words not on its first page",
@@ -169,6 +170,10 @@ def exhibit_answer(row):
     cmp_ = [x for x in xs if x.get("state") == "compared"]
     if any(x.get("verdict") in CLEAN for x in cmp_):
         return "clean"
+    # 🔴 K341: an exhibit that is not the quotation's own source (`exhibit_quote.whose`) answers nothing for it - its
+    # «not in its text» on an AI audit's links made «to fix» lines of quotations their exhibits were never asked about.
+    xs = [x for x in xs if not x.get("not_own")]
+    cmp_ = [x for x in cmp_ if not x.get("not_own")]
     if any(x.get("images") for x in xs):
         return "pictures"
     if not cmp_:

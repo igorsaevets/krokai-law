@@ -389,6 +389,136 @@ def _caption(page, s, e, refs):
     return not re.search(r"[^\W\d_]{2,}", "".join(rest))
 
 
+# 🔴 K341 (2026-12-14): THE EXHIBIT BESIDE A QUOTATION IS NOT ALWAYS THE ONE IT QUOTES. Measured (private record K341:
+# the links read from this ring on an AI agent's audit of a filed petition and on two real filed petitions): on the
+# petitions the exhibit reference on the quotation's line is its own citation - no «same sentence» or «another
+# quotation between» rule told right from wrong there, each lost right answers; on the audit most «not in its text»
+# answers were another source's quotations. Each quotation there carried its OWN label - «[LABEL: «…»]», «LABEL
+# («…»)»: a line of the petition, a practice page, a file path, an exhibit id with a suffix krokai does not read - while
+# the line or the table named an exhibit for another quotation, and a table row or a list item took the paragraph's
+# reference from another row. So a plain exhibit attachment is marked, and nothing else moves - the unit, the exhibit,
+# the kind of a miss, its address: «whose» = «label» when the quotation's own label names this exhibit (also in a form
+# krokai does not read as an id, «Z4_EN»), «another source» (with «label») when it names a source and not this exhibit
+# - a reference krokai reads, or a first token that mixes a letter and a digit, a path, a URL; a word («the letter»,
+# «Forbes») names nothing krokai can weigh against an exhibit's title - and «another row» when the paragraph's reference
+# stands on another table row or list item than the quotation's own, unless it is a lead-in ending in «:» above it or
+# the list item it is nested under. A parenthetical AFTER the quotation is no label: a petition describes its source
+# there (a journal, a date, a sum), and a rule on it lost right answers on both petitions. `exhibit_quote` asks every
+# attached exhibit as before and counts an answer other than «the words stand there» on a link that is not the
+# quotation's own apart, with its reason.
+_Q_OPEN = "«\"“„‘'"
+_Q_CLOSE = "»\"”“’'"
+_LOOSE_ID_RE = re.compile(r"([A-Z]{1,3})-0*(\d{1,4})([A-Za-z]?)")
+_LEAD_WORD_RE = re.compile(r"(?i)[\s*_`]*(?:exhibits?\b|exh\.|ex\.)?[\s*_`]*")
+_PATHISH_RE = re.compile(r"(?i)https?://|www\.|\\|\.(?:md|txt|pdf|docx?|html?)\b")
+_ORDINAL_RE = re.compile(r"(?i)\d+(?:st|nd|rd|th)")
+_ROW_ITEM_RE = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+
+
+def _row_or_item(line):
+    """K341: «row» (a table row), «item» (a list item) or «» for a line."""
+    if line.lstrip().startswith("|"):
+        return "row"
+    return "item" if _ROW_ITEM_RE.match(line) else ""
+
+
+def _names_loosely(text, eid):
+    """K341: `text` names the lettered exhibit `eid` in some spelling - its letters and number joined by nothing, a
+    dash, an underscore, a space or a dot, any suffix after but a digit or a one-letter one («Z4_EN», «Z4», «Z-4 EN»
+    for «Z-4»; never «Z-40», «Z-4a», «BZ4»). A numbered id (K347) never: a bare number is a page as often."""
+    m = _LOOSE_ID_RE.fullmatch(eid or "")
+    if not m:
+        return False
+    let, num, suf = m.groups()
+    tail = r"(?i:%s)(?![A-Za-z0-9])" % re.escape(suf) if suf else r"(?![0-9])(?![A-Za-z](?![A-Za-z]))"
+    return re.search(r"(?<![A-Za-z0-9])%s[-_ .]?0*%s%s" % (let, num, tail), text) is not None
+
+
+def _anchor_like(label):
+    """K341: the label names a source by a token, not by words - a path or a URL in it, or a first token (after the
+    word Exhibit) that mixes a digit with a letter, «:», «_» or «\\» - never a bare number, a year or an ordinal."""
+    if _PATHISH_RE.search(label):
+        return True
+    rest = label[_LEAD_WORD_RE.match(label).end():].strip(" \t*_`:")
+    tok = re.split(r"[\s,;]+", rest, maxsplit=1)[0].rstrip(":.") if rest else ""
+    return (any(c.isdigit() for c in tok) and any(c.isalpha() or c in ":_\\" for c in tok)
+            and not _ORDINAL_RE.fullmatch(tok))
+
+
+def _own_label(page, a, b, ls, le, refs):
+    """K341: `(start, end)` of the quotation's own label on its line, or None - the head of the innermost bracket that
+    encloses the quotation («[LABEL: «…»]»), unless the bracket explains a reference right before it («Exhibit A-1
+    (stating «…»)»); when the bracket holds the quotation alone, the token right before it («LABEL («…»)»)."""
+    sa, sb = a, b
+    while sa > ls and a - sa < 2 and page[sa - 1] in _Q_OPEN:
+        sa -= 1
+    while sb < le and sb - b < 2 and page[sb] in _Q_CLOSE:
+        sb += 1
+    stack, o = [], None
+    for i in range(ls, le):
+        ch = page[i]
+        if ch in "([":
+            stack.append(i)
+        elif ch in ")]" and stack:
+            j = stack.pop()
+            if j < sa and i >= sb and (o is None or j > o):
+                o = j
+    if o is None:
+        return None
+    if re.search(r"\w", page[o + 1:sa]):
+        pre = page[max(ls, o - 40):o].rstrip()
+        # only blanks between a reference and the bracket: it explains the reference («Exhibit A-1 (stating …)») - a
+        # table cell's «|» between them does not («| Exhibit A-1 | [LABEL: «…»] |» is a label in the next cell)
+        if pre and (pre.endswith(")") or any(r[1] <= o and not page[r[1]:o].strip() for r in refs)) \
+                and not any(o < r[0] < sa for r in refs):
+            return None
+        return o + 1, sa
+    m = re.search(r"[^;,.()\[\]«»]{1,40}$", page[ls:o])
+    if m and re.search(r"\w", m.group(0)):
+        return ls + m.start(), o
+    return None
+
+
+def _nested_under(page, ref_start, ref_end, ls):
+    """K341: the list item at [ref_start, ref_end) is the one the item at `ls` is nested under - less indented, and no
+    item between them as little indented as it."""
+    def ind(x):
+        return len(x) - len(x.lstrip(" \t"))
+    line = page[ls:page.find("\n", ls) if page.find("\n", ls) >= 0 else len(page)]
+    top = ind(page[ref_start:ref_end])
+    if ind(line) <= top:
+        return False
+    return not any(_row_or_item(x) == "item" and ind(x) <= top for x in page[ref_end + 1:ls].split("\n"))
+
+
+def _whose(out, page, a, b, ls, le, refs, first):
+    """K341: mark a plain exhibit attachment by whose quotation it is (see the K341 note above)."""
+    lab = _own_label(page, a, b, ls, le, refs)
+    if lab is not None:
+        s, e = lab
+        text = page[s:e]
+        inl = [r for r in refs if s <= r[0] < e]
+        if any(r[2] == "exhibit" and r[3] == first[3] for r in inl) or _names_loosely(text, first[3]):
+            out["whose"] = "label"
+            return
+        if inl or _anchor_like(text):
+            out["whose"], out["label"] = "another source", " ".join(text.split()).strip(" :")[:80]
+            return
+    if out["unit"] != "paragraph" or not _row_or_item(page[ls:le]):
+        return
+    rs = page.rfind("\n", 0, first[0]) + 1
+    rend = page.find("\n", first[0])
+    rend = len(page) if rend < 0 else rend
+    ref = page[rs:rend]
+    kind = _row_or_item(ref)
+    if not kind or rs == ls:
+        return
+    if rs < ls and (ref.rstrip(" \t*_").endswith(":")
+                    or (kind == "item" and _row_or_item(page[ls:le]) == "item" and _nested_under(page, rs, rend, ls))):
+        return
+    out["whose"] = "another row"
+
+
 def _attachment(page, a, b, hits, packs, near, far):
     """The reference ATTACHED to the quotation `[a, b)` on its page (see the K179 note above): `{"unit": "line" |
     "paragraph" | "lead-in" | "under" | "source" (K184: the source line under it) | "", "to": "legal" | "exhibit" |
@@ -453,6 +583,7 @@ def _attachment(page, a, b, hits, packs, near, far):
             cites += [r for r in refs if r[2] == "legal" and els <= r[0] < ele]
         if not cites:
             out["to"] = "exhibit"
+            _whose(out, page, a, b, ls, le, refs, first)            # K341: whose quotation it is - a mark only
             return out
         out["to"] = "law exhibit"
     else:
