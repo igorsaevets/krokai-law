@@ -66,6 +66,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **An exhibit id joined by a hyphen or an underscore is read - in file names and in text; an original beside its
+  translation is no DUPLICATE; a package whose files carry no id says so first** (K324 + K296; found on two real
+  packages built by AI agents). One named every exhibit file «Exhibit-A1-<name>.pdf» (its translation «…_EN (1).pdf»)
+  in folders «Exhibit A» … «Exhibit-R»: krokai wanted a space after the word, read no id from any file, and
+  `check-exhibits` opened with a «cited, no file» line for every exhibit the petition cites - the cause far
+  below. A file name that opens with the word Exhibit joined to an id by a space, a hyphen or an underscore now
+  names that id, of any series (the word decides, as in a text); a folder «Exhibit-R» declares series R as «Exhibit R»
+  does; the plural joined to an id («EXHIBITS_R12.md» - an agent's list at revision 12) stays no exhibit. In text,
+  «Exhibit G5-Letter from the employer» - a title word joined to the id by a dash - cites G-5: after a dashless id, a
+  word of two or more letters ends the id at the dash, in any case or script; a range («T1-T9», «T3-Exhibit T9») and
+  a lone letter («H1-B», «C7-A») keep the rule they had. The DUPLICATE section counts a file whose name carries a
+  translation marker after the id («EN», «ENG», «English», «translation», «перевод») apart from the originals: a
+  foreign-language document is filed with its English translation (8 CFR 103.2(b)(3)), so «Exhibit T12.pdf» + «Exhibit
+  T12 EN.pdf» is one exhibit, named on a line of its own; two originals or two translations without part suffixes are
+  still a DUPLICATE. And when as many exhibit files carry no id krokai reads as carry one, `check-exhibits` opens with
+  «EXHIBIT FILES WITHOUT AN ID KROKAI READS - N of M» and what to do - name COPIES of the files the way the petition
+  cites them, from the agent's own file -> exhibit map if it made one; krokai reads ids from file names, never from a
+  table (`exhibit_check.reconcile` returns «blind» and «translations»).
 - **A row that introduces an exhibit inside the argument cites it, and its final-list twin states no second figure**
   (K350; found on a real EB-2 NIW petition). A petition drafted the way AI assistants draft them introduces each
   exhibit right after the paragraph that relies on it - «**Exhibit 12** – title», often after a «Link: https://…»

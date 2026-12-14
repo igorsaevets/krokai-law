@@ -83,11 +83,20 @@ def _fold(ch):
 # every I-140 file «not cited». A BARE token still needs its dash («O2», «B12», «Q4», «W2» stand for visas, quarters and tax forms - the
 # K092 rule, E-1099), a space is no separator («Exhibit A 2019 tax return» is exhibit A), and a dashless id that a dash
 # and a letter follow is the start of a range («EXHIBITS K1-K102»), read by `range_ids` or not at all - as `_K_RE` does.
+#
+# 🔴 K296 / K324 (2026-12-14): «Exhibit G5-Letter from the employer» - a title word joined to the id by a dash - cited
+# nothing: the range rule refused every dash + letter after a dashless id, so a real letter's exhibit was asked of no
+# file and its sentence cited no exhibit. Measured on every text of real filings, drafts and notes on disk (private
+# census K324): after «Exhibit <letter><digits>-» a WORD stands - a document's title word, in any case or script
+# («-Letter», «-agreement», «-письмо») - and never a range; a range's dash is followed by a letter and a digit
+# («K1-K102», «T1-T9») or by the word Exhibit («T3-Exhibit T9»), and a lone letter after it («C7-A», «H1-B») is a part,
+# a visa class or a range we cannot tell. A word of two or more letters ends the id at the dash; the rest keep the
+# range rule.
 _ANCH = r"(?P<anch>Exhibits?\s+|Exh\.\s*|Ex\.\s*)"
 _DASH = r"\s*[-–—]\s*"
 _NUM = r"0*(?P<num>\d{1,4})(?P<suf>[a-zA-Z]?\d?)(?:[-–—](?P<part>\d{1,2}))?(?![-–—]?\d)"
 _SEP_ANCH = r"(?:" + _DASH + r"|(?P<nodash>))"           # after the word: a dash, or nothing between letter and number
-_END_NODASH = r"(?(nodash)(?![-–—][^\W\d_]))"            # «K1-K102»: a range start, never an id of its own
+_END_NODASH = (r"(?(nodash)(?![-–—](?:Exhibits?\b|Exh?\.|[^\W\d_](?![^\W\d_]))))")   # a range start, a lone letter
 
 
 def _letter_class(series):
@@ -117,10 +126,18 @@ _K_RE = re.compile(r"(?<![A-Za-z])\bK\s*[-–—]?\s*0*(\d{1,4})([a-zA-Z]?)(?![-
 
 # Exhibit-ID extraction from FILENAMES. More lenient: the hyphen between letter and number
 # is optional because some files are named "Exhibit P01 - ..." without the hyphen.
+# 🔴 K324 (2026-12-14): a real EB-1A package built by an AI agent named every exhibit «Exhibit-A1-<name>.pdf» (its
+# translation «..._EN (1).pdf») - the word JOINED to the id by a hyphen - in folders «Exhibit A» ... and «Exhibit-R»;
+# this reader wanted a space after the word, so no file of the package had an id, and `check-exhibits` opened with a
+# «cited, no file» line for every exhibit the petition cites (private record K324). Another real matter joins it by
+# «_» («Exhibit_A1_...»). After the word - joined by a space, a hyphen or an underscore - the letter is an id of any
+# series, as the word makes it one in a text (K092). The plural joined to an id is no exhibit file: an agent's
+# «EXHIBITS_R12.md» is its list of exhibits at revision 12; «EXHIBIT-LIST.md» has no id at all.
 def _build_file_re(series):
-    """Ids of `series` at the START of a file name; `series` None = any letter. Groups: let, num, suf."""
-    return re.compile(r"^(?:Exhibit\s+)?(?P<let>" + _letter_class(series) + r")\s*[-–—]?\s*0*(?P<num>\d{1,4})"
-                      r"(?P<suf>[a-zA-Z]?\d?)(?![0-9])", re.I)
+    """Ids of `series` at the START of a file name; `series` None = any letter. Groups: word (the word Exhibit and its
+    joiner, when the name opens with it), let, num, suf."""
+    return re.compile(r"^(?P<word>Exhibit(?:\s+|\s*[-_]+\s*))?(?P<let>" + _letter_class(series) + r")\s*[-–—]?\s*0*"
+                      r"(?P<num>\d{1,4})(?P<suf>[a-zA-Z]?\d?)(?![0-9])", re.I)
 
 
 _NAME_RE = _build_file_re(None)
@@ -128,10 +145,13 @@ _NAME_RE = _build_file_re(None)
 # name that teaches a series (`declared_series`): a forms folder holds I-485, G-1450, N-400.
 _FORM_SHAPED = re.compile(r"^(?:I-\d{2,4}|N-\d{3})(?![0-9])")
 _FORM_NAME = re.compile(r"^(?:I-\d{2,4}|G-\d{2,4}|N-\d{3})(?![0-9])")
-_SERIES_DIR = re.compile(r"^Exhibits?\s+(" + _letter_class(None) + r")\s*$", re.I)
+_SERIES_DIR = re.compile(r"^Exhibits?(?:\s+|\s*[-_]\s*)(" + _letter_class(None) + r")\s*$", re.I)    # K324: «Exhibit-R»
 
 # Multi-part file suffix: B-03_1, B-03_2 are parts of the same exhibit, not duplicates.
 PART_RE = re.compile(r"[-_](\d{1,2})(?:\D|$)")
+# K324: an exhibit's English translation beside its original - «Exhibit T12 EN.pdf», «Exhibit-A1-x_EN (1).pdf»; searched
+# in the name AFTER the id (`exhibit_check.reconcile`, DUPLICATE), the extension removed.
+TRANSLATION_RE = re.compile(r"(?i)(?:^|[\s_.(-])(?:EN|ENG|English|translation|translated|перевод)(?=$|[\s_.)-])")
 
 # Document file extensions. Sidecar files (.evidence.json, .unconfirmed.json, .progress.json,
 # .txt sidecars) are auxiliary data, not exhibits. Including them inflates duplicate counts.

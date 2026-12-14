@@ -62,7 +62,7 @@ from .exhibit_ids import (ACTION_RE, _ANCH, ANCHORED_ID_RE, _build_file_re, _bui
                           _CHAIN_GAP, CHAIN_GAP_MAX, _CHAIN_RE, _DASH, DEFAULT_SERIES, DOC_EXTS, DOC_SERIES,
                           _END_NODASH, FACT_MARKER_RE, _fold, _FORM_NAME, _FORM_SHAPED, _ID_TEXT_RE, _K_RE,
                           _letter_class, _LOOK, LOOKALIKE, _NAME_RE, NOT_EXHIBIT, _NUM, PART_RE, RANGE_MAX,
-                          RANGE_RE, _range_spans, _SEP_ANCH, _SERIES_DIR, text_ids,
+                          RANGE_RE, _range_spans, _SEP_ANCH, _SERIES_DIR, text_ids, TRANSLATION_RE,
                           canon_num, id_key, is_num_id, num_ranges, NUM_FLAG_RE, NUM_ID_RE, NUM_NAME_RE)
 
 
@@ -94,7 +94,8 @@ def name_id(fn, series=None):
     characters («Cross Exhibit V-67-1 …»). `series` None = any letter."""
     act = None if series is None else {s.upper() for s in series}
     m = _NAME_RE.match(fn)
-    if m and (act is None or _fold(m.group("let")) in act):
+    # K324: a name that opens with the word - «Exhibit Q1 …», «Exhibit-Q1-…», «Exhibit_Q1_…» - names an id of any series
+    if m and (act is None or m.group("word") or _fold(m.group("let")) in act):
         return _canon_m(m), m.group("let"), m
     m = NUM_NAME_RE.match(fn)                               # K347: «Exhibit 12 - …», «exhibit_12.pdf»
     if m:
@@ -844,6 +845,24 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             sum(len(v) for v in form_on_disk.values()), len(form_on_disk)))
         say("")
 
+    # --- K324: most exhibit files carry no id - said FIRST ---
+    # 🔴 K324 (2026-12-14): on a real EB-1A package no file name carried an id this reader takes, and the report opened
+    # with a «cited, no file - the class that costs a filing» line for every exhibit the petition cites; the cause stood
+    # far below, under FILES WITHOUT RECOGNIZED EXHIBIT ID. On a real EB-2 NIW package (files named
+    # by a camera and a scanner) the agent's own file -> exhibit map was the only place the truth stood, and krokai's
+    # advice «name the exhibit folder» had nothing to read (private records K316d, K316e, K324). When the files without
+    # an id are as many as the files with one, the reader is blind to the package: that is said before any list.
+    no_id = [p for k, p in all_problems if k == "NO-ID"]
+    if no_id and len(no_id) >= total_exhibit_files:
+        say("## 🔴 EXHIBIT FILES WITHOUT AN ID KROKAI READS — %d of %d" % (len(no_id), len(no_id) + total_exhibit_files))
+        say("")
+        say("krokai cannot tell which exhibit these files are, so a «cited, no file» line below may be one of them, and "
+            "no exhibit they hold was compared. Name COPIES of the files the way the petition cites them - «Exhibit "
+            "A-1 - title.pdf», «Exhibit 12 - title.pdf» - from your own file -> exhibit map if you made one (krokai "
+            "reads ids from file names, never from a table), then run again. The files: FILES WITHOUT RECOGNIZED "
+            "EXHIBIT ID, below.")
+        say("")
+
     # --- exhibits: cited but no file ---
     _idkey = id_key                                          # K347: numbered ids after the lettered, in number order
 
@@ -967,10 +986,31 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             return True
         return bool(PART_RE.search(b[m.end():] if m else b))
 
-    duplicates = {k: v for k, v in on_disk.items()
-                  if len(v) > 1 and not all(_part_after_id(x) for x in v)}
+    # 🔴 K324 (2026-12-14): a document in a foreign language is filed with its English translation - «Any document
+    # containing foreign language submitted to USCIS shall be accompanied by a full English language translation which
+    # the translator has certified as complete and accurate» (8 CFR 103.2(b)(3), eCFR, read 2026-12-14) - and packages
+    # name the pair «Exhibit T12.pdf» + «Exhibit T12 EN.pdf» (or «…_EN (1).pdf»). Measured on two real packages (private
+    # census K324), nearly every DUPLICATE group was such a pair: one exhibit, two documents, never two versions. A
+    # file whose name after the id carries a translation marker (TRANSLATION_RE) is counted apart from the originals; a
+    # duplicate is two originals - or two translations - without part suffixes.
+    def _translated(x):
+        b = os.path.splitext(os.path.basename(x))[0]
+        got = name_id(b, active)
+        return bool(TRANSLATION_RE.search(b[got[2].end():] if got else b))
+
+    def _dup(paths):
+        sides = ([x for x in paths if not _translated(x)], [x for x in paths if _translated(x)])
+        return any(len(s) > 1 and not all(_part_after_id(x) for x in s) for s in sides)
+
+    duplicates = {k: v for k, v in on_disk.items() if len(v) > 1 and _dup(v)}
+    pairs = sorted((k for k, v in on_disk.items() if len(v) > 1 and k not in duplicates and
+                    any(_translated(x) for x in v) and not all(_translated(x) for x in v)), key=_idkey)
     say("## DUPLICATE: one ID, multiple files without part suffix (_1, _2) — %d" % len(duplicates))
     say("")
+    if pairs:
+        say("%d exhibit(s) hold an original and its translation (a name marked «EN» / «translation» after the id): "
+            "one exhibit, two documents - not counted here: %s" % (len(pairs), _runs(pairs)))
+        say("")
     if duplicates:
         say("Multi-part exhibits with `_1`, `_2` suffixes are legitimate and excluded. "
             "These may be two versions of the same document.")
@@ -1149,6 +1189,8 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         "listed": {e: sorted(v) for e, v in listed.items()},
         "argued": sorted(argued),
         "introductions": dict(sorted(introduced.items())),   # K350: document -> list rows read as introductions
+        "translations": pairs,                               # K324: ids holding an original and its translation
+        "blind": bool(no_id and len(no_id) >= total_exhibit_files),   # K324: as many files without an id as with
         "aliases": {e: sorted(v) for e, v in aliases.items()},
         "alias_ok": alias_ok,
         "listed_not_cited": listed_not_cited,

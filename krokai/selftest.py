@@ -26325,6 +26325,108 @@ def suite_k317_rules_first(tmp):
            bool(text7) and text7 in inst.split("## Step 1", 1)[0], text7[:90])
 
 
+def suite_k324_hyphen_ids(tmp):
+    """K324 + K296: an exhibit id joined by a hyphen or an underscore was read nowhere. A real package named its files
+    «Exhibit-A1-<name>.pdf» in folders «Exhibit A» … «Exhibit-R»: no file had an id, and `check-exhibits` opened with a
+    «cited, no file» line for every exhibit the petition cites; a real letter joins a title word to its id by a dash
+    («Exhibit G5-Letter from …») and cited that exhibit nowhere. An original beside its translation («… EN.pdf») is one
+    exhibit, never a DUPLICATE; when as many files carry no id as carry one, that is said before any list."""
+    import contextlib
+    from krokai import exhibit_check as XC
+    from krokai import exhibit_ids as EI
+    from krokai.cli import main as cli_main
+
+    def _write(p, t="fixture"):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+
+    def nid(fn):
+        got = XC.name_id(fn, set("ABCDEFGHJKLMPVWX"))
+        return got[0] if got else None
+
+    def tids(t):
+        return [e for e, _m in EI.text_ids(t)]
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as e:
+                rc = e.code
+        return rc, buf.getvalue()
+
+    # --- file names: the word joined by «-» / «_»
+    got = [nid("Exhibit-A1-Doe-Acme.pdf"), nid("Exhibit_A1_note.txt")]
+    ok("k324: «Exhibit-A1-Doe-Acme.pdf» and «Exhibit_A1_note.txt» are exhibit A-1 - the word joined by a hyphen or an "
+       "underscore", got == ["A-1", "A-1"], got)
+    ok("k324: a joined name of a series no folder declares is read - the word decides («Exhibit-Q7-x.pdf» -> Q-7)",
+       nid("Exhibit-Q7-x.pdf") == "Q-7", nid("Exhibit-Q7-x.pdf"))
+    ok("k324: a translation's joined name is its exhibit («Exhibit-A1-Doe-Acme_EN (1).pdf» -> A-1)",
+       nid("Exhibit-A1-Doe-Acme_EN (1).pdf") == "A-1", nid("Exhibit-A1-Doe-Acme_EN (1).pdf"))
+    got = [nid(n) for n in ("EXHIBITS_R12.md", "EXHIBIT-LIST.md", "Exhibit-2024-05-01.pdf", "IMG_0001.jpg")]
+    ok("k324: the plural joined to an id, a list file, a date and a camera name carry no id («EXHIBITS_R12.md», "
+       "«EXHIBIT-LIST.md», «Exhibit-2024-05-01.pdf», «IMG_0001.jpg»)", got == [None] * 4, got)
+    got = [nid(n) for n in ("Exhibit A1 x.pdf", "A-1 x.pdf", "Exhibit-A-1-x.pdf", "A1 x.pdf")]
+    ok("k324: names read before read the same («Exhibit A1 x», «A-1 x», «Exhibit-A-1-x», «A1 x» -> A-1)",
+       got == ["A-1"] * 4, got)
+
+    # --- a package named the joined way: folders «Exhibit A» and «Exhibit-R», an original + its translation
+    pk = os.path.join(tmp, "k324-pkg")
+    for rel in ("Exhibit A/Exhibit-A1-Doe-Acme.pdf", "Exhibit A/Exhibit-A1-Doe-Acme_EN (1).pdf",
+                "Exhibit A/Exhibit-A2-Roe-Bay.pdf", "Exhibit A/Exhibit-A2-Roe-Bay EN.pdf",
+                "Exhibit A/Exhibit-A2-Roe-Bay EN (1).pdf", "Exhibit A/Exhibit-A3-Doe.pdf", "Exhibit A/Exhibit-A3-Doe (1).pdf",
+                "Exhibit A/Exhibit-A4-Doe-Guild.pdf", "Exhibit A/Exhibit-A4-Doe-Guild translation.pdf",
+                "Exhibit-R/Exhibit-R1-Doe-Prize.pdf", "Exhibit-G5-Letter.pdf"):
+        _write(os.path.join(pk, rel))
+    ok("k324: a folder «Exhibit-R» declares series R, as «Exhibit R» does", "R" in XC.declared_series(pk),
+       sorted(XC.declared_series(pk)))
+    pet = os.path.join(tmp, "k324-pet", "petition.md")
+    _write(pet, "# Petition\n\nThe engineer's maps are cited in every permit (Exhibit A1), the survey at Exhibit A2, the "
+                "second survey at Exhibit A3 and the guild's note at Exhibit A4. Her prize is Exhibit R1. The employer "
+                "wrote to the board (Exhibit G5-Letter from the employer).\n")
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = XC.reconcile([pet], [pk])
+    rep = "\n".join(r["report_lines"])
+    noid = [p for k, p in r["problems"] if k == "NO-ID"]
+    ok("k324: the joined package matches every exhibit the petition cites - no «cited, no file», no file without an id",
+       not r["cited_no_file"] and sorted(r["matched"]) == ["A-1", "A-2", "A-3", "A-4", "G-5", "R-1"] and not noid,
+       (sorted(r["cited_no_file"]), sorted(r["matched"]), len(noid)))
+    ok("k324: an original and its translation («_EN (1)», «translation») are one exhibit - not a DUPLICATE, named on a "
+       "line of their own", "A-1" not in r["duplicates"] and "A-4" not in r["duplicates"] and
+       r.get("translations") == ["A-1", "A-4"] and "2 exhibit(s) hold an original and its translation" in rep,
+       (sorted(r["duplicates"]), r.get("translations")))
+    ok("k324: two originals of one id stay a DUPLICATE («Exhibit-A3-Doe.pdf» + «… (1).pdf»), and so do two "
+       "translations («… EN.pdf» + «… EN (1).pdf»)", sorted(r["duplicates"]) == ["A-2", "A-3"], sorted(r["duplicates"]))
+    ok("k324: a named package raises no «files without an id» notice", r.get("blind") is False and
+       "WITHOUT AN ID KROKAI READS" not in rep, (r.get("blind"), rep[:200]))
+
+    # --- text: «Exhibit G5-Letter …» - a title word joined to the id by a dash
+    ok("k296: «Exhibit G5-Letter from the employer» cites G-5 - a title word joined to the id by a dash",
+       tids("Exhibit G5-Letter from the employer") == ["G-5"], tids("Exhibit G5-Letter from the employer"))
+    got = [tids("see Exhibit T14-letter of support"), tids("Exhibit T15-письмо"), tids("Exhibit T3–Contract")]
+    ok("k296: a lower-case word, another script and an en dash end the id too («T14-letter», «T15-письмо», «T3–Contract»)",
+       got == [["T-14"], ["T-15"], ["T-3"]], got)
+    got = [tids("Exhibit H1-B visa"), tids("Exhibit C7-A —"), tids("Exhibits T3-Exhibit T9"), tids("Exhibits T1-T9")]
+    ok("k296: a lone letter, the word Exhibit and a range end after the dash keep the range rule - no id at the start "
+       "(«H1-B», «C7-A», «T3-Exhibit T9», «T1-T9»)", got[0] == [] and got[1] == [] and "T-3" not in got[2] and
+       "T-1" not in got[3] and {"T-1", "T-5", "T-9"} <= XC.range_ids("Exhibits T1-T9"), got)
+    ent = [e for _n, e, _a in XC.exhibit_list("Exhibit G5-Letter from the employer\nExhibit G6-Letter from a peer\n"
+                                              "Exhibit G7-Contract of hire\n")[0]]
+    ok("k296: a list of rows «Exhibit G5-Letter …» lists G-5, G-6, G-7", ent == ["G-5", "G-6", "G-7"], ent)
+
+    # --- a package whose files carry no id: said first, before «cited, no file»
+    cam = os.path.join(tmp, "k324-cam")
+    for n in ("IMG_0001.jpg", "IMG_0002.jpg", "scan 2024-05-01.pdf", "Exhibit A1 x.pdf"):
+        _write(os.path.join(cam, n))
+    rc, out = run(["check-exhibits", "--petition", pet, "--exhibits", cam])
+    a, b = out.find("EXHIBIT FILES WITHOUT AN ID KROKAI READS — 3 of 4"), out.find("## CITED-NO-FILE")
+    ok("k324: a package whose files mostly carry no id opens `check-exhibits` with that, before «cited, no file», and "
+       "says to name COPIES from the agent's own map", 0 <= a < b and "Name COPIES of the files" in out and
+       "never from a table" in out, (a, b, out[:300]))
+
+
 def suite_k350_evidence_rows(tmp):
     """K350: a petition that introduces each exhibit inside its argument - a row «**Exhibit 12** – title» right after
     the paragraph that relies on it - and repeats every row in a final list was read as one long list: «LISTED, NEVER
@@ -27599,6 +27701,7 @@ def main():
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)
+        suite_k324_hyphen_ids(tmp)
         suite_k194_import_layers(tmp)
         suite_word_diff()
         suite_citations()
