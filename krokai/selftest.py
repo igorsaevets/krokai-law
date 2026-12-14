@@ -23254,7 +23254,8 @@ def suite_k342b_law_flags(tmp):
     ok("k342b R-narrow guard: a citation on its own line beyond the near ring is not its address - VERIFIED, as on main",
        v("farline")[0] == "VERIFIED", str(v("farline")))
     ok("k342b D3: no citation binds it, 1 of the 3 places its words stand cuts them - VERIFIED, the count in the detail "
-       "(was TRUNCATED_OPENING)", v("stock1")[0] == "VERIFIED" and "1 of the 3 places" in v("stock1")[2],
+       "(was TRUNCATED_OPENING)",
+       v("stock1")[0] == "VERIFIED" and "of the 3 places krokai read the words at, 1 cut them" in v("stock1")[2],
        str(v("stock1")))
     ok("k342b D3 guard: 2 of 3 places cut it - TRUNCATED_OPENING stays",
        v("stock2")[0] == "TRUNCATED_OPENING", str(v("stock2")))

@@ -78,7 +78,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   - A quotation no citation binds was `TRUNCATED_*` as soon as ONE of the places its words stand cut them - a phrase
     found in many decisions read «cut» because a few use it in a negative finding. Now the file its own line cites
     decides when it holds the words; else the quotation is cut when at least half of its places cut it, and a cleared
-    row reads `VERIFIED` with the count in its detail («2 of the 9 places the words stand cut them»). A quotation its
+    row reads `VERIFIED` with the count in its detail («of the 9 places krokai read the words at, 2 cut them» - krokai
+    reads up to 40 places, so a phrase standing in hundreds of files says 40). A quotation its
     citation binds is judged at that file, as before.
 - **A quotation of 45-59 characters is looked for at its cited address before krokai says it is not there** (K340).
   `check` takes quotations from 45 characters, but the repair that re-tests a quotation inside the file its citation

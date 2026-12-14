@@ -396,7 +396,8 @@ them is still read. And **a quotation no citation binds is judged by its places,
 both tests return the first of up to 40 places that cuts the words, so a phrase standing in many
 decisions read «cut» because a few use it in a negative finding. When the quotation's own line cites a
 file that holds the words, that file decides; otherwise it is cut when at least half of its places cut
-it (a cleared row reads `VERIFIED` and says how many places did). A quotation its citation binds is
+it (a cleared row reads `VERIFIED` and says how many of the places krokai read - 40 at most - cut the
+words). A quotation its citation binds is
 judged at that file, as before (`address.fold`).
 
 ### `wrong_speaker()`

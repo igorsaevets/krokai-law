@@ -666,7 +666,9 @@ def cut_by_places(quote, verdict, corpus, homes=()):
     return ("VERIFIED", clean,
             "no citation beside it binds a source: %s - read the one you quote"
             % ("the file its own line cites holds it whole" if at else
-               "%d of the %d places the words stand cut them, the rest hold them whole" % (cuts, len(places))))
+               # the places krokai READ (`find_all_pos` stops at its cap) - never «the places the words stand»
+               "of the %d places krokai read the words at, %d cut them and the rest hold them whole"
+               % (len(places), cuts)))
 
 
 def neighbours(quote, corpus, cap=3, window=420):
