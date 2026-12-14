@@ -262,6 +262,37 @@ def _advisory_md(res, key, report):
     return [failed, ""] if failed else report(res.get(key))
 
 
+# 🔴 K342b (2026-12-14): WHICH SITES ADDRESS A FOUND QUOTATION, AND WHICH OF THEIR CITATIONS. A distinct quotation's near
+# ring was pooled over every place it stands, every tier - so a research note (tier C) that quotes the same words under
+# its own citation, or the next line's citation, became the address of the filed text. Measured on a real EB-1A audit
+# (private record K342 §4): many of its «found verbatim … but the address printed beside it points at …» rows were bound
+# that way, every one false. Two rules, each the narrow form of one the measurement asked for:
+#   * D-tier: tier C's places address the quotation only when no place in tier A / B carries it - noise in research
+#     notes never alarms what is filed (rule 1 of AGENTS.md);
+#   * R-narrow: a place whose own LINE carries a legal reference inside the near ring takes its near citations from that
+#     line only. K179b's «attached only» stays rejected - it took the address from a list head or a «Source» line ABOVE
+#     the words, and lost real MATCHED rows; a place whose line cites nothing keeps the whole near ring here too.
+# Kept red, measured: a regulation cited on the quotation's own line for the Policy Manual's words, and the words
+# cited from the line above when their own line cites nothing. A quotation the corpus does not hold is untouched (K179b).
+def _address_sites(sites):
+    """K342b (D-tier): the places that address a quotation - tiers A / B when it stands there, else all."""
+    return [s for s in sites if s["tier"] in ("A", "B")] or sites
+
+
+def _found_near(sites, packs):
+    """K342b: the near legal citations that address a FOUND quotation (D-tier + R-narrow, see above)."""
+    out = set()
+    for s in _address_sites(sites):
+        own = s.get("line_near") or ()
+        out.update(own if own else (c for c in s["near"] if packs.is_primary(c)))
+    return sorted(out)
+
+
+def _line_cites(sites):
+    """K342b: the legal references on the own lines of the places that address a quotation (`address._unbound`)."""
+    return sorted({c for s in _address_sites(sites) for c in s.get("line") or ()})
+
+
 def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     """Returns a dict with rows, corpus facts and the tier grid."""
     t0 = time.time()
@@ -327,7 +358,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             # first (a paraphrase before it, another quotation that opens alike). Still one site per file: a quotation
             # the file quotes twice is read at its first quoted place (BACKLOG K278: every place).
             near, far, after, att = citation_sites(body, q, packs, at=at[0])
-            site = {"tier": t, "file": rel, "near": near, "far": far, "attached": att}
+            site = {"tier": t, "file": rel, "near": near, "far": far, "attached": att,
+                    "line": att.pop("line", []), "line_near": att.pop("line_near", [])}          # K342b: its own line
             if allp is not None:                    # K192: a citation only a pack the matter does not load knows
                 _n2, far2, _a2, att2 = citation_sites(body, q, allp, at=at[0])
                 oth = [c for c in far2 if not packs.find(c)]
@@ -370,7 +402,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         verdict, where, detail = check(rec["quote"], corpus)
         near = sorted({c for s in rec["sites"] for c in s["near"]})
         far = sorted({c for s in rec["sites"] for c in s["far"]})
-        near_legal = [c for c in near if packs.is_primary(c)]
+        near_legal = _found_near(rec["sites"], packs)                        # K342b: D-tier + R-narrow
         # 🔴 K179b: a quotation the corpus does not hold is addressed by the legal citations ATTACHED to it inside the
         # near ring - a PM chapter cited in the next exhibit-list entry gave a quoted certificate «Address: MISMATCH»
         # (private record K179); attached to an exhibit, or to nothing, it has no address. A FOUND quotation keeps the
@@ -384,7 +416,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         # is the document the wide ring names (`address._held_at_homes`).
         verdict, where, detail, address = addr_mod.fold(
             rec["quote"], verdict, where, detail, near_legal, corpus, keymap, packs,
-            far_cites=[c for c in far if packs.is_primary(c)])
+            far_cites=[c for c in far if packs.is_primary(c)], line_cites=_line_cites(rec["sites"]))
 
         kind = ""
         ocr_cited = []
@@ -427,12 +459,14 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             printer("   ...%d/%d (%.0f s)" % (i, len(uniq), time.time() - t1))
 
     def fold_one(text, v, w, d, pieces):                         # K097: the address layer, joined
-        near = sorted({c for row in pieces for c in row["near"] if packs.is_primary(c)})
+        near = sorted({c for row in pieces for c in _found_near(row["sites"], packs)})        # K342b: as above
         if not w:                                                      # K179b: as above - not held, attached only
             near = sorted({c for row in pieces for s in row["sites"]
                            for c in (s.get("attached") or {}).get("near") or ()})
         far = sorted({c for row in pieces for s in row["sites"] for c in s.get("far") or () if packs.is_primary(c)})
-        v, w, d, _a = addr_mod.fold(text, v, w, d, near, corpus, keymap, packs, far_cites=far)    # K228b: as above
+        line = sorted({c for row in pieces for c in _line_cites(row["sites"])})
+        v, w, d, _a = addr_mod.fold(text, v, w, d, near, corpus, keymap, packs, far_cites=far,    # K228b: as above
+                                    line_cites=line)
         return v, w, d
     splits = split_pass(rows, docs, corpus, fold_one, cfg.root)
     # 🔴 K091b: a quotation the corpus does not grade clean, asked once more of the files it LEFT OUT as our own writing

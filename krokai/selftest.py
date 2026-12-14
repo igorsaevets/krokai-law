@@ -23137,6 +23137,135 @@ def suite_k340_short_quote_address(tmp):
        g[0] == "FOUND_ELSEWHERE" and "NOT there" in g[3], str(g))
 
 
+def suite_k342b_law_flags(tmp):
+    """K342b (2026-12-14): three law-side flags read false on a real EB-1A audit (private record K342) - «not limited
+    to» read as a negation (D2); a FOUND quotation's address borrowed from a research note's citation or from the next
+    line while its own line cites something else (D-tier, R-narrow); and a quotation no citation binds called cut
+    because ONE of the many places its words stand cuts them (D3: the file its own line cites decides, else half of the
+    places). Below: an invented part (8 CFR 996) and three invented board orders; each fix has a pin red on main and a
+    guard for the true rows the record keeps red."""
+    import json
+    import subprocess as _sp
+    from krokai import verify as V
+
+    neg = getattr(V, "_negation_in_head")
+    ok("k342b: «including, but not limited to:» before a quotation opens a list - no negation read",
+       neg("the record", "The office weighs factors including, but not limited to:") == (None, None))
+    ok("k342b: «but are not necessarily limited to,» - no negation read either",
+       neg("the record", "The list includes, but is not necessarily limited to,") == (None, None))
+    ok("k342b: a real «not» standing beside the list opener inside the six words is still read",
+       (neg("the count", "The office may not, and is not limited to:")[0] or "") == "not")
+
+    q = {"list": "the record of timely dock fees paid over the prior season",
+         "guard": "the count of berth changes requested in one single season",
+         "restr": "the vessels registered under the flag list of the harbor",
+         "dtier": "a dock pass is issued for one calendar month at a time",
+         "donly": "a visitor berth is granted for at most seven nights in a row",
+         "rnar": "the night watch logs each arrival in the harbor ledger book",
+         "true": "a harbor pilot boards every vessel above the set tonnage",
+         "above": "the fuel barge serves the vessels in the order of their arrival",
+         "stock1": "the vessel owner keeps a copy of the permit on board at all times",
+         "stock2": "the harbor office reviews every request for a second berth slot",
+         "tie": "the pier crew stacks the empty crates at the north gate each week",
+         "home_tc": "the dock office may hold a vessel that owes overdue fees",
+         "home_ok": "a mooring line must be inspected before each storm season",
+         "farline": "the harbor gate closes one hour after the last ferry departs"}
+    matter = os.path.join(tmp, "k342b-matter")
+    out = os.path.join(tmp, "k342b-out")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    run = lambda *a: _sp.run([sys.executable, "-m", "krokai"] + list(a), cwd=root, env=env,  # noqa: E731
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    r = run("init", matter)
+    if r.returncode != 0:
+        ok("k342b: init failed - the end-to-end pins were skipped", False, r.stderr[-200:])
+        return
+    cf = os.path.join(matter, "casefile.json")
+    cfg_json = json.load(io.open(cf, encoding="utf-8"))
+    cfg_json["citation_packs"] = ["us-federal", "us-immigration"]
+    io.open(cf, "w", encoding="utf-8").write(json.dumps(cfg_json, indent=1))
+    tier = {d.get("tier"): os.path.join(matter, d["path"]) for d in cfg_json.get("drafts") or ()}
+    if not tier.get("A") or not tier.get("C"):
+        ok("k342b: init's casefile names no tier A or C folder - the end-to-end pins were skipped", False, str(tier))
+        return
+    for t in ("A", "C"):
+        os.makedirs(tier[t], exist_ok=True)
+    law = os.path.join(matter, "law")
+    w = lambda p, s: io.open(p, "w", encoding="utf-8").write(s)  # noqa: E731
+    w(os.path.join(law, "z-8CFR-part-996.md"),
+      "PART 996 - FIXTURE DOCK RULES\n\n§ 996.1 Factors and holds.\n\n(a) Factors. The office weighs factors including, "
+      "but not limited to: %(list)s.\n(b) Limits. The office may not, and is not limited to: %(guard)s.\n(c) Scope. The "
+      "review is not restricted to %(restr)s.\n(d) Holds. Under this part %(home_tc)s, but only after notice to the "
+      "owner.\n(e) Moorings. Under this part %(home_ok)s.\n\n§ 996.2 Passes.\n\n(a) Passes. The office issues passes on "
+      "request.\n" % q)
+    w(os.path.join(law, "a-dock-board-order-1.md"),
+      "DOCK BOARD ORDER ONE. The board notes that %(dtier)s. It records that %(rnar)s. It adds that %(true)s. It "
+      "observes that %(above)s. It found that %(stock1)s. It confirms that %(stock2)s. It notes that %(home_tc)s. It "
+      "holds that the office does not require that %(home_ok)s. It also records that %(donly)s. It saw that %(tie)s. "
+      "It adds that %(farline)s. End of the order.\n" % q)
+    w(os.path.join(law, "a-dock-board-order-2.md"),
+      "DOCK BOARD ORDER TWO. It found that %(stock1)s. It held that the owner did not show that %(stock2)s. It notes "
+      "that %(home_tc)s. The board found no evidence that %(home_ok)s. The owner never showed that %(tie)s. End.\n" % q)
+    w(os.path.join(law, "a-dock-board-order-3.md"),
+      "DOCK BOARD ORDER THREE. The owner never proved that %(stock1)s. The applicant failed to show that %(stock2)s. "
+      "End.\n" % q)
+    gap = "\n\nThis paragraph is our own prose; it keeps each citation out of its neighbours' rings. " * 2 + "\n\n"
+    far = " - the harbor rules say so in plain words, and our own summary of them runs on in this same line for long " \
+          "enough that the citation stands outside the near ring, yet inside the wide one"
+    w(os.path.join(tier["A"], "draft.md"), gap.join([
+        'The dock rules list factors: "%(list)s".', 'The limits paragraph reads: "%(guard)s".',
+        'The scope paragraph reads: "%(restr)s".', 'Our pass rule: "%(dtier)s".',
+        'As § 7 of our outline notes, "%(rnar)s".\nCompare 8 CFR 996.2.', '"%(true)s" (8 CFR 996.1).',
+        'The fuel rule reads: "%(above)s"\n(8 CFR 996.2).', 'The owners\' duty: "%(stock1)s".',
+        'The office\'s review: "%(stock2)s".', 'The crew\'s task: "%(tie)s".',
+        '"%(home_tc)s"' % q + far + " (8 CFR 996.1).", '"%(home_ok)s"' % q + far + " (8 CFR 996.1).",
+        '"%(farline)s"' % q + far + " (8 CFR 996.2)."]) % q)
+    w(os.path.join(tier["C"], "k342b-note.md"),
+      'Under 8 CFR 996.2, "%(dtier)s".%(gap)sUnder 8 CFR 996.2, "%(donly)s".\n' % dict(q, gap=gap))
+    r = run("check", "--dir", matter, "--out", out)
+    try:
+        rows = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))["rows"]
+    except (OSError, ValueError) as exc:
+        ok("k342b: check wrote no result.json - the end-to-end pins were skipped", False,
+           "%s %s" % (type(exc).__name__, (r.stderr or r.stdout)[-300:]))
+        return
+    by = {}
+    for row in rows:
+        for key, text in q.items():
+            if row["quote"].strip().lower() == text:
+                by[key] = (row["verdict"], os.path.basename(row.get("where") or ""), row.get("detail") or "")
+    v = lambda key: by.get(key, ("",) * 3)  # noqa: E731
+    ok("k342b D2: a quotation after «including, but not limited to:» reads VERIFIED (was TRUNCATED_OPENING)",
+       v("list")[0] == "VERIFIED", str(v("list")))
+    ok("k342b D2 guard: a real «may not» beside the list opener keeps TRUNCATED_OPENING",
+       v("guard")[0] == "TRUNCATED_OPENING", str(v("guard")))
+    ok("k342b D2 guard: «not restricted to» is not the list opener - TRUNCATED_OPENING stays",
+       v("restr")[0] == "TRUNCATED_OPENING", str(v("restr")))
+    ok("k342b D-tier: a filed quotation with no citation, quoted in a research note under a citation that does not hold "
+       "it, reads VERIFIED (was FOUND_ELSEWHERE through the note)", v("dtier")[0] == "VERIFIED", str(v("dtier")))
+    ok("k342b D-tier guard: a quotation only the research note carries keeps the note's address - FOUND_ELSEWHERE",
+       v("donly")[0] == "FOUND_ELSEWHERE", str(v("donly")))
+    ok("k342b R-narrow: its own line cites «§ 7» of an outline - the next line's 8 CFR 996.2 no longer addresses it: "
+       "VERIFIED (was FOUND_ELSEWHERE)", v("rnar")[0] == "VERIFIED", str(v("rnar")))
+    ok("k342b R-narrow guard: its own line cites a section that lacks the words - FOUND_ELSEWHERE stays",
+       v("true")[0] == "FOUND_ELSEWHERE", str(v("true")))
+    ok("k342b R-narrow guard: its own line cites nothing, the line under it cites a section that lacks the words - "
+       "FOUND_ELSEWHERE stays", v("above")[0] == "FOUND_ELSEWHERE", str(v("above")))
+    ok("k342b R-narrow guard: a citation on its own line beyond the near ring is not its address - VERIFIED, as on main",
+       v("farline")[0] == "VERIFIED", str(v("farline")))
+    ok("k342b D3: no citation binds it, 1 of the 3 places its words stand cuts them - VERIFIED, the count in the detail "
+       "(was TRUNCATED_OPENING)", v("stock1")[0] == "VERIFIED" and "1 of the 3 places" in v("stock1")[2],
+       str(v("stock1")))
+    ok("k342b D3 guard: 2 of 3 places cut it - TRUNCATED_OPENING stays",
+       v("stock2")[0] == "TRUNCATED_OPENING", str(v("stock2")))
+    ok("k342b D3 guard: 1 of 2 places cut it - half is enough, TRUNCATED_OPENING stays",
+       v("tie")[0] == "TRUNCATED_OPENING", str(v("tie")))
+    ok("k342b D3 guard: the section its own line cites (outside the near ring) cuts it at «, but …» while 2 of 3 places "
+       "do not - TRUNCATED_CONDITION stays", v("home_tc")[0] == "TRUNCATED_CONDITION", str(v("home_tc")))
+    ok("k342b D3: the section its own line cites holds it whole while 2 of 3 places cut it - VERIFIED there "
+       "(was TRUNCATED_OPENING)", v("home_ok")[:2] == ("VERIFIED", "z-8CFR-part-996.md"), str(v("home_ok")))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -28268,6 +28397,7 @@ def main():
         suite_k254_lettered_parts(tmp)
         suite_k314_effective_date_notes(tmp)
         suite_k340_short_quote_address(tmp)
+        suite_k342b_law_flags(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)

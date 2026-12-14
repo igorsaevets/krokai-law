@@ -315,7 +315,17 @@ def citation_sites(body, quote, packs, near=140, far=400, at=None):
             if end + _AFTER_LEN >= len(page):
                 cut += "\n\n"                       # the page ends here: the end of the text ends a pincite too
             after.append((text, cut))
-    return near_c, far_c, after, _attachment(page, a, b, hits, packs, near, far)
+    att = _attachment(page, a, b, hits, packs, near, far)
+    # K342b: the legal references on the quotation's own LINE, outside its words - «line» all of them inside the wide
+    # ring, «line_near» those inside the near ring. Not what the drafter attached: `run.scan_matter` moves both to the
+    # site (`run._found_near`, `address._unbound`; private record K342 §4-§5).
+    ls = page.rfind("\n", 0, a) + 1
+    le = page.find("\n", b)
+    le = len(page) if le < 0 else le
+    own = sorted((pos, text) for text, pos, _e in hits if ls <= pos < le and not a <= pos < b and packs.is_primary(text))
+    att["line"] = list(dict.fromkeys(t for _p, t in own))
+    att["line_near"] = list(dict.fromkeys(t for p, t in own if a - near <= p < b + near))
+    return near_c, far_c, after, att
 
 
 _AFTER_LEN = 160    # K111b: «, 1012-15 & n.3, 1020 n.4» and more fit; a pincite never runs that far

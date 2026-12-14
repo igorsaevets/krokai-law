@@ -70,7 +70,7 @@ from .corpus import NEVER_A_SOURCE
 from .normalize import normalise, alnum, dehyph, ellipsis_parts, prepare_quote
 from .subsections import sections_in
 from .verdicts import CLEAN
-from .verify import check, elision_verdict, leading_cut, truncated_condition
+from .verify import check, cut_by_places, elision_verdict, leading_cut, truncated_condition
 
 __all__ = ["KeyMap", "address_check", "repair_anchor_miss", "fold", "ADDRESS_CLEAN", "own_heading"]
 
@@ -412,7 +412,18 @@ def _held_at_homes(quote, verdict, path, addr, near_cites, far_cites, corpus, ke
     return None
 
 
-def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs, far_cites=None):
+def _unbound(quote, verdict, path, detail, addr, corpus, keymap, packs, line_cites):
+    """K342b: a FOUND quotation no near citation binds - a TRUNCATED_* verdict is judged by its places
+    (`verify.cut_by_places`): at the files its own line cites when one holds the words, else by how many cut them."""
+    if verdict in ("TRUNCATED_CONDITION", "TRUNCATED_OPENING"):
+        homes = {h for k in packs.keys(line_cites or ()) for h in keymap.homes(k) or ()}
+        got = cut_by_places(quote, verdict, corpus, homes)
+        if got:
+            verdict, path, detail = got
+    return verdict, path, detail, addr
+
+
+def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs, far_cites=None, line_cites=None):
     """Fold the address layer into a text verdict. Returns `(verdict, path, detail, address)`.
 
     🔴 The address is taken from the NEAR ring only (see ``extract.citation_window``). The wide ring
@@ -422,6 +433,8 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs, far_ci
 
     K228b: `far_cites` (the wide ring's legal citations) is read for one question only - whether a quotation found
     in a file that only cites the near ring's rule stands in a document the wide ring names (`_held_at_homes`).
+    K342b: `line_cites` (the legal references on the quotation's own line) - read only when no near citation binds it
+    (`_unbound`).
     """
     if not path:
         # 🔴 THE MISS THAT IS NOT A MISS. Until 2026-08-03 the address layer was skipped entirely
@@ -484,9 +497,12 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs, far_ci
                 return verdict, path, detail, a
         return verdict, path, detail, None
     if not near_cites:
-        return verdict, path, detail, {"status": "NO_NEARBY_CITATION", "keys": []}
+        return _unbound(quote, verdict, path, detail, {"status": "NO_NEARBY_CITATION", "keys": []}, corpus, keymap,
+                        packs, line_cites)
 
     addr = address_check(near_cites, path, keymap, packs)
+    if addr["status"] == "NO_NEARBY_CITATION":
+        return _unbound(quote, verdict, path, detail, addr, corpus, keymap, packs, line_cites)
     if addr["status"] != "MISMATCH":
         return verdict, path, detail, addr
     if addr.get("names_only"):

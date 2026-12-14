@@ -390,6 +390,15 @@ of» (it opens the NEXT clause), «upon», «within». The list and the counts l
 Only a **negation** reverses what follows it. And it must be **near**: six tokens, not fourteen, or a
 `not` at the head of a long clause claims a span it does not govern.
 
+K342b: **«including, but not limited to:» is not a negation** — it opens a list, and the quoted words are
+one of its items. The idiom's words are masked inside the same six-token window, so a real `not` beside
+them is still read. And **a quotation no citation binds is judged by its places, not by the first one**:
+both tests return the first of up to 40 places that cuts the words, so a phrase standing in many
+decisions read «cut» because a few use it in a negative finding. When the quotation's own line cites a
+file that holds the words, that file decides; otherwise it is cut when at least half of its places cut
+it (a cleared row reads `VERIFIED` and says how many places did). A quotation its citation binds is
+judged at that file, as before (`address.fold`).
+
 ### `wrong_speaker()`
 
 A rulemaking preamble quotes objections it then rejects; a decision recites the losing party's
@@ -440,6 +449,13 @@ rule sits beside it (named for it, or printing its own section heading in the fi
 the rule on disk, words found only in the citing document, quoted under the rule's citation, read
 `FOUND_ELSEWHERE`, the document named as one that only cites the rule — unless the rule's own file holds
 the words too, or a citation in the wider ±400-character ring names the document they stand in.
+
+**Which places and citations address a quotation (K342b).** A quotation standing in several drafts is one
+row, and its near ring was pooled over all of them. Now a research note (tier C) addresses it only when no
+tier A / B place carries the words — noise in research notes never alarms what is filed — and a place whose
+own line carries a legal reference inside the near ring takes its citations from that line, not from the
+next line's anchor. A line that cites nothing keeps the whole near ring: a citation standing under the
+words, or above them as a heading, still binds them (K179b).
 
 ### Anchor-miss repair, at every length `check` takes
 

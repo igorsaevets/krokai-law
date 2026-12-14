@@ -66,6 +66,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **Three law-side flags stop reading the wrong place** (K342b). Traced on a real EB-1A audit, most of krokai's
+  «cut before a negation», «cut before its limiter» and «found elsewhere» rows were not about the quotation at all:
+  - «including, but not limited to:» opens a list - `TRUNCATED_OPENING` read its «not» as a negation. The idiom's
+    words («not (necessarily) limited to») no longer count; a real negation inside the same six words still does.
+  - A FOUND quotation's address was pooled over every place it stands, every tier: a research note quoting the same
+    words under its own citation, or the next line's citation, became the filed text's address and read
+    `FOUND_ELSEWHERE`. Now tier C's places address a quotation only when no tier A / B place carries it, and a place
+    whose own line carries a legal reference inside the near ring takes its citations from that line. A line that
+    cites nothing keeps the whole near ring (K179b's reason), so a citation standing under the words still binds them.
+  - A quotation no citation binds was `TRUNCATED_*` as soon as ONE of the places its words stand cut them - a phrase
+    found in many decisions read «cut» because a few use it in a negative finding. Now the file its own line cites
+    decides when it holds the words; else the quotation is cut when at least half of its places cut it, and a cleared
+    row reads `VERIFIED` with the count in its detail («2 of the 9 places the words stand cut them»). A quotation its
+    citation binds is judged at that file, as before.
 - **A quotation of 45-59 characters is looked for at its cited address before krokai says it is not there** (K340).
   `check` takes quotations from 45 characters, but the repair that re-tests a quotation inside the file its citation
   names started at 60. In between, a correct and correctly cited quotation that the global search met first in

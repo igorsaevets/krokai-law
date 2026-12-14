@@ -569,6 +569,14 @@ def _opening_condition(cut):
     return found
 
 
+# 🔴 K342b (2026-12-14): «including, but not limited to:» OPENS A LIST - the words after it are one of the things the
+# list includes, never what the source denies. Measured on a real EB-1A audit and a filed petition letter (private
+# record K342 §2): every «cut before a negation» row this idiom's «not» produced was false. Its words are masked, one
+# placeholder per word, so the six-token window stays six tokens: a real negation standing beside the idiom («may not,
+# and is not limited to») is still read.
+_LIST_OPENER_RE = re.compile(r"(?<![A-Za-z])not\s+(?:necessarily\s+)?limited\s+to(?![A-Za-z])", re.I)
+
+
 def _negation_in_head(quote_n, head):
     """The core of ``leading_cut``, on an already-located head. Returns ``(bad, cut)`` or
     ``(None, None)``. Split out in R76 so the alphanumeric branch can ask the same question
@@ -582,7 +590,8 @@ def _negation_in_head(quote_n, head):
     if quote_n[:1].isupper() and head.rstrip().endswith((".", "!", "?", ":")):
         return None, None                      # our quotation starts a sentence: nothing precedes
     cut = re.split(r"(?<=[.!?])\s+", head)[-1]
-    toks = [w.strip(_STRIP).lower() for w in cut.split()][-6:]
+    masked = _LIST_OPENER_RE.sub(lambda m: " ".join("_" for _w in m.group(0).split()), cut)    # K342b: a list opener
+    toks = [w.strip(_STRIP).lower() for w in masked.split()][-6:]
     bad = sorted({w for w in toks if w in NEGATION})
     if bad:
         return ", ".join(bad), " ".join(cut.split())[-140:]
@@ -611,6 +620,53 @@ def leading_cut(quote_n, corpus, restrict_to=None):
         if bad:
             return path, bad, cut
     return None, None, None
+
+
+# 🔴 K342b (2026-12-14): A CUT NO CITATION BINDS IS JUDGED BY ITS PLACES, NOT BY THE FIRST ONE. `truncated_condition` and
+# `leading_cut` return the FIRST of up to 40 places where a limiter follows the words or a negation precedes them - the
+# right question once the drafter's citation names the file (`address.fold` re-asks it there, R76). With no citation krokai
+# can bind, «the first place» is any of them: on a real EB-1A audit (private record K342 §2-§3) phrases standing in a
+# great many decisions read «cut» because a few of those decisions use them in a negative finding - every such row false.
+# So such a quotation is cut when the file its own line cites cuts it, or - no such file holds the words - when at least
+# HALF of its places do. Rejected, measured: «the most favourable place» (one clean place clears) would have cleared a
+# filed petition's regulation quoted up to «, but …» - most of its places cut it, and so does the section its line cites.
+def cut_by_places(quote, verdict, corpus, homes=()):
+    """K342b: `(verdict, path, detail)` when the places clear a TRUNCATED_* verdict of a quotation no citation binds,
+    else None - the verdict stands. `homes`: the files the quotation's own line cites (`address._unbound`)."""
+    if verdict not in ("TRUNCATED_CONDITION", "TRUNCATED_OPENING"):
+        return None
+    n = normalise(prepare_quote(quote))
+    places = corpus.find_all_pos(n) if n else []
+    at = [pl for pl in places if pl[0] in homes]
+    if at:
+        places = at                            # the line's own source holds the words: it alone decides
+
+    def tail_cut(path, off):
+        if n.rstrip()[-1:] in ".?!":
+            return False
+        tail = corpus.after(path, off, len(n))
+        return bool(tail and limiter_opens(strip_all_marks(tail).lstrip(" ,;:-")))
+
+    def head_cut(path, off):
+        return bool(_negation_in_head(n, corpus.before(path, off, 220))[0])
+
+    cuts = 0
+    for test in (tail_cut, head_cut):
+        k = sum(1 for path, off in places if test(path, off))
+        if k and (at or 2 * k >= len(places)):
+            return None
+        cuts = max(cuts, k)
+    if not places:
+        return None
+    p3, who = wrong_speaker(n, corpus)
+    if p3:
+        return ("WRONG_SPEAKER", p3, "advisory: the span follows «%s» - check that our text says this is not the "
+                                     "authority's own position" % who)
+    clean = next(path for path, off in places if not tail_cut(path, off) and not head_cut(path, off))
+    return ("VERIFIED", clean,
+            "no citation beside it binds a source: %s - read the one you quote"
+            % ("the file its own line cites holds it whole" if at else
+               "%d of the %d places the words stand cut them, the rest hold them whole" % (cuts, len(places))))
 
 
 def neighbours(quote, corpus, cap=3, window=420):
