@@ -76,9 +76,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   prints at the top of every page - starts in its first 600 characters with no «Matter of» / «In re» just before it,
   EOIR's list names one decision for N, and a caption after it names that decision's party. A citation's «Interim
   Decision #N», a later page's number, a list of decisions, an ID EOIR gives two decisions or a caption naming
-  another party binds nothing; a page 1 without the running head still needs the rename `fetch` prints. EOIR's list as
-  data (the index, the names, a decision's own number) moved from `eoir` to a new module, `eoir_index`, a layer down,
-  so the citation rules can read it; `eoir` re-exports every name.
+  another party binds nothing; a page 1 without the running head still needs the rename `fetch` prints. A quotation
+  beside such a citation is now compared with the decision itself: one the decision does not hold reads NOT_FOUND or
+  FOUND_ELSEWHERE where it read «not in your sources» - including, where a line quotes two sources, a quotation whose
+  own citation is not the one beside it. EOIR's list as data (the index, the names, a decision's own number) moved
+  from `eoir` to a new module, `eoir_index`, a layer down, so the citation rules can read it; `eoir` re-exports every
+  name.
 - **A quotation is read at every place a file quotes it** (K278). Since K277 a quotation was read at the first
   place the file quoted it, one site per file: whatever the drafter printed beside its second place - another
   citation, a pincite, an exhibit id - went unchecked, and a letter kept as sections read a quotation repeated
