@@ -358,6 +358,8 @@ def _unit_near(page, a, b, hits, near):
             seg = page[end:a]
             brk = _PARA_BREAK.search(seg)
             elsewhere = bool(brk) and not own_head and not _LEAD_IN_END.search(seg[:brk.start()])
+            if elsewhere and page[ls:pos].rstrip(" \t([").endswith(":"):     # «The rule provides: (8 CFR …)» leads in
+                elsewhere = False
         (other if elsewhere else keep).append(text)
     return list(dict.fromkeys(keep))
 

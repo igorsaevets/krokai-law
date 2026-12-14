@@ -23296,7 +23296,8 @@ def suite_k362_unit_address(tmp):
          "same": "a berth is assigned in the order the requests are received",
          "own3": "the pier lights stay on while a vessel is still at the berth",
          "ownafter": "the harbor master may close the gate when the storm flag flies",
-         "hamid": "the dredge works the north channel only in the slack water hours"}
+         "hamid": "the dredge works the north channel only in the slack water hours",
+         "colpre": "the lock keeper raises the bridge for every mast above the line"}
     matter = os.path.join(tmp, "k362-matter")
     out = os.path.join(tmp, "k362-out")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23324,7 +23325,8 @@ def suite_k362_unit_address(tmp):
       "issues passes on request.\n" % q)
     w(os.path.join(law, "a-dock-board-order-1.md"),
       "DOCK BOARD ORDER ONE. The board notes that %(pc)s. It records that %(ha)s. It adds that %(colon)s. It observes "
-      "that %(hbefore)s. It found that %(ownafter)s. It saw that %(hamid)s. End of the order.\n" % q)
+      "that %(hbefore)s. It found that %(ownafter)s. It saw that %(hamid)s. It notes that %(colpre)s. End of the "
+      "order.\n" % q)
     gap = "\n\nThis paragraph is our own prose; it keeps each citation out of its neighbours' rings. " * 2 + "\n\n"
     w(os.path.join(tier["A"], "draft.md"), gap.join([
         '"%(own1)s" (8 CFR 996.1).\n\n"%(pc)s"',
@@ -23333,7 +23335,8 @@ def suite_k362_unit_address(tmp):
         '## 3. 8 CFR 996.2\n\n> "%(hbefore)s"',
         '"%(own2)s" (8 CFR 996.1).\n\n"%(same)s"',
         '"%(own3)s" (8 CFR 996.1).\n\n"%(ownafter)s"\n(8 CFR 996.2).',
-        'Our notes read:\n\n> "%(hamid)s"\n\n### What changed\n\n8 CFR 996.2 added passes.']) % q)
+        'Our notes read:\n\n> "%(hamid)s"\n\n### What changed\n\n8 CFR 996.2 added passes.',
+        'The rule provides: (8 CFR 996.2)\n\n"%(colpre)s"']) % q)
     r = run("check", "--dir", matter, "--out", out)
     try:
         rows = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))["rows"]
@@ -23355,6 +23358,8 @@ def suite_k362_unit_address(tmp):
        "(was FOUND_ELSEWHERE)", v("hamid")[0] == "VERIFIED", str(v("hamid")))
     ok("k362 guard: a lead-in paragraph ending «…reads:» names the source - FOUND_ELSEWHERE stays",
        v("colon")[0] == "FOUND_ELSEWHERE", str(v("colon")))
+    ok("k362 guard: a lead-in whose colon stands before its citation («provides: (8 CFR 996.2)») - FOUND_ELSEWHERE stays",
+       v("colpre")[0] == "FOUND_ELSEWHERE", str(v("colpre")))
     ok("k362 guard: the heading ABOVE the quotation addresses its section - FOUND_ELSEWHERE stays",
        v("hbefore")[0] == "FOUND_ELSEWHERE", str(v("hbefore")))
     ok("k362 guard: the previous paragraph's citation holds the words - MATCHED, never asked again",
