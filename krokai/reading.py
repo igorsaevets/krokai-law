@@ -848,8 +848,8 @@ def write(entries, out_dir, lang="en", sentinel="", judge=None, unread=None):
             if len(e["places"]) > PLACES:
                 md += ["… and %d more place(s) in the draft." % (len(e["places"]) - PLACES), ""]
             if not e["places"]:
-                md += ["**In the draft:** used in %s" % ", ".join("`%s`" % s["file"] for s in r.get("sites") or ()
-                                                                 if str(s.get("tier"))[:1] == TIER), ""]
+                md += ["**In the draft:** used in %s" % ", ".join("`%s`" % f for f in dict.fromkeys(     # K278: a file once
+                    s["file"] for s in r.get("sites") or () if str(s.get("tier"))[:1] == TIER)), ""]
             md += ["**Quoted:**", _quote_block(r["quote"]), ""]
             md += _source_lines(e, lang) + [""]
             if e["passage"]:

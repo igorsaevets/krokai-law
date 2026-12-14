@@ -316,15 +316,16 @@ def citation_sites(body, quote, packs, near=140, far=400, at=None):
                 cut += "\n\n"                       # the page ends here: the end of the text ends a pincite too
             after.append((text, cut))
     att = _attachment(page, a, b, hits, packs, near, far)
-    # K342b: the legal references on the quotation's own LINE, outside its words - «line» all of them inside the wide
-    # ring, «line_near» those inside the near ring. Not what the drafter attached: `run.scan_matter` moves both to the
-    # site (`run._found_near`, `address._unbound`; private record K342 §4-§5).
+    # K342b: the legal references on the quotation's own LINE, outside its words - «line_refs» all of them inside the
+    # wide ring, «line_refs_near» those inside the near ring. Not what the drafter attached: `run.scan_matter` moves both
+    # to the site (`run._found_near`, `address._unbound`; private record K342 §4-§5). K278: named apart from a site's
+    # «line», the line number every other `file:line` of krokai prints.
     ls = page.rfind("\n", 0, a) + 1
     le = page.find("\n", b)
     le = len(page) if le < 0 else le
     own = sorted((pos, text) for text, pos, _e in hits if ls <= pos < le and not a <= pos < b and packs.is_primary(text))
-    att["line"] = list(dict.fromkeys(t for _p, t in own))
-    att["line_near"] = list(dict.fromkeys(t for p, t in own if a - near <= p < b + near))
+    att["line_refs"] = list(dict.fromkeys(t for _p, t in own))
+    att["line_refs_near"] = list(dict.fromkeys(t for p, t in own if a - near <= p < b + near))
     return near_c, far_c, after, att
 
 

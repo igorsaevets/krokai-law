@@ -22151,8 +22151,9 @@ def suite_k277_quoted_place(tmp):
     ok("k277 check: the quotation that opens like an earlier one is attached to its own exhibit, one site",
        [((s.get("attached") or {}).get("exhibit")) for s in r_b.get("sites") or ()] == ["R-2"],
        [s.get("attached") for s in r_b.get("sites") or ()])
-    ok("k277 check: a quotation quoted twice in one file - one site, read at its first quoted place",
-       [((s.get("attached") or {}).get("exhibit")) for s in r_s.get("sites") or ()] == ["S-1"],
+    # K278: one site per quoted PLACE (K277 read the first quoted place only and pinned that here)
+    ok("k277 check: a quotation quoted twice in one file - two sites, each read at its own quoted place (K278)",
+       [((s.get("attached") or {}).get("exhibit")) for s in r_s.get("sites") or ()] == ["S-1", "S-3"],
        [s.get("attached") for s in r_s.get("sites") or ()])
 
 
@@ -23265,6 +23266,122 @@ def suite_k342b_law_flags(tmp):
        "do not - TRUNCATED_CONDITION stays", v("home_tc")[0] == "TRUNCATED_CONDITION", str(v("home_tc")))
     ok("k342b D3: the section its own line cites holds it whole while 2 of 3 places cut it - VERIFIED there "
        "(was TRUNCATED_OPENING)", v("home_ok")[:2] == ("VERIFIED", "z-8CFR-part-996.md"), str(v("home_ok")))
+
+
+def suite_k278_every_place(tmp):
+    """K278 (2026-12-14): a quotation is read at EVERY place a file quotes it, one site each - K277 read its first quoted
+    place only, so the citation and the pincite printed beside its second place went unchecked, and a letter kept as
+    sections read a quotation repeated across them at more places than the assembled letter. Every text below is
+    INVENTED (an 8 CFR part 995 and a 92 FR rule that do not exist)."""
+    import contextlib
+    import json
+    from krokai.cli import main as cli_main
+    from krokai.config import load as load_cfg
+    from krokai.run import scan_matter
+    from krokai import subsections as sub_mod
+
+    qa = "a mooring pass under this part is valid for one full season only"
+    qs = "a mooring pass may be renewed once for each vessel in a calendar year"
+    qp = "Every mooring permit under this fixture rule must be displayed at the stern of the vessel."
+    qn = "the harbor board never ruled on any mooring pass renewal dispute"
+    qo = "the harbor board never heard any appeal about a mooring pass fee"
+    fill = lambda tag: ("Fixture filler for %s that no quotation in the letter repeats. " % tag) * 4  # noqa: E731
+    gap = "\n\n" + "This paragraph is our own prose; it keeps every citation out of the rings of its neighbours. " * 6 \
+          + "\n\n"
+    parts = ['The rule says, 92 FR 50010, 50012 (Jan. 4, 2027), that "%s"' % qp,
+             'Our own summary repeats the term: "%s"' % qa,
+             'Under 92 FR 50010, 50011, "%s"' % qp,
+             'The term is short: "%s" 8 CFR 995.1(b).' % qa,
+             '"%s" 8 CFR 995.2(b).' % qs,                     # cited right here: the advisory skips this place
+             'Under 8 CFR 995.2(a), the rule reads:\n\n"%s"' % qs,
+             'The record shows that "%s"' % qn,
+             'Again, as the record shows: "%s"' % qn,
+             'And the record shows that "%s"' % qo]
+    draft = gap.join(parts) + "\n"
+    cut = draft.index(parts[2])                         # the sections: the cut stands between the two places of qp, qa
+
+    def matter(name, files):
+        root = os.path.join(tmp, "k278", name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps({
+            "sources": ["law"], "drafts": [{"tier": "A", "label": "letter", "path": "case"}],
+            "citation_packs": ["us-federal", "us-immigration"]}))
+        io.open(os.path.join(root, "law", "z-8CFR-part-995.md"), "w", encoding="utf-8").write(
+            "PART 995 - FIXTURE MOORING RULES\n\n§ 995.1 Passes.\n\n(a) Issue. The office issues a mooring pass on "
+            "written request.\n(b) Term. Under this part %s.\n\n§ 995.2 Renewals.\n\n(a) Form. The owner files the renewal "
+            "form at the harbor office.\n(b) Limit. Under this part %s.\n" % (qa, qs))
+        io.open(os.path.join(root, "law", "92FR50010-fixture-mooring-rule.txt"), "w", encoding="utf-8").write(
+            "[Federal Register Volume 92, Number 3 (Monday, January 4, 2027)]\n[Rules and Regulations]\n"
+            "[Pages 50010-50013]\n\nThe lead paragraph of this fixture rule stands before the first page marker.\n%s\n\n"
+            "[[Page 50011]]\n\n%s\n\n[[Page 50012]]\n\n%s\n%s\n\n[[Page 50013]]\n\n%s\n"
+            % (fill("lead"), fill("50011"), fill("50012"), qp, fill("50013")))
+        for fn, text in files.items():
+            io.open(os.path.join(root, "case", fn), "w", encoding="utf-8", newline="\n").write(text)
+        return root
+
+    def line_of(text, q, k):
+        """The line of the k-th place `"q` stands quoted in `text` (1-based)."""
+        i = -1
+        for _ in range(k):
+            i = text.index('"' + q, i + 1)
+        return text.count("\n", 0, i) + 1
+
+    whole = matter("whole", {"letter.md": draft})
+    split = matter("split", {"letter-1.md": draft[:cut], "letter-2.md": draft[cut:]})
+    res = scan_matter(load_cfg(whole), quiet=True) or {}
+    rows = {r["quote"]: r for r in res.get("rows") or ()}
+    r_p, r_a, r_n = rows.get(qp) or {}, rows.get(qa) or {}, rows.get(qn) or {}
+    lp = [line_of(draft, qp, 1), line_of(draft, qp, 2)]
+    ok("k278 a quotation quoted twice in one file: two sites, each with the line it stands on",
+       [(s.get("file"), s.get("line")) for s in r_p.get("sites") or ()] == [("case/letter.md".replace("/", os.sep), x)
+                                                                            for x in lp],
+       [(s.get("file"), s.get("line"), s.get("at")) for s in r_p.get("sites") or ()])
+    pins = [(p.get("state"), p.get("pin"), p.get("line")) for p in r_p.get("pin") or ()]
+    ok("k278 the pincite printed at the SECOND place is checked - a page the words are not on, named at its line",
+       pins == [("holds", "50012", lp[0]), ("mismatch", "50011", lp[1])], pins)
+    ok("k278 a quotation with no citation at its first place and one on its own line at the second is addressed there",
+       (r_a.get("address") or {}).get("status") == "MATCHED" and r_a.get("verdict") == "VERIFIED",
+       (r_a.get("verdict"), r_a.get("address")))
+
+    # REPORT.md: a file once, its places by line; the pincite at `file:line`
+    out = os.path.join(tmp, "k278", "out")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        cli_main(["check", "--dir", whole, "--out", out])
+    rep = io.open(os.path.join(out, "REPORT.md"), encoding="utf-8").read() if os.path.exists(
+        os.path.join(out, "REPORT.md")) else ""
+    ln = [line_of(draft, qn, 1), line_of(draft, qn, 2)]
+    blk = rep[rep.find(qn):][:900] if qn in rep else ""
+    ok("k278 REPORT.md «Used in» counts the file once and names its two places by line",
+       ("Used in 1 file(s), 2 places:\n* `%s` - lines %d, %d" % (os.path.join("case", "letter.md"), ln[0], ln[1]))
+       in blk, blk[:400])
+    ok("k278 REPORT.md names the wrong pincite of the second place at `file:line`",
+       ("In `%s:%d`:" % (os.path.join("case", "letter.md"), lp[1])) in rep,
+       [x for x in rep.splitlines() if x.startswith("In `")][:4])
+    blk_o = rep[rep.find(qo):][:600] if qo in rep else ""
+    ok("k278 a quotation quoted once: «Used in 1 file(s):» as before, no count of places",
+       "Used in 1 file(s):\n" in blk_o and "places:" not in blk_o, blk_o[:300])
+
+    # the subsection advisory: the attachment of the SECOND place joins at that place
+    subs = res.get("subsections") if isinstance(res.get("subsections"), dict) else {}
+    els = [(e.get("cite"), e.get("stands")) for e in subs.get("elsewhere") or () if qs[:40] in (e.get("quote") or "")]
+    ok("k278 the subsection advisory reads the second place's attachment there - 995.2(a) cited, the words stand in (b)",
+       any("995.2(a)" in (c or "") for c, _s in els), (els, sub_mod.loud_count(subs), sorted(subs)))
+
+    # a letter kept as sections agrees with the assembled letter on a quotation repeated across them
+    rows_s = {r["quote"]: r for r in (scan_matter(load_cfg(split), quiet=True) or {}).get("rows") or ()}
+
+    def face(r):
+        return (r.get("verdict"), (r.get("address") or {}).get("status"),
+                sorted((p.get("state"), p.get("pin")) for p in r.get("pin") or ()))
+    ok("k278 the letter whole and kept as two sections read a quotation repeated across them alike (address, pincite)",
+       face(r_p) == face(rows_s.get(qp) or {}) and face(r_a) == face(rows_s.get(qa) or {}) and len(
+           (rows_s.get(qp) or {}).get("sites") or ()) == 2,
+       (face(r_p), face(rows_s.get(qp) or {}), face(r_a), face(rows_s.get(qa) or {})))
+    ok("k278 the NOT FOUND quotation quoted twice keeps its verdict - two sites, not two rows",
+       r_n.get("verdict") == "NOT_FOUND" and len(r_n.get("sites") or ()) == 2
+       and sum(1 for r in res.get("rows") or () if r["quote"] == qn) == 1, (r_n.get("verdict"), len(r_n.get("sites") or ())))
 
 
 def suite_k228b_strict_home(tmp):
@@ -28399,6 +28516,7 @@ def main():
         suite_k314_effective_date_notes(tmp)
         suite_k340_short_quote_address(tmp)
         suite_k342b_law_flags(tmp)
+        suite_k278_every_place(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)

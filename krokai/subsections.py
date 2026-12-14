@@ -869,18 +869,26 @@ def scan(docs, rows, packs, keymap, corpus, root=None, tiers=TIERS):
     for row in rows:
         if not row.get("where_abs"):
             continue
+        by_file = {}                    # K278: a site is a quoted PLACE - a file's places are walked once, not per site
         for site in row.get("sites") or ():
-            if site["tier"][:1] not in tiers or site["file"] not in bodies:
-                continue
-            body, hs = bodies[site["file"]], hits_by[site["file"]]
+            if site["tier"][:1] in tiers and site["file"] in bodies:
+                by_file.setdefault(site["file"], []).append(site)
+        for rel_f, fsites in by_file.items():
+            site = fsites[0]
+            body, hs = bodies[rel_f], hits_by[rel_f]
             places = _occurrences(_alnum_projection(body), row["quote"])
             first = min(places)[0] if places else None
-            att = (site.get("attached") or {})
-            att_cites = att.get("cites") or [] if att.get("to") == "legal" else []
             for s, e in places:
                 cited = _attached(hs, body, s, e)
-                if s == first:
-                    for c in att_cites:                       # the product's attachment (a caption above, a list item)
+                # the product's attachment (a caption above, a list item) joins at the place it was read at - 🔴 K278:
+                # each site's own place («at»); it had joined at the first place the words stand, quoted or not (the
+                # K277 class). A site with no place (a row from before K278, the API) keeps the first place.
+                for sx in fsites:
+                    att = sx.get("attached") or {}
+                    sat = sx.get("at")
+                    if att.get("to") != "legal" or not ((sat[0] < e and s < sat[1]) if sat else s == first):
+                        continue
+                    for c in att.get("cites") or []:
                         cand = [h for h in hs if h["cite"] == c and h not in cited]
                         if cand:
                             cited.append(min(cand, key=lambda h: abs(h["start"] - s)))

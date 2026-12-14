@@ -66,6 +66,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A quotation is read at every place a file quotes it** (K278). Since K277 a quotation was read at the first
+  place the file quoted it, one site per file: whatever the drafter printed beside its second place - another
+  citation, a pincite, an exhibit id - went unchecked, and a letter kept as sections read a quotation repeated
+  across them at more places than the same letter assembled. Each quoted place is now a site of its own: its
+  citation joins the address (a quotation cited only at its second place is no longer «no citation near»), its
+  pincite is compared with the printed page, its exhibit is asked, and the subsection advisory reads the
+  citation attached at that place. `sites[]` in result.json is one entry per quoted PLACE now, with `line` (the
+  line it stands on, in the text krokai read) and `at`; the K342b own-line references are `line_refs` /
+  `line_refs_near`. REPORT.md «Used in» counts files, not places, and names the lines of each place; a pincite
+  is named at `file:line`. An address, a kind of miss or a pincite verdict can move on a draft that quotes the
+  same words twice.
 - **Three law-side flags stop reading the wrong place** (K342b). Traced on a real EB-1A audit, most of krokai's
   «cut before a negation», «cut before its limiter» and «found elsewhere» rows were not about the quotation at all:
   - «including, but not limited to:» opens a list - `TRUNCATED_OPENING` read its «not» as a negation. The idiom's

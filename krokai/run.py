@@ -22,9 +22,11 @@ keep up with names. So the generator **stamps what it writes** and the walker re
 """
 from __future__ import annotations
 
+import bisect
 import io
 import json
 import os
+import re
 import time
 
 from . import __version__
@@ -283,14 +285,30 @@ def _found_near(sites, packs):
     """K342b: the near legal citations that address a FOUND quotation (D-tier + R-narrow, see above)."""
     out = set()
     for s in _address_sites(sites):
-        own = s.get("line_near") or ()
+        own = s.get("line_refs_near") or ()
         out.update(own if own else (c for c in s["near"] if packs.is_primary(c)))
     return sorted(out)
 
 
 def _line_cites(sites):
     """K342b: the legal references on the own lines of the places that address a quotation (`address._unbound`)."""
-    return sorted({c for s in _address_sites(sites) for c in s.get("line") or ()})
+    return sorted({c for s in _address_sites(sites) for c in s.get("line_refs") or ()})
+
+
+def used_in(sites, cap=12):
+    """K278: REPORT.md's «Used in» lines - each file once, with the lines of the places it quotes the words at (a site
+    is a quoted PLACE since K278; «Used in %d file(s)» had counted sites)."""
+    per = {}
+    for s in sites:
+        per.setdefault(s["file"], []).append(s.get("line"))
+    md = ["Used in %d file(s)%s:" % (len(per), ", %d places" % len(sites) if len(sites) > len(per) else "")]
+    for f, lines in list(per.items())[:cap]:
+        ls = sorted({x for x in lines if x})
+        md.append("* `%s`%s" % (f, " - line%s %s" % ("s" if len(ls) > 1 else "", ", ".join("%d" % x for x in ls))
+                                if ls else ""))
+    if len(per) > cap:
+        md.append("* … and %d more" % (len(per) - cap))
+    return md
 
 
 def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
@@ -351,26 +369,34 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         unexamined.append({"tier": t, "file": rel, "examined": len(qs),
                            "short": ne["short"], "cyrillic": ne["cyrillic"],
                            "cited": ne["cited"], "unpaired": ne["unpaired"]})
+        starts = None
         for q, at in places:
             key = q.strip().lower()
             rec = uniq.setdefault(key, {"quote": q, "sites": [], "reads": []})
-            # K277: read at the first place the extractor found it QUOTED - never where its first 60 characters stand
-            # first (a paraphrase before it, another quotation that opens alike). Still one site per file: a quotation
-            # the file quotes twice is read at its first quoted place (BACKLOG K278: every place).
-            near, far, after, att = citation_sites(body, q, packs, at=at[0])
-            site = {"tier": t, "file": rel, "near": near, "far": far, "attached": att,
-                    "line": att.pop("line", []), "line_near": att.pop("line_near", [])}          # K342b: its own line
-            if allp is not None:                    # K192: a citation only a pack the matter does not load knows
-                _n2, far2, _a2, att2 = citation_sites(body, q, allp, at=at[0])
-                oth = [c for c in far2 if not packs.find(c)]
-                if oth:
-                    site["unloaded"] = oth
-                if att2.get("to") in ("legal", "law exhibit"):       # attached to one: it decides the kind
-                    ua = [c for c in att2.get("cites") or () if not packs.find(c)]
-                    if ua:
-                        site["unloaded_attached"] = ua
-            rec["sites"].append(site)
-            rec["reads"].append(pin_mod.read_site(after, packs))      # K111b: the pincites beside it, per site
+            # K277: read where the extractor found it QUOTED - never where its first 60 characters stand first (a
+            # paraphrase before it, another quotation that opens alike). 🔴 K278: at EVERY place the file quotes it, one
+            # site each - read at its first quoted place only, the citation and the pincite the drafter printed beside
+            # the second went unchecked, and a letter kept as sections read a quotation repeated across them at more
+            # places than the assembled letter (private record K278). A site is a PLACE now: «line» / «at» say where.
+            for a, b in at:
+                if starts is None:
+                    starts = [0] + [m.end() for m in re.finditer("\n", body)]
+                near, far, after, att = citation_sites(body, q, packs, at=(a, b))
+                site = {"tier": t, "file": rel, "line": bisect.bisect_right(starts, a), "at": [a, b],
+                        "near": near, "far": far, "attached": att,
+                        "line_refs": att.pop("line_refs", []),                          # K342b: its own line
+                        "line_refs_near": att.pop("line_refs_near", [])}
+                if allp is not None:                    # K192: a citation only a pack the matter does not load knows
+                    _n2, far2, _a2, att2 = citation_sites(body, q, allp, at=(a, b))
+                    oth = [c for c in far2 if not packs.find(c)]
+                    if oth:
+                        site["unloaded"] = oth
+                    if att2.get("to") in ("legal", "law exhibit"):       # attached to one: it decides the kind
+                        ua = [c for c in att2.get("cites") or () if not packs.find(c)]
+                        if ua:
+                            site["unloaded_attached"] = ua
+                rec["sites"].append(site)
+                rec["reads"].append(pin_mod.read_site(after, packs))      # K111b: the pincites beside it, per site
 
     # 🔴 K109: a document a drafter may file in a format `check` does not read (a .pdf beside the drafts) was named
     # nowhere. Named now for tiers A and B (what `--strict` covers) and kept OUT of the exit code: the tool cannot tell
@@ -1674,10 +1700,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                 md += ["**On disk, but LEFT OUT of the corpus:** %s" % left_out_line(r["left_out"]), ""]
             if r.get("sources_not_read"):                                             # K089b
                 md += [_not_read_row(r["sources_not_read"], res.get("not_read") or []), ""]
-            md += ["Used in %d file(s):" % len(r["sites"])]
-            md += ["* `%s`" % s["file"] for s in r["sites"][:12]]
-            if len(r["sites"]) > 12:
-                md += ["* … and %d more" % (len(r["sites"]) - 12)]
+            md += used_in(r["sites"])                                                    # K278
             if r["where"]:
                 md += ["", "Found in: `%s`%s%s%s" % (r["where"], " - %s" % r["page"]["label"]
                                                      if r.get("page") else "",

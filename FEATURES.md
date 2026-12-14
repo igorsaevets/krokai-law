@@ -458,6 +458,13 @@ own line carries a legal reference inside the near ring takes its citations from
 next line's anchor. A line that cites nothing keeps the whole near ring: a citation standing under the
 words, or above them as a heading, still binds them (K179b).
 
+**Every place a quotation stands quoted (K278).** A file that quotes the same words twice is read at both
+places: each quoted place is a site of its own (`sites[]` in result.json: `file`, `line`, `at`), so the
+citation printed beside the second place joins the address, its pincite is compared with the printed
+page, the exhibit it is attached to is asked, and the subsection it cites is read there. A letter kept as
+sections and the same letter assembled read a quotation repeated across them alike. REPORT.md's «Used in»
+names each file once with the lines of its places; a pincite is named at `file:line`.
+
 ### Anchor-miss repair, at every length `check` takes
 
 If the global search landed in file X while the cited address points at file Y, the text is re-tested

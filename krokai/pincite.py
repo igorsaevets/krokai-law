@@ -208,6 +208,8 @@ def judge_row(sites, reads, where, page, keymap, corpus):
                 state, note = judge(r["pins"], first, spans, run)
             e = {"file": site["file"], "tier": site["tier"], "cite": r["cite"], "pin": r["raw"], "state": state,
                  "note": note, "printed": (page or {}).get("printed") or [], "pdf": (page or {}).get("pdf_pages") or []}
+            if site.get("line"):            # K278: a site is a quoted PLACE - two in one file print apart, `file:line`
+                e["line"] = site["line"]
             if e not in mine:
                 mine.append(e)
         if any(e["state"] not in ("no pin", "not compared") for e in mine):
@@ -234,6 +236,11 @@ def console_line(rows):
             "fix the pincite, never delete it." % n)
 
 
+def at(p):
+    """K278: where a pincite entry stands - `file:line`, or the file alone (an entry from before K278, the API)."""
+    return "%s:%d" % (p["file"], p["line"]) if p.get("line") else p["file"]
+
+
 def found_in(row):
     """The suffix of a flagged row's «Found in» line: its pincite states worth a word ("" when none)."""
     ps = [p for p in row.get("pin") or () if p["state"] in LOUD + SOFT]
@@ -249,7 +256,7 @@ def signal(row):
     if not ps:
         return None
     p = ps[0]
-    return "the draft cites %s%s in `%s`: %s" % (p["cite"], ", " + p["pin"] if p["pin"] else "", p["file"], p["note"])
+    return "the draft cites %s%s in `%s`: %s" % (p["cite"], ", " + p["pin"] if p["pin"] else "", at(p), p["note"])
 
 
 def report_md(rows, zone_label=None):
@@ -269,7 +276,7 @@ def report_md(rows, zone_label=None):
         for j, (r, p) in enumerate(loud, 1):
             md += ["### %d. [%s] %s, %s - %s" % (j, p["tier"][:1], p["cite"], p["pin"], r["verdict"]), "",
                    "> %s" % r["quote"][:300].replace("\n", " "), "",
-                   "In `%s`: %s." % (p["file"], p["note"]),
+                   "In `%s`: %s." % (at(p), p["note"]),
                    "Found in: `%s`%s%s" % (r.get("where") or "", " - %s" % r["page"]["label"] if r.get("page") else "",
                                           " · %s" % r["zone"]["label"] if r.get("zone") else ""), ""]
     if soft:
@@ -278,7 +285,7 @@ def report_md(rows, zone_label=None):
                "on its first page, a pincite before the citation's first page.", ""]
         for r, p in soft:
             md += ["* **%s** [%s] %s%s in `%s` - %s" % (p["state"], p["tier"][:1], p["cite"],
-                                                       ", " + p["pin"] if p["pin"] else "", p["file"], p["note"]),
+                                                       ", " + p["pin"] if p["pin"] else "", at(p), p["note"]),
                    "  > %s" % r["quote"][:160].replace("\n", " ")]
         md += [""]
     return md
