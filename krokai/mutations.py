@@ -44,10 +44,11 @@ which will not survive the next refactor - and a clean verdict is a hole.
 """
 from __future__ import annotations
 
+import os
 import re
 
-from .normalize import normalise
-from .verify import check, LIMITER_RE, NEGATION, CONDITION_OPENERS, CONDITION_WINDOW
+from .normalize import normalise, prepare_quote, strip_all_marks
+from .verify import check, limiter_opens, LIMITER_RE, NEGATION, CONDITION_OPENERS, CONDITION_WINDOW
 from .verdicts import DANGEROUS
 
 __all__ = ["MUTATIONS", "run"]
@@ -90,9 +91,36 @@ def m_tail(q):
     return None if len(w) < 16 else " ".join(w[:-6]) + " in accordance with applicable law"
 
 
-def m_cut_condition(q):
-    m = _LIMITER_IN.search(q, 45)
-    return None if (not m or m.start() < 45) else q[:m.start()].rstrip(" ,;")
+# 🔴 K361b (2026-12-14): the checker no longer calls a cut before a PARALLEL NEGATIVE a cut («…, nor did the petitioner
+# establish …» whose sentence ends in sight - `verify.limiter_opens`, the measurement there), so a generator that cut at
+# the word «nor» alone would count the checker's right answer as a hole. A cut is made where the checker's own
+# `limiter_opens` sees a limiter open the text that follows it in the SOURCE - the rest of the quotation, then the source
+# past it (`after`) - else at the next limiter. Asked of the word alone, a quotation that ends at its sentence's full
+# stop would never show the capital that ends the «nor» clause, and every such cut would read as a hole.
+def _cut_at(q, rx, after):
+    """The first `rx` match from character 45 where `limiter_opens` sees a limiter in what follows the cut (the rest of
+    `q`, then `after`, within the checker's 260-character window), or None."""
+    for m in rx.finditer(q, 45):
+        if limiter_opens(strip_all_marks(normalise(q[m.start():] + after)[:260]).lstrip(" ,;:-")):
+            return m
+    return None
+
+
+def _source_after(q, where, corpus):
+    """The source text past quotation `q` at its place in `where` (else at its first place) - the window the checker
+    reads (`Corpus.after`); empty when the words are not found as they stand."""
+    n = normalise(prepare_quote(q))
+    places = corpus.find_all_pos(n) if n else []
+    own = os.path.normcase(os.path.normpath(where)) if where else ""
+    for path, off in places:
+        if own and os.path.normcase(os.path.normpath(path)).endswith(own):
+            return corpus.after(path, off, len(n))
+    return corpus.after(places[0][0], places[0][1], len(n)) if places else ""
+
+
+def m_cut_condition(q, after=""):
+    m = _cut_at(q, _LIMITER_IN, after)
+    return None if not m else q[:m.start()].rstrip(" ,;")
 
 
 # 🔴 K094 (2026-11-26): the cuts a DRAFTER makes. `m_cut_condition` cuts before the first limiter
@@ -106,9 +134,10 @@ _OPENING = re.compile(r"^\W*(?P<w>%s)\b[^,;:.]*,\s+" % "|".join(
     re.escape(w) for w in sorted(set(NEGATION) | set(CONDITION_OPENERS), key=len, reverse=True)), re.I)
 
 
-def m_cut_clause(q):
-    """Stop at the comma or semicolon that opens a limiting clause («…, if the student …»)."""
-    m = _CLAUSE_LIMITER.search(q, 45)
+def m_cut_clause(q, after=""):
+    """Stop at the comma or semicolon that opens a limiting clause («…, if the student …») - one the checker reads as
+    a limit (`_cut_at`)."""
+    m = _cut_at(q, _CLAUSE_LIMITER, after)
     return None if not m else q[:m.start()].rstrip(" ,;")
 
 
@@ -167,8 +196,9 @@ def run(verified_quotes, corpus, limit=60, printer=print):
     rows = []
 
     for i, (q, where) in enumerate(base):
+        after = _source_after(q, where, corpus)        # K361b: the cuts ask what the source says past the quotation
         for name, fn, must_be in MUTATIONS:
-            mq = fn(q)
+            mq = fn(q, after=after) if fn in (m_cut_condition, m_cut_clause) else fn(q)
             if not mq or normalise(mq).lower() == normalise(q).lower():
                 continue
             verdict, _p, detail = check(mq, corpus)

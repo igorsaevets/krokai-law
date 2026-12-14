@@ -92,12 +92,48 @@ LIMITER_RE = re.compile(r"^(" + LIMITER_WORDS + "|" + TAIL_LIMITER_WORDS + r")\b
 # an aside, never a limiter.
 _PAREN_ASIDE = re.compile(r"\(\s*[A-Za-z]+\s+[A-Za-z]+\s*\)")
 
+# 🔴 K361b (2026-12-14): «NOR» + AN AUXILIARY OPENS A PARALLEL NEGATIVE, NOT A LIMIT - WHEN ITS SENTENCE ENDS IN SIGHT.
+# `LIMITER_RE` opens a tail with «nor», so a quotation of an AAO finding or a manual sentence stopped before «, nor did
+# the petitioner establish …» / «, nor does it require …» read TRUNCATED_CONDITION - a second negative that leaves the
+# quoted one true; on real runs every such row read was a separate statement (private record K361 §1). The word alone
+# is not safe: in a sample of 40 «nor» places from statutes, regulations and Federal Register rules, 5 were real cuts -
+# a penalty range «not less than … nor more than …», a numeric cap that follows the «nor» clause («may not cancel …,
+# nor suspend …, of a total of more than …» - read alone, an absolute bar), a proviso some 300 characters on, a trailing
+# qualifier that governs both clauses, a definition narrowed by a second exclusion. So a tail is cleared only when
+# (1) «nor» is followed by an auxiliary - a clause of its own, inverted («nor shall», «nor does», «nor has» …); (2) the
+# sentence ends INSIDE the tail krokai reads (a full stop after two lower-case letters, a digit or a closer, then a
+# capital - «sec. 212» and «U.S.» end nothing); (3) no other limiter word stands before that end. Graded before it
+# shipped on law text it was not drawn from - AAO decisions, statutes, regulations, Federal Register rules: 0 real cuts
+# among the 94 places it clears that were read (every one of three seeded samples). Each R place of the first sample
+# stays red: no auxiliary (the range, the cap, the definition, the qualifier) or no sentence end in sight (the
+# proviso). Accepted residual, seen only in fragments no drafter ends a quotation at: words both clauses share after
+# the «nor» clause («The letters do not claim, nor do they show, that …»). Measured and NOT built: clearing every
+# «nor», and clearing «but that» (3 real cuts in 20). The reading list keeps «nor» (`reading._LIMIT_WORDS`).
+_NOR_CLAUSE = re.compile(r"nor\s+(?:shall|may|must|will|would|should|can|could|does|do|did|is|are|was|were|has|have|"
+                         r"had)\b", re.I)
+_SENT_END = re.compile(r"(?:(?<=[a-z]{2})|(?<=[0-9)\]\"'”’]))[.?!](?=\s+[A-Z(\[\"“])")
+_ANY_LIMIT = re.compile(r"\b(?:%s|%s)\b" % (LIMITER_WORDS, TAIL_LIMITER_WORDS), re.I)
+
+
+def _parallel_negative(nxt):
+    """K361b: does `nxt` (a tail as `limiter_opens` takes it) open «nor» + an auxiliary whose sentence ends inside `nxt`
+    with no other limiter word before that end?"""
+    if not _NOR_CLAUSE.match(nxt):
+        return False
+    end = _SENT_END.search(nxt)
+    if not end:
+        return False
+    return not any(m.group(0).lower() != "nor" for m in _ANY_LIMIT.finditer(nxt[3:end.start()]))
+
 
 def limiter_opens(nxt):
     """The LIMITER_RE match that opens `nxt` (a tail already stripped of marks and « ,;:-»), or None. A tail that opens
-    with «(» is asked about the words inside it, unless the parenthesis is a two-word aside («(if any)»)."""
+    with «(» is asked about the words inside it, unless the parenthesis is a two-word aside («(if any)»). A parallel
+    negative clause (K361b, `_parallel_negative`) opens no limit."""
     m = LIMITER_RE.match(nxt)
-    if m or nxt[:1] != "(" or _PAREN_ASIDE.match(nxt):
+    if m:
+        return None if _parallel_negative(nxt) else m
+    if nxt[:1] != "(" or _PAREN_ASIDE.match(nxt):
         return m
     return LIMITER_RE.match(nxt[1:].lstrip())
 

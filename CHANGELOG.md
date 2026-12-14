@@ -66,6 +66,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A quotation stopped before a second, parallel negative is no longer called a cut** (K361b). `check` read
+  TRUNCATED_CONDITION when the source went on «, nor did the petitioner establish …» or «, nor does it require …»:
+  `LIMITER_RE` opens a tail with «nor», yet such a clause is a second negative that leaves the quoted one true - every
+  row of this shape read on real runs was a separate statement. The word alone is not safe: in statutes and regulations
+  «nor» also closes a range («not less than … nor more than …»), adds a numeric cap that follows the clause, a proviso
+  or a second exclusion of a definition. So a tail is cleared only when «nor» is followed by an auxiliary («nor
+  shall», «nor does», «nor has» …), the sentence ends inside the 260 characters krokai reads after the quotation, and
+  no other limiter word stands before that end. Graded before it shipped on law text it was not drawn from (AAO
+  decisions, statutes, regulations, Federal Register rules): no real cut among the cleared places read, and every real
+  cut of the sample it was drawn from stays red. Every door that asks the question inherits it - an exact match, a full
+  stop added, a punctuation drift, the cited file asked alone, an ellipsis at the end (ELLIPSIS_HIDES there becomes a
+  clean verdict); an ellipsis inside a quotation is still read by the gap test, which keeps «nor». A row whose cut flag
+  hid an address mismatch now shows that mismatch (FOUND_ELSEWHERE). The mutation bank cuts where the checker itself
+  reads a limiter in the source, so a cut before a parallel negative is no longer counted as a hole.
 - **A decision kept under EOIR's own file name is known by its citation** (K359, K043e). `check` knew a decision's
   file by its name («V-I-N-Dec-P.pdf»), a «Cite as V I&N Dec. P» running head or a «Matter of X» caption in its
   first 120 characters. EOIR's PDFs of volumes 8-22 print no «Cite as», and `fetch` keeps a decision under EOIR's own

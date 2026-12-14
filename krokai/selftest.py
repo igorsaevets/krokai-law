@@ -24290,6 +24290,182 @@ def suite_k182_condition_tails(tmp):
                                     if RD._LIMITS.search(" " + w + " x")]))
 
 
+def suite_k361b_nor_clause(tmp):
+    """K361b (2026-12-14): a quotation stopped before «, nor did the petitioner establish …» / «, nor does it require …»
+    - a second negative that leaves the quoted one true - read TRUNCATED_CONDITION, because `LIMITER_RE` opens a tail
+    with «nor». The word alone is not safe: in statutes and regulations «nor» also closes a range, adds a numeric cap, a
+    proviso or a second exclusion of a definition. A tail is cleared only when «nor» + an auxiliary opens a clause whose
+    sentence ends inside the tail with no other limiter word before that end (verify.py, the measurement there). Pinned:
+    the clean shape on every door (the exact branch, a full stop, a drifted hyphen, a cited file, the CLI), each real cut
+    that must stay red (E-1423), and the mutation bank, which asks the checker's own question at its cut. The sentences
+    are invented in the shapes measured."""
+    import subprocess as _sp
+    from krokai import mutations as MU
+    from krokai.corpus import Corpus
+    from krokai.normalize import normalise
+    from krokai.verdicts import CLEAN
+    from krokai.verify import check, truncated_condition
+    d = os.path.join(tmp, "k361b")
+    os.makedirs(d, exist_ok=True)
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    clean = (   # (the quoted words, what the source continues with): a parallel negative, its sentence ends in sight
+        ("The petitioner did not submit evidence of published material about the beneficiary in major trade journals",
+         ", nor did the petitioner establish that the submitted articles discuss the beneficiary's own work. "
+         "The record also holds two letters from colleagues."),
+        ("Nothing in this section shall be construed to require the officer to approve an application for a waiver",
+         ", nor shall it be construed to narrow the discretion of the officer to deny one. "
+         "Each application is decided on its own record."),
+        ("The regulation does not define the term original contributions of major significance",
+         ", nor does it require that a contribution be patented. The officer weighs the record as a whole."),
+    )
+    long_tail = (", nor shall the agency refund any fee paid with a petition that it rejects under this paragraph for any "
+                 "of the reasons that the agency lists in the instructions to the form or in the notice that it "
+                 "publishes in the Federal Register before the start of each program year for the benefit of "
+                 "petitioners and their counsel, and the agency shall return every such petition with a notice that "
+                 "states the reason for the rejection; provided that the agency may accept a petition that a natural "
+                 "disaster delayed. Late petitions are rare.")
+    red = (     # (key, the quoted words, what the source continues with): a real cut, kept TRUNCATED_CONDITION
+        ("a range «not less than … nor more than …»",
+         "Any person who knowingly makes a false statement in an application under this section shall be imprisoned "
+         "not less than 2 years",
+         " nor more than 15 years, or fined under this title, or both. The court may also order restitution."),
+        ("a cap read after the «nor» clause",
+         "The officer may not reduce the period of the bar for any applicant described in this paragraph",
+         ", nor extend the deadline for filing for any such applicant, for a total of more than 2,500 applicants in "
+         "any fiscal year. The count starts again each fiscal year."),
+        ("a definition narrowed by a second exclusion",
+         "The term rural area means an area not located within any metropolitan statistical area",
+         ", nor within any town having a population of 25,000 or more. The officer relies on the latest census."),
+        ("a qualifier after a «nor» clause with no auxiliary",
+         "The final rule does not adopt the proposed definition of the term specialty occupation",
+         ", nor revise the list of qualifying fields, in the manner suggested by the commenters. The agency explains "
+         "its reasons below."),
+        ("«nor» + an auxiliary, then «unless» in the same sentence",
+         "No visa shall be issued to an applicant who fails to establish eligibility to the satisfaction of the "
+         "consular officer",
+         ", nor shall such applicant be admitted to the country unless the applicant presents a valid entry document. "
+         "The burden of proof rests on the applicant."),
+        ("«nor» + an auxiliary, then a proviso after a colon",
+         "The agency shall not accept a petition that reaches it after the closing date for the program year",
+         ", nor shall the agency refund the fee paid with such a petition: Provided, That the agency may accept a late "
+         "petition delayed by a natural disaster. The notice lists the closing date."),
+        ("«nor» + an auxiliary whose sentence runs past the tail krokai reads",
+         "The agency shall not accept a petition filed after the closing date that the agency announces", long_tail),
+        ("a full stop after an abbreviation and a number is no sentence end",
+         "The officer is not bound by an unpublished decision of the appellate office",
+         ", nor shall a filing under sec. 212 of the rule bind the officer unless the facts are the same. "
+         "The officer explains any departure."),
+        ("the filed-petition shape «…, but do not include instances where …»",
+         "Changes that require a report include any delay in completing the program caused by the school",
+         ", but do not include instances where the student requests a leave of absence. The school keeps the record."),
+    )
+    bank_q = ("The petitioner did not show that the beneficiary judged the work of others in the field, nor did the "
+              "petitioner show that the work was displayed at an exhibition. The officer may approve the petition only "
+              "if the record meets three of the criteria.")
+    # a «nor» clause with no other limiter whose sentence ends past the 260 characters the checker reads, but inside
+    # what the generator could see (the rest of the quotation + 260): the checker keeps it red, so the bank must cut it
+    wide_q = ("The board shall not grant a stay of removal to any person who files the request after the hearing, nor "
+              "shall the board grant a stay to any person whose request lacks the declaration that the regulation requires")
+    wide_t = (" in the form that the board publishes on its website and in the instructions that accompany the request, "
+              "which the board revises from time to time after notice to the public and an opportunity to comment. "
+              "Requests are rare.")
+    paras = ([q + t for q, t in clean] + [q + t for _k, q, t in red] + [bank_q + " The decision follows."]
+             + [wide_q + wide_t])
+    law = os.path.join(d, "k361b-law.md")
+    with io.open(law, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n\n".join(paras) + "\n")
+    c = Corpus([d], quiet=True)
+    path = c.paths[0]
+
+    def v(q):
+        return check(q, c)[0]
+
+    chk("k361b: the fixture's long clause runs past the 260 characters krokai reads before its sentence ends",
+        lambda: (len(long_tail.split(". ")[0]) > 260, len(long_tail.split(". ")[0])))
+    chk("k361b: a quotation stopped before a parallel negative («, nor did / shall / does …», its sentence ending "
+        "in sight) - VERIFIED, not TRUNCATED_CONDITION",
+        lambda: (lambda got: (got == ["VERIFIED"] * 3, got))([v(q) for q, _t in clean]))
+    chk("k361b: the same quotations ending in a full stop (the punctuation path) - clean, never TRUNCATED_CONDITION",
+        lambda: (lambda got: (all(g in CLEAN for g in got), got))([v(q + ".") for q, _t in clean]))
+    drift = clean[0][0].replace("about the beneficiary in", "about the beneficiary, in")
+    chk("k361b: the same with a comma drifted in (the alphanumeric branch) - clean, never TRUNCATED_CONDITION",
+        lambda: (v(drift) in CLEAN, v(drift)))
+    chk("k361b: the cited file asked alone (the address re-ask's door, `restrict_to`) - no limiter",
+        lambda: (lambda got: (got == [None] * 3, got))(
+            [truncated_condition(normalise(q), c, restrict_to={path})[0] for q, _t in clean]))
+    chk("k361b: every real cut stays TRUNCATED_CONDITION - a range, a cap, a definition, a qualifier, a later «unless», "
+        "a proviso after a colon or beyond the tail, a full stop that ends no sentence, «, but do not include …»",
+        lambda: (lambda miss: (not miss, miss))([(k, v(q)) for k, q, _t in red if v(q) != "TRUNCATED_CONDITION"]))
+    chk("k361b: the whole sentence with its «nor» clause - VERIFIED", lambda: (v(paras[0]) == "VERIFIED", v(paras[0])))
+    chk("k361b: a quotation that ends with «…» before a parallel negative - clean (the elision at the end hides no limit)",
+        lambda: (lambda got: (got in CLEAN, got))(v(clean[0][0] + " …")))
+    chk("k361b: an inner «…» over a parallel negative stays ELLIPSIS_HIDES - the gap test reads every limiter word "
+        "(`NARROWER_RE`, not this rule)",
+        lambda: (lambda got: (got == "ELLIPSIS_HIDES", got))(v(clean[0][0] + " … The record also holds two letters")))
+
+    # the mutation bank: it cuts where the checker sees a limiter - never before a parallel negative
+    whole = clean[0][0] + clean[0][1].split(" The record")[0]
+    long_base = red[6][1] + long_tail.split(" for any of the reasons")[0]
+    chk("k361b: m_cut_condition passes a parallel negative and cuts before the next limiter («only if»)",
+        lambda: (lambda got: (got == bank_q.split(" only if")[0], repr(got)[-70:]))(
+            MU.m_cut_condition(bank_q, after=c.after(path, c.find_all_pos(normalise(bank_q))[0][1],
+                                                      len(normalise(bank_q))))))
+    chk("k361b: m_cut_clause makes no cut when the only limiter is a parallel negative",
+        lambda: (lambda got: (got is None, repr(got)[-70:]))(
+            MU.m_cut_clause(whole, after=c.after(path, c.find_all_pos(normalise(whole))[0][1], len(normalise(whole))))))
+    stats, rows = MU.run([(bank_q, "k361b-law.md"), (whole, "k361b-law.md"), (long_base, "k361b-law.md"),
+                          (wide_q, "k361b-law.md")], c, limit=5, printer=lambda *_a: None)
+    cuts = [r for r in rows if r["mutation"] in ("cut-condition", "cut-clause")]
+    chk("k361b: the mutation bank calls no cut mutant harmless (a cut before a parallel negative is not a cut)",
+        lambda: (bool(cuts) and all(r["caught"] for r in cuts), str([(r["mutation"], r["verdict"]) for r in cuts])))
+    # the detail prints 26 words of the tail - a cut is named by the words its tail OPENS with
+    chk("k361b: the bank still cuts before a «nor» clause krokai keeps red, and catches it",
+        lambda: (any(r["caught"] and r["detail"].startswith("the source continues: «nor shall the agency refund")
+                     for r in cuts), str(cuts)[:240]))
+    chk("k361b: the bank moves past the parallel negative to the next limiter and catches that cut",
+        lambda: (any(r["caught"] and r["detail"].startswith("the source continues: «only if the record")
+                     for r in cuts)
+                 and not any(r["detail"].startswith("the source continues: «nor did") for r in cuts), str(cuts)[:240]))
+    seen = len((", nor" + wide_q.split(", nor", 1)[1] + wide_t).split(". ")[0])
+    chk("k361b: the bank reads no further than the checker's 260-character window - a «nor» clause whose sentence "
+        "ends past it is cut and caught",
+        lambda: (260 < seen < len(", nor" + wide_q.split(", nor", 1)[1]) + 260
+                 and any(r["caught"] and r["detail"].startswith("the source continues: «nor shall the board grant")
+                         for r in cuts), (seen, str(cuts)[:200])))
+
+    # through the real CLI (E-215)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    matter = os.path.join(tmp, "k361bm")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    rc, out = run("init", matter)
+    if rc != 0:
+        ok("k361b: init failed - the CLI pins were skipped", False, out[-200:])
+        return
+    shutil.copy(law, os.path.join(matter, "law", "k361b-law.md"))
+    _rc, out = run("quote", "--dir", matter, clean[1][0])
+    chk("k361b CLI quote: stopped before «, nor shall it be construed …» - VERIFIED, no TRUNCATED CONDITION",
+        lambda: (("VERIFIED" in out or "ДОСЛОВНО" in out)
+                 and "TRUNCATED CONDITION" not in out and "ОБРЕЗАНО УСЛОВИЕ" not in out, out[-300:]))
+    _rc, out = run("quote", "--dir", matter, red[0][1])
+    chk("k361b CLI quote: the range cut before «nor more than …» - TRUNCATED CONDITION",
+        lambda: ("TRUNCATED CONDITION" in out or "ОБРЕЗАНО УСЛОВИЕ" in out, out[-300:]))
+
+
 def suite_k183_exhibit_quote(tmp):
     """K183: a NOT_FOUND quotation attached to an exhibit (K179b) is asked of that exhibit's own file(s) under
     casefile.json «exhibits» - each file on its own, the most favourable answers and is named; a file with no text is
@@ -28686,6 +28862,7 @@ def main():
         suite_k190b_cache_and_build(tmp)
         suite_k178_fact_markers(tmp)
         suite_k182_condition_tails(tmp)
+        suite_k361b_nor_clause(tmp)
         suite_k225_close_record(tmp)
         suite_k226b_filing_decision(tmp)
         suite_k232_precedents_in_sources(tmp)
