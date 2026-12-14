@@ -326,7 +326,40 @@ def citation_sites(body, quote, packs, near=140, far=400, at=None):
     own = sorted((pos, text) for text, pos, _e in hits if ls <= pos < le and not a <= pos < b and packs.is_primary(text))
     att["line_refs"] = list(dict.fromkeys(t for _p, t in own))
     att["line_refs_near"] = list(dict.fromkeys(t for p, t in own if a - near <= p < b + near))
+    att["near_unit"] = _unit_near(page, a, b, hits, near)                  # K362: read by `run._fold_unit`
     return near_c, far_c, after, att
+
+
+# 🔴 K362 (2026-12-14): A NEAR CITATION OF ANOTHER UNIT. The near ring is 140 characters each way, so it also holds the
+# citation of the unit next door: the heading of the NEXT section after the quotation («## 8. <citation>» under the
+# words of the section before it), and the citation that CLOSES the previous paragraph («… in the field." (8 CFR
+# 996.1).» right before a quotation that opens its own paragraph). Measured on a real EB-1A audit and its notes
+# (private record K362): every FOUND_ELSEWHERE such a citation made was false - the drafter named the source in words,
+# in the section's own heading, or not at all. Kept, measured: a heading ABOVE the words (it addresses its section), a
+# previous paragraph that ends «…:» (a lead-in), the next line when it is not a heading. The rules that would also cut
+# the next SENTENCE's citation were rejected by the same measurement - legal writing puts a quotation's source in the
+# citation sentence after it, notes put it in the next table cell, and dozens of right answers lost their address.
+_HEAD_LINE = re.compile(r"[ \t]*(?:#{1,6}[ \t]|\*\*[^*\n]+\*\*[ \t]*$)")
+_LEAD_IN_END = re.compile(r":[\s»\"'”’\])*]*$")
+
+
+def _unit_near(page, a, b, hits, near):
+    """K362: the near citations that are not another unit's (see above) - a citation kept at any place stays."""
+    keep, other = [], []
+    for text, pos, end in hits:
+        if a <= pos < b or not (a - near <= pos < b + near):
+            continue
+        ls = page.rfind("\n", 0, pos) + 1
+        le = page.find("\n", end)
+        own_head = bool(_HEAD_LINE.match(page[ls:len(page) if le < 0 else le]))
+        if pos >= b:
+            elsewhere = own_head or any(_HEAD_LINE.match(x) for x in page[b:pos].split("\n")[1:])
+        else:
+            seg = page[end:a]
+            brk = _PARA_BREAK.search(seg)
+            elsewhere = bool(brk) and not own_head and not _LEAD_IN_END.search(seg[:brk.start()])
+        (other if elsewhere else keep).append(text)
+    return list(dict.fromkeys(keep))
 
 
 _AFTER_LEN = 160    # K111b: «, 1012-15 & n.3, 1020 n.4» and more fit; a pincite never runs that far

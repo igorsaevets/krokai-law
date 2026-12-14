@@ -23268,6 +23268,103 @@ def suite_k342b_law_flags(tmp):
        "(was TRUNCATED_OPENING)", v("home_ok")[:2] == ("VERIFIED", "z-8CFR-part-996.md"), str(v("home_ok")))
 
 
+def suite_k362_unit_address(tmp):
+    """K362 (2026-12-14): a FOUND quotation was bound to the citation of the unit NEXT DOOR - the next section's heading
+    after it, or the citation that closes the previous paragraph - and read FOUND_ELSEWHERE while the drafter had named
+    the source in words (private record K362). Asked once more of its own unit when the whole ring does not hold the
+    words: never when it does. Invented part 8 CFR 996 and an invented board order; pins red on main, guards for the
+    rows the record keeps red (a heading above, a «…:» lead-in, the next plain line) and for a MATCHED row."""
+    import json
+    import subprocess as _sp
+    from krokai import extract as X
+    from krokai.citations import load_packs
+
+    packs = load_packs(["us-federal"])
+    body = '"The harbor office keeps the ledger of the dock fees." (8 CFR 996.1).\n\n' \
+           '"A pilot boards each vessel at the outer buoy line."'
+    att = X.citation_sites(body, "A pilot boards each vessel at the outer buoy line.", packs)[3]
+    ok("k362 unit: the previous paragraph's closing citation is in the near ring but not the quotation's own unit",
+       att.get("near_unit") == [] and "8 CFR 996.1" in X.citation_sites(body, "A pilot boards each vessel at the "
+                                                                          "outer buoy line.", packs)[0], str(att))
+
+    q = {"own1": "the dock office keeps a ledger of every fee paid in the season",
+         "pc": "a harbor pilot meets each vessel at the outer buoy before dawn",
+         "ha": "the night crew lights the channel lamps at the turn of the tide",
+         "colon": "the ferry master logs each crossing in the blue harbor book",
+         "hbefore": "the tug captain signals twice before leaving the inner basin",
+         "own2": "the mooring fee is paid before the vessel leaves the berth",
+         "same": "a berth is assigned in the order the requests are received",
+         "own3": "the pier lights stay on while a vessel is still at the berth",
+         "ownafter": "the harbor master may close the gate when the storm flag flies",
+         "hamid": "the dredge works the north channel only in the slack water hours"}
+    matter = os.path.join(tmp, "k362-matter")
+    out = os.path.join(tmp, "k362-out")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    run = lambda *a: _sp.run([sys.executable, "-m", "krokai"] + list(a), cwd=root, env=env,  # noqa: E731
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    r = run("init", matter)
+    if r.returncode != 0:
+        ok("k362: init failed - the end-to-end pins were skipped", False, r.stderr[-200:])
+        return
+    cf = os.path.join(matter, "casefile.json")
+    cfg_json = json.load(io.open(cf, encoding="utf-8"))
+    cfg_json["citation_packs"] = ["us-federal", "us-immigration"]
+    io.open(cf, "w", encoding="utf-8").write(json.dumps(cfg_json, indent=1))
+    tier = {d.get("tier"): os.path.join(matter, d["path"]) for d in cfg_json.get("drafts") or ()}
+    if not tier.get("A"):
+        ok("k362: init's casefile names no tier A folder - the end-to-end pins were skipped", False, str(tier))
+        return
+    os.makedirs(tier["A"], exist_ok=True)
+    law = os.path.join(matter, "law")
+    w = lambda p, s: io.open(p, "w", encoding="utf-8").write(s)  # noqa: E731
+    w(os.path.join(law, "z-8CFR-part-996.md"),
+      "PART 996 - FIXTURE DOCK RULES\n\n§ 996.1 Fees and berths.\n\n(a) Fees. Under this part %(own1)s. Under this part "
+      "%(own2)s. Under this part %(same)s. Under this part %(own3)s.\n\n§ 996.2 Passes.\n\n(a) Passes. The office "
+      "issues passes on request.\n" % q)
+    w(os.path.join(law, "a-dock-board-order-1.md"),
+      "DOCK BOARD ORDER ONE. The board notes that %(pc)s. It records that %(ha)s. It adds that %(colon)s. It observes "
+      "that %(hbefore)s. It found that %(ownafter)s. It saw that %(hamid)s. End of the order.\n" % q)
+    gap = "\n\nThis paragraph is our own prose; it keeps each citation out of its neighbours' rings. " * 2 + "\n\n"
+    w(os.path.join(tier["A"], "draft.md"), gap.join([
+        '"%(own1)s" (8 CFR 996.1).\n\n"%(pc)s"',
+        'Our guidance reads:\n\n> "%(ha)s"\n\n## 2. 8 CFR 996.2\n\nThe pass rule follows.',
+        'Under 8 CFR 996.2 the rule reads:\n\n"%(colon)s"',
+        '## 3. 8 CFR 996.2\n\n> "%(hbefore)s"',
+        '"%(own2)s" (8 CFR 996.1).\n\n"%(same)s"',
+        '"%(own3)s" (8 CFR 996.1).\n\n"%(ownafter)s"\n(8 CFR 996.2).',
+        'Our notes read:\n\n> "%(hamid)s"\n\n### What changed\n\n8 CFR 996.2 added passes.']) % q)
+    r = run("check", "--dir", matter, "--out", out)
+    try:
+        rows = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))["rows"]
+    except (OSError, ValueError) as exc:
+        ok("k362: check wrote no result.json - the end-to-end pins were skipped", False,
+           "%s %s" % (type(exc).__name__, (r.stderr or r.stdout)[-300:]))
+        return
+    by = {}
+    for row in rows:
+        for key, text in q.items():
+            if row["quote"].strip().lower() == text:
+                by[key] = (row["verdict"], ((row.get("address") or {}).get("status") or ""), row.get("detail") or "")
+    v = lambda key: by.get(key, ("",) * 3)  # noqa: E731
+    ok("k362 Pc: a quotation opening its own paragraph after a paragraph closed by «(8 CFR 996.1).» - that citation is "
+       "not its address: VERIFIED (was FOUND_ELSEWHERE)", v("pc")[0] == "VERIFIED", str(v("pc")))
+    ok("k362 Ha: the next section's heading «## 2. 8 CFR 996.2» after the quotation is not its address: VERIFIED (was "
+       "FOUND_ELSEWHERE)", v("ha")[0] == "VERIFIED", str(v("ha")))
+    ok("k362 Ha: a heading stands between the quotation and the next line's «8 CFR 996.2» - not its address: VERIFIED "
+       "(was FOUND_ELSEWHERE)", v("hamid")[0] == "VERIFIED", str(v("hamid")))
+    ok("k362 guard: a lead-in paragraph ending «…reads:» names the source - FOUND_ELSEWHERE stays",
+       v("colon")[0] == "FOUND_ELSEWHERE", str(v("colon")))
+    ok("k362 guard: the heading ABOVE the quotation addresses its section - FOUND_ELSEWHERE stays",
+       v("hbefore")[0] == "FOUND_ELSEWHERE", str(v("hbefore")))
+    ok("k362 guard: the previous paragraph's citation holds the words - MATCHED, never asked again",
+       v("same")[:2] == ("VERIFIED", "MATCHED"), str(v("same")))
+    ok("k362 guard: its own unit's citation on the next line lacks the words - FOUND_ELSEWHERE stays",
+       v("ownafter")[0] == "FOUND_ELSEWHERE", str(v("ownafter")))
+    ok("k362 guard: the paragraph's own citation still binds its own quotation - MATCHED",
+       v("own1")[:2] == ("VERIFIED", "MATCHED"), str(v("own1")))
+
+
 def suite_k278_every_place(tmp):
     """K278 (2026-12-14): a quotation is read at EVERY place a file quotes it, one site each - K277 read its first quoted
     place only, so the citation and the pincite printed beside its second place went unchecked, and a letter kept as
@@ -28882,6 +28979,7 @@ def main():
         suite_k314_effective_date_notes(tmp)
         suite_k340_short_quote_address(tmp)
         suite_k342b_law_flags(tmp)
+        suite_k362_unit_address(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

@@ -295,6 +295,28 @@ def _line_cites(sites):
     return sorted({c for s in _address_sites(sites) for c in s.get("line_refs") or ()})
 
 
+# 🔴 K362 (2026-12-14): a FOUND quotation whose near citations do not hold its words is asked once more of its OWN
+# unit's near citations - the next section's heading and the previous paragraph's closing citation left out
+# (`extract._unit_near`, private record K362). Only then: a row the whole ring answers MATCHED is never asked again, so
+# no right answer can be lost by the narrower ring (E-1423); a citation of the quotation's own unit that lacks the words
+# still reads FOUND_ELSEWHERE.
+def _fold_unit(text, verdict, where, detail, near, sites_list, corpus, keymap, packs, far, line):
+    """K362: `address.fold` on the near ring, then on the quotation's own unit when the ring's answer is MISMATCH."""
+    res = addr_mod.fold(text, verdict, where, detail, near, corpus, keymap, packs, far_cites=far, line_cites=line)
+    a = res[3]
+    if not where or not isinstance(a, dict) or a.get("status") != "MISMATCH":
+        return res
+    unit = set()
+    for row_sites in sites_list:
+        for s in _address_sites(row_sites):
+            own = s.get("line_refs_near") or ()
+            unit.update(own if own else (c for c in s.get("near_unit", s["near"]) if packs.is_primary(c)))
+    if sorted(unit) == sorted(near):
+        return res
+    return addr_mod.fold(text, verdict, where, detail, sorted(unit), corpus, keymap, packs, far_cites=far,
+                         line_cites=line)
+
+
 def used_in(sites, cap=12):
     """K278: REPORT.md's «Used in» lines - each file once, with the lines of the places it quotes the words at (a site
     is a quoted PLACE since K278; «Used in %d file(s)» had counted sites)."""
@@ -385,7 +407,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                 site = {"tier": t, "file": rel, "line": bisect.bisect_right(starts, a), "at": [a, b],
                         "near": near, "far": far, "attached": att,
                         "line_refs": att.pop("line_refs", []),                          # K342b: its own line
-                        "line_refs_near": att.pop("line_refs_near", [])}
+                        "line_refs_near": att.pop("line_refs_near", []),
+                        "near_unit": att.pop("near_unit", near)}                        # K362: its own unit
                 if allp is not None:                    # K192: a citation only a pack the matter does not load knows
                     _n2, far2, _a2, att2 = citation_sites(body, q, allp, at=(a, b))
                     oth = [c for c in far2 if not packs.find(c)]
@@ -440,9 +463,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
 
         # K228b: the wide ring's legal citations, read only to tell whether a file that only cites the near ring's rule
         # is the document the wide ring names (`address._held_at_homes`).
-        verdict, where, detail, address = addr_mod.fold(
-            rec["quote"], verdict, where, detail, near_legal, corpus, keymap, packs,
-            far_cites=[c for c in far if packs.is_primary(c)], line_cites=_line_cites(rec["sites"]))
+        verdict, where, detail, address = _fold_unit(                                  # K362: its own unit
+            rec["quote"], verdict, where, detail, near_legal, [rec["sites"]], corpus, keymap, packs,
+            [c for c in far if packs.is_primary(c)], _line_cites(rec["sites"]))
 
         kind = ""
         ocr_cited = []
@@ -491,8 +514,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                            for c in (s.get("attached") or {}).get("near") or ()})
         far = sorted({c for row in pieces for s in row["sites"] for c in s.get("far") or () if packs.is_primary(c)})
         line = sorted({c for row in pieces for c in _line_cites(row["sites"])})
-        v, w, d, _a = addr_mod.fold(text, v, w, d, near, corpus, keymap, packs, far_cites=far,    # K228b: as above
-                                    line_cites=line)
+        v, w, d, _a = _fold_unit(text, v, w, d, near, [row["sites"] for row in pieces], corpus, keymap,  # K362
+                                 packs, far, line)                                                   # K228b: as above
         return v, w, d
     splits = split_pass(rows, docs, corpus, fold_one, cfg.root)
     # 🔴 K091b: a quotation the corpus does not grade clean, asked once more of the files it LEFT OUT as our own writing

@@ -66,6 +66,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A quotation found in the law is no longer bound to the citation of the unit next door** (K362). `check` takes a
+  found quotation's address from the citations within 140 characters of it, and that ring also reaches the heading of
+  the NEXT section («## 2. 8 CFR …» right under the words of the section before it) and the citation that closes the
+  previous paragraph («… in the field." (8 CFR 996.1).» right before a quotation that opens its own paragraph).
+  Measured on a real EB-1A audit and its research notes, every «found verbatim … but the address printed beside it
+  points at …» such a citation produced was false: the drafter had named the source in words, in the section's own
+  heading, or not at all. When the whole ring does not hold the words, the quotation is now asked once more of its own
+  unit's citations - those two left out. A row the ring answers MATCHED is never asked again, so no right answer is
+  lost; a heading ABOVE the words, a lead-in paragraph ending «…:» and a citation on the next plain line still address
+  it, and a quotation whose own citation lacks the words still reads FOUND_ELSEWHERE. Not changed, measured: the next
+  SENTENCE's citation on the same line - legal writing puts a quotation's source in the citation sentence after it and
+  research notes put it in the next table cell, so every rule that dropped it lost dozens of right answers.
 - **A quotation stopped before a second, parallel negative is no longer called a cut** (K361b). `check` read
   TRUNCATED_CONDITION when the source went on «, nor did the petitioner establish …» or «, nor does it require …»:
   `LIMITER_RE` opens a tail with «nor», yet such a clause is a second negative that leaves the quoted one true - every
