@@ -22892,6 +22892,166 @@ def suite_k254_lettered_parts(tmp):
        and "8 C.F.R. § 998A.4(b)(2)" not in absent2, (sorted(absent2.items()), nchk2))
 
 
+def suite_k314_effective_date_notes(tmp):
+    """K314: the CFR annual edition prints, after a section amended with a later effective date, «EFFECTIVE DATE NOTE:
+    ... the revised text is set forth as follows: § 274a.2 Verification of identity and employment authorization (b)
+    * * * (1) * * * (vii) ...» - the amended paragraphs, reprinted. Where `_CFR_HEAD` took no heading in the reprint
+    (a title with no period, or «* * *» after the title's period for 400 characters) the section ran on over its note
+    and the walker read the note's paragraphs inside the section's own: on govinfo's 2025 volume of title 8 an invented
+    274a.2(i)(1) and 1003.42(i)(1) «existed», and 1003.42(d)(1), whose (d) has no (1) in that edition. The red pins hold
+    each face - «* * *» after the title, a title with no period, a running head inside the note before the reprint (the
+    (d)(1) face), and a guard never met on disk: a reprint taken for a heading and longer than the section is never the
+    section. The green pins what stays: a reprint taken for a heading ends its section as before, eCFR's notes (no
+    reprint) and a temporary section's note end nothing, a section ADDED by a note keeps its heading, «as follows: §
+    ...» in a section with no note ends nothing. Every law text below is INVENTED."""
+    import contextlib
+    import json as _json
+    from krokai.cli import main as cli_main
+    from krokai import subsections as sub
+    cfr = ("PART 995 - FIXTURE MOORING RULES "
+           "§ 995.1 Scope. (a) General. This part governs the fixture moorings. (b) Terms. The terms of § 995.2 apply as "
+           "follows: § 995.2(b) governs permits. "
+           "§ 995.2 Permits. (a) General. Each berth needs a permit. (b) Terms. (1) The permit is shown on request. (2) "
+           "The permit is renewed each year. (c) Records. The office keeps each permit for five years. [99 FR 2345, Mar. "
+           "3, 2025] "
+           "EFFECTIVE DATE NOTE: At 99 FR 9876, Apr. 5, 2025, § 995.2 was amended by revising paragraph (b), effective "
+           "June 6, 2025. For the convenience of the user, the revised text is set forth as follows: "
+           "§ 995.2 Permits. * * * * * (b) * * * (1) * * * (2) The permit is renewed each second year. (3) A copy is "
+           "kept by the board. * * * * * "
+           "§ 995.3 Verification of berth permits. (a) General. The harbor master verifies each permit. (b) Documents. "
+           "(1) A master shows the permit. (2) A master shows the vessel's papers. (i) The papers are originals. (ii) A "
+           "lost paper is replaced by a copy the board signs. (c) Retention. The harbor master keeps a record of each "
+           "check. (d) Fees. A check is free. [99 FR 3456, Apr. 4, 2025] "
+           "Effective Date Note: At 99 FR 10101, May 6, 2025, § 995.3 was amended by revising the second sentence of "
+           "paragraph (b)(2)(ii), effective June 7, 2025. For the convenience of the user, the revised text is set "
+           "forth as follows: § 995.3 Verification of berth permits (b) * * * (2) * * * (ii) * * * A lost paper is "
+           "replaced by a copy the board seals. * * * * * "
+           "§ 995.4 Hearings. (a) Referral. A master may ask the board for a hearing. (b) Notice. The board gives ten "
+           "days notice. (c) Standard of review. The board decides de novo whether the vessel may stay. [99 FR 4567, "
+           "May 5, 2025] "
+           "EFFECTIVE DATE NOTE: At 99 FR 11111, June 8, 2025, § 995.4 was amended by revising paragraph (c), effective "
+           "July 9, 2025. The amendment to § 995.4 was delayed until Aug. 1, 2025, at 99 FR 12121, July 1, 2025, and "
+           "further delayed until Dec. 31, 2026, at 99 FR 13131, July 30, 2025. For the convenience of the user, the "
+           "revised text is set forth as follows: 213 Fixture Harbor Board § 995.5 "
+           "§ 995.4 Hearings. * * * * * (c) * * * (1) The board decides de novo whether the vessel may stay. (2) The "
+           "board may hear the master in person. * * * * * "
+           "§ 995.5 Lights. (a) General. Every berth is lit at night. (b) Checks. The lights are checked each week by "
+           "the harbor master and each failed light is repaired within one day. (c) Logs. The harbor master logs each "
+           "check. [99 FR 5678, June 6, 2025] "
+           "EFFECTIVE DATE NOTE: At 99 FR 14141, Aug. 8, 2025, § 995.5 was amended by revising paragraph (a), "
+           "effective Sept. 9, 2025. For the convenience of the user, the revised text is set forth as follows: "
+           "§ 995.5 Lights. (a) General. Every berth is lit from dusk to dawn. * * * * * "
+           "§ 995.6 Fees. (a) A fee is due for each berth. [99 FR 6789, July 7, 2025] "
+           "EFFECTIVE DATE NOTE: At 99 FR 15151, Sept. 9, 2025, § 995.6 was revised, effective Oct. 10, 2025. For the "
+           "convenience of the user, the revised text is set forth as follows: "
+           "§ 995.6 Fees. (a) General. A fee is due for each berth and for each renewal of a berth permit. (b) Late "
+           "fees. (1) A late fee is added when a fee is thirty days late. (2) A second late fee is added when a fee is "
+           "sixty days late. (3) The board may waive a late fee for a vessel in distress or a vessel that serves the "
+           "board. (c) Receipts. The office gives a receipt for each fee paid. "
+           "§ 995.7 Grants. (a) General. The board makes grants to berth owners. (b) Records. (1) Each owner keeps "
+           "records. (2) Each owner reports each year. "
+           "Effective Date Note: At 99 FR 95681, Dec. 2, 2024, § 995.7 was amended by adding paragraphs (b)(3) and "
+           "(b)(4), effective Dec. 2, 2024, through Dec. 2, 2027. "
+           "§ 995.8 Temporary berths. (a) General. A temporary berth may be assigned for one season. Effective Date "
+           "Note: At 99 FR 95683, Dec. 2, 2024, § 995.8 was added, effective Dec. 2, 2024, through Sept. 30, 2027. "
+           "§ 995.9 Wharves. (a) General. Wharves are inspected each year. (b) Repairs. A wharf is repaired within "
+           "thirty days as follows: § 995.10 governs the buoys beside it. "
+           "§ 995.10 Buoys. (a) General. Buoys are marked. (b) Colors. Buoys are red or green. [99 FR 7890, Aug. 8, "
+           "2025] "
+           "EFFECTIVE DATE NOTE: At 99 FR 16161, Oct. 10, 2025, § 995.11 was added, effective Nov. 11, 2025. For the "
+           "convenience of the user, the added text is set forth as follows: "
+           "§ 995.11 Anchors. (a) General. Anchors are checked each year. (b) Records. The office keeps the checks. ")
+
+    def span(sec):
+        return sub.sections_in(cfr, "cfr").get(sec)
+
+    def stands(sec, path):
+        sp = span(sec)
+        return sub._Reader(cfr, sp[0], sp[1], sub._GRAMMAR["cfr"]).deepest(path) == len(path) if sp else None
+
+    at = cfr.index
+    pins = [  # (name, callable, expected)
+        ("«* * *» after the title's period: 995.2 ends at its note's reprint, not at the next section", lambda: span(
+            "995.2"), (at("§ 995.2 Permits. (a)"), at("§ 995.2 Permits. * * *"))),
+        ("«* * *» after the title: the real 995.2(c) stands - the note's reprinted (b) is not read after it",
+         lambda: stands("995.2", ("c",)), True),
+        ("«* * *» after the title green: the real 995.2(b)(2) stands", lambda: stands("995.2", ("b", "2")), True),
+        ("a reprinted title with no period: 995.3 ends at its note's reprint", lambda: span("995.3"),
+         (at("§ 995.3 Verification of berth permits. (a)"), at("§ 995.3 Verification of berth permits (b)"))),
+        ("a reprinted title with no period: an invented 995.3(d)(2) is absent - the note's (2) is not read under the "
+         "last paragraph", lambda: stands("995.3", ("d", "2")), False),
+        ("a reprinted title with no period green: the real 995.3(b)(2)(ii) stands",
+         lambda: stands("995.3", ("b", "2", "ii")), True),
+        ("a running head inside the note before the reprint: 995.4 ends at the reprint", lambda: span("995.4"),
+         (at("§ 995.4 Hearings. (a)"), at("§ 995.4 Hearings. * * *"))),
+        ("995.4(c)(1) is absent - (c) has no (1) in the section, only the delayed amendment's reprint does",
+         lambda: stands("995.4", ("c", "1")), False),
+        ("a running head inside the note green: the real 995.4(c) stands", lambda: stands("995.4", ("c",)), True),
+        ("green: a reprint taken for a heading ends 995.5 at it, as before", lambda: span("995.5"),
+         (at("§ 995.5 Lights. (a) General. Every berth is lit at night"), at("§ 995.5 Lights. (a) General. Every "
+                                                                              "berth is lit from"))),
+        ("the guard (never on disk): 995.6 is its own short text, not the longer reprint taken for a heading",
+         lambda: span("995.6"), (at("§ 995.6 Fees. (a) A fee"), at("§ 995.6 Fees. (a) General"))),
+        ("the guard: 995.6(b)(2), printed only in the note's longer reprint, is absent",
+         lambda: stands("995.6", ("b", "2")), False),
+        ("green: an eCFR note (no reprint) ends nothing - 995.7 runs to the next heading", lambda: span("995.7"),
+         (at("§ 995.7 Grants"), at("§ 995.8 Temporary"))),
+        ("green: a temporary section's note - 995.9 starts at its own heading, and its «as follows: § 995.10» is no "
+         "note's reprint", lambda: span("995.9"),
+         (at("§ 995.9 Wharves"), at("§ 995.10 Buoys"))),
+        ("green: a section ADDED by a note keeps its heading - 995.11 is the note's text, 995.10 ends there",
+         lambda: (span("995.10"), span("995.11")), ((at("§ 995.10 Buoys"), at("§ 995.11 Anchors")),
+                                                    (at("§ 995.11 Anchors"), len(cfr)))),
+        ("green: «as follows: § 995.2(b)» in a section with no note ends nothing - 995.1 runs to 995.2's heading",
+         lambda: span("995.1"), (at("§ 995.1 Scope"), at("§ 995.2 Permits. (a)"))),
+    ]
+    for name, fn, want in pins:
+        try:
+            got = fn()
+            ok("k314 " + name, got == want, "got %r, expected %r" % (got, want))
+        except Exception as exc:                                                     # noqa: BLE001
+            ok("k314 " + name, False, "%s: %s" % (type(exc).__name__, exc))
+    # the code the CLI runs: `check` on a matter whose law copy is a text export of the edition
+    root = os.path.join(tmp, "k314", "matter")
+    for d in ("law", "case"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "8CFR-part-995.txt"), "w", encoding="utf-8").write(cfr + "\n")
+    io.open(os.path.join(root, "case", "brief.md"), "w", encoding="utf-8").write(
+        "# Fixture petition for mooring work\n\n"
+        "A permit is shown on request under 8 C.F.R. § 995.2(b)(1).\n\n"
+        "The office keeps each permit for five years under 8 C.F.R. § 995.2(c).\n\n"
+        "A lost paper is replaced under 8 C.F.R. § 995.3(d)(2).\n\n"
+        "The board decides de novo under 8 C.F.R. § 995.4(c)(1).\n\n"
+        "A late fee is added under 8 C.F.R. § 995.6(b)(1).\n\n"
+        "Every berth is lit at night under 8 C.F.R. § 995.5(a).\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"],
+        "drafts": [{"tier": "A", "label": "brief", "path": "case"}]}))
+    out = os.path.join(root, "out")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            cli_main(["check", "--dir", root, "--out", out])
+        except SystemExit:
+            pass
+    p = os.path.join(out, "result.json")
+    res = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+    sb = res.get("subsections") or {}
+    absent = {a.get("cite"): a.get("deepest") for a in sb.get("absent") or ()}
+    nchk = [c for e in sb.get("not_checked") or () for c in e.get("cites", ())]
+    ok("k314 `check`: an invented 8 CFR 995.3(d)(2) is named - (d) stands, the note's (2) is not read in it",
+       absent.get("8 C.F.R. § 995.3(d)(2)") == "(d)", sorted(absent.items()))
+    ok("k314 `check`: 8 CFR 995.4(c)(1) is named - (c) stands, its (1) is the delayed amendment's",
+       absent.get("8 C.F.R. § 995.4(c)(1)") == "(c)", sorted(absent.items()))
+    ok("k314 `check` the guard: 8 CFR 995.6(b)(1) is named - the section's own text has no (b)",
+       absent.get("8 C.F.R. § 995.6(b)(1)") == "", sorted(absent.items()))
+    ok("k314 `check`: the real 8 CFR 995.2(c) exists - neither named nor «not checked»",
+       "8 C.F.R. § 995.2(c)" not in absent and "8 C.F.R. § 995.2(c)" not in nchk, (sorted(absent), nchk))
+    real = ("8 C.F.R. § 995.2(b)(1)", "8 C.F.R. § 995.5(a)")
+    ok("k314 `check` reads the real paths beside the notes - 995.2(b)(1), 995.5(a) exist",
+       (sb.get("exists") or 0) >= 2 and not [c for c in real if c in absent or c in nchk],
+       (sb.get("exists"), sorted(absent), nchk))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -28021,6 +28181,7 @@ def main():
         suite_k304_last_numeral_item(tmp)
         suite_k306_running_heads(tmp)
         suite_k254_lettered_parts(tmp)
+        suite_k314_effective_date_notes(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)

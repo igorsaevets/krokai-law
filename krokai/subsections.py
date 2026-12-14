@@ -164,20 +164,73 @@ def _running_head(before):
     return bool(_RUN_EVEN.search(before) or _RUN_ODD.search(before))
 
 
+# K314 (2026-12-14) - the CFR annual edition prints, after a section amended with a later effective date, «EFFECTIVE
+# DATE NOTE: At 89 FR 101267, Dec. 13, 2024, § 274a.2 was amended by revising ... For the convenience of the user, the
+# revised text is set forth as follows: § 274a.2 Verification of identity and employment authorization (b) * * * (1)
+# * * * (vii) * * * ...» - the amended paragraphs, reprinted. The section ended at that reprint only where `_CFR_HEAD`
+# took it for a heading; a reprint whose title has no period, or whose title's period is followed by «* * *» or «(b)
+# * * *» (no «. Capital» within 400 characters), was none, and the section ran on over its note to the next section's
+# heading - the walker read the note's reprinted paragraphs inside the section's own. Measured on the CFR copies on
+# disk: 126 notes (eCFR's own reprint nothing - their amended paragraphs stand in the section), 27 reprints taken for a
+# heading, 11 not - govinfo's 2025
+# volume of title 8, PDF and XML: 208.30, 208.33, 274a.2, 1003.42, 1208.30 - where 228 paths read present only from a
+# note: 274a.2(i)(1) and 1003.42(i)(1) under each section's last paragraph, and 1003.42(d)(1), whose (d) has no (1) in
+# that edition (the (1) is a 2020 amendment's, its effective date delayed again and again). A note's reprint now ends
+# the section the note stands in - the first «§» after its «follows:» (a running head's «§» aside), or a heading of the
+# same section after the note - and a heading of the same section inside its note starts no span: of two spans the
+# longer one never picks the note's (none did on disk). A section ADDED by a note keeps its heading - the note is its
+# only text in the copy. A copy's text is its text as of the edition: words amended in after it (274a.2's, effective
+# Jan. 13, 2025) read «outside» the section there, as a taken reprint's always did; eCFR prints them in the paragraph.
+_EFF_NOTE = re.compile(r"\bEffective\s*Date\s*Notes?(?:\s*\d{1,2})?\s*:", re.I)
+_SET_FORTH = re.compile(r"fol-?\s?lows\s*:", re.I)
+_SECTION_SIGN = re.compile(r"§\s?\d{1,4}[a-z]?\.\d{1,4}[a-z]?")
+
+
+def _note_reprints(text, heads):
+    """K314: (`cuts`, `drop`) - the offset where each effective-date note's reprint begins (it ends the section the
+    note stands in) and the starts of headings that reprint that section inside its note (they start no span)."""
+    cuts, drop = [], set()
+    starts = [st for _sid, st in heads]
+    for m in _EFF_NOTE.finditer(text):
+        i = bisect.bisect_left(starts, m.start()) - 1
+        if i < 0:
+            continue
+        own = heads[i][0]
+        end = next((st for sid, st in heads[i + 1:] if sid != own), len(text))
+        mine = [st for _sid, st in heads[i + 1:] if st < end]                  # the note's reprint, taken for a heading
+        drop.update(mine)
+        cut = mine[0] if mine else None
+        for f in _SET_FORTH.finditer(text, m.end(), end):
+            sign = next((s.start() for s in _SECTION_SIGN.finditer(text, f.end(), min(end, f.end() + 400))
+                         if not _running_head(text[max(0, s.start() - 120):s.start()])), None)
+            if sign is not None:
+                cut = sign if cut is None else min(cut, sign)
+                break
+        if cut is not None:
+            cuts.append(cut)
+    return sorted(cuts), drop
+
+
 def sections_in(text, kind):
     """`{section id: (start, end)}` - each section whose OWN heading the text prints. A CFR heading is «§ 204.5 Title.»
     followed by «(a)», «[Reserved]» or a capital; a U.S.C. heading «§1255. Title» with its «(a)» within 500 characters.
     A heading cited in prose («under § 204.5», «8 U.S.C. § 1255. …» in a decision) is no heading, nor is a page's
     running head in a CFR annual-edition PDF (K306). Of two headings of one section the longer span is the section (a
-    heading in a list of sections spans nothing)."""
+    heading in a list of sections spans nothing). An effective-date note's reprint of a section ends it and is never
+    the section (K314)."""
     out = {}
     if kind == "cfr":
         heads = [(m.group(1) + "." + m.group(2), m.start()) for m in _CFR_HEAD.finditer(text)
                  if "(a)" in text[m.end():m.end() + 40] or text[m.end():m.end() + 1].isupper()]
         heads = [h for h in heads if not _CITED_HERE.search(text[max(0, h[1] - 12):h[1]])
                  and not _running_head(text[max(0, h[1] - 120):h[1]])]
+        cuts, drop = _note_reprints(text, heads)                                  # K314: a note's reprint is no section
+        heads = [h for h in heads if h[1] not in drop]
         for i, (sid, st) in enumerate(heads):
             en = heads[i + 1][1] if i + 1 < len(heads) else len(text)
+            j = bisect.bisect_right(cuts, st)
+            if j < len(cuts) and cuts[j] < en:
+                en = cuts[j]
             if sid not in out or (en - st) > (out[sid][1] - out[sid][0]):
                 out[sid] = (st, en)
     elif kind == "usc":

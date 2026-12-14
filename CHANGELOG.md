@@ -66,6 +66,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A CFR section ends where its effective-date note reprints it** (K314). The CFR annual edition prints, after a
+  section amended with a later effective date, «EFFECTIVE DATE NOTE: ... the revised text is set forth as follows: §
+  274a.2 Verification of identity and employment authorization (b) * * * (1) * * * (vii) ...» - the amended paragraphs,
+  reprinted. krokai ended the section at that reprint only when it read the reprint as a heading; when the reprinted
+  title had no period, or its period was followed by «* * *» or by a paragraph other than (a), the section ran on over
+  the note to the next section, and the note's paragraphs were read inside the section's own. On govinfo's 2025 volume of title 8 (PDF and XML) five
+  sections ran on - 208.30, 208.33, 274a.2, 1003.42, 1208.30 - and an invented 8 CFR 274a.2(i)(1) or 1003.42(i)(1)
+  read «exists», as did 1003.42(d)(1), whose (d) has no (1) in that edition (the (1) belongs to a 2020 amendment whose
+  effective date was delayed again and again). Now a note's reprint ends the section it follows, and a reprint read as a
+  heading is never the section's text, even when it is longer. eCFR's own notes reprint nothing and change nothing; a
+  section a note ADDS keeps its heading. A copy's text is its text as of its edition: words amended in after it (274a.2's
+  new sentence, effective January 13, 2025 by its note, which eCFR prints in the paragraph) are read in a current copy,
+  not in the older edition's note.
 - **A Federal Register citation binds the document itself, not the files that cite it** (K305 + K321; found on an AI
   agent's matter). «91 FR 22952» is the document that begins on page 22952 of volume 91, and a pincite is any page
   inside it - but krokai bound such a citation only by a file NAME holding it or by a text that PRINTS it, and the
