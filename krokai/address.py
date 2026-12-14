@@ -20,17 +20,23 @@ distinction is the whole ethic of this toolkit: for a document that gets filed,
 ``NO_NEARBY_CITATION`` means **do not award a green** - not because something is wrong, but because
 nothing can be verified about an address that was never written down.
 
-ANCHOR-MISS REPAIR, AND WHY IT NEEDS A FLOOR
---------------------------------------------
+ANCHOR-MISS REPAIR, AND WHY IT HAS NO FLOOR OF ITS OWN (K340)
+-------------------------------------------------------------
 When the global search landed in file X but the cited address points at file Y, one possibility is
 that the quotation is fine and the *global anchor* simply found another copy first - the same
 provision is reprinted in several places. So the text is re-tested inside file Y, and if it is
 there, the verdict is repaired to VERIFIED with an explicit note that the previous verdict was an
 anchor miss.
 
-🔴 The repair is gated at 60 characters, contributed by one reviewer. A short stock phrase
-("not substantially justified") can occur by coincidence inside the file at the cited address, and
-without the floor the repair would bless a coincidence.
+🔴 K340: the repair used to start at 60 characters, contributed by one reviewer («a short stock phrase can occur
+by coincidence inside the file at the cited address»), while `check` takes quotations from 45 (`min_quote_length`).
+So a 45-59 character quotation was never looked for at its own address, and FOUND_ELSEWHERE - «NOT in the document
+cited beside it», the detail «the string is NOT there» - stated an absence no search had made. Measured on a real
+petition (private record K340): short Policy Manual phrases, each verbatim in the cited chapter, read red with that
+sentence, beside short quotations the cited file truly lacks. A stock phrase is not a matter of length: longer
+quotations the repair finds at the cited address stand in many files of the corpus too, and the global search
+already calls a 45-character quotation VERIFIED wherever it stands. The repair asks the narrower question - the
+cited files only, the same tiers - of every quotation `check` takes, and FOUND_ELSEWHERE comes only after it.
 
 A FILE THAT ONLY CITES THE RULE IS NOT ITS HOME (K228b)
 -------------------------------------------------------
@@ -285,7 +291,7 @@ def address_check(near_cites, found_path, keymap, packs):
     return out
 
 
-def repair_anchor_miss(quote, addr, corpus, min_len=60):
+def repair_anchor_miss(quote, addr, corpus, min_len=0):
     """Is the quotation actually present in one of the files the address points at?
 
     Returns ``(path, tier)`` where tier is ``"exact"``, ``"dehyph"`` or ``"alnum"`` - the
@@ -305,9 +311,12 @@ def repair_anchor_miss(quote, addr, corpus, min_len=60):
     search met first in a policy manual chapter was accused of standing at the wrong address
     (FOUND_ELSEWHERE) beside a correct citation. Per-file order also let an alnum hit in an early
     file shadow an exact hit in a later one.
+
+    🔴 K340: no floor of its own (`min_len` 0) - every quotation `check` takes is looked for here, so a FOUND_ELSEWHERE
+    that says «NOT there» rests on a search (the module docstring). An empty needle is never «contained».
     """
     n = normalise(quote)
-    if len(n) < min_len:
+    if not n.strip() or len(n) < min_len:
         return None, None
     texts = []
     for path in addr.get("expected_files") or []:
@@ -323,7 +332,7 @@ def repair_anchor_miss(quote, addr, corpus, min_len=60):
     return None, None
 
 
-def _assembled_at_address(quote, addr, corpus, min_len=60):
+def _assembled_at_address(quote, addr, corpus, min_len=0):
     """An ELIDED quotation re-checked inside the files at the cited address: ``check()``'s own
     question (one file holding every fragment, in order) and its own verdict on what the gaps
     hide (``verify.elision_verdict``). Returns ``(path, verdict, detail)`` or ``(None, None, None)``.
@@ -333,7 +342,8 @@ def _assembled_at_address(quote, addr, corpus, min_len=60):
     another document was accused (FOUND_ELSEWHERE) even when its fragments stand in order in the
     cited statute. Measured in a filed petition: «All aliens... who are applicants for
     admission...» beside a correct 8 U.S.C. § 1225(a), found first in the enacting public law.
-    The 60-character floor is the repair's own (a short stock phrase can occur by coincidence).
+    K340: no floor of its own, as `repair_anchor_miss` - the fragments and their gaps are judged as `check()` judges
+    them anywhere in the corpus (`elision_verdict`), only in the cited files.
     """
     n = normalise(prepare_quote(quote))
     parts = ellipsis_parts(n, 10)
@@ -381,8 +391,8 @@ def _held_at_homes(quote, verdict, path, addr, near_cites, far_cites, corpus, ke
 
     1. `check` asked at the rule's own files in force (superseded editions out - `Corpus.only` keeps no superseded
        mark): clean there, or the verdict it read in the other file -> MATCHED, the row unchanged. That keeps a
-       sentence the rule prints too (a reprint, a decision quoting it), a fragment under the repair's 60-character
-       floor, an elided quotation and an altered one of a reprinted rule where they stood.
+       sentence the rule prints too (a reprint, a decision quoting it), a short fragment, an elided quotation and an
+       altered one of a reprinted rule where they stood.
     2. Else a citation of the WIDE ring whose own home is the file the words stand in (K127 item 3: the ring's
        direction): a filed petition quotes a Federal Register preamble under that document's heading and its ±140 ring
        holds only the next heading's CFR citation - accused on the near ring alone, the drafter who cited the right
@@ -557,6 +567,7 @@ def fold(quote, verdict, path, detail, near_cites, corpus, keymap, packs, far_ci
     only = ((", a file that only CITES %s - not the rule's own text -" % "; ".join(addr["names_only"]))
             if addr.get("names_only") else "")
     if verdict in ADDRESS_CLEAN:
+        # K340: said only after the repair above searched the cited files - at every length `check` takes.
         detail = ("found verbatim in «%s»%s but the address printed beside it (%s) points at %s - "
                   "and the string is NOT there%s"
                   % (os.path.basename(path), only or ",", "; ".join(addr["keys"]),

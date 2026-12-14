@@ -23052,6 +23052,91 @@ def suite_k314_effective_date_notes(tmp):
        (sb.get("exists"), sorted(absent), nchk))
 
 
+def suite_k340_short_quote_address(tmp):
+    """K340 (2026-12-14): a quotation of 45-59 characters is looked for in the file its citation names before
+    FOUND_ELSEWHERE says it is not there. The anchor-miss repair started at 60 while `check` takes quotations from 45, so
+    on a real petition short Policy Manual phrases, each verbatim in the cited chapter, read «the string is NOT there»
+    after the global search met them first in a decision quoting the chapter (private record K340). Below: an invented
+    board order (no citation, met first) and the cited part (8 CFR 997, invented) - short quotations it holds, plain and
+    elided, short and long ones it does not hold, a long one it holds."""
+    import json
+    import subprocess as _sp
+    from krokai import address as addr_mod
+    from krokai.normalize import normalise
+
+    r47 = "a mooring permit lapses when the vessel departs"
+    r57 = "the harbor master may extend a mooring permit once a year"
+    asm = "a berth permit is personal ... and may not be sold"
+    g58 = "any berth assignment follows the order of written requests"
+    g69 = "each vessel owner shall keep a current insurance certificate on board"
+    g65 = "no vessel may anchor within the marked channel during night hours"
+    lens = [len(normalise(q)) for q in (r47, r57, asm, g58, g69, g65)]
+    ok("k340: the fixture's quotations measure 47 / 57 / <60 / 58 and 60+ after the product's normalise",
+       lens[0] == 47 and lens[1] == 57 and 45 <= lens[2] < 60 and lens[3] == 58 and min(lens[4:]) >= 60, str(lens))
+
+    class _Text(object):
+        def text_of(self, _p):
+            return "any text at all"
+    ok("k340: an empty quotation is never «contained» in a cited file (the repair has no floor of its own now)",
+       addr_mod.repair_anchor_miss("  ", {"expected_files": ["x.md"]}, _Text()) == (None, None))
+
+    matter = os.path.join(tmp, "k340-matter")
+    out = os.path.join(tmp, "k340-out")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    run = lambda *a: _sp.run([sys.executable, "-m", "krokai"] + list(a), cwd=root, env=env,  # noqa: E731
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    r = run("init", matter)
+    if r.returncode != 0:
+        ok("k340: init failed - the end-to-end pins were skipped", False, r.stderr[-200:])
+        return
+    cf = os.path.join(matter, "casefile.json")
+    cfg_json = json.load(io.open(cf, encoding="utf-8"))
+    cfg_json["citation_packs"] = ["us-federal", "us-immigration"]
+    io.open(cf, "w", encoding="utf-8").write(json.dumps(cfg_json, indent=1))
+    law = os.path.join(matter, "law")
+    io.open(os.path.join(law, "a-harbor-board-order.md"), "w", encoding="utf-8").write(
+        "HARBOR BOARD ORDER. The board quotes its rules: %s. It adds that %s. It writes that a berth permit is personal "
+        "to its holder and may not be sold. It notes that %s. It holds that %s. And %s. End of the order.\n"
+        % (r47, r57, g58, g69, g65))
+    io.open(os.path.join(law, "z-8CFR-part-997.md"), "w", encoding="utf-8").write(
+        "PART 997 - FIXTURE HARBOR RULES\n\n§ 997.1 Scope.\n\n(a) Permits. Under this part %s. (b) Extensions. In a "
+        "storm season %s. (c) Transfers. Under this part a berth permit is personal to its holder and may not be sold. "
+        "(d) Insurance. Under this part %s.\n\n§ 997.2 Berths.\n\n(a) Order. The harbor office assigns each berth.\n"
+        % (r47, r57, g69))
+    gap = "This paragraph is our own prose; it keeps each citation out of its neighbours' rings. " * 2
+    io.open(os.path.join(matter, "case", "draft.md"), "w", encoding="utf-8").write(
+        "".join('Under 8 CFR 997.1, "%s".\n\n%s\n\n' % (q, gap) for q in (r47, r57, asm, g58, g69, g65)))
+    r = run("check", "--dir", matter, "--out", out)
+    try:
+        rows = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))["rows"]
+    except (OSError, ValueError) as exc:
+        ok("k340: check wrote no result.json - the end-to-end pins were skipped", False,
+           "%s %s" % (type(exc).__name__, (r.stderr or r.stdout)[-300:]))
+        return
+    by = {}
+    for row in rows:
+        for key, q in (("r47", r47), ("r57", r57), ("asm", asm), ("g58", g58), ("g69", g69), ("g65", g65)):
+            if normalise(row["quote"]).startswith(normalise(q)[:20]):
+                by[key] = (row["verdict"], (row.get("address") or {}).get("status"),
+                           os.path.basename(row.get("where") or ""), row.get("detail") or "")
+    home = "z-8CFR-part-997.md"
+    for key, n in (("r47", 47), ("r57", 57)):
+        ok("k340: a %d-character quotation verbatim in its cited part, met first in another file: VERIFIED + MATCHED "
+           "there (was FOUND_ELSEWHERE «the string is NOT there»)" % n,
+           by.get(key, ("",) * 4)[:3] == ("VERIFIED", "MATCHED", home), str(by.get(key)))
+    ok("k340: a short ELIDED quotation whose fragments stand in order in its cited part: ASSEMBLED + MATCHED there "
+       "(was FOUND_ELSEWHERE)", by.get("asm", ("",) * 4)[:3] == ("ASSEMBLED", "MATCHED", home), str(by.get("asm")))
+    g = by.get("g58", ("",) * 4)
+    ok("k340: a 58-character quotation its cited part does NOT hold is still FOUND_ELSEWHERE «the string is NOT "
+       "there» - now after a search", g[0] == "FOUND_ELSEWHERE" and g[1] == "MISMATCH" and "NOT there" in g[3], str(g))
+    ok("k340: a quotation of 60+ characters its cited part holds: VERIFIED + MATCHED (unchanged)",
+       by.get("g69", ("",) * 4)[:3] == ("VERIFIED", "MATCHED", home), str(by.get("g69")))
+    g = by.get("g65", ("",) * 4)
+    ok("k340: a quotation of 60+ characters its cited part does not hold: FOUND_ELSEWHERE (unchanged)",
+       g[0] == "FOUND_ELSEWHERE" and "NOT there" in g[3], str(g))
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -28182,6 +28267,7 @@ def main():
         suite_k306_running_heads(tmp)
         suite_k254_lettered_parts(tmp)
         suite_k314_effective_date_notes(tmp)
+        suite_k340_short_quote_address(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)

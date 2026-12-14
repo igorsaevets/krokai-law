@@ -66,6 +66,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A quotation of 45-59 characters is looked for at its cited address before krokai says it is not there** (K340).
+  `check` takes quotations from 45 characters, but the repair that re-tests a quotation inside the file its citation
+  names started at 60. In between, a correct and correctly cited quotation that the global search met first in
+  another document - a decision quoting the Policy Manual - read `FOUND_ELSEWHERE`, «and the string is NOT there»,
+  while the cited chapter held it word for word: an absence no search had made, on a real petition's short Policy
+  Manual phrases. The 60-character floor guarded against a stock phrase standing in the cited file by coincidence,
+  but a stock phrase is not a matter of length: longer quotations the repair finds stand in many files too, and the
+  global search already calls a 45-character quotation verified wherever it stands. The repair (and its elided twin)
+  now searches every quotation `check` takes, with the same tiers; a short quotation the cited file does not hold
+  still reads `FOUND_ELSEWHERE`, now after a search. Quotations of 60 characters or more are unchanged.
 - **A CFR section ends where its effective-date note reprints it** (K314). The CFR annual edition prints, after a
   section amended with a later effective date, «EFFECTIVE DATE NOTE: ... the revised text is set forth as follows: §
   274a.2 Verification of identity and employment authorization (b) * * * (1) * * * (vii) ...» - the amended paragraphs,

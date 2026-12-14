@@ -441,15 +441,19 @@ the rule on disk, words found only in the citing document, quoted under the rule
 `FOUND_ELSEWHERE`, the document named as one that only cites the rule — unless the rule's own file holds
 the words too, or a citation in the wider ±400-character ring names the document they stand in.
 
-### Anchor-miss repair, and its floor
+### Anchor-miss repair, at every length `check` takes
 
 If the global search landed in file X while the cited address points at file Y, the text is re-tested
 inside Y. If it is there, the verdict is repaired with an explicit note that the previous one was an
 anchor miss.
 
-🔴 **Gated at 60 characters**, contributed by one reviewer: a short stock phrase can occur by
-coincidence inside the file at the cited address, and without the floor the repair would bless a
-coincidence.
+🔴 **No floor of its own (K340).** The repair used to start at 60 characters - one reviewer's guard
+against a short stock phrase standing in the cited file by coincidence - while `check` takes quotations
+from 45. Between the two, a quotation was never looked for at its own address, and `FOUND_ELSEWHERE`
+said the words were NOT there anyway. On a real petition, correct short Policy Manual quotations read
+red that way. A stock phrase is not a matter of length (longer quotations the repair finds stand in
+many files too), so every quotation `check` takes is now searched at its cited address, with the same
+tiers, before `FOUND_ELSEWHERE` says it is not there.
 
 🔴 **The first build of this layer accused the innocent** — it bound quotations to citations within
 ±400 characters and to citations *inside* the quotation itself. It was recalibrated and the whole run
