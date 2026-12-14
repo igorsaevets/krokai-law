@@ -23384,6 +23384,193 @@ def suite_k278_every_place(tmp):
        and sum(1 for r in res.get("rows") or () if r["quote"] == qn) == 1, (r_n.get("verdict"), len(r_n.get("sites") or ())))
 
 
+K359_PINS = (
+    "k359 P1: an old decision under EOIR's own number («2950.txt», no «Cite as» running head), cited «91 I&N Dec. 120» "
+    "alone: VERIFIED + MATCHED there (was ADDRESS_NOT_IN_CORPUS)",
+    "k359 P2: a caption «In re X, Petitioner»: «Matter of X» alone is MATCHED at the decision's file",
+    "k359 P3: a footnote before the caption, a given name before the surname: «Matter of Surname» alone is MATCHED (the "
+    "«Cite as» running head bound only the I&N citation)",
+    "k359 P4: a copy opening with a provenance line before page 1: «Matter of X» alone is MATCHED (its title line stood "
+    "past character 120)",
+    "k359 P5: words the cited decision does not hold, the decision on disk under EOIR's number: NOT_FOUND «IS on disk», "
+    "never «not checked ... Download it» (was NO_SOURCE_ON_DISK)",
+    "k359 P6: the decisions block prints no «not in your sources» line for a decision on disk under EOIR's number",
+    "k359 N1: a decision CITED as «Matter of X, Interim Decision #N» at the top of another document never makes it X",
+    "k359 N2: a number whose decision the page's caption does not name (a misread number) binds nothing",
+    "k359 N3: a list whose first «Interim Decision #N» stands past the page-1 head is not the decision it lists",
+    "k359 N4: a number written without «#» (a citation's form) at the top of a page binds nothing",
+    "k359 P7: a caption of initials the reader glued to the next line («Q-T-In Exclusion Proceedings»): «Matter of Q-T-» "
+    "alone is MATCHED at the decision's file",
+    "k359 N5: a number EOIR's list gives to two decisions binds neither",
+    "k359 N6: a decision known by its number is not the home of ANOTHER first page of its volume",
+    "k359 N7: a decision known by its number is not the home of a «Matter of» name that is not its party",
+)
+
+
+def suite_k359_eoir_own_id(tmp):
+    """K359 + K043e (2026-12-14): a decision is known by the «Interim Decision #N» EOIR prints at the top of its own
+    page, EOIR's list and the caption beside it. `check` knew a decision only by its file name, a «Cite as» running head
+    or a title line in its first 120 characters (K104), so a decision kept under EOIR's own name («2950.pdf», «dl.pdf»)
+    stayed «not in your sources» - for its I&N citation when its volume prints none (8-22), for «Matter of X» when a
+    footnote, an «In re» caption, a given name or a copy's provenance line came first (private record K359: on a real
+    agent's matter «Download it ... this is not a pass» about a decision on disk). FICTIONAL index (`eoir.use`, volumes
+    91-95, invented parties) and invented text; in-process like K043b, so the index reaches the binding."""
+    import contextlib
+    import json as _json
+    from krokai.address import KeyMap
+    from krokai.citations import load_packs
+    from krokai.cli import main as cli_main
+    from krokai.config import load as load_cfg
+    from krokai.corpus import corpus_for
+    from krokai.normalize import normalise
+    from krokai import eoir
+
+    QA = "a freight broker that never takes possession of the goods is not a carrier under the statute"
+    QB = "a respondent who returns home for a single day has not abandoned the residence held before"
+    QC = "an orchard cooperative may petition for a member who manages the packing house all season"
+    QD = "the Board looked to the totality of the record rather than to any single factor alone"
+    QE = "the mill's ledger alone cannot establish the beneficiary's managerial authority over staff"
+    QF = "a carrier license is conclusive proof of the company's intent to carry goods across state lines"
+    QM = "a seasonal worker's admission ends on the last day of the harvest contract and not after it"
+    QW = "the stable's records must show the trainer supervised at least two grooms during the season"
+    QT = "an applicant who withdraws the application at the border has not been admitted for any purpose"
+    QL = "a motion filed one day late is untimely even when the delay was caused by the mail"
+    QA2 = "a broker's commission does not make the broker the owner of the freight it arranges"
+    QA3 = "a carrier must hold its own license for every route on which it moves the cargo"
+    packs = load_packs(["us-immigration", "us-federal"])
+    want = {"91 I&N Dec. 120": ("indec", "91", "120"), "Matter of Meridale Orchards": ("matter", "meridale"),
+            "Matter of Zorvath": ("matter", "zorvath"), "Matter of Osterly Mills": ("matter", "osterly"),
+            "Matter of Bellweather": ("matter", "bellweather"), "92 I&N Dec. 310": ("indec", "92", "310"),
+            "Matter of Wyndham Stables": ("matter", "wyndham"), "Matter of Q-T-": ("matter", "q-t-"),
+            "95 I&N Dec. 10": ("indec", "95", "10"), "91 I&N Dec. 140": ("indec", "91", "140"),
+            "Matter of Pembrook": ("matter", "pembrook")}
+    got = {c: packs.keys([c]) for c in want}
+    ok("k359 premise: the fixture's citations read as the keys the pins name, and every quotation is 60+ characters "
+       "after the product's normalise (green)",
+       all(set(got[c]) == {k} for c, k in want.items()) and min(len(normalise(q)) for q in (QA, QB, QC, QD, QE, QF, QM, QW, QT, QL, QA2, QA3))
+       >= 60, str(got))
+
+    def row(vol, page, name, trib, year, id_):
+        return {"vol": vol, "page": page, "name": name, "tribunal": trib, "year": year, "id": id_,
+                "pdf": "/eoir/vll/intdec/vol%d/%s.pdf" % (vol, id_), "note": "", "lists": "V", "other": "", "flags": "",
+                "inner": "%s %s" % (trib, year)}
+    idx = eoir.Index([row(91, 120, "TAMARACK FREIGHT, INC.", "Comm.", "1984", "2950"),
+                      row(92, 77, "MERIDALE ORCHARDS", "Assoc. Comm.", "1998", "3355"),
+                      row(92, 300, "BELLWEATHER", "BIA", "1997", "3340"),
+                      row(92, 310, "CRANSTONE", "BIA", "1997", "3341"),
+                      row(92, 350, "WYNDHAM STABLES", "BIA", "1997", "3350"),
+                      row(93, 410, "ZORVATH", "BIA", "2019", "3990"),
+                      row(94, 55, "OSTERLY MILLS", "Assoc. Comm.", "2020", "4012"),
+                      row(92, 400, "Q-T-", "BIA", "1999", "3360"),
+                      row(95, 10, "LASTLY", "BIA", "2021", "4300"), row(95, 20, "LATERLY", "BIA", "2021", "4300")],
+                     ["built: 2026-12-14", "volumes read: 91-95"])
+    pad = " ".join("Paragraph %d of this invented decision keeps it above every floor." % i for i in range(12))
+    fix = "FIXTURE TEXT, invented for krokai's self-test - not any decision's words."
+    files = {
+        "2950.txt": "Interim Decision #2950\nMATTER OF TAMARACK FREIGHT, INC.\nIn Visa Petition Proceedings\nDecided by "
+                    "the Commissioner March 3, 1984\n%s The Commissioner wrote that %s. He added that %s. And that %s. %s\n"
+                    "Interim Decision #2950\n%s\n" % (fix, QA, QA2, QA3, pad, pad),
+        "3360.txt": "Interim Decision #3360\nMATTER OF Q-T- \nIn Exclusion Proceedings\nDecided by the Board "
+                    "October 5, 1999\n%s The Board wrote that %s. %s\n" % (fix, QT, pad),
+        "4300.txt": "Interim Decision #4300\nMATTER OF LASTLY\nIn Removal Proceedings\nDecided by the Board "
+                    "January 12, 2021\n%s The Board wrote that %s. %s\n" % (fix, QL, pad),
+        "3355.txt": "Interim Decision #3355\nIn re MERIDALE ORCHARDS, Petitioner\nIn Visa Petition Proceedings\nDecided "
+                    "by the Associate Commissioner June 9, 1998\n%s The Associate Commissioner wrote that %s. %s\n"
+                    % (fix, QC, pad),
+        "dl.txt": "Cite as 93 I&N Dec. 410 (BIA 2019) Interim Decision #3990\n1 FIXTURE FOOTNOTE: this decision was "
+                  "first issued as an order and later designated as a precedent; in the text a PDF reader extracts the "
+                  "footnote stands before the caption, as on the pages this fixture imitates.\nMatter of Ada ZORVATH, "
+                  "Respondent\nDecided May 2, 2019\nBoard of Immigration Appeals\n%s The Board wrote that %s. %s\n"
+                  % (fix, QB, pad),
+        "shelf-4012.txt": "SOURCE: https://www.justice.gov/eoir/vll/intdec/vol94/4012.pdf\nFETCHED: 2026-01-05T10:00:00 "
+                          "by an assistant's own script, a copy and not a krokai download\n\n[page 1]\nInterim Decision "
+                          "#4012\nMATTER OF OSTERLY MILLS\nIn Visa Petition Proceedings\nDecided by the Associate "
+                          "Commissioner April 4, 2020\n%s The Associate Commissioner wrote that %s. %s\n" % (fix, QE, pad),
+        "aao-dismissal-2019.txt": "U.S. Citizenship and Immigration Services - Non-Precedent Decision of the "
+                                  "Administrative Appeals Office - Appeal of a Service Center Decision (fixture)\nThe "
+                                  "Director relied on Matter of Bellweather, Interim Decision #3340 (BIA 1997), where the "
+                                  "Board wrote that %s. Matter of Bellweather has been followed since, and we follow it "
+                                  "here. %s %s\n" % (QD, fix, pad),
+        "3341.txt": "Interim Decision #3341\nMATTER OF HALVERSEN\nIn Exclusion Proceedings\nDecided by the Board "
+                    "August 8, 1997\n%s The Board wrote that %s. %s\n" % (fix, QM, pad),
+        "decisions-list.md": "# Decisions on this shelf\n\n%s\n\n| File | First line |\n|---|---|\n| 2950.txt | Interim "
+                             "Decision #2950 MATTER OF TAMARACK FREIGHT, INC. In Visa Petition Proceedings |\n"
+                             % (("This list was typed by hand from the first line of each file on the shelf, so that a "
+                                 "reader can see at a glance which decision each file holds. ") * 5),
+        "board-order-2017.txt": "ORDER OF THE FIXTURE LICENSING BOARD, entered for krokai's self-test; it cites a "
+                                "decision by number in the form a citation takes, without the sign.\nInterim Decision "
+                                "3350\nMatter of WYNDHAM STABLES\nThe board wrote that %s. %s %s\n" % (QW, fix, pad),
+    }
+    root = os.path.join(tmp, "k359m")
+    os.makedirs(os.path.join(root, "law"))
+    os.makedirs(os.path.join(root, "case"))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+        "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+        "citation_packs": ["us-immigration", "us-federal"]}))
+    for name, text in files.items():
+        io.open(os.path.join(root, "law", name), "w", encoding="utf-8", newline="\n").write(text)
+    gap = "This paragraph is our own prose; it keeps each citation out of its neighbours' rings. " * 2
+    paras = ['As the Commissioner held in 91 I&N Dec. 120, "%s".' % QA,
+             'In Matter of Meridale Orchards, the agency held that "%s".' % QC,
+             'In Matter of Zorvath, the Board held that "%s".' % QB,
+             'In Matter of Osterly Mills, the agency held that "%s".' % QE,
+             'The Commissioner also wrote, 91 I&N Dec. 120, that "%s".' % QF,
+             'In Matter of Bellweather, the Board wrote that "%s".' % QD,
+             'In 92 I&N Dec. 310, the Board wrote that "%s".' % QM,
+             'In Matter of Wyndham Stables, the board wrote that "%s".' % QW,
+             'In Matter of Q-T-, the Board held that "%s".' % QT,
+             'In 95 I&N Dec. 10, the Board wrote that "%s".' % QL,
+             'In 91 I&N Dec. 140, the Commissioner wrote that "%s".' % QA2,
+             'In Matter of Pembrook, the Commissioner wrote that "%s".' % QA3]
+    io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(
+        "# Letter (fixture)\n\n" + ("\n\n%s\n\n" % gap).join(paras) + "\n")
+    out = os.path.join(tmp, "k359o")
+    eoir.use(idx)
+    try:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli_main(["check", "--dir", root, "--out", out])
+        console = buf.getvalue()
+        try:
+            res = _json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            for name in K359_PINS:
+                ok(name, False, "check wrote no result.json: %s %s" % (type(exc).__name__, console[-300:]))
+            return
+        by = {}
+        for r in res.get("rows") or ():
+            for key, q in (("A", QA), ("B", QB), ("C", QC), ("D", QD), ("E", QE), ("F", QF), ("M", QM), ("W", QW),
+                           ("T", QT), ("L", QL), ("A2", QA2), ("A3", QA3)):
+                if normalise(r["quote"]).startswith(normalise(q)[:30]):
+                    by[key] = (r["verdict"], (r.get("address") or {}).get("status"),
+                               os.path.basename(r.get("where") or ""), r.get("detail") or "")
+        blank = ("",) * 4
+        ok(K359_PINS[0], by.get("A", blank)[:3] == ("VERIFIED", "MATCHED", "2950.txt"), str(by.get("A")))
+        ok(K359_PINS[1], by.get("C", blank)[:3] == ("VERIFIED", "MATCHED", "3355.txt"), str(by.get("C")))
+        ok(K359_PINS[2], by.get("B", blank)[:3] == ("VERIFIED", "MATCHED", "dl.txt"), str(by.get("B")))
+        ok(K359_PINS[3], by.get("E", blank)[:3] == ("VERIFIED", "MATCHED", "shelf-4012.txt"), str(by.get("E")))
+        f = by.get("F", blank)
+        ok(K359_PINS[4], f[0] == "NOT_FOUND" and "IS on disk" in f[3] and "Download it" not in f[3], str(f))
+        cites = (res.get("decisions") or {}).get("cites") or []
+        c120 = [c.get("on_disk") for c in cites if (c.get("vol"), c.get("page")) == (91, 120)]
+        ok(K359_PINS[5], c120 and all(x is True for x in c120) and "not in your sources: 91 I&N Dec. 120" not in console,
+           "%s | %s" % (c120, console[console.find("Decisions cited"):][:500]))
+        ok(K359_PINS[6], by.get("D", blank)[:2] == ("VERIFIED", "ADDRESS_NOT_IN_CORPUS"), str(by.get("D")))
+        ok(K359_PINS[7], by.get("M", blank)[:2] == ("VERIFIED", "ADDRESS_NOT_IN_CORPUS"), str(by.get("M")))
+        corpus = corpus_for(load_cfg(root), quiet=True)
+        homes = sorted(os.path.basename(p) for p in KeyMap(corpus, packs).resolve(("indec", "91", "120")))
+        ok(K359_PINS[8], "decisions-list.md" in [os.path.basename(p) for p in corpus.paths]
+           and "decisions-list.md" not in homes, str(homes))
+        ok(K359_PINS[9], by.get("W", blank)[:2] == ("VERIFIED", "ADDRESS_NOT_IN_CORPUS"), str(by.get("W")))
+        ok(K359_PINS[10], by.get("T", blank)[:3] == ("VERIFIED", "MATCHED", "3360.txt"), str(by.get("T")))
+        ok(K359_PINS[11], by.get("L", blank)[:2] == ("VERIFIED", "ADDRESS_NOT_IN_CORPUS"), str(by.get("L")))
+        ok(K359_PINS[12], by.get("A2", blank)[:2] == ("VERIFIED", "ADDRESS_NOT_IN_CORPUS"), str(by.get("A2")))
+        ok(K359_PINS[13], by.get("A3", blank)[:2] == ("VERIFIED", "ADDRESS_NOT_IN_CORPUS"), str(by.get("A3")))
+    finally:
+        eoir.use(None)
+
+
 def suite_k228b_strict_home(tmp):
     """K228b (2026-12-11): a quotation found only in a file that CITES the rule - a decision, a Federal Register rule -
     read MATCHED under the rule's citation, because the pack binds a CFR part (a U.S.C. section) to any file that cites
@@ -26330,9 +26517,11 @@ def suite_k185_operator_edge(tmp):
 # install layout in `layout`, the exhibit-id grammar in `exhibit_ids`, the USC <-> INA map in `citations` - and
 # `suggest` placed in the text model (it makes no request; it imports `eoir` and `citations`). The baseline is EMPTY:
 # every upward import is red now, and with imports inside functions counted the only cycle is cli <-> selftest.
+# K359 (2026-12-14): EOIR's list as data (`eoir_index`: the index, the names, a decision's own number) moved out of
+# `eoir` into the primitives - `citations` binds a decision's file by the «Interim Decision #N» it prints through it.
 IMPORT_LAYERS = (
-    ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "held", "layout", "markers",
-                    "normalize", "placeholders", "sentinel", "verdicts", "walker")),
+    ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "eoir_index", "held", "layout",
+                    "markers", "normalize", "placeholders", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
@@ -28517,6 +28706,7 @@ def main():
         suite_k340_short_quote_address(tmp)
         suite_k342b_law_flags(tmp)
         suite_k278_every_place(tmp)
+        suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)
         suite_k265b_petition_categories(tmp)
         suite_k266b_petition_workspace(tmp)

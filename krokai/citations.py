@@ -485,6 +485,9 @@ def _rule_holds(rule, flat, sep, body, head, groups):
     where = rule.get("where", "filename_flat")
     if where == "own_pages":                        # K305: a Federal Register document's own pages (`fr_pages`)
         return fr_own(groups, body)
+    if where == "eoir_id":                          # K359: a decision by the number its own page prints (`own_row`)
+        from .eoir_index import file_is
+        return file_is(groups, body, rule.get("compare"))
     hay = {"filename_flat": flat, "body": body, "body_head": head}.get(where, flat)
     # 🔴 K104 (2026-11-30): `body_top` - the first `chars` characters of the text (300 by default), where a decision
     # names ITSELF (a slip opinion's caption, a reporter page's title). `body_head` (8 000) is too wide for that: an

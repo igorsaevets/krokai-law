@@ -66,6 +66,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A decision kept under EOIR's own file name is known by its citation** (K359, K043e). `check` knew a decision's
+  file by its name («V-I-N-Dec-P.pdf»), a «Cite as V I&N Dec. P» running head or a «Matter of X» caption in its
+  first 120 characters. EOIR's PDFs of volumes 8-22 print no «Cite as», and `fetch` keeps a decision under EOIR's own
+  file name («NNNN.pdf», «dl.pdf»): of 29 decisions `fetch` downloaded, 16 were unknown to their I&N citation and 11
+  to their «Matter of X» - a footnote or a headnote before the caption, «In re X», a given name before the surname, a
+  copy's provenance line. The drafter read «not in your sources ... Download it» about a file on disk, and a quotation
+  from it was not checked there. Now a file IS the decision when its first «Interim Decision #N» - the number EOIR
+  prints at the top of every page - starts in its first 600 characters with no «Matter of» / «In re» just before it,
+  EOIR's list names one decision for N, and a caption after it names that decision's party. A citation's «Interim
+  Decision #N», a later page's number, a list of decisions, an ID EOIR gives two decisions or a caption naming
+  another party binds nothing; a page 1 without the running head still needs the rename `fetch` prints. EOIR's list as
+  data (the index, the names, a decision's own number) moved from `eoir` to a new module, `eoir_index`, a layer down,
+  so the citation rules can read it; `eoir` re-exports every name.
 - **A quotation is read at every place a file quotes it** (K278). Since K277 a quotation was read at the first
   place the file quoted it, one site per file: whatever the drafter printed beside its second place - another
   citation, a pincite, an exhibit id - went unchecked, and a letter kept as sections read a quotation repeated

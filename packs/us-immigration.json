@@ -137,7 +137,9 @@
             {"pattern": "\\bcite\\s+as\\s+{g1}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*{g2}\\b", "min_count": 1}]},
           {"_what": "K104: a title line in the first 120 characters («Matter of Chawathe, 25 I&N Dec. 369 (AAO 2010)») - a copy without EOIR's running head; 120 keeps out a headnote that cites another decision (see the matter shape below).",
            "where": "body_top", "chars": 120, "regex_all": [
-            {"pattern": "\\b{g1}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*{g2}\\b", "min_count": 1}]}
+            {"pattern": "\\b{g1}\\s*I\\s?&\\s?N\\s*Dec\\.?\\s*{g2}\\b", "min_count": 1}]},
+          {"_what": "K359 + K043e (2026-12-14): the «Interim Decision #N» EOIR prints at the top of the decision's own page, read through EOIR's list (`krokai/eoir_index.py` `own_row`: the text's first such number, a caption after it naming EOIR's party). Volumes 8-22 print no «Cite as», so a decision kept under EOIR's own file name («NNNN.pdf») was never known by its citation.",
+           "where": "eoir_id", "compare": "vol_page"}
         ]
       }
     },
@@ -160,7 +162,9 @@
           {"_what": "K104: the decision's OWN caption «Matter of CHAWATHE, Applicant» / «…, Respondent»; a citing decision writes «Matter of Chawathe, 25 I&N Dec. …».",
            "where": "body", "regex_all": [{"pattern": "\\bmatter\\s+of\\s+{g1}(?![A-Za-z])[^,\\n]{0,40},\\s*(?:respondents?|applicants?|petitioners?|beneficiar(?:y|ies)|appellants?)\\b", "min_count": 1}]},
           {"_what": "K104: «Matter of X» in the first 120 characters - a title line. 120, not 300: an older decision's headnote starts within its first 300 characters and cites other decisions there (Matter of Harutunian, 14 I&N Dec. 583, names «Matter of B-» at character 158). `(?![A-Za-z])`, not `\\b`, after the name: the Board's anonymised names end in a hyphen («Matter of D-R-,»), where `\\b` never matches.",
-           "where": "body_top", "chars": 120, "regex_all": [{"pattern": "\\bmatter\\s+of\\s+{g1}(?![A-Za-z])", "min_count": 1}]}
+           "where": "body_top", "chars": 120, "regex_all": [{"pattern": "\\bmatter\\s+of\\s+{g1}(?![A-Za-z])", "min_count": 1}]},
+          {"_what": "K359 + K043e (2026-12-14): the decision's own «Interim Decision #N» (see the indec shape above), EOIR's party for N agreeing with the name. A footnote or a headnote before the caption, «In re X», a given name before the surname («Matter of Ada X») or a copy's provenance line put the caption out of the rules above.",
+           "where": "eoir_id", "compare": "name"}
         ]
       }
     },

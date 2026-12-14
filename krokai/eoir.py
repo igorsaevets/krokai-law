@@ -34,17 +34,19 @@ parsing; the shipped file names every page it was built from, with its sha256, s
 from __future__ import annotations
 
 import bisect
-import difflib
 import html
 import os
 import re
-import unicodedata
+
+from .eoir_index import (  # noqa: F401 - K359: EOIR's list as data lives a layer down, re-exported here
+    DATA_FILE, Index, OWN_CAPTION_HEAD, OWN_ID_HEAD, _HYPHENS, _INITIALS, _STOP,
+    _caption_names, _close, _fold, _initials, _parse_vols, _parties, _tokens,
+    file_is, load, names_agree, own_row, read_tsv, use)
 
 __all__ = ["parse_page", "build", "write_tsv", "read_tsv", "Index", "load", "use", "tribunal", "names_agree",
            "cite_check", "caption", "pdf_url", "DATA_FILE", "scan", "groups", "say", "print_block", "report_md",
            "suggestion", "families", "download_notes"]
 
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "eoir-decisions.tsv")
 BASE = "https://www.justice.gov"
 COLUMNS = ("vol", "page", "name", "tribunal", "year", "id", "pdf", "note", "lists", "other", "flags")
 
@@ -237,75 +239,7 @@ def parse_page(html_text, list_kind):
 
 
 # ------------------------------------------------------------------------------------------------ names, tribunals
-_HYPHENS = {ord(c): "-" for c in (chr(0x2010), chr(0x2011))}     # EOIR's volume 27-28 pages: «R‑A‑F‑» (U+2011)
-
-
-def _fold(s):
-    s = unicodedata.normalize("NFKD", s or "").translate(_HYPHENS)
-    return "".join(c for c in s if not unicodedata.combining(c)).casefold()
-
-
-_STOP = {"matter", "of", "in", "re", "the", "inc", "llc", "ltd", "corp", "corporation", "co", "company", "and",
-         "petitioner", "respondent", "applicant", "beneficiary", "et", "al",
-         "superseded", "overruled", "vacated", "modified", "reversed", "withdrawn"}     # K043f: a status is no name
-_INITIALS = re.compile(r"^(?:[a-z]{1,3}-)+[a-z]{0,3}-?$")
-
-
-def _tokens(name):
-    t = re.sub(r"^\s*(?:matter\s+of|in\s+re)\s+", "", _fold(name))
-    return [w for w in re.findall(r"[a-z0-9][a-z0-9'\-]*", t) if w not in _STOP]
-
-
-def _initials(name):
-    words = _tokens(name)
-    return bool(words) and all(_INITIALS.match(w) for w in words)
-
-
-def _close(x, y):
-    """One word against another: equal, one the start of the other («SOFFIC» / «Soffici»), or a misspelling of it
-    («MOGARRABI» on EOIR's list for Matter of Mogharrabi; «GHUNAM» / Ghunaim) - ratio 0.8 on words of 5+ letters."""
-    if x == y:
-        return True
-    if min(len(x), len(y)) < 5:
-        return False
-    return x.startswith(y) or y.startswith(x) or difflib.SequenceMatcher(None, x, y).ratio() >= 0.8
-
-
-def _parties(name):
-    """A name of initials as its parties' letters: «Y-L-, A-G- & R-S-R-» -> ['yl', 'ag', 'rsr']."""
-    t = re.sub(r"^\s*(?:matter\s+of|in\s+re)\s+", "", _fold(name))
-    out = []
-    for chunk in re.split(r"[,;&]|\band\b", t):
-        letters = "".join(w for w in re.findall(r"[a-z]+", chunk) if w not in _STOP)
-        if letters:
-            out.append(letters)
-    return out
-
-
-def names_agree(draft, listed):
-    """Is the drafter's «Matter of X» plausibly EOIR's caption at that address? -> True, False, or None when there is
-    nothing to compare (a name with no word; initials against a full name). Lenient on purpose: a short name
-    («Matter of Alpha» for «ALPHA GAMMA CENTER») agrees; a name with no word in common does not. Initials compare
-    PARTY by party («D-R-» is not «C-R-»; «Y-L-» for «Y-L-, A-G- & R-S-R-» agrees - the draft names the first party).
-    K043f (the K043b panel): «S-C-Y-» agreed with «S-» (a letter prefix) and «Wu» with «LI» - a name with no word of 3+
-    letters was waved through unread (48 of EOIR's rows have none: NG, KO, WU, LI, HO …); now such a name is compared
-    word for word."""
-    if not _tokens(draft) or not _tokens(listed):
-        return None
-    di, li = _initials(draft), _initials(listed)
-    if di or li:
-        if di != li:
-            return None
-        a, b = _parties(listed), _parties(draft)
-        n = min(len(a), len(b))
-        return bool(n) and a[:n] == b[:n]
-    parts = lambda ws: ws | {p for w in ws for p in w.split("-") if len(p) >= 3}       # noqa: E731
-    da = parts({w for w in _tokens(draft) if len(w) >= 3})
-    lb = parts({w for w in _tokens(listed) if len(w) >= 3})
-    if da and lb:
-        return any(_close(x, y) for x in da for y in lb)
-    return bool(set(_tokens(draft)) & set(_tokens(listed)))
-
+# The names (`_fold`, `_tokens`, `names_agree` ...) live in `eoir_index` since K359, imported above.
 
 # EOIR's labels (census 2026-12-01: BIA 2 742, Reg. Comm. 155, D.D. 114, A.G. 89, R.C. 63, A.C. 54, Comm. 49 …, AAO
 # 12) and a drafter's spellings, to one word each. The legacy INS officers are ONE family: EOIR's two lists disagree
@@ -546,106 +480,6 @@ def write_tsv(rows, meta_lines, path):
             f.write("\t".join(_clean(r.get(c, "")) for c in COLUMNS + ("inner",)) + "\n")
 
 
-def read_tsv(path):
-    meta, rows, header = [], [], None
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.rstrip("\r\n")                  # a checkout that wrote CRLF keeps no «\r» in the last column
-            if line.startswith("# "):
-                meta.append(line[2:])
-            elif header is None:
-                header = line.split("\t")
-            elif line:
-                cells = line.split("\t")
-                r = dict(zip(header, cells + [""] * (len(header) - len(cells))))
-                r["vol"], r["page"] = int(r["vol"]), int(r["page"])
-                rows.append(r)
-    return rows, meta
-
-
-# ------------------------------------------------------------------------------------------------ the index
-class Index(object):
-    """Lookups by (volume, first page). `volumes` = the volume numbers whose list was READ when this was built - a
-    volume outside it is «not checked», never «not found»."""
-
-    def __init__(self, rows, meta=(), volumes=None, built=""):
-        self.rows, self.meta = rows, list(meta)
-        self.by, self.by_id, self.firsts, self.unpaged, self.ids, self.by_pdf = {}, {}, {}, {}, {}, {}
-        for r in rows:
-            if (r.get("id") or "").isdigit():
-                self.by_id[(r["vol"], int(r["id"]))] = r
-            if not r["page"]:                           # K043f: EOIR printed no first page of its own (A4)
-                self.unpaged.setdefault(r["vol"], []).append(r)
-                continue
-            self.by.setdefault((r["vol"], r["page"]), []).append(r)
-            if (r.get("id") or "").isdigit():
-                self.ids.setdefault(r["vol"], []).append((int(r["id"]), r["page"]))
-            if r.get("pdf"):
-                self.by_pdf.setdefault(r["pdf"], []).append(r)
-        for (v, p) in self.by:
-            self.firsts.setdefault(v, []).append(p)
-        for d in (self.firsts, self.ids):
-            for v in d:
-                d[v].sort()
-        vols = volumes
-        if vols is None:
-            for m in self.meta:
-                if m.startswith("volumes read: "):
-                    vols = _parse_vols(m[len("volumes read: "):])
-        self.volumes = set(vols if vols is not None else self.firsts)
-        self.built = built or next((m[len("built: "):] for m in self.meta if m.startswith("built: ")), "")
-
-    def lookup(self, vol, page):
-        """-> (status, rows, neighbour). status: «listed» · «ambiguous» · «id as page» · «not a first page» ·
-        «newer» · «before the lists» · «unread»."""
-        if vol not in self.volumes:
-            if self.volumes and vol > max(self.volumes):
-                return "newer", [], None
-            if self.volumes and vol < min(self.volumes):
-                return "before the lists", [], None
-            return "unread", [], None
-        hit = self.by.get((vol, page))
-        if hit:
-            return ("ambiguous" if len(hit) > 1 else "listed"), hit, None
-        if (vol, page) in self.by_id:                   # «20 I&N Dec. 3117»: EOIR's own headnotes cite ID numbers so
-            return "id as page", [self.by_id[(vol, page)]], None
-        cand = self.unpaged_at(vol, page)
-        if cand:
-            return "unpaged", cand, None
-        firsts = self.firsts.get(vol, [])
-        if vol == max(self.volumes) and (not firsts or page > firsts[-1]):
-            return "newer", [], (self.by[(vol, firsts[-1])][0] if firsts else None)
-        i = bisect.bisect_left(firsts, page) - 1
-        return "not a first page", [], (self.by[(vol, firsts[i])][0] if i >= 0 else None)
-
-    def unpaged_at(self, vol, page):
-        """K043f (A4): the decisions of `vol` EOIR prints with no first page whose place by ID - between the listed
-        decisions with the nearest IDs below and above - holds `page`; each a copy with `between` = (low, high page)."""
-        out, ids = [], self.ids.get(vol, [])
-        for u in self.unpaged.get(vol, []):
-            if not (u.get("id") or "").isdigit():
-                continue
-            i = bisect.bisect_left(ids, (int(u["id"]), 0))
-            lo, hi = (ids[i - 1][1] if i > 0 else 0), (ids[i][1] if i < len(ids) else None)
-            if lo < page and (hi is None or page < hi):
-                out.append(dict(u, between=(lo, hi)))
-        return out
-
-    def twin_pages(self, r):
-        """K043f (A11): the other addresses EOIR's lists give the same PDF."""
-        return [x for x in self.by_pdf.get(r.get("pdf") or "", []) if (x["vol"], x["page"]) != (r["vol"], r["page"])
-                and names_agree(x["name"], r["name"]) is not False]
-
-
-def _parse_vols(s):
-    out = set()
-    for part in re.split(r"[,\s]+", s.strip()):
-        if "-" in part:
-            a, b = part.split("-", 1)
-            out |= set(range(int(a), int(b) + 1))
-        elif part.isdigit():
-            out.add(int(part))
-    return out
 
 
 def vol_ranges(vols):
@@ -656,32 +490,6 @@ def vol_ranges(vols):
         else:
             out.append([v, v])
     return ", ".join("%d-%d" % (a, b) if a != b else str(a) for a, b in out)
-
-
-_LOADED = {}
-
-
-def load(path=None):
-    """The shipped index (cached), or the one `use()` put in place. None when the file is missing or unreadable -
-    callers then print «not checked», never a verdict."""
-    if path is None and "override" in _LOADED:     # an explicit path reads that file, whatever `use()` put in place
-        return _LOADED["override"]
-    p = path or DATA_FILE
-    if p not in _LOADED:
-        try:
-            rows, meta = read_tsv(p)
-            _LOADED[p] = Index(rows, meta)
-        except (OSError, ValueError, KeyError):
-            _LOADED[p] = None
-    return _LOADED[p]
-
-
-def use(index):
-    """Put `index` in place of the shipped one; `use(None)` restores the shipped one."""
-    if index is None:
-        _LOADED.pop("override", None)
-    else:
-        _LOADED["override"] = index
 
 
 # ------------------------------------------------------------------------------------------------ a draft's citations
