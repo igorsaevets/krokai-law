@@ -24600,14 +24600,21 @@ def suite_k375d_capture_record(tmp):
                                    ("modified", "2026-01-12", "JSON-LD WebPage.dateModified"),
                                    ("created", "2026-01-13", "JSON-LD Article.dateCreated")}
            and not ev.get("page_dates_note"), str((got(ev), ev.get("page_dates_note"))))
-        u = serve("/deep", page("Deep", ld("   ") + ld("[" * 50000 + "]" * 50000)
+        # 50 000 levels raise RecursionError in json.loads on Windows, not on Linux's larger stack (CI, Python 3.14+):
+        # the pin reads what holds on both - the page kept, the other blocks read - and names the walker's own cap
+        deep = {"@type": "Thing", "datePublished": "2020-01-01"}
+        for _i in range(60):
+            deep = {"x": deep}
+        deep["@type"] = "WebPage"
+        u = serve("/deep", page("Deep", ld("   ") + ld("[" * 50000 + "]" * 50000) + ld(deep)
                                 + ld({"@type": "Article", "datePublished": "2026-09-09"})))
         rc, out = cap([u])
         ev = last()
         note = ev.get("page_dates_note") or ""
         ok("k375d: an empty JSON-LD block is no error, one nested too deep is named and the others still read",
            rc == 0 and got(ev) == {("published", "2026-09-09", "JSON-LD Article.datePublished")}
-           and "nested too deep" in note and "not valid JSON" not in note, str((got(ev), note)))
+           and not ev.get("other_dates") and "nested deeper than 40 levels" in note and "not valid JSON" not in note,
+           str((got(ev), note)))
         u = serve("/vendor", page("Vendor", '<meta name="parsely-pub-date" content="2026-04-01T10:00:00Z">'
                                             '<meta name="cXenseParse:publishtime" content="2026-04-01T10:00:00.000Z">'))
         rc, out = cap([u])
