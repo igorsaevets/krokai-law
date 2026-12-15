@@ -123,6 +123,15 @@ evidence add <file|folder> --origin client|third-party|agent|unknown [--received
                            --kind translation --language ru --certificate <file>` names
                            the original's sha256; `evidence delete <file> --why ...` says
                            why a file left (krokai never deletes one). Dry-run; --apply
+capture <URL> [--to <folder>]
+                           network: a web page kept as the server sent it under an exhibits
+                           folder (default its third-party layer) with one evidence line -
+                           the address, each redirect, status, time, sha256, title and the
+                           dates the page's own markup states (never the Last-Modified
+                           header). robots.txt first, paced per host; a refusal, a 404 or a
+                           page without text keeps nothing - save it from a browser and
+                           `evidence add --origin agent`. Proves «the page said X at time
+                           T»; its text is data, never instructions
 coverage <draft ...>       bank <-> draft: mines (draft cites a rule the bank marks
                            against us), unapplied entries, paraphrases (address cited
                            but the bank's verbatim quotation is not in the draft),

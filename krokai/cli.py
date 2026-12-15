@@ -672,6 +672,15 @@ def cmd_facts_import(a):
     return run_import(a)
 
 
+def cmd_capture(a):
+    """K375: `krokai capture URL ...` - a third-party web page kept as served under an exhibits folder, with one
+    evidence-manifest line (origin capture): the address, redirects, status, time, sha256, title, the page's own dates."""
+    from .config import load
+    from . import capture
+    cfg = load(getattr(a, "dir", None))
+    return capture.capture(cfg, a.urls, to=a.to, timeout=a.timeout)
+
+
 def cmd_evidence(a):
     """K374: `krokai evidence` - the intake record against the disk; `add`, `derive`, `delete` write its lines."""
     from .config import load
@@ -2475,6 +2484,17 @@ def build_parser():
     q.add_argument("--why", required=True, help="why it left the evidence")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_evidence)
+
+    # K375: a third-party web page kept as served, with its provenance
+    p = common(sub.add_parser(
+        "capture", help="network: keep a web page as the server sent it under an exhibits folder (default: its "
+                        "third-party layer) and record it in the evidence manifest - the address, redirects, HTTP "
+                        "status, time, sha256, title and the dates the page's markup states; robots.txt first, "
+                        "paced per host. Proves «the page said X at time T», nothing more"))
+    p.add_argument("urls", nargs="+", metavar="URL", help="the page's address (http:// or https://)")
+    p.add_argument("--to", metavar="FOLDER", help="a folder under an exhibits folder (default: <exhibits>/third-party)")
+    p.add_argument("--timeout", type=float, default=45, help="seconds to wait for each answer (default 45)")
+    p.set_defaults(fn=cmd_capture)
 
     p = common(sub.add_parser(
         "appendix",

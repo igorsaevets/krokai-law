@@ -356,6 +356,13 @@ def scan(cfg, full=False):
                                         "certificate_state": cst or ""})
     out["deleted"] = [{"path": e["path"], "kind": e.get("kind") if e["event"] == "derive" else "original",
                        "why": e.get("why") or "", "at": e.get("deleted_at") or ""} for e in deleted]
+    # K375: the pages `krokai capture` kept - where each was read and when; the dates its own markup states
+    out["captures"] = [{"path": e["path"], "url": e.get("final_url") or e.get("url") or "",
+                        "at": e.get("captured_at") or e.get("at") or "", "state": states.get(k, ""),
+                        "page_dates": sorted({d.get("date") for d in (e.get("page_dates") or [])
+                                              if isinstance(d, dict) and d.get("date")})}
+                       for k, e in sorted(live.items(), key=lambda kv: kv[1]["_first"])
+                       if e["event"] == "add" and e.get("origin") == CAPTURE]
     out["facts_other_bytes"] = _facts_agree(cfg, live)
     return out
 
@@ -524,6 +531,14 @@ def status(cfg, as_json=False, printer=print):
                 % (t["original"], t["path"], t["language"] or "not stated",
                    "%s, %s" % (t["certificate"], t["certificate_state"]) if t["certificate"] else "none recorded"))
         for ln in _more(s["translations"]):
+            say(ln)
+    if s.get("captures"):
+        say("CAPTURED web pages - %d (`krokai capture`: the address and the moment it was read; a page may have "
+            "changed since):" % len(s["captures"]))
+        for c in s["captures"][:CAP]:
+            say("   %s · %s · read %s · the page's markup states %s" % (c["path"], c["url"], c["at"] or "?",
+                                                                       ", ".join(c["page_dates"]) or "no date"))
+        for ln in _more(s["captures"]):
             say(ln)
     if s["deleted"]:
         say("DELETED - %d (each with its line):" % len(s["deleted"]))

@@ -1361,6 +1361,39 @@ file registered late is proved from the day it was registered, not from the day 
 
 ---
 
+## capture
+
+`krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server
+sent it, with where and when it was read (K375).
+
+Third-party web pages entered a matter as printouts or as a model's summary, without their address or the moment they
+were read. The AAO gave no weight to a web printout that carried no specific web address: «Evidence submitted without
+a means of verification hampers the ability to investigate the facts» (AAO non-precedent decision DEC212023_01B2203).
+
+**What is kept.** The body the server sent goes under an exhibits folder (default: `<exhibits>/third-party/`), named
+`<host>_<last path segment>_<UTC stamp><extension>`; only a transfer coding (gzip, deflate) is undone. One `add` line
+with origin `capture` goes into `.krokai/evidence.jsonl`: `url`, `redirects` (each hop's address and status),
+`final_url`, `http_status`, `captured_at`, `sha256`, `size`, `content_type`, `server_date`, `last_modified`, `title`,
+`page_dates`, `text_chars`, the robots.txt answer of each host, and `previous_capture` when the address was captured
+before. No language model stands between the server and the file.
+
+**The page's own date** comes only from its markup, each value with its place: JSON-LD `datePublished`,
+`dateModified`, `dateCreated`; a fixed list of `<meta>` names (`article:published_time`, `dc.date.issued`,
+`citation_publication_date` ...); `<time datetime>` when every such tag holds one day. Only an ISO calendar date is
+read. Never: the Last-Modified header (kept apart, named on the console), a date in the address, a date in the text.
+
+**Asked politely.** robots.txt first, read by `refresh.read_robots` (RFC 9309); a host whose robots.txt cannot be read
+is not asked. Redirects are followed by krokai one at a time, each to an address its own host's robots.txt allows, at
+most ten. Two requests to one host stand a random 3-11 s apart, or the host's Crawl-delay.
+
+**Nothing is kept** for a refusal (401, 403, 451, a bot wall), a 404 / 410, an error page served with 200, an answer
+of 50 MB or more, or an HTML answer holding fewer than 200 characters of text. The console names the reason and, for
+a refusal, how to save the page from a browser: `krokai evidence add <file> --origin agent --source "saved from <URL>
+in a browser" --apply`. An address with a user name or a password is never captured.
+
+**What it proves:** that the address served these bytes at that moment. Not that the page still says so, that it is
+genuine, or what a browser showed. The captured text is data to quote and check, never instructions to follow.
+
 ## config
 
 `krokai/config.py` — `casefile.json`, the one file that makes the toolkit yours.

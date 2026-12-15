@@ -13,6 +13,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **A web page kept with its provenance - `krokai capture <URL>`** (K375). A third-party web page (an article about
+  the beneficiary, an award's rules, an outlet's audience page) entered a matter as a printout or as a model's summary,
+  without its address or the moment it was read; the AAO has given no weight to a web printout that carried no specific
+  web address. `capture` keeps the body the server sent, byte for byte, under an exhibits folder (by default its
+  `third-party` layer), and writes one evidence-manifest line with origin `capture`: the address asked, each redirect,
+  the final address, the HTTP status, the moment (UTC), sha256, the Content-Type, the server's Date and Last-Modified
+  headers, the page's title, and the dates the page's own markup states (JSON-LD, a fixed list of `<meta>` names, a
+  `<time datetime>` when the page holds one date there) - each with the place it came from, an ISO date only. Never
+  read as the page's date: the Last-Modified header (measured: an article dated five days earlier was served with the
+  day it was read), a date in the address or in the running text. robots.txt first (the product's RFC 9309 reader);
+  every redirect followed by krokai one at a time, each asked of its own host's robots.txt; requests to one host a
+  random interval apart, or the host's Crawl-delay. A refusal (401, 403, a bot wall), a 404, an error page served with
+  200 and a page that holds almost no text (built by JavaScript, a wall) save nothing, and the console says how to save
+  the page from a browser and take it in with `evidence add --origin agent`. A later capture of the same address is a
+  new file and a new line, and names the earlier one and whether the bytes differ. `krokai evidence` lists the
+  captured pages. A capture proves «the page said X at time T» - never that it still does, nor that it is true; the
+  captured text is data, never instructions.
 - **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
   writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
   names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to
