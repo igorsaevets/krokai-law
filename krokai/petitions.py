@@ -39,6 +39,7 @@ LABEL_WORDS = 5               # a label names («Prizes or awards»); it never s
 TEXT_CAP = 60                 # id, title, form, label: law text does not fit
 ADDRESS_CAP = 120             # an address (a decision's name included) and a `fetch` source
 LONG_CAP = 400                # `_what`, `no_comparable`, the editions in `read`: prose about the file, never the law
+SLOT_PROSE = ("fact", "gatherer", "question", "decides")   # K376: the slot fields that are sentences
 GROUPS = ("statute", "standard", "base", "criteria", "comparable", "final_merits", "other")
 STATES = ("exists", "shared", "absent", "on disk", "not downloaded", "not checked")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}$")
@@ -126,7 +127,9 @@ def problems(cat, packs=None):
         out.append("id %r: lower-case letters, digits and dashes" % cat["id"])
     for path, s in _strings(cat):
         top = re.split(r"[.\[]", path)[0]
-        cap = LONG_CAP if top in ("_what", "no_comparable", "read") else (
+        leaf = path.rsplit(".", 1)[-1].split("[")[0]
+        # K376: a slot's what / who / question is krokai's own prose for the drafter and the client - never the law
+        cap = LONG_CAP if top in ("_what", "no_comparable", "read") or (".slots[" in path and leaf in SLOT_PROSE) else (
             ADDRESS_CAP if top == "fetch" or path.endswith("address") else TEXT_CAP)
         if len(s) > cap:
             out.append("%s is %d characters (cap %d) - law text does not belong here" % (path, len(s), cap))
@@ -161,6 +164,8 @@ def problems(cat, packs=None):
             out.append("label %r is over %d words - a label names, it does not state" % (lab, LABEL_WORDS))
     if not isinstance(cat.get("fetch"), list) or not cat["fetch"]:
         out.append("fetch: the source addresses")
+    from .slots import data_problems                                   # K376: a criterion's evidence slots
+    out.extend(data_problems(cat))
     if packs is not None and not out:
         out.extend(_pack_problems(cat, packs))
     return out

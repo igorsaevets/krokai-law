@@ -197,4 +197,8 @@ def cli_protocol(pet, crit):
         return 2
     for line in render(cat, crit or None):
         print(line)
+    if crit:                                               # K376: what the criterion needs, from its slot data
+        from .slots import protocol_lines
+        for line in protocol_lines(cat, crit):
+            print(line)
     return 0

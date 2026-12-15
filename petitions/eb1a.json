@@ -56,7 +56,53 @@
   {
    "id": "published-material",
    "label": "Published material",
-   "address": "8 C.F.R. § 204.5(h)(3)(iii)"
+   "address": "8 C.F.R. § 204.5(h)(3)(iii)",
+   "slots": [
+    {
+     "id": "article",
+     "label": "The published material",
+     "side": "item",
+     "needs": [
+      "title",
+      "date",
+      "author"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent captures each copy",
+     "fact": "an article, a book, or a transcript of audio or video coverage about the person and the person's work",
+     "decides": [
+      [
+       "the copy prints its title, date and author",
+       "the tool"
+      ],
+      [
+       "the material is about the person and the person's work in the field",
+       "the attorney"
+      ]
+     ],
+     "question": "For each article, book, broadcast or online piece about you and your work: the outlet, the title, the date, the author, and a copy or its web address."
+    },
+    {
+     "id": "outlet",
+     "label": "The outlet's audience",
+     "side": "context",
+     "per": "source",
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent, from sources other than the outlet itself where they exist",
+     "fact": "who the outlet is for, or how many read, watch or buy it - by a stated measure, for a stated period, from a named source",
+     "decides": [
+      [
+       "a figure's measure, period and source stand on its copy",
+       "the tool"
+      ],
+      [
+       "what the outlet is under the regulation's words",
+       "the attorney"
+      ]
+     ],
+     "question": "For {source}: any figure of its readers, visitors, viewers or circulation - who measured it, by which measure, and for which period (its items are dated {dates})?"
+    }
+   ]
   },
   {
    "id": "judging",

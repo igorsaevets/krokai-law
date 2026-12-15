@@ -1361,6 +1361,18 @@ file registered late is proved from the day it was registered, not from the day 
 
 ---
 
+**Evidence slots - one criterion first (K376).** A criterion's entry in `petitions/<category>.json` may carry
+`slots`: exactly one item side (the thing itself) and context sides (about its source), each with its Policy Manual
+address, who gathers it, the kind of fact that fills it, who decides what about it, and the question for the client -
+addresses and krokai's own words, never the law's. Published material (EB-1A, O-1A) is the first. The sides are fact
+bank entries (`facts add --side item|context`): an item names its criteria and its source, a context fact its source,
+so an outlet's dossier is every context fact naming it - the manifest records files, the bank what they say, and no
+third store holds a source. `petition status <criterion>` reads them: the slots, the items per source, the dossier
+under each, and what is named - a missing title, date or author, a foreign copy with no recorded translation, a period
+that misses an item's date, a figure with no measure, two measures of one outlet, a figure stated by the outlet, the
+petitioner or the employer. Everything named is 🟡: a listing for the drafter and the attorney, never the exit code
+and never a gate. The salary sides (`own|benchmark`) are unchanged.
+
 ## capture
 
 `krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server

@@ -610,6 +610,9 @@ def status(cfg, criterion=None, printer=print, findings=None):
             if c not in {i for i, *_r in known}:
                 miss.append(("🔴", "%s argues «%s» - not a criterion of %s" % (rel, c, sp.cat["id"])))
     rows = []
+    from . import slots                                    # K376
+    from .facts import read_bank as _read_facts
+    fbank = False                                          # read once, when an argued criterion has slots
     for i, g, lab, addrs in known:
         if criterion and i != criterion:
             continue
@@ -635,6 +638,10 @@ def status(cfg, criterion=None, printer=print, findings=None):
             if con:
                 miss.append(("🟡", "%s: the bank holds %s AGAINST us under its rule - read it before filing"
                              % (i, ", ".join(e["id"] for e in con))))
+            if slots.slots_of(sp.cat, i):                  # K376: named, 🟡 only - never a gate of close --filing
+                if fbank is False:
+                    fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
+                miss += slots.miss_items(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg)))
         elif g in ("prongs", "base"):
             miss.append(("🔴", "%s (%s): argued in no section - it is not optional" % (i, lab)))
         elif g == "final_merits":
@@ -678,6 +685,16 @@ def status(cfg, criterion=None, printer=print, findings=None):
     return 0
 
 
+def _evidence_live(cfg):
+    """K376: the evidence manifest's live files (K374) for the slot report's translation line - {} when none."""
+    from . import evidence
+    try:
+        events, _p = evidence.read(cfg.root)
+        return evidence.fold(events, cfg.root)[0] if events else {}
+    except Exception:                                                  # noqa: BLE001 - a listing only
+        return {}
+
+
 def _one(cfg, sp, row, packs, printer):
     """The one-criterion view: its sections' text cites, its law addresses, its rule from the bank or how to bank it."""
     from .exhibit_check import text_ids
@@ -703,6 +720,14 @@ def _one(cfg, sp, row, packs, printer):
         for ln in salary.section_lines(sres, len(fres.get("refs") or [])):
             printer(ln)
     rows_by_path = {}
+    from . import slots                                    # K376: the criterion's evidence slots, from the data
+    from .facts import read_bank as _read_facts
+    fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
+    if slots.slots_of(sp.cat, i):
+        for line in slots.section_lines(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg))):
+            printer(line)
+    elif slots.banked_for(fbank, i):                       # one fact may serve several criteria (S3, K372b)
+        printer("   facts banked for it (their «Criterion» names it): %s" % ", ".join(slots.banked_for(fbank, i)))
     try:
         from .dates import law_rows, _row_line
         rows_by_path = {os.path.normcase(os.path.abspath(r["path"])): r for r in law_rows(cfg)[0]}

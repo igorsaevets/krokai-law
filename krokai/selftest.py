@@ -25283,6 +25283,207 @@ def _k383c_page(fitz, doc, text, url, read, i, n, margins=True, left=None, right
     return pg
 
 
+def suite_k376_published_material_slots(tmp):
+    """K376 (2026-12-15): one criterion through the evidence chain - published material (EB-1A 204.5(h)(3)(iii), O-1A
+    214.2(o)(3)(iii)(B)(3)). The category data gives it slots (item: the article; context: the outlet's audience, one
+    dossier per source); `facts add --side item|context` banks each side, its values held to the slice; `petition
+    status` sets the slots out, names what is empty or unstated (🟡, never a gate) and prints the client's questions;
+    `agents --petition` prints what the criterion needs. The fixture follows AAO JUL142021_02B2203's pattern with
+    invented names: the outlet's own figure of unique users with no period, an analytics count of visits for one
+    month years after the articles, an article with no author."""
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k376", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def touch(rel, text, at=None):
+        p = os.path.join(at or root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args, at=None, here=True):
+        extra = ["--dir", at or root] if here else []
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + extra, cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def _k376_data():
+        from krokai import petitions as P
+        from krokai import slots as S
+        sides = {c: [x["side"] for x in S.slots_of(P.load(c), "published-material")] for c in ("eb1a", "o1a")}
+        bad = S.data_problems({"criteria": [{"id": "x", "slots": [{"id": "a", "side": "item"}]}]})
+        return (all(v == ["item", "context"] for v in sides.values())
+                and not any(P.problems(P.load(c)) for c in sides) and bool(bad), (sides, bad))
+
+    def slot_text(out):
+        a = out.find("evidence slots (")
+        b = out.find("no bank entry FOR US", a) if a >= 0 else -1
+        return out[a:b if b > a else len(out)] if a >= 0 else ""
+
+    def matter(at):
+        touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability must show "
+              "sustained acclaim in the field of endeavor.\n", at=at)
+        touch("casefile.json", json.dumps({
+            "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+            "drafts": [{"tier": "A", "label": "filed", "path": "case"}, {"tier": "C", "label": "notes",
+                                                                          "path": "notes"}],
+            "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}), at=at)
+
+    matter(root)
+    touch("exhibits/A-1 Ledger article.md", "The Riverside Ledger\n\nA Bridge Builder's Quiet Revolution\n\nBy Dana "
+          "Example, staff writer\n\nMarch 4, 2010\n\nThe engineer's lattice method cut the span's steel by a third.\n")
+    touch("exhibits/A-2 Ledger feature.md", "The Riverside Ledger\n\nSpans That Sing\n\nJune 1, 2012\n\nA feature on "
+          "the lattice method and the engineer behind it.\n")
+    touch("exhibits/B-1 Editor letter.md", "Letter from the senior editor. Our website reaches 1.1 million unique "
+          "users a year, and our readers are engineers and planners.\n")
+    touch("exhibits/B-2 Traffic report.md", "Traffic overview for riversideledger.example. Total Visits 21.2K in "
+          "September 2016, the most recent month measured.\n")
+    touch("exhibits/B-3 Media kit.md", "Media kit. Print circulation 48,000 copies a week in 2010, audited.\n")
+    touch("exhibits/C-1 Gazette piece.md", "Lakeside Gazette\n\nKonstruktor mostov\n\nAvtor: Ivan Primer\n\n"
+          "2011-05-02\n\nStatya o metode.\n")
+    kro("petition", "init", "eb1a")
+    pre = kro("petition", "status", "published-material")
+    adds = {
+        "F-001": ("A-1", "A Bridge Builder", "March 4, 2010", ["--side", "item", "--criterion", "published-material",
+                  "--source", "Riverside Ledger", "--title", "A Bridge Builder's Quiet Revolution", "--date",
+                  "2010-03-04", "--author", "Dana Example"]),
+        "F-002": ("A-2", "Spans That Sing", "June 1, 2012", ["--side", "item", "--criterion",
+                  "published-material,original-contributions", "--source", "Riverside Ledger", "--title",
+                  "Spans That Sing", "--date", "2012-06-01"]),
+        "F-003": ("B-1", "Our website reaches", "users a year", ["--side", "context", "--source", "Riverside Ledger",
+                  "--measure", "unique-visitors", "--source-kind", "publisher", "--relation", "outlet"]),
+        "F-004": ("B-2", "Total Visits", "September 2016", ["--side", "context", "--source", "riverside ledger",
+                  "--measure", "visits", "--period", "2016-09", "--source-kind", "analytics", "--relation",
+                  "independent"]),
+        "F-005": ("C-1", "Konstruktor mostov", "2011-05-02", ["--side", "item", "--criterion", "published-material",
+                  "--source", "Lakeside Gazette", "--title", "Konstruktor mostov", "--date", "2011-05-02", "--author",
+                  "Ivan Primer", "--language", "ru"]),
+        "F-006": ("B-3", "Print circulation", "audited.", ["--side", "context", "--source", "Lakeside Gazette",
+                  "--period", "2011", "--relation", "independent"]),
+    }
+    logs = {f: kro("facts", "add", "--exhibit", ex, "--from", a_, "--to", b_, "--id", f, "--apply", *x)
+            for f, (ex, a_, b_, x) in adds.items()}
+    bank = io.open(os.path.join(root, "facts", "FACT-BANK.md"), encoding="utf-8").read() \
+        if os.path.isfile(os.path.join(root, "facts", "FACT-BANK.md")) else ""
+    kro("petition", "choose", "published-material", "--evidence", "A-1", "A-2", "F-001", "F-004")
+    rc1, st1 = kro("petition", "status", "published-material")
+    sl1 = slot_text(st1)
+    rc2, ov = kro("petition", "status")
+    rc3, oc = kro("petition", "status", "original-contributions")
+    # the period check before and after: an audited count for 2010 covers the 2010 article, not the 2012 one
+    touch("exhibits/B-4 Audit.md", "Audit statement. Average daily circulation 52,000 copies, January 2010 to "
+          "December 2010.\n")
+    add7 = kro("facts", "add", "--exhibit", "B-4", "--from", "Average daily", "--to", "December 2010.", "--id",
+               "F-007", "--side", "context", "--source", "Riverside Ledger", "--measure", "circulation", "--period",
+               "2010-01..2010-12", "--source-kind", "audit", "--relation", "independent", "--apply")
+    rc4, st2 = kro("petition", "status", "published-material")
+    sl2 = slot_text(st2)
+    # the translation check before and after: the Russian copy's translation taken into the evidence record
+    touch("exhibits/translations/C-1 Gazette piece EN.md", "Lakeside Gazette. The Bridge Builder. Author: Ivan "
+          "Primer. 2011-05-02. An article on the method.\n")
+    ev1 = kro("evidence", "add", os.path.join(root, "exhibits", "C-1 Gazette piece.md"), "--origin", "third-party",
+              "--apply")
+    ev2 = kro("evidence", "derive", os.path.join(root, "exhibits", "translations", "C-1 Gazette piece EN.md"),
+              "--from", os.path.join(root, "exhibits", "C-1 Gazette piece.md"), "--kind", "translation",
+              "--language", "ru", "--apply")
+    rc5, st3 = kro("petition", "status", "published-material")
+    sl3 = slot_text(st3)
+    refusals = {
+        "no criterion": kro("facts", "add", "--exhibit", "A-1", "--from", "A Bridge Builder", "--to", "March 4, 2010",
+                            "--side", "item", "--source", "Riverside Ledger"),
+        "context title": kro("facts", "add", "--exhibit", "B-2", "--from", "Total Visits", "--to", "September 2016",
+                             "--side", "context", "--source", "X", "--title", "T"),
+        "salary title": kro("facts", "add", "--exhibit", "B-2", "--from", "Total Visits", "--to", "September 2016",
+                            "--side", "own", "--title", "T"),
+        "no side": kro("facts", "add", "--exhibit", "B-2", "--from", "Total Visits", "--to", "September 2016",
+                       "--measure", "visits"),
+        "bad measure": kro("facts", "add", "--exhibit", "B-2", "--from", "Total Visits", "--to", "September 2016",
+                           "--side", "context", "--source", "X", "--measure", "hits"),
+        "bad period": kro("facts", "add", "--exhibit", "B-2", "--from", "Total Visits", "--to", "September 2016",
+                          "--side", "context", "--source", "X", "--period", "fall 2016"),
+        "salary kind": kro("facts", "add", "--exhibit", "B-2", "--from", "Total Visits", "--to", "September 2016",
+                           "--side", "benchmark", "--source-kind", "analytics"),
+    }
+    o1 = os.path.join(tmp, "k376", "o1")
+    matter(o1)
+    kro("petition", "init", "o1a", at=o1)
+    rco, sto = kro("petition", "status", "published-material", at=o1)
+    rcp, pm = kro("agents", "--petition", "eb1a", "--criterion", "published-material", here=False)
+    rch, hs = kro("agents", "--petition", "eb1a", "--criterion", "high-salary", here=False)
+
+    chk("k376: the category data gives EB-1A's and O-1A's published material two slots - one item side (the article), "
+        "one context side (the outlet) - and passes petitions.problems",
+        lambda: _k376_data())
+    chk("k376: facts add --side item writes the slot lines (Side, Criterion, Source, Title, Date, Author) and holds "
+        "each value to the slice", lambda: (
+            all(logs[f][0] == 0 for f in logs) and "- Side: item\n- Criterion: published-material\n- Source: Riverside "
+            "Ledger\n- Title: A Bridge Builder's Quiet Revolution\n- Date: 2010-03-04\n- Author: Dana Example\n" in bank
+            and "the slice does not say it" not in logs["F-001"][1], logs["F-001"][1][-500:]))
+    chk("k376: facts add --side context writes Source, Measure, Period, Source kind, Relation; a declared value its "
+        "slice does not say is named at once", lambda: (
+            "- Side: context\n- Source: riverside ledger\n- Measure: visits\n- Period: 2016-09\n- Source kind: "
+            "analytics\n- Relation: independent\n" in bank and "the slice does not say it" in logs["F-006"][1],
+            logs["F-006"][1][-400:]))
+    chk("k376: each wrong flag is refused before anything is written (exit 2): an item with no criterion, an item flag "
+        "on a context side, a slot flag on a salary side or with no side, an unknown measure or period, an outlet's "
+        "source kind on a salary side",
+        lambda: (all(r[0] == 2 for r in refusals.values()), {k: v[1][-160:] for k, v in refusals.items() if v[0] != 2}))
+    chk("k376: before anything is banked, the slot report names the empty item side and prints the client's question",
+        lambda: ("no item is banked for it" in pre[1] and "? For each article, book, broadcast" in pre[1]
+                 and "6 USCIS-PM F.2(B)(1)" in pre[1], slot_text(pre[1])[:600]))
+    chk("k376: check 1 - an article with no author banked is named; one with title, date and author is not",
+        lambda: ("F-002 (A-2): no author banked" in sl1 and "F-001 (A-1): no" not in sl1, sl1[-1200:]))
+    chk("k376: check 2 - a figure whose period misses the article's date is named, both dates; an audited count for "
+        "2010 then covers the 2010 article and only the 2012 one stays named",
+        lambda: ("no figure's period covers 2010-03-04 (F-001)" in sl1 and "covers 2012-06-01 (F-002)" in sl1
+                 and add7[0] == 0 and "no figure's period covers 2010-03-04" not in sl2
+                 and "covers 2012-06-01 (F-002)" in sl2, sl2[-900:]))
+    chk("k376: check 3 - a figure with no measure is named (F-006); a figure with its measure is not",
+        lambda: ("F-006 (Lakeside Gazette): the measure is not named" in sl1 and "F-004 (Riverside Ledger): the "
+                 "measure" not in sl1, sl1[-900:]))
+    chk("k376: check 4 - the outlet's own figure is named as its statement about itself; the period it lacks too; "
+        "an independent one is not",
+        lambda: ("F-003 (Riverside Ledger): the outlet's own statement about itself - not an independent measure" in sl1
+                 and "F-003 (Riverside Ledger): the period the figure is for is not stated" in sl1
+                 and "F-004 (Riverside Ledger): an independent" not in sl1, sl1[-900:]))
+    chk("k376: two measures of one outlet are set apart (unique visitors, visits) - never one count; the source label "
+        "joins case-blind (F-004's «riverside ledger»)",
+        lambda: ("its figures count unique-visitors (F-003), visits (F-004)" in sl1, sl1[-700:]))
+    chk("k376: the Russian copy with no translation recorded is named; after `evidence derive` records one, it is "
+        "not, and the item says where",
+        lambda: ("F-005 (C-1): in «ru» - no translation of its file is recorded" in sl1 and ev1[0] == 0
+                 and ev2[0] == 0 and "no translation of its file" not in sl3 and "translation recorded:" in sl3,
+                 (ev1[0], ev1[1][-200:], ev2[0], [ln for ln in (sl1 + sl3).splitlines() if "F-005" in ln])))
+    chk("k376: the slot report never says major, met or sufficient - addresses, presence and questions only",
+        lambda: (sl1 and not _re.search(r"\b(major|met|sufficient)\b", sl1 + sl2 + pre[1][pre[1].find("evidence slots"):]
+                                        + pm[pm.find("Evidence slots"):], _re.I), ""))
+    chk("k376: the overview lists the slot lines under «before filing» as 🟡 only - a slot never gates close --filing",
+        lambda: (rc2 == 0 and "🟡 published-material: F-002 (A-2): no author banked" in ov
+                 and not _re.search(r"🔴 published-material: (F-0|Riverside|Lakeside|no item)", ov), ov[-1500:]))
+    chk("k376: one fact may serve several criteria - F-002 names original-contributions too, and that criterion's "
+        "status lists it", lambda: ("facts banked for it (their «Criterion» names it): F-002" in oc, oc[-500:]))
+    chk("k376: O-1A's published material reads its own slots, with its own Policy Manual address",
+        lambda: (rco == 0 and "2 USCIS-PM M.4(C)(2)" in sto and "▸ outlet (context side" in sto, sto[-700:]))
+    chk("k376: agents --petition prints the slots for published material (the two facts add lines, who decides, the "
+        "client's question) and nothing of the kind for high salary",
+        lambda: (rcp == 0 and rch == 0 and "--side item --criterion published-material" in pm
+                 and "--side context" in pm and "the attorney" in pm and "Evidence slots" not in hs, pm[-800:]))
+
+
 def suite_k383c_filing_copy_seen(tmp):
     """K383c (2026-12-15): the filing copy is kept only when what a READER sees holds - read back from the printed PDF,
     not only its text: on every page «<time read> · page N of M» for that page; the page margins holding krokai's two
@@ -29086,7 +29287,7 @@ IMPORT_LAYERS = (
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "evidence",
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
                    "mutations",
-                   "reading", "salary",
+                   "reading", "salary", "slots",
                    "subsections", "verify")),
     ("the world outside", ("aao", "capture", "consult", "courtlistener", "currency", "dates", "fetch", "filingcopy",
                            "install", "judge", "keys",
@@ -31274,6 +31475,7 @@ def main():
         suite_k383_filing_copy(tmp)
         suite_k383b_filing_copy_hostile(tmp)
         suite_k383c_filing_copy_seen(tmp)
+        suite_k376_published_material_slots(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

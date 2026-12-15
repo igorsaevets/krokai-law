@@ -99,6 +99,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   copy, with the reason. A copy whose file name cannot be reserved is a red line, not a traceback. Measured, not
   assumed: the page's own later `!important` `@page` rules (colour, size, content, margins, `:first`) did not change
   the copy's two margin lines on Edge 159; a 388-character address wraps inside the margin and is read back whole.
+- **One criterion through the evidence chain - published material** (K376). `agents --petition eb1a --criterion
+  published-material` differed from the high-salary one only in ids, labels and addresses: krokai knew nothing of
+  what evidence a criterion needs, and a drafter could call an outlet's audience proven with nothing on disk. The
+  category data now gives EB-1A's and O-1A's published material two SLOTS - the item (the article) and the context
+  (the outlet's audience, one dossier per outlet, shared by every article in it) - with addresses only, who gathers
+  each and who decides what (the tool, the attorney). `facts add --side item --criterion published-material --source
+  <outlet> --title --date --author [--language]` and `--side context --source <outlet> --measure --period
+  --source-kind --relation` bank the sides, each value held to its slice. `petition status published-material` lists
+  each slot, what holds it and what is empty, names an article with no title, date or author (the regulation's own
+  list), a foreign-language copy with no translation recorded, a figure whose period misses the article's date, a
+  figure with no measure, two measures of one outlet, and a figure the outlet (or the petitioner, the employer) states
+  about itself, then prints the client's questions for the empty slots. Listing only: 🟡, never the exit code, never
+  a gate of `close`, never whether a criterion is satisfied or an outlet qualifies. The pattern behind the checks: an
+  AAO decision gave an editor's own audience figure no weight, beside an analytics count of visits (not unique
+  visitors) for one month years after the articles. `agents --petition` prints the slots and the two `facts add`
+  lines; one fact may serve several criteria (`--criterion a,b`).
 - **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
   writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
   names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to

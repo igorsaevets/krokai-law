@@ -463,7 +463,15 @@ def run_add(a, printer=print):
         printer("🔴 --from and --to must both carry words of the exhibit.")
         return 2
     from . import salary                                            # K271b: a side of a salary comparison
-    bad = salary.problems(a)
+    from . import slots                                             # K376: an item / context side of a criterion slot
+    slot_side = getattr(a, "side", None) in slots.SIDES
+    bad = slots.problems(a) if slot_side else salary.problems(a)
+    if not slot_side:
+        given = [k for k in slots.ITEM_FLAGS + slots.CONTEXT_FLAGS if k not in ("period", "source_kind")
+                 and getattr(a, k, None)]
+        if given:
+            bad.append("--%s describes a side of a criterion slot: give --side item or --side context"
+                       % given[0].replace("_", "-"))
     if bad:
         for line in bad:
             printer("🔴 %s" % line)
@@ -537,8 +545,11 @@ def run_add(a, printer=print):
     else:
         printer("holds   : %d month(s) or year(s) of a date, %d number value(s)"
                 % (len(held.ym) or len(held.years), len(held.values)))
-    side_lines = salary.entry_lines(a)
-    if side_lines:
+    side_lines = slots.entry_lines(a) if slot_side else salary.entry_lines(a)
+    if slot_side:
+        for line in slots.add_lines(a, sl):
+            printer(line)
+    elif side_lines:
         d = salary.side_of({"side": a.side, **{ln[2:].split(": ", 1)[0].lower(): ln.split(": ", 1)[1]
                                                for ln in side_lines[1:]}})
         miss = dict(salary.unsaid({"slice": sl}, d))
@@ -576,7 +587,7 @@ def run_add(a, printer=print):
                 % (new, bank_path))
         return 1
     printer("\nwritten : %s (re-read from disk: %s holds the slice as sliced)" % (bank_path, new))
-    if side_lines:                      # K271c: a comparison sentence cites two sides - each right after its figure
+    if side_lines and not slot_side:    # K271c: a comparison sentence cites two sides - each right after its figure
         printer("cite it : put [%s] right after the figure it holds; `krokai check` holds the part of the sentence "
                 "the marker closes to this slice." % new)
     else:

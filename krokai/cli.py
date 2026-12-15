@@ -2423,22 +2423,41 @@ def build_parser():
                                   "guessed when 2+ different files carry it)")
     q.add_argument("--id", dest="entry_id", metavar="ID", help="explicit entry id (default: the next free F-nnn)")
     # K271b: a side of a salary comparison - each value is held to the slice; `check` sets the sides side by side
-    q.add_argument("--side", choices=("own", "benchmark"),
-                   help="a side of a salary comparison: own = the petitioner's pay, benchmark = others in the field")
+    q.add_argument("--side", choices=("own", "benchmark", "item", "context"),
+                   help="a side of a salary comparison: own = the petitioner's pay, benchmark = others in the field; "
+                        "K376, a criterion slot: item = the thing itself (an article), context = about its source "
+                        "(the outlet's audience)")
+    q.add_argument("--criterion", metavar="IDS", help="--side item: the criterion id(s) it is evidence for "
+                                                      "(published-material; a comma list when it serves several)")
+    q.add_argument("--source", metavar="LABEL", help="--side item|context: the outlet (or other source) both sides "
+                                                     "name - one dossier per source")
+    q.add_argument("--title", metavar="WORDS", help="--side item: the title as the copy prints it")
+    q.add_argument("--date", metavar="YYYY-MM-DD", help="--side item: the date as the copy prints it")
+    q.add_argument("--author", metavar="WORDS", help="--side item: the author as the copy prints it")
+    q.add_argument("--language", metavar="CODE", help="--side item: the copy's language when not English (ru, es)")
+    q.add_argument("--measure", metavar="WHAT", help="--side context: what the figure counts - visits, "
+                                                     "unique-visitors, page-views, circulation, copies, readers, "
+                                                     "viewers, subscribers, followers, intended-audience")
+    q.add_argument("--relation", choices=("independent", "outlet", "petitioner", "employer"),
+                   help="--side context: who stated the figure - an independent source, the outlet about itself, "
+                        "the petitioner, the employer")
     q.add_argument("--occupation", metavar="TITLE", help="the occupation as the exhibit names it")
     q.add_argument("--soc", metavar="CODE", help="the SOC code (15-1252) - it, not the title, settles the occupation")
     q.add_argument("--unit", choices=("hour", "day", "week", "month", "year", "project"), help="the rate measured")
     q.add_argument("--pay", metavar="PARTS", help="the pay parts: base, bonus, commission, stock, benefits, total, "
                                                   "profit, rent, royalty (a comma list)")
-    q.add_argument("--period", metavar="YEARS", help="the year or span the figure is for: 2024, 2022-2024")
+    q.add_argument("--period", metavar="YEARS", help="the year or span the figure is for: 2024, 2022-2024 (--side "
+                                                     "context also 2016-09, 2016-01..2016-06)")
     q.add_argument("--prospective", action="store_true", help="a salary offered (a contract, a job offer)")
     q.add_argument("--place", metavar="WORDS", help="where: a country, a state, an area, «national»")
     q.add_argument("--currency", metavar="CODE", help="ISO code: USD, EUR, INR (any other code: its three letters)")
     q.add_argument("--statistic", metavar="STAT", help="a benchmark's statistic: mean, median, percentile-N, range, "
                                                        "top, single")
     q.add_argument("--source-kind", dest="source_kind",
-                   choices=("government", "survey", "user-reported", "employer", "contract", "pay-record"),
-                   help="what kind of source the figure comes from")
+                   choices=("government", "survey", "user-reported", "employer", "contract", "pay-record", "audit",
+                            "analytics", "panel", "ranking", "publisher"),
+                   help="what kind of source the figure comes from (a salary side: government ... pay-record; an "
+                        "outlet's figure: audit, analytics, panel, ranking, government, publisher, survey)")
     q.add_argument("--apply", action="store_true", help="write; without it: a full dry-run")
     q.set_defaults(fn=cmd_facts_add)
     # K119b: an outside extractor's table (a notebook tool's report exported to a sheet, a chat model's table)

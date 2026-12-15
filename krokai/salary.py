@@ -119,6 +119,8 @@ def problems(a):
             out.append("--pay «%s»: the parts are %s" % (p, ", ".join(PAY)))
     if getattr(a, "period", None) and not PERIOD_RE.match(a.period.strip()):
         out.append("--period «%s»: a year (2024) or a span (2022-2024)" % a.period)
+    if getattr(a, "source_kind", None) and a.source_kind not in SOURCE_KINDS:   # K376: the flag serves slots too
+        out.append("--source-kind «%s»: for a salary side one of %s" % (a.source_kind, ", ".join(SOURCE_KINDS)))
     if getattr(a, "currency", None) and not CUR_RE.match(a.currency.strip()):
         out.append("--currency «%s»: a three-letter ISO code (USD, EUR, INR)" % a.currency)
     if getattr(a, "statistic", None) and not STAT_RE.match(a.statistic.strip().lower()):
