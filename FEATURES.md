@@ -1465,6 +1465,11 @@ What "checked" means (K383c): read back from the printed PDF, every page shows t
 N of M» for its own page number in its top margin; the margins hold nothing else (every other page-margin box is turned
 off, so a page cannot print a second address or time there); and a render of each page shows ink where that text - and
 on page 1 the block - stands, so a layer the page paints over it, or text drawn white or invisible, is not "checked".
+
+The static copy reads the page as a browser's HTML tokenizer does (K383e): a `<script>` written inside a comment, a
+`<textarea>`, a `<title>`, a `<style>`, an attribute's value or SVG text is that text, never the start of a removal
+that takes the rest of the page with it; a page served as XHTML is read as the XML a browser reads.
+
 A PDF captured from the web (a policy, a decision) gets no filing copy yet: on the PDFs of the law shelf a band for the
 address was free on most pages, while signed PDFs (the Federal Register's, the courts' on govinfo) cannot take one -
 that design is the next item.

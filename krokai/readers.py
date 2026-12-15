@@ -1936,14 +1936,27 @@ def _text_body(path, low):
     with open(path, "rb") as fh:
         raw = _decode_text(fh.read())
     if low.endswith((".xml", ".html", ".htm")):
-        raw = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw, flags=re.S | re.I)
-        raw = re.sub(r"<[^>]+>", " ", raw)
-        # 🔴 Entities matter more than they look. Official XML stores the section sign as `&#xA7;`.
-        # Without unescaping, `§ 103.2` in the corpus becomes `S 103.2` while the quotation still
-        # says `§ 103.2`, and a provably correct quotation cannot be found. That single defect
-        # depressed a whole verification run's numbers and inflated its "extraction artefact" bin.
-        raw = html.unescape(raw)
+        raw = markup_text(raw)
     return raw
+
+
+def markup_text(raw):
+    """The text of HTML / XML markup as `read_any` reads a .html, .htm or .xml file: scripts and styles out, tags
+    out, character references decoded."""
+    raw = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw, flags=re.S | re.I)
+    raw = re.sub(r"<[^>]+>", " ", raw)
+    # 🔴 Entities matter more than they look. Official XML stores the section sign as `&#xA7;`.
+    # Without unescaping, `§ 103.2` in the corpus becomes `S 103.2` while the quotation still
+    # says `§ 103.2`, and a provably correct quotation cannot be found. That single defect
+    # depressed a whole verification run's numbers and inflated its "extraction artefact" bin.
+    return html.unescape(raw)
+
+
+def page_text(decoded):
+    """K383e: a web page's text as `read_any` reads its saved .html, from markup the caller decoded itself. The filing
+    copy's share of the page's words is counted on the page as the copy and the browser decoded it - by the charset
+    its Content-Type names - where `read_any` sees only the saved file's own bytes (a K383 panel voice, MiMo)."""
+    return _text_finish(markup_text(decoded.replace("\r\n", "\n").replace("\r", "\n")), ".html")
 
 
 def _text_finish(raw, low):

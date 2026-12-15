@@ -99,6 +99,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   copy, with the reason. A copy whose file name cannot be reserved is a red line, not a traceback. Measured, not
   assumed: the page's own later `!important` `@page` rules (colour, size, content, margins, `:first`) did not change
   the copy's two margin lines on Edge 159; a 388-character address wraps inside the margin and is read back whole.
+  K383e - the static copy reads the page as the HTML tokenizer does. Scripts were removed by one pattern, `<script
+  ...>` to `</script>`, which began a removal wherever those letters stood: a comment holding `<script>` lost its end
+  and the page after it (a K383 panel voice measured 22.7 % of the words kept, the copy still «checked»), the same in
+  a `<textarea>`, a `<title>`, a `<style>`, an `<xmp>`, an attribute's value or SVG text; and an XHTML page's `<script
+  src="..."/>` - empty where a browser reads the page as XML - emptied the rest of the copy, which is read as HTML. Now
+  a script, a `<noscript>` tag or a refresh is removed only where the tokenizer starts one; a page served as
+  `application/xhtml+xml` is read as the XML a browser reads (a self-closing element that is not void gets its end tag,
+  CDATA is text); a refresh written inside a comment is renamed `<meta-inert`, never cut out with the comment's end.
+  Measured with Edge 159: of 18 crafted pages, 14 lost text before and none after; the static copies of nine live
+  captures (three sites) came out byte for byte the same. The share of the page's words a copy shows is counted on the
+  text the copy was made of - decoded by the charset the Content-Type names, as the browser decoded it.
 - **One criterion through the evidence chain - published material** (K376). `agents --petition eb1a --criterion
   published-material` differed from the high-salary one only in ids, labels and addresses: krokai knew nothing of
   what evidence a criterion needs, and a drafter could call an outlet's audience proven with nothing on disk. The

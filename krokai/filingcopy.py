@@ -11,7 +11,8 @@ PRINTING; and a page its scripts build (bbc.com) printed ONE page - «Applicatio
 occurred» - when the saved copy ran them from disk.
 
 What is made. A static copy of the saved page, decoded as the capture decoded it: every <script> removed, <noscript>
-opened (what a browser shows with scripts off), a <meta http-equiv=refresh> removed, a Content-Security-Policy first
+opened (what a browser shows with scripts off), a <meta http-equiv=refresh> removed - each found where the HTML
+tokenizer finds it, an XHTML page read as the XML a browser reads (K383e) - a Content-Security-Policy first
 in <head> that loads nothing (no script, no style sheet, image or font from the web: they were not part of the capture
 and would be today's), on page 1 a block with the address, the time read (UTC and the capturing computer's local time),
 the saved page's sha256 and what the copy leaves out, and on EVERY page the address, the time and «page N of M» in the
@@ -56,9 +57,34 @@ CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src d
 # a comment as the tokenizer ends one - «<!-->» and «--!>» close it too (capture._SKIP reads it the same way)
 _COMMENT = r"<!--(?:-?>|.*?(?:--!?>|\Z))"
 _COMMENT_OR = _COMMENT + "|"
-# K383b: an end tag may carry attributes («</script foo>» ends the script - the old pattern ate the text after it)
-_SCRIPT = re.compile(r"<script(?=[\s/>])[^>]*>.*?(?:</script(?=[\s/>])[^>]*>|\Z)", re.I | re.S)
-_NOSCRIPT = re.compile(r"</?noscript(?=[\s/>])[^>]*>", re.I)
+_COMMENT_RX = re.compile(_COMMENT, re.S)
+# K383e: the markup is read the way the HTML tokenizer reads it (WHATWG 13.2.5), never by one pattern. K383 .. K383c
+# removed `<script ...>` to `</script>` with a regex, which began a removal wherever those letters stood: inside a
+# comment it ate the comment's end and the page after it (a panel voice, Chrome 158: 22.7 % of the words kept, the copy
+# still «checked»), inside <textarea>, <title>, <style>, <xmp>, an attribute's value or SVG text the same; and an XHTML
+# page's `<script src="..."/>` - an empty element where a browser reads the page as XML - emptied the rest of the copy,
+# which a browser reads as HTML. Measured on Edge 159, 13 of 17 crafted pages lost text (K383e record). Now a script,
+# a <noscript> tag or a refresh is removed only where the tokenizer starts one; any other text stays byte for byte.
+_ASCII_LOWER = {c: c + 32 for c in range(65, 91)}       # str.lower() may change a string's length (U+0130)
+_TOKEN_WS = "\t\n\f\r "                                 # the tokenizer's white space (a CR reads as a line feed)
+_VOID = frozenset(("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
+                   "wbr", "basefont", "bgsound", "frame", "keygen", "param"))
+_RAWTEXT = frozenset(("style", "xmp", "iframe", "noembed", "noframes"))      # text to their end tag, never markup
+_RCDATA = frozenset(("textarea", "title"))
+_RAW_END = {nm: re.compile("</" + nm + "(?=[\t\n\f\r />])") for nm in _RAWTEXT | _RCDATA | {"noscript"}}
+# a start tag of these in SVG or MathML (outside an integration point) closes the SVG or MathML (WHATWG 13.2.6.5)
+_BREAKOUT = frozenset(("b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed",
+                       "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta",
+                       "nobr", "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup",
+                       "table", "tt", "u", "ul", "var"))
+_INTEGRATION = frozenset(("foreignobject", "desc", "title", "mi", "mo", "mn", "ms", "mtext", "annotation-xml"))
+# script data (WHATWG 13.2.5.4, 13.2.5.15-31): «</script» ends it - except after «<!--» and a «<script» inside it
+# (double-escaped), until that one's «</script»; «-->» leaves the escape
+_SCRIPT_STEP = (re.compile(r"<!--|</script(?=[\t\n\f\r />])"),
+                re.compile(r"-->|</script(?=[\t\n\f\r />])|<script(?=[\t\n\f\r />])"),
+                re.compile(r"-->|</script(?=[\t\n\f\r />])"))
+_XML_SCRIPT = re.compile(r"<!--|<!\[cdata\[|</script(?=[\t\n\f\r >])|<script(?=[\t\n\f\r />])")
+_XML_DECL = re.compile(r"<![^\[>]*(?:\[.*?\][\t\n\f\r ]*)?>", re.S)        # a doctype with its internal subset
 # what may stand before the page's first element without opening its body: white space, comments, a doctype, a bogus
 # comment (`<?xml ...?>`) - the policy goes right after it, so it is the first child of <head> whatever follows
 _LEAD = re.compile(r"(?:\s+|" + _COMMENT + r"|<![^>]*>|<\?[^>]*>)*", re.I | re.S)
@@ -99,14 +125,23 @@ def _tag_at(text, i):
     decoded; (None, len) for a tag the file ends inside - the tokenizer drops it. K383b: the old pattern `[^>]*` let
     `<meta content="a>b" http-equiv=refresh>` and `http-equiv="&#114;efresh"` through (MCSPARK13, GROKBUILD), and the
     headless print then wrote NO file (measured, Edge 159)."""
+    attrs, end, _closing = _tag(text, i)
+    return attrs, end
+
+
+def _tag(text, i):
+    """`_tag_at`, and whether the tag is self-closing - a «/» right before its «>» (WHATWG 13.2.5.40), never the
+    last character of an unquoted value (`<a href=x/>`) or a «/» with a space after it (K383e)."""
     attrs, n = {}, len(text)
     while True:
+        slash = False
         while i < n and (text[i] in _TAB or text[i] == "/"):
+            slash = text[i] == "/"
             i += 1
         if i >= n:
-            return None, n
+            return None, n, False
         if text[i] == ">":
-            return attrs, i + 1
+            return attrs, i + 1, slash
         j = i + 1                                   # the first character is the name's, even «=» (a parse error)
         while j < n and text[j] not in _TAB and text[j] not in "/>=":
             j += 1
@@ -121,7 +156,7 @@ def _tag_at(text, i):
             if i < n and text[i] in "\"'":
                 k = text.find(text[i], i + 1)
                 if k < 0:
-                    return None, n
+                    return None, n, False
                 val, i = text[i + 1:k], k + 1
             else:
                 k = i
@@ -131,21 +166,265 @@ def _tag_at(text, i):
         attrs.setdefault(name, html.unescape(val))
 
 
-def _drop_metas(text):
-    """The markup without a <meta> whose http-equiv is a refresh (a navigation away from the saved bytes - the policy
-    does not govern navigation) or a page's own Content-Security-Policy (it could block the copy's margins)."""
+def _dropped(attrs):
+    """A <meta> whose http-equiv is a refresh (a navigation away from the saved bytes - the policy does not govern
+    navigation) or a page's own Content-Security-Policy (it could block the copy's margins)."""
+    return attrs.get("http-equiv", "").strip().lower() in DROP_EQUIV
+
+
+def _script_end(text, low, pos):
+    """After the end tag of the script element whose text starts at `pos`, or the file's end (`_SCRIPT_STEP`)."""
+    state, n = 0, len(text)
+    while True:
+        m = _SCRIPT_STEP[state].search(low, pos)
+        if not m:
+            return n
+        tok = m.group(0)
+        if tok == "<!--":
+            state, pos = 1, m.start() + 2           # the opener's own dashes may close it: «<!-->»
+        elif tok == "-->":
+            state, pos = 0, m.end()
+        elif tok == "<script":
+            state, pos = 2, m.end()
+        elif state == 2:                            # its «</script» returns to the escape, never ends the script
+            state, pos = 1, m.end()
+        else:
+            attrs, end, _sc = _tag(text, m.end())   # an end tag's attributes are read too («</script a=">">»)
+            return end if attrs is not None else n
+
+
+def _raw_end(text, low, name, pos):
+    """After the end tag of the raw-text or RCDATA element `name` whose text starts at `pos`, or the file's end."""
+    m = _RAW_END[name].search(low, pos)
+    if not m:
+        return len(text)
+    attrs, end, _sc = _tag(text, m.end())
+    return end if attrs is not None else len(text)
+
+
+def _rewrite(text, xml=False):
+    """The page's markup without its script elements, its <noscript> tags (what a browser shows with scripts off) and
+    its <meta> refreshes and policies (`_dropped`), each found where the tokenizer finds it (K383e): in a comment, a
+    bogus comment, a doctype, a raw-text or RCDATA element, an attribute's value or SVG / MathML content they are text
+    and stay. Each removal leaves a space - removed, «<scr<script></script>ipt>» would join into a tag the page never
+    had. Inside SVG / MathML nothing is removed (the policy keeps a script there from running); there only where that
+    content ends is followed, its CDATA sections and integration points included (WHATWG 13.2.6.5). `xml`: `_xhtml`."""
+    if xml:
+        return _xhtml(text)
+    low = text.translate(_ASCII_LOWER)
+    n, out, last, i = len(text), [], 0, 0
+    foreign = []                                    # (name, HTML?) of each element open in SVG / MathML content
+    while True:
+        k = text.find("<", i)
+        if k < 0 or k + 1 >= n:
+            break
+        c = text[k + 1]
+        if c == "!":
+            if text.startswith("<!--", k):
+                i = _COMMENT_RX.match(text, k).end()
+            elif foreign and not foreign[-1][1] and text.startswith("<![CDATA[", k):
+                e = text.find("]]>", k + 9)
+                i = n if e < 0 else e + 3
+            else:                                   # a doctype or a bogus comment ends at the first «>»
+                e = text.find(">", k + 2)
+                i = n if e < 0 else e + 1
+            continue
+        end_tag = c == "/"
+        s = k + 2 if end_tag else k + 1
+        if c == "?" or (end_tag and s < n and not ("a" <= low[s] <= "z") and text[s] != ">"):
+            e = text.find(">", s)                   # «<?...», «</9...»: a bogus comment
+            i = n if e < 0 else e + 1
+            continue
+        if end_tag and s < n and text[s] == ">":
+            i = s + 1                               # «</>» is nothing
+            continue
+        if s >= n or not ("a" <= low[s] <= "z"):
+            i = k + 1                               # «<» before anything else is text
+            continue
+        j = s
+        while j < n and text[j] not in _TOKEN_WS and text[j] not in "/>":
+            j += 1
+        name = low[s:j]
+        attrs, end, closing = _tag(text, j)
+        if attrs is None:                           # the file ends inside the tag: the tokenizer drops it
+            break
+        if foreign:
+            html_in = foreign[-1][1] or foreign[-1][0] in _INTEGRATION
+            if end_tag:
+                if not html_in and name in ("br", "p"):
+                    while foreign and not (foreign[-1][1] or foreign[-1][0] in _INTEGRATION):
+                        foreign.pop()
+                else:
+                    for x in range(len(foreign) - 1, -1, -1):
+                        if foreign[x][0] == name:
+                            del foreign[x:]
+                            break
+                i = end
+            elif html_in:                           # an integration point's content is HTML
+                if name in ("svg", "math"):
+                    if not closing:
+                        foreign.append((name, False))
+                    i = end
+                elif name == "script":
+                    i = _script_end(text, low, end)
+                elif name in _RAW_END:
+                    i = _raw_end(text, low, name, end)
+                elif name == "plaintext":
+                    break
+                else:
+                    if name not in _VOID:
+                        foreign.append((name, True))
+                    i = end
+            elif name in _BREAKOUT or (name == "font" and {"color", "face", "size"} & set(attrs)):
+                while foreign and not (foreign[-1][1] or foreign[-1][0] in _INTEGRATION):
+                    foreign.pop()
+                i = k                               # the same tag again, read outside the SVG / MathML
+            else:
+                if not closing:                     # a foreign element's «/>» closes it
+                    foreign.append((name, False))
+                i = end
+            continue
+        if end_tag:
+            if name == "noscript":
+                out += [text[last:k], " "]
+                last = end
+            i = end
+            continue
+        if name == "script":
+            i = _script_end(text, low, end)
+            out += [text[last:k], " "]
+            last = i
+        elif name == "noscript" or (name == "meta" and _dropped(attrs)):
+            out += [text[last:k], " "]
+            last = i = end
+        elif name in _RAW_END:                      # <style>, <textarea>, <title> ...: text to their end tag
+            i = _raw_end(text, low, name, end)
+        elif name == "plaintext":                   # the rest of the file is text
+            break
+        else:
+            if name in ("svg", "math") and not closing:
+                foreign.append((name, False))
+            i = end
+    out.append(text[last:])
+    return "".join(out)
+
+
+def _xhtml(text):
+    """An XHTML page as a browser shows it - read as XML, where `<script src="..."/>` and `<textarea/>` are empty
+    elements and a CDATA section is text - made into markup an HTML reader shows the same way (K383e: the copy is read
+    as HTML): each self-closing element that is not void gets its end tag (`<textarea/>` would hold the rest of the page
+    as its text, `<title/>` hide it), a CDATA section's text is escaped (HTML reads `<![CDATA[` as a comment; in <style>
+    its CSS stays as CSS), and every script element (a self-closing one is its tag), <noscript> tag and `_dropped`
+    <meta> goes, as in `_rewrite`."""
+    low = text.translate(_ASCII_LOWER)
+    n, out, last, i, style = len(text), [], 0, 0, 0
+    while True:
+        k = text.find("<", i)
+        if k < 0 or k + 1 >= n:
+            break
+        if text.startswith("<!--", k):
+            e = text.find("-->", k + 4)
+            i = n if e < 0 else e + 3
+            continue
+        if text.startswith("<![CDATA[", k):
+            e = text.find("]]>", k + 9)
+            inner = text[k + 9:n if e < 0 else e]
+            i = n if e < 0 else e + 3
+            if not style:
+                out += [text[last:k], html.escape(inner, quote=False)]
+                last = i
+            elif "</style" not in inner.translate(_ASCII_LOWER):
+                out += [text[last:k], inner]
+                last = i
+            continue
+        if text.startswith("<?", k):
+            e = text.find("?>", k + 2)
+            i = n if e < 0 else e + 2
+            continue
+        if text.startswith("<!", k):
+            m = _XML_DECL.match(text, k)
+            i = m.end() if m else n
+            continue
+        end_tag = text[k + 1] == "/"
+        s = k + 2 if end_tag else k + 1
+        if s >= n or not (text[s].isalpha() or text[s] in "_:"):
+            i = k + 1
+            continue
+        j = s
+        while j < n and text[j] not in _TOKEN_WS and text[j] not in "/>":
+            j += 1
+        name = low[s:j]
+        attrs, end, closing = _tag(text, j)
+        if attrs is None:
+            break
+        if end_tag:
+            if name == "noscript":
+                out += [text[last:k], " "]
+                last = end
+            elif name == "style" and style:
+                style -= 1
+            i = end
+        elif name == "script":
+            i = end if closing else _xml_close(text, low, end)
+            out += [text[last:k], " "]
+            last = i
+        elif name == "noscript" or (name == "meta" and _dropped(attrs)):
+            out += [text[last:k], " "]
+            last = i = end
+        elif closing and name not in _VOID:
+            # «<plaintext>» can never be closed in HTML: an empty one is left out
+            out += [text[last:k], " "] if name == "plaintext" else [text[last:end], "</%s>" % text[s:j]]
+            last = i = end
+        else:
+            style += name == "style"
+            i = end
+    out.append(text[last:])
+    return "".join(out)
+
+
+def _xml_close(text, low, pos):
+    """After the end tag of the XML script element whose content starts at `pos` - comments and CDATA sections read
+    as such, a nested script counted - or the file's end."""
+    depth, n = 0, len(text)
+    while True:
+        m = _XML_SCRIPT.search(low, pos)
+        if not m:
+            return n
+        tok = m.group(0)
+        if tok in ("<!--", "<![cdata["):
+            e = text.find("-->" if tok == "<!--" else "]]>", m.end())
+            if e < 0:
+                return n
+            pos = e + 3
+            continue
+        attrs, end, closing = _tag(text, m.end())
+        if attrs is None:
+            return n
+        if tok == "<script":
+            depth += not closing
+        elif depth:
+            depth -= 1
+        else:
+            return end
+        pos = end
+
+
+def _inert_metas(text):
+    """K383b's guard, kept after `_rewrite`: a refresh or policy <meta> left in the text - in a comment, a raw-text
+    element or an attribute's value, as the tokenizer reads them - is renamed «<meta-inert», never removed: removed,
+    `<!-- <meta http-equiv=refresh content=0 -->` took the comment's end with it and the rest of the page (K383e,
+    measured); renamed, every other character stays, and a tag a browser would read as a <meta> after all (a reading
+    `_rewrite` missed) is a tag nothing acts on."""
     out, last, pos = [], 0, 0
     while True:
         m = _META.search(text, pos)
         if not m:
             break
-        attrs, end = _tag_at(text, m.end())
-        if attrs is None:
-            break
-        if attrs.get("http-equiv", "").strip().lower() in DROP_EQUIV:
-            out += [text[last:m.start()], " "]
-            last = end
-        pos = end
+        attrs, _end = _tag_at(text, m.end())
+        if attrs is not None and _dropped(attrs):
+            out += [text[last:m.end()], "-inert"]
+            last = m.end()
+        pos = m.end()                   # nothing is removed, so a <meta> inside this one's text is read too
     return "".join(out) + text[last:]
 
 
@@ -190,11 +469,9 @@ def static_copy(text, entry):
     asked = _shown(entry.get("url")) if entry.get("url") and entry.get("url") != raw else ""
     utc, loc = times(entry)
     body = text[1:] if text.startswith("﻿") else text
-    # each removal leaves a space: removed, «<scr<script></script>ipt>» would join into a <script> tag the page
-    # never had (the tokenizer reads «<scr<script>» as one tag named «scr<script» - no script)
-    body = _SCRIPT.sub(" ", body)
-    body = _NOSCRIPT.sub(" ", body)
-    body = _drop_metas(body)
+    # K383e: read as the tokenizer reads it - as XML for a page served as XHTML, the way a browser read it
+    body = _rewrite(body, capture._media(str(entry.get("content_type") or "")) == "application/xhtml+xml")
+    body = _inert_metas(body)
     policy = '<meta http-equiv="Content-Security-Policy" content="%s">' % CSP
     # !important: a page's own @page rules (or a <noscript> style now opened) lose to the copy's margins (OCHY4GO)
     font = ("font: 8pt/1.25 Arial, Helvetica, sans-serif !important; color: #000 !important; "
@@ -439,7 +716,8 @@ def make(cfg, entry, printer=print, find=None, run=None, timeout=TIMEOUT, quiet_
         printer("🔴 %s - a filing copy is made of an HTML page; this capture is «%s» (a captured PDF carries no "
                 "address of its own: not built yet)" % (entry["path"], clean(ctype, 80) or "no Content-Type"))
         return 1
-    copy = static_copy(capture._decode(data, ctype), entry)
+    text = capture._decode(data, ctype)     # K383e: one decoding for the copy and the words it is measured against
+    copy = static_copy(text, entry)
     url = _shown(entry.get("final_url") or entry.get("url") or "")
     work = tempfile.mkdtemp(prefix="krokai-filing-")
     try:
@@ -459,8 +737,9 @@ def make(cfg, entry, printer=print, find=None, run=None, timeout=TIMEOUT, quiet_
                                                                     if err.strip() else ""), None
             else:
                 try:
-                    checked = verify(pdf, url, str(readers.read_any(src) or ""), own=own,
-                                     read=read_line(*times(entry)))
+                    # K383e (MiMo): the words are read from the text the copy was made of - `read_any` decodes the
+                    # file without its Content-Type, so a page whose charset stood only there read other words
+                    checked = verify(pdf, url, readers.page_text(text), own=own, read=read_line(*times(entry)))
                 except Exception as exc:                                      # noqa: BLE001 - a damaged PDF (F9)
                     why, pdf = "krokai could not read the PDF the browser wrote (%s)" % type(exc).__name__, None
                 else:

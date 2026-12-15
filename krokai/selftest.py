@@ -24872,9 +24872,11 @@ def suite_k383_filing_copy(tmp):
     _p, ev0 = capture_of("news.example.test_harbor_20260302T053000Z.html", page)
     copy = F.static_copy(page, ev0) if F else ""
     low = copy.lower()
+    # K383e: «<scr<script>» is ONE tag the tokenizer names «scr<script» - no script element, kept as the page wrote it
     pin("the static copy holds no <script> of any case or type, opens <noscript> and drops a <meta> refresh",
-        lambda: "<script" not in low and "<noscript" not in low and "Seen with scripts off" in copy
-        and "elsewhere.test" not in copy and "Application error" not in copy and para in copy)
+        lambda: re.search(r"(?<!<scr)<(?:no)?script", low) is None and "Seen with scripts off" in copy
+        and "elsewhere.test" not in copy and "Application error" not in copy and "track()" not in copy
+        and para in copy)
     pin("the copy's policy loads nothing and stands first - after the doctype and the IE comment, before any tag the page wrote",
         lambda: copy.index('<meta http-equiv="Content-Security-Policy"') == copy.index("<![endif]-->") + len("<![endif]-->")
         and "default-src 'none'" in copy and "form-action 'none'" in copy)
@@ -25281,6 +25283,152 @@ def _k383c_page(fitz, doc, text, url, read, i, n, margins=True, left=None, right
                        fontname="helv", color=(0, 0, 0))
     pg.insert_textbox(fitz.Rect(36, 60, 560, 740), text, fontsize=9)
     return pg
+
+
+def suite_k383e_static_copy_tokenizer(tmp):
+    """K383e - the static filing copy read as the HTML tokenizer reads a page. K383 .. K383c removed scripts with one
+    pattern, which began a removal wherever «<script» stood: in a comment it ate the comment's end and the page after
+    it (a K383 panel voice: 22.7 % of the words kept, the copy still «checked»), in a <textarea>, <title>, <style>,
+    <xmp>, an attribute's value or SVG text the same; an XHTML page's `<script src="..."/>` emptied the rest of the
+    copy. Measured on Edge 159: 13 of 17 crafted pages lost text on main, 0 after; the static copies of 9 live captures
+    (three sites) came out byte for byte the same. The words a copy is measured against are read from the text the copy
+    was made of (one decoding)."""
+    import json as _json
+    from krokai import capture as C
+    from krokai import evidence as E
+    from krokai import readers as R
+    from krokai.config import load
+    try:
+        from krokai import filingcopy as F
+    except ImportError:                          # main before K383: every pin reads red, the suite runs on
+        F = None
+
+    def pin(name, fn, note=""):
+        try:
+            res = fn()
+        except Exception as exc:                 # noqa: BLE001 - a pin that raises is red, never a stopped suite
+            res, note = False, "threw %s: %s" % (type(exc).__name__, str(exc)[:160])
+        ok("k383e: " + name, bool(res), note)
+
+    URL = "https://river.example.test/notices/2026/levee-award"
+    ev = {"url": URL, "final_url": URL, "captured_at": "2026-04-02T17:05:00Z",
+          "captured_local": "2026-04-02T10:05:00-07:00", "sha256": "0" * 64}
+    END = "loads nothing from the web.</div>"   # the block's last words: the page's own body follows them
+
+    def sc(body, entry=None, title="Levee award"):
+        page = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>%s</title></head><body>%s</body></html>'
+                % (title, body))
+        return F.static_copy(page, entry or ev) if F else ""
+
+    c1 = sc('<p>Kept one</p><!-- <script> console.log(1) --><p>Kept two</p><script>track()</script><p>Kept three</p>')
+    pin("a comment holding «<script>» stays a comment - its end and the page after it are kept (the panel's 22.7 %)",
+        lambda: "<!-- <script> console.log(1) --><p>Kept two</p>" in c1 and "<p>Kept three</p>" in c1
+        and "track()" not in c1)
+    c2 = sc('<!-- <script src="old.js"> --><p>Kept four</p>')
+    pin("a commented-out «<script src>» with no end tag after it keeps the rest of the page",
+        lambda: '<!-- <script src="old.js"> --><p>Kept four</p>' in c2)
+    c3 = sc('<textarea><script></textarea><p>Kept five</p><script>x5()</script>', title="Award <script> notice")
+    pin("RCDATA: a «<script>» in a <textarea> or a <title> is their text, never the start of a removal",
+        lambda: "<textarea><script></textarea><p>Kept five</p>" in c3 and "<title>Award <script> notice</title>" in c3
+        and "x5()" not in c3)
+    raw = ("<style>/* <script> */ p { color: #000 }</style><xmp><script></xmp><iframe><script></iframe>"
+           "<noembed><script></noembed><noframes><script></noframes>")
+    c4 = sc(raw + "<p>Kept six</p><script>x6()</script>")
+    pin("raw text: a «<script>» in <style>, <xmp>, <iframe>, <noembed> or <noframes> is their text",
+        lambda: raw + "<p>Kept six</p>" in c4 and "x6()" not in c4)
+    c5 = sc('<div title="<script>" data-x=\'</script>\'><p>Kept seven</p></div><script>x7()</script>')
+    pin("an attribute's value holding «<script>» or «</script>» is the value",
+        lambda: '<div title="<script>" data-x=\'</script>\'><p>Kept seven</p></div>' in c5 and "x7()" not in c5)
+    c6 = sc('<script><!--<script></script>--></script><p>Kept eight</p>')
+    pin("script data: «<!--<script>» inside a script keeps it open past the inner «</script>» - none of it is left "
+        "as text", lambda: END + " <p>Kept eight</p>" in c6)
+    c7 = sc('<script>b()</script foo=">"><p>Kept nine</p>')
+    pin("a script's end tag is read with its attributes - a quoted «>» in one leaves nothing behind",
+        lambda: END + " <p>Kept nine</p>" in c7 and "b()" not in c7)
+    c8 = sc('<SCRIPT type="module">a()</SCRIPT><noscript><p>Kept ten</p></noscript><script src="a.js"/><p>Hidden '
+            'eleven</p></script><p>Kept twelve</p><script>c()')
+    pin("real scripts still go: any case, one with «/>» (HTML ignores it, the browser hides the same span), one the "
+        "file ends inside; <noscript> is opened",
+        lambda: "a()" not in c8 and "Hidden eleven" not in c8 and "<p>Kept twelve</p>" in c8 and "c()" not in c8
+        and "<p>Kept ten</p>" in c8 and "<noscript" not in c8.lower())
+    xpage = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml">'
+             '<head><meta charset="utf-8"/><title/><script src="/a.js"/><style><![CDATA[p { color: #000 }]]></style>'
+             '</head><body><p>Kept thirteen</p><textarea/><p><![CDATA[Kept fourteen <b>]]></p><plaintext/>'
+             '<p>Kept fifteen</p></body></html>')
+    c9 = F.static_copy(xpage, dict(ev, content_type="application/xhtml+xml; charset=utf-8")) if F else ""
+    pin("an XHTML page is read as the XML a browser reads: «<script .../>» is its tag alone, a self-closing element "
+        "gets its end tag, CDATA is text (CSS in <style>), an empty <plaintext/> is left out",
+        lambda: "<script" not in c9.lower() and "<title/></title>" in c9 and "<textarea/></textarea>" in c9
+        and "<p>Kept thirteen</p>" in c9 and "Kept fourteen &lt;b&gt;" in c9
+        and "<style>p { color: #000 }</style>" in c9 and "<plaintext" not in c9.lower() and "<p>Kept fifteen</p>" in c9)
+    c9h = F.static_copy(xpage, dict(ev, content_type="text/html; charset=utf-8")) if F else ""
+    pin("the same markup served as text/html keeps the HTML reading - no end tag added, no CDATA made text: there "
+        "«<title/>» holds the rest of the file as the title's text, in the browser too",
+        lambda: "<title/></title>" not in c9h and "<textarea/></textarea>" not in c9h and "&lt;b&gt;" not in c9h
+        and '<title/><script src="/a.js"/>' in c9h)
+    c10 = sc('<svg width="9" height="9"><text><![CDATA[ a > b </svg> <script> c ]]></text><style>/* <script> */</style>'
+             '<script>s()</script></svg><p>Kept sixteen</p><script>x16()</script>'
+             '<math><mi><![CDATA[ <script> ]]></mi></math><p>Kept seventeen</p>'
+             '<svg><div>Kept eighteen<script>x18()</script></div>')
+    pin("SVG / MathML: CDATA and a foreign <style> read as there, a script inside SVG left to the policy, the page "
+        "after them read as HTML again - after </svg>, or from an HTML element such as <div> that ends the SVG",
+        lambda: "<![CDATA[ a > b </svg> <script> c ]]>" in c10 and "<script>s()</script>" in c10 and "x16()" not in c10
+        and "<p>Kept sixteen</p>" in c10 and "<p>Kept seventeen</p>" in c10 and "<div>Kept eighteen" in c10
+        and "x18()" not in c10)
+    c11 = sc('<!-- <noscript --><p>Kept nineteen</p><!-- <meta http-equiv=refresh content=0 --><p>Kept twenty</p>'
+             '<textarea><meta http-equiv="refresh" content="0"></textarea>')
+    pin("a <noscript> or a <meta> refresh written inside a comment never takes the comment's end: the first stays, a "
+        "refresh is renamed «<meta-inert» - nothing acts on it, every other character stays",
+        lambda: "<!-- <noscript --><p>Kept nineteen</p>" in c11
+        and "<!-- <meta-inert http-equiv=refresh content=0 --><p>Kept twenty</p>" in c11
+        and '<textarea><meta-inert http-equiv="refresh" content="0"></textarea>' in c11)
+
+    root = os.path.join(tmp, "k383e")
+    third = os.path.join(root, "exhibits", "third-party")
+    os.makedirs(third)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "exhibits": ["exhibits"]}))
+    cfg = load(root)
+    words = "Прибрежная премия"                  # its charset stands in the Content-Type only, as some servers send it
+    p = os.path.join(third, "river.example.test_award_20260402T170500Z.html")
+    with open(p, "wb") as fh:
+        fh.write(("<html><head><title>t</title></head><body><p>%s</p></body></html>" % words).encode("cp1251"))
+    st = os.stat(p)
+    evc = {"event": "add", "path": E.rel(p, root), "sha256": E.sha256_file(p), "size": st.st_size,
+           "mtime_ns": st.st_mtime_ns, "origin": "capture", "received": "2026-04-02", "at": "2026-04-02T17:05:00Z",
+           "by": "selftest", "url": URL, "final_url": URL, "captured_at": "2026-04-02T17:05:00Z",
+           "captured_local": "2026-04-02T10:05:00-07:00", "content_type": "text/html; charset=windows-1251"}
+    E.append(root, [evc])
+    seen = []
+
+    def run(cmd, timeout):
+        out = [c.split("=", 1)[1] for c in cmd if c.startswith("--print-to-pdf=")][0]
+        with open(out, "wb") as fh:
+            fh.write(b"%PDF-1.7\n% stand-in\n")
+        return 0, "", False
+
+    def verify(pdf, url, page_text, own=None, read=None):
+        seen.append(page_text)
+        return None
+    if F:
+        real = F.verify
+        F.verify = verify
+        try:
+            F.make(cfg, evc, printer=lambda *a: None, find=lambda: ("standin-browser", ""), run=run)
+        except Exception:                        # noqa: BLE001 - the pin below reads what reached verify
+            pass
+        finally:
+            F.verify = real
+    pin("the words a copy is measured against are read from the text the copy was made of - the charset the "
+        "Content-Type names, not the saved file's bytes alone (a K383 panel voice, MiMo)",
+        lambda: bool(seen) and words in seen[0], repr(seen[:1])[:160])
+    pu = os.path.join(third, "plain.html")
+    page_u = "<html><head><style>p{}</style></head><body>\r\n<p>Levee &amp; award &#167; 2</p>\r\n</body></html>"
+    with open(pu, "wb") as fh:
+        fh.write(page_u.encode("utf-8"))
+    pin("readers.page_text reads a decoded page as read_any reads its saved .html",
+        lambda: R.page_text(C._decode(page_u.encode("utf-8"), "text/html; charset=utf-8")) == R.read_any(pu)
+        and "Levee & award § 2" in R.read_any(pu))
 
 
 def suite_k376_published_material_slots(tmp):
@@ -31475,6 +31623,7 @@ def main():
         suite_k383_filing_copy(tmp)
         suite_k383b_filing_copy_hostile(tmp)
         suite_k383c_filing_copy_seen(tmp)
+        suite_k383e_static_copy_tokenizer(tmp)
         suite_k376_published_material_slots(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
