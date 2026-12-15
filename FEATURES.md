@@ -1449,6 +1449,14 @@ the browser prints its own footer (the copy's file path), writes a PDF krokai ca
 static copy is kept and its record says why. Measured with Edge 159 on twelve crafted pages, with and without the
 browser's host rules.
 
+What "checked" means (K383c): read back from the printed PDF, every page shows the web address and «<time read> · page
+N of M» for its own page number in its top margin; the margins hold nothing else (every other page-margin box is turned
+off, so a page cannot print a second address or time there); and a render of each page shows ink where that text - and
+on page 1 the block - stands, so a layer the page paints over it, or text drawn white or invisible, is not "checked".
+A PDF captured from the web (a policy, a decision) gets no filing copy yet: on the PDFs of the law shelf a band for the
+address was free on most pages, while signed PDFs (the Federal Register's, the courts' on govinfo) cannot take one -
+that design is the next item.
+
 ## config
 
 `krokai/config.py` — `casefile.json`, the one file that makes the toolkit yours.

@@ -24848,9 +24848,10 @@ def suite_k383_filing_copy(tmp):
             out = [c.split("=", 1)[1] for c in cmd if c.startswith("--print-to-pdf=")][0]
             if write and fitz is not None:
                 doc = fitz.open()
-                for t in pages or [MARK + " Web address: " + URL + " " + para, "Web address: " + URL + " end"]:
-                    pg = doc.new_page()
-                    pg.insert_textbox(fitz.Rect(36, 36, 560, 760), t, fontsize=9)
+                texts = pages or [MARK + " Web address: " + URL + " " + para, "Web address: " + URL + " end"]
+                read = _k383c_read_of(cmd)       # K383c: laid out as Chromium prints the copy - margins, then body
+                for i, t in enumerate(texts):
+                    _k383c_page(fitz, doc, t, URL, read, i + 1, len(texts), margins=("Web address: " + URL) in t)
                 doc.set_metadata({"creator": creator})
                 doc.save(out)
                 doc.close()
@@ -25178,10 +25179,11 @@ def suite_k383b_filing_copy_hostile(tmp):
                     fh.write(b"%PDF-1.7\n% not a whole PDF\n")
                 return 0, "", False
             doc = fitz.open()
-            for t in pages or [MARK + " Web address: " + URL + " " + para, "Web address: " + URL + " end"]:
-                pg = doc.new_page()
-                pg.insert_textbox(fitz.Rect(36, 36, 560, 760), t + (" file:///T/" + own + ".html" if footer else ""),
-                                  fontsize=9)
+            texts = pages or [MARK + " Web address: " + URL + " " + para, "Web address: " + URL + " end"]
+            read = _k383c_read_of(c)             # K383c: laid out as Chromium prints the copy - margins, then body
+            for i, t in enumerate(texts):
+                _k383c_page(fitz, doc, t + (" file:///T/" + own + ".html" if footer else ""), URL, read, i + 1,
+                            len(texts), margins=("Web address: " + URL) in t)
             doc.save(pdf)
             doc.close()
             return 0, "", False
@@ -25246,6 +25248,210 @@ def suite_k383b_filing_copy_hostile(tmp):
         os.chdir(here)
     pin("--filing-copy takes the path the record writes from any folder, not only from the matter's",
         lambda: code7 == 4 and "not in the evidence record" not in "\n".join(out7), "\n".join(out7)[-300:])
+
+
+def _k383c_read_of(cmd):
+    """The words the static copy asks the browser to print top-right, before «· page N of M» - a stand-in browser
+    prints them as Chromium does (K383c). «» when the copy cannot be read."""
+    pdf = [c.split("=", 1)[1] for c in cmd if c.startswith("--print-to-pdf=")][0]
+    own = os.path.splitext(os.path.basename(cmd[-1]))[0]
+    try:
+        with io.open(os.path.join(os.path.dirname(pdf), own + ".html"), encoding="utf-8-sig") as fh:
+            text = fh.read()
+    except (IOError, OSError):
+        return ""
+    m = re.search(r'@top-right \{ content: "((?:[^"\\]|\\.)*)"', text)
+    return m.group(1) if m else ""
+
+
+def _k383c_page(fitz, doc, text, url, read, i, n, margins=True, left=None, right=None, ink=(0, 0, 0), size=8,
+                render=0):
+    """One printed page laid out as Chromium prints the copy (K383c): «Web address: <url>» top-left and «<read> · page
+    i of n» top-right inside the 18 mm top margin, the page's own text from 60 pt down. `left` (a list of lines: a
+    wrapped address) and `right` replace the two lines; `ink`, `size`, `render` draw the address otherwise."""
+    pg = doc.new_page(width=612, height=792)
+    if margins:
+        lines = left if left is not None else ["Web address: " + url]
+        y = 42 - 9 * (len(lines) - 1)
+        for ln in lines:
+            pg.insert_text(fitz.Point(34, y), ln, fontsize=size, fontname="helv", color=ink, render_mode=render)
+            y += 9
+        r = right if right is not None else "%s · page %d of %d" % (read, i, n)
+        pg.insert_text(fitz.Point(578 - fitz.get_text_length(r, fontname="helv", fontsize=8), 42), r, fontsize=8,
+                       fontname="helv", color=(0, 0, 0))
+    pg.insert_textbox(fitz.Rect(36, 60, 560, 740), text, fontsize=9)
+    return pg
+
+
+def suite_k383c_filing_copy_seen(tmp):
+    """K383c (2026-12-15): the filing copy is kept only when what a READER sees holds - read back from the printed PDF,
+    not only its text: on every page «<time read> · page N of M» for that page; the page margins holding krokai's two
+    lines and nothing else (measured on Edge 159: a page's own @bottom-left printed «Web address: ... Read 1999-...» on
+    every page and the text check passed); ink where krokai's lines and page 1's block stand (a fixed white layer
+    covered the block; OCHY4GO's 1 pt white address). A stand-in browser: the selftest launches none."""
+    import json as _json
+    from krokai import capture as C
+    from krokai import evidence as E
+    from krokai.config import load
+    try:
+        from krokai import filingcopy as F
+    except ImportError:
+        F = None
+    try:
+        from krokai import _pdfengine
+        fitz = _pdfengine.load()
+    except ImportError:
+        fitz = None
+
+    def pin(name, fn, note=""):
+        try:
+            res = fn()
+        except Exception as exc:                 # noqa: BLE001 - a pin that raises is red, never a stopped suite
+            res, note = False, "threw %s: %s" % (type(exc).__name__, str(exc)[:160])
+        ok("k383c: " + name, bool(res), note)
+
+    root = os.path.join(tmp, "k383c")
+    third = os.path.join(root, "exhibits", "third-party")
+    os.makedirs(third)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "exhibits": ["exhibits"]}))
+    cfg = load(root)
+    URL = "https://parks.example.test/bulletins/2026/meadow-survey"
+    LONG = URL + "?" + "&".join("k%02d=v%02d" % (j, j) for j in range(24))
+    MARK = getattr(F, "MARK", "Copy of a web page kept by krokai capture.")
+    para = ("The meadow survey counts nesting birds along the north trail every June; volunteers file their tallies "
+            "with the ranger station before the first of July.")
+    page = ("<!DOCTYPE html><html><head><title>Meadow survey</title></head><body><h1>Meadow survey</h1><p>%s</p>"
+            "</body></html>" % para)
+    block = (MARK + " Web address: %s. Read 2026-05-07 01:10:00 UTC. This copy shows the saved page as a browser shows "
+             "it with scripts off; opening or printing this copy loads nothing from the web. Meadow survey " + para)
+    seq = [0]
+
+    def capture_of(url=URL):
+        seq[0] += 1
+        p = os.path.join(third, "meadow_%02d.html" % seq[0])
+        with open(p, "wb") as fh:
+            fh.write(page.encode("utf-8"))
+        st = os.stat(p)
+        e = {"event": "add", "path": E.rel(p, root), "sha256": E.sha256_file(p), "size": st.st_size,
+             "mtime_ns": st.st_mtime_ns, "origin": "capture", "received": "2026-05-06", "at": "2026-05-07T01:10:00Z",
+             "by": "selftest", "url": url, "final_url": url, "captured_at": "2026-05-07T01:10:00Z",
+             "captured_local": "2026-05-06T18:10:00-07:00", "content_type": "text/html; charset=utf-8"}
+        E.append(root, [e])
+        return e
+
+    def mk(build, url=URL):
+        """make() with a stand-in browser that draws page i of 2 by build(doc, i, n, read, url)."""
+        out = []
+        e = capture_of(url)
+
+        def run(c, timeout):
+            pdf = [x.split("=", 1)[1] for x in c if x.startswith("--print-to-pdf=")][0]
+            doc = fitz.open()
+            read = _k383c_read_of(c)
+            for i in (1, 2):
+                build(doc, i, 2, read, url)
+            doc.save(pdf)
+            doc.close()
+            return 0, "", False
+        try:
+            code = F.make(cfg, e, printer=out.append, find=lambda: ("standin-browser", ""), run=run)
+        except Exception as exc:             # noqa: BLE001 - main before K383c (R0): a red pin, not a crash
+            return None, "threw %s: %s" % (type(exc).__name__, exc), {}
+        with io.open(os.path.join(root, ".krokai", "evidence.jsonl"), encoding="utf-8") as fh:
+            rows = [_json.loads(x) for x in fh if x.strip()]
+        last = ([r for r in rows if r.get("event") == "derive"] or [{}])[-1]
+        return code, "\n".join(out), last
+
+    def plain(doc, i, n, read, url, **kw):
+        return _k383c_page(fitz, doc, block % url if i == 1 else "Meadow survey, page two.", url, read, i, n, **kw)
+
+    def why(last):
+        return last.get("why") or ""
+
+    if fitz is not None and F is not None:
+        code, out, last = mk(plain)
+        pin("a copy printed as Chromium lays it out - the address top-left, «<time read> · page N of M» top-right on "
+            "every page, the block on page 1, all with ink - is kept and checked",
+            lambda: code == 0 and last.get("format") == "pdf" and last.get("checked") is True
+            and "read back from the PDF and printed with ink" in out, out[-300:])
+        code, out, last = mk(lambda doc, i, n, read, url: plain(doc, i, n, read, url, right=(
+            "Read 1999-01-01 00:00:00 UTC · page %d of %d" % (i, n)) if i == 2 else None))
+        pin("a page whose top-right line shows another time is not kept - the static copy is, with the reason",
+            lambda: code == 4 and last.get("format") == "html" and "time read" in why(last), out[-300:])
+        code, out, last = mk(lambda doc, i, n, read, url: plain(doc, i, n, read, url, right=(
+            "%s · page 1 of 2" % read) if i == 2 else None))
+        pin("«page N of M» is read back for each page's own N - a page 2 printing «page 1 of 2» is not kept",
+            lambda: code == 4 and "page N of M" in why(last), out[-300:])
+
+        def forged(doc, i, n, read, url):
+            pg = plain(doc, i, n, read, url)
+            pg.insert_text(fitz.Point(34, 770), "Web address: https://elsewhere.example.test/ Read 1999-01-01 00:00:00 "
+                           "UTC", fontsize=8, fontname="helv")
+        code, out, last = mk(forged)
+        pin("the page's own text in a page margin - a second address and time on every page, as a page's @bottom-left "
+            "printed one on Edge 159 - is not kept", lambda: code == 4
+            and "its own text in the page margins on 2 page(s)" in why(last), out[-300:])
+
+        def covered(doc, i, n, read, url):
+            pg = plain(doc, i, n, read, url)
+            if i == 1:
+                pg.draw_rect(fitz.Rect(30, 56, 582, 220), color=None, fill=(1, 1, 1), overlay=True)
+        code, out, last = mk(covered)
+        pin("page 1's block under a white layer the page paints over it (measured: a fixed div) is not kept",
+            lambda: code == 4 and "shows no ink on 1 page(s)" in why(last), out[-300:])
+        code, out, last = mk(lambda doc, i, n, read, url: plain(doc, i, n, read, url, ink=(1, 1, 1), size=1))
+        pin("an address drawn white at 1 pt (OCHY4GO's PDF) stands in the text, not on the paper - not kept",
+            lambda: code == 4 and "shows no ink on 2 page(s)" in why(last), out[-300:])
+        code, out, last = mk(lambda doc, i, n, read, url: plain(doc, i, n, read, url, render=3))
+        pin("an address in invisible text (render mode 3, the way an OCR layer is drawn) is not kept",
+            lambda: code == 4 and "shows no ink" in why(last), out[-300:])
+        cut = ["Web address: " + LONG[:60], LONG[60:130], LONG[130:]]
+        code, out, last = mk(lambda doc, i, n, read, url: plain(doc, i, n, read, url, left=cut), url=LONG)
+        pin("a long address wrapped over three lines of the top margin is kept", lambda: code == 0
+            and last.get("checked") is True, out[-300:])
+
+        def interleaved():
+            # Edge 159 keeps each box's lines together (the 388-character address, K383c probe); the margin rule does
+            # not lean on it: each box's own words in order is enough
+            doc = fitz.open()
+            pg = doc.new_page(width=612, height=792)
+            read = F.read_line(*F.times({"captured_at": "2026-05-07T01:10:00Z"}))
+            r = "%s · page 1 of 1" % read
+            pg.insert_text(fitz.Point(34, 24), cut[0], fontsize=8, fontname="helv")
+            pg.insert_text(fitz.Point(578 - fitz.get_text_length(r, fontname="helv", fontsize=8), 42), r, fontsize=8,
+                           fontname="helv")
+            pg.insert_text(fitz.Point(34, 33), cut[1], fontsize=8, fontname="helv")
+            pg.insert_text(fitz.Point(34, 42), cut[2], fontsize=8, fontname="helv")
+            pg.insert_textbox(fitz.Rect(36, 60, 560, 740), "page text", fontsize=9)
+            ws = lambda s: re.sub(r"\s+", "", s)      # noqa: E731
+            got = F._seen(fitz, pg, ws("Web address: " + LONG), ws(r), False)
+            doc.close()
+            return got == ""
+        pin("the two margin boxes may come in either order, even interleaved - each box's own words in order is enough",
+            interleaved)
+    cp = F.static_copy(page, {"url": URL, "final_url": URL, "captured_at": "2026-05-07T01:10:00Z"}) if F else ""
+    pin("the static copy turns off every page-margin box krokai does not print into - a page's own margin text cannot "
+        "print there", lambda: all("@%s { content: none !important; }" % b in cp for b in (
+            "top-left-corner", "top-center", "top-right-corner", "bottom-left-corner", "bottom-left", "bottom-center",
+            "bottom-right", "bottom-right-corner", "left-top", "left-middle", "left-bottom", "right-top", "right-middle",
+            "right-bottom")))
+    real = C._reserve
+
+    def boom(*a, **k):
+        raise OSError("no free name")
+    C._reserve = boom
+    out10 = []
+    try:
+        e10 = capture_of()
+        try:
+            code10 = F.make(cfg, e10, printer=out10.append, find=lambda: (None, "no browser here"))
+        except Exception as exc:              # noqa: BLE001 - main before K383c: the traceback this pin is about
+            code10 = "threw %s" % type(exc).__name__
+    finally:
+        C._reserve = real
+    pin("a copy whose name cannot be reserved is a red line and exit 1, never a traceback",
+        lambda: code10 == 1 and "could not be recorded" in "\n".join(out10), "%s %s" % (code10, "\n".join(out10)[-200:]))
 
 
 def suite_k369_sentence_end_marks(tmp):
@@ -31067,6 +31273,7 @@ def main():
         suite_k375d_capture_record(tmp)
         suite_k383_filing_copy(tmp)
         suite_k383b_filing_copy_hostile(tmp)
+        suite_k383c_filing_copy_seen(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

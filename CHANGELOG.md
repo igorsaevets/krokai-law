@@ -90,6 +90,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   gets its copy; a captured PDF gets one plain line; `--filing-copy` takes the record's path from any folder; the share of
   words shown gets a 🟡 line below nine in ten; the block on page 1 says what the copy is (the page with scripts off,
   its print styles applied, nothing from other addresses).
+  K383c - the filing copy checks what a reader SEES, not only the PDF's text (the cheap panel read in full; measured
+  with Edge 159 on crafted pages). A page's own `@page` margin box printed a second «Web address: ... Read 1999-...» on
+  every page, and a fixed white layer covered the page-1 block - the text check passed both. Now every page-margin box
+  the copy does not use is turned off, and a `.filing.pdf` is kept only when, read back from the PDF, every page shows
+  «<time read> · page N of M» for its own number beside the address, its margins hold nothing but those two lines, and
+  ink stands where that text and page 1's block stand (a render, the way `labels` proves a label): otherwise the static
+  copy, with the reason. A copy whose file name cannot be reserved is a red line, not a traceback. Measured, not
+  assumed: the page's own later `!important` `@page` rules (colour, size, content, margins, `:first`) did not change
+  the copy's two margin lines on Edge 159; a 388-character address wraps inside the margin and is read back whole.
 - **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
   writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
   names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to

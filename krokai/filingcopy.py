@@ -16,8 +16,10 @@ in <head> that loads nothing (no script, no style sheet, image or font from the 
 and would be today's), on page 1 a block with the address, the time read (UTC and the capturing computer's local time),
 the saved page's sha256 and what the copy leaves out, and on EVERY page the address, the time and «page N of M» in the
 top margin (CSS page-margin boxes, Chromium 131+). The machine's own Edge / Chrome / Chromium prints it (--print-to-pdf,
-its own header and footer off, a throwaway profile, no host name resolves) and krokai keeps the PDF only when every
-page's text shows the address. Without such a browser, or when it fails, the static copy itself is kept, to be printed
+its own header and footer off, a throwaway profile, no host name resolves) and krokai keeps the PDF only when what a
+reader SEES holds, read back from it: every page shows the address and «<time read> · page N of M» for its own number,
+its margins hold nothing else (every other margin box is turned off), and a render shows ink where that text and page
+1's block stand (K383c). Without such a browser, or when it fails, the static copy itself is kept, to be printed
 by hand. The bottom margin stays empty for the exhibit label (`krokai labels add`, bottom-right by default).
 
 Rejected, measured (K383): a cover sheet - the AAO's «separate letter»
@@ -66,6 +68,21 @@ DROP_EQUIV = ("refresh", "content-security-policy")      # a navigation away, a 
 _TAB = "\t\n\f\r "
 _WORD = re.compile(r"\w+", re.U)
 _WS = re.compile(r"\s+")
+# K383c: what a READER sees, read back from the printed PDF - not only its text. Measured on Edge 159 (K383c, crafted
+# pages): a page's own `@page { @bottom-left { content: "Web address: ... Read 1999-01-01 ..." } }` printed a second
+# address and time on every page and the text check passed; a later fixed white layer covered the page-1 block (0 dark
+# pixels where its text stood) and the check passed; and OCHY4GO's PDF whose only text was 1 pt white passed too. So the
+# copy's margins (its @page margins below) must hold krokai's two lines and nothing else, and krokai's own text must
+# show ink where the text layer says it stands. (The page's own later !important @page rules - colour, size, content,
+# margin, even `@page :first` - did NOT change krokai's two boxes on Edge 159: measured, not assumed for other builds.)
+TOP_MM, BOTTOM_MM, SIDE_MM = 18, 16, 12
+_PT = 72 / 25.4
+INK = 128                          # a pixel darker than this (0-255 luma) is ink
+DPI = 100                          # the render ink is counted on (labels.py's instrument)
+# every page-margin box krokai does not print into: none may carry the page's own text (K383c, the forged line above)
+OTHER_BOXES = ("top-left-corner", "top-center", "top-right-corner", "bottom-left-corner", "bottom-left",
+               "bottom-center", "bottom-right", "bottom-right-corner", "left-top", "left-middle", "left-bottom",
+               "right-top", "right-middle", "right-bottom")
 
 
 def _css(s):
@@ -161,6 +178,11 @@ def times(entry):
     return u, loc                       # «» for a capture made before K375d recorded the local time
 
 
+def read_line(utc, loc):
+    """The top-right margin's words before «· page N of M»: the copy prints them, the check reads them back (K383c)."""
+    return "Read " + utc + (" · " + loc if loc else "")
+
+
 def static_copy(text, entry):
     """The saved page's markup as a static document with the address and the time on it (the module docstring)."""
     raw = entry.get("final_url") or entry.get("url") or ""
@@ -177,12 +199,13 @@ def static_copy(text, entry):
     # !important: a page's own @page rules (or a <noscript> style now opened) lose to the copy's margins (OCHY4GO)
     font = ("font: 8pt/1.25 Arial, Helvetica, sans-serif !important; color: #000 !important; "
             "vertical-align: bottom !important;")
-    style = ("<style>@page { size: letter !important; margin: 18mm 12mm 16mm 12mm !important; "
+    style = ("<style>@page { size: letter !important; margin: %dmm %dmm %dmm %dmm !important; "
              "@top-left { content: %s !important; %s overflow-wrap: anywhere !important; width: 66%% !important; } "
              "@top-right { content: %s \" \\B7  page \" counter(page) \" of \" counter(pages) !important; %s "
-             "text-align: right !important; } "
-             "}</style>" % (_css("Web address: " + url), font, _css("Read " + utc + (" \u00b7 " + loc if loc else "")),
-                            font))
+             "text-align: right !important; } %s "
+             "}</style>" % (TOP_MM, SIDE_MM, BOTTOM_MM, SIDE_MM, _css("Web address: " + url), font,
+                            _css(read_line(utc, loc)), font,
+                            " ".join("@%s { content: none !important; }" % b for b in OTHER_BOXES)))
     when = ("%s - %s local time, by the capturing computer's clock" % (html.escape(utc), html.escape(loc)) if loc
             else "%s by the capturing computer's clock (its local time was not recorded)" % html.escape(utc))
     e = html.escape
@@ -293,12 +316,73 @@ def _words(text):
     return collections.Counter(w.casefold() for w in _WORD.findall(text or ""))
 
 
-def verify(pdf_path, url, page_text, own=None):
+def _ink(pix, pg, box, chars):
+    """True when a reader can see text standing in `box`: a dark pixel per character at least, on paper that stays
+    mostly light (a black box over black text shows no letter either)."""
+    k = pix.width / (pg.rect.width or 1.0)
+    x0, y0 = max(0, int(box.x0 * k)), max(0, int(box.y0 * k))
+    x1, y1 = min(pix.width, int(box.x1 * k + 0.999)), min(pix.height, int(box.y1 * k + 0.999))
+    if x1 <= x0 or y1 <= y0:
+        return False
+    n, st, s = pix.n, pix.stride, pix.samples
+    dark = light = 0
+    for y in range(y0, y1):
+        row = s[y * st + x0 * n:y * st + x1 * n]
+        for i in range(0, len(row), n):
+            v = 0.299 * row[i] + 0.587 * row[i + 1] + 0.114 * row[i + 2] if n >= 3 else row[i]
+            if v < INK:
+                dark += 1
+            else:
+                light += 1
+    return dark >= max(1, chars) and light >= 0.25 * (dark + light)
+
+
+def _seen(fitz, pg, key, right, first):
+    """'' when the page's margins hold krokai's two lines and nothing else, and krokai's lines there (on page 1 the
+    block too) show ink; else «margins» or «unseen» (K383c). `key` / `right`: the two lines without white space."""
+    W, H = pg.rect.width, pg.rect.height
+    top, bottom, side = TOP_MM * _PT, BOTTOM_MM * _PT, SIDE_MM * _PT
+    edge, body = [], []
+    for sp in pg.get_texttrace():
+        t = "".join(chr(c[0]) for c in sp.get("chars") or ())
+        if not t.strip():
+            continue
+        b = fitz.Rect(sp["bbox"])
+        cx, cy = (b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0
+        (edge if cy < top or cy > H - bottom or cx < side or cx > W - side else body).append((t, b, sp))
+    ia = ib = 0
+    for t, _b, _sp in edge:            # each margin box's spans come in its own order; the two boxes may interleave
+        s = _WS.sub("", t)
+        if key.startswith(s, ia):
+            ia += len(s)
+        elif right.startswith(s, ib):
+            ib += len(s)
+        else:
+            return "margins"
+    lines = list(edge)
+    if first:                          # page 1's block: from its first words to its last, between the margins
+        starts, ends = pg.search_for(MARK), pg.search_for("loads nothing from the web.")
+        if starts:
+            y0 = min(r.y0 for r in starts)
+            y1 = max([r.y1 for r in ends if r.y0 >= y0] or [max(r.y1 for r in starts)])
+            lines += [x for x in body if y0 - 1 <= (x[1].y0 + x[1].y1) / 2.0 <= y1 + 1]
+    pix = pg.get_pixmap(dpi=DPI, alpha=False)
+    for t, b, sp in lines:
+        if sp.get("type") == 3 or (sp.get("opacity") if sp.get("opacity") is not None else 1) < 0.5 \
+                or not _ink(pix, pg, b, len(_WS.sub("", t))):
+            return "unseen"
+    return ""
+
+
+def verify(pdf_path, url, page_text, own=None, read=None):
     """What the PDF shows, read back by PyMuPDF: pages, the pages whose text holds the address, whether page 1 opens
     with the block, the share of the saved page's words it shows, the program that wrote it, and the pages whose text
     holds `own` - the copy's own file name, which only the browser's OWN header or footer prints (a browser that ignored
     the switches: the file's path and the moment of printing, the defect the copy exists to fix - OCHY4GO, MCSPARK13).
-    None without PyMuPDF; a PDF it cannot read raises."""
+    With `read` (the top-right line's words, `read_line`) also what a READER sees (K383c): the pages that lack «<read>
+    · page N of M» for their own N and M, the pages whose margins hold any text but krokai's two lines, and the pages
+    where krokai's lines (page 1: the block too) show no ink or are drawn invisible. None without PyMuPDF; a PDF it
+    cannot read raises."""
     try:
         fitz = _pdfengine.load()
     except ImportError:
@@ -308,15 +392,27 @@ def verify(pdf_path, url, page_text, own=None):
         key = _WS.sub("", "Web address: " + url)
         texts = [pg.get_text() for pg in doc]
         meta = doc.metadata or {}
+        late = {"noread": [], "margins": [], "unseen": []}
+        n = len(texts)
+        for pg in doc if read is not None else ():
+            i = pg.number + 1
+            right = _WS.sub("", "%s · page %d of %d" % (read, i, n))
+            if right not in _WS.sub("", texts[i - 1]):
+                late["noread"].append(i)
+            got = _seen(fitz, pg, key, right, i == 1)
+            if got:
+                late[got].append(i)
     finally:
         doc.close()
     a, b = _words(page_text), _words("".join(texts))
     total = sum(a.values())
-    return {"pages": len(texts), "missing": [i + 1 for i, t in enumerate(texts) if key not in _WS.sub("", t)],
-            "footer": [i + 1 for i, t in enumerate(texts) if own and own in _WS.sub("", t)],
-            "mark": bool(texts) and _WS.sub("", MARK) in _WS.sub("", texts[0]),
-            "words": round(sum(min(c, b[w]) for w, c in a.items()) / total, 3) if total else None,
-            "renderer": " ".join(x for x in (meta.get("creator"), meta.get("producer")) if x)[:200] or None}
+    out = {"pages": len(texts), "missing": [i + 1 for i, t in enumerate(texts) if key not in _WS.sub("", t)],
+           "footer": [i + 1 for i, t in enumerate(texts) if own and own in _WS.sub("", t)],
+           "mark": bool(texts) and _WS.sub("", MARK) in _WS.sub("", texts[0]),
+           "words": round(sum(min(c, b[w]) for w, c in a.items()) / total, 3) if total else None,
+           "renderer": " ".join(x for x in (meta.get("creator"), meta.get("producer")) if x)[:200] or None}
+    out.update(late)
+    return out
 
 
 def make(cfg, entry, printer=print, find=None, run=None, timeout=TIMEOUT, quiet_other=False):
@@ -363,7 +459,8 @@ def make(cfg, entry, printer=print, find=None, run=None, timeout=TIMEOUT, quiet_
                                                                     if err.strip() else ""), None
             else:
                 try:
-                    checked = verify(pdf, url, str(readers.read_any(src) or ""), own=own)
+                    checked = verify(pdf, url, str(readers.read_any(src) or ""), own=own,
+                                     read=read_line(*times(entry)))
                 except Exception as exc:                                      # noqa: BLE001 - a damaged PDF (F9)
                     why, pdf = "krokai could not read the PDF the browser wrote (%s)" % type(exc).__name__, None
                 else:
@@ -380,6 +477,16 @@ def make(cfg, entry, printer=print, find=None, run=None, timeout=TIMEOUT, quiet_
                                % (checked["pages"] - len(checked["missing"]), checked["pages"],
                                   "" if checked["mark"] else " and page 1 lacks the block"))
                         pdf, checked = None, None
+                    elif checked["noread"]:         # K383c: the time and «page N of M» are read back too
+                        why, pdf, checked = ("the browser printed the time read and «page N of M» on %d of %d page(s)"
+                                             % (checked["pages"] - len(checked["noread"]), checked["pages"])), None, None
+                    elif checked["margins"]:        # K383c: a second address or time a reader would see (measured)
+                        why, pdf, checked = ("the page prints its own text in the page margins on %d page(s) - a reader "
+                                             "would see it beside krokai's address and time" % len(checked["margins"])
+                                             ), None, None
+                    elif checked["unseen"]:         # K383c: covered, or drawn without ink (measured, OCHY4GO)
+                        why, pdf, checked = ("krokai's address, time or page-1 block shows no ink on %d page(s) - the "
+                                             "page covers it or draws it invisibly" % len(checked["unseen"])), None, None
         return _keep(cfg, entry, src, pdf or cp, "pdf" if pdf else "html", checked, why, printer)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -394,8 +501,9 @@ def on_capture(cfg, entry, printer=print):
 def _keep(cfg, entry, src, made, fmt, checked, why, printer):
     root = cfg.root
     stem = os.path.splitext(os.path.basename(src))[0]
-    dest = capture._reserve(os.path.dirname(src), stem + ".filing." + fmt)
-    try:
+    dest = None
+    try:                                     # K383c: a name that cannot be reserved is a red line, never a traceback
+        dest = capture._reserve(os.path.dirname(src), stem + ".filing." + fmt)
         shutil.copyfile(made, dest)
         st = os.stat(dest)
         ev = {"event": "derive", "path": evidence.rel(dest, root), "sha256": evidence.sha256_file(dest),
@@ -408,14 +516,16 @@ def _keep(cfg, entry, src, made, fmt, checked, why, printer):
               "why": None if checked else (why or "no browser")}       # K383b: the reason stays with the copy
         evidence.append(root, [ev])
     except BaseException as exc:            # nothing written stays without its line (K375c, B8)
-        capture._drop(printer, dest)
+        if dest:
+            capture._drop(printer, dest)
         if not isinstance(exc, Exception):
             raise
         printer("🔴 no filing copy - it could not be recorded (%s: %s); the file was removed"
                 % (type(exc).__name__, str(exc)[:200]))
         return 1
     if fmt == "pdf" and checked:
-        printer("✅ filing copy: %s - %d page(s), the web address and the time read on every page (checked)"
+        printer("✅ filing copy: %s - %d page(s); on every page the web address, the time read and «page N of M» "
+                "read back from the PDF and printed with ink, nothing else in its margins (checked)"
                 % (ev["path"], checked["pages"]))
         if checked["words"] is not None:
             printer("   %s it shows %d%% of the words krokai reads in the saved page - the rest the page's own styles "
