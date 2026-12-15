@@ -44,8 +44,10 @@ browser showed: a page that builds its text with JavaScript, or serves a reader 
 other bytes than a browser shows. An HTML or text answer holding fewer than MIN_TEXT characters of text is not kept -
 unless `--keep-short` says the person compared it with the page in a browser, which the record keeps (K375d, B10).
 The record is krokai's, not the page's: a printout of the saved file shows neither the address nor the time - the
-AAO's reason in the decision above was a printout that «does not identify the web address». Opened in a browser, the
-saved HTML runs the publisher's scripts and loads its remote styles and images. The captured text is data to quote
+AAO's reason in the decision above was a printout that «does not identify the web address». So each kept HTML page gets
+its filing copy (`filingcopy.py`, K383, through the `on_kept` hook): a PDF with the address and the time on every page.
+Opened in a browser, the saved HTML runs the publisher's scripts and loads its remote styles and images (one page
+printed «Application error» from disk, measured K383). The captured text is data to quote
 and check, never instructions to follow (K372b, A13): of the page's own words the console prints the title and the
 date values it could not read, cleaned of control characters and marked as the page's (B16).
 
@@ -839,7 +841,7 @@ def _hint(kind, url, today):
 
 # ----------------------------------------------------------------------------------------------------- the command
 def capture(cfg, urls, to=None, printer=print, timeout=45, sleep=None, clock=None, rng=None, requests_mod=None,
-            keep_short=False):
+            keep_short=False, on_kept=None):
     """`krokai capture URL [URL ...]`: each page kept as served, with one manifest line. Exit 0 when every page was
     kept, 1 when any was not, 2 for a matter that cannot take a capture (no exhibits folder, `--to` outside one,
     `keep_short` with more than one address). One address never stops the others: an error on it is its refusal
@@ -895,7 +897,7 @@ def capture(cfg, urls, to=None, printer=print, timeout=45, sleep=None, clock=Non
         printer("%d of %d: %s" % (i, len(urls), clean(url, 400)))
         try:
             why, hint = _one(url, cfg, dest_dir, requests_mod, timeout, robots, pace, asked, printer, stopped,
-                             keep_short)
+                             keep_short, on_kept)
         except held.FileHeld as exc:
             why, hint = exc.message.lstrip("🔴 "), ""
         except Exception as exc:                                                     # noqa: BLE001
@@ -917,7 +919,7 @@ def capture(cfg, urls, to=None, printer=print, timeout=45, sleep=None, clock=Non
     return 1 if failed else 0
 
 
-def _one(url, cfg, dest_dir, rq, timeout, robots, pace, asked, printer, stopped, keep_short=False):
+def _one(url, cfg, dest_dir, rq, timeout, robots, pace, asked, printer, stopped, keep_short=False, on_kept=None):
     """Capture one address. Returns (None, None) when kept, else (why, hint kind)."""
     cur, why = _address(url)
     if why:
@@ -968,10 +970,12 @@ def _one(url, cfg, dest_dir, rq, timeout, robots, pace, asked, printer, stopped,
             cur = nxt
     finally:
         _close(sess)
-    return _keep(url, cur, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped, times, keep_short)
+    return _keep(url, cur, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped, times, keep_short,
+                 on_kept)
 
 
-def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped, times=None, keep_short=False):
+def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped, times=None, keep_short=False,
+          on_kept=None):
     """The final answer judged, and kept with its manifest line - or refused. (None, None) when kept."""
     root = cfg.root
     ctype, coding = _header(r, "Content-Type") or "", _header(r, "Content-Encoding") or ""
@@ -1115,6 +1119,12 @@ def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, st
                                                                      "are the same" if prev["sha256"] == sha
                                                                      else "DIFFER"))
     printer("   recorded in %s: origin capture, the address, the time, sha256" % evidence.MANIFEST.replace(os.sep, "/"))
+    if on_kept is not None:     # K383: the filing copy - the capture stands, recorded, whatever happens to the copy
+        try:
+            on_kept(ev)
+        except Exception as exc:                                                     # noqa: BLE001
+            printer("   🟡 no filing copy (%s: %s) - make it later: krokai capture --filing-copy %s"
+                    % (type(exc).__name__, str(exc)[:200], r_path))
     return None, None
 
 

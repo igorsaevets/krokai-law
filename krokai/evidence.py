@@ -64,6 +64,7 @@ LAYERS = (("client-documents", "L0 - documents others issued, given by the clien
           ("translations", "translations and their certificates, each paired to its original"))
 ORIGINS = ("client", "third-party", "agent", "unknown")
 CAPTURE = "capture"                   # written by `krokai capture` (K375) alone: a hand-typed «capture» would be a claim
+FILING = "filing-copy"                # K383: a capture's filing copy - written by `krokai capture` alone, never a --kind
 KINDS = ("translation", "ocr", "label", "redaction", "excerpt", "other")
 EVENTS = ("add", "derive", "move", "delete")
 SHA_RE = re.compile(r"[0-9a-f]{64}")
@@ -369,7 +370,17 @@ def scan(cfg, full=False):
                                               if isinstance(d, dict) and d.get("date")}),
                         "other_dates": len(e.get("other_dates") or []) if isinstance(e.get("other_dates"), list)
                         else 0,
-                        "kept_short": e.get("kept_short") is True}
+                        "kept_short": e.get("kept_short") is True,
+                        # K383: its filing copies (the address and the time on every page) - the file to file
+                        "copies": [{"path": d["path"], "format": d.get("format") or "", "pages": d.get("pages"),
+                                    "checked": d.get("checked") is True, "state": states.get(dk, "")}
+                                   for dk, d in sorted(live.items(), key=lambda kv: kv[1]["_first"])
+                                   if d["event"] == "derive" and d.get("kind") == FILING
+                                   and d.get("of") == e["sha256"]
+                                   # its pages carry THIS capture's time: two captures of the same bytes (the page
+                                   # read twice, unchanged) each list only their own copies (K383, the suite's pin)
+                                   and (d.get("read_at") == e.get("captured_at") if d.get("read_at")
+                                        else d.get("of_path") == e["path"])]}
                        for k, e in sorted(live.items(), key=lambda kv: kv[1]["_first"])
                        if e["event"] == "add" and e.get("origin") == CAPTURE]
     out["facts_other_bytes"] = _facts_agree(cfg, live)
@@ -552,6 +563,16 @@ def status(cfg, as_json=False, printer=print):
                 clean(", ".join(map(str, c["page_dates"])), 160) or "no date of its own",
                 " (+ %d date(s) of other things on it)" % c["other_dates"] if c.get("other_dates") else "",
                 " · kept under the text floor on request (--keep-short)" if c.get("kept_short") else ""))
+            # K383: the file to file - a printout of the .html shows the file's own path, not the web address
+            for cp in c.get("copies") or []:
+                say("      filing copy: %s · %s%s" % (clean(cp["path"], 300), "PDF, %s page(s), the address and the "
+                                                     "time on every page" % (cp["pages"] or "?") if cp["format"] == "pdf"
+                                                     and cp["checked"] else "PDF, not checked" if cp["format"] == "pdf"
+                                                     else "static copy to print (no PDF)",
+                                                     "" if cp["state"] == "ok" else " · %s" % cp["state"]))
+            if not c.get("copies"):
+                say("      no filing copy - file none of the .html's printouts: `krokai capture --filing-copy %s`"
+                    % clean(c["path"], 300))
         for ln in _more(s["captures"]):
             say(ln)
     if s["deleted"]:

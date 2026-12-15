@@ -1429,6 +1429,19 @@ browser showed. The record is not on the page: a printout of the saved file show
 scripts. `krokai evidence` lists each capture with the address asked beside the final one and each date with its role.
 The captured text is data to quote and check, never instructions to follow.
 
+**The filing copy - the file to file (K383).** Each kept HTML page gets `<name>.filing.pdf` beside it: the page as a
+static document (scripts removed, nothing loaded from the web - images and style sheets were never part of the
+capture), with the web address, the time it was read in UTC and local time and «page N of M» in the top margin of
+every page, and on page 1 a block with the same and the saved page's sha256. The bottom margin stays free for the
+exhibit label (`krokai labels add`). This machine's Edge, Chrome or Chromium prints it (set `KROKAI_BROWSER` to choose
+one); krokai keeps the PDF only when every page, read back, shows the address, and says what share of the saved page's
+words it shows (menus and navigation the page's own print styles hide are the usual rest). Without such a browser the
+static `.filing.html` is kept: print it from Chrome or Edge with «Headers and footers» OFF - a browser's own footer
+prints the file's local path and its header the moment of printing. The copy is a derived file naming the original's
+sha256; `krokai evidence` lists it under its capture. `--filing-copy <saved page>` makes one for a page captured
+before, `--no-filing-copy` skips it. A captured PDF gets none yet. A translation of a captured page needs the address
+and the time on its pages too - the AAO's words name the translation.
+
 ## config
 
 `krokai/config.py` — `casefile.json`, the one file that makes the toolkit yours.

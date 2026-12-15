@@ -23832,7 +23832,8 @@ def suite_k375_capture(tmp):
         try:
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = cli_main(["capture", A + "/statement", "--dir", root])
+                # K383: no filing copy - the CLI's default would launch this machine's browser; k383 pins that path
+                rc = cli_main(["capture", A + "/statement", "--dir", root, "--no-filing-copy"])
         finally:
             C.PACE = saved_pace
         ok("k375: the command runs end to end through the CLI (`krokai capture URL --dir`)",
@@ -24750,7 +24751,7 @@ def suite_k375d_capture_record(tmp):
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 try:
-                    rc = cli_main(["capture", A + "/short", "--keep-short", "--dir", root])
+                    rc = cli_main(["capture", A + "/short", "--keep-short", "--dir", root, "--no-filing-copy"])
                 except SystemExit as exc:        # main before K375d: argparse refuses the flag
                     rc = exc.code
         finally:
@@ -24763,6 +24764,307 @@ def suite_k375d_capture_record(tmp):
                 setattr(C, k, v)
             else:
                 C.__dict__.pop(k, None)
+        if real_mod is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = real_mod
+
+
+def suite_k383_filing_copy(tmp):
+    """K383 (2026-12-15): a capture's filing copy - a PDF whose every page shows the web address and the moment krokai
+    read the page (the AAO gave a printout no weight when the address stood «on a separate letter, but not on the
+    printout»). The static copy (scripts out, a policy that loads nothing, the block on page 1, the address and the time
+    in every page's top margin), the browser's command, the check of what it printed, the fall back to the static copy,
+    the record (a derived file naming the original's sha256), `krokai evidence`, the CLI and capture's hook. A stand-in
+    browser, `requests` and resolver: the selftest contacts nothing and launches no browser."""
+    import contextlib
+    import json as _json
+    import types
+    from krokai import capture as C
+    from krokai import evidence as E
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+    try:
+        from krokai import filingcopy as F
+    except ImportError:                          # main before K383 (R0): every pin reads red, the suite runs on
+        F = None
+    try:
+        from krokai import _pdfengine
+        fitz = _pdfengine.load()
+    except ImportError:
+        fitz = None
+    FILING = getattr(E, "FILING", "filing-copy")
+    MARK = getattr(F, "MARK", "Copy of a web page kept by krokai capture.")
+
+    def pin(name, fn, note=""):
+        try:
+            res = fn()
+        except Exception as exc:                 # noqa: BLE001 - a pin that raises is red, never a stopped suite
+            res, note = False, "threw %s: %s" % (type(exc).__name__, str(exc)[:160])
+        ok("k383: " + name, bool(res), note)
+
+    root = os.path.join(tmp, "k383")
+    third = os.path.join(root, "exhibits", "third-party")
+    os.makedirs(third)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "exhibits": ["exhibits"]}))
+    cfg = load(root)
+    URL = "https://news.example.test/2026/harbor-prize"
+    para = ("<p>The Harbor Prize for applied hydrology is given each year by an independent jury of nine members. "
+            "Nominations close in the spring and the jury publishes its reasons with the names of the laureates.</p>")
+    page = ("<!DOCTYPE html><!--[if IE]><html class=\"ie\"><head><![endif]--><html><head><meta charset=\"utf-8\">"
+            "<meta http-equiv=\"refresh\" content=\"0;url=https://elsewhere.test/\"><title>Harbor Prize</title>"
+            "<SCRIPT type=\"module\">document.body.innerHTML='Application error'</SCRIPT></head><body>"
+            "<noscript><p>Seen with scripts off</p></noscript><h1>Harbor Prize</h1>%s"
+            "<script>track()</script><p>x<scr<script></script>ipt>joined()</script>"
+            "<scr<noscript>ipt>joined2()</script></p></body></html>" % para)
+
+    def capture_of(name, body, ctype="text/html; charset=utf-8", local="2026-03-01T21:30:00-08:00", url=URL,
+                   at="2026-03-02T05:30:00Z"):
+        p = os.path.join(third, name)
+        with open(p, "wb") as fh:
+            fh.write(body.encode("utf-8") if isinstance(body, str) else body)
+        st = os.stat(p)
+        ev = {"event": "add", "path": E.rel(p, root), "sha256": E.sha256_file(p), "size": st.st_size,
+              "mtime_ns": st.st_mtime_ns, "origin": "capture", "received": "2026-03-01", "at": "2026-03-02T05:30:00Z",
+              "by": "selftest", "url": url, "final_url": url, "captured_at": at,
+              "captured_local": local, "content_type": ctype}
+        E.append(root, [ev])
+        return p, dict(ev)
+
+    def rows(kind=None):
+        with io.open(os.path.join(root, ".krokai", "evidence.jsonl"), encoding="utf-8") as fh:
+            got = [_json.loads(x) for x in fh if x.strip()]
+        return [r for r in got if kind is None or r.get("kind") == kind]
+
+    def standin(pages=None, write=True, late=False, rc=0, creator="StandIn Chromium"):
+        """A browser that prints `pages` (a list of page texts; None = the address and the time on every page)."""
+        seen = []
+
+        def run(cmd, timeout):
+            seen.append(list(cmd))
+            if late:
+                return None, "", True
+            out = [c.split("=", 1)[1] for c in cmd if c.startswith("--print-to-pdf=")][0]
+            if write and fitz is not None:
+                doc = fitz.open()
+                for t in pages or [MARK + " Web address: " + URL + " " + para, "Web address: " + URL + " end"]:
+                    pg = doc.new_page()
+                    pg.insert_textbox(fitz.Rect(36, 36, 560, 760), t, fontsize=9)
+                doc.set_metadata({"creator": creator})
+                doc.save(out)
+                doc.close()
+            elif write:
+                with open(out, "wb") as fh:
+                    fh.write(b"%PDF-1.7\n% stand-in\n")
+            return rc, "", False
+        return run, seen
+
+    def mk(ev, run=None, find=None):
+        out = []
+        try:
+            code = F.make(cfg, ev, printer=out.append, find=find or (lambda: ("standin-browser", "")), run=run)
+        except Exception as exc:                 # noqa: BLE001 - main before K383 (R0): a red pin, not a crash
+            return None, "threw %s: %s" % (type(exc).__name__, exc)
+        return code, "\n".join(out)
+
+    _p, ev0 = capture_of("news.example.test_harbor_20260302T053000Z.html", page)
+    copy = F.static_copy(page, ev0) if F else ""
+    low = copy.lower()
+    pin("the static copy holds no <script> of any case or type, opens <noscript> and drops a <meta> refresh",
+        lambda: "<script" not in low and "<noscript" not in low and "Seen with scripts off" in copy
+        and "elsewhere.test" not in copy and "Application error" not in copy and para in copy)
+    pin("the copy's policy loads nothing and stands first in the REAL <head>, not in an IE comment's",
+        lambda: copy.index('<meta http-equiv="Content-Security-Policy"') == copy.index("<html><head>") + len("<html><head>")
+        and "default-src 'none'" in copy and "form-action 'none'" in copy)
+    ev_q = dict(ev0, final_url='https://news.example.test/a"b\\c<i>')
+    cq = F.static_copy(page, ev_q) if F else ""
+    pin("every page's top margin carries the address and both times; a quote or a backslash in an address cannot end "
+        "the CSS string",
+        lambda: '@top-left { content: "Web address: https://news.example.test/a\\"b\\\\c\\3C i>"' in cq
+        and "Read 2026-03-02 05:30:00 UTC · 2026-03-01 21:30:00 (UTC-08:00)" in cq and "counter(pages)" in cq)
+    pin("page 1's block names the address, the address asked when the server redirected, both times and the sha256 - "
+        "escaped, and above anything the page positions over it",
+        lambda: MARK in cq and "a&quot;b\\c&lt;i&gt;" in cq and "(asked for " + URL + "; the server redirected)" in cq
+        and "2026-03-01 21:30:00 (UTC-08:00) local time" in cq and ev0["sha256"] in cq
+        and "z-index:2147483647 !important" in cq)
+    pin("a capture made before the local time was recorded says so - never a local time made up",
+        lambda: "its local time was not recorded" in F.static_copy(page, dict(ev0, captured_local=None))
+        and F.times({"captured_at": "2026-03-02T05:30:00Z"}) == ("2026-03-02 05:30:00 UTC", ""))
+    cmd = F.command("B", "/x/copy.html", "/x/copy.pdf", "/x/prof") if F else []
+    pin("the browser runs headless with its own header and footer off, a throwaway profile, no host name resolving, "
+        "and never scriptEnabled=false (it writes no file - measured)",
+        lambda: cmd[:2] == ["B", "--headless"] and "--no-pdf-header-footer" in cmd and "--print-to-pdf=/x/copy.pdf" in cmd
+        and "--user-data-dir=/x/prof" in cmd and "--host-resolver-rules=MAP * ~NOTFOUND" in cmd
+        and cmd[-1].startswith("file:") and not any("scriptEnabled" in c for c in cmd))
+
+    if fitz is not None:
+        run, seen = standin()
+        code, out = mk(ev0, run)
+        made = rows(FILING)
+        pdfp = os.path.join(third, "news.example.test_harbor_20260302T053000Z.filing.pdf")
+        pin("a PDF with the address on every page is kept beside the original and recorded as its derived copy",
+            lambda: code == 0 and os.path.isfile(pdfp) and made and made[-1]["of"] == ev0["sha256"]
+            and made[-1]["format"] == "pdf" and made[-1]["checked"] is True and made[-1]["pages"] == 2
+            and made[-1]["renderer"] == "StandIn Chromium" and made[-1]["address"] == URL
+            and made[-1]["read_at"] == "2026-03-02T05:30:00Z" and E.sha256_file(_p) == ev0["sha256"]
+            and "file THIS copy" in out, out[-300:])
+        run, seen = standin()
+        code2, out2 = mk(ev0, run)
+        pin("a second copy of one capture gets its own name; the first stays as it was",
+            lambda: code2 == 0 and os.path.isfile(pdfp[:-4] + "-2.pdf") and E.sha256_file(pdfp) == made[-1]["sha256"])
+        run, seen = standin(pages=[MARK + " Web address: " + URL, "a page without it"])
+        code, out = mk(ev0, run)
+        last = (rows(FILING) or [{}])[-1]
+        pin("a PDF that misses the address on any page is not kept - the static copy is, with the reason",
+            lambda: code == 4 and last["format"] == "html" and last["path"].endswith(".filing.html")
+            and "on 1 of 2 page(s)" in out, out[-300:])
+        run, seen = standin(pages=[MARK + " Web address: " + URL + " Harbor", "Web address: " + URL])
+        code, out = mk(ev0, run)
+        pin("a copy showing fewer than half the saved page's words gets a 🟡 line",
+            lambda: code == 0 and "🟡 it shows" in out and "compare it with the page before filing" in out, out[-300:])
+    code, out = mk(ev0, find=lambda: (None, "no Edge, Chrome or Chromium found"))
+    last = rows(FILING)[-1] if rows(FILING) else {}
+    pin("with no browser the static copy is kept and recorded, UTF-8 with a BOM, to print with headers and footers OFF",
+        lambda: code == 4 and last["format"] == "html" and last["checked"] is False
+        and open(E.absp(last["path"], root), "rb").read()[:3] == b"\xef\xbb\xbf" and "«Headers and footers» OFF" in out,
+        out[-300:])
+    run, _s = standin(late=True)
+    code, out = mk(ev0, run)
+    pin("a browser that does not finish is named and the static copy kept", lambda: code == 4
+        and "did not finish in 120 s" in out, out[-200:])
+    run, _s = standin(write=False, rc=0)
+    code, out = mk(ev0, run)
+    pin("a browser that exits without a PDF is named (exit 0 and no file - the scriptEnabled trap)", lambda: code == 4
+        and "wrote no PDF (exit 0" in out, out[-200:])
+    n_before = len(rows())
+    pq, evq = capture_of("changed.html", page, at="2026-03-02T06:00:00Z")    # the same bytes read again, later
+    with open(pq, "ab") as fh:
+        fh.write(b"<!-- edited -->")
+    _pp, evp = capture_of("doc.pdf", b"%PDF-1.7\n%stand-in\n", ctype="application/pdf")
+    c1, o1 = mk(evq)
+    c2, o2 = mk(dict(evq, origin="client"))
+    c3, o3 = mk(evp)
+    pin("no copy of bytes the record does not hold, of a file krokai did not capture, nor of a captured PDF (not built "
+        "yet)", lambda: (c1, c2, c3) == (1, 1, 1) and "not as captured" in o1 and "not a page `krokai capture` kept" in o2
+        and "not built yet" in o3 and len(rows()) == n_before + 2)
+    os.environ["KROKAI_BROWSER"] = os.path.join(root, "no-such-browser.exe")
+    try:
+        nb = F.find_browser() if F else (1, "")
+    finally:
+        os.environ.pop("KROKAI_BROWSER", None)
+    pin("KROKAI_BROWSER naming no file is said, never replaced by another browser",
+        lambda: nb[0] is None and "KROKAI_BROWSER names no file" in nb[1])
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc_ev = cli_main(["evidence", "--dir", root])
+    lst = buf.getvalue()
+    pin("`krokai evidence` lists each filing copy under its own capture - never under another capture of the same "
+        "bytes, whose time its pages do not show - and a capture without one names the command",
+        lambda: ("filing copy: exhibits/third-party/news.example.test_harbor_20260302T053000Z.filing" in lst)
+        and "krokai capture --filing-copy exhibits/third-party/changed.html" in lst
+        and lst.split("exhibits/third-party/changed.html · ")[1].split("\n")[1].startswith("      no filing copy"),
+        lst[-400:])
+
+    def cli(args):
+        b = io.StringIO()
+        with contextlib.redirect_stdout(b), contextlib.redirect_stderr(b):
+            try:
+                rc = cli_main(args)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, b.getvalue()
+
+    r1 = cli(["capture", "--dir", root, "--filing-copy", "x.html", URL])
+    r2 = cli(["capture", "--dir", root])
+    r3 = cli(["evidence", "derive", "--dir", root, "x.pdf", "--from", "y.html", "--kind", "filing-copy"])
+    pin("the CLI: --filing-copy takes no address, capture needs one or the other, and `evidence derive` cannot type "
+        "the kind", lambda: r1[0] == 2 and "give it no address" in r1[1] and r2[0] == 2 and "--filing-copy" in r2[1]
+        and r3[0] == 2 and "invalid choice: 'filing-copy'" in r3[1])
+
+    # capture's hook: once per kept page, and a copy that fails never undoes the capture
+    class _Raw(object):
+        def __init__(self, data):
+            self.data = data
+
+        def stream(self, n, decode_content=None):
+            for i in range(0, len(self.data), n):
+                yield self.data[i:i + n]
+
+    class _Resp(object):
+        def __init__(self, url, status, body, headers):
+            self.url, self.status_code, self.content, self.headers, self.raw = url, status, body, headers, _Raw(body)
+
+        def iter_content(self, n):
+            for i in range(0, len(self.content), n):
+                yield self.content[i:i + n]
+
+        def close(self):
+            pass
+
+    answers = {"https://news.example.test/robots.txt": _Resp("https://news.example.test/robots.txt", 200,
+                                                             b"User-agent: *\nAllow: /\n", {"Content-Type": "text/plain"}),
+               URL: _Resp(URL, 200, page.encode("utf-8"), {"Content-Type": "text/html; charset=utf-8"})}
+
+    class _Session(object):
+        def get(self, url, **kw):
+            return answers.get(url) or _Resp(url, 404, b"", {"Content-Type": "text/html"})
+
+        def close(self):
+            pass
+
+    fake = types.ModuleType("requests")
+    fake.get = lambda url, **kw: _Session().get(url)
+    fake.Session = _Session
+    saved = {k: getattr(C, k, None) for k in ("_addresses",)}
+    real_mod = sys.modules.get("requests")
+    sys.modules["requests"] = fake
+    C._addresses = lambda host, port: ["8.8.8.8"]
+    calls = []
+
+    class _Low(object):
+        def uniform(self, a, b):
+            return a
+
+    def cap(cb):
+        out = []
+        try:
+            rc = C.capture(cfg, [URL], printer=out.append, sleep=lambda s: None, clock=lambda: 0.0, rng=_Low(),
+                           requests_mod=fake, on_kept=cb)
+        except TypeError as exc:                  # main before K383 (R0): no hook
+            return None, str(exc)
+        return rc, "\n".join(out)
+
+    try:
+        rc_a, out_a = cap(lambda ev: calls.append(ev))
+        pin("capture calls its hook once per kept page with that page's record",
+            lambda: rc_a == 0 and len(calls) == 1 and calls[0]["origin"] == "capture" and calls[0]["final_url"] == URL,
+            out_a[-300:])
+        n0 = len([r for r in rows() if r.get("origin") == "capture"])
+
+        def boom(ev):
+            raise RuntimeError("no disk")
+        rc_b, out_b = cap(boom)
+        pin("a filing copy that fails never undoes the capture: it stays recorded, exit 0, the retry command printed",
+            lambda: rc_b == 0 and len([r for r in rows() if r.get("origin") == "capture"]) == n0 + 1
+            and "no filing copy (RuntimeError: no disk) - make it later: krokai capture --filing-copy" in out_b,
+            out_b[-300:])
+        # the CLI's default makes the copy - pinned with KROKAI_BROWSER naming no file: no browser is launched
+        n1 = len(rows(FILING))
+        saved_pace, C.PACE = C.PACE, (0.0, 0.0)
+        os.environ["KROKAI_BROWSER"] = os.path.join(root, "no-such-browser.exe")
+        try:
+            rc_c, out_c = cli(["capture", URL, "--dir", root])
+        finally:
+            os.environ.pop("KROKAI_BROWSER", None)
+            C.PACE = saved_pace
+        pin("`krokai capture URL` makes the filing copy by default (here the static copy: KROKAI_BROWSER names no file)",
+            lambda: rc_c == 0 and len(rows(FILING)) == n1 + 1 and rows(FILING)[-1]["format"] == "html"
+            and "KROKAI_BROWSER names no file" in out_c, out_c[-300:])
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                setattr(C, k, v)
         if real_mod is None:
             sys.modules.pop("requests", None)
         else:
@@ -28403,7 +28705,8 @@ IMPORT_LAYERS = (
                    "mutations",
                    "reading", "salary",
                    "subsections", "verify")),
-    ("the world outside", ("aao", "capture", "consult", "courtlistener", "currency", "dates", "fetch", "install", "judge", "keys",
+    ("the world outside", ("aao", "capture", "consult", "courtlistener", "currency", "dates", "fetch", "filingcopy",
+                           "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
     ("commands", ("__main__", "aao_index", "cli", "criteria", "protocol", "run")),
@@ -30585,6 +30888,7 @@ def main():
         suite_k375_capture(tmp)
         suite_k375c_capture_guards(tmp)
         suite_k375d_capture_record(tmp)
+        suite_k383_filing_copy(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

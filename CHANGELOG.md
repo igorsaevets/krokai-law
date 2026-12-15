@@ -64,6 +64,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   (printed over 10 minutes) and the response headers from a fixed list (never Set-Cookie). `krokai evidence` lists the
   address asked beside the final one and each date with its role. The closing line says what a capture is: krokai's
   own record, on this computer's clock - an archived copy is a third party's.
+  K383 - the filing copy (the panel's central find: the AAO decision the module cites gave a printout no weight because
+  its web address stood «on a separate letter, but not on the printout»). Each kept HTML page now gets
+  `<name>.filing.pdf` beside it: the page as a static document - scripts removed, nothing loaded from the web - with
+  the web address, the time it was read (UTC and local) and «page N of M» in the top margin of EVERY page, and on page
+  1 a block with the address, the times and the saved page's sha256. This machine's own Edge, Chrome or Chromium
+  prints it (headless, its own header and footer off, a throwaway profile, no host name resolving); krokai keeps the
+  PDF only when its pages, read back, all show the address, and prints the share of the saved page's words it shows.
+  Measured on three real pages: a printout of the saved .html shows `file:///...` and the moment of PRINTING, and a
+  page its scripts build printed «Application error» from disk; Chromium printed 18 / 9 / 8 pages, the address on
+  every one. With no such browser (or `KROKAI_BROWSER` naming none) the static copy itself is kept, to print by hand
+  with «Headers and footers» off. The copy is recorded as a derived file naming the original's sha256, and `krokai
+  evidence` lists it under its own capture (another capture of the same bytes does not show it). `krokai capture
+  --filing-copy <saved page>` makes one for a page captured before; `--no-filing-copy` skips it.
 - **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
   writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
   names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to

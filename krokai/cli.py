@@ -676,9 +676,21 @@ def cmd_capture(a):
     """K375: `krokai capture URL ...` - a third-party web page kept as served under an exhibits folder, with one
     evidence-manifest line (origin capture): the address, redirects, status, time, sha256, title, the page's own dates."""
     from .config import load
-    from . import capture
+    from . import capture, filingcopy
     cfg = load(getattr(a, "dir", None))
-    return capture.capture(cfg, a.urls, to=a.to, timeout=a.timeout, keep_short=getattr(a, "keep_short", False))
+    # K383: each kept HTML page gets its filing copy - the web address and the time read on every page (the AAO gave
+    # a printout no weight when the address stood «on a separate letter, but not on the printout»)
+    if getattr(a, "filing_copy", None):
+        if a.urls:
+            print("🔴 --filing-copy makes the copy of a page captured before - give it no address")
+            return 2
+        return filingcopy.make_for_path(cfg, a.filing_copy)
+    if not a.urls:
+        print("🔴 give the page's address (http:// or https://), or --filing-copy <a page captured before>")
+        return 2
+    on_kept = None if getattr(a, "no_filing_copy", False) else (lambda ev: filingcopy.make(cfg, ev))
+    return capture.capture(cfg, a.urls, to=a.to, timeout=a.timeout, keep_short=getattr(a, "keep_short", False),
+                           on_kept=on_kept)
 
 
 def cmd_evidence(a):
@@ -2491,7 +2503,12 @@ def build_parser():
                         "third-party layer) and record it in the evidence manifest - the address, redirects, HTTP "
                         "status, time, sha256, title and the dates the page's markup states; robots.txt first, "
                         "paced per host. Proves «the page said X at time T», nothing more"))
-    p.add_argument("urls", nargs="+", metavar="URL", help="the page's address (http:// or https://)")
+    p.add_argument("urls", nargs="*", metavar="URL", help="the page's address (http:// or https://)")
+    p.add_argument("--filing-copy", metavar="SAVED_PAGE",
+                   help="make the filing copy of a page captured before: a PDF with its web address and the time it "
+                        "was read on every page, printed by this machine's Edge / Chrome (no address with it)")
+    p.add_argument("--no-filing-copy", action="store_true",
+                   help="keep the page only - no filing copy (make it later with --filing-copy)")
     p.add_argument("--to", metavar="FOLDER", help="a folder under an exhibits folder (default: <exhibits>/third-party)")
     p.add_argument("--timeout", type=float, default=45, help="seconds to wait for each answer (default 45)")
     p.add_argument("--keep-short", action="store_true",
