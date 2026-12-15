@@ -357,11 +357,19 @@ def scan(cfg, full=False):
                                         "certificate_state": cst or ""})
     out["deleted"] = [{"path": e["path"], "kind": e.get("kind") if e["event"] == "derive" else "original",
                        "why": e.get("why") or "", "at": e.get("deleted_at") or ""} for e in deleted]
-    # K375: the pages `krokai capture` kept - where each was read and when; the dates its own markup states
+    # K375: the pages `krokai capture` kept - where each was read and when; the dates its own markup states. K375d
+    # (B15, three voices): the address asked beside the final one - after a redirect the cited address was gone from
+    # the listing - and each date with its role («published 2026-03-04»), the dates of other things on the page counted
     out["captures"] = [{"path": e["path"], "url": e.get("final_url") or e.get("url") or "",
+                        "asked": e.get("url") if e.get("url") and e.get("final_url")
+                        and e.get("url") != e.get("final_url") else "",
                         "at": e.get("captured_at") or e.get("at") or "", "state": states.get(k, ""),
-                        "page_dates": sorted({d.get("date") for d in (e.get("page_dates") or [])
-                                              if isinstance(d, dict) and d.get("date")})}
+                        "page_dates": sorted({"%s %s" % (d.get("role") or "stated", d.get("date"))
+                                              for d in (e.get("page_dates") or [])
+                                              if isinstance(d, dict) and d.get("date")}),
+                        "other_dates": len(e.get("other_dates") or []) if isinstance(e.get("other_dates"), list)
+                        else 0,
+                        "kept_short": e.get("kept_short") is True}
                        for k, e in sorted(live.items(), key=lambda kv: kv[1]["_first"])
                        if e["event"] == "add" and e.get("origin") == CAPTURE]
     out["facts_other_bytes"] = _facts_agree(cfg, live)
@@ -538,9 +546,12 @@ def status(cfg, as_json=False, printer=print):
             "changed since):" % len(s["captures"]))
         for c in s["captures"][:CAP]:
             # K375c (B11): the address is the server's words - an agent reads this listing (ocmimo26flashgo)
-            say("   %s · %s · read %s · the page's markup states %s" % (
-                clean(c["path"], 300), clean(c["url"], 300), clean(c["at"], 40) or "?",
-                clean(", ".join(map(str, c["page_dates"])), 120) or "no date"))
+            say("   %s · %s%s · read %s · the page's markup states %s%s%s" % (
+                clean(c["path"], 300), clean(c["url"], 300),
+                " (asked %s)" % clean(c["asked"], 300) if c.get("asked") else "", clean(c["at"], 40) or "?",
+                clean(", ".join(map(str, c["page_dates"])), 160) or "no date of its own",
+                " (+ %d date(s) of other things on it)" % c["other_dates"] if c.get("other_dates") else "",
+                " · kept under the text floor on request (--keep-short)" if c.get("kept_short") else ""))
         for ln in _more(s["captures"]):
             say(ln)
     if s["deleted"]:

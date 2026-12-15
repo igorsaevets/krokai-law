@@ -45,7 +45,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   stops the others; an answer called a PDF that is not one is refused, an `.exe` never kept under its name, a 402 named
   a paywall; every page or server string printed - and `krokai evidence`'s list - goes out without control or
   direction characters (a date value printed a fake status line), and the by-hand line percent-escapes the address's
-  shell characters.
+  shell characters. K375d (the rest of the panel's list): the page's own dates come from its own JSON-LD nodes (the top
+  level, `@graph`, their `mainEntity`) - a video's, a comment's or a review's date nested in them goes to
+  `other_dates`, never under a role of the page's (a nested video's date was read as the page's); `<time>` tags that
+  differ - a value that is not an ISO date counts as another day - are all listed there and none is called the page's;
+  comments, scripts and styles are left out before `<meta>` / `<time>` are read, an attribute name is read whole
+  (`data-datetime` is not `datetime`), a quoted «>» no longer ends a `<meta>`, JSON-LD is read as it stands before it
+  is unwrapped (CDATA, comment) or unescaped, `{"@value"}` and arrays are read, a blank block is no error and one
+  nested too deep is named while the others are read; Parse.ly's `parsely-pub-date` and Piano's
+  `cXenseParse:publishtime` are read as published (each on its vendor's page); `isAccessibleForFree: false` prints a
+  🟡 line - the page marks itself as not free to read; at most 40 dates per list and the first 4 MB of a page. The
+  markup is read in the encoding a browser picks - a byte-order mark, then the Content-Type's charset, then the
+  page's own `<meta charset>` (it was ignored). `--keep-short` keeps ONE page under the 200-character text floor, after
+  a person compared it with a browser - the line says `kept_short`, the console a 🟡 line, and the refusal names the
+  flag; every kept page prints its text characters. The line adds `requested_at`, `captured_at` = the last byte's
+  moment (it was taken after the checks), `captured_local` with this computer's offset, `received` = the local day
+  (the UTC day was one day off for an evening capture in Los Angeles), `clock_skew_s` against the server's Date + Age
+  (printed over 10 minutes) and the response headers from a fixed list (never Set-Cookie). `krokai evidence` lists the
+  address asked beside the final one and each date with its role. The closing line says what a capture is: krokai's
+  own record, on this computer's clock - an archived copy is a third party's.
 - **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
   writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
   names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to

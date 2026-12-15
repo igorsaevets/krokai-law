@@ -678,7 +678,7 @@ def cmd_capture(a):
     from .config import load
     from . import capture
     cfg = load(getattr(a, "dir", None))
-    return capture.capture(cfg, a.urls, to=a.to, timeout=a.timeout)
+    return capture.capture(cfg, a.urls, to=a.to, timeout=a.timeout, keep_short=getattr(a, "keep_short", False))
 
 
 def cmd_evidence(a):
@@ -2494,6 +2494,9 @@ def build_parser():
     p.add_argument("urls", nargs="+", metavar="URL", help="the page's address (http:// or https://)")
     p.add_argument("--to", metavar="FOLDER", help="a folder under an exhibits folder (default: <exhibits>/third-party)")
     p.add_argument("--timeout", type=float, default=45, help="seconds to wait for each answer (default 45)")
+    p.add_argument("--keep-short", action="store_true",
+                   help="keep ONE page whose answer holds fewer than 200 characters of text - only after you compared "
+                        "these bytes with the page in a browser; the record says it was kept on your word")
     p.set_defaults(fn=cmd_capture)
 
     p = common(sub.add_parser(

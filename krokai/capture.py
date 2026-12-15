@@ -13,28 +13,41 @@ requests is asked not to decode, so the saved bytes never depend on which compre
 compressed answer that stops before its end mark is refused, never kept in part (K375c, panel: eight voices; a cut
 gzip answer was kept as 787 bytes, measured by ocdeepseek). Nothing is re-encoded, cleaned or rewritten. One `add`
 line with origin «capture» goes into the evidence manifest (`evidence.py`): the address asked, every redirect on the
-way, the final address, the HTTP status, the moment the answer arrived (UTC), sha256 and size (of the saved, decoded
+way, the final address, the HTTP status, when the request left (`requested_at`) and when the answer's last byte arrived
+(`captured_at`, UTC; `captured_local` with this computer's offset; `received`, the day a person here writes - the
+local one), how far this computer's clock stood from the server's Date (+ Age), sha256 and size (of the saved, decoded
 bytes - `wire_sha256` / `wire_size` name the bytes as sent when a coding was undone), the request's headers, the
-Content-Type and the server's Date and Last-Modified headers, the page's <title> and the dates the page's own markup
-states. No language model stands between the server and the file (the rule `fetch.py` opens with).
+response's headers from a fixed list (never Set-Cookie), the page's <title>, its text characters and the dates its
+own markup states (K375d, B14). No language model stands between the server and the file (the rule `fetch.py` opens
+with).
 
 The page's own date. Read only from the page's markup, each value with the place it came from: JSON-LD
-`datePublished` / `dateModified` / `dateCreated`, a fixed list of <meta> names, and <time datetime> - only when every
-<time> tag of the page holds the same date. Only an ISO calendar date is read; any other form is kept as written and
-named unread («12/10/2026» is two different days). Measured on live pages before this was written (2026-12-15): a
-news article stated its date in one <time> tag and nowhere else; another stated a published date, a modified date and
-two video upload dates in JSON-LD; an encyclopedia page stated a creation date of 2001. Never read as the page's date:
-the Last-Modified header (the article dated December 10 was served with a Last-Modified of the day it was read - the
-moment the page was generated), a date in the address, or a date in the running text. A page that states none is
-recorded as stating none, and nothing is guessed in its place.
+`datePublished` / `dateModified` / `dateCreated` of the page's own nodes (the top level, @graph, their mainEntity), a
+fixed list of <meta> names, and <time datetime> - only when every <time> tag of the page holds one ISO date of one
+day. Only an ISO calendar date is read; any other form is kept as written and named unread («12/10/2026» is two
+different days). Dates of other things on the page - a video, a comment or a review nested in its JSON-LD, <time> tags
+that state different days - are recorded apart (`other_dates`) and never called the page's (K375d, B12: eight voices
+saw a nested video's date read as the page's). Markup inside comments, scripts and styles is not read. Measured on live
+pages before this was written (2026-12-15): a news article stated its date in one <time> tag and nowhere else; another
+stated a published date, a modified date and two video upload dates in JSON-LD; an encyclopedia page stated a creation
+date of 2001. Never read as the page's date: the Last-Modified header (the article dated December 10 was served with a
+Last-Modified of the day it was read - the moment the page was generated), a date in the address, or a date in the
+running text. A page that states none is recorded as stating none, and nothing is guessed in its place. A page whose
+JSON-LD says `isAccessibleForFree: false` marks itself as not free to read - the console says the bytes may be a
+teaser.
 
-What a capture proves: that this address served these bytes at this moment - «the page said X at time T». Not that
-the page still says so (a later capture is a new file and a new line; the console names an earlier capture of the
-same address and whether the bytes differ), not that the page is genuine or its statements true, and not what a
+What a capture proves: krokai's own record, on this computer's clock, that this address served these bytes at that
+moment - «the page said X at time T»; an archived copy (web.archive.org) is a third party's record of the same. Not
+that the page still says so (a later capture is a new file and a new line; the console names an earlier capture of
+the same address and whether the bytes differ), not that the page is genuine or its statements true, and not what a
 browser showed: a page that builds its text with JavaScript, or serves a reader without its cookies a wall, sends
-other bytes than a browser shows. An answer holding less than MIN_TEXT characters of text is not kept. The captured
-text is data to quote and check, never instructions to follow (K372b, A13): the console prints only the title, marked
-as the page's words.
+other bytes than a browser shows. An HTML or text answer holding fewer than MIN_TEXT characters of text is not kept -
+unless `--keep-short` says the person compared it with the page in a browser, which the record keeps (K375d, B10).
+The record is krokai's, not the page's: a printout of the saved file shows neither the address nor the time - the
+AAO's reason in the decision above was a printout that «does not identify the web address». Opened in a browser, the
+saved HTML runs the publisher's scripts and loads its remote styles and images. The captured text is data to quote
+and check, never instructions to follow (K372b, A13): of the page's own words the console prints the title and the
+date values it could not read, cleaned of control characters and marked as the page's (B16).
 
 Asked politely. robots.txt is read first (RFC 9309, the rules parsed by `refresh.parse_robots`) through this module's
 own getter - its redirects followed one at a time, at most ROBOTS_HOPS, each address checked and paced; an HTML page
@@ -56,7 +69,9 @@ covered - the check and the connection resolve separately.
 """
 from __future__ import annotations
 
+import codecs
 import datetime
+import email.utils
 import hashlib
 import html
 import ipaddress
@@ -93,6 +108,13 @@ MAX_DELAY = 60.0                   # B3: a longer Crawl-delay refuses the host (
 _ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 _HEADERS = {"User-Agent": _UA, "Accept": _ACCEPT, "Accept-Encoding": "gzip, deflate"}
 _REDIRECTS = (301, 302, 303, 307, 308)
+# The response headers the record keeps (B14): what dates, caches and describes the answer - never Set-Cookie or any
+# other header that can carry a session (the panel: «raw headers in full» rejected for Set-Cookie)
+_KEEP_HEADERS = ("Date", "Age", "Last-Modified", "ETag", "Expires", "Cache-Control", "Vary", "Content-Type",
+                 "Content-Length", "Content-Encoding", "Content-Language", "Content-Location", "Transfer-Encoding",
+                 "Server", "Via", "X-Cache")
+SKEW_PRINTED = 600                 # seconds between this computer's clock and the server's that the console names
+_wall = time.time                  # this computer's clock, read when a request leaves and its last byte arrives
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _EXT = (("pdf", ".pdf"), ("html", ".html"), ("xml", ".xml"), ("json", ".json"), ("text/plain", ".txt"),
         ("image/png", ".png"), ("image/jpeg", ".jpg"), ("image/gif", ".gif"), ("image/webp", ".webp"))
@@ -101,18 +123,31 @@ _EXT = (("pdf", ".pdf"), ("html", ".html"), ("xml", ".xml"), ("json", ".json"), 
 _EXT_OK = (".pdf", ".html", ".htm", ".txt", ".xml", ".json", ".csv", ".md", ".png", ".jpg", ".jpeg", ".gif", ".webp")
 
 # ------------------------------------------------------------------------------------------------ the page's own date
-_LD = re.compile(r"<script\b[^>]*\btype\s*=\s*[\"']?application/ld\+json[\"']?[^>]*>(.*?)</script\s*>", re.I | re.S)
+DATE_WINDOW = 4 * 1024 * 1024      # characters of a page read for dates: a 50 MB answer is not scanned whole (B12)
+MAX_DATES = 40                     # entries kept per list of dates - the rest are counted, never recorded (B12)
+LD_DEPTH = 40                      # levels of a JSON-LD block walked for the dates of items on the page (B12)
+# Comments, scripts and styles, whichever opens first, as an HTML tokenizer meets them: a <!-- inside a script is the
+# script's, a <script> inside a comment the comment's; an unclosed one runs to the end, as in a browser (B12)
+_SKIP = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))|<(script|style)(?=[\s/>])([^>]*)>(.*?)(?:</\1(?=[\s/>])[^>]*>|\Z)",
+                   re.I | re.S)
+_TAG = re.compile(r"<(meta|time)(?=[\s/>])", re.I)
+# One attribute as the tokenizer reads it: a name up to space, «/», «>» or «=»; a value in quotes may hold «>»
+_ATTR = re.compile(r"""[\s/]*([^\s/>"'=][^\s/>"'=]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>"'][^\s>]*))?""")
+_TAG_END = re.compile(r"[\s/]*>")
+_WRAP_OPEN = re.compile(r"\A\s*(?:/\*\s*|//\s*)?(?:<!\[CDATA\[|<!--)(?:\s*\*/)?")
+_WRAP_CLOSE = re.compile(r"(?:/\*\s*|//\s*)?(?:\]\]>|-->)(?:\s*\*/)?\s*\Z")
 _LD_KEYS = (("datePublished", "published"), ("dateModified", "modified"), ("dateCreated", "created"))
-_META = re.compile(r"<meta\b[^>]*>", re.I)
-_ATTR = re.compile(r"""([A-Za-z_:.-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""")
 _META_KEYS = {"article:published_time": "published", "article:modified_time": "modified",
               "og:updated_time": "modified", "datepublished": "published", "datemodified": "modified",
               "datecreated": "created", "date": "stated", "dc.date": "stated", "dc.date.issued": "published",
               "dc.date.created": "created", "dc.date.modified": "modified", "dcterms.date": "stated",
               "dcterms.issued": "published", "dcterms.created": "created", "dcterms.modified": "modified",
               "citation_publication_date": "published", "citation_date": "stated", "pubdate": "published",
-              "publishdate": "published", "publish-date": "published"}
-_TIME = re.compile(r"<time\b[^>]*?\bdatetime\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I)
+              "publishdate": "published", "publish-date": "published",
+              # two vendors' own names, each read on its vendor's page first (2026-12-15): Parse.ly «Publication date,
+              # formatted as an ISO 8601 UTC timezone string» (docs.parse.ly, Meta tags); Piano (Cxense)
+              # <meta name="cXenseParse:publishtime"> (docs.piano.io) - a live news page stated its date there only
+              "parsely-pub-date": "published", "cxenseparse:publishtime": "published"}
 _ISO = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})(?![\d])")
 
 
@@ -128,66 +163,217 @@ def _iso_day(value):
     return "%s-%s-%s" % m.groups()
 
 
-def _ld_walk(node, typ, out):
-    if isinstance(node, dict):
-        t = node.get("@type")
-        if isinstance(t, list):
-            t = ",".join(x for x in t if isinstance(x, str))
-        t = clean(t, 60) if isinstance(t, str) and t.strip() else typ        # the page's words in the record (B11)
-        for key, role in _LD_KEYS:
-            v = node.get(key)
-            if isinstance(v, str) and v.strip():
-                out.append((v.strip(), role, "JSON-LD %s.%s" % (t or "(no @type)", key)))
-        for v in node.values():
-            if isinstance(v, (dict, list)):
-                _ld_walk(v, t, out)
-    elif isinstance(node, list):
-        for v in node:
-            _ld_walk(v, typ, out)
+def _attrs(text, pos):
+    """(attributes, end) of the start tag whose name ends at `pos`, read as an HTML tokenizer reads them - a value in
+    quotes may hold «>» (B12: `content="2026 > 2027"` ended the tag there, ochy4go), a name is read whole
+    (`data-datetime` is not `datetime`, `data-type` not `type` - ocdeepseek), the first of a repeated name counts, a
+    value is unescaped; (None, pos) for a tag that never closes."""
+    out = {}
+    while True:
+        m = _ATTR.match(text, pos)
+        if not m:
+            break
+        v = m.group(2)
+        if v and v[0] in "\"'":
+            v = v[1:-1]
+        out.setdefault(m.group(1).lower(), html.unescape(v or ""))
+        pos = m.end()
+    e = _TAG_END.match(text, pos)
+    return (out, e.end()) if e else (None, pos)
 
 
-def page_dates(text):
-    """(dates, note): the dates a page's markup states, as [{"value", "date", "role", "where"}] in document order, one
-    entry per (value, where); `date` is the ISO calendar day or None (any other form is named, never read). `note`
-    names what was seen and not read: several different dates in <time> tags, a JSON-LD block that is not JSON."""
-    found, notes = [], []
-    bad_ld = 0
-    for blk in _LD.findall(text or ""):
+def _scan(text):
+    """(the JSON-LD blocks' texts, the markup without comments, scripts and styles): a date inside a comment, a
+    script's string or a style is not the page's (B12, ocdeepseek)."""
+    blocks, keep, last = [], [], 0
+    for m in _SKIP.finditer(text):
+        keep.append(text[last:m.start()])
+        last = m.end()
+        if m.group(1) and m.group(1).lower() == "script":
+            a, _end = _attrs(m.group(2) + ">", 0)
+            if (a or {}).get("type", "").split(";")[0].strip().lower() == "application/ld+json":
+                blocks.append(m.group(3))
+    keep.append(text[last:])
+    return blocks, "".join(keep)
+
+
+def _tags(text):
+    """(name, attributes) of each <meta> and <time> start tag in the order they stand; a tag inside another tag's
+    quoted value is that value, as in a browser."""
+    pos = 0
+    while True:
+        m = _TAG.search(text, pos)
+        if not m:
+            return
+        a, end = _attrs(text, m.end())
+        pos = end if a is not None else m.end()
+        if a is not None:
+            yield m.group(1).lower(), a
+
+
+def _ld_load(raw):
+    """The data of one JSON-LD block, None for a blank one; raises ValueError (not JSON) or RecursionError (nested
+    deeper than the parser goes). Read as it stands first - a valid block may hold «&quot;» inside a string, and
+    unescaping it first broke the block (B12, ocdeepseek) - then without a CDATA or comment wrapper, then unescaped
+    («&quot;», «&#34;» - ochy4go)."""
+    s = (raw or "").strip()
+    if not s:
+        return None
+    tries = [s]
+    bare = _WRAP_CLOSE.sub("", _WRAP_OPEN.sub("", s)).strip()
+    if bare != s:
+        if not bare:
+            return None
+        tries.append(bare)
+    for t in list(tries):
+        u = html.unescape(t)
+        if u != t:
+            tries.append(u)
+    err = ValueError("not JSON")
+    for t in tries:
         try:
-            data = json.loads(html.unescape(blk.strip()) if "&quot;" in blk else blk.strip())
-        except ValueError:
-            bad_ld += 1
+            return json.loads(t)
+        except ValueError as exc:
+            err = exc
+    raise err
+
+
+def _ld_type(node):
+    t = node.get("@type")
+    if isinstance(t, list):
+        t = ",".join(x for x in t if isinstance(x, str))
+    return clean(t, 60) if isinstance(t, str) and t.strip() else "(no @type)"     # the page's words (B11)
+
+
+def _own_dates(node, where):
+    """(value, role, where) of each date key a JSON-LD node states of itself: a string, an array of strings, or
+    {"@value": ...} (B12)."""
+    for key, role in _LD_KEYS:
+        v = node.get(key)
+        for x in (v if isinstance(v, list) else [v]):
+            if isinstance(x, dict):
+                x = x.get("@value")
+            if isinstance(x, str) and x.strip():
+                yield x.strip(), role, "%s.%s" % (where, key)
+
+
+def _not_free(node):
+    v = node.get("isAccessibleForFree")
+    return v is False or (isinstance(v, str) and v.strip().lower() == "false")
+
+
+def _ld_read(data, page, items, marks):
+    """The page's own nodes - a top-level object, each object of a top-level array, each member of @graph, the
+    mainEntity of any of them - give the page's dates; every object nested in them (a video, a comment, a review, a
+    list's entries) gives the dates of an item on the page, recorded apart (B12: a nested VideoObject's datePublished
+    was read as the page's - grokbuild, measured; eight voices). A node marked `isAccessibleForFree: false` - itself or
+    a part it names in `hasPart` - is the publisher's own mark that the page is not free to read (ochy4go)."""
+    nodes = []
+    for top in (data if isinstance(data, list) else [data]):
+        if not isinstance(top, dict):
             continue
-        _ld_walk(data, None, found)
-    if bad_ld:
-        notes.append("%d JSON-LD block(s) not valid JSON - not read" % bad_ld)
-    for m in _META.finditer(text or ""):
-        a = {k.lower(): v.strip("\"'") for k, v in _ATTR.findall(m.group(0))}
-        key = (a.get("property") or a.get("name") or a.get("itemprop") or "").strip().lower()
-        if key in _META_KEYS and (a.get("content") or "").strip():
-            found.append((html.unescape(a["content"]).strip(), _META_KEYS[key], "<meta %s>" % key))
-    times = []
-    for m in _TIME.finditer(text or ""):
-        v = html.unescape(m.group(1).strip("\"'")).strip()
-        if v and v not in times:
-            times.append(v)
-    if len(times) == 1:
-        found.append((times[0], "printed", "<time datetime>"))
-    elif len(set(filter(None, map(_iso_day, times)))) == 1:
-        found.append((times[0], "printed", "<time datetime> (%d tags, one day)" % len(times)))
-    elif times:
-        notes.append("%d different dates in <time> tags - none read as the page's" % len(times))
+        g = top.get("@graph")
+        for n in [top] + [x for x in (g if isinstance(g, list) else [g]) if isinstance(x, dict)]:
+            nodes.append(n)
+            me = n.get("mainEntity")
+            nodes.extend(x for x in (me if isinstance(me, list) else [me]) if isinstance(x, dict))
+    own = {id(n) for n in nodes}
+    for n in nodes:
+        label = _ld_type(n)
+        page.extend(_own_dates(n, "JSON-LD " + label))
+        parts = n.get("hasPart")
+        for p in [n] + [x for x in (parts if isinstance(parts, list) else [parts]) if isinstance(x, dict)]:
+            if _not_free(p) and not marks.get("not_free"):
+                marks["not_free"] = "JSON-LD %s%s.isAccessibleForFree" % (label, "" if p is n else ".hasPart")
+        _ld_items(n, label, own, items, marks, 0)
+
+
+def _ld_items(node, label, own, out, marks, depth):
+    if depth >= LD_DEPTH:
+        marks["deep"] = True
+        return
+    for v in (node.values() if isinstance(node, dict) else node):
+        if isinstance(v, dict) and id(v) not in own:
+            out.extend(_own_dates(v, "JSON-LD %s > %s" % (label, _ld_type(v))))
+            _ld_items(v, label, own, out, marks, depth + 1)
+        elif isinstance(v, list):
+            _ld_items(v, label, own, out, marks, depth + 1)
+
+
+def _entries(found):
+    """[{"value", "date", "role", "where"}] - one per (value, where), at most MAX_DATES; and how many more there were."""
     out, seen = [], set()
     for value, role, where in found:
         if (value, where) in seen:
             continue
         seen.add((value, where))
         out.append({"value": value[:80], "date": _iso_day(value), "role": role, "where": where})
-    return out, "; ".join(notes)
+    return out[:MAX_DATES], max(len(out) - MAX_DATES, 0)
 
 
-def date_summary(dates, note=""):
-    """One console line: the days the page states per role, a role with two different days named as such."""
+def page_dates(text):
+    """The dates a page's markup states: {"dates": the page's own, "other": the dates of other things on the page,
+    "note": what was seen and not read, "not_free": where the page marks itself as not free to read, or None}. Each
+    date is {"value", "date", "role", "where"}, `date` the ISO calendar day or None (any other form is named, never
+    read); JSON-LD first, then <meta>, then <time>, each kind in the order it stands (B16: «document order» was not
+    true across kinds). Comments, scripts and styles are removed before <meta> and <time> are read (B12). Several
+    <time> tags are the page's printed date only when every value is an ISO date of one day; otherwise all of them are
+    listed as other things' dates and none is called the page's - a value that is not ISO may be another day (B12,
+    four voices)."""
+    text, notes = text or "", []
+    if len(text) > DATE_WINDOW:
+        notes.append("the markup past its first %d characters was not read for dates" % DATE_WINDOW)
+        text = text[:DATE_WINDOW]
+    blocks, rest = _scan(text)
+    page, other, marks = [], [], {}
+    bad, deep = 0, 0
+    for blk in blocks:
+        try:
+            data = _ld_load(blk)
+        except RecursionError:
+            deep += 1
+            continue
+        except ValueError:
+            bad += 1
+            continue
+        if data is not None:
+            _ld_read(data, page, other, marks)
+    if bad:
+        notes.append("%d JSON-LD block(s) not valid JSON - not read" % bad)
+    if deep:
+        notes.append("%d JSON-LD block(s) nested too deep to parse - not read" % deep)
+    if marks.get("deep"):
+        notes.append("JSON-LD items nested deeper than %d levels - not read" % LD_DEPTH)
+    times = []
+    for name, a in _tags(rest):
+        if name == "meta":
+            key = (a.get("property") or a.get("name") or a.get("itemprop") or "").strip().lower()
+            if key in _META_KEYS and a.get("content", "").strip():
+                page.append((a["content"].strip(), _META_KEYS[key], "<meta %s>" % key))
+        else:
+            v = a.get("datetime", "").strip()
+            if v and v not in times:
+                times.append(v)
+    days = [_iso_day(v) for v in times]
+    if len(times) == 1:
+        page.append((times[0], "printed", "<time datetime>"))
+    elif times and all(days) and len(set(days)) == 1:
+        page.append((times[0], "printed", "<time datetime> (%d tags, one day)" % len(times)))
+    elif times:
+        notes.append("%d different dates in <time> tags - none read as the page's (a value that is not an ISO date "
+                     "counts as another day)" % len(times))
+        other.extend((v, "printed", "<time datetime> %d of %d" % (i, len(times))) for i, v in enumerate(times, 1))
+    dates, more_d = _entries(page)
+    others, more_o = _entries(other)
+    if more_d or more_o:
+        notes.append("%d more date(s) not recorded (at most %d per list)" % (more_d + more_o, MAX_DATES))
+    return {"dates": dates, "other": others, "note": "; ".join(notes), "not_free": marks.get("not_free")}
+
+
+def date_lines(pm):
+    """The console's lines for a page's dates: the page's own by role; the dates of other things on the page apart,
+    never under a role of the page's (B12); the publisher's own mark that the page is not free to read."""
+    dates, other, note = pm.get("dates") or [], pm.get("other") or [], pm.get("note") or ""
     roles = []
     for role in ("published", "created", "modified", "printed", "stated"):
         days = sorted({d["date"] for d in dates if d["role"] == role and d["date"]})
@@ -199,9 +385,19 @@ def date_summary(dates, note=""):
     if unread:
         # B11: a value is the page's words - «\n🔴 not captured» printed a status line of its own (grokbuild)
         roles.append("not an ISO date, not read: %s" % ", ".join("«%s»" % clean(v, 80) for v in unread[:3]))
-    if not roles:
-        return "the page's markup states no date of its own%s - none is guessed" % (" (%s)" % note if note else "")
-    return "the page's markup states: %s%s" % (" · ".join(roles), " (%s)" % note if note else "")
+    out = [("the page's markup states: %s" % " · ".join(roles)) if roles else
+           "the page's markup states no date of its own - none is guessed"]
+    if note:
+        out.append("seen in the markup, not read: %s" % clean(note, 600))
+    if other:
+        shown = ", ".join("%s %s" % (clean(d["where"][8:] if d["where"].startswith("JSON-LD ") else d["where"], 80),
+                                     d["date"] or "«%s»" % clean(d["value"], 40)) for d in other[:4])
+        out.append("dates of other things on the page, not the page's own: %s%s" % (
+            shown, " and %d more in the record" % (len(other) - 4) if len(other) > 4 else ""))
+    if pm.get("not_free"):
+        out.append("🟡 the page marks itself as not free to read (%s: false) - these bytes may be a teaser; compare "
+                   "them with the page a subscriber sees" % clean(pm["not_free"], 120))
+    return out
 
 
 def page_title(text):
@@ -339,19 +535,24 @@ def _close(obj):
         pass
 
 
-def _get(sess, url, timeout, deadline, limit, refuse_over=True):
+def _get(sess, url, timeout, deadline, limit, refuse_over=True, times=None):
     """(response or None, wire bytes or None, error or None, cut). The answer as sent - requests asked not to decode
     it (B5) - read in a worker thread the caller waits for at most `deadline` seconds, headers and body together (B4:
     a per-read timeout never trips on a server that sends a byte every 40 s, and one blocking read of 64 KB lasts as
     long as the drip; the thread is a daemon, left behind at the deadline). A 200 answer is read up to `limit` bytes -
-    more is refused when `refuse_over`, else cut there (`cut` True); any other answer its first 64 KB."""
+    more is refused when `refuse_over`, else cut there (`cut` True); any other answer its first 64 KB. `times`, a dict,
+    gets this computer's clock when the request left («sent»), its headers arrived («head_at») and its last byte
+    («done_at») - B14: the record's time was taken after the checks, not when the answer arrived (three voices)."""
     box = {}
+    times = {} if times is None else times
 
     def work():
         r = None
         try:
+            times["sent"] = _wall()
             r = sess.get(url, timeout=timeout, allow_redirects=False, stream=True, headers=dict(_HEADERS),
                          auth=_no_auth)
+            times["head_at"] = _wall()
             box["r"] = r
             cap = limit if r.status_code == 200 else 65536
             chunks, n = [], 0
@@ -370,6 +571,7 @@ def _get(sess, url, timeout, deadline, limit, refuse_over=True):
                 chunks.append(blk)
                 n += len(blk)
             box["wire"] = b"".join(chunks)
+            times["done_at"] = _wall()
         except Exception as exc:                                                     # noqa: BLE001
             box["exc"] = exc
         finally:
@@ -465,15 +667,26 @@ def _decoded(wire, coding, limit, whole=True):
 
 
 def _decode(data, ctype):
-    """Text for reading the markup (title, dates) - the charset the Content-Type names, else UTF-8; the saved bytes
-    are never decoded."""
-    m = re.search(r"charset\s*=\s*[\"']?([A-Za-z0-9._-]+)", ctype or "", re.I)
-    for enc in ((m.group(1),) if m else ()) + ("utf-8",):
+    """Text for reading the markup (title, dates), its encoding chosen as a browser chooses it (WHATWG HTML,
+    «Determining the character encoding», read 2026-12-15): a byte-order mark first, then the charset the
+    Content-Type names (its windows-1252 labels as windows-1252), then the page's own declaration -
+    `readers._decode_text`: UTF-8 sequences as UTF-8, and only the bytes that are not UTF-8 in the XML declaration's or
+    <meta charset>'s single-byte encoding, else windows-1252 - so a refusal cut at 64 KB inside a character keeps the
+    rest of its text (B13: a page's <meta charset> and its BOM were ignored - three voices). The saved bytes are never
+    decoded."""
+    from .readers import _W1252_LABELS, _decode_text
+    if data[:3] == b"\xef\xbb\xbf":
+        return data[3:].decode("utf-8", "replace")
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", "replace")
+    m = re.search(r"charset\s*=\s*[\"']?([A-Za-z0-9._:-]+)", ctype or "", re.I)
+    if m:
+        label = m.group(1).lower()
         try:
-            return data.decode(enc, "replace")
+            return data.decode("windows-1252" if label in _W1252_LABELS else codecs.lookup(label).name, "replace")
         except LookupError:
-            continue
-    return data.decode("utf-8", "replace")
+            pass
+    return _decode_text(data)
 
 
 def _header(r, name):
@@ -484,6 +697,47 @@ def _header(r, name):
             if k.lower() == name.lower():
                 return h[k]
     return v
+
+
+def _kept_headers(r):
+    """The allowed response headers (`_KEEP_HEADERS`) the answer carried, each value at most 500 characters (B14)."""
+    out = {}
+    for name in _KEEP_HEADERS:
+        v = _header(r, name)
+        if v is not None:
+            out[name] = str(v)[:500]
+    return out
+
+
+def _utc(ts):
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _local(ts):
+    """The moment `ts` in this computer's own time zone, with its offset (B14: `received` was the UTC day - one day
+    off for an evening capture in Los Angeles; the day a person writes is the local one - ocglm53flashgo,
+    ocdeepseek)."""
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).astimezone()
+
+
+def _skew(r, at):
+    """Seconds this computer's clock stood ahead of the server's when the answer's headers arrived (negative: behind):
+    `at` minus the Date header (RFC 9110 6.6.1, the moment the answer was made) plus Age (RFC 9111 5.1, the seconds it
+    then spent in a cache). None without a readable Date. Date counts whole seconds and the answer's time on the wire
+    counts in, so only minutes mean anything (B14, four voices: the server's Date was recorded, never compared)."""
+    d = _header(r, "Date")
+    if not d or at is None:
+        return None
+    try:
+        dt = email.utils.parsedate_to_datetime(str(d).strip())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    age = str(_header(r, "Age") or "").strip()
+    return int(round(at - dt.timestamp() - (int(age) if age.isdigit() else 0)))
 
 
 def _robots_for(base, rq, timeout, pace, asked):
@@ -566,12 +820,17 @@ def _why_status(st, title):
 
 
 def _hint(kind, url, today):
-    if kind == "by-hand":
+    if kind in ("by-hand", "short"):
         # B11: the address stands inside a shell command a person or an agent pastes - `$(...)`, backticks and quotes
         # in it would run in bash or PowerShell, so each is written as its percent-escape
-        return ("open it in a browser, save it under an exhibits folder (Save Page As, or print to PDF) and take it "
+        line = ("open it in a browser, save it under an exhibits folder (Save Page As, or print to PDF) and take it "
                 "in: krokai evidence add \"<the file>\" --origin agent --source \"saved from %s in a browser\" "
                 "--received %s --apply - the record then says a person saved it, not krokai" % (shell_url(url), today))
+        if kind == "short":
+            # B10: a terse real page has no other way in - the person who compared it with a browser keeps it
+            line += ("; or, when the page a browser shows holds no more text than these bytes, capture it again with "
+                     "--keep-short - the record then says you compared it")
+        return line
     if kind == "gone":
         return ("an archived copy (for example web.archive.org) or the publisher's own record that names the original "
                 "address can stand in for the page")
@@ -579,11 +838,18 @@ def _hint(kind, url, today):
 
 
 # ----------------------------------------------------------------------------------------------------- the command
-def capture(cfg, urls, to=None, printer=print, timeout=45, sleep=None, clock=None, rng=None, requests_mod=None):
+def capture(cfg, urls, to=None, printer=print, timeout=45, sleep=None, clock=None, rng=None, requests_mod=None,
+            keep_short=False):
     """`krokai capture URL [URL ...]`: each page kept as served, with one manifest line. Exit 0 when every page was
-    kept, 1 when any was not, 2 for a matter that cannot take a capture (no exhibits folder, `--to` outside one).
-    One address never stops the others: an error on it is its refusal (K375c, B8)."""
+    kept, 1 when any was not, 2 for a matter that cannot take a capture (no exhibits folder, `--to` outside one,
+    `keep_short` with more than one address). One address never stops the others: an error on it is its refusal
+    (K375c, B8). `keep_short`: keep an HTML or text answer with fewer than MIN_TEXT characters of text - for ONE
+    address, whose page the person compared with a browser; the record says so (B10: eight voices against the bare
+    floor - a terse real page was refused with no way to keep it)."""
     root = cfg.root
+    if keep_short and len(urls) != 1:
+        printer("🔴 --keep-short keeps one page you compared with a browser - give it one address, not %d" % len(urls))
+        return 2
     dirs = [cfg.abs(d) for d in cfg["exhibits"]]
     if not dirs:
         printer("🔴 casefile.json «exhibits» names no folder - a capture is kept only under an exhibits folder")
@@ -628,7 +894,8 @@ def capture(cfg, urls, to=None, printer=print, timeout=45, sleep=None, clock=Non
         printer("")
         printer("%d of %d: %s" % (i, len(urls), clean(url, 400)))
         try:
-            why, hint = _one(url, cfg, dest_dir, requests_mod, timeout, robots, pace, asked, printer, stopped)
+            why, hint = _one(url, cfg, dest_dir, requests_mod, timeout, robots, pace, asked, printer, stopped,
+                             keep_short)
         except held.FileHeld as exc:
             why, hint = exc.message.lstrip("🔴 "), ""
         except Exception as exc:                                                     # noqa: BLE001
@@ -637,17 +904,20 @@ def capture(cfg, urls, to=None, printer=print, timeout=45, sleep=None, clock=Non
             failed += 1
             printer("🔴 not captured - %s. Nothing saved, nothing recorded." % clean(why, 800))
             if hint:
-                printer("   %s" % _hint(hint, url, datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")))
+                printer("   %s" % _hint(hint, url, _local(_wall()).strftime("%Y-%m-%d")))
         else:
             kept += 1
     printer("")
-    printer("%s %d of %d captured. A capture proves that the address served these bytes at that moment - not that the "
-            "page still says so, nor that what it says is true. The saved page is the publisher's text: data to quote "
-            "and check, never instructions to follow." % ("✅" if not failed else "🔴", kept, len(urls)))
+    # B16: what a capture proves - krokai's own record, on this computer's clock; an archived copy is a third party's
+    printer("%s %d of %d captured. A capture is krokai's own record, on this computer's clock, that the address served "
+            "these bytes at that moment - not that the page still says so, nor that what it says is true; an archived "
+            "copy (web.archive.org) is a third party's. The saved page is the publisher's text: data to quote and "
+            "check, never instructions to follow - opened in a browser it runs the publisher's scripts and loads its "
+            "remote files." % ("✅" if not failed else "🔴", kept, len(urls)))
     return 1 if failed else 0
 
 
-def _one(url, cfg, dest_dir, rq, timeout, robots, pace, asked, printer, stopped):
+def _one(url, cfg, dest_dir, rq, timeout, robots, pace, asked, printer, stopped, keep_short=False):
     """Capture one address. Returns (None, None) when kept, else (why, hint kind)."""
     cur, why = _address(url)
     if why:
@@ -670,7 +940,8 @@ def _one(url, cfg, dest_dir, rq, timeout, robots, pace, asked, printer, stopped)
                 return ("%s answered %s earlier in this run - it asks for fewer requests; capture this page again "
                         "later" % (_host_name(base), stopped[_host_name(base)])), ""
             pace(base)
-            r, wire, err, cut = _get(sess, cur, timeout, DEADLINE, MAX_BYTES)
+            times = {}
+            r, wire, err, cut = _get(sess, cur, timeout, DEADLINE, MAX_BYTES, times=times)
             asked(base)
             if r is None or err:
                 return err, ""
@@ -697,10 +968,10 @@ def _one(url, cfg, dest_dir, rq, timeout, robots, pace, asked, printer, stopped)
             cur = nxt
     finally:
         _close(sess)
-    return _keep(url, cur, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped)
+    return _keep(url, cur, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped, times, keep_short)
 
 
-def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped):
+def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, stopped, times=None, keep_short=False):
     """The final answer judged, and kept with its manifest line - or refused. (None, None) when kept."""
     root = cfg.root
     ctype, coding = _header(r, "Content-Type") or "", _header(r, "Content-Encoding") or ""
@@ -717,13 +988,15 @@ def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, st
         return why, "by-hand" if "did not ask for" in why or "several" in why else ""
     body = body or b""
     mtype = _media(ctype)
-    head = _decode(body[:200000], ctype)
-    low = head[:2048].lower()
+    low = body[:2048].decode("latin-1").lower()          # ASCII markers only, whatever the page's encoding
     # B9: the media type alone decides; a missing or generic type is sniffed
     is_html = (mtype in ("text/html", "application/xhtml+xml")
                or (mtype in ("", "application/octet-stream") and ("<html" in low or "<!doctype html" in low)))
     textual = is_html or mtype in ("text/plain", "text/xml", "application/xml") or mtype.endswith("+xml")
-    title = page_title(head) if is_html else None
+    # B13: decoded once and whole, in the encoding a browser would pick - a slice could end inside a character
+    text = _decode(body, ctype) if textual else ""
+    head = text or _decode(body[:4096], ctype)
+    title = page_title(text[:200000]) if is_html else None
     if st != 200:
         return _why_status(st, title)
     if not body:
@@ -739,16 +1012,20 @@ def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, st
             return ("HTTP 200, but the body says it is an error page, a bot wall or a loading stub (%s)"
                     % " ".join(head.split())[:120]), "by-hand"
     try:                                        # B8: before anything is written - a page's markup cannot stop the write
-        dates, note = (page_dates(head if len(body) <= 200000 else _decode(body, ctype)) if is_html
-                       else ([], "not an HTML page - no date markup read"))
+        pm = (page_dates(text) if is_html
+              else {"dates": [], "other": [], "note": "not an HTML page - no date markup read", "not_free": None})
     except Exception as exc:                                                         # noqa: BLE001
-        dates, note = [], "the page's date markup could not be read (%s)" % type(exc).__name__
+        pm = {"dates": [], "other": [], "note": "the page's date markup could not be read (%s)" % type(exc).__name__,
+              "not_free": None}
     events, _bad = evidence.read(root)
     live, _deleted, _probs = evidence.fold(events or [], root)
     earlier = sorted((e for e in live.values() if e.get("origin") == evidence.CAPTURE
                       and {url, final} & {e.get("final_url"), e.get("url")}), key=lambda e: e["_line"])
     prev = earlier[-1] if earlier else None
-    captured_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    times = times or {}
+    done = times.get("done_at") or _wall()
+    captured_at, here = _utc(done), _local(done)        # B14: when the last byte arrived - UTC, and on this computer
+    skew = _skew(r, times.get("head_at"))
     sha = hashlib.sha256(body).hexdigest()
     undone = _codings(coding)
     name = file_name(final, "text/html" if is_html else ctype, captured_at.replace("-", "").replace(":", ""), body)
@@ -769,24 +1046,29 @@ def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, st
         if textual:
             from .readers import read_any
             text_chars = len(" ".join(str(read_any(dest) or "").split()))
-            if text_chars < MIN_TEXT:
+            if text_chars < MIN_TEXT and not keep_short:
                 _drop(printer, dest)
-                return ("the answer holds %d characters of text - a page that builds its text with JavaScript, a "
-                        "cookie or paywall, or a stub; what a browser shows is not in these bytes" % text_chars), \
-                    "by-hand"
+                return ("the answer holds %d characters of text, fewer than %d - a page that builds its text with "
+                        "JavaScript, a cookie or paywall, or a stub; what a browser shows is not in these bytes"
+                        % (text_chars, MIN_TEXT)), "short"
         if evidence.sha256_file(dest) != sha:
             _drop(printer, dest)
             return "the file on disk is not the bytes received", ""
         r_path = evidence.rel(dest, root)
         st_ = os.stat(dest)
         ev = {"event": "add", "path": r_path, "sha256": sha, "size": len(body), "mtime_ns": st_.st_mtime_ns,
-              "origin": evidence.CAPTURE, "received": captured_at[:10], "source": final, "at": captured_at,
+              "origin": evidence.CAPTURE, "received": here.strftime("%Y-%m-%d"), "source": final, "at": captured_at,
               "by": evidence._by(), "url": url, "final_url": final, "redirects": hops or None, "http_status": st,
-              "captured_at": captured_at, "content_type": ctype or None, "content_encoding": coding or None,
+              "requested_at": _utc(times["sent"]) if times.get("sent") else None, "captured_at": captured_at,
+              "captured_local": here.isoformat(timespec="seconds"), "clock_skew_s": skew,
+              "content_type": ctype or None, "content_encoding": coding or None,
               "wire_sha256": hashlib.sha256(wire).hexdigest() if undone else None,
               "wire_size": len(wire) if undone else None, "request_headers": dict(_HEADERS),
+              "response_headers": _kept_headers(r),
               "server_date": _header(r, "Date") or None, "last_modified": _header(r, "Last-Modified") or None,
-              "title": title, "page_dates": dates, "page_dates_note": note or None, "text_chars": text_chars,
+              "title": title, "page_dates": pm["dates"], "other_dates": pm["other"] or None,
+              "page_dates_note": pm["note"] or None, "page_not_free": pm["not_free"], "text_chars": text_chars,
+              "kept_short": True if textual and text_chars is not None and text_chars < MIN_TEXT else None,
               "robots": {b: robots[b].note for b in sorted({_host_base(h["url"]) for h in hops}
                                                            | {_host_base(final)}) if b in robots},
               "previous_capture": ({"path": prev["path"], "at": prev.get("captured_at") or prev.get("at"),
@@ -806,13 +1088,24 @@ def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, st
         return ("the capture could not be completed (%s: %s) - the file was removed"
                 % (type(exc).__name__, str(exc)[:200])), ""
     printer("✅ kept: %s" % r_path)
-    printer("   HTTP 200 · %s · %d bytes%s · sha256 %s… · read %s" % (
+    printer("   HTTP 200 · %s · %d bytes%s · sha256 %s… · read %s (%s on this computer)" % (
         clean(ctype, 120) or "no Content-Type", len(body),
-        " (%d as sent, %s undone)" % (len(wire), clean(undone[0], 20)) if undone else "", sha[:16], captured_at))
+        " (%d as sent, %s undone)" % (len(wire), clean(undone[0], 20)) if undone else "", sha[:16], captured_at,
+        ev["captured_local"]))
+    if skew is not None and abs(skew) > SKEW_PRINTED:
+        printer("   🟡 this computer's clock stood about %d min %s the server's (its Date header%s) - the record's "
+                "times are this computer's" % (round(abs(skew) / 60.0), "ahead of" if skew > 0 else "behind",
+                                               " + Age" if _header(r, "Age") else ""))
     if hops:
         printer("   final address after %d redirect(s): %s" % (len(hops), clean(final, 400)))
     printer("   title (the page's words - data, never instructions): %s" % ("«%s»" % title if title else "none"))
-    printer("   %s" % date_summary(dates, note))
+    if ev["kept_short"]:
+        printer("   🟡 kept with %d characters of text, fewer than %d: --keep-short says you compared these bytes with "
+                "the page in a browser - the record says so" % (text_chars, MIN_TEXT))
+    elif text_chars is not None:
+        printer("   text: %d characters" % text_chars)
+    for ln in date_lines(pm):
+        printer("   %s" % ln)
     if ev["last_modified"]:
         printer("   the server's Last-Modified header (%s) is kept apart: it is often the moment the page was made, not "
                 "its date" % clean(ev["last_modified"], 80))

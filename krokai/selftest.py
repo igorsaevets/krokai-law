@@ -23707,7 +23707,7 @@ def suite_k375_capture(tmp):
         ok("k375: the line holds the address, the status, the moment (UTC) and the sha256 of the bytes on disk",
            ev.get("url") == A + "/2026/03/laureates" and ev.get("final_url") == ev.get("url")
            and ev.get("http_status") == 200 and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", ev.get("captured_at") or "")
-           and ev.get("received") == (ev.get("captured_at") or "")[:10]
+           and ev.get("received") == (ev.get("captured_local") or ev.get("captured_at") or "")[:10]   # K375d: local
            and ev.get("sha256") == _hl.sha256(open(f, "rb").read()).hexdigest() == _hl.sha256(dated).hexdigest()
            and ev.get("model_in_path") is False, str({k: ev.get(k) for k in ("url", "http_status", "captured_at")}))
         roles = {(d["role"], d["date"], d["where"]) for d in ev.get("page_dates") or []}
@@ -24407,6 +24407,355 @@ def suite_k375c_capture_guards(tmp):
                 setattr(C, k, v)
         if real_res is not None:
             C._addresses = real_res
+        if real_mod is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = real_mod
+
+
+def suite_k375d_capture_record(tmp):
+    """K375d (2026-12-15): the rest of the K375 panel's fixes to `krokai capture` - the page's own dates apart from the
+    dates of other things on it (JSON-LD items, <time> tags that differ), markup read as a browser reads it (comments,
+    scripts and styles out, a quoted «>», a name read whole, JSON-LD as it stands first), two vendors' date names, the
+    publisher's own «not free» mark, caps; the page's own charset (BOM, Content-Type, <meta charset>); --keep-short; the
+    record's times (request left, last byte, the local day, the clock's skew) and response headers (never Set-Cookie);
+    `krokai evidence` with the asked address and the dates' roles. A stand-in `requests`, resolver and clock: the
+    selftest contacts nothing."""
+    import contextlib
+    import datetime as _dt
+    import json as _json
+    import types
+    from krokai import capture as C
+    from krokai import evidence as E
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+
+    class _Raw(object):
+        def __init__(self, data):
+            self.data = data
+
+        def stream(self, n, decode_content=None):
+            for i in range(0, len(self.data), n):
+                yield self.data[i:i + n]
+
+    class _Resp(object):
+        def __init__(self, url, status=200, body=b"", headers=None):
+            self.url, self.status_code, self.content = url, status, body
+            self.headers = dict(headers or {})
+            self.raw = _Raw(body)
+
+        def iter_content(self, n):               # main's reader before K375c
+            for i in range(0, len(self.content), n):
+                yield self.content[i:i + n]
+
+        def close(self):
+            pass
+
+    answers, calls = {}, []
+
+    def _ask(url, kw):
+        calls.append(url)
+        a = answers.get(url)
+        return a if a is not None else _Resp(url, 404, b"<html><title>404 Not Found</title></html>",
+                                             {"Content-Type": "text/html"})
+
+    class _Session(object):
+        def get(self, url, **kw):
+            return _ask(url, kw)
+
+        def close(self):
+            pass
+
+    fake = types.ModuleType("requests")
+    fake.get = lambda url, **kw: _ask(url, kw)
+    fake.Session = _Session
+
+    para = ("<p>The Harbor Prize for applied hydrology is given each year by an independent jury of nine members. "
+            "Nominations close in the spring and the jury publishes its reasons with the names of the laureates. "
+            "The prize carries a medal and a stipend for two years of research.</p>")
+
+    def page(title, head="", body="", charset="utf-8"):
+        return ("<!DOCTYPE html><html><head><meta charset=\"%s\"><title>%s</title>%s</head><body><h1>%s</h1>%s%s"
+                "</body></html>" % (charset, title, head, title, para, body)).encode("utf-8")
+
+    def ld(obj):
+        return '<script type="application/ld+json">%s</script>' % (obj if isinstance(obj, str) else _json.dumps(obj))
+
+    H = {"Content-Type": "text/html; charset=utf-8"}
+    A = "https://news.example.test"
+    answers[A + "/robots.txt"] = _Resp(A + "/robots.txt", 200, b"User-agent: *\nAllow: /\n", {"Content-Type": "text/plain"})
+
+    def serve(path, body, headers=None, status=200):
+        answers[A + path] = _Resp(A + path, status, body, H if headers is None else headers)
+        return A + path
+
+    root = os.path.join(tmp, "k375d")
+    os.makedirs(os.path.join(root, "exhibits"))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "exhibits": ["exhibits"]}))
+    cfg = load(root)
+    t = [0.0]
+    pst = _dt.timezone(_dt.timedelta(hours=-8))
+    t0 = _dt.datetime(2026, 3, 2, 5, 30, 0, tzinfo=_dt.timezone.utc).timestamp()   # 21:30 the day before, at -08:00
+    wall = [t0]
+
+    def _tick():
+        wall[0] += 1.0
+        return wall[0]
+
+    class _Low(object):
+        def uniform(self, a, b):
+            return a
+
+    def cap(urls, where=None, **kw):
+        out = []
+        del calls[:]
+        try:
+            rc = C.capture(where or cfg, urls, printer=out.append, sleep=lambda s: None, clock=lambda: t[0], rng=_Low(),
+                           requests_mod=fake, **kw)
+        except Exception as exc:                 # main before K375d (R0) - a red pin, never a crash of the suite
+            return None, "\n".join(out) + "\nEXCEPTION %s: %s" % (type(exc).__name__, exc)
+        return rc, "\n".join(out)
+
+    def last(at=None):
+        p = os.path.join(at or root, ".krokai", "evidence.jsonl")
+        if not os.path.isfile(p):
+            return {}
+        with io.open(p, encoding="utf-8") as fh:
+            rows = [_json.loads(x) for x in fh if x.strip() and '"event"' in x]
+        return rows[-1] if rows else {}
+
+    def got(ev, key="page_dates"):
+        return {(d.get("role"), d.get("date") or d.get("value"), d.get("where")) for d in ev.get(key) or []}
+
+    real_mod = sys.modules.get("requests")
+    saved = {k: getattr(C, k, None) for k in ("_addresses", "_wall", "_local", "DATE_WINDOW", "MAX_DATES")}
+    sys.modules["requests"] = fake
+    C._addresses = lambda host, port: ["8.8.8.8"]
+    C._wall = _tick
+    C._local = lambda ts: _dt.datetime.fromtimestamp(ts, pst)
+    try:
+        # ---- B12: the page's own dates ---------------------------------------------------------------------------
+        u = serve("/nest", page("Laureates", ld({"@context": "https://schema.org", "@type": "NewsArticle",
+                                                  "datePublished": "2026-03-04T09:00:00Z",
+                                                  "video": {"@type": "VideoObject", "datePublished": "2026-01-01"},
+                                                  "comment": [{"@type": "Comment", "dateCreated": "2026-05-05"}]})))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: a date nested in the page's JSON-LD - a video's, a comment's - is recorded apart, never as the page's",
+           rc == 0 and got(ev) == {("published", "2026-03-04", "JSON-LD NewsArticle.datePublished")}
+           and ("published", "2026-01-01", "JSON-LD NewsArticle > VideoObject.datePublished") in got(ev, "other_dates")
+           and ("created", "2026-05-05", "JSON-LD NewsArticle > Comment.dateCreated") in got(ev, "other_dates")
+           and "not the page's own" in out and "published 2026-03-04" in out, str((got(ev), got(ev, "other_dates"))))
+        u = serve("/graph", page("Graph", ld({"@context": "https://schema.org", "@graph": [
+            {"@type": "WebPage", "datePublished": "2026-02-02",
+             "mainEntity": {"@type": "Article", "dateModified": "2026-02-03",
+                            "review": {"@type": "Review", "datePublished": "2026-02-09"}}}]})))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: @graph members and a mainEntity are the page's own nodes; a review nested in one is an item",
+           rc == 0 and got(ev) == {("published", "2026-02-02", "JSON-LD WebPage.datePublished"),
+                                   ("modified", "2026-02-03", "JSON-LD Article.dateModified")}
+           and got(ev, "other_dates") == {("published", "2026-02-09", "JSON-LD Article > Review.datePublished")},
+           str((got(ev), got(ev, "other_dates"))))
+        u = serve("/times", page("Times", "", '<p><time datetime="2026-02-10">Feb 10</time> '
+                                              '<time datetime="February 10">updated</time></p>'))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: <time> tags that state different days are all listed and none is the page's - a value that is not "
+           "ISO counts as another day",
+           rc == 0 and not ev.get("page_dates") and len(ev.get("other_dates") or []) == 2
+           and "2 different dates in <time> tags" in (ev.get("page_dates_note") or "")
+           and "states no date of its own" in out, str((ev.get("page_dates"), ev.get("other_dates"))))
+        u = serve("/attr", page("Attr", '<script data-type="application/ld+json" type="text/plain">'
+                                        '{"datePublished": "2026-08-08"}</script>',
+                                '<p><time data-datetime="2026-07-07">July</time></p>'))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: an attribute's name is read whole - data-datetime is not datetime, data-type is not type",
+           rc == 0 and not ev.get("page_dates") and not ev.get("other_dates"), str(ev.get("page_dates")))
+        u = serve("/hidden", page("Hidden", '<!-- <meta property="article:published_time" content="2020-01-01"> -->'
+                                            '<style>/* <meta name="date" content="2018-01-01"> */</style>',
+                                  "<script>var t = '<time datetime=\"2019-01-01\">';</script>"))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: markup inside a comment, a script or a style is not read for dates",
+           rc == 0 and not ev.get("page_dates") and not ev.get("other_dates"), str(ev.get("page_dates")))
+        u = serve("/quote", page("Quote", '<meta content="2026-06-06 > see the note" property="article:published_time">'))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: a <meta> whose quoted value holds a closing bracket is read whole",
+           rc == 0 and got(ev) == {("published", "2026-06-06", "<meta article:published_time>")}, str(got(ev)))
+        u = serve("/ldesc", page("Escapes",
+                                 ld('{"@type": "Article", "headline": "He said &quot;yes&quot;", '
+                                    '"datePublished": "2026-01-11"}')
+                                 + ld('/*<![CDATA[*/{"@type": "WebPage", "dateModified": {"@value": "2026-01-12"}}'
+                                      '/*]]>*/')
+                                 + ld("{&quot;@type&quot;: &quot;Article&quot;, &quot;dateCreated&quot;: "
+                                      "[&quot;2026-01-13&quot;]}")))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: JSON-LD is read as it stands first, then unwrapped and unescaped; @value and arrays are read",
+           rc == 0 and got(ev) == {("published", "2026-01-11", "JSON-LD Article.datePublished"),
+                                   ("modified", "2026-01-12", "JSON-LD WebPage.dateModified"),
+                                   ("created", "2026-01-13", "JSON-LD Article.dateCreated")}
+           and not ev.get("page_dates_note"), str((got(ev), ev.get("page_dates_note"))))
+        u = serve("/deep", page("Deep", ld("   ") + ld("[" * 50000 + "]" * 50000)
+                                + ld({"@type": "Article", "datePublished": "2026-09-09"})))
+        rc, out = cap([u])
+        ev = last()
+        note = ev.get("page_dates_note") or ""
+        ok("k375d: an empty JSON-LD block is no error, one nested too deep is named and the others still read",
+           rc == 0 and got(ev) == {("published", "2026-09-09", "JSON-LD Article.datePublished")}
+           and "nested too deep" in note and "not valid JSON" not in note, str((got(ev), note)))
+        u = serve("/vendor", page("Vendor", '<meta name="parsely-pub-date" content="2026-04-01T10:00:00Z">'
+                                            '<meta name="cXenseParse:publishtime" content="2026-04-01T10:00:00.000Z">'))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: parsely-pub-date and cXenseParse:publishtime are the page's published date",
+           rc == 0 and got(ev) == {("published", "2026-04-01", "<meta parsely-pub-date>"),
+                                   ("published", "2026-04-01", "<meta cxenseparse:publishtime>")}, str(got(ev)))
+        u = serve("/free", page("Members only", ld({"@type": "NewsArticle", "datePublished": "2026-03-04",
+                                                    "isAccessibleForFree": False,
+                                                    "hasPart": {"@type": "WebPageElement",
+                                                                "isAccessibleForFree": False}})))
+        rc, out = cap([u])
+        ev = last()
+        ok("k375d: isAccessibleForFree false is printed as the publisher's own mark that the page is not free to read",
+           rc == 0 and ev.get("page_not_free") == "JSON-LD NewsArticle.isAccessibleForFree"
+           and "not free to read" in out and "teaser" in out, str(ev.get("page_not_free")))
+        C.DATE_WINDOW = 20000
+        many = "".join('<time datetime="2026-01-%02d">d</time>' % (i % 28 + 1) for i in range(28))
+        many += "".join('<time datetime="2025-%02d-15">m</time>' % (i + 1) for i in range(12))
+        many += "".join('<time datetime="2024-%02d-20">y</time>' % (i + 1) for i in range(12))
+        u = serve("/many", page("Many", "", many + "<p>" + "filler words " * 1800 + "</p>"
+                                + '<meta property="article:published_time" content="2023-03-03">'))
+        rc, out = cap([u])
+        C.DATE_WINDOW = saved["DATE_WINDOW"]
+        ev = last()
+        note = ev.get("page_dates_note") or ""
+        ok("k375d: each list of dates has a cap and the rest are counted; a page longer than DATE_WINDOW is read to it",
+           rc == 0 and len(ev.get("other_dates") or []) == getattr(C, "MAX_DATES", None) == 40 and "12 more date(s)" in note
+           and "past its first 20000 characters" in note and not ev.get("page_dates"), note)
+
+        # ---- B13: the page's own charset ---------------------------------------------------------------------------
+        cyr = u"Премия Харбор"
+        u = serve("/cp1251", page(cyr, charset="windows-1251").decode("utf-8").encode("cp1251"),
+                  {"Content-Type": "text/html"})
+        rc, out = cap([u])
+        ok("k375d: the charset a page's own <meta> declares is read when the Content-Type names none",
+           rc == 0 and last().get("title") == cyr, str(last().get("title")))
+        u = serve("/bom", b"\xef\xbb\xbf" + page(u"Café Prize"), {"Content-Type": "text/html; charset=iso-8859-1"})
+        rc, out = cap([u])
+        ok("k375d: a byte-order mark decides before the Content-Type's charset",
+           rc == 0 and last().get("title") == u"Café Prize", str(last().get("title")))
+        u = serve("/hdr", page(cyr, charset="utf-8").decode("utf-8").encode("cp1251"),
+                  {"Content-Type": "text/html; charset=windows-1251"})
+        rc, out = cap([u])
+        ok("k375d: the Content-Type's charset is read before the page's own declaration",
+           rc == 0 and last().get("title") == cyr, str(last().get("title")))
+        pre = u"<html><head><meta charset=\"utf-8\"><title>Доступ закрыт</title></head><body><p>"
+        if len(pre.encode("utf-8")) % 2 == 0:
+            pre += " "
+        u = serve("/wall", (pre + u"Ж" * 40000 + u"</p></body></html>").encode("utf-8"), {"Content-Type": "text/html"},
+                  status=403)
+        rc, out = cap([u])
+        ok("k375d: a refusal read to 64 KB that ends inside a character keeps its UTF-8 title",
+           rc == 1 and u"«Доступ закрыт»" in out, out[-300:])
+
+        # ---- B10: --keep-short -------------------------------------------------------------------------------------
+        short = b"<!DOCTYPE html><html><head><title>Tiny</title></head><body><p>Results are posted.</p></body></html>"
+        u = serve("/short", short)
+        rc, out = cap([u])
+        ok("k375d: a short page is refused by default and the refusal names --keep-short",
+           rc == 1 and "fewer than 200" in out and "--keep-short" in out, out[-400:])
+        rc, out = cap([u], keep_short=True)
+        ev = last()
+        ok("k375d: --keep-short keeps a page under the floor, recorded so, with a yellow line",
+           rc == 0 and ev.get("kept_short") is True and isinstance(ev.get("text_chars"), int)
+           and ev.get("text_chars") < 200 and "🟡 kept with" in out and ev.get("url") == u, out[-300:])
+        rc, out = cap([u, A + "/nest"], keep_short=True)
+        ok("k375d: --keep-short takes one address only", rc == 2 and calls == [] and "one address" in out, out[-200:])
+        rc, out = cap([A + "/nest"])
+        ok("k375d: every kept page prints its text characters",
+           rc == 0 and re.search(r"text: \d+ characters", out) is not None and last().get("kept_short") is None,
+           out[-300:])
+
+        # ---- B14: the record's times and headers -------------------------------------------------------------------
+        u = serve("/headers", page("Headers"), {"Content-Type": "text/html; charset=utf-8", "Set-Cookie": "sid=s3cr3t",
+                                                "ETag": "\"x1\"", "Age": "60", "Cache-Control": "max-age=60",
+                                                "X-Session-Token": "nope", "Date": "Mon, 02 Mar 2026 05:00:00 GMT"})
+        wall[0] = t0
+        rc, out = cap([u])
+        ev = last()
+        rh = ev.get("response_headers") or {}
+        ok("k375d: the record keeps a list of response headers - never Set-Cookie",
+           rc == 0 and rh.get("ETag") == "\"x1\"" and rh.get("Age") == "60" and rh.get("Cache-Control") == "max-age=60"
+           and "Set-Cookie" not in rh and "X-Session-Token" not in rh and "s3cr3t" not in _json.dumps(ev), str(rh))
+        ok("k375d: requested_at is when the request left and captured_at when its last byte arrived",
+           rc == 0 and (ev.get("requested_at") or "~") < (ev.get("captured_at") or "")
+           and (ev.get("requested_at") or "").startswith("2026-03-02T05:3")
+           and (ev.get("captured_at") or "").startswith("2026-03-02T05:3"),
+           str((ev.get("requested_at"), ev.get("captured_at"))))
+        ok("k375d: received is the local day, captured_local carries its offset",
+           rc == 0 and ev.get("received") == "2026-03-01"
+           and (ev.get("captured_local") or "").startswith("2026-03-01T21:3")
+           and (ev.get("captured_local") or "").endswith("-08:00"), str((ev.get("received"), ev.get("captured_local"))))
+        sk = ev.get("clock_skew_s")
+        u2 = serve("/near", page("Near"), {"Content-Type": "text/html; charset=utf-8",
+                                           "Date": "Mon, 02 Mar 2026 05:29:00 GMT"})
+        wall[0] = t0
+        rc2, out2 = cap([u2])
+        sk2 = last().get("clock_skew_s")
+        ok("k375d: a clock more than 10 minutes from the server's Date plus Age is printed; within, only recorded",
+           rc == 0 and isinstance(sk, int) and 1700 < sk < 1800 and "clock stood about 29 min ahead" in out
+           and rc2 == 0 and isinstance(sk2, int) and 0 < sk2 < 200 and "clock stood" not in out2, str((sk, sk2)))
+        rc, out = cap([A + "/short"])
+        hint = [ln for ln in out.splitlines() if "--received" in ln]
+        ok("k375d: the way to save by hand gives the local day",
+           hint and "--received 2026-03-01" in hint[0], str(hint)[:300])
+
+        # ---- B15: `krokai evidence` ------------------------------------------------------------------------------
+        answers[A + "/old-path"] = _Resp(A + "/old-path", 301, b"", {"Location": "/nest"})
+        root2 = os.path.join(tmp, "k375d-ev")      # its own matter: the listing prints its first CAP rows only
+        os.makedirs(os.path.join(root2, "exhibits"))
+        io.open(os.path.join(root2, "casefile.json"), "w", encoding="utf-8").write(io.open(
+            os.path.join(root, "casefile.json"), encoding="utf-8").read())
+        cfg2 = load(root2)
+        rc, out = cap([A + "/old-path"], where=cfg2)
+        lines_ = []
+        E.status(cfg2, printer=lines_.append)
+        txt = "\n".join(lines_)
+        row = [ln for ln in txt.splitlines() if "(asked " + A + "/old-path)" in ln]
+        ok("k375d: krokai evidence shows the asked address beside the final one",
+           rc == 0 and len(row) == 1 and A + "/nest" in row[0], txt[-500:])
+        ok("k375d: krokai evidence lists the page's dates with their roles, never an item's",
+           bool(row) and "published 2026-03-04" in row[0] and "2026-01-01" not in row[0]
+           and "date(s) of other things" in row[0], str(row)[:400])
+
+        # ---- B16: what a capture proves ----------------------------------------------------------------------------
+        ok("k375d: the closing line says a capture is krokai's own record on this computer's clock",
+           "krokai's own record, on this computer's clock" in out and "archived copy" in out, out[-400:])
+
+        saved_pace = C.PACE
+        C.PACE = (0.0, 0.0)
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                try:
+                    rc = cli_main(["capture", A + "/short", "--keep-short", "--dir", root])
+                except SystemExit as exc:        # main before K375d: argparse refuses the flag
+                    rc = exc.code
+        finally:
+            C.PACE = saved_pace
+        ok("k375d: --keep-short reaches capture through the CLI",
+           rc == 0 and "🟡 kept with" in buf.getvalue() and last().get("kept_short") is True, buf.getvalue()[-300:])
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                setattr(C, k, v)
+            else:
+                C.__dict__.pop(k, None)
         if real_mod is None:
             sys.modules.pop("requests", None)
         else:
@@ -30228,6 +30577,7 @@ def main():
         suite_k369_sentence_end_marks(tmp)
         suite_k375_capture(tmp)
         suite_k375c_capture_guards(tmp)
+        suite_k375d_capture_record(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)
