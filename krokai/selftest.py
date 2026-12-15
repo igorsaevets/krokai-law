@@ -23574,10 +23574,19 @@ def suite_k375_capture(tmp):
     from krokai.cli import main as cli_main
     from krokai.config import load
 
+    class _Raw(object):                          # K375c: capture reads the answer raw (decode_content=False)
+        def __init__(self, data):
+            self.data = data
+
+        def stream(self, n, decode_content=None):
+            for i in range(0, len(self.data), n):
+                yield self.data[i:i + n]
+
     class _Resp(object):
         def __init__(self, url, status=200, body=b"", headers=None):
             self.url, self.status_code, self.content = url, status, body
             self.headers = dict(headers or {})
+            self.raw = _Raw(body)
 
         def iter_content(self, n):
             for i in range(0, len(self.content), n):
@@ -23596,8 +23605,16 @@ def suite_k375_capture(tmp):
         return a if a is not None else _Resp(url, 404, b"<html><title>404 Not Found</title></html>",
                                               {"Content-Type": "text/html"})
 
+    class _Session(object):                      # K375c: one session per address
+        def get(self, url, **kw):
+            return _get(url, **kw)
+
+        def close(self):
+            pass
+
     fake = types.ModuleType("requests")
     fake.get = _get
+    fake.Session = _Session
     para = ("<p>The Harbor Prize for applied hydrology is given each year by an independent jury of nine members. "
             "Nominations close in the spring and the jury publishes its reasons with the names of the laureates. "
             "The prize carries a medal and a stipend for two years of research.</p>")
@@ -23677,7 +23694,9 @@ def suite_k375_capture(tmp):
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
     real_mod = sys.modules.get("requests")
-    sys.modules["requests"] = fake              # `refresh.read_robots` imports requests itself
+    sys.modules["requests"] = fake              # the CLI run imports requests itself
+    real_res = getattr(C, "_addresses", None)
+    C._addresses = lambda host, port: ["8.8.8.8"]   # K375c: a stand-in resolver - every test host a public address
     try:
         rc, out = cap([A + "/2026/03/laureates"])
         ev = (lines() or [{}])[-1]
@@ -23819,6 +23838,575 @@ def suite_k375_capture(tmp):
         ok("k375: the command runs end to end through the CLI (`krokai capture URL --dir`)",
            rc == 0 and "✅ kept:" in buf.getvalue() and "1 of 1 captured" in buf.getvalue(), buf.getvalue()[-300:])
     finally:
+        if real_res is not None:
+            C._addresses = real_res
+        if real_mod is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = real_mod
+
+
+def suite_k375c_capture_guards(tmp):
+    """K375c (2026-12-15): the K375 panel's fixes to `krokai capture` - every address checked (no loopback, private or
+    link-local target on any hop or robots.txt hop; no backslash, space or control character; dot segments resolved
+    before robots.txt is asked), robots.txt through capture's own getter, a Crawl-delay ceiling, a deadline per
+    request, the content coding undone by krokai (a cut or unasked coding refused), redirects (301/302/303/307/308
+    only, exactly MAX_REDIRECTS, one return, one session, no stored credentials), a 429 stopping its host, no file
+    without its line, one address never stopping the batch, content checks, every printed page or server string
+    clean. A stand-in `requests` and a stand-in resolver: the selftest contacts nothing."""
+    import gzip
+    import hashlib as _hl
+    import ipaddress as _ip
+    import json as _json
+    import time as _time
+    import types
+    import zlib as _zlib
+    from krokai import capture as C
+    from krokai import evidence as E
+    from krokai import held as Hd
+    from krokai.config import load
+    try:
+        from krokai import display as D
+    except ImportError:                          # main before K375c: the display pins read red, nothing else breaks
+        D = None
+
+    served = {"bytes": 0}
+
+    class _Raw(object):
+        def __init__(self, data, drip=0.0, endless=False, headers=None):
+            self.data, self.drip, self.endless, self.headers = data, drip, endless, headers or {}
+
+        def stream(self, n, decode_content=None):
+            data = self.data
+            enc = {k.lower(): v for k, v in self.headers.items()}.get("content-encoding", "").strip().lower()
+            if decode_content is not False and enc == "gzip":
+                data = gzip.decompress(data)     # what urllib3 hands over when it is asked to decode
+            if self.endless:
+                while True:
+                    blk = (b"# filler line of an endless robots.txt\n" * (n // 30 + 1))[:n]
+                    served["bytes"] += len(blk)
+                    yield blk
+            step = 1 if self.drip else n
+            for i in range(0, len(data), step):
+                if self.drip:
+                    _time.sleep(self.drip)
+                yield data[i:i + step]
+
+    class _Resp(object):
+        def __init__(self, url, status=200, body=b"", headers=None, drip=0.0, endless=False):
+            self.url, self.status_code = url, status
+            self.content = b"" if endless else body
+            self.headers = dict(headers or {})
+            self.raw = _Raw(body, drip, endless, self.headers)
+
+        def iter_content(self, n):               # the K375 reader on main (R0)
+            for i in range(0, len(self.content), n):
+                yield self.content[i:i + n]
+
+        def close(self):
+            pass
+
+    answers, calls = {}, []
+
+    def _ask(url, kw, sess=None):
+        calls.append((url, kw.get("allow_redirects"), dict(kw.get("headers") or {}), kw.get("auth")))
+        a = answers.get(url)
+        if callable(a):
+            a = a(sess)
+        if a is None:
+            a = _Resp(url, 404, b"<html><title>404 Not Found</title></html>", {"Content-Type": "text/html"})
+        if sess is not None:
+            for k, v in a.headers.items():
+                if k.lower() == "set-cookie":
+                    name, _eq, val = v.split(";")[0].partition("=")
+                    sess.jar[name.strip()] = val.strip()
+        return a
+
+    class _Session(object):
+        def __init__(self):
+            self.jar = {}
+
+        def get(self, url, **kw):
+            return _ask(url, kw, self)
+
+        def close(self):
+            pass
+
+    fake = types.ModuleType("requests")
+    fake.get = lambda url, **kw: _ask(url, kw)
+    fake.Session = _Session
+
+    private = {"intranet.example.test": ["127.0.0.1"], "mixed.example.test": ["8.8.8.8", "10.0.0.5"]}
+
+    def _resolve(host, port):
+        if host in private:
+            return private[host]
+        try:
+            return [str(_ip.ip_address(host))]
+        except ValueError:
+            return ["8.8.8.8"]
+
+    para = ("<p>The Harbor Prize for applied hydrology is given each year by an independent jury of nine members. "
+            "Nominations close in the spring and the jury publishes its reasons with the names of the laureates. "
+            "The prize carries a medal and a stipend for two years of research.</p>")
+
+    def page(title, head="", body=""):
+        return ("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>%s</title>%s</head><body><h1>%s</h1>%s%s"
+                "</body></html>" % (title, head, title, para, body)).encode("utf-8")
+
+    H = {"Content-Type": "text/html; charset=utf-8"}
+    TXT = {"Content-Type": "text/plain"}
+    A, B = "https://news.example.test", "https://mirror.example.test"
+    about = page("About the Harbor Prize")
+    answers[A + "/robots.txt"] = _Resp(A + "/robots.txt", 200, b"User-agent: *\nDisallow: /private/\n", TXT)
+    answers[B + "/robots.txt"] = _Resp(B + "/robots.txt", 200, b"User-agent: *\nAllow: /\n", TXT)
+    answers[A + "/about/"] = _Resp(A + "/about/", 200, about, H)
+    answers[A + "/statement"] = _Resp(A + "/statement", 200, page("Jury statement"), H)
+    answers[B + "/copy"] = _Resp(B + "/copy", 200, page("Harbor Prize, a copy"), H)
+
+    root = os.path.join(tmp, "k375c")
+    os.makedirs(os.path.join(root, "exhibits"))
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "exhibits": ["exhibits"]}))
+    cfg = load(root)
+    t, waits = [0.0], []
+
+    def _sleep(s):
+        waits.append(s)
+        t[0] += s
+
+    class _Low(object):
+        def uniform(self, a, b):
+            return a
+
+    pre = []
+
+    def cap(urls):
+        out = []
+        del calls[:]
+        del waits[:]
+        pre[:] = [len(lines()), files()]        # what `refused` compares with: the matter before this run
+        try:
+            rc = C.capture(cfg, urls, printer=out.append, sleep=_sleep, clock=lambda: t[0], rng=_Low(),
+                           requests_mod=fake)
+        except Exception as exc:                 # main before K375c (R0) - a red pin, never a crash of the suite
+            return None, "\n".join(out) + "\nEXCEPTION %s: %s" % (type(exc).__name__, exc)
+        return rc, "\n".join(out)
+
+    def lines():
+        p = os.path.join(root, ".krokai", "evidence.jsonl")
+        if not os.path.isfile(p):
+            return []
+        with io.open(p, encoding="utf-8") as fh:
+            return [_json.loads(x) for x in fh if x.strip() and '"event"' in x]
+
+    def files():
+        d = os.path.join(root, "exhibits", "third-party")
+        return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+    def last():
+        return (lines() or [{}])[-1]
+
+    def body_of(ev):
+        return open(os.path.join(root, *ev.get("path", "x/y").split("/")), "rb").read() if ev.get("path") else b""
+
+    def refused(rc, out, *_before):
+        return rc == 1 and "Nothing saved, nothing recorded" in out and [len(lines()), files()] == pre
+
+    def asked_for(part):
+        return [c[0] for c in calls if part in c[0]]
+
+    real_mod, real_res = sys.modules.get("requests"), getattr(C, "_addresses", None)
+    saved = {k: getattr(C, k, None) for k in ("DEADLINE", "MAX_BYTES", "file_name", "page_dates")}
+    sys.modules["requests"] = fake
+    C._addresses = _resolve
+    try:
+        # ---- B1: addresses -------------------------------------------------------------------------------------
+        n0, f0 = len(lines()), files()
+        rc, out = cap(["https://intranet.example.test/x"])
+        ok("k375c: a host that resolves to this computer is never asked - not even its robots.txt",
+           refused(rc, out, n0, f0) and calls == [] and "loopback" in out, out[-300:])
+        answers[A + "/go-meta"] = _Resp(A + "/go-meta", 302, b"",
+                                        {"Location": "http://169.254.169.254/latest/meta-data/"})
+        rc, out = cap([A + "/go-meta"])
+        ok("k375c: a redirect into a cloud machine's metadata address is refused before any request to it",
+           refused(rc, out, n0, f0) and "link-local" in out and not asked_for("169.254"), str(calls)[-300:])
+        rc, out = cap(["https://mixed.example.test/x"])
+        ok("k375c: a host with one private address among public ones is refused", refused(rc, out, n0, f0)
+           and calls == [] and "10.0.0.5" in out, out[-300:])
+        f = getattr(C, "_not_public", None)
+        bad = ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0",
+               "224.0.0.1", "255.255.255.255", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1",
+               "64:ff9b::7f00:1", "::"]
+        good = ["8.8.8.8", "2606:4700:4700::1111"]
+        ok("k375c: loopback, private, link-local, CGNAT, ULA, multicast, unspecified and IPv4-mapped addresses are no "
+           "public address; public ones are",
+           f is not None and all(f(a) for a in bad) and not any(f(a) for a in good),
+           str(f and [(a, f(a)) for a in bad + good if bool(f(a)) != (a in bad)]))
+        rc, out = cap(["https://127.0.0.1" + chr(92) + chr(64) + "news.example.test/x", A + "/a b",
+                       A + "/a" + chr(1) + "b"])
+        ok("k375c: an address with a backslash, a space or a control character is refused before any request",
+           rc == 1 and calls == [] and out.count("a backslash or a control character") == 3, out[-400:])
+        rc, out = cap(["http://[::1", "https://news.example.test:99999/x"])
+        ok("k375c: an address that does not parse is a refusal, never a crash",
+           rc == 1 and calls == [] and out.count("cannot be read") == 2 and "EXCEPTION" not in out, out[-300:])
+        rc, out = cap(["https://" + chr(64) + "news.example.test/x"])
+        ok("k375c: an empty user name before the at sign is refused too", rc == 1 and calls == []
+           and "user name" in out, out[-300:])
+        R = "https://rr.example.test"
+        answers[R + "/robots.txt"] = _Resp(R + "/robots.txt", 302, b"", {"Location": "http://10.0.0.7/robots.txt"})
+        rc, out = cap([R + "/page"])
+        ok("k375c: robots.txt's own redirect into a private address is not followed - the host reads unreachable",
+           refused(rc, out, n0, f0) and not asked_for("10.0.0.7") and not asked_for(R + "/page")
+           and "does not ask" in out, out[-300:])
+
+        # ---- B18: dot segments ---------------------------------------------------------------------------------
+        rc, out = cap([A + "/x/../private/list", A + "/x/%2e%2E/private/list"])
+        ok("k375c: robots.txt is asked about the path that is sent - a dot segment cannot step into a refused path",
+           refused(rc, out, n0, f0) and out.count("does not allow") == 2 and not asked_for("private"), str(calls))
+        rc, out = cap([A + "/news/../about/"])
+        ev = last()
+        ok("k375c: a dot segment inside an allowed path is requested in its resolved form; the address asked is kept",
+           rc == 0 and A + "/about/" in [c[0] for c in calls] and ev.get("url") == A + "/news/../about/"
+           and ev.get("final_url") == A + "/about/", str([c[0] for c in calls]))
+
+        # ---- B2: robots.txt through capture's own getter ------------------------------------------------------------
+        P, W = "https://apex.example.test", "https://www.apex.example.test"
+        answers[P + "/robots.txt"] = _Resp(P + "/robots.txt", 301, b"", {"Location": W + "/robots.txt"})
+        answers[W + "/robots.txt"] = _Resp(W + "/robots.txt", 200, b"User-agent: *\nDisallow: /closed/\n", TXT)
+        answers[P + "/open"] = _Resp(P + "/open", 200, page("Open page"), H)
+        rc1, _o = cap([P + "/open"])
+        rc2, out = cap([P + "/closed/x"])
+        ok("k375c: robots.txt moved apex -> www to a plain file is followed and its rules are read",
+           rc1 == 0 and rc2 == 1 and "does not allow" in out and not asked_for(P + "/closed"), out[-300:])
+        Q = "https://walled.example.test"
+        answers[Q + "/robots.txt"] = _Resp(Q + "/robots.txt", 302, b"", {"Location": "https://gate.example.test/c"})
+        answers["https://gate.example.test/c"] = _Resp("https://gate.example.test/c", 200,
+                                                       b"<html><head><title>Checking</title></head></html>", H)
+        rc, out = cap([Q + "/page"])
+        ok("k375c: robots.txt moved to an HTML page reads as a bot wall - the host is not asked",
+           refused(rc, out, n0, f0) and "HTML page" in out and not asked_for(Q + "/page"), out[-300:])
+        S = "https://hops.example.test"
+        for k in range(7):
+            answers[S + "/r%d" % k if k else S + "/robots.txt"] = _Resp(S, 302, b"", {"Location": S + "/r%d" % (k + 1)})
+        rc, out = cap([S + "/page"])
+        ok("k375c: robots.txt redirected more than five times reads unreachable",
+           refused(rc, out, n0, f0) and "more than 5 times" in out and not asked_for(S + "/page"), out[-300:])
+        rc, out = cap([A + "/about/"])
+        rob = [c for c in calls if c[0].endswith("/robots.txt")]
+        ok("k375c: robots.txt is asked without automatic redirects, with krokai's User-Agent",
+           rob and all(c[1] is False and "krokai" in c[2].get("User-Agent", "") for c in rob), str(rob))
+        Z = "https://endless.example.test"
+        served["bytes"] = 0
+        answers[Z + "/robots.txt"] = _Resp(Z + "/robots.txt", 200, b"", TXT, endless=True)
+        rc, out = cap([Z + "/page"])
+        ok("k375c: an endless robots.txt is read up to its first 512 000 bytes - it cannot hold the command",
+           rc is not None and 0 < served["bytes"] <= C.ROBOTS_BYTES + 65536,
+           "served %d, %s" % (served["bytes"], [c[0] for c in calls]))
+
+        # ---- B3: Crawl-delay ceiling ----------------------------------------------------------------------------
+        for host, delay in (("https://cd.example.test", "3600"), ("https://inf.example.test", "inf")):
+            answers[host + "/robots.txt"] = _Resp(host + "/robots.txt", 200,
+                                                  ("User-agent: *\nCrawl-delay: %s\n" % delay).encode(), TXT)
+            answers[host + "/page"] = _Resp(host + "/page", 200, page("Delayed"), H)
+        rc, out = cap(["https://cd.example.test/page"])
+        ok("k375c: a Crawl-delay above 60 s refuses the host - never a sleep that long",
+           refused(rc, out, n0, f0) and "Crawl-delay of 3600" in out and max(waits or [0]) < 60
+           and not asked_for("cd.example.test/page"), str(waits))
+        rc, out = cap(["https://inf.example.test/page"])
+        ok("k375c: Crawl-delay inf never reaches sleep", refused(rc, out, n0, f0) and "Crawl-delay of inf" in out
+           and "EXCEPTION" not in out, out[-300:])
+        answers["https://cw.example.test/robots.txt"] = _Resp("https://cw.example.test/robots.txt", 200,
+                                                             b"User-agent: *\nCrawl-delay: 30\n", TXT)
+        answers["https://cw.example.test/page"] = _Resp("https://cw.example.test/page", 200, page("Waited for"), H)
+        rc, out = cap(["https://cw.example.test/page"])
+        ok("k375c: a Crawl-delay within 60 s is waited, and the wait is printed",
+           rc == 0 and max(waits or [0]) >= 30 and "waiting 30 s" in out, str(waits) + out[-200:])
+
+        # ---- B4: deadline ---------------------------------------------------------------------------------------
+        C.DEADLINE = 0.4
+        try:
+            n0, f0 = len(lines()), files()
+            answers[A + "/slow"] = _Resp(A + "/slow", 200, page("Slow page"), H, drip=0.05)
+            t0 = _time.monotonic()
+            rc, out = cap([A + "/slow"])
+            dt = _time.monotonic() - t0
+            ok("k375c: a server that sends its page a byte at a time is cut at the deadline - nothing kept",
+               refused(rc, out, n0, f0) and "took longer than" in out and dt < 5, "%.1f s %s" % (dt, out[-200:]))
+            answers[A + "/held"] = lambda s: (_time.sleep(3), _Resp(A + "/held", 200, page("Held"), H))[1]
+            t0 = _time.monotonic()
+            rc, out = cap([A + "/held"])
+            dt = _time.monotonic() - t0
+            ok("k375c: a server that holds back its headers is cut at the deadline",
+               refused(rc, out, n0, f0) and "took longer than" in out and dt < 2.8, "%.1f s %s" % (dt, out[-200:]))
+        finally:
+            C.DEADLINE = saved["DEADLINE"]
+
+        # ---- B5: content codings --------------------------------------------------------------------------------
+        body = page("Compressed page")
+        gz = gzip.compress(body)
+        answers[A + "/gz"] = _Resp(A + "/gz", 200, gz, dict(H, **{"Content-Encoding": "gzip"}))
+        rc, out = cap([A + "/gz"])
+        ev = last()
+        ok("k375c: a gzip answer is decoded by krokai - the file holds the page, the record the hash of the bytes "
+           "as sent",
+           rc == 0 and body_of(ev) == body and ev.get("wire_sha256") == _hl.sha256(gz).hexdigest()
+           and ev.get("wire_size") == len(gz) and ev.get("content_encoding") == "gzip"
+           and "undone by krokai" in (ev.get("how") or ""), str({k: ev.get(k) for k in ("wire_size", "how")}))
+        n0, f0 = len(lines()), files()
+        answers[A + "/gzcut"] = _Resp(A + "/gzcut", 200, gz[:-30], dict(H, **{"Content-Encoding": "gzip"}))
+        rc, out = cap([A + "/gzcut"])
+        ok("k375c: a gzip answer cut short is refused - nothing kept", refused(rc, out, n0, f0) and "end mark" in out,
+           out[-300:])
+        for name, coding in (("br", "br"), ("zs", "zstd"), ("twice", "gzip, gzip")):
+            answers[A + "/" + name] = _Resp(A + "/" + name, 200, gz, dict(H, **{"Content-Encoding": coding}))
+        rc, out = cap([A + "/br", A + "/zs", A + "/twice"])
+        ok("k375c: a br, zstd or doubled coding is refused, the coding named, the way to save it by hand printed",
+           refused(rc, out, n0, f0) and "«br»" in out and "«zstd»" in out and "several content codings" in out
+           and out.count("--origin agent") == 3, out[-500:])
+        co = _zlib.compressobj(9, _zlib.DEFLATED, -15)
+        raw_deflate = co.compress(body) + co.flush()
+        answers[A + "/dz"] = _Resp(A + "/dz", 200, _zlib.compress(body), dict(H, **{"Content-Encoding": "deflate"}))
+        answers[A + "/dr"] = _Resp(A + "/dr", 200, raw_deflate, dict(H, **{"Content-Encoding": "deflate"}))
+        rc, out = cap([A + "/dz", A + "/dr"])
+        ok("k375c: deflate is decoded in both forms - zlib-wrapped and raw", rc == 0
+           and [body_of(e) for e in lines()[-2:]] == [body, body], out[-300:])
+        n0, f0 = len(lines()), files()
+        answers[A + "/short"] = _Resp(A + "/short", 200, body, dict(H, **{"Content-Length": str(len(body) + 500)}))
+        rc, out = cap([A + "/short"])
+        ok("k375c: a body shorter than its Content-Length is refused", refused(rc, out, n0, f0)
+           and "Content-Length" in out, out[-300:])
+        C.MAX_BYTES = 50000
+        try:
+            bomb = gzip.compress(page("Big", "", " " * 200000))
+            answers[A + "/bomb"] = _Resp(A + "/bomb", 200, bomb, dict(H, **{"Content-Encoding": "gzip"}))
+            rc, out = cap([A + "/bomb"])
+            ok("k375c: a decoded answer over MAX_BYTES is refused - a small gzip of a large page",
+               refused(rc, out, n0, f0) and "larger than" in out and len(bomb) < 50000, out[-300:])
+        finally:
+            C.MAX_BYTES = saved["MAX_BYTES"]
+
+        # ---- B6: redirects --------------------------------------------------------------------------------------
+        for k in range(10):
+            answers[A + "/c%d" % k] = _Resp(A, 302, b"", {"Location": A + "/c%d" % (k + 1)})
+        answers[A + "/c10"] = _Resp(A + "/c10", 200, page("Ten redirects away"), H)
+        for k in range(11):
+            answers[A + "/d%d" % k] = _Resp(A, 302, b"", {"Location": A + "/d%d" % (k + 1)})
+        answers[A + "/d11"] = _Resp(A + "/d11", 200, page("Eleven redirects away"), H)
+        rc1, _o = cap([A + "/c0"])
+        n0, f0 = len(lines()), files()
+        rc2, out = cap([A + "/d0"])
+        ok("k375c: exactly MAX_REDIRECTS redirects are followed; one more is refused",
+           rc1 == 0 and refused(rc2, out, n0, f0) and "more than 10 redirects" in out, out[-300:])
+        answers[A + "/multi"] = _Resp(A + "/multi", 300, b"", {"Location": A + "/about/"})
+        rc, out = cap([A + "/multi"])
+        ok("k375c: a 300 answer is not followed as a redirect", refused(rc, out, n0, f0) and "HTTP 300" in out
+           and not asked_for(A + "/about/"), str(calls))
+        answers[A + "/spaced"] = _Resp(A + "/spaced", 302, b"", {"Location": "  /about/  "})
+        rc, out = cap([A + "/spaced"])
+        ok("k375c: a Location with spaces around it is followed", rc == 0 and last().get("final_url") == A + "/about/",
+           out[-300:])
+        answers[A + "/article"] = lambda s: (_Resp(A + "/article", 200, page("The article"), H)
+                                             if s is not None and s.jar.get("seen") == "1"
+                                             else _Resp(A + "/article", 302, b"", {"Location": "/cookie-check"}))
+        answers[A + "/cookie-check"] = _Resp(A + "/cookie-check", 302, b"",
+                                             {"Location": "/article", "Set-Cookie": "seen=1; Path=/"})
+        rc, out = cap([A + "/article"])
+        ev = last()
+        ok("k375c: a cookie check that returns to the page is followed once, in one session, its cookie never recorded",
+           rc == 0 and ev.get("final_url") == A + "/article" and "seen=1" not in _json.dumps(ev), out[-300:])
+        ok("k375c: every request carries an auth that changes nothing, so requests reads no stored host credentials",
+           calls and all(callable(c[3]) and c[3]("x") == "x" for c in calls), str([c[3] for c in calls][:3]))
+
+        # ---- B7: a 429 stops its host ---------------------------------------------------------------------------
+        answers[A + "/busy"] = _Resp(A + "/busy", 429, b"", {"Retry-After": "120"})
+        answers[B + "/down"] = _Resp(B + "/down", 503, b"", {})
+        n0, f0 = len(lines()), files()
+        rc, out = cap([A + "/busy", A + "/about/", B + "/down", B + "/copy"])
+        ok("k375c: a 429 or 503 answer stops its host for the rest of the run, Retry-After named",
+           refused(rc, out, n0, f0) and not asked_for(A + "/about/") and not asked_for(B + "/copy")
+           and "Retry-After: 120" in out, str([c[0] for c in calls]))
+
+        # ---- B8: integrity --------------------------------------------------------------------------------------
+        d = os.path.join(root, "exhibits", "third-party")
+        io.open(os.path.join(d, "fixed.html"), "wb").write(b"another capture's bytes")
+        C.file_name = lambda *a, **k: "fixed.html"
+        try:
+            rc, out = cap([A + "/about/"])
+        finally:
+            C.file_name = saved["file_name"]
+        ok("k375c: a file already at the capture's name is never replaced - the capture takes the next name",
+           rc == 0 and open(os.path.join(d, "fixed.html"), "rb").read() == b"another capture's bytes"
+           and last().get("path", "").endswith("fixed-2.html"), out[-300:])
+        real_append, boom = E.append, []
+
+        def _append_once(root_, evs):
+            if not boom:
+                boom.append(1)
+                raise OSError("the disk is full")
+            return real_append(root_, evs)
+        E.append = _append_once
+        n0, f0 = len(lines()), files()
+        try:
+            rc, out = cap([A + "/about/", A + "/statement"])
+        finally:
+            E.append = real_append
+        ok("k375c: a failure after the write removes the file and records nothing - the next address is still kept",
+           rc == 1 and "could not be completed" in out and len(lines()) == n0 + 1 and len(files()) == len(f0) + 1
+           and last().get("url") == A + "/statement", out[-400:])
+
+        def _no_dates(text):
+            raise RecursionError("maximum recursion depth exceeded")
+        C.page_dates = _no_dates
+        try:
+            rc, out = cap([A + "/about/"])
+        finally:
+            C.page_dates = saved["page_dates"]
+        ok("k375c: a page whose date markup cannot be read is still kept, the reason noted",
+           rc == 0 and "RecursionError" in (last().get("page_dates_note") or ""), out[-300:])
+        first = []
+
+        def _bad_name(*a, **k):
+            if not first:
+                first.append(1)
+                raise ValueError("a name krokai cannot make")
+            return saved["file_name"](*a, **k)
+        C.file_name = _bad_name
+        n0 = len(lines())
+        try:
+            rc, out = cap([A + "/about/", A + "/statement"])
+        finally:
+            C.file_name = saved["file_name"]
+        ok("k375c: an error on one address never stops the next", rc == 1 and "ValueError" in out
+           and len(lines()) == n0 + 1 and last().get("url") == A + "/statement", out[-400:])
+        real_replace, once = Hd.replace, []
+
+        def _held_once(src, dst, temp=False, wait=None):
+            if not once:
+                once.append(1)
+                raise Hd.FileHeld("🔴 a test program holds the file", dst)
+            return real_replace(src, dst, temp=temp, wait=wait)
+        Hd.replace = _held_once
+        n0, f0 = len(lines()), files()
+        answers[A + "/rules.pdf"] = _Resp(A + "/rules.pdf", 200, b"%PDF-1.4\n% fixture\n" + b"0" * 400,
+                                          {"Content-Type": "application/pdf"})
+        try:                                    # a PDF: no text read-back stands around its write
+            rc, out = cap([A + "/rules.pdf", A + "/statement"])
+        finally:
+            Hd.replace = real_replace
+        ok("k375c: a file another program holds is a refusal with its message, and the batch goes on",
+           rc == 1 and "a test program holds the file" in out and len(lines()) == n0 + 1
+           and len(files()) == len(f0) + 1, out[-400:])
+        real_remove = Hd.remove
+
+        def _stuck(path, wait=None):
+            raise OSError("held")
+        answers[A + "/app"] = _Resp(A + "/app", 200, b"<html><head><title>App</title></head><body><div id=root>"
+                                                     b"</div></body></html>", H)
+        Hd.remove = _stuck
+        try:
+            rc, out = cap([A + "/app"])
+        finally:
+            Hd.remove = real_remove
+        stuck = [x for x in files() if "app" in x and not x.endswith(".krokai-tmp")]
+        ok("k375c: a file that cannot be removed is named, to be removed by hand",
+           rc == 1 and "could not be removed" in out and stuck and stuck[0] in out, out[-300:])
+        for x in stuck:
+            os.remove(os.path.join(d, x))
+        ok("k375c: no temporary file stays beside the exhibits", not [x for x in files() if x.endswith(".krokai-tmp")],
+           str(files()))
+
+        # ---- B9: content ----------------------------------------------------------------------------------------
+        n0, f0 = len(lines()), files()
+        answers[A + "/lie.pdf"] = _Resp(A + "/lie.pdf", 200, b"<html><title>Sign in</title></html>" + b" " * 300,
+                                        {"Content-Type": "application/pdf"})
+        rc, out = cap([A + "/lie.pdf"])
+        ok("k375c: an answer the server calls a PDF that is not one is refused", refused(rc, out, n0, f0)
+           and "is not one" in out, out[-300:])
+        answers[A + "/doc"] = _Resp(A + "/doc", 200, b"%PDF-1.4\n% fixture\n" + b"0" * 400,
+                                    {"Content-Type": "application/pdf; name=\"x.html\""})
+        rc, out = cap([A + "/doc"])
+        ev = last()
+        ok("k375c: the media type alone decides - a PDF whose parameters name x.html is kept as a PDF",
+           rc == 0 and ev.get("path", "").endswith(".pdf") and ev.get("text_chars") is None, out[-300:])
+        answers[A + "/octet"] = _Resp(A + "/octet", 200, page("Sniffed page"), {"Content-Type": "application/octet-stream"})
+        rc, out = cap([A + "/octet"])
+        ev = last()
+        ok("k375c: an HTML answer sent as application/octet-stream is read as HTML - kept as .html with its title",
+           rc == 0 and ev.get("path", "").endswith(".html") and ev.get("title") == "Sniffed page", out[-300:])
+        answers[A + "/setup.exe"] = _Resp(A + "/setup.exe", 200, b"MZ" + b"\x00" * 600, {})
+        rc, out = cap([A + "/setup.exe"])
+        ok("k375c: an unknown type never takes an .exe from the address - it is kept as .bin",
+           rc == 0 and last().get("path", "").endswith(".bin"), out[-300:])
+        answers[A + "/pay"] = _Resp(A + "/pay", 402, b"<html><title>Subscribe</title></html>", H)
+        rc, out = cap([A + "/pay"])
+        ok("k375c: a 402 answer is named a paywall and prints the way to save the page by hand",
+           rc == 1 and "payment" in out and "--origin agent" in out, out[-300:])
+
+        # ---- B11: what is printed -------------------------------------------------------------------------------
+        answers[A + "/bidi"] = _Resp(A + "/bidi", 302, b"", {"Location": "/about/?q=‮x"})
+        rc, out = cap([A + "/bidi"])
+        ok("k375c: a redirect's Location is printed without control or direction characters",
+           "‮" not in out and "HTTP 302 ->" in out, repr(out[-300:]))
+        answers[A + "/fake"] = _Resp(A + "/fake", 200, page("Fake line", "<meta name=\"date\" content=\"x\n"
+                                                                     "\U0001f534 not captured - forged\">"), H)
+        rc, out = cap([A + "/fake"])
+        ok("k375c: a page's unread date value cannot print a status line of its own",
+           rc == 0 and not any(ln.startswith("\U0001f534 not captured") for ln in out.splitlines()), out[-300:])
+        answers[A + "/soft"] = _Resp(A + "/soft", 200, page("Page Not Found | \x1b[31mX"), H)
+        answers[A + "/stub"] = _Resp(A + "/stub", 200, b"<html><head><title>\x1b[31m</title></head><body>Just a moment"
+                                                       b"... Checking your browser \xe2\x80\xae</body></html>", H)
+        answers[A + "/ctype"] = _Resp(A + "/ctype", 200, page("Typed"), {"Content-Type": "text/html‮"})
+        rc, out = cap([A + "/soft", A + "/stub", A + "/ctype"])
+        ok("k375c: a soft-404 title, a wall's words and a Content-Type are printed clean",
+           out.count("\U0001f534 not captured") == 2 and "\x1b" not in out and "‮" not in out, repr(out[-400:]))
+        answers[A + "/v?q=‮x"] = _Resp(A + "/v", 200, page("Viewed"), H)
+        root2 = os.path.join(tmp, "k375c-list")         # its own matter: the listing prints its first CAP captures
+        os.makedirs(os.path.join(root2, "exhibits"))
+        io.open(os.path.join(root2, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(
+            {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "exhibits": ["exhibits"]}))
+        cfg2, sout = load(root2), []
+        rc = C.capture(cfg2, [A + "/v?q=‮x"], printer=sout.append, sleep=_sleep, clock=lambda: t[0], rng=_Low(),
+                       requests_mod=fake)
+        lout = []
+        E.status(cfg2, printer=lout.append)
+        listed = [ln for ln in lout if "/v?q=" in ln]
+        ok("k375c: `krokai evidence` prints a captured address clean",
+           rc == 0 and listed and "‮" not in "\n".join(lout), repr(listed))
+        answers[A + "/wall$(id)`x`"] = _Resp(A + "/wall", 403, b"<html><title>No</title></html>", H)
+        rc, out = cap([A + "/wall$(id)`x`"])
+        hint = [ln for ln in out.splitlines() if "--origin agent" in ln]
+        ok("k375c: the way to save by hand writes the shell's active characters of the address as percent-escapes",
+           hint and "$(id)" not in hint[0] and "`" not in hint[0] and "%24(id)%60x%60" in hint[0], str(hint))
+        answers[A + "/typed"] = _Resp(A + "/typed", 200, page("Typed LD", "<script type=\"application/ld+json\">"
+                                                                      "{\"@type\": \"News‮Article\", "
+                                                                      "\"datePublished\": \"2026-03-04\"}</script>"), H)
+        rc, out = cap([A + "/typed"])
+        wh = [x.get("where", "") for x in last().get("page_dates") or []]
+        ok("k375c: a JSON-LD type is recorded without control or direction characters",
+           rc == 0 and wh and not any("‮" in w for w in wh), str(wh))
+        ok("k375c: display.clean turns controls, direction marks, separators, lone surrogates and the soft hyphen "
+           "into spaces, on one line, within its cap",
+           D is not None and D.clean("a\x1b[31mb‮c d\ud800e­f\nG", 100) == "a [31mb c d e f G"
+           and D.clean("x" * 10, 5) == "xxxx…" and D.clean(None) == "", "")
+        ok("k375c: display.shell_url writes $, backticks, quotes, a backslash and spaces as percent-escapes",
+           D is not None and D.shell_url("https://x/a$(b)`c\"d'e" + chr(92) + "f g!") ==
+           "https://x/a%24(b)%60c%22d%27e%5Cf%20g%21", D and D.shell_url("https://x/a$(b)`c\"d'e" + chr(92) + "f g!"))
+
+        # ---- B17: the request's headers -------------------------------------------------------------------------
+        rc, out = cap([A + "/about/"])
+        pg = [c for c in calls if c[0] == A + "/about/"]
+        ev = last()
+        ok("k375c: a page is asked with a browser's Accept and no Accept-Language; the record names the headers sent",
+           rc == 0 and pg and pg[0][2].get("Accept", "").startswith("text/html,")
+           and "Accept-Language" not in pg[0][2] and (ev.get("request_headers") or {}).get("Accept") == pg[0][2]["Accept"],
+           str(pg[:1]))
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                setattr(C, k, v)
+        if real_res is not None:
+            C._addresses = real_res
         if real_mod is None:
             sys.modules.pop("requests", None)
         else:
@@ -27449,7 +28037,7 @@ def suite_k185_operator_edge(tmp):
 # K359 (2026-12-14): EOIR's list as data (`eoir_index`: the index, the names, a decision's own number) moved out of
 # `eoir` into the primitives - `citations` binds a decision's file by the «Interim Decision #N» it prints through it.
 IMPORT_LAYERS = (
-    ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "eoir_index", "held", "layout",
+    ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "display", "eoir_index", "held", "layout",
                     "markers", "normalize", "placeholders", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
@@ -29639,6 +30227,7 @@ def main():
         suite_k374_evidence_manifest(tmp)
         suite_k369_sentence_end_marks(tmp)
         suite_k375_capture(tmp)
+        suite_k375c_capture_guards(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

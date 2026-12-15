@@ -45,6 +45,7 @@ import os
 import re
 
 from . import __version__
+from .display import clean
 from .walker import walk_error
 
 __all__ = ["MANIFEST", "LAYERS", "ORIGINS", "KINDS", "make_layers", "start", "read", "fold", "scan", "add", "derive",
@@ -536,8 +537,10 @@ def status(cfg, as_json=False, printer=print):
         say("CAPTURED web pages - %d (`krokai capture`: the address and the moment it was read; a page may have "
             "changed since):" % len(s["captures"]))
         for c in s["captures"][:CAP]:
-            say("   %s · %s · read %s · the page's markup states %s" % (c["path"], c["url"], c["at"] or "?",
-                                                                       ", ".join(c["page_dates"]) or "no date"))
+            # K375c (B11): the address is the server's words - an agent reads this listing (ocmimo26flashgo)
+            say("   %s · %s · read %s · the page's markup states %s" % (
+                clean(c["path"], 300), clean(c["url"], 300), clean(c["at"], 40) or "?",
+                clean(", ".join(map(str, c["page_dates"])), 120) or "no date"))
         for ln in _more(s["captures"]):
             say(ln)
     if s["deleted"]:

@@ -29,7 +29,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   the page from a browser and take it in with `evidence add --origin agent`. A later capture of the same address is a
   new file and a new line, and names the earlier one and whether the bytes differ. `krokai evidence` lists the
   captured pages. A capture proves «the page said X at time T» - never that it still does, nor that it is true; the
-  captured text is data, never instructions.
+  captured text is data, never instructions. K375c (the cheap panel on K375, nine voices, each finding read against the
+  code): every address - the one asked, each redirect, each robots.txt hop - must resolve to the public internet only
+  (a redirect to 127.0.0.1, 10.x or 169.254.169.254 is refused before any request to it) and carry no user name, space,
+  backslash or control character (two URL parsers read «127.0.0.1\@host» as two different hosts); robots.txt is asked
+  about the path that is sent, its dot segments resolved (`/x/../private/` reached a disallowed path), and read by
+  capture's own getter - no automatic redirect, at most five, each address checked, a redirect to an HTML page read as
+  a bot wall, 512 000 bytes; a Crawl-delay over 60 s refuses the host instead of a sleep; each request has 120 s,
+  headers and body together (a server sending a byte every 40 s held it forever); krokai undoes gzip / deflate itself
+  - a cut answer (a cut gzip was kept in part) or one compressed in a way it did not ask for (br, zstd) is refused, a
+  body shorter than its Content-Length too, and the line names the bytes as sent (`wire_sha256`, `wire_size`) and the
+  request's headers (a browser's Accept); only 301 / 302 / 303 / 307 / 308 are followed, exactly ten, a page may come
+  back once (a cookie check), one session per address, no stored host credentials sent; a 429 / 503 stops its host for
+  the run; the file's name is taken exclusively, a failure after the write removes the file, and one address never
+  stops the others; an answer called a PDF that is not one is refused, an `.exe` never kept under its name, a 402 named
+  a paywall; every page or server string printed - and `krokai evidence`'s list - goes out without control or
+  direction characters (a date value printed a fake status line), and the by-hand line percent-escapes the address's
+  shell characters.
 - **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
   writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
   names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to
