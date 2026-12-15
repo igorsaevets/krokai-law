@@ -1317,6 +1317,50 @@ Reference figure from the source project: **243 mutants, 0 false-clean.**
 
 ---
 
+## evidence
+
+`krokai/evidence.py` — where each evidence file came from, and what its bytes were when it arrived (K374).
+
+The law side of a matter has provenance from end to end: the publisher's bytes on disk, every quotation sliced, every
+check against today's copy. The evidence side had none. `init` made no exhibits folder, though `casefile.json` names one.
+Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to it, or that a
+file was deleted. In a field study, real AI agents kept exhibits anywhere and lost track of which copy was filed.
+
+**The layout.** `init` makes `exhibits/` with five layer folders: `client-documents/` (documents others issued, given
+by the client), `client-statements/` (the client's own words: a lead, never corroboration of itself), `third-party/`,
+`letters/` and `translations/`. The layers stand UNDER the exhibits folder, so every reader of «exhibits» keeps
+working: `check-exhibits`, `petition choose` and the exhibit advisories read ids from file names, whatever the
+folders. `init` never arranges a folder that already holds files.
+
+**The record** is `.krokai/evidence.jsonl`: one JSON line per event, appended, never rewritten, with paths relative to
+the matter and «/» between folders (the convention of the BagIt payload manifest, RFC 8493). There are four events:
+- `add` records the sha256, the size, the origin (client, third-party, agent, unknown), the day received when a person
+  states it, and the source. `capture` is reserved for `krokai capture`.
+- `derive` records a file made from a recorded one (OCR layer, labelled copy, translation, redaction, excerpt). It names
+  its original's sha256. A translation also records the original's language and the certificate file with its hash.
+- `move` records the same bytes at a new path. `evidence add` writes it when a recorded file was renamed, so an id
+  added to a file name costs nothing.
+- `delete` records that a file left, and why.
+
+krokai never deletes evidence itself: `evidence delete` refuses while the file is still on disk.
+
+**What reads red:** `krokai evidence` re-hashes every recorded file and exits 1 in three cases:
+- an original whose bytes changed;
+- an original that is gone with no deletion line;
+- a damaged line.
+
+A moved file, a file with no intake line, a derived file not as recorded, or a fact the fact bank sliced from other
+bytes is listed, not red. `check` carries the same as advisory lines, in result.json «evidence» and «advice»: it
+compares sizes and modification times and hashes only what moved, because a matter on a synced drive would otherwise
+download every exhibit on every check. A matter with evidence files and no record is told what it lacks; its exit codes
+do not change.
+
+🔴 **A hash proves bytes, never authenticity.** Equal hashes prove that two files are exact duplicates (Fed. R. Evid.
+902(14), committee note 2017). They say nothing about whether the document is genuine. No state reads «authentic». A
+file registered late is proved from the day it was registered, not from the day it arrived.
+
+---
+
 ## config
 
 `krokai/config.py` — `casefile.json`, the one file that makes the toolkit yours.

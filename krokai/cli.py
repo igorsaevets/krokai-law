@@ -188,6 +188,18 @@ def cmd_init(a):
             os.makedirs(d, exist_ok=True)
             made.append(rel + "/")
 
+    # K374: the evidence folder casefile.json names, with its layers - only when it is new or empty (`make_layers`
+    # never arranges evidence someone already filed) - and the intake record's first line, never over an existing one.
+    from . import evidence
+    for d in TEMPLATE["exhibits"]:
+        ex = os.path.join(root, d)
+        had = os.path.isdir(ex)
+        layers = evidence.make_layers(ex)
+        if not had and os.path.isdir(ex):
+            made.append(d + "/" + (" (%s)" % ", ".join(os.path.basename(x) + "/" for x in layers) if layers else ""))
+    if evidence.start(root):
+        made.append(evidence.MANIFEST.replace(os.sep, "/") + " (the evidence intake record)")
+
     json.dump(TEMPLATE, io.open(cfgp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     made.append(CONFIG_NAME)
 
@@ -232,9 +244,14 @@ Next:
      verify against your own memo, and a mistake made once would validate itself forever.
   2. Put what gets filed, and what it rests on, in case/; your guides in guides/; research/ holds notes
      krokai never grades as filed (rule 1 below).
-  3. krokai sidecar      - so grep can see inside your PDFs
-  4. krokai check        - the whole-matter pass
-  5. krokai install-hooks - so steps 3-4 stop depending on anyone remembering them""")
+  3. Put the EVIDENCE in exhibits/ - client-documents/, client-statements/, third-party/, letters/,
+     translations/ - and take each file in as it arrives:
+       krokai evidence add <file> --origin client|third-party|agent --received YYYY-MM-DD --apply
+     (its sha256, origin and date go into .krokai/evidence.jsonl; `krokai evidence` then reads a changed or
+     vanished original red. A hash proves the bytes, never that a document is genuine.)
+  4. krokai sidecar      - so grep can see inside your PDFs
+  5. krokai check        - the whole-matter pass
+  6. krokai install-hooks - so steps 4-5 stop depending on anyone remembering them""")
     _print_agent_rules(print)
     return 0
 
@@ -653,6 +670,22 @@ def cmd_facts_add(a):
 def cmd_facts_import(a):
     from .facts_import import run_import
     return run_import(a)
+
+
+def cmd_evidence(a):
+    """K374: `krokai evidence` - the intake record against the disk; `add`, `derive`, `delete` write its lines."""
+    from .config import load
+    from . import evidence
+    cfg = load(getattr(a, "dir", None))
+    sub = getattr(a, "evidence_cmd", None)
+    if sub == "add":
+        return evidence.add(cfg, a.paths, origin=a.origin, received=a.received, source=a.source, apply=a.apply)
+    if sub == "derive":
+        return evidence.derive(cfg, a.path, a.original, a.kind, language=a.language, certificate=a.certificate,
+                               apply=a.apply)
+    if sub == "delete":
+        return evidence.delete(cfg, a.path, a.why, apply=a.apply)
+    return evidence.status(cfg, as_json=getattr(a, "json", False))
 
 
 def cmd_facts(a):
@@ -2406,6 +2439,42 @@ def build_parser():
     q.add_argument("--strict", action="store_true", help="exit 1 when any row was not imported")
     q.add_argument("--apply", action="store_true", help="write the rows krokai sliced; without it: a full dry-run")
     q.set_defaults(fn=cmd_facts_import)
+
+    # K374: the evidence manifest - where each evidence file came from and what its bytes were when it arrived
+    p = common(sub.add_parser(
+        "evidence", help="the evidence intake record (.krokai/evidence.jsonl): each file's sha256, origin and date "
+                         "received; alone it re-hashes every recorded file - a changed or vanished original reads red"))
+    p.add_argument("--json", action="store_true", help="print the status as JSON (the dict `check` keeps in result.json)")
+    p.set_defaults(fn=cmd_evidence)
+    esub = p.add_subparsers(dest="evidence_cmd")
+    q = bank_common(esub.add_parser(
+        "add", help="take files in: sha256, size, origin, the day received - a folder is walked. Files only under an "
+                    "exhibits folder (casefile.json «exhibits»). Dry-run unless --apply"))
+    q.add_argument("paths", nargs="+", metavar="PATH", help="evidence files or folders")
+    q.add_argument("--origin", choices=("client", "third-party", "agent", "unknown"),
+                   help="who brought it: the client, a third party, an agent (a model or an assistant saved it), or "
+                        "unknown (a file taken in before this record) - required for a file new to the record")
+    q.add_argument("--received", metavar="YYYY-MM-DD", help="the day it came in, when you know it - never guessed")
+    q.add_argument("--source", metavar="TEXT", help="how it came, e.g. «client e-mail of 2026-12-01»")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_evidence)
+    q = bank_common(esub.add_parser(
+        "derive", help="record a file made from a recorded one (OCR layer, labelled copy, translation, redaction, "
+                       "excerpt): it names its original's sha256. Dry-run unless --apply"))
+    q.add_argument("path", help="the derived file")
+    q.add_argument("--from", dest="original", required=True, metavar="ORIGINAL", help="the recorded original")
+    q.add_argument("--kind", required=True, choices=("translation", "ocr", "label", "redaction", "excerpt", "other"))
+    q.add_argument("--language", help="translation: the ORIGINAL's language, e.g. ru")
+    q.add_argument("--certificate", metavar="FILE", help="translation: the translator's certificate file")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_evidence)
+    q = bank_common(esub.add_parser(
+        "delete", help="record that a recorded file was removed, and why - krokai never deletes evidence: remove the "
+                       "file first. Dry-run unless --apply"))
+    q.add_argument("path", help="the recorded file, as it stood")
+    q.add_argument("--why", required=True, help="why it left the evidence")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_evidence)
 
     p = common(sub.add_parser(
         "appendix",

@@ -13,6 +13,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
+  writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
+  names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to
+  it, or that a file was deleted.
+  - **The layout:** `init` now makes `exhibits/` with five layer folders - `client-documents/`, `client-statements/`,
+    `third-party/`, `letters/`, `translations/` - and never arranges an exhibits folder that already holds files.
+  - **The record:** `.krokai/evidence.jsonl`, JSON lines appended and never rewritten.
+    - `krokai evidence add <file or folder> --origin client|third-party|agent|unknown [--received YYYY-MM-DD]` records
+      the sha256, the size, the origin and the day received.
+    - `evidence derive <file> --from <original> --kind translation|ocr|label|redaction|excerpt|other` records a derived
+      file with its original's sha256. A translation also records the original's language and the certificate file.
+    - `evidence delete <file> --why …` records why a file left. It refuses while the file is still on disk: krokai
+      never deletes evidence.
+    - A renamed file is found by its bytes and recorded as moved, its origin carried over.
+    - All three are dry runs unless `--apply`.
+  - **What reads red:** `krokai evidence` re-hashes every recorded file and exits 1 when an original changed, an
+    original is gone with no deletion line, or a line is damaged. It lists moved files, files with no intake line,
+    derived files not as recorded, and facts the fact bank sliced from other bytes. `check` carries the same as
+    advisory lines and in result.json «evidence», comparing sizes and times so a synced drive is not downloaded. A
+    matter with evidence and no record is told what it lacks; exit codes do not change.
+  - A hash proves the bytes, never that a document is genuine: no state reads «authentic».
+  - The self-test builds three synthetic matters (EB-1A, O-1A, NIW): the regression bed the next items extend.
 - **`krokai labels add` - exhibit labels that cannot change the page** (K330b). Measured on a real petition package:
   an AI agent asked to put the exhibit name on every page wrote its own stamping scripts and ran them several times,
   and each pass painted white bands over the previous label and over the browser's printed date, title and address -

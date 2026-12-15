@@ -109,6 +109,20 @@ facts import <table>       an outside extractor's table of facts (a notebook too
                            name the beneficiary (casefile.json «beneficiary»), say he /
                            she, speak in the first person or give an opinion - the ones
                            about the beneficiary first. Dry-run; --apply
+evidence                   the evidence intake record (.krokai/evidence.jsonl) against the
+                           disk, every recorded file re-hashed: an original whose bytes
+                           changed, or gone with no deletion line -> red, exit 1; moved
+                           files, files with no intake line, derived files not as recorded
+                           are listed. A hash proves the bytes, never that a document is
+                           genuine. `init` makes exhibits/ with client-documents/,
+                           client-statements/, third-party/, letters/, translations/
+evidence add <file|folder> --origin client|third-party|agent|unknown [--received DAY]
+                           take evidence in: sha256, size, origin, the day received (never
+                           guessed); a renamed recorded file is found by its bytes and
+                           recorded as moved. `evidence derive <file> --from <original>
+                           --kind translation --language ru --certificate <file>` names
+                           the original's sha256; `evidence delete <file> --why ...` says
+                           why a file left (krokai never deletes one). Dry-run; --apply
 coverage <draft ...>       bank <-> draft: mines (draft cites a rule the bank marks
                            against us), unapplied entries, paraphrases (address cited
                            but the bank's verbatim quotation is not in the draft),

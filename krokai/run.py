@@ -35,6 +35,7 @@ from . import aao as aao_mod
 from . import courtlistener as cl_mod
 from . import decision as decision_mod
 from . import eoir as eoir_mod
+from . import evidence as ev_mod
 from . import exhibit_figures as exf_mod
 from . import exhibit_quote as exq_mod
 from . import exhibit_stages as exs_mod
@@ -241,7 +242,8 @@ ADVISORIES = {"exhibit_quotes": "EXHIBIT QUOTES", "exhibit_figures": "EXHIBIT FI
               "exhibit_stages": "EXHIBIT STAGES", "subsections": "SUBSECTION",
               "letters_shared": "LETTERS THAT SHARE WORDING",                      # K268b
               "pm_history": "THE POLICY MANUAL HISTORY",                           # K044b
-              "salary_comparisons": "SALARY COMPARISONS"}                          # K271b
+              "salary_comparisons": "SALARY COMPARISONS",                          # K271b
+              "evidence": "THE EVIDENCE MANIFEST"}                                 # K374
 
 
 def _advisory(fn, *args, **kwargs):
@@ -556,6 +558,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # and contact lines set aside and counted; an advisory (`letters` says why and what it cannot see), never a verdict,
     # the exit code or a claim about who wrote a letter.
     lets = _advisory(let_mod.scan, docs, cfg, printer=printer, quiet=quiet)
+    # K374: the evidence intake record against the disk - sizes and times (`evidence` says why), an advisory.
+    evi = _advisory(ev_mod.scan, cfg)
     # 🔴 K198b: the subsection path a law citation names, read against the cited section's own text - an advisory
     # (`subsections` says why and what it cannot see), never a verdict or the exit code.
     subs = _advisory(sub_mod.scan, docs, rows, packs, keymap, corpus, cfg.root)
@@ -598,6 +602,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "exhibit_figures": exf,                               # K180b
             "exhibit_stages": exs,                                # K222b
             "letters_shared": lets,                               # K268b
+            "evidence": evi,                                      # K374
             "salary_comparisons": sal,                            # K271b
             "subsections": subs,                                  # K198b
             "currency": cur,                                      # K193b
@@ -1441,7 +1446,8 @@ def print_summary(res, lang="en", printer=print):
                             x, [r for r in res["rows"] if _tier_of(r) in ("A", "B")])),
                        ("exhibit_figures", exf_mod.console_lines),          # K180b: advisory as well
                        ("exhibit_stages", exs_mod.console_lines),           # K222b: advisory as well
-                       ("letters_shared", let_mod.console_lines)):          # K268b: advisory as well
+                       ("letters_shared", let_mod.console_lines),           # K268b: advisory as well
+                       ("evidence", ev_mod.console_lines)):                 # K374: advisory as well
         failed = _advisory_failed(res, key)                                 # K222d: one line when it could not run
         for line in ([failed] if failed else lines(res.get(key))):
             say(key, line)
@@ -1630,6 +1636,7 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += _advisory_md(res, "exhibit_figures", exf_mod.report_md)                          # K180b
     md += _advisory_md(res, "exhibit_stages", exs_mod.report_md)                           # K222b
     md += _advisory_md(res, "letters_shared", let_mod.report_md)                           # K268b
+    md += _advisory_md(res, "evidence", ev_mod.report_md)                                  # K374
 
     if c.excluded_derived:
         dwhy = getattr(c, "derived_why", {})                          # K091: the reason, per file
@@ -1766,6 +1773,7 @@ def write_report(res, cfg, out_dir, lang="en"):
                "exhibit_figures": res.get("exhibit_figures") or {},                        # K180b
                "exhibit_stages": res.get("exhibit_stages") or {},                          # K222b
                "letters_shared": res.get("letters_shared") or {},                          # K268b
+               "evidence": res.get("evidence") or {},                                      # K374
                "salary_comparisons": res.get("salary_comparisons") or {},                  # K271b
                "subsections": res.get("subsections") or {},                                # K198b
                "currency": res.get("currency") or {},                                      # K193b

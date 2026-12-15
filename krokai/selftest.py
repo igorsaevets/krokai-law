@@ -23268,6 +23268,296 @@ def suite_k342b_law_flags(tmp):
        "(was TRUNCATED_OPENING)", v("home_ok")[:2] == ("VERIFIED", "z-8CFR-part-996.md"), str(v("home_ok")))
 
 
+K374_FIXTURES = {
+    # The regression bed of Phase 8 («evidence pipelines for writing a petition»): three SYNTHETIC matters, one per
+    # category - every name, number and date invented (the repository is public). K375-K382 extend these lists.
+    "eb1a": {
+        "client-documents/A-1 Passport.txt": "PASSPORT. Surname TESTPERSON. Given name ADA. Date of issue 04 MAR 2019.\n",
+        "client-documents/A-2 Award certificate.txt": "Диплом лауреата. Премия Северного общества акустики, 2021.\n",
+        "translations/A-2 Award certificate EN.txt": "Laureate diploma. Prize of the Northern Acoustics Society, 2021.\n",
+        "translations/A-2 Translator certificate.txt": "I certify that I am competent to translate from Russian into "
+                                                       "English and that the translation is complete and accurate.\n",
+        "third-party/B-1 Article.txt": "Harbor Sound Weekly, 12 May 2022, by Lee Invented: Testperson's quiet hull.\n",
+        "letters/C-1 Letter.txt": "Dear officer, I have followed the beneficiary's work on hull acoustics since 2018.\n",
+        "client-statements/Answers.md": "# Questionnaire\n\nQ: Which awards did you receive? A: The 2021 society prize.\n",
+    },
+    "o1a": {
+        "client-documents/A-1 Passport.txt": "PASSPORT. Surname TESTPERSON. Given name ADA. Date of issue 04 MAR 2019.\n",
+        "third-party/B-1 Itinerary.txt": "Engagements: 3 June 2027 harbor survey; 9 July 2027 sonar trial.\n",
+        "letters/C-1 Consultation.txt": "Advisory opinion of the Society of Invented Engineers on the petition.\n",
+        "letters/C-2 Letter.txt": "Dear officer, the beneficiary led the sonar trial team of our invented lab.\n",
+        "client-statements/Answers.md": "# Questionnaire\n\nQ: Who is the petitioner? A: An invented agent firm.\n",
+    },
+    "eb2-niw": {
+        "client-documents/A-1 Degree.txt": "Master of Science in Harbor Acoustics, Invented University, 2016.\n",
+        "third-party/B-1 Citation report.txt": "Citation report, invented index: 41 citations to 6 papers.\n",
+        "letters/C-1 Letter.txt": "Dear officer, the proposed endeavor would make quieter ports possible.\n",
+        "client-statements/Endeavor.md": "# Proposed endeavor\n\nQuieter harbor hulls for invented coastal towns.\n",
+    },
+}
+
+
+def k374_fixture_matter(base, category, run):
+    """One of the three synthetic matters K374 starts (K374_FIXTURES): `krokai init`, a law file and a draft so `check`
+    reaches its advisories, the evidence files in their layers taken in (client documents and statements from the
+    client, the rest from a third party, received on an invented day), a translation paired to its original with its
+    certificate, and the petition workspace. `run(args, cwd)` runs the CLI; returns the matter's folder."""
+    from krokai.config import load
+    from krokai import evidence as E
+    root = os.path.join(base, "k374-" + category)
+    run(["init", root, "--no-skills", "--no-claude-md"], None)
+    io.open(os.path.join(root, "law", "rule-9.txt"), "w", encoding="utf-8").write(
+        "Section 9. The applicant shall submit evidence of the achievement in the form of documents issued by the "
+        "organization that granted it.\n")
+    io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(
+        "# Petition\n\nThe rule asks for \"evidence of the achievement in the form of documents issued by the "
+        "organization that granted it\" (Section 9). See Exhibit A-1.\n")
+    for relp, text in K374_FIXTURES[category].items():
+        p = os.path.join(root, "exhibits", *relp.split("/"))
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+    cfg = load(root)
+    ex = os.path.join(root, "exhibits")
+    sink = []
+    for layer, origin in (("client-documents", "client"), ("client-statements", "client"),
+                          ("third-party", "third-party"), ("letters", "third-party")):
+        E.add(cfg, [os.path.join(ex, layer)], origin=origin, received="2026-11-02", source="synthetic fixture",
+              apply=True, printer=sink.append)
+    if category == "eb1a":
+        E.derive(cfg, os.path.join(ex, "translations", "A-2 Award certificate EN.txt"),
+                 os.path.join(ex, "client-documents", "A-2 Award certificate.txt"), "translation", language="ru",
+                 certificate=os.path.join(ex, "translations", "A-2 Translator certificate.txt"), apply=True,
+                 printer=sink.append)
+    run(["petition", "init", category, "--dir", root], None)
+    return root
+
+
+def suite_k374_evidence_manifest(tmp):
+    """K374 (2026-12-15): the evidence layout and its intake record. `init` makes the exhibits folder with its layers
+    and the record's first line; `evidence add | derive | delete` append lines; `evidence` re-hashes every recorded file
+    - a changed or vanished original reads red, a deletion with its line does not; `check` tells a matter with
+    evidence and no record what it lacks. Three synthetic fixture matters (EB-1A, O-1A, NIW) are Phase 8's bed."""
+    import json as _json
+    import shutil
+    import subprocess as _sp
+    from krokai.config import load
+    from krokai import evidence as E
+    from krokai.sentinel import SENTINEL
+
+    pkg_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    base = os.path.join(tmp, "k374")
+    os.makedirs(base, exist_ok=True)
+
+    def run(args, cwd=None):
+        r = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=cwd or pkg_parent, env=env,
+                    stdout=_sp.PIPE, stderr=_sp.STDOUT)
+        return r.returncode, r.stdout.decode("utf-8", "replace")
+
+    def lines_of(root):
+        with io.open(os.path.join(root, ".krokai", "evidence.jsonl"), encoding="utf-8") as fh:
+            return [_json.loads(x) for x in fh if x.strip()]
+
+    def write(p, text):
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    # --- init: the folder, its layers, the record's first line
+    m = os.path.join(base, "fresh")
+    code, out = run(["init", m, "--no-skills", "--no-claude-md"])
+    layers = sorted(n for n in os.listdir(os.path.join(m, "exhibits")))
+    ok("k374 init: exhibits/ with the five layer folders", code == 0 and layers == sorted(n for n, _w in E.LAYERS),
+       "%s %s" % (code, layers))
+    ok("k374 init: the record's header line, and the printout names `krokai evidence add`",
+       os.path.isfile(os.path.join(m, ".krokai", "evidence.jsonl")) and "_doc" in lines_of(m)[0]
+       and "krokai evidence add" in out, out[-600:])
+    code, out = run(["evidence", "--dir", m])
+    ok("k374 evidence: a fresh matter reads clean (exit 0)", code == 0 and "0 of 0 recorded" in out, out)
+
+    # --- init --force over evidence someone arranged: no layers pushed in, the record never overwritten
+    m2 = os.path.join(base, "arranged")
+    os.makedirs(os.path.join(m2, "exhibits", "Exhibit A"))
+    write(os.path.join(m2, "exhibits", "Exhibit A", "A-1 Passport.txt"), "PASSPORT.\n")
+    run(["init", m2, "--no-skills", "--no-claude-md"])
+    E.add(load(m2), [os.path.join(m2, "exhibits")], origin="client", apply=True, printer=lambda s: None)
+    before = len(lines_of(m2))
+    run(["init", m2, "--force", "--no-skills", "--no-claude-md"])
+    ok("k374 init: a filled exhibits folder gets no layer folders, and --force keeps the record",
+       sorted(os.listdir(os.path.join(m2, "exhibits"))) == ["Exhibit A"] and len(lines_of(m2)) == before == 2,
+       "%s %d" % (os.listdir(os.path.join(m2, "exhibits")), len(lines_of(m2))))
+
+    # --- add: dry run, apply, again, refusals
+    cfg = load(m)
+    doc = os.path.join(m, "exhibits", "client-documents", "A-1 Passport.txt")
+    write(doc, "PASSPORT. Surname TESTPERSON. Issued 04 MAR 2019.\n")
+    say = []
+    rc = E.add(cfg, [doc], origin="client", received="2026-11-02", printer=say.append)
+    ok("k374 add: a dry run writes nothing", rc == 0 and len(lines_of(m)) == 1 and "dry run" in " ".join(say),
+       " | ".join(say))
+    code, out = run(["evidence", "add", doc, "--origin", "client", "--received", "2026-11-02", "--apply", "--dir", m])
+    rec = lines_of(m)[-1]
+    ok("k374 add: --apply records sha256, size, origin, the day received", code == 0 and rec.get("event") == "add"
+       and rec.get("sha256") == E.sha256_file(doc) and rec.get("origin") == "client"
+       and rec.get("received") == "2026-11-02" and rec.get("path") == "exhibits/client-documents/A-1 Passport.txt",
+       out + str(rec))
+    say = []
+    rc = E.add(cfg, [doc], origin="client", apply=True, printer=say.append)
+    ok("k374 add: a file recorded with the same bytes is not recorded twice", rc == 0 and len(lines_of(m)) == 2
+       and "recorded already" in " ".join(say), " | ".join(say))
+    other = os.path.join(m, "exhibits", "client-documents", "A-2 Diploma.txt")
+    write(other, "DIPLOMA.\n")
+    say = []
+    rc = E.add(cfg, [other], apply=True, printer=say.append)
+    ok("k374 add: a new file without --origin is refused", rc == 1 and "--origin is required" in " ".join(say)
+       and len(lines_of(m)) == 2, " | ".join(say))
+    outside = os.path.join(m, "case", "note.txt")
+    write(outside, "a note\n")
+    say = []
+    rc = E.add(cfg, [outside], origin="client", apply=True, printer=say.append)
+    ok("k374 add: a file outside every exhibits folder is refused", rc == 1 and "outside every exhibits folder"
+       in " ".join(say), " | ".join(say))
+    code, out = run(["evidence", "add", other, "--origin", "capture", "--dir", m])
+    ok("k374 add: --origin capture is not a choice by hand (it is `krokai capture`'s)", code == 2, out)
+    say = []
+    rc = E.add(cfg, [other], origin="client", received="2999-01-01", printer=say.append)
+    ok("k374 add: a day received in the future is refused", rc == 2, " | ".join(say))
+    E.add(cfg, [other], origin="client", apply=True, printer=lambda s: None)
+
+    # --- a changed original reads red: `evidence` (re-hash) and `check` (size / time)
+    write(doc, "PASSPORT. Surname TESTPERSON. Issued 05 MAR 2019.\n")         # the same size, other bytes
+    st = os.stat(doc)
+    os.utime(doc, ns=(st.st_atime_ns, st.st_mtime_ns + 2000000000))        # a coarse clock must not hide the write
+    code, out = run(["evidence", "--dir", m])
+    ok("k374 status: a changed original reads red, exit 1", code == 1 and "CHANGED since intake" in out
+       and "A-1 Passport.txt" in out, out)
+    write(os.path.join(m, "law", "rule-9.txt"), "Section 9. The applicant shall submit evidence of the achievement "
+          "in the form of documents issued by the organization that granted it.\n")
+    write(os.path.join(m, "case", "petition.md"), "# P\n\nThe rule asks for \"evidence of the achievement in the "
+          "form of documents issued by the organization that granted it\" (Section 9).\n")
+    code, out = run(["check", "--dir", m])
+    ok("k374 check: the changed original is a red advisory line (times differ -> hashed)",
+       "🔴 EVIDENCE: 1 original(s) CHANGED since intake" in out, out[-1500:])
+    write(doc, "PASSPORT. Surname TESTPERSON. Issued 04 MAR 2019.\n")         # restored
+    code, out = run(["evidence", "--dir", m])
+    ok("k374 status: the restored bytes read as recorded again", code == 0 and "CHANGED" not in out, out)
+
+    # --- a derived file names its original's hash; a translation its language and certificate
+    tr = os.path.join(m, "exhibits", "translations", "A-2 Diploma EN.txt")
+    cert = os.path.join(m, "exhibits", "translations", "A-2 certificate.txt")
+    write(tr, "DIPLOMA (translation).\n")
+    write(cert, "I certify that I am competent to translate and that the translation is complete and accurate.\n")
+    code, out = run(["evidence", "derive", tr, "--from", other, "--kind", "translation", "--language", "ru",
+                     "--certificate", cert, "--apply", "--dir", m])
+    rec = lines_of(m)[-1]
+    ok("k374 derive: the derived file's line names its original's sha256, the language and the certificate",
+       code == 0 and rec.get("event") == "derive" and rec.get("of") == E.sha256_file(other)
+       and rec.get("language") == "ru" and rec.get("certificate") == "exhibits/translations/A-2 certificate.txt"
+       and rec.get("certificate_sha256") == E.sha256_file(cert), out + str(rec))
+    s = E.scan(cfg, full=True)
+    ok("k374 status: the translation is paired, and its certificate is not «unrecorded»",
+       len(s["translations"]) == 1 and s["translations"][0]["certificate_state"] == "ok" and not s["unrecorded"],
+       str(s["translations"]) + str(s["unrecorded"]))
+    write(other, "DIPLOMA, altered.\n")
+    s = E.scan(cfg, full=True)
+    ok("k374 status: a derived file whose original changed is named; the original reads red",
+       [d["path"] for d in s["derived_stale"]] == ["exhibits/translations/A-2 Diploma EN.txt"] and E.red_count(s) == 1,
+       str(s["derived_stale"]) + str(s["changed"]))
+    write(other, "DIPLOMA.\n")
+
+    # --- a rename: the same bytes at a new path read MOVED; `add` records the move, origin carried over
+    moved = os.path.join(m, "exhibits", "client-documents", "Exhibit A-1 Passport.txt")
+    os.rename(doc, moved)
+    s = E.scan(cfg, full=True)
+    ok("k374 status: a renamed file reads MOVED, not missing", [r["to"] for r in s["moved"]] ==
+       ["exhibits/client-documents/Exhibit A-1 Passport.txt"] and not s["missing"] and E.red_count(s) == 0,
+       str(s["moved"]) + str(s["missing"]))
+    say = []
+    rc = E.add(cfg, [moved], apply=True, printer=say.append)
+    rec = lines_of(m)[-1]
+    s = E.scan(cfg, full=True)
+    ok("k374 add: the move is recorded with no --origin, and the origin carries over",
+       rc == 0 and rec.get("event") == "move" and rec.get("from") == "exhibits/client-documents/A-1 Passport.txt"
+       and not s["moved"] and s["origins"].get("client") == 2, " | ".join(say) + str(rec))
+
+    # --- a deletion: refused while the file stands; red while gone with no line; listed once its line is written
+    code, out = run(["evidence", "delete", moved, "--why", "client sent a newer passport", "--apply", "--dir", m])
+    ok("k374 delete: refused while the file is on disk (krokai never deletes evidence)", code == 1
+       and "still on disk" in out and os.path.isfile(moved), out)
+    os.remove(moved)
+    code, out = run(["evidence", "--dir", m])
+    ok("k374 status: a recorded original gone with no deletion line reads red, exit 1", code == 1
+       and "MISSING, no deletion line" in out, out)
+    code, out = run(["evidence", "delete", moved, "--why", "client sent a newer passport", "--apply", "--dir", m])
+    rec = lines_of(m)[-1]
+    code2, out2 = run(["evidence", "--dir", m])
+    ok("k374 delete: the deletion line carries why; the status lists it and reads clean", code == 0
+       and rec.get("event") == "delete" and rec.get("why") == "client sent a newer passport" and code2 == 0
+       and "DELETED - 1" in out2 and "client sent a newer passport" in out2, out + out2)
+
+    # --- the fact bank and the record agree on a file's bytes
+    os.makedirs(os.path.join(m, "facts"), exist_ok=True)
+    write(os.path.join(m, "facts", "FACT-BANK.md"),
+          "# FACT BANK\n\n### F-001\n- Exhibit: A-2\n- File: exhibits/client-documents/A-2 Diploma.txt\n- sha256: "
+          + "0" * 64 + "\n- Page: 1\n- Text layer: text\n- Sliced: x - `y`\n> DIPLOMA.\n")
+    s = E.scan(cfg, full=True)
+    ok("k374 status: a fact sliced from other bytes than the record's is named",
+       [f["fact"] for f in s["facts_other_bytes"]] == ["F-001"], str(s["facts_other_bytes"]))
+    os.remove(os.path.join(m, "facts", "FACT-BANK.md"))
+
+    # --- krokai's own output and junk under exhibits are not evidence
+    write(os.path.join(m, "exhibits", "client-documents", "A-2 Diploma.text.md"), SENTINEL + "\nsidecar\n")
+    write(os.path.join(m, "exhibits", "Thumbs.db"), "x")
+    s = E.scan(cfg, full=True)
+    ok("k374 status: a sidecar and Thumbs.db are not «unrecorded» evidence", s["unrecorded"] == [], str(s["unrecorded"]))
+
+    # --- a damaged line: red, named, and `add` refuses to write past it
+    with io.open(os.path.join(m, ".krokai", "evidence.jsonl"), "a", encoding="utf-8", newline="\n") as fh:
+        fh.write('{"event": "add", "path": "x"\n')
+    code, out = run(["evidence", "--dir", m])
+    say = []
+    rc = E.add(cfg, [other], origin="client", apply=True, printer=say.append)
+    ok("k374 status: a damaged manifest line reads red and stops `add`", code == 1 and "DAMAGED" in out and rc == 1,
+       out + " | ".join(say))
+
+    # --- a matter made before K374: works as before, and is told what it lacks
+    old = os.path.join(base, "old")
+    run(["init", old, "--no-skills", "--no-claude-md"])
+    shutil.rmtree(os.path.join(old, ".krokai"))
+    write(os.path.join(old, "exhibits", "client-documents", "A-1 Passport.txt"), "PASSPORT.\n")
+    write(os.path.join(old, "law", "rule-9.txt"), "Section 9. The applicant shall submit evidence of the achievement "
+          "in the form of documents issued by the organization that granted it.\n")
+    write(os.path.join(old, "case", "petition.md"), "# P\n\nThe rule asks for \"evidence of the achievement in the "
+          "form of documents issued by the organization that granted it\" (Section 9).\n")
+    code, out = run(["check", "--dir", old])
+    code2, out2 = run(["evidence", "--dir", old])
+    ok("k374 check: a matter with evidence and no record is told what it lacks; exit codes unchanged",
+       code == 0 and "EVIDENCE MANIFEST: none" in out and code2 == 0 and "no intake record yet" in out2,
+       out[-1200:] + out2)
+    adv = None
+    for dp, _d, fns in os.walk(os.path.join(old, "reports")):
+        if "result.json" in fns:
+            with io.open(os.path.join(dp, "result.json"), encoding="utf-8") as fh:
+                adv = _json.load(fh)
+    ok("k374 check: result.json carries the record's summary and the advisory line",
+       adv is not None and adv.get("evidence", {}).get("present") is False
+       and any(a.get("key") == "evidence" for a in adv.get("advice") or []), str((adv or {}).get("advice")))
+
+    # --- the three fixture matters: the regression bed of Phase 8
+    for cat, n_files in (("eb1a", 7), ("o1a", 5), ("eb2-niw", 4)):
+        root = k374_fixture_matter(base, cat, lambda a, cwd: run(a, cwd))
+        code, out = run(["evidence", "--dir", root])
+        s = E.scan(load(root), full=True)
+        ok("k374 fixture %s: every evidence file recorded, as recorded (exit 0)" % cat,
+           code == 0 and s["recorded"] + (1 if cat == "eb1a" else 0) == n_files and not s["unrecorded"]
+           and E.red_count(s) == 0, out)
+    root = os.path.join(base, "k374-eb1a")
+    code, out = run(["petition", "choose", "awards", "--evidence", "A-2", "--dir", root])
+    ok("k374 fixture eb1a: an exhibit id is read from a file inside a layer folder (petition choose)", code == 0, out)
+    code, out = run(["check-exhibits", "--petition", os.path.join(root, "case", "petition.md"), "--exhibits",
+                     os.path.join(root, "exhibits")])
+    ok("k374 fixture eb1a: check-exhibits reads the ids through the layer folders", "| Exhibits matched | 1 |" in out,
+       out[-800:])
+
+
 def suite_k362_unit_address(tmp):
     """K362 (2026-12-14): a FOUND quotation was bound to the citation of the unit NEXT DOOR - the next section's heading
     after it, or the citation that closes the previous paragraph - and read FOUND_ELSEWHERE while the drafter had named
@@ -26803,8 +27093,8 @@ IMPORT_LAYERS = (
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
-    ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "exhibit_check",
-                   "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
+    ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "evidence",
+                   "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
                    "mutations",
                    "reading", "salary",
                    "subsections", "verify")),
@@ -28985,6 +29275,7 @@ def main():
         suite_k340_short_quote_address(tmp)
         suite_k342b_law_flags(tmp)
         suite_k362_unit_address(tmp)
+        suite_k374_evidence_manifest(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)
