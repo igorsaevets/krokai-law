@@ -88,6 +88,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   unchanged. A script that matched the whole line «ALL CLEAR» matches its start now.
 
 ### Fixed
+- **A quotation that opens a new sentence is no longer cut by the previous sentence's «not» when that sentence ends
+  with a footnote digit or a closing quotation mark** (K369). `check` decides that a quotation starts a sentence when a
+  stop stands right before it, and splits sentences only right after a stop - so «… has not met this criterion.5 The
+  Director found …» (a decision's footnote digit glued to its period) and «… wrote "the evidence does not meet this
+  criterion." The Director did …» read TRUNCATED_OPENING, the negation taken from the sentence before. A closing mark
+  after the stop (with or without a footnote digit) now ends the sentence before a capital; a glued digit does only
+  after a lowercase word of three letters or more. Measured on law text first, by eye: a dotted abbreviation with a
+  number glued to it («the H.R.1 Form … fee», the «not» before it governing the words after) is no sentence end, so
+  «H.R.1», «U.S.5», «n.5» (a footnote cited inside a citation), «No.5», «so.5» and a digit before the stop («§ 204.5»)
+  keep reading the negation, as before. `suite_k369_sentence_end_marks`.
 - **A quotation found in the law is no longer bound to the citation of the unit next door** (K362). `check` takes a
   found quotation's address from the citations within 140 characters of it, and that ring also reaches the heading of
   the NEXT section («## 2. 8 CFR …» right under the words of the section before it) and the citation that closes the

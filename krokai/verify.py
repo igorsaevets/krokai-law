@@ -612,6 +612,21 @@ def _opening_condition(cut):
 # and is not limited to») is still read.
 _LIST_OPENER_RE = re.compile(r"(?<![A-Za-z])not\s+(?:necessarily\s+)?limited\s+to(?![A-Za-z])", re.I)
 
+# 🔴 K369 (2026-12-15): A SENTENCE ALSO ENDS BEFORE A FOOTNOTE DIGIT OR A CLOSING QUOTATION MARK. The test below
+# asked for the stop as the head's LAST character and split sentences only right after a stop, so «… has not shown that
+# it meets this criterion.5 The Director found …» (a decision's footnote digit glued to the period) and «… the Director
+# wrote "the evidence does not meet this criterion." The Director did …» (a closing mark) read the previous sentence's
+# «not» as governing a new one - every such row of a real EB-1A audit was false (private record K369). Graded by eye on
+# law text the rule was not drawn from, before any code: after a closing mark the sentence ended at every place read; a
+# glued digit once did not - «do not include the H.R.1 Form … fee», the period of a dotted abbreviation with a bill's
+# number after it, the «not» governing what follows. So the digit counts only after a word of three or more lowercase
+# letters (it then ended the sentence at every fresh place read), and only before a capital: «H.R.1», «U.S.5», «n.5» (a
+# footnote cited inside a citation, «540 n.5 (AAO …»), «No.5», «F.5», «so.5» and a digit before the stop («§ 204.5»,
+# «3.5») stay inside the sentence, as before.
+_SENTENCE_END_MARK = r"(?:(?<![.A-Za-z])[a-z]{3,}\.\d{1,3}|[.!?]['\"»]{1,2}\d{0,3})"
+_HEAD_ENDS_SENTENCE = re.compile(_SENTENCE_END_MARK + r"\s+['\"(\[]?$")
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|" + _SENTENCE_END_MARK + r"\s+(?=['\"(\[]?[A-Z])")
+
 
 def _negation_in_head(quote_n, head):
     """The core of ``leading_cut``, on an already-located head. Returns ``(bad, cut)`` or
@@ -623,9 +638,9 @@ def _negation_in_head(quote_n, head):
     it», and a second function would be a second place to forget."""
     if not head:
         return None, None
-    if quote_n[:1].isupper() and head.rstrip().endswith((".", "!", "?", ":")):
-        return None, None                      # our quotation starts a sentence: nothing precedes
-    cut = re.split(r"(?<=[.!?])\s+", head)[-1]
+    if quote_n[:1].isupper() and (head.rstrip().endswith((".", "!", "?", ":")) or _HEAD_ENDS_SENTENCE.search(head)):
+        return None, None                      # our quotation starts a sentence: nothing precedes (K369: «rule.5»)
+    cut = _SENTENCE_SPLIT.split(head)[-1]
     masked = _LIST_OPENER_RE.sub(lambda m: " ".join("_" for _w in m.group(0).split()), cut)    # K342b: a list opener
     toks = [w.strip(_STRIP).lower() for w in masked.split()][-6:]
     bad = sorted({w for w in toks if w in NEGATION})

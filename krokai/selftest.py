@@ -23558,6 +23558,100 @@ def suite_k374_evidence_manifest(tmp):
        out[-800:])
 
 
+def suite_k369_sentence_end_marks(tmp):
+    """K369 (2026-12-15): a sentence also ends before a footnote digit glued to its period («rule.5») or a closing
+    quotation mark («rule."») - the head test read the previous sentence's «not» as governing a quotation that opens the
+    next one. Graded on law text first (private record K369): a glued digit counts only after a lowercase word of three
+    letters or more («H.R.1», «n.5», «No.5», «§ 204.5» stay inside the sentence) and only before a capital. Pins red on
+    main where the verdict changes; guards for the shapes that must keep the negation. Invented harbor words."""
+    import json
+    import subprocess as _sp
+    from krokai import verify as V
+
+    neg = getattr(V, "_negation_in_head")
+    ok("k369 FN: a footnote digit glued to the period ends the sentence - a capital-initial quotation after «rule.5» "
+       "reads no cut", neg("The harbor office confirmed the owner met the berth rule",
+                           "As a result, the owner has not met this rule.5 ") == (None, None))
+    ok("k369 QT: a closing quotation mark after the period ends the sentence - no cut after «rule.\"»",
+       neg("The harbor office did not refer to the logs",
+           'The office simply stated "the submitted logs do not meet this rule." ') == (None, None))
+    ok("k369 QTFN: a closing mark and a footnote digit («valid.\"4») end the sentence too",
+       neg("The board then turned to the second rule", 'It held that "the pass is not valid."4 ') == (None, None))
+    ok("k369 open: an opening parenthesis after the digit («paid.5 (») - still a new sentence",
+       neg("The owner later paid the fee", "The fee was not paid.5 (") == (None, None))
+    ok("k369 split FN: a quotation starting a few words into the sentence after «pay.5» - the earlier «not» is out of "
+       "its window", neg("submitted the dock fees in full", "The owner did not pay.5 The owner then ") == (None, None))
+    ok("k369 split QT: a quotation starting a few words after «valid.\"» - the earlier «not» is out of its window",
+       neg("paid the fees", 'It said "the pass is not valid." The owner then ') == (None, None))
+    for name, q, head in (
+            ("a dotted abbreviation with its number glued («the H.R.7») is no sentence end", "Dock fee for each berth",
+             "The waiver does not cover the H.R.7 "),
+            ("a footnote cited inside a citation («6 n.5») is no sentence end", "Harbor rule applies",
+             "It did not cite 6 n.5 "),
+            ("«No.5» is no sentence end", "Berth permit", "The office has not issued No.5 "),
+            ("a digit before the period («§ 996.5») is no sentence end", "Evidence of dock fees",
+             "The record does not meet § 996.5 "),
+            ("a lowercase quotation after «paid.5» starts no sentence", "the owner paid later",
+             "The fee was not paid.5 "),
+            ("a lowercase quotation after «fee.\"» starts no sentence", "and the owner paid it",
+             'It did not use the word "fee." '),
+            ("a lowercase word after «paid.5» inside the head keeps the sentence whole", "then paid it",
+             "The fee was not paid.5 and the owner ")):
+        got = neg(q, head)
+        ok("k369 guard: %s - «not» still read" % name, got[0] == "not", str(got))
+    got = neg("The owner then paid", "The owner has not done so.5 ")
+    ok("k369 scope: a two-letter word before the digit («so.5») stays outside the measured rule - «not» still read",
+       got[0] == "not", str(got))
+
+    q = {"fn": "The harbor office confirmed that the owner met the berth rule in every season",
+         "qt": "The harbor office did not refer to the fuel logs the owner filed with the board",
+         "hr": "Dock fee charged for each berth in the harbor during the winter season"}
+    matter = os.path.join(tmp, "k369-matter")
+    out = os.path.join(tmp, "k369-out")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    run = lambda *a: _sp.run([sys.executable, "-m", "krokai"] + list(a), cwd=root, env=env,  # noqa: E731
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    r = run("init", matter)
+    if r.returncode != 0:
+        ok("k369: init failed - the end-to-end pins were skipped", False, r.stderr[-200:])
+        return
+    cf = os.path.join(matter, "casefile.json")
+    cfg_json = json.load(io.open(cf, encoding="utf-8"))
+    tier = {d.get("tier"): os.path.join(matter, d["path"]) for d in cfg_json.get("drafts") or ()}
+    if not tier.get("A"):
+        ok("k369: init's casefile names no tier A folder - the end-to-end pins were skipped", False, str(tier))
+        return
+    os.makedirs(tier["A"], exist_ok=True)
+    w = lambda p, s: io.open(p, "w", encoding="utf-8").write(s)  # noqa: E731
+    w(os.path.join(matter, "law", "dock-board-decision-4.md"),
+      "DOCK BOARD DECISION FOUR. As a result, the owner has not met this rule.5 %(fn)s. The office simply stated "
+      "\"the submitted logs do not meet this rule.\" %(qt)s. The fees eligible for a waiver do not include the H.R.7 "
+      "%(hr)s. End of the decision.\n" % q)
+    gap = "\n\nThis paragraph is our own prose between the quotations. " * 2 + "\n\n"
+    w(os.path.join(tier["A"], "draft.md"), gap.join(['The board found: "%(fn)s".', 'The board noted: "%(qt)s".',
+                                                     'The fee rule reads: "%(hr)s".']) % q)
+    r = run("check", "--dir", matter, "--out", out)
+    try:
+        rows = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))["rows"]
+    except (OSError, ValueError) as exc:
+        ok("k369: check wrote no result.json - the end-to-end pins were skipped", False,
+           "%s %s" % (type(exc).__name__, (r.stderr or r.stdout)[-300:]))
+        return
+    by = {}
+    for row in rows:
+        for key, text in q.items():
+            if row["quote"].strip().lower() == text.lower():
+                by[key] = (row["verdict"], row.get("detail") or "")
+    v = lambda key: by.get(key, ("", ""))  # noqa: E731
+    ok("k369 end to end: a quotation opening the sentence after «rule.5» reads VERIFIED (was TRUNCATED_OPENING)",
+       v("fn")[0] == "VERIFIED", str(v("fn")))
+    ok("k369 end to end: a quotation opening the sentence after «rule.\"» reads VERIFIED (was TRUNCATED_OPENING)",
+       v("qt")[0] == "VERIFIED", str(v("qt")))
+    ok("k369 end to end guard: a quotation after «the H.R.7» keeps TRUNCATED_OPENING", v("hr")[0] == "TRUNCATED_OPENING",
+       str(v("hr")))
+
+
 def suite_k362_unit_address(tmp):
     """K362 (2026-12-14): a FOUND quotation was bound to the citation of the unit NEXT DOOR - the next section's heading
     after it, or the citation that closes the previous paragraph - and read FOUND_ELSEWHERE while the drafter had named
@@ -29276,6 +29370,7 @@ def main():
         suite_k342b_law_flags(tmp)
         suite_k362_unit_address(tmp)
         suite_k374_evidence_manifest(tmp)
+        suite_k369_sentence_end_marks(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)
