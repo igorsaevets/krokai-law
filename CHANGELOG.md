@@ -77,6 +77,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   with «Headers and footers» off. The copy is recorded as a derived file naming the original's sha256, and `krokai
   evidence` lists it under its own capture (another capture of the same bytes does not show it). `krokai capture
   --filing-copy <saved page>` makes one for a page captured before; `--no-filing-copy` skips it.
+  K383b - the filing copy against a hostile page (the cheap panel; measured with Edge 159 on twelve crafted pages).
+  The copy's policy now stands first in the document, after the doctype: placed after the page's own `<head>`, text or
+  an element before that head - or a `<head>` inside a `<template>` - had closed the head, the policy landed outside
+  it, and the browser ignored it, ran the page's handlers and loaded its images (3 of 12 pages; 0 now, with no host
+  rules too). A refresh is dropped however it is written (a quoted «>», a character reference, a quote in a name -
+  before, the print wrote no file at all), and so is the page's own policy; an end tag with an attribute no longer eats
+  the text after it; the margins carry `!important`; a format character in the address prints as its percent-escape.
+  The browser runs with no proxy and with both names of the header switch; a PDF whose pages show the copy's own file
+  path (the browser printed its own footer), a PDF krokai cannot read, or no PyMuPDF to read it keep the static copy,
+  with the reason in its record - a `.filing.pdf` is always one krokai read back. A page that capture keeps by sniffing
+  gets its copy; a captured PDF gets one plain line; `--filing-copy` takes the record's path from any folder; the share of
+  words shown gets a 🟡 line below nine in ten; the block on page 1 says what the copy is (the page with scripts off,
+  its print styles applied, nothing from other addresses).
 - **The evidence intake record - `krokai evidence`** (K374). This is the first step of the evidence pipelines for
   writing a petition. A matter's evidence had no provenance: `init` made no exhibits folder, though `casefile.json`
   names one. Nothing recorded where a client's document came from, its bytes on arrival, which translation belongs to

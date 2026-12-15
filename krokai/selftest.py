@@ -24874,8 +24874,8 @@ def suite_k383_filing_copy(tmp):
     pin("the static copy holds no <script> of any case or type, opens <noscript> and drops a <meta> refresh",
         lambda: "<script" not in low and "<noscript" not in low and "Seen with scripts off" in copy
         and "elsewhere.test" not in copy and "Application error" not in copy and para in copy)
-    pin("the copy's policy loads nothing and stands first in the REAL <head>, not in an IE comment's",
-        lambda: copy.index('<meta http-equiv="Content-Security-Policy"') == copy.index("<html><head>") + len("<html><head>")
+    pin("the copy's policy loads nothing and stands first - after the doctype and the IE comment, before any tag the page wrote",
+        lambda: copy.index('<meta http-equiv="Content-Security-Policy"') == copy.index("<![endif]-->") + len("<![endif]-->")
         and "default-src 'none'" in copy and "form-action 'none'" in copy)
     ev_q = dict(ev0, final_url='https://news.example.test/a"b\\c<i>')
     cq = F.static_copy(page, ev_q) if F else ""
@@ -25069,6 +25069,183 @@ def suite_k383_filing_copy(tmp):
             sys.modules.pop("requests", None)
         else:
             sys.modules["requests"] = real_mod
+
+
+def suite_k383b_filing_copy_hostile(tmp):
+    """K383b - the K383 panel's measured defects in the filing copy: a policy placed after the page's own <head> was
+    ignored when text, an element or a <template> stood before it (Edge 159 ran the page's handlers and loaded its
+    images); a refresh written with a quoted «>» or a character reference survived and the print wrote no file; an end
+    tag with an attribute ate the text after it; the browser's own footer, a damaged PDF and a missing PyMuPDF are named
+    and never kept as a checked PDF; a sniffed HTML capture gets a copy, a PDF capture a plain line."""
+    import io
+    import json as _json
+    from krokai import evidence as E
+    from krokai.config import load
+    try:
+        from krokai import filingcopy as F
+    except ImportError:
+        F = None
+    try:
+        from krokai import _pdfengine
+        fitz = _pdfengine.load()
+    except ImportError:
+        _pdfengine, fitz = None, None
+
+    def pin(name, fn, note=""):
+        try:
+            res = fn()
+        except Exception as exc:                 # noqa: BLE001 - a pin that raises is red, never a stopped suite
+            res, note = False, "threw %s: %s" % (type(exc).__name__, str(exc)[:160])
+        ok("k383b: " + name, bool(res), note)
+
+    root = os.path.join(tmp, "k383b")
+    third = os.path.join(root, "exhibits", "third-party")
+    os.makedirs(third)
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "exhibits": ["exhibits"]}))
+    cfg = load(root)
+    URL = "https://river.example.test/notices/2026/levee-award"
+    MARK = getattr(F, "MARK", "Copy of a web page kept by krokai capture.")
+    POL = '<meta http-equiv="Content-Security-Policy"'
+    ev = {"url": URL, "final_url": URL, "captured_at": "2026-04-02T17:05:00Z",
+          "captured_local": "2026-04-02T10:05:00-07:00", "sha256": "0" * 64}
+
+    def sc(page, entry=None):
+        return F.static_copy(page, entry or ev) if F else ""
+
+    D = "<!DOCTYPE html>"
+    first = [sc(D + "Note<html><head><title>t</title></head><body onload=\"x()\"><p>a</p></body></html>"),
+             sc(D + "<template><head></head></template><html><head></head><body><p>a</p></body></html>"),
+             sc(D + "<html><body><head></head><img src=x onerror=\"y()\"></body></html>")]
+    pin("the policy stands right after the doctype - before text, an element or a <template> the page put before "
+        "its <head> (each one closed the head, and a policy outside <head> is ignored)",
+        lambda: all(c.startswith(D + POL) for c in first), [c[:80] for c in first])
+    lead = sc("<!-- saved --><!DOCTYPE html><!--[if IE]><html class=\"ie\"><![endif]--><html><head></head></html>")
+    pin("comments and the doctype before it stay first - no quirks mode the page did not have",
+        lambda: lead.startswith("<!-- saved --><!DOCTYPE html><!--[if IE]><html class=\"ie\"><![endif]-->" + POL),
+        lead[:120])
+    metas = sc(D + "<html><head><meta content=\"0;url=a.html\" data-x=\"a>b\" http-equiv=\"refresh\">"
+               "<meta http-equiv=\"&#114;efresh\" content=\"0;url=b.html\"><meta x\"y=1 http-equiv=REFRESH content=1>"
+               "<meta http-equiv=\"Content-Security-Policy\" content=\"style-src 'none'\">"
+               "<meta name=\"description\" content=\"no http-equiv=refresh here\"></head><body><p>a</p></body></html>")
+    pin("a refresh is dropped however it is written - a quoted «>», a character reference, a quote in a name - and "
+        "so is the page's own policy; a description that only names one stays",
+        lambda: "a.html" not in metas and "b.html" not in metas and "content=1" not in metas
+        and "style-src 'none'" not in metas and "no http-equiv=refresh here" in metas, metas[-400:])
+    tail = sc(D + "<html><head></head><body><script>var a=1;</script foo><p>Levee award text</p>"
+              "<script>var b=2;</script></body></html>")
+    pin("an end tag with an attribute ends the script - the text after it stays",
+        lambda: "Levee award text" in tail and "var a" not in tail and "var b" not in tail, tail[-200:])
+    pin("the margins and their text carry !important - a page's own @page rules cannot take them",
+        lambda: "margin: 18mm 12mm 16mm 12mm !important" in first[0] and "counter(pages) !important" in first[0]
+        and "color: #000 !important" in first[0], first[0][:400])
+    rlo = sc(D + "<html><body><p>a</p></body></html>", dict(ev, final_url=URL + "/‮gnp.exe"))
+    pin("a format character in the address (U+202E reverses what follows) is printed as its percent-escape",
+        lambda: "‮" not in rlo and URL + "/%E2%80%AEgnp.exe" in rlo, rlo[:300])
+    cmd = F.command("B", "/x/c.html", "/x/c.pdf", "/x/p") if F else []
+    pin("the browser runs with no proxy and with both names of the switch that drops its own header and footer",
+        lambda: "--no-proxy-server" in cmd and "--print-to-pdf-no-header" in cmd and "--no-pdf-header-footer" in cmd,
+        cmd)
+
+    def capture_of(name, body, ctype="text/html; charset=utf-8"):
+        p = os.path.join(third, name)
+        with open(p, "wb") as fh:
+            fh.write(body.encode("utf-8") if isinstance(body, str) else body)
+        st = os.stat(p)
+        e = {"event": "add", "path": E.rel(p, root), "sha256": E.sha256_file(p), "size": st.st_size,
+             "mtime_ns": st.st_mtime_ns, "origin": "capture", "received": "2026-04-02", "at": "2026-04-02T17:05:00Z",
+             "by": "selftest", "url": URL, "final_url": URL, "captured_at": "2026-04-02T17:05:00Z",
+             "captured_local": "2026-04-02T10:05:00-07:00", "content_type": ctype}
+        E.append(root, [e])
+        return p, dict(e)
+
+    def last_copy():
+        with io.open(os.path.join(root, ".krokai", "evidence.jsonl"), encoding="utf-8") as fh:
+            got = [_json.loads(x) for x in fh if x.strip()]
+        return [r for r in got if r.get("kind") == "filing-copy"][-1]
+
+    para = "<p>The levee award goes each year to a county crew chosen by an independent board of five engineers.</p>"
+    page = D + "<html><head><title>Levee award</title></head><body><h1>Levee award</h1>" + para + "</body></html>"
+
+    def mk(e, pages=None, damaged=False, footer=False, quiet=False):
+        out = []
+
+        def run(c, timeout):
+            pdf = [x.split("=", 1)[1] for x in c if x.startswith("--print-to-pdf=")][0]
+            own = os.path.splitext(os.path.basename(c[-1]))[0]
+            if damaged or fitz is None:
+                with open(pdf, "wb") as fh:
+                    fh.write(b"%PDF-1.7\n% not a whole PDF\n")
+                return 0, "", False
+            doc = fitz.open()
+            for t in pages or [MARK + " Web address: " + URL + " " + para, "Web address: " + URL + " end"]:
+                pg = doc.new_page()
+                pg.insert_textbox(fitz.Rect(36, 36, 560, 760), t + (" file:///T/" + own + ".html" if footer else ""),
+                                  fontsize=9)
+            doc.save(pdf)
+            doc.close()
+            return 0, "", False
+        kw = {} if quiet else {"find": lambda: ("standin-browser", ""), "run": run}
+        try:
+            fn = getattr(F, "on_capture" if quiet else "make")
+            code = fn(cfg, e, printer=out.append, **kw)
+        except Exception as exc:             # noqa: BLE001 - main before K383b (R0): a red pin, not a crash
+            return None, "threw %s: %s" % (type(exc).__name__, exc)
+        return code, "\n".join(out)
+
+    if fitz is not None:
+        _p, e1 = capture_of("river_levee_a.html", page)
+        code, out = mk(e1, footer=True)
+        pin("a PDF whose pages show the copy's own file path (the browser printed its own footer) is not kept - the "
+            "static copy is, with the reason in its record", lambda: code == 4 and last_copy()["format"] == "html"
+            and "own header or footer" in (last_copy().get("why") or "") and "own header or footer" in out, out[-300:])
+        _p, e2 = capture_of("river_levee_b.html", page)
+        code, out = mk(e2, damaged=True)
+        pin("a PDF krokai cannot read is named, never a crash - the static copy is kept",
+            lambda: code == 4 and last_copy()["format"] == "html"
+            and "could not read the PDF" in (last_copy().get("why") or ""),
+            out[-300:])
+        _p, e3 = capture_of("river_levee_c.html", page)
+        code, out = mk(e3, pages=[MARK + " Web address: " + URL + " The levee award goes each year to a county crew chosen by", "Web address: " + URL])
+        pin("a copy showing fewer than nine in ten of the saved page's words gets a 🟡 line",
+            lambda: code == 0 and "🟡 it shows" in out, out[-300:])
+    if _pdfengine is not None:
+        real = _pdfengine.load
+
+        def gone():
+            raise ImportError("PyMuPDF")
+        _pdfengine.load = gone
+        try:
+            _p, e4 = capture_of("river_levee_d.html", page)
+            code, out = mk(e4)
+        finally:
+            _pdfengine.load = real
+        pin("without PyMuPDF no PDF is kept unchecked - the static copy is, and the reason says what to install",
+            lambda: code == 4 and last_copy()["format"] == "html"
+            and "PyMuPDF" in (last_copy().get("why") or ""), out[-300:])
+    _p, e5 = capture_of("river_levee_e.bin", page.encode("utf-8"), ctype="application/octet-stream")
+    out5 = []
+    try:
+        code5 = F.make(cfg, e5, printer=out5.append, find=lambda: (None, "no browser here"))
+    except Exception as exc:                 # noqa: BLE001
+        code5 = "threw %s" % type(exc).__name__
+    pin("a page capture kept by sniffing (no HTML type, «<!doctype html» in its bytes) gets its copy",
+        lambda: code5 == 4 and last_copy()["of"] == e5["sha256"], "\n".join(out5)[-300:])
+    _p, e6 = capture_of("river_levee_f.pdf", b"%PDF-1.7\n% a captured PDF\n", ctype="application/pdf")
+    code6, out6 = mk(e6, quiet=True) if F else (None, "")
+    pin("capture's hook gives a captured PDF one plain line - never a red one after a capture that succeeded",
+        lambda: code6 == 0 and "🔴" not in out6 and "no filing copy" in out6, out6)
+    here = os.getcwd()
+    out7 = []
+    try:
+        os.chdir(tmp)
+        code7 = F.make_for_path(cfg, e5["path"], printer=out7.append, find=lambda: (None, "no browser here"))
+    except Exception as exc:                 # noqa: BLE001
+        code7 = "threw %s" % type(exc).__name__
+    finally:
+        os.chdir(here)
+    pin("--filing-copy takes the path the record writes from any folder, not only from the matter's",
+        lambda: code7 == 4 and "not in the evidence record" not in "\n".join(out7), "\n".join(out7)[-300:])
 
 
 def suite_k369_sentence_end_marks(tmp):
@@ -30889,6 +31066,7 @@ def main():
         suite_k375c_capture_guards(tmp)
         suite_k375d_capture_record(tmp)
         suite_k383_filing_copy(tmp)
+        suite_k383b_filing_copy_hostile(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

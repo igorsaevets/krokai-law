@@ -992,10 +992,7 @@ def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, st
         return why, "by-hand" if "did not ask for" in why or "several" in why else ""
     body = body or b""
     mtype = _media(ctype)
-    low = body[:2048].decode("latin-1").lower()          # ASCII markers only, whatever the page's encoding
-    # B9: the media type alone decides; a missing or generic type is sniffed
-    is_html = (mtype in ("text/html", "application/xhtml+xml")
-               or (mtype in ("", "application/octet-stream") and ("<html" in low or "<!doctype html" in low)))
+    is_html = sniff_html(mtype, body)
     textual = is_html or mtype in ("text/plain", "text/xml", "application/xml") or mtype.endswith("+xml")
     # B13: decoded once and whole, in the encoding a browser would pick - a slice could end inside a character
     text = _decode(body, ctype) if textual else ""
@@ -1126,6 +1123,14 @@ def _keep(url, final, r, st, wire, cut, cfg, dest_dir, hops, robots, printer, st
             printer("   🟡 no filing copy (%s: %s) - make it later: krokai capture --filing-copy %s"
                     % (type(exc).__name__, str(exc)[:200], r_path))
     return None, None
+
+
+def sniff_html(mtype, body):
+    """B9: the media type alone decides; a missing or generic type is sniffed - the one rule capture keeps a page by
+    and its filing copy is made by (K383b: the copy refused a sniffed page capture had kept, GROKBUILD)."""
+    low = (body or b"")[:2048].decode("latin-1").lower()          # ASCII markers only, whatever the page's encoding
+    return (mtype in ("text/html", "application/xhtml+xml")
+            or (mtype in ("", "application/octet-stream") and ("<html" in low or "<!doctype html" in low)))
 
 
 def _reserve(dest_dir, name):

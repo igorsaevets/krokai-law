@@ -688,7 +688,7 @@ def cmd_capture(a):
     if not a.urls:
         print("🔴 give the page's address (http:// or https://), or --filing-copy <a page captured before>")
         return 2
-    on_kept = None if getattr(a, "no_filing_copy", False) else (lambda ev: filingcopy.make(cfg, ev))
+    on_kept = None if getattr(a, "no_filing_copy", False) else (lambda ev: filingcopy.on_capture(cfg, ev))
     return capture.capture(cfg, a.urls, to=a.to, timeout=a.timeout, keep_short=getattr(a, "keep_short", False),
                            on_kept=on_kept)
 

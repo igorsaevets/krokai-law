@@ -1442,6 +1442,13 @@ sha256; `krokai evidence` lists it under its capture. `--filing-copy <saved page
 before, `--no-filing-copy` skips it. A captured PDF gets none yet. A translation of a captured page needs the address
 and the time on its pages too - the AAO's words name the translation.
 
+A hostile page (K383b) cannot run its code in the copy or load from the web: the copy's policy stands first in the
+document, before any tag the page wrote, so the browser applies it whatever the page put before its `<head>`; a refresh
+is dropped however it is written, and the page's own policy too. A `.filing.pdf` is always one krokai read back: when
+the browser prints its own footer (the copy's file path), writes a PDF krokai cannot read, or PyMuPDF is missing, the
+static copy is kept and its record says why. Measured with Edge 159 on twelve crafted pages, with and without the
+browser's host rules.
+
 ## config
 
 `krokai/config.py` — `casefile.json`, the one file that makes the toolkit yours.
