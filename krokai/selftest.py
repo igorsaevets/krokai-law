@@ -29441,7 +29441,7 @@ IMPORT_LAYERS = (
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "aao_index", "cli", "criteria", "protocol", "questionnaire", "run")),
+    ("commands", ("__main__", "aao_index", "cli", "criteria", "protocol", "questionnaire", "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -31491,6 +31491,398 @@ def suite_k194_import_layers(tmp):
        only(q, harness=["b (line 1)"]), str(q))
 
 
+def suite_k390b2_request_list(tmp):
+    """K390b2 (2026-12-16): the document request list - one block per document the matter's category asks for (the
+    intake kit's documents, lead ones first, then one line per criterion slot the questionnaire asks about), the paths
+    a PERSON links under each, and every line's state derived from the evidence record and the disk on each run: an
+    unlinked file closes nothing, a linked file not taken in stays open, changed bytes and a link to no file are red, a
+    text of mostly non-Latin letters waits for its recorded translation and certificate, an agent's lines wait for a
+    person, and `not-needed` is the attorney's word. No line says what USCIS requires."""
+    import ast
+    import json
+    import re as _re
+    import shutil
+    import subprocess as _sp
+    from krokai import evidence as E
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai.config import load as cfg_load
+    from krokai.slots import slots_of
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k390b2")
+    quiet = lambda *a, **k: None                                                     # noqa: E731
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def matter(name):
+        root = os.path.join(base, name)
+        os.makedirs(os.path.join(root, "exhibits", "client-documents"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}, fh)
+        return root
+
+    def rfile(root):
+        return os.path.join(root, "client", "REQUESTS.md")
+
+    def read(p):
+        with io.open(p, encoding="utf-8", newline="") as fh:
+            return fh.read()
+
+    def write(p, text):
+        with io.open(p, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def put(root, name, data):
+        p = os.path.join(root, "exhibits", "client-documents", name)
+        with open(p, "wb") as fh:
+            fh.write(data.encode("utf-8") if isinstance(data, str) else data)
+        return p
+
+    def take_in(root, *names):
+        return E.add(cfg_load(root), [os.path.join(root, "exhibits", "client-documents", n) for n in names],
+                     origin="client", received="2026-12-01", apply=True, printer=quiet)
+
+    def link(root, lid, body, by):
+        p = rfile(root)
+        t, n = _re.subn(r"(\[answer %s\]\n).*?(\[end %s\]\n)by:[^\n]*" % (_re.escape(lid), _re.escape(lid)),
+                        lambda m: m.group(1) + (body + "\n" if body else "") + m.group(2) + "by:" + (" " + by if by else ""),
+                        read(p), count=1, flags=_re.S)
+        assert n == 1, lid
+        write(p, t)
+
+    def run(root):
+        out = []
+        rc = R.check(cfg_load(root), printer=out.append)
+        return rc, "\n".join(out)
+
+    def rep(root):
+        out = []
+        R.check(cfg_load(root), as_json=True, printer=out.append)
+        return json.loads(out[0])
+
+    def item(root, lid):
+        return next(it for it in rep(root)["lines"] if it["line_id"] == lid)
+
+    eng = "PASSPORT of the Republic. Surname SAMPLE, given name ALEX, born 1990. " * 3
+    cyr = "Свидетельство о рождении. Фамилия Образцов, имя Пример, дата рождения. " * 3
+
+    # -- the data
+    def _kit():
+        kit = Q.load_kit()
+        cats = set(P.available())
+        fors = {c for d in kit["documents"] for c in (d.get("for") or ())}
+        return (not Q.kit_problems(kit) and kit["revision"] >= 2 and fors <= cats
+                and all(d.get("from", "client") in Q.FROM for d in kit["documents"]), (Q.kit_problems(kit), fors - cats))
+    chk("k390b2 kit: revision 2 reads clean, each document's «for» names a category", _kit)
+
+    def _bad_kit():
+        kit = json.loads(json.dumps(Q.load_kit()))
+        docs = kit["documents"]
+        docs[0]["form"] = ["a list"]
+        docs[1]["for"] = "eb1a"
+        docs[2]["from"] = "nobody"
+        docs[3]["lead"] = "yes"
+        docs.append(dict(docs[4]))
+        bad = Q.kit_problems(kit)
+        want = ("«form» is words", "«for» is a list", "«from» is one of", "«lead» is true or false", "twice")
+        return all(any(w in b for b in bad) for w in want), bad
+    chk("k390b2 kit: a bad «form», «for», «from» or «lead» and a document twice are named", _bad_kit)
+
+    def _by_category():
+        kit = Q.load_kit()
+        ids = {c: [x["id"] for x in R.lines_for(kit, P.load(c))] for c in ("eb1a", "o1a", "eb2-niw")}
+        crit = {c: sum(1 for cr in P.load(c).get("criteria") or () for s in slots_of(P.load(c), cr["id"])
+                       if s.get("question") and not s.get("per")) for c in ("eb1a", "o1a")}
+        return (ids["eb1a"][0] == "i693" and "o1-advisory-opinion" not in ids["eb1a"]
+                and "eta9089-appendix-a" not in ids["eb1a"] and ids["o1a"][0] == "o1-advisory-opinion"
+                and "i693" not in ids["o1a"] and "eta9089-appendix-a" in ids["eb2-niw"]
+                and all(sum(1 for i in ids[c] if i.startswith("crit-")) == crit[c] and crit[c] for c in crit), ids)
+    chk("k390b2 lines: each category's documents by «for», lead ones first, one line per asked criterion slot",
+        _by_category)
+
+    def _dummy():
+        folder = os.path.join(base, "kitcopy")
+        if os.path.isdir(folder):
+            shutil.rmtree(folder)
+        shutil.copytree(P.directory(), folder)
+        kp = os.path.join(folder, Q.KIT)
+        with io.open(kp, encoding="utf-8") as fh:
+            kit = json.load(fh)
+        kit["documents"].append({"id": "dummy-doc", "label": "A dummy document", "form": "one page"})
+        with io.open(kp, "w", encoding="utf-8") as fh:
+            json.dump(kit, fh)
+        kit2, cat = Q.load_kit(folder), P.load("eb1a", folder)
+        lines = R.lines_for(kit2, cat)
+        return ("dummy-doc" in [x["id"] for x in lines]
+                and "[answer dummy-doc]" in R.render(kit2, cat, lines, today="2026-12-16"), [x["id"] for x in lines])
+    chk("k390b2 data: a document added to a copy of the kit becomes a line with no code change", _dummy)
+
+    # -- make, through the CLI
+    m1 = matter("eb1a")
+    rc_m, out_m = kro(m1, "requests", "make", "--category", "eb1a")
+    text1 = read(rfile(m1)) if os.path.isfile(rfile(m1)) else ""
+    chk("k390b2 make: `requests make --category eb1a` writes client/REQUESTS.md - header, lead line first, criteria",
+        lambda: (rc_m == 0 and R.HEAD in text1 and "intake kit revision 2" in text1 and "category eb1a" in text1
+                 and text1.index("[answer i693]") < text1.index("[answer passport]")
+                 and "[answer crit-published-material-" in text1 and "[answer o1-advisory-opinion]" not in text1
+                 and text1.count("\r") == 0, (rc_m, out_m[-300:])))
+
+    def _parse_head():
+        a, b = Q.parse(text1, head=R.HEAD), Q.parse(text1)
+        return a["category"] == "eb1a" and a["revision"] == 2 and b["category"] is None, (a["category"], b["category"])
+    chk("k390b2 parse: the request list's header is read with its own HEAD, never as a questionnaire's", _parse_head)
+
+    def _again():
+        before = read(rfile(m1))
+        out = []
+        rc = R.make(cfg_load(m1), category="eb1a", printer=out.append)
+        return rc == 1 and read(rfile(m1)) == before and "exists" in out[0], out
+    chk("k390b2 make: a second make is refused and the file keeps every byte", _again)
+
+    rc_f, out_f = kro(m1, "requests")
+    chk("k390b2 status: a fresh list exits 4 and every line reads missing",
+        lambda: (rc_f == 4 and all(it["state"] == "missing" for it in rep(m1)["lines"])
+                 and "%d open" % len(rep(m1)["lines"]) in out_f, (rc_f, out_f[:300])))
+
+    put(m1, "passport.txt", eng)
+    take_in(m1, "passport.txt")
+
+    def _unlinked():
+        rc, out = run(m1)
+        r = rep(m1)
+        return (rc == 4 and item(m1, "passport")["state"] == "missing"
+                and r["unlinked"] == ["exhibits/client-documents/passport.txt"] and "under no line" in out), r["unlinked"]
+    chk("k390b2 link: a recorded file nobody linked closes nothing - it is listed, its line stays missing", _unlinked)
+
+    link(m1, "passport", "exhibits/client-documents/passport.txt", "staff")
+    ids = [x["line_id"] for x in rep(m1)["lines"]]
+    for lid in ids:
+        if lid != "passport":
+            link(m1, lid, "none", "attorney")
+
+    def _green():
+        rc, out = run(m1)
+        it = item(m1, "passport")
+        return (rc == 0 and it["state"] == "received" and it["count"] == 1 and not it["blocks_filing"]
+                and "every line is closed" in out and not rep(m1)["unlinked"], (rc, out[-400:]))
+    chk("k390b2 green path: a linked recorded file closes its line; with the rest «none» the list exits 0", _green)
+
+    def _shape():
+        it = item(m1, "passport")
+        keys = {"id", "stage", "state", "blocks_filing", "who", "count", "what", "do"}
+        return keys <= set(it) and it["id"] == "request:passport" and it["stage"] == "intake", sorted(it)
+    chk("k390b2 json: each line is an item in the shape `krokai next` gathers (id, stage, state, blocks_filing, who, "
+        "count, what, do)", _shape)
+
+    put(m1, "diploma.txt", eng)
+    link(m1, "diploma", "exhibits/client-documents/diploma.txt", "staff")
+
+    def _not_taken():
+        rc, out = run(m1)
+        it = item(m1, "diploma")
+        return (rc == 4 and it["state"] == "linked" and it["blocks_filing"]
+                and "krokai evidence add exhibits/client-documents/diploma.txt" in it["do"]), (rc, it)
+    chk("k390b2 link: a linked file the record does not hold stays open, with its `evidence add` line", _not_taken)
+    take_in(m1, "diploma.txt")
+
+    link(m1, "cv", "exhibits/client-documents/cv.pdf", "staff")
+
+    def _no_file():
+        rc, out = run(m1)
+        return rc == 1 and item(m1, "cv")["state"] == "defect" and "cv.pdf - no such file" in out, (rc, out[:400])
+    chk("k390b2 link: a link to no file is red (exit 1)", _no_file)
+    link(m1, "cv", "none", "attorney")
+
+    def _changed():
+        put(m1, "passport.txt", eng + " altered")
+        rc, out = run(m1)
+        state = item(m1, "passport")["state"]
+        put(m1, "passport.txt", eng)
+        return rc == 1 and "CHANGED since its record" in out and state == "defect", (rc, state, out[:400])
+    chk("k390b2 bytes: a linked file whose bytes changed since its record is red", _changed)
+
+    def _restored():
+        rc, out = run(m1)
+        return rc == 0 and item(m1, "passport")["state"] == "received", (rc, out[:300])
+    chk("k390b2 bytes: the bytes restored, the line reads received again", _restored)
+
+    put(m1, "visa.jpg", b"\xff\xd8\xff\xe0" + b"0" * 64)
+    take_in(m1, "visa.jpg")
+    link(m1, "us-visa", "exhibits/client-documents/visa.jpg", "staff")
+
+    def _image():
+        rc, out = run(m1)
+        return (rc == 0 and item(m1, "us-visa")["state"] == "received"
+                and any("visa.jpg - an image file" in x for x in rep(m1)["look"])), (rc, rep(m1)["look"])
+    chk("k390b2 facts: an image file is received and listed for a person to look at - never graded", _image)
+
+    put(m1, "birth.txt", cyr)
+    take_in(m1, "birth.txt")
+    link(m1, "birth-certificate", "exhibits/client-documents/birth.txt", "staff")
+
+    def _cyr():
+        rc, out = run(m1)
+        it = item(m1, "birth-certificate")
+        return (rc == 4 and it["state"] == "incomplete"
+                and any("no translation of it is in the record" in n for n in it["notes"])), (rc, it["notes"])
+    chk("k390b2 translation: a received text of mostly non-Latin letters with no recorded translation stays open", _cyr)
+
+    put(m1, "birth-en.txt", eng)
+    take_in_t = os.path.join(m1, "exhibits", "client-documents", "birth-en.txt")
+
+    def _derived_no_cert():
+        E.derive(cfg_load(m1), take_in_t, os.path.join(m1, "exhibits", "client-documents", "birth.txt"),
+                 "translation", language="ru", apply=True, printer=quiet)
+        it = item(m1, "birth-certificate")
+        return (it["state"] == "incomplete"
+                and any("recorded with no certificate file" in n for n in it["notes"])), it["notes"]
+    chk("k390b2 translation: a translation recorded with no certificate file keeps the line open", _derived_no_cert)
+
+    def _with_cert():
+        second = put(m1, "birth-en2.txt", eng + " (second translation)")
+        put(m1, "birth-cert.txt", "I certify that I am competent to translate. " * 3)
+        E.derive(cfg_load(m1), second, os.path.join(m1, "exhibits", "client-documents", "birth.txt"),
+                 "translation", language="ru", certificate=os.path.join(m1, "exhibits", "client-documents",
+                                                                         "birth-cert.txt"), apply=True, printer=quiet)
+        rc, out = run(m1)
+        return rc == 0 and item(m1, "birth-certificate")["state"] == "received", (rc, out[:500])
+    chk("k390b2 translation: its translation recorded with a certificate file closes the line", _with_cert)
+
+    def _linked_translation():
+        link(m1, "birth-certificate", "exhibits/client-documents/birth.txt\nexhibits/client-documents/birth-en.txt",
+             "staff")
+        it = item(m1, "birth-certificate")
+        link(m1, "birth-certificate", "exhibits/client-documents/birth.txt", "staff")
+        return (it["state"] == "incomplete"
+                and any("birth-en.txt - a translation recorded with no certificate file" in n for n in it["notes"]),
+                it["notes"])
+    chk("k390b2 translation: a linked translation recorded with no certificate file keeps its line open",
+        _linked_translation)
+
+    def _words():
+        link(m1, "notices", "unavailable - the old notices were lost", "client")
+        link(m1, "marriage-certificate", "not-needed", "client")
+        link(m1, "i94", "none", "agent")
+        r = rep(m1)
+        st = {it["line_id"]: it["state"] for it in r["lines"]}
+        rc, _ = run(m1)
+        link(m1, "marriage-certificate", "not-needed", "attorney")
+        link(m1, "i94", "none", "staff")
+        rc2, _o = run(m1)
+        return (st["notices"] == "unavailable" and st["marriage-certificate"] == "unconfirmed"
+                and st["i94"] == "unconfirmed" and rc == 4 and rc2 == 0, (st, rc, rc2))
+    chk("k390b2 words: «unavailable» by the client closes; «not-needed» waits for the attorney; an agent's word waits",
+        _words)
+
+    def _agent_link():
+        link(m1, "employer-letter", "exhibits/client-documents/diploma.txt", "agent")
+        rc, out = run(m1)
+        it = item(m1, "employer-letter")
+        two = any("stands under 2 lines" in x for x in rep(m1)["look"])
+        link(m1, "employer-letter", "none", "attorney")
+        return rc == 4 and it["state"] == "unconfirmed" and "linked by an agent" in " ".join(it["notes"]) and two, (
+            rc, it["notes"])
+    chk("k390b2 who: a link an agent wrote waits for a person; a file under two lines is listed", _agent_link)
+
+    def _empty_by():
+        link(m1, "internal-passport", "exhibits/client-documents/passport.txt", "")
+        rc, out = run(m1)
+        link(m1, "internal-passport", "none", "attorney")
+        return rc == 1 and "«by:» names nobody" in out, (rc, out[:300])
+    chk("k390b2 who: lines written under an empty «by:» are red", _empty_by)
+
+    def _questionnaire_join():
+        m3 = matter("joined")
+        Q.make(cfg_load(m3), category="eb1a", printer=quiet)
+        qp = os.path.join(m3, "client", "QUESTIONNAIRE.md")
+        write(qp, read(qp).replace("[answer name-latin]\n\n[end name-latin]\nby:",
+                                   "[answer name-latin]\nSAMPLE ALEX\n[end name-latin]\nby: S1", 1))
+        rc0 = R.make(cfg_load(m3), printer=quiet)                                    # the category from its header
+        it = item(m3, "passport")
+        rc, out = run(m3)
+        return (rc0 == 0 and it["written"] == 1 and len(it["shows"]) == 4
+                and "the questionnaire has 1 of its 4 answer(s) written" in out), (rc0, it["written"], it["shows"])
+    chk("k390b2 one model: a line counts the questionnaire answers its document shows; make takes the category from "
+        "the questionnaire's header", _questionnaire_join)
+
+    def _update_crlf():
+        m4 = matter("update")
+        R.make(cfg_load(m4), category="eb1a", printer=quiet)
+        t = read(rfile(m4))
+        t = _re.sub(r"### i693 .*?\nby:\n\n", "", t, count=1, flags=_re.S).replace("\n", "\r\n")
+        write(rfile(m4), t)
+        with open(rfile(m4), "rb") as fh:
+            old = fh.read()
+        rc0, out0 = run(m4)
+        if not (rc0 == 1 and rep(m4)["missing_blocks"] == ["i693"] and "lines this file lacks" in out0):
+            return False, ("the deleted line was not named", rc0, out0[:300])
+        out = []
+        rc = R.make(cfg_load(m4), update=True, printer=out.append)
+        with open(rfile(m4), "rb") as fh:
+            new = fh.read()
+        add = new[len(old):]
+        rc2, _o = run(m4)
+        return (rc == 0 and new.startswith(old) and b"[answer i693]" in add and b"\r\n" in add
+                and add.count(b"\n") == add.count(b"\r\n") and rc2 == 4 and not rep(m4)["missing_blocks"]), (rc, out)
+    chk("k390b2 update: a deleted line is named (exit 1); `make --update` appends it and keeps every byte (CRLF kept)",
+        _update_crlf)
+
+    def _unknown_id():
+        m5 = matter("unknown")
+        R.make(cfg_load(m5), category="eb1a", printer=quiet)
+        with io.open(rfile(m5), "a", encoding="utf-8", newline="") as fh:
+            fh.write("\n[answer no-such-document]\nexhibits/client-documents/x.pdf\n[end no-such-document]\nby: staff\n")
+        rc, out = run(m5)
+        return rc == 1 and "no-such-document: no line of this list has this id" in out, (rc, out[:300])
+    chk("k390b2 lines: a block whose id names no line of the list is red", _unknown_id)
+
+    def _no_advice():
+        kit = Q.load_kit()
+        texts = [text1, out_m, out_f, run(m1)[1]]
+        for c in ("o1a", "eb2-niw", "eb1b", "o1b-arts"):
+            cat = P.load(c)
+            texts.append(R.render(kit, cat, R.lines_for(kit, cat), today="2026-12-16"))
+        bad = [w for w in ("required by uscis", "uscis requires", "you must", "eligib") for t in texts if w in t.lower()]
+        return not bad, bad
+    chk("k390b2 wording: no list or console line says «required by USCIS», «USCIS requires», «you must» or «eligible»",
+        _no_advice)
+
+    def _no_shadow():
+        pkg = os.path.join(repo, "krokai")
+        stems = {f[:-3] for f in os.listdir(pkg) if f.endswith(".py")}
+        tops = set()
+        for f in os.listdir(pkg):
+            if not f.endswith(".py"):
+                continue
+            with io.open(os.path.join(pkg, f), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for nd in ast.walk(tree):
+                if isinstance(nd, ast.Import):
+                    tops |= {a.name.split(".")[0] for a in nd.names}
+                elif isinstance(nd, ast.ImportFrom) and not nd.level and nd.module:
+                    tops.add(nd.module.split(".")[0])
+        clash = sorted((stems & tops) - {"krokai"})
+        return "requests" not in stems and "requests" in tops and not clash, clash
+    chk("k390b2 names: no module of the package bears the name of a module it imports (a krokai/requests.py would "
+        "replace the HTTP library when the package folder runs as a script)", _no_shadow)
+
+
 def suite_k390_questionnaire(tmp):
     """K390 (2026-12-16): the client questionnaire - every answer between fixed [answer] / [end] lines, a session line
     per conversation (who spoke, who typed, the channel, the day, the language), the base parts from krokai's kit data
@@ -31929,6 +32321,7 @@ def main():
         suite_k383e_static_copy_tokenizer(tmp)
         suite_k376_published_material_slots(tmp)
         suite_k390_questionnaire(tmp)
+        suite_k390b2_request_list(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

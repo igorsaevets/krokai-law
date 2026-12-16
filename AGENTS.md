@@ -138,6 +138,15 @@ questionnaire make --category <id>
                            day, language). `questionnaire` alone checks it: broken lines,
                            dates it cannot read, answers no session gave, required ones
                            empty. krokai writes no answer; --update adds missing blocks
+requests make [--category <id>]
+                           the document request list (client/REQUESTS.md): one block per
+                           document the category asks for, then one per criterion slot;
+                           under each a person writes the path of each file received (or
+                           none / unavailable / not-needed) and «by:». `requests` alone:
+                           each line's state from the evidence record - missing, linked
+                           but not taken in, received, something to finish (a non-Latin
+                           text with no recorded translation), a link to fix. krokai never
+                           links a file itself; no line says what USCIS requires
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

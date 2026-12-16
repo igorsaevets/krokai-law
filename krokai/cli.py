@@ -720,6 +720,17 @@ def cmd_questionnaire(a):
                    as_json=getattr(a, "json", False))
 
 
+def cmd_requests(a):
+    """K390b2: `krokai requests [make | check]` - the document request list (krokai/request_list.py)."""
+    from .config import load
+    from . import request_list as R
+    cfg = load(getattr(a, "dir", None))
+    if getattr(a, "requests_cmd", None) == "make":
+        return R.make(cfg, category=a.category, path=a.file, update=a.update)
+    return R.check(cfg, path=getattr(a, "file", None), category=getattr(a, "category", None),
+                   as_json=getattr(a, "json", False))
+
+
 def cmd_facts(a):
     """`krokai facts` with no subcommand: the bank's entries, one line each (id, exhibit, page, layer)."""
     from .config import load
@@ -2553,6 +2564,34 @@ def build_parser():
     q.add_argument("--category", metavar="ID", default=argparse.SUPPRESS, help="read it as this category's")
     q.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="the report as JSON")
     q.set_defaults(fn=cmd_questionnaire)
+
+    # K390b2: the document request list - one block per document, the files a person links, states from the record
+    p = common(sub.add_parser(
+        "requests", help="the document request list (client/REQUESTS.md): `make` writes one block per document the "
+                         "matter's category asks for (the intake kit's documents, then one line per criterion slot); "
+                         "a person writes under each the paths of the files received, or none / unavailable / "
+                         "not-needed. Alone or `check`: each line's state from the evidence record and the disk - "
+                         "missing, linked but not taken in, received, something to finish, a link to fix. It never "
+                         "links a file itself"))
+    p.add_argument("--file", metavar="FILE", help="the request list (default: client/REQUESTS.md)")
+    p.add_argument("--category", metavar="ID", help="read it as this category's (default: its header line)")
+    p.add_argument("--json", action="store_true", help="print the report as JSON, one item per line")
+    p.set_defaults(fn=cmd_requests)
+    rsub = p.add_subparsers(dest="requests_cmd")
+    q = bank_common(rsub.add_parser(
+        "make", help="write the request list for a category (refused when the file exists); --update appends the "
+                     "lines the file lacks and changes none of its lines"))
+    q.add_argument("--category", metavar="ID", help="a category id (default: the questionnaire's, then the petition "
+                                                     "workspace's) - `krokai library --category` lists them")
+    q.add_argument("--file", metavar="FILE", help="where (default: client/REQUESTS.md)")
+    q.add_argument("--update", action="store_true", help="add the lines the file lacks, at its end")
+    q.set_defaults(fn=cmd_requests)
+    q = bank_common(rsub.add_parser(
+        "check", help="exit 0 every line closed, 1 a line or a link to fix, 3 no file, 4 lines still open"))
+    q.add_argument("--file", metavar="FILE", default=argparse.SUPPRESS, help="the request list")
+    q.add_argument("--category", metavar="ID", default=argparse.SUPPRESS, help="read it as this category's")
+    q.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="the report as JSON")
+    q.set_defaults(fn=cmd_requests)
 
     # K375: a third-party web page kept as served, with its provenance
     p = common(sub.add_parser(

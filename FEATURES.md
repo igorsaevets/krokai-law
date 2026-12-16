@@ -1386,6 +1386,22 @@ required answers still empty - exit 0 complete, 1 to fix, 3 no file, 4 required 
 answers and sessions. `make --update` appends the question blocks a file lacks and changes none of its bytes. krokai
 writes no answer.
 
+## requests
+
+`krokai requests make [--category <id>]` writes the document request list, `client/REQUESTS.md` (K390b2): one block
+per document the category asks for - the intake kit's documents (`petitions/_intake-kit.json`: «form», «for», «when»,
+«lead», «from», «rule»), the ones gathered early first, then one line per criterion slot the questionnaire asks about.
+The category comes from `--category`, the questionnaire's header or the petition workspace. A person writes under each
+block the path of each file received (relative to the matter), or `none` / `unavailable` / `not-needed`, and `by:`
+(attorney, staff, client or agent). `krokai requests` (or `check`) derives each line's state from the evidence record
+(`.krokai/evidence.jsonl`) and the disk: missing, linked but not taken in, received, received with something to finish
+(no recorded translation of a text in mostly non-Latin letters, a translation with no certificate file), waiting for
+a person, or red (a link to no file, bytes changed since their record, a broken pair of lines, an id the list does not
+have). It lists image files, PDFs with no text layer, picture pages, a file under two lines and recorded client files
+under no line; it counts the questionnaire answers each document shows. Exit 0 every line closed, 1 to fix, 3 no file,
+4 open; `--json` gives one item per line. `make --update` appends the lines a file lacks and changes none of its bytes.
+krokai links no file to a line itself and says nothing about what USCIS requires.
+
 ## capture
 
 `krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server

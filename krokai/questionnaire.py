@@ -128,6 +128,7 @@ def kit_problems(kit):
     if not isinstance(kit.get("revision"), int):
         out.append("revision: a whole number, raised whenever a question is added")
     docs = {d.get("id") for d in kit.get("documents") or () if isinstance(d, dict) and d.get("id") and d.get("label")}
+    out += document_problems(kit)
     seen = set()
     secs = kit.get("sections")
     if not isinstance(secs, list) or not secs:
@@ -155,6 +156,38 @@ def kit_problems(kit):
                 if i in seen:
                     out.append("id %s twice" % i)
                 seen.add(i)
+    return out
+
+
+FROM = ("client", "team")
+
+
+def document_problems(kit):
+    """K390b2: the documents' own data - they are the lines of the request list (krokai/request_list.py) as well as the
+    «shown by» of the questions. [] when nothing is wrong."""
+    out, seen = [], set()
+    docs = kit.get("documents")
+    if not isinstance(docs, list) or not docs:
+        return ["documents: none"]
+    for d in docs:
+        if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not _ID.match(d["id"]):
+            out.append("a document needs an id of lower-case letters, digits and dashes (no all-digit part)")
+            continue
+        w = "document %s" % d["id"]
+        if d["id"] in seen:
+            out.append("%s twice" % w)
+        seen.add(d["id"])
+        if not isinstance(d.get("label"), str) or not d["label"].strip():
+            out.append("%s: no «label»" % w)
+        for key in ("form", "when", "rule"):
+            if key in d and (not isinstance(d[key], str) or not d[key].strip() or len(d[key]) > ASK_CAP):
+                out.append("%s: «%s» is words, at most %d characters" % (w, key, ASK_CAP))
+        if "for" in d and (not isinstance(d["for"], list) or not d["for"] or not all(isinstance(c, str) for c in d["for"])):
+            out.append("%s: «for» is a list of category ids" % w)
+        if "lead" in d and not isinstance(d["lead"], bool):
+            out.append("%s: «lead» is true or false" % w)
+        if "from" in d and d["from"] not in FROM:
+            out.append("%s: «from» is one of %s" % (w, ", ".join(FROM)))
     return out
 
 
@@ -321,9 +354,11 @@ def _fields(s):
     return out
 
 
-def parse(text):
+def parse(text, head=None):
     """{"answers": {id: {"text", "line", "by", "by_line"}}, "sessions": {id: {...}}, "problems": [(line, reason)],
-    "revision": the highest kit revision the file names, "category"} - never raises."""
+    "revision": the highest kit revision the file names, "category"} - never raises. `head`: the words of the header
+    line that names the revision and the category (default this module's HEAD; the request list has its own, K390b2)."""
+    head = head or HEAD
     lines = text.split("\n")
     lines = [ln[:-1] if ln.endswith("\r") else ln for ln in lines]
     answers, sessions, probs = {}, {}, []
@@ -370,7 +405,7 @@ def parse(text):
                     probs.append((n, "session %s twice (lines %d and %d)" % (sid, sessions[sid]["line"], n)))
                 else:
                     sessions[sid] = dict(f, line=n)
-            elif HEAD in ln:
+            elif head in ln:
                 km, cm = _KITLINE.search(ln), _CATLINE.search(ln)
                 if km:
                     rev = max(rev or 0, int(km.group(1)))

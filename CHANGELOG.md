@@ -13,6 +13,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The document request list - `krokai requests make | check`** (K390b2). The questionnaire asks the client the
+  facts; nothing yet said which documents the team asks for, in what form, and which have arrived - the step where
+  practices lose a back side, a page, a certified translation, or a request that sat for weeks unseen.
+  `requests make` writes `client/REQUESTS.md` from krokai's data: one block per document the matter's category asks
+  for (the intake kit's documents, those gathered early first, then one line per criterion slot the questionnaire asks
+  about), each with how the team wants it, when it applies and the questionnaire answers it shows. Between a block's
+  fixed lines a person writes the path of each file received, or one word - `none`, `unavailable`, `not-needed` -
+  and `by:` says who wrote them. `krokai requests` derives every line's state on each run from the evidence record
+  and the disk: missing; linked but not taken in (with its `evidence add` line); received; received with something to
+  finish (a text of mostly non-Latin letters with no translation in the record, a translation recorded with no
+  certificate file); waiting for a person (an agent's lines, a `not-needed` not written by the attorney's side); a link
+  to no file or bytes changed since their record (red). An image file, a PDF with no text layer and picture pages are
+  listed for a person, never graded; a recorded client file under no line is listed - krokai never links a file
+  itself. Exit 0 every line closed, 1 to fix, 3 no file, 4 lines open; `--json` gives each line as an item (id, stage,
+  state, blocks_filing, who, count, what, do). No line says what USCIS requires: which documents a filing needs is the
+  attorney's decision, and the header says the list is the team's working material. The intake kit's revision 2 adds
+  the documents' request data and three documents (the O-1 advisory opinion, the ETA-9089 pages of a national interest
+  waiver, Form I-693), each rule address re-read at its source.
 - **The client questionnaire - `krokai questionnaire make | check`** (K390). A new matter started empty: nothing told
   the team, or the AI agent working as its paralegal, what to ask the client. `questionnaire make --category <id>`
   writes `client/QUESTIONNAIRE.md`: the base parts (the matter as the attorney records it, the name in every spelling
