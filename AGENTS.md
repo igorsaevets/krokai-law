@@ -60,6 +60,11 @@ check --filing             the FILING decision as the exit code (or «decision_p
                            never a pass either: no quotation in tier A (the letter kept
                            in research/) or an exhibit cited with no file -> 4; a filed
                            .pdf with no .docx / .md / .txt of its name beside it -> 3.
+                           Each pass is counted by the file that holds it (a client
+                           original, a translation, a file an agent saved ...); a pass
+                           only on an agent's or an unknown file, and a clean law
+                           verdict on a law file no krokai download recorded, are named
+                           with what to do - never in the exit code.
                            Every check prints both decisions; `close --filing` gates [9]
                            on the recorded one
 check --judge <channel>    opt-in: an HTTP channel's model reads each clean filed

@@ -84,8 +84,8 @@ from . import __version__
 from . import pincite as pin_mod
 from .verdicts import CLEAN, DANGEROUS, UNCHECKABLE
 
-__all__ = ["PROFILES", "EVIDENCE", "DO", "tier_of", "exhibit_answer", "profile_of", "decide", "both", "do_of", "record",
-           "console_lines", "do_lines", "report_md", "build", "row_class", "row_decides", "to_do"]
+__all__ = ["PROFILES", "EVIDENCE", "DO", "LOOK", "tier_of", "exhibit_answer", "profile_of", "decide", "both", "do_of",
+           "record", "console_lines", "do_lines", "report_md", "build", "row_class", "row_decides", "to_do", "rests_on"]
 
 PROFILES = ("compat", "filing")
 # `run.miss_kind`'s two evidence kinds begin so (K179b: attached to an exhibit / no legal citation anywhere near it) -
@@ -120,6 +120,9 @@ LABEL = {
     "nothing_filed": "filing with nothing krokai examined: no quotation of 45+ characters in a tier A document (its "
                      "own bank, queue and register aside)",
     "unread": "documents in tiers A+B not read",                  # K400: do_lines and result.json «to_do» share it
+    "passed_agent": "evidence quotations that passed only on a file an agent saved",
+    "passed_unknown": "evidence quotations that passed only on a file of unknown origin",
+    "law_unrecorded": "clean law verdicts on a law file no krokai download recorded",
 }
 WHERE = {                                     # the REPORT.md section that lists each one
     "law": "the verdict sections below", "evidence": "«Asked of its exhibit»",
@@ -131,6 +134,7 @@ WHERE = {                                     # the REPORT.md section that lists
     "evidence_unrecorded": "this section, below", "evidence_changed": "this section, below",
     "exhibit_no_file": "this section, below", "nothing_filed": "this section, below",
     "unread": "«NOT READ», above the verdict table",
+    "passed_agent": "this section, below", "passed_unknown": "this section, below", "law_unrecorded": "this section, below",
 }
 # 🔴 K346: what to do about each count - ONE home for every surface that shows the count: the console's «what to do»
 # lines (`do_lines`), result.json's decision («do» beside each profile's counts, `record`) and REPORT.md's «Decision».
@@ -173,7 +177,27 @@ DO = {
                        "`krokai check-exhibits` lists every reference",
     "nothing_filed": "keep the letter you file in tier A (the «case» folder) as .docx, .md or .txt - a filing that "
                      "quotes nothing gets no verdict from krokai",
+    "passed_agent": "a pass proves the words are in a file an agent (a model or an assistant) saved, not that this file "
+                    "is the document filed as the exhibit - compare it with that document, or take the document itself "
+                    "in (`krokai evidence add <file> --origin client|third-party --apply`) and check again",
+    "passed_unknown": "a pass proves the words are in the file, not where the file came from - when you know who "
+                      "brought it, record that: `krokai evidence delete <file> --why \"origin known\" --apply`, then "
+                      "`krokai evidence add <file> --origin client|third-party|agent --apply`",
+    "law_unrecorded": "no krokai download recorded these law files (`krokai dates`: «no record») - a verdict proves the "
+                      "words are in the file, not that the file is the law as published: download each through krokai "
+                      "(`krokai library --suggest-fetches`; `krokai fetch <url>`, then `krokai intake`; an AAO "
+                      "decision: `krokai fetch-aao <id>`), move the hand-placed copy out of «law», and check again",
 }
+# 🔴 K414 (K397's reviewer f52, item 1 (b) and (c)): what the filing decision's passes and clean law verdicts REST ON -
+# counted and named on every surface, never in the exit code. Since K388 an evidence quotation passes under filing only
+# on a file the evidence record holds with its bytes - of any origin: an assistant's own text taken in with `--origin
+# agent` passed exactly like a client's original, and no line said which (measured on main: «2 evidence quotation(s)
+# passed», one of them on an agent's note). A law file typed into «law» by hand gave VERIFIED while `krokai dates` said
+# «no record». Why never gated: a pass on an agent's file can be right (a page it saved IS the exhibit), and the two
+# real-matter copies measured hold no law file a krokai download recorded - 293 of 293 clean law verdicts on each
+# (private record K414) - while no command takes an existing law file into the register: a gate would be a wall of
+# NOT CHECKED with one way out, downloading the whole library again. Each count carries what to do (`DO`).
+LOOK = ("passed_agent", "passed_unknown", "law_unrecorded")
 
 
 def tier_of(row):
@@ -271,10 +295,19 @@ def decide(res, profile="compat"):
     nc = {k: 0 for k in NOT}
     passed = 0
     held = _held(res) if profile == "filing" else None             # K388
+    origin_of = _origin_of(res) if profile == "filing" else None   # K414: None for a scan written before it
     named = {"unrecorded": [], "changed": []}
+    by, look, look_files, law_rec = {}, {}, {k: [] for k in LOOK}, {}
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
             continue
+        if profile == "filing" and row_class(r) == "law" and r.get("verdict") in CLEAN and r.get("law_record"):
+            law_rec[r["law_record"]] = law_rec.get(r["law_record"], 0) + 1          # K414 (c): never gated
+            if r["law_record"] == "none":
+                look["law_unrecorded"] = look.get("law_unrecorded", 0) + 1
+                wf = (r.get("where") or "").replace(os.sep, "/")
+                if wf and wf not in look_files["law_unrecorded"]:
+                    look_files["law_unrecorded"].append(wf)
         why_fix, why_not, ok = _judge(r, profile, held, not_own_words)
         for a in ("unrecorded", "changed"):                          # K388: the files are named beside the count
             if "evidence_" + a in why_not:
@@ -290,6 +323,14 @@ def decide(res, profile="compat"):
             nc[why_not[0]] += 1
         elif ok:
             passed += 1
+            if origin_of:                                            # K414 (b): what the pass rests on, never gated
+                code, files = rests_on(r, held, origin_of)
+                if code:
+                    by[code] = by.get(code, 0) + 1
+                    k = {"agent": "passed_agent", "unknown": "passed_unknown"}.get(code)
+                    if k:
+                        look[k] = look.get(k, 0) + 1
+                        look_files[k] += [f for f in files if f not in look_files[k]]
     fix["fact"] = _facts_red(res)
     if profile == "filing":
         fix["eoir"], fix["placeholder"], fix["marker"] = _eoir_differs(res), _placeholders(res), _markers(res)
@@ -311,6 +352,10 @@ def decide(res, profile="compat"):
         out["unread_files"] = unread_files[:SHOWN]
         out["exhibits_no_file"] = missing[:SHOWN]
         out["evidence_files"] = {k: sorted(v)[:SHOWN] for k, v in named.items() if v}       # K388
+        out["passed_by"] = by                                                                # K414
+        out["look"] = {k: look[k] for k in LOOK if look.get(k)}
+        out["look_files"] = {k: sorted(v)[:SHOWN] for k, v in look_files.items() if v}
+        out["law_records"] = law_rec
     return out
 
 
@@ -378,13 +423,50 @@ def row_decides(res):
     «outside» - a tier C or D row, never decided."""
     from .verify import not_own_words
     held = _held(res)
+    origin_of = _origin_of(res)
     out = []
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
             out.append({p: dict(OUTSIDE) for p in PROFILES})
             continue
-        out.append({p: _decided(*_judge(r, p, held if p == "filing" else None, not_own_words)) for p in PROFILES})
+        dd = {p: _decided(*_judge(r, p, held if p == "filing" else None, not_own_words)) for p in PROFILES}
+        if origin_of and dd["filing"]["counts"] == "passed":                     # K414: what the pass rests on
+            dd["filing"]["rests_on"] = rests_on(r, held, origin_of)[0]
+        out.append(dd)
     return out
+
+
+def _origin_of(res):
+    """🔴 K414: exhibit file -> its `evidence.PROVENANCE` word, from the evidence scan's «provenance»; None when the scan
+    holds none - a result.json written before K414 claims no origin."""
+    from .evidence import PROVENANCE
+    ev = res.get("evidence")
+    prov = ev.get("provenance") if isinstance(ev, dict) else None
+    if not isinstance(prov, dict):
+        return None
+    m = {_pkey(p): (c if c in PROVENANCE else "unknown") for p, c in prov.items()}
+    return lambda f: m.get(_pkey(f), "unknown")
+
+
+def rests_on(row, held, origin_of):
+    """K414: (word, files) - what an evidence row's filing pass rests on: the best `evidence.PROVENANCE` word among the
+    files that hold its words clean and that the record holds with their bytes (`held` «ok»), and the files with that
+    word. (None, []) when there is no such file."""
+    from .evidence import PROVENANCE
+    best, files = None, []
+    for x in row.get("exhibit") or ():
+        if x.get("state") != "compared" or x.get("verdict") not in CLEAN:
+            continue
+        for fp in x.get("held_by") or [x.get("file")]:
+            fp = (fp or "").replace(os.sep, "/")
+            if not fp or held(fp) != "ok":
+                continue
+            c = origin_of(fp)
+            if best is None or PROVENANCE.index(c) < PROVENANCE.index(best):
+                best, files = c, [fp]
+            elif c == best and fp not in files:
+                files.append(fp)
+    return best, files
 
 
 def _filed_site(row):
@@ -483,6 +565,7 @@ def do_of(d):
     out.update((k, DO[k]) for k in NOT if (d.get("not") or {}).get(k))
     if d.get("unread"):
         out["unread"] = DO["unread"]
+    out.update((k, DO[k]) for k in LOOK if (d.get("look") or {}).get(k))        # K414: never gated, still an action
     return out
 
 
@@ -502,9 +585,30 @@ def _pl(n, one, many=None):
     return "%d %s" % (n, one if n == 1 else (many or one + "s"))
 
 
-def passed_words(n):
-    """One wording for every surface (`check`, `close` [9]): the evidence quotations the filing profile let pass."""
-    return "%d evidence quotation(s) passed - their own exhibit holds them" % n
+# K414: what a pass rests on, in words (singular, plural) - one per `evidence.PROVENANCE` word
+PASSED_IN = {"client": ("a client original", "client originals"),
+             "third-party": ("a third-party original", "third-party originals"),
+             "capture": ("a page krokai captured", "pages krokai captured"),
+             "label": ("a labelled copy", "labelled copies"),
+             "filing-copy": ("a capture's filing copy", "captures' filing copies"),
+             "redaction": ("a redacted copy", "redacted copies"),
+             "translation": ("a translation", "translations"),
+             "excerpt": ("an excerpt", "excerpts"),
+             "ocr": ("an OCR text", "OCR texts"),
+             "other": ("another file made from an original", "other files made from an original"),
+             "agent": ("a file an agent saved", "files an agent saved"),
+             "unknown": ("a file of unknown origin", "files of unknown origin")}
+
+
+def passed_words(n, by=None):
+    """One wording for every surface (`check`, `close` [9]): the evidence quotations the filing profile let pass - and
+    (K414) what they rest on, best first, when the decision counted it (`passed_by`)."""
+    from .evidence import PROVENANCE
+    s = "%d evidence quotation(s) passed - their own exhibit holds them" % n
+    by = {k: v for k, v in (by or {}).items() if isinstance(v, int) and v > 0}
+    if n and by:
+        s += ": " + ", ".join("%d in %s" % (by[c], PASSED_IN.get(c, (c, c))[by[c] != 1]) for c in PROVENANCE if c in by)
+    return s
 
 
 def _parts(d, which):
@@ -523,17 +627,19 @@ def console_lines(dec):
             lines.append("   for a human: " + _parts(c, "fix"))
         lines.append("filing profile (`check --filing` makes it the exit code): %d to fix, %d not checked, %s not "
                      "read; %s - REPORT.md «Decision»"
-                     % (f["to_fix"], f["not_checked"], _pl(f["unread"], "document"), passed_words(f["passed"])))
+                     % (f["to_fix"], f["not_checked"], _pl(f["unread"], "document"),
+                        passed_words(f["passed"], f.get("passed_by"))))
         return lines + strict_lines(dec.get("strict_address"))
     mark = "✅" if not f["code"] else "🔴"
     lines = ["\n%s decision - profile filing (the exit code): %d to fix, %d not checked, %s not read; %s"
-             % (mark, f["to_fix"], f["not_checked"], _pl(f["unread"], "document"), passed_words(f["passed"]))]
+             % (mark, f["to_fix"], f["not_checked"], _pl(f["unread"], "document"),
+                passed_words(f["passed"], f.get("passed_by")))]
     if f["to_fix"]:
         lines.append("   to fix: " + _parts(f, "fix"))
     if f["not_checked"]:
         lines.append("   not checked: " + _parts(f, "not"))       # K346: what to do follows in `do_lines`, once
 
-    lines += _named(f, "   ")
+    lines += _named(f, "   ", short=True)
     if any(k in f["fix"] for k in ("pincite", "zone", "eoir", "placeholder", "marker")):
         lines.append("   (a line above that says «never in the exit code» describes the default profile - under filing "
                      "what this block lists counts)")
@@ -554,19 +660,20 @@ def do_lines(dec):
     c, f = dec.get("compat") or {}, dec.get("filing") or {}
     shown = (("compat", c), ("filing", f)) if dec.get("profile") != "filing" else (("filing", f),)
     rows = []
-    for k in list(FIX) + list(NOT) + ["unread"]:
-        n = [(name, (d.get("unread") if k == "unread" else (d.get("fix") or {}).get(k) or (d.get("not") or {}).get(k))
-              or 0) for name, d in shown]
+    for k in list(FIX) + list(NOT) + ["unread"] + list(LOOK):
+        n = [(name, (d.get("unread") if k == "unread" else (d.get("fix") or {}).get(k) or (d.get("not") or {}).get(k)
+                     or (d.get("look") or {}).get(k)) or 0) for name, d in shown]
         n = [(name, x) for name, x in n if x]
         if n:
             what = LABEL[k]
-            rows.append("   %s (%s): %s" % (what, " · ".join("%s %d" % nx for nx in n), DO[k]))
+            rows.append("   %s (%s%s): %s" % (what, " · ".join("%s %d" % nx for nx in n),
+                                              ", never in the exit code" if k in LOOK else "", DO[k]))
     return [DO_HEAD] + rows if rows else []
 
 
-def _named(f, ind):
+def _named(f, ind, short=False):
     """K332: the files and exhibit ids behind the filing decision's counts, by name (the counts are whole, the names
-    stop at SHOWN)."""
+    stop at SHOWN; `short` - the console - names the first five of a K414 list)."""
     out = []
     if f.get("unread_files"):
         out.append(ind + "not read: %s - a document of tiers A+B `check` did not read is never a pass under filing; "
@@ -580,6 +687,14 @@ def _named(f, ind):
     if ef.get("changed"):
         out.append(ind + "held clean only by a file whose bytes differ from its line in the evidence record: %s"
                    % ", ".join(ef["changed"]))
+    lf = f.get("look_files") or {}
+    for k in LOOK:                                     # K414: what the passes and the clean law verdicts rest on
+        n = (f.get("look") or {}).get(k)
+        if n:
+            names = list(lf.get(k) or [])
+            more = (" ... (the first %d named in REPORT.md «Decision»)" % len(names) if short and len(names) > 5
+                    else " ..." if len(names) >= SHOWN else "")
+            out.append(ind + "%s: %d - %s%s" % (LABEL[k], n, ", ".join(names[:5] if short else names), more))
     if (f.get("not") or {}).get("nothing_filed"):
         fd = f.get("filed") or {}
         out.append(ind + "tier A holds %s other than krokai's own bank, queue and register, and no quotation krokai "
@@ -611,6 +726,13 @@ def report_md(dec):
           "| documents in tiers A+B not read | %d | %d |" % (f["unread"], c["unread"]),
           "| evidence quotations their own exhibit holds clean - pass | %d | - |" % f["passed"],
           "| exit code where the profile gates | %d | %d |" % (f["code"], c["code"]), ""]
+    if f.get("passed") and f.get("passed_by"):                                  # K414: what the passes rest on
+        md += ["Under filing, %s." % passed_words(f["passed"], f["passed_by"]), ""]
+    if f.get("look"):
+        md.append("Under filing, to read - never in the exit code:")
+        md += ["* %s: %d - listed in %s - what to do: %s" % (LABEL[k], f["look"][k], WHERE[k], DO[k])
+               for k in LOOK if f["look"].get(k)]
+        md.append("")
     for name, d in (("filing", f), ("compat", c)):
         for which, head in (("fix", "to fix"), ("not", "not checked")):
             if d[which]:

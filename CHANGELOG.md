@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   substring no suite holds runs nothing and exits 2. The full run now ends with its slowest suites.
 
 ### Changed
+- **The filing decision says what its passes rest on** (K414). Each evidence quotation that passes under `check
+  --filing` is counted by the file that holds it - a client or third-party original, a page krokai captured, a
+  labelled copy, a translation, an OCR text, a file an agent saved, a file of unknown origin (a file made from an
+  agent's or an unknown original counts as that origin) - on the decision line, REPORT.md «Decision», `close` [9]
+  and result.json («passed_by», each passed row's «rests_on»). Passes only on an agent's or an unknown file, and
+  clean law verdicts on a law file no krokai download recorded (each law row's new «law_record»: fetched / index
+  / none), are named with what to do («look», «look_files», «do») - never in the exit code: on two real-matter
+  copies every clean law verdict rested on such a file, and no command yet takes an existing law file in.
 - **`check`'s advisories come from one table** (K402). `run.ADVISORY_TABLE` holds each advisory beside the verdicts
   once - its scan, its console lines (kept in result.json «advice»), its REPORT.md section, its result.json key and
   its place on each surface - where one was wired by hand in several places of `run.py`. Nothing a user reads

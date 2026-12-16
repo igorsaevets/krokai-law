@@ -1568,6 +1568,15 @@ the Policy Manual history - are rows of `run.ADVISORY_TABLE`: a scan, console li
 result.json form and a slot on each surface. A new advisory is one row and its module, and the console, REPORT.md
 and result.json cannot disagree about it (K346 was a whole item because one surface lacked what another had).
 
+**What a pass rests on** (K414). Under `check --filing` an evidence quotation passes on a file the evidence
+record holds with its bytes (K388) - of any origin. The decision now counts the passes by that file (a client
+original, a translation, an OCR text, a file an agent saved, one of unknown origin ...) and names the ones
+resting only on an agent's or an unknown file, and the clean law verdicts resting on a law file no krokai
+download recorded - each with what to do, never in the exit code. Measured before: a fixture matter's `check
+--filing` passed a quotation held only by an agent's note with the same line as one held by a client's
+certificate; two real-matter copies held 293 clean law verdicts each, every one on a law file with no
+download record.
+
 ---
 
 ## run and report

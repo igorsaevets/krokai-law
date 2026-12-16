@@ -31,7 +31,7 @@ SCHEMA = 1
 # `subsections` writes a subsection's path («(h)(3)(i)») under it; NOT «to»: a site's `attached.to` is «exhibit».
 PATH_KEYS = ("file", "where", "decider", "expected_files", "in", "held_by", "own_files", "corpus_derived",
              "corpus_no_text_layer", "unread_files", "files", "names", "reading_from", "ocr_cited")
-PATH_KEYED = ("corpus_derived_why", "by_file")     # dicts keyed by a path
+PATH_KEYED = ("corpus_derived_why", "by_file", "provenance")     # dicts keyed by a path (K414: the evidence scan's)
 
 
 def _p(s):
@@ -142,6 +142,8 @@ ROW = (
     ("split", "object", False, "K097: a quotation read together with the pieces quoted beside it - " + OPEN),
     ("class", "string", True, "«evidence» - the decision treats the row as an evidence quotation (its kind begins "
                               "«evidentiary - »); «law» - every other row"),
+    ("law_record", "string", False, "K414: a law row found in a law file - that file's download record: «fetched» (the "
+                                    "law register), «index» (only the library index's day), «none» (no record)"),
     ("decides", "object", True, "what each profile decided for this row - written by the decision itself"),
 )
 
@@ -166,6 +168,9 @@ DECIDE = (
     ("reason", ["string", "null"], True, "the reason it was counted under - a key of the decision's «fix» / «not» and "
                                          "of its «do»; null when it was not counted"),
     ("also", "array", True, "the row's other reasons, counted only once (under `reason`) - fix them in the same pass"),
+    ("rests_on", "string", False, "K414, filing, a passed row: what its pass rests on - the best of the files that "
+                                  "hold its words (client, third-party, capture, label, filing-copy, redaction, "
+                                  "translation, excerpt, ocr, other, agent, unknown)"),
 )
 
 TO_DO = (
@@ -214,6 +219,11 @@ PROFILE = (
     ("exhibits_no_file", "array", False, "exhibit ids cited with no file (filing)"),
     ("evidence_files", "object", False, "K388: exhibit files that held words clean with no record line or other "
                                         "bytes (filing)"),
+    ("passed_by", "object", False, "K414: the passes by what they rest on - the words of a row's «rests_on» (filing)"),
+    ("look", "object", False, "K414: counts to read that never enter the exit code - passed_agent, passed_unknown, "
+                              "law_unrecorded (filing); what to do is in «do»"),
+    ("look_files", "object", False, "K414: the files behind each «look» count, by name (the first ones)"),
+    ("law_records", "object", False, "K414: the clean law verdicts by their law file's download record (filing)"),
 )
 DRAFT = (
     ("tier", "string", True, "the draft's tier"),

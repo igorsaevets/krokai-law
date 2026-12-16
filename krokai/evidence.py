@@ -49,7 +49,8 @@ from .display import clean
 from .walker import walk_error
 
 __all__ = ["MANIFEST", "LAYERS", "ORIGINS", "KINDS", "make_layers", "start", "read", "fold", "scan", "add", "derive",
-           "delete", "status", "console_lines", "report_md", "sha256_file", "record_labelled", "list_files"]
+           "delete", "status", "console_lines", "report_md", "sha256_file", "record_labelled", "list_files",
+           "PROVENANCE", "provenance_codes"]
 
 MANIFEST = os.path.join(".krokai", "evidence.jsonl")
 # The layers K372b decided (report §4.1, §7.4 A14), as folders UNDER an exhibits folder, so the tiers and every reader of
@@ -66,6 +67,11 @@ ORIGINS = ("client", "third-party", "agent", "unknown")
 CAPTURE = "capture"                   # written by `krokai capture` (K375) alone: a hand-typed «capture» would be a claim
 FILING = "filing-copy"                # K383: a capture's filing copy - written by `krokai capture` alone, never a --kind
 KINDS = ("translation", "ocr", "label", "redaction", "excerpt", "other")
+# 🔴 K414: what a filing pass rests on, best first - an original by its origin, then a derived file by its kind (a copy
+# that keeps its original's text before one made from it), then an agent's file and one nobody stated. A derived file
+# of an agent's or an unknown original reads as that origin: its words go back to that file (`provenance_codes`).
+PROVENANCE = ("client", "third-party", CAPTURE, "label", FILING, "redaction", "translation", "excerpt", "ocr", "other",
+              "agent", "unknown")
 EVENTS = ("add", "derive", "move", "delete")
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -253,6 +259,32 @@ def fold(events, root):
     return live, deleted, problems
 
 
+def provenance_codes(live):
+    """K414: {key: the `PROVENANCE` word} for every file the record holds (`fold`'s `live`). An original: its origin. A
+    derived file: its kind - unless the original it names (by sha256, up a chain of derived files) is an agent's or of
+    unknown origin: then that origin, the words go back to that file. An original no longer in the record: «unknown».
+    Several recorded files of the original's bytes: the best of their origins."""
+    by_sha = {}
+    for e in live.values():
+        by_sha.setdefault(e.get("sha256"), []).append(e)
+
+    def origin(e, seen):
+        if e["event"] == "add":
+            o = e.get("origin") or "unknown"
+            return o if o in PROVENANCE else "unknown"
+        ups = [u for u in by_sha.get(e.get("of"), ()) if id(u) not in seen]
+        if not ups:
+            return "unknown"
+        return min((origin(u, seen | {id(u)}) for u in ups), key=PROVENANCE.index)
+
+    out = {}
+    for k, e in live.items():
+        o = origin(e, frozenset([id(e)]))
+        kind = e.get("kind") or "other"
+        out[k] = o if e["event"] == "add" or o in ("agent", "unknown") else kind if kind in PROVENANCE else "other"
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------- the status
 def scan(cfg, full=False):
     """The manifest against the disk - a dict that `check` keeps in result.json «evidence» and prints from. `full`
@@ -267,7 +299,8 @@ def scan(cfg, full=False):
            "exhibit_dirs": [rel(d, root) for d in dirs], "dirs_on_disk": [rel(d, root) for d in dirs if os.path.isdir(d)],
            "files_on_disk": len(files), "recorded": 0, "ok": 0, "hashed": 0, "changed": [], "missing": [], "moved": [],
            "unrecorded": [], "derived_stale": [], "translations": [], "deleted": [], "facts_other_bytes": [],
-           "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}, "intact": []}
+           "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}, "intact": [],
+           "provenance": {}}
     if events is None:
         out["unrecorded"] = [rel(p, root) for p in files]
         return out
@@ -342,6 +375,11 @@ def scan(cfg, full=False):
     # new path) - the one list the filing decision lets an exhibit's clean answer rest on (`decision.exhibit_answer`).
     # A positive list: a file this scan never looked at (a skipped folder) is in no list and so never «intact».
     out["intact"] = sorted([live[k]["path"] for k in live if states.get(k) == "ok"] + [r["to"] for r in out["moved"]])
+    # 🔴 K414: what each «intact» file is (`PROVENANCE`) - the filing decision says what its passes rest on
+    codes = provenance_codes(live)
+    out["provenance"] = {live[k]["path"]: codes[k] for k in live if states.get(k) == "ok"}
+    for r in out["moved"]:
+        out["provenance"][r["to"]] = codes.get(_key(r["path"], root), "unknown")
     originals = {}
     for k, e in live.items():
         originals.setdefault(e["sha256"], []).append(k)

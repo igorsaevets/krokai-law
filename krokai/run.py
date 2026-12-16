@@ -52,6 +52,7 @@ from . import pincite as pin_mod
 from . import pmhistory as pmh_mod
 from . import subsections as sub_mod
 from . import currency as cur_mod
+from . import dates as dates_mod                                  # K414: a law file's download record
 from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW, ENGINE_LOG_FILE
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, left_out, page_of, split_join, zone_of
@@ -473,6 +474,27 @@ def used_in(sites, cap=12):
     return md
 
 
+LAW_RECORD = {"register": "fetched", "index": "index"}
+
+
+def law_records(rows, cfg):
+    """🔴 K414 (f52 item 1 (c)): each law row found in a law file gets `law_record` - «fetched» (the law register holds
+    the file: `krokai fetch` + `intake`), «index» (only the library index's «Retrieved» day), «none» (no record: a file
+    put into «law» by hand) - the record `krokai dates` prints (`dates.law_rows`). A typed law file gave VERIFIED while
+    `dates` said «no record»; the filing decision now names such verdicts (`decision.LOOK`). A register that cannot be
+    read records nothing: `dates` names it."""
+    recs, problem = dates_mod.law_rows(cfg)
+    if problem:
+        return
+    by = {os.path.normcase(os.path.normpath(r["path"])): LAW_RECORD.get(r["downloaded_from"], "none") for r in recs}
+    for r in rows:
+        w = r.get("where_abs")
+        if w and decision_mod.row_class(r) == "law":
+            rec = by.get(os.path.normcase(os.path.normpath(w)))
+            if rec:
+                r["law_record"] = rec
+
+
 def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     """Returns a dict with rows, corpus facts and the tier grid."""
     t0 = time.time()
@@ -712,6 +734,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     decs = eoir_mod.scan(docs, packs, keymap)                     # K043b: I&N citations vs EOIR's lists
     fed = cl_mod.scan(docs)                                       # K043c: federal reporter citations, offline
     aao = aao_mod.scan(docs, packs, keymap, cfg.root)             # K042b: AAO non-precedent decisions, offline
+    law_records(rows, cfg)                                        # K414 (c): each law row's download record
 
     grid = {t: {s: 0 for s in ORDER} for t in "ABCD"}
     for r in rows:

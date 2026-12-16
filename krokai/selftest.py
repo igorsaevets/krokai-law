@@ -17935,8 +17935,9 @@ def suite_k226b_filing_decision(tmp):
                                             "0 to fix, 0 not checked, 0 documents not read; 1 evidence quotation(s) "
                                             "passed - their own exhibit holds them" in con5, (rc4, rc5, con5[-400:])))
     chk("k226b: close after check --filing reads the recorded profile - [9] OK under filing and ALL CLEAR",
+        # K414: the line also says what the pass rests on («: 1 in a client original»)
         lambda: (rcc == 0 and "profile filing (the last check ran under it): nothing to fix, nothing unchecked; 1 "
-                              "evidence quotation(s) passed - their own exhibit holds them  OK" in outc
+                              "evidence quotation(s) passed - their own exhibit holds them: 1 in " in outc
                  and _k332_all_clear(outc), outc[-600:]))
     chk("k226b: ... while the same matter under compat stays 🟡, not gated (close after check --strict)",
         lambda: (rc == 0 and "and left 1 quotation(s) for a human, 0 not checkable  🟡" in out
@@ -31077,7 +31078,9 @@ def suite_k346_advice_where_read(tmp):
        "every reason it counts, and nothing for a reason it does not",
        f1.get("do") == do_of(f1) and c1.get("do") == do_of(c1)
        and f1["do"].get("evidence_unanswered") == DO.get("evidence_unanswered", "<no DO>")
-       and set(c1["do"]) == {"law", "evidence"} and set(f1["do"]) == set(f1.get("fix") or {}) | set(f1.get("not") or {}),
+       and set(c1["do"]) == {"law", "evidence"}
+       # K414: and for each count to read that never gates («look»: a law file no krokai download recorded)
+       and set(f1["do"]) == set(f1.get("fix") or {}) | set(f1.get("not") or {}) | set(f1.get("look") or {}),
        (c1.get("do"), f1.get("do")))
     same = all({k: v for k, v in D.decide(rj1, p).items() if k != "unread_files"}
                == {k: v for k, v in (dec1.get(p) or {}).items() if k not in ("do", "unread_files")} for p in D.PROFILES)
@@ -31108,6 +31111,10 @@ def suite_k346_advice_where_read(tmp):
        and [r.get("verdict") for r in rj1.get("rows") or []] == [r.get("verdict") for r in rj2.get("rows") or []],
        (rc1, rc2))
     k = matter("k", ("ok",))
+    # K414: its law file as a krokai download records it - a law file put into «law» by hand is advice now
+    os.makedirs(os.path.join(k, ".krokai"), exist_ok=True)
+    io.open(os.path.join(k, ".krokai", "law_registry.json"), "w", encoding="utf-8").write(_json.dumps(
+        {"k|204": {"address": "8 CFR 204.5", "path": "law/8CFR-204.md", "fetched_at": "2026-12-01T10:00:00"}}))
     rc3, rj3, con3, rep3 = run(k, "clean")
     ok("k346: a run with nothing to advise keeps «advice» empty and prints no «what to do» block, no advisory line and "
        "no «What to do» section",
@@ -32555,7 +32562,9 @@ def suite_k400_result_contract(tmp):
     counts = ("to_fix", "not_checked", "passed", "nothing", "outside")
     shape = all(r.get("class") in ("law", "evidence") and r.get("class") == D.row_class(r)
                 and set(r.get("decides") or {}) == {"compat", "filing"}
-                and all(set(x) == {"counts", "reason", "also"} and x["counts"] in counts
+                # K414: a filing pass also says what it rests on («rests_on») - only a passed row
+                and all(set(x) - {"rests_on"} == {"counts", "reason", "also"} and x["counts"] in counts
+                        and ("rests_on" not in x or x["counts"] == "passed")
                         and (x["reason"] is None) == (x["counts"] not in ("to_fix", "not_checked"))
                         for x in (r.get("decides") or {}).values()) for r in rows)
     ok("k400: every row says its class («law» / «evidence», the decision's own) and, per profile, {counts, reason, also}",
@@ -32570,7 +32579,8 @@ def suite_k400_result_contract(tmp):
        "law, compat counts it «to fix» (evidence), filing «passed» - an agent reading «verdict» alone is told which",
        ev.get("class") == "evidence" and ev.get("verdict") == "NOT_FOUND"
        and dc(ev, "compat") == {"counts": "to_fix", "reason": "evidence", "also": []}
-       and dc(ev, "filing") == {"counts": "passed", "reason": None, "also": []}, (ev.get("class"), ev.get("decides")))
+       and dc(ev, "filing") == {"counts": "passed", "reason": None, "also": [], "rests_on": "client"},   # K414
+       (ev.get("class"), ev.get("decides")))
     ok("k400: the misquoted law quotation - «to fix», reason «law», under both; the clean one - «nothing»; the research "
        "note (tier C) - «outside», never decided",
        dc(bad, "compat").get("reason") == "law" and dc(bad, "filing").get("reason") == "law"
@@ -33308,6 +33318,171 @@ def suite_k402_ratchet_shapes(tmp):
             fake("clean", {})))
 
 
+def suite_k414_provenance(tmp):
+    """K414 (2026-12-16; K397's reviewer f52, item 1 (b) and (c)): what the filing decision's passes and its clean law
+    verdicts rest on, named on every surface - never gated. Since K388 an evidence quotation passes under filing only on
+    a file the evidence record holds with its bytes, of ANY origin: an assistant's own text taken in with `--origin
+    agent` passed exactly like a client's original, and nothing said which passes rest on such a file; a law file typed
+    into «law» by hand gave VERIFIED while `krokai dates` said «no record». Every fixture is invented."""
+    import json
+    import subprocess as _sp
+    from krokai import decision as D
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text):
+        p = os.path.join(m, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    # ---- (1) the decision, synthetic
+    ev_kind = D.EVIDENCE + "attached to an exhibit"
+
+    def row(*answers):
+        return {"verdict": "NOT_FOUND", "kind": ev_kind, "sites": [{"tier": "A", "file": "case/l.md"}], "detail": "",
+                "quote": "q", "exhibit": list(answers)}
+
+    def ans(f, held_by=None):
+        return {"id": "A-1", "state": "compared", "verdict": "VERIFIED", "file": f, "held_by": held_by or [f]}
+
+    def res(rows, prov):
+        return {"rows": rows, "unread": [], "facts": {"refs": []}, "decisions": {"cites": []},
+                "placeholders": {"found": []}, "markers": {"open": [], "gone": []},
+                "per_file": [["A", "case/l.md", 1]],
+                "evidence": {"present": True, "intact": sorted(prov), "changed": [], "unrecorded": [],
+                             "provenance": dict(prov)}}
+
+    f1, t1, u1 = "exhibits/a/A-1.pdf", "exhibits/a/A-1_text.txt", "exhibits/b/B-1.pdf"
+    d = D.decide(res([row(ans(f1))], {f1: "client"}), "filing")
+    ok("k414: a pass on a client original is counted by origin, nothing named",
+       d["passed"] == 1 and d.get("passed_by") == {"client": 1} and not d.get("look") and d["code"] == 0, d)
+    d = D.decide(res([row(ans(t1))], {t1: "agent"}), "filing")
+    ok("k414: a pass resting only on a file an agent saved - counted, named, never gated (exit 0)",
+       d["passed"] == 1 and d.get("passed_by") == {"agent": 1} and d.get("look") == {"passed_agent": 1}
+       and d.get("look_files") == {"passed_agent": [t1]} and d["code"] == 0 and not d["not"], d)
+    d = D.decide(res([row(ans(t1, held_by=[t1, f1]))], {t1: "agent", f1: "client"}), "filing")
+    ok("k414: an agent's text and a client original both hold the words - the pass rests on the original",
+       d.get("passed_by") == {"client": 1} and not d.get("look"), d)
+    d = D.decide(res([row(ans(u1)), row(ans(f1))], {u1: "unknown", f1: "translation"}), "filing")
+    ok("k414: a file of unknown origin named; a derived file counted by its kind",
+       d.get("passed_by") == {"translation": 1, "unknown": 1} and d.get("look") == {"passed_unknown": 1}
+       and d.get("look_files") == {"passed_unknown": [u1]}, d)
+    dec = D.both(res([row(ans(t1))], {t1: "agent"}), "filing")
+    con = "\n".join(D.console_lines(dec) + D.do_lines(dec))
+    md = "\n".join(D.report_md(dec))
+    rec = D.record(dec)
+    ok("k414: console, REPORT.md and result.json say it - the count by origin, the file, what to do, never gated",
+       "1 in a file an agent saved" in con and t1 in con and D.DO.get("passed_agent", "@@") in con
+       and "never in the exit code" in con
+       and "1 in a file an agent saved" in md and t1 in md and D.DO.get("passed_agent", "@@") in md
+       and rec["filing"].get("passed_by") == {"agent": 1}
+       and rec["filing"]["do"].get("passed_agent") == D.DO.get("passed_agent"), con[-1500:])
+    rd = D.row_decides(res([row(ans(t1))], {t1: "agent"}))[0]["filing"]
+    rd2 = D.row_decides(res([row(ans(t1, held_by=[t1, f1]))], {t1: "agent", f1: "client"}))[0]["filing"]
+    ok("k414: each passed row says what its pass rests on (result.json «decides»)",
+       rd.get("counts") == "passed" and rd.get("rests_on") == "agent" and rd2.get("rests_on") == "client", (rd, rd2))
+    old = res([row(ans(f1))], {f1: "client"})
+    del old["evidence"]["provenance"]
+    d = D.decide(old, "filing")
+    ok("k414: a scan written before K414 claims no origin - the pass counted, no breakdown invented",
+       d["passed"] == 1 and not d.get("passed_by") and not d.get("look"), d)
+    law_row = {"verdict": "VERIFIED", "kind": "", "sites": [{"tier": "A", "file": "case/l.md"}], "detail": "",
+               "quote": "q", "where": "law/x.md", "law_record": "none"}
+    d = D.decide(res([law_row, dict(law_row, where="law/y.md", law_record="fetched")], {}), "filing")
+    ok("k414 (c): a clean law verdict on a law file no krokai download recorded - counted, named, never gated",
+       d.get("law_records") == {"none": 1, "fetched": 1} and d.get("look") == {"law_unrecorded": 1}
+       and d.get("look_files") == {"law_unrecorded": ["law/x.md"]} and d["code"] == 0 and not d["not"], d)
+
+    # ---- (2) a matter: a client's certificate, an agent's note, an excerpt and an OCR text made from them
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
+           "eligibility at the time of filing and at every later stage of the review.")
+    s1 = "The prize is given once a year to one engineer chosen by a jury of twelve independent experts."
+    s2 = "The laboratory hosted the visiting engineer for three months of joint work on the new sensor."
+    letter = ('As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved unless the '
+              'applicant establishes eligibility at the time of filing."\n\nThe certificate states: "%s" Exhibit A-1.\n'
+              '\nThe laboratory wrote: "%s" Exhibit B-1.\n' % (s1, s2))
+    a1, a1x = "exhibits/client-documents/A-1_Prize-certificate.txt", "exhibits/client-documents/A-1_excerpt.txt"
+    b1, b1o = "exhibits/letters/B-1_Lab-note.txt", "exhibits/letters/B-1_ocr.txt"
+    m = os.path.join(tmp, "k414-m")
+    rc, out = run("init", m)
+    ok("k414: fixture matter made", rc == 0, out[-400:])
+    if rc != 0:
+        return
+    w(m, "law/8USC-1255.md", law)
+    idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
+    w(m, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    w(m, a1, "Example Prize Committee\n%s\nSigned by the chair.\n" % s1)
+    w(m, a1x, "%s\n" % s1)
+    w(m, b1, "Example Lab\n%s\n" % s2)
+    w(m, b1o, "Example Lab\n%s\n" % s2)
+    w(m, "case/letter.md", letter)
+    steps = [("evidence", "add", os.path.join(m, a1), "--origin", "client", "--apply", "--dir", m),
+             ("evidence", "add", os.path.join(m, b1), "--origin", "agent", "--apply", "--dir", m),
+             ("evidence", "derive", os.path.join(m, a1x), "--from", os.path.join(m, a1), "--kind", "excerpt",
+              "--apply", "--dir", m),
+             ("evidence", "derive", os.path.join(m, b1o), "--from", os.path.join(m, b1), "--kind", "ocr", "--apply",
+              "--dir", m)]
+    for st in steps:
+        rc, out = run(*st)
+        if rc != 0:
+            break
+    ok("k414: the exhibits taken in - a client original, an agent's note, an excerpt, an OCR text", rc == 0, out[-600:])
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c1"))
+    ok("k414: check --filing exits 0 - a pass on an agent's file is named, never gated - and the decision line counts "
+       "the passes by origin",
+       rc == 0 and "2 evidence quotation(s) passed - their own exhibit holds them: 1 in a client original, 1 in a file "
+       "an agent saved" in out and b1 in out and D.DO.get("passed_agent", "@@") in out, (rc, out[-2500:]))
+    try:
+        rj = json.load(io.open(os.path.join(m, "reports", "c1", "result.json"), encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        rj = {"error": str(exc)}
+    fd = (rj.get("decision") or {}).get("filing") or {}
+    prov = (rj.get("evidence") or {}).get("provenance") or {}
+    rests = sorted((r.get("decides") or {}).get("filing", {}).get("rests_on") or "-" for r in rj.get("rows") or ()
+                   if (r.get("decides") or {}).get("filing", {}).get("counts") == "passed")
+    ok("k414: result.json - the filing decision by origin, the agent's files named, each passed row's «rests_on»",
+       fd.get("passed_by") == {"client": 1, "agent": 1} and fd.get("look", {}).get("passed_agent") == 1
+       and sorted(fd.get("look_files", {}).get("passed_agent") or []) == sorted([b1, b1o]) and rests == ["agent", "client"],
+       (fd, rests))
+    ok("k414: the evidence scan names a derived file by its kind, and an OCR text of an agent's note as the agent's",
+       prov.get(a1) == "client" and prov.get(a1x) == "excerpt" and prov.get(b1) == "agent" and prov.get(b1o) == "agent",
+       prov)
+    law_rows = [r for r in rj.get("rows") or () if r.get("class") == "law" and r.get("where")]
+    rep = ""
+    try:
+        rep = io.open(os.path.join(m, "reports", "c1", "REPORT.md"), encoding="utf-8").read()
+    except OSError:
+        pass
+    ok("k414 (c): the law file typed by hand - its row reads law_record «none», the decision names it with what to do",
+       [r.get("law_record") for r in law_rows] == ["none"] and fd.get("look", {}).get("law_unrecorded") == 1
+       and fd.get("look_files", {}).get("law_unrecorded") == ["law/8USC-1255.md"]
+       and D.DO.get("law_unrecorded", "@@") in out and "law/8USC-1255.md" in rep
+       and "1 in a file an agent saved" in rep, ([r.get("law_record") for r in law_rows], fd.get("look")))
+    rc, out = run("close", "--dir", m, "--filing")
+    nine = "\n".join(ln for ln in out.splitlines() if ln.startswith("[9]") or ln.startswith("      "))
+    ok("k414: close --filing [9] says what the passes rest on",
+       "1 in a client original, 1 in a file an agent saved" in nine, out[-1500:])
+    w(m, ".krokai/law_registry.json", json.dumps({"k|1255": {"address": "8 U.S.C. § 1255", "path": "law/8USC-1255.md",
+                                                             "fetched_at": "2026-12-01T10:00:00"}}))
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c2"))
+    try:
+        rj = json.load(io.open(os.path.join(m, "reports", "c2", "result.json"), encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        rj = {"error": str(exc)}
+    fd = (rj.get("decision") or {}).get("filing") or {}
+    law_rows = [r for r in rj.get("rows") or () if r.get("class") == "law" and r.get("where")]
+    ok("k414 (c): the same law file in the law register - law_record «fetched», nothing named, exit 0",
+       rc == 0 and [r.get("law_record") for r in law_rows] == ["fetched"]
+       and "law_unrecorded" not in (fd.get("look") or {}) and D.DO.get("law_unrecorded", "@@") not in out,
+       (rc, [r.get("law_record") for r in law_rows], fd.get("look"), out[-800:]))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -34018,6 +34193,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k402_advisory_table(tmp)
         suite_k402_selftest_only(tmp)
         suite_k402_ratchet_shapes(tmp)
+        suite_k414_provenance(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)

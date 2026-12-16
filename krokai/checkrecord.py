@@ -350,7 +350,7 @@ def judge(cfg, printer=print, filing=False, info=None):
         n_fix, n_not, n_unread = (int(fd.get(k) or 0) for k in ("to_fix", "not_checked", "unread"))
         from .decision import passed_words
         n_pass = int(fd.get("passed") or 0)
-        passed = "; " + passed_words(n_pass) if n_pass else ""
+        passed = "; " + passed_words(n_pass, fd.get("passed_by")) if n_pass else ""          # K414: what they rest on
         if n_fix or n_not or n_unread:
             printer(head + ": read every one as it stands (%s); profile filing (%s): %d to fix, %d not checked, %d "
                     "document(s) not read  🔴" % (_at(rec), why, n_fix, n_not, n_unread))
