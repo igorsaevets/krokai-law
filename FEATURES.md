@@ -1573,11 +1573,18 @@ and result.json cannot disagree about it (K346 was a whole item because one surf
 **What a pass rests on** (K414). Under `check --filing` an evidence quotation passes on a file the evidence
 record holds with its bytes (K388) - of any origin. The decision now counts the passes by that file (a client
 original, a translation, an OCR text, a file an agent saved, one of unknown origin ...) and names the ones
-resting only on an agent's or an unknown file, and the clean law verdicts resting on a law file no krokai
-download recorded - each with what to do, never in the exit code. Measured before: a fixture matter's `check
---filing` passed a quotation held only by an agent's note with the same line as one held by a client's
-certificate; two real-matter copies held 293 clean law verdicts each, every one on a law file with no
-download record.
+resting only on an agent's or an unknown file - each with what to do, never in the exit code. Measured before:
+a fixture matter's `check --filing` passed a quotation held only by an agent's note with the same line as one
+held by a client's certificate; two real-matter copies held 293 clean law verdicts each, every one on a law
+file with no download record.
+
+**A law file krokai never downloaded** (K417). `krokai intake --existing <file or folder> --how
+download|ocr|excerpt|typed [--source URL] --apply` states how its text got here - never a download day - and
+`krokai dates` shows it as «stated»; a statement ends when the bytes change, a file whose own first lines say OCR
+or passages is refused as a download, and a folder fills only the files not stated yet. Under `check --filing` a
+clean law verdict on a law file with no record at all is NOT CHECKED, one on a stated file is named. Measured on
+copies of two real matters: one law folder mixed 331 downloaded texts with 135 OCR texts - one word for the
+folder would have called the OCR texts downloads; seven statements cleared all 291 NOT CHECKED verdicts.
 
 ---
 

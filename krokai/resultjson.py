@@ -143,7 +143,9 @@ ROW = (
     ("class", "string", True, "«evidence» - the decision treats the row as an evidence quotation (its kind begins "
                               "«evidentiary - »); «law» - every other row"),
     ("law_record", "string", False, "K414: a law row found in a law file - that file's download record: «fetched» (the "
-                                    "law register), «index» (only the library index's day), «none» (no record)"),
+                                    "law register), «index» (only the library index's day), «stated» (K417: never "
+                                    "downloaded by krokai, its origin stated by `intake --existing`), «none» (no "
+                                    "record - NOT CHECKED under filing when the verdict is clean)"),
     ("decides", "object", True, "what each profile decided for this row - written by the decision itself"),
 )
 
@@ -221,9 +223,11 @@ PROFILE = (
                                         "bytes (filing)"),
     ("passed_by", "object", False, "K414: the passes by what they rest on - the words of a row's «rests_on» (filing)"),
     ("look", "object", False, "K414: counts to read that never enter the exit code - passed_agent, passed_unknown, "
-                              "law_unrecorded (filing); what to do is in «do»"),
-    ("look_files", "object", False, "K414: the files behind each «look» count, by name (the first ones)"),
-    ("law_records", "object", False, "K414: the clean law verdicts by their law file's download record (filing)"),
+                              "law_stated (K417) (filing); what to do is in «do»"),
+    ("look_files", "object", False, "K414: the files behind each «look» count and behind «not» law_unrecorded (K417), "
+                                    "by name (the first ones)"),
+    ("law_records", "object", False, "K414: the clean law verdicts by their law file's record - fetched, index, stated "
+                                     "(K417: `intake --existing`), none (filing)"),
 )
 DRAFT = (
     ("tier", "string", True, "the draft's tier"),

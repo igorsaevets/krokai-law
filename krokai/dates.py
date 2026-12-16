@@ -201,12 +201,250 @@ def _runs(root):
     return out
 
 
+# ------------------------------------------------------------------------------------------- statements of origin
+# 🔴 K417 (K414's leftover, f52 item 1 (c)): HOW A LAW FILE'S TEXT GOT HERE, STATED BY A PERSON - NEVER A DOWNLOAD DAY.
+# K414 named every clean law verdict on a law file no krokai download recorded and measured the two real-matter copies:
+# all 1 156 law files had no record, and 293 of 293 clean law verdicts rested on them - their law came from the sister
+# project's tools and from K101b's shelf, and almost every file says so in its own first lines («SOURCE:» + «FETCHED: ...
+# via krokai fetch», «TEXT: HF mirror ... (OCR)», «Fetched: ... jina read_url (question mode: passages only)»). No
+# command could take such a file in: `intake` reads the inbox and keys the register by provision. `krokai intake
+# --existing` records a STATEMENT here instead - the file's bytes as they are now, how its text was made, where it was
+# taken from - and the register stays the record of what krokai downloaded. The words answer «how did the TEXT get
+# here», never «who wrote it» (K418: six of six agents read the evidence side's «third-party» as authorship). No
+# «unknown»: a statement that says nothing would clear the filing gate as a stamp - a file nobody can account for stays
+# unrecorded. No «model»: `intake` refuses a file a model stood in the path of, with no flag, and a statement does not
+# open that door. A statement holds while the file's bytes are the bytes stated: size and mtime first, the sha256 when
+# either moved (a sync tool that touches the times of an unchanged file keeps its statement).
+ORIGINS = os.path.join(".krokai", "law_origins.jsonl")
+HOW = (("download", "the publisher's own file as it was served, or text a program extracted from such a file - no OCR, "
+                    "no language model"),
+       ("ocr", "text an OCR engine read from page images - anyone's OCR: a mirror's, a dataset's, your own"),
+       ("excerpt", "part of the document only: passages a reader returned, a section pasted from it"),
+       ("typed", "typed or pasted by a person from a copy of the document"))
+HOW_WORDS = tuple(w for w, _d in HOW)
+_ORIGINS_HEAD = {"_doc": "krokai law origins (K417): one line per statement of how a law file's text got here, written "
+                         "by `krokai intake --existing`, appended, never rewritten; the newest line for a path wins. A "
+                         "statement, not a download: krokai recorded the bytes (sha256) and the words it was given.",
+                 "version": 1}
+_SOURCE_LINE = re.compile(r"^\s*(?:source|url)\s*:\s*(https?://\S+)", re.I)
+_SHA = re.compile(r"[0-9a-f]{64}")
+FILES_SHOWN = 20
+
+
+def _abs(root, p):
+    return os.path.normpath(p if os.path.isabs(p) else os.path.join(root, p))
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for blk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(blk)
+    return h.hexdigest()
+
+
+def origins_read(root):
+    """`({path key: line}, problem)`: the newest statement per law file. A damaged line records nothing - its file reads
+    as unrecorded, never as stated - and is named in `problem`."""
+    p = os.path.join(root, ORIGINS)
+    out, bad = {}, []
+    try:
+        fh = io.open(p, encoding="utf-8-sig")
+    except FileNotFoundError:
+        return out, ""
+    except OSError as exc:
+        return out, "%s cannot be read (%s)" % (ORIGINS, type(exc).__name__)
+    with fh:
+        for n, line in enumerate(fh, 1):
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                e = json.loads(s)
+            except ValueError:
+                bad.append(n)
+                continue
+            if isinstance(e, dict) and "_doc" in e:
+                continue
+            if not (isinstance(e, dict) and e.get("event") == "stated" and isinstance(e.get("path"), str) and e["path"]
+                    and _SHA.fullmatch(str(e.get("sha256") or "")) and e.get("how") in HOW_WORDS):
+                bad.append(n)
+                continue
+            out[_key(_abs(root, e["path"]))] = dict(e, _line=n)
+    return out, ("%s: line(s) %s damaged - they record nothing" % (ORIGINS.replace(os.sep, "/"),
+                                                                    ", ".join(str(b) for b in bad[:10])) if bad else "")
+
+
+def stated_holds(e, path):
+    """True while the file's bytes are the bytes stated: the size and mtime recorded, else the sha256."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if st.st_size != e.get("size"):
+        return False
+    return st.st_mtime_ns == e.get("mtime_ns") or _sha256(path) == e.get("sha256")
+
+
+def _head(path):
+    """The first six lines of a text law file (.txt, .md), or "" - where the tools that made the real libraries wrote
+    where a file came from and how (K417 §1)."""
+    if os.path.splitext(path)[1].lower() not in (".txt", ".md"):
+        return ""
+    try:
+        with io.open(path, encoding="utf-8", errors="replace") as fh:
+            return "\n".join(fh.read(2048).splitlines()[:6])
+    except OSError:
+        return ""
+
+
+def _source_in_file(head):
+    """The address a law file's own first lines name («SOURCE: https://...», «URL: https://...»), or ""."""
+    for line in head.splitlines():
+        m = _SOURCE_LINE.match(line)
+        if m:
+            return m.group(1).rstrip(".,;)>")
+    return ""
+
+
+# 🔴 K417: a folder stated at once can be stated wrong. Measured on the real copies: one law folder held 331 files whose
+# first lines say «FETCHED» and 135 whose first lines say «TEXT: HF mirror ... (OCR)» - `--existing <that folder> --how
+# download` would have called 135 OCR texts downloads. A file whose own first lines say it is OCR or passages is never
+# stated as a download.
+_NOT_DOWNLOAD = (("ocr", re.compile(r"\bOCR\b")), ("excerpt", re.compile(r"\bpassages?\b|\bexcerpts?\b", re.I)))
+
+
+def _not_download(head):
+    """«ocr» or «excerpt» when a file's own first lines say so, else ""."""
+    for word, rx in _NOT_DOWNLOAD:
+        if rx.search(head):
+            return word
+    return ""
+
+
+def _pick(cfg, paths, printer):
+    """`(files, named, refused)`: the law files `paths` name (a file, or every law file under a folder), the keys of the
+    ones named as a file, and the number refused."""
+    root = cfg.root
+    law = {_key(p): p for p in _law_files(cfg)}
+    picked, named, refused = [], set(), 0
+    for given in paths:
+        p = os.path.abspath(given)
+        if not os.path.exists(p) and not os.path.isabs(given):
+            p = os.path.join(root, given)
+        p = os.path.normpath(p)
+        if os.path.isdir(p):
+            pre = _key(p).rstrip(os.sep) + os.sep
+            hits = [q for k, q in law.items() if k.startswith(pre)]
+            if not hits:
+                printer("🔴 %s - no law file under it: casefile.json «sources» names the law folders" % _rel(p, root))
+                refused += 1
+            picked += hits
+        elif os.path.isfile(p) and _key(p) in law:
+            picked.append(law[_key(p)])
+            named.add(_key(p))
+        elif os.path.isfile(p):
+            printer("🔴 %s - not a law file of this matter: outside the sources folders, or the library index or a "
+                    "sidecar" % _rel(p, root))
+            refused += 1
+        else:
+            printer("🔴 %s - no such file or folder" % given)
+            refused += 1
+    return sorted(set(picked), key=_key), named, refused
+
+
+def origins_add(cfg, paths, how, source=None, apply=False, printer=print):
+    """`krokai intake --existing`: state how the text of law files already in the sources folders got here - the bytes
+    as they are now, `how`, and the address taken from `--source` or the file's own first lines. Never moves, renames,
+    indexes or downloads a file and never writes a download day. Dry-run unless `apply`. Exit 0; 1 when a path is
+    refused or a record cannot be read; 2 on a usage error."""
+    from . import __version__
+    root = cfg.root
+    if how not in HOW_WORDS:
+        printer("🔴 --how is one of %s" % " | ".join(HOW_WORDS))
+        return 2
+    if source and not re.match(r"https?://\S+$", source):
+        printer("🔴 --source takes the address the document was taken from (http:// or https://): %r" % source)
+        return 2
+    reg, problem = _register(root)
+    stated, sproblem = origins_read(root)
+    for why in (problem, sproblem):
+        if why:
+            printer("🔴 %s - repair it first; nothing was stated" % why)
+            return 1
+    idx = _index_rows(cfg.abs(cfg["library_index"]))
+    picked, named, refused = _pick(cfg, paths, printer)
+    new, same, other, krokai, frm = [], 0, 0, 0, {}
+    now = _utc_now()
+    for p in picked:
+        k = _key(p)
+        ix = idx.get(os.path.normcase(os.path.basename(p)))
+        if _day((reg.get(k) or {}).get("fetched_at"))[0] or (ix and _day(ix[1])[0]):
+            krokai += 1                                   # a krokai download recorded it: nothing to state
+            continue
+        head = _head(p)
+        says = _not_download(head) if how == "download" else ""
+        if says:
+            refused += 1
+            if refused <= FILES_SHOWN:
+                printer("🔴 %s - its own first lines say «%s»: not a download - state it --how %s"
+                        % (_rel(p, root).replace(os.sep, "/"), "OCR" if says == "ocr" else "passages / excerpt", says))
+            continue
+        src = source or _source_in_file(head)
+        how_src = "option" if source else "file" if src else None
+        st, h = os.stat(p), _sha256(p)
+        old = stated.get(k)
+        if old and old["sha256"] == h and old["how"] == how and (old.get("source") or None) == (src or None):
+            same += 1
+            continue
+        if old and old["sha256"] == h and k not in named:
+            other += 1                # a folder fills gaps; a statement is changed only by naming its file
+            continue
+        line = {"event": "stated", "path": _rel(p, root).replace(os.sep, "/"), "sha256": h, "size": st.st_size,
+                "mtime_ns": st.st_mtime_ns, "how": how, "source": src or None, "source_from": how_src, "at": now,
+                "by": "krokai %s" % __version__}
+        new.append(line)
+        frm[how_src or "none"] = frm.get(how_src or "none", 0) + 1
+        if len(new) <= FILES_SHOWN:
+            printer("   %s - %s: how %s, source %s, sha256 %s…%s" % (
+                line["path"], "stating" if apply else "would state", how,
+                "%s (%s)" % (src, "--source" if source else "the file's own first lines") if src else "not stated",
+                h[:12], " · CHANGED since its statement on line %d" % old["_line"] if old and old["sha256"] != h
+                else " · replaces its statement on line %d" % old["_line"] if old else ""))
+    if len(new) > FILES_SHOWN:
+        printer("   ... and %d more" % (len(new) - FILES_SHOWN))
+    printer("law files named: %d - to state: %d (source from --source %d, from the file's own first lines %d, none %d); "
+            "stated already the same way: %d; stated already another way: %d (a folder fills gaps - name the file "
+            "itself to change its statement); recorded by a krokai download (nothing to state): %d"
+            % (len(picked), len(new), frm.get("option", 0), frm.get("file", 0), frm.get("none", 0), same, other,
+               krokai))
+    p = os.path.join(root, ORIGINS)
+    if new and apply:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        head = not os.path.exists(p)
+        with io.open(p, "a", encoding="utf-8", newline="\n") as fh:
+            if head:
+                fh.write(json.dumps(_ORIGINS_HEAD, ensure_ascii=False) + "\n")
+            for line in new:
+                fh.write(json.dumps(line, ensure_ascii=False) + "\n")
+        printer("stated %d law file(s) in %s - `krokai dates` shows each; a statement is not a download"
+                % (len(new), ORIGINS.replace(os.sep, "/")))
+    elif new:
+        printer("dry run - nothing written: run again with --apply to record %d statement(s) in %s"
+                % (len(new), ORIGINS.replace(os.sep, "/")))
+    if refused:
+        printer("🔴 %d refused - nothing was stated for them%s" % (
+            refused, " (the first %d named above)" % FILES_SHOWN if refused > FILES_SHOWN else ""))
+    return 1 if refused else 0
+
+
 def law_rows(cfg):
     """`(rows, problem)`: one row per law file of the sources folders, oldest confirmation first."""
     root = cfg.root
     reg, problem = _register(root)
     idx = _index_rows(cfg.abs(cfg["library_index"]))
     runs = _runs(root)
+    stated, _sproblem = origins_read(root)              # K417: `render` names a damaged line
     rows = []
     for p in _law_files(cfg):
         k = _key(p)
@@ -215,6 +453,10 @@ def law_rows(cfg):
         got, src = e.get("fetched_at"), "register"
         if not _day(got)[0]:
             got, src = (ix[1] if ix and _day(ix[1])[0] else ""), ("index" if ix and _day(ix[1])[0] else "")
+        said = None
+        if not src and k in stated and stated_holds(stated[k], p):
+            s = stated[k]
+            src, said = "stated", {"how": s["how"], "source": s.get("source") or "", "at": s.get("at") or ""}
         checks = [(e.get("checked_at"), "refresh --apply: %s" % (e.get("checked_how") or "unchanged"))] \
             if _day(e.get("checked_at"))[0] else []
         tried = None
@@ -236,7 +478,7 @@ def law_rows(cfg):
             newer = ""
         rows.append({"file": _rel(p, root), "path": p,
                      "citation": e.get("address") or (ix[0] if ix else ""),
-                     "downloaded": got, "downloaded_from": src,
+                     "downloaded": got if src != "stated" else "", "downloaded_from": src, "stated": said,
                      "as_of": e.get("edition") or "", "as_of_how": e.get("edition_how") or "",
                      "checked": checked[0], "checked_how": checked[1], "confirmed": conf, "newer": newer,
                      "current": not e.get("superseded_by")})
@@ -414,8 +656,10 @@ def _row_line(r):
     asof = ("%s %s" % (r["as_of"], r["as_of_how"])).strip() if r["as_of"] else "-"
     if r["as_of"] and "Current as of" in r["as_of_how"]:
         asof += " (the Policy Manual's newest update, any chapter - not the day this one changed)"
+    s = r.get("stated")
     got = "%s%s" % (_show(r["downloaded"]), " (index)" if r["downloaded_from"] == "index" else "") \
-        if r["downloaded"] else "no record"
+        if r["downloaded"] else ("never by krokai - stated %s: %s%s" % (    # K417: a statement, not a download day
+            _show(s["at"]), s["how"], ", from %s" % s["source"] if s["source"] else "") if s else "no record")
     chk = "%s (%s)" % (_show(r["checked"]), r["checked_how"]) if r["checked"] else "never"
     return "  %s | %s | downloaded %s | as of %s | confirmed at the publisher %s%s" % (
         r["file"], r["citation"] or "-", got, asof, chk, " | " + r["newer"] if r["newer"] else "")
@@ -439,8 +683,24 @@ def render(cfg, drafts=(), show_all=False, printer=print):
     never = [r for r in cur if not r["checked"]]
     printer("Law files: %d in the sources folders (%d current, %d older editions)" % (len(rows), len(cur),
                                                                                     len(rows) - len(cur)))
+    _o, oproblem = origins_read(root)
+    if oproblem:
+        printer("🔴 law origins: %s" % oproblem)
+        code = 1
     if rows:
         printer("  downloaded: %s" % ("%s .. %s" % (got[0], got[-1]) if got else "no date recorded"))
+        said = [r for r in rows if r.get("stated")]
+        bare = [r for r in rows if not r["downloaded"] and not r.get("stated")]
+        if said:                                      # K417: never counted as downloaded
+            by = {}
+            for r in said:
+                by[r["stated"]["how"]] = by.get(r["stated"]["how"], 0) + 1
+            printer("  never downloaded by krokai, origin stated (`krokai intake --existing`): %d - %s"
+                    % (len(said), ", ".join("%s %d" % (w, by[w]) for w in HOW_WORDS if by.get(w))))
+        if bare:
+            printer("  no record at all - neither downloaded by krokai nor stated: %d. Under `check --filing` a clean "
+                    "verdict on one is NOT CHECKED: download it through krokai, or state how its text got here "
+                    "(`krokai intake --existing <file or folder> --how %s --apply`)" % (len(bare), "|".join(HOW_WORDS)))
         printer("  confirmed at the publisher (`krokai library --refresh`): %d of %d current file(s); never: %d"
                 % (len(cur) - len(never), len(cur), len(never)))
         dated = [r for r in cur if r["confirmed"]]

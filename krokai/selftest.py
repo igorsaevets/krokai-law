@@ -17867,7 +17867,7 @@ def suite_k226b_filing_decision(tmp):
       "of extraordinary ability must be accompanied by evidence that the alien has sustained national or international "
       "acclaim and that the achievements have been recognized in the field of expertise.\n")
     idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
-    w(os.path.join("law", "INDEX.md"), idx + "\n| 8 CFR 204.5 | petitions | `8CFR-204.md` | 2026 | |\n")
+    w(os.path.join("law", "INDEX.md"), idx + "\n| 8 CFR 204.5 | petitions | `8CFR-204.md` | 2026-12-01 | |\n")  # K417
     fill = (" This fixture document was prepared for an invented fixture matter only. It describes invented fixture "
             "events on an invented coast, and none of its people or places are real.") * 2
     q7 = "the fixture society honoured her work with its silver lantern award for coastal fixture research"
@@ -29739,7 +29739,7 @@ def suite_k332_close_scope(tmp):
             return None
         w(m, os.path.join("law", "8USC-1255.md"), law)
         idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
-        w(m, os.path.join("law", "INDEX.md"), idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+        w(m, os.path.join("law", "INDEX.md"), idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026-12-01 | |\n")
         return m
 
     def chk_(m, *extra):
@@ -32314,7 +32314,7 @@ def suite_k388_recorded_inputs(tmp):
         return
     w(m0, "law/8USC-1255.md", law)
     idx = io.open(os.path.join(m0, "law", "INDEX.md"), encoding="utf-8").read()
-    w(m0, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    w(m0, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026-12-01 | |\n")   # K417: a day
     w(m0, cert_rel, "Example Prize Committee\n%s\nSigned by the chair.\n" % sentence)
     w(m0, "case/letter.md", letter)
     w(m0, "case/cover.md", cover)
@@ -32527,7 +32527,7 @@ def suite_k400_result_contract(tmp):
         return
     w(m, "law/8USC-1255.md", law)
     idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
-    w(m, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    w(m, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026-12-01 | |\n")   # K417: a day
     w(m, "exhibits/client-documents/A-1_Prize-certificate.txt", "Example Prize Committee\n%s\nSigned.\n" % sentence)
     w(m, "case/petition/letter.md", letter)
     w(m, "research/old.md", 'An old note: "The prize is given every month to many engineers by one judge of the '
@@ -33554,9 +33554,11 @@ def suite_k414_provenance(tmp):
     law_row = {"verdict": "VERIFIED", "kind": "", "sites": [{"tier": "A", "file": "case/l.md"}], "detail": "",
                "quote": "q", "where": "law/x.md", "law_record": "none"}
     d = D.decide(res([law_row, dict(law_row, where="law/y.md", law_record="fetched")], {}), "filing")
-    ok("k414 (c): a clean law verdict on a law file no krokai download recorded - counted, named, never gated",
-       d.get("law_records") == {"none": 1, "fetched": 1} and d.get("look") == {"law_unrecorded": 1}
-       and d.get("look_files") == {"law_unrecorded": ["law/x.md"]} and d["code"] == 0 and not d["not"], d)
+    ok("k414 (c) + K417: a clean law verdict on a law file with no record - counted, named, NOT CHECKED (the gate K417 "
+       "built once `intake --existing` gave it a way out)",
+       d.get("law_records") == {"none": 1, "fetched": 1} and not d.get("look")
+       and d.get("look_files") == {"law_unrecorded": ["law/x.md"]} and d["code"] == 4
+       and d["not"] == {"law_unrecorded": 1}, d)
 
     # ---- (2) a matter: a client's certificate, an agent's note, an excerpt and an OCR text made from them
     law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
@@ -33593,9 +33595,9 @@ def suite_k414_provenance(tmp):
             break
     ok("k414: the exhibits taken in - a client original, an agent's note, an excerpt, an OCR text", rc == 0, out[-600:])
     rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c1"))
-    ok("k414: check --filing exits 0 - a pass on an agent's file is named, never gated - and the decision line counts "
-       "the passes by origin",
-       rc == 0 and "2 evidence quotation(s) passed - their own exhibit holds them: 1 in a client original, 1 in a file "
+    ok("k414: check --filing - a pass on an agent's file is named, never gated (exit 4 is K417's law gate: the law file "
+       "was typed by hand) - and the decision line counts the passes by origin",
+       rc == 4 and "2 evidence quotation(s) passed - their own exhibit holds them: 1 in a client original, 1 in a file "
        "an agent saved" in out and b1 in out and D.DO.get("passed_agent", "@@") in out, (rc, out[-2500:]))
     try:
         rj = json.load(io.open(os.path.join(m, "reports", "c1", "result.json"), encoding="utf-8"))
@@ -33619,7 +33621,7 @@ def suite_k414_provenance(tmp):
     except OSError:
         pass
     ok("k414 (c): the law file typed by hand - its row reads law_record «none», the decision names it with what to do",
-       [r.get("law_record") for r in law_rows] == ["none"] and fd.get("look", {}).get("law_unrecorded") == 1
+       [r.get("law_record") for r in law_rows] == ["none"] and fd.get("not", {}).get("law_unrecorded") == 1
        and fd.get("look_files", {}).get("law_unrecorded") == ["law/8USC-1255.md"]
        and D.DO.get("law_unrecorded", "@@") in out and "law/8USC-1255.md" in rep
        and "1 in a file an agent saved" in rep, ([r.get("law_record") for r in law_rows], fd.get("look")))
@@ -33640,6 +33642,146 @@ def suite_k414_provenance(tmp):
        rc == 0 and [r.get("law_record") for r in law_rows] == ["fetched"]
        and "law_unrecorded" not in (fd.get("look") or {}) and D.DO.get("law_unrecorded", "@@") not in out,
        (rc, [r.get("law_record") for r in law_rows], fd.get("look"), out[-800:]))
+
+
+def suite_k417_law_origins(tmp):
+    """K417 (2026-12-16; K414's leftover, f52 item 1 (c)): a law file krokai never downloaded is taken in with a statement
+    of how its text got here (`krokai intake --existing ... --how ... --apply`, `.krokai/law_origins.jsonl`), never with
+    a download day; `dates` and `law_record` say «stated»; under filing a clean law verdict on a file with NO record is
+    NOT CHECKED (`law_unrecorded`), one on a stated file is named (`law_stated`). Measured on copies of the two real
+    matters (private record K417): 291 clean law verdicts each turned NOT CHECKED, seven statements by folder cleared
+    them all; one folder mixed 331 downloads with 135 OCR texts. Every fixture is invented."""
+    import json
+    import subprocess as _sp
+    from krokai import config as C, dates as DT, decision as D
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text):
+        p = os.path.join(m, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    def add(m, paths, how, **kw):
+        lines = []
+        code = DT.origins_add(C.load(m), paths, how, printer=lines.append, **kw)
+        return code, "\n".join(lines).replace(chr(92), "/")
+
+    # ---- (1) the decision, synthetic: «none» gates, «stated» is named, «fetched» is neither
+    law_row = {"verdict": "VERIFIED", "kind": "", "sites": [{"tier": "A", "file": "case/l.md"}], "detail": "",
+               "quote": "q", "where": "law/x.md", "law_record": "none"}
+    res = {"rows": [law_row, dict(law_row, where="law/y.md", law_record="stated"),
+                    dict(law_row, where="law/z.md", law_record="fetched")], "unread": [], "facts": {"refs": []},
+           "decisions": {"cites": []}, "placeholders": {"found": []}, "markers": {"open": [], "gone": []},
+           "per_file": [["A", "case/l.md", 1]]}
+    d = D.decide(res, "filing")
+    c = D.decide(res, "compat")
+    ok("k417: under filing a clean law verdict on a file with no record is NOT CHECKED (exit 4); a stated one is "
+       "named, never gated; compat is untouched",
+       d["not"] == {"law_unrecorded": 1} and d["code"] == 4 and d.get("look") == {"law_stated": 1}
+       and d.get("look_files") == {"law_unrecorded": ["law/x.md"], "law_stated": ["law/y.md"]}
+       and d.get("law_records") == {"none": 1, "stated": 1, "fetched": 1} and c["code"] == 0 and not c["not"], (d, c))
+    rd = D.row_decides(res)
+    ok("k417: each row's «decides» agrees - the «none» row not_checked law_unrecorded, the stated one nothing",
+       rd[0]["filing"]["reason"] == "law_unrecorded" and rd[1]["filing"]["counts"] == "nothing", rd)
+
+    # ---- (2) a matter: a law file typed in with its own SOURCE line, a letter quoting it
+    m = os.path.join(tmp, "k417-m")
+    rc, out = run("init", m)
+    ok("k417: fixture matter made", rc == 0, out[-400:])
+    if rc != 0:
+        return
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
+           "eligibility at the time of filing and at every later stage of the review.\n")
+    w(m, "law/t1/8USC-1255.txt", "SOURCE: https://www.example.gov/law/1255.html\nFETCHED: 2026-12-01 by a tool\n\n" + law)
+    w(m, "law/t1/ocr-1101.txt", "SOURCE: https://www.example.gov/law/1101.pdf\nTEXT: a mirror's OCR (OCR)\n\n"
+                                "SEC. 1101. The term alien means any person not a citizen or national of the United "
+                                "States, as the definitions of this section use it.\n")
+    w(m, "case/letter.md", 'As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved '
+                           'unless the applicant establishes eligibility at the time of filing."\n')
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c1"))
+    ok("k417: check --filing - the law file nobody recorded: NOT CHECKED, exit 4, the file named with what to do",
+       rc == 4 and "1 not checked" in out and "law/t1/8USC-1255.txt" in out and "intake --existing" in out,
+       (rc, out[-1500:]))
+    lp = os.path.join(m, DT.ORIGINS)
+    f1, f2 = os.path.join(m, "law", "t1", "8USC-1255.txt"), os.path.join(m, "law", "t1", "ocr-1101.txt")
+    code, txt = add(m, [f1], "download")
+    ok("k417: a dry run states nothing - it prints the statement it would write, the source read from the file's own "
+       "first lines",
+       code == 0 and not os.path.exists(lp) and "would state: how download, source https://www.example.gov/law/1255.html"
+       " (the file's own first lines)" in txt and "dry run - nothing written" in txt, txt)
+    code, txt = add(m, [os.path.join(m, "law", "t1")], "download", apply=True)
+    ok("k417: a file whose own first lines say OCR is never stated as a download - refused with the word to use; the "
+       "other file is stated (exit 1)",
+       code == 1 and "ocr-1101.txt - its own first lines say «OCR»: not a download - state it --how ocr" in txt
+       and "to state: 1" in txt, txt)
+    st, prob = DT.origins_read(m)
+    e = next((v for v in st.values() if v["path"] == "law/t1/8USC-1255.txt"), {})
+    ok("k417: the record - how, the source and where it was read, the bytes; never a download day",
+       not prob and e.get("how") == "download" and e.get("source") == "https://www.example.gov/law/1255.html"
+       and e.get("source_from") == "file" and len(e.get("sha256") or "") == 64 and "fetched_at" not in e
+       and [v["path"] for v in st.values()] == ["law/t1/8USC-1255.txt"], (e, prob))
+    code, txt = add(m, [os.path.join(m, "law", "t1")], "ocr", apply=True)
+    code2, txt2 = add(m, [f1], "typed", source="https://www.example.gov/x")
+    ok("k417: a folder fills gaps - a file stated another way is left; naming the file itself changes its statement",
+       code == 0 and "to state: 1" in txt and "stated already another way: 1" in txt
+       and code2 == 0 and "replaces its statement on line" in txt2 and "(--source)" in txt2, (txt, txt2))
+    rows, _p = DT.law_rows(C.load(m))
+    by = {os.path.basename(r["path"]): r for r in rows}
+    ok("k417: law_rows - «stated», no download day, how and source carried",
+       by["8USC-1255.txt"]["downloaded_from"] == "stated" and by["8USC-1255.txt"]["downloaded"] == ""
+       and by["8USC-1255.txt"]["stated"]["how"] == "download" and by["ocr-1101.txt"]["stated"]["how"] == "ocr",
+       {k: (v["downloaded_from"], v.get("stated")) for k, v in by.items()})
+    rc, out = run("dates", "--dir", m)
+    ok("k417: dates - each stated file says it was never downloaded by krokai, with how and the source",
+       rc == 0 and "never downloaded by krokai, origin stated (`krokai intake --existing`): 2 - download 1, ocr 1" in out
+       and "downloaded never by krokai - stated " in out and ": download, from https://www.example.gov/law/1255.html"
+       in out and "no record at all" not in out, out[-1500:])
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c2"))
+    try:
+        rj = json.load(io.open(os.path.join(m, "reports", "c2", "result.json"), encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        rj = {"error": str(exc)}
+    fd = (rj.get("decision") or {}).get("filing") or {}
+    recs = [r.get("law_record") for r in rj.get("rows") or () if r.get("class") == "law" and r.get("where")]
+    ok("k417: check --filing after the statement - exit 0, the row «stated», the file named, never gated",
+       rc == 0 and recs == ["stated"] and fd.get("law_records") == {"stated": 1} and fd.get("look") == {"law_stated": 1}
+       and not fd.get("not") and D.DO.get("law_stated", "@@") in out, (rc, recs, fd.get("not"), fd.get("look")))
+    os.utime(f1, (1, 1))                              # the same bytes, other times: the sha256 keeps the statement
+    held = DT.law_rows(C.load(m))[0]
+    w(m, "law/t1/8USC-1255.txt", "SOURCE: https://www.example.gov/law/1255.html\n\n" + law + "Amended.\n")
+    gone = DT.law_rows(C.load(m))[0]
+    mine = (lambda rows: [r["downloaded_from"] for r in rows if os.path.basename(r["path"]) == "8USC-1255.txt"])
+    ok("k417: a statement holds while the bytes are the bytes stated - other times keep it, other bytes end it",
+       mine(held) == ["stated"] and mine(gone) == [""], (mine(held), mine(gone)))
+    rc1, o1 = run("intake", "--dir", m, "--existing", f2)
+    rc2, o2 = run("intake", "--dir", m, "--how", "ocr")
+    rc3, o3 = run("intake", "--dir", m, "--existing", f2, "--how", "ocr", "--address", "8 CFR 1.1")
+    code4, txt4 = add(m, [os.path.join(m, "case", "letter.md")], "typed")
+    ok("k417: usage - --existing needs --how, --how needs --existing, --address belongs to the inbox (exit 2); a file "
+       "outside the sources folders is refused (exit 1)",
+       rc1 == 2 and "--existing needs --how" in o1 and rc2 == 2 and "belong to --existing" in o2 and rc3 == 2
+       and "--address belong(s) to the inbox intake" in o3 and code4 == 1 and "not a law file of this matter" in txt4,
+       (o1[-200:], o2[-200:], o3[-200:], txt4))
+    w(m, ".krokai/law_registry.json", json.dumps({"k|1101": {"address": "8 U.S.C. § 1101", "path": "law/t1/ocr-1101.txt",
+                                                             "fetched_at": "2026-12-01T10:00:00"}}))
+    code, txt = add(m, [f2], "ocr")
+    ok("k417: a file a krokai download recorded has nothing to state",
+       code == 0 and "recorded by a krokai download (nothing to state): 1" in txt, txt)
+    with io.open(lp, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write('{"event": "stated", "path": "law/t1/ocr-1101.txt"}\n')
+    rc, out = run("dates", "--dir", m)
+    code, txt = add(m, [f1], "typed", apply=True)
+    ok("k417: a damaged line records nothing - dates names it (exit 1), intake --existing states nothing until it is "
+       "repaired",
+       rc == 1 and "law origins:" in out and "damaged - they record nothing" in out and code == 1
+       and "repair it first; nothing was stated" in txt, (out[-600:], txt))
 
 
 def suite_k398_first_walk(tmp):
@@ -34354,6 +34496,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k402_selftest_only(tmp)
         suite_k402_ratchet_shapes(tmp)
         suite_k414_provenance(tmp)
+        suite_k417_law_origins(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)

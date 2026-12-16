@@ -96,7 +96,7 @@ STRUCTURAL = ("headnote", "separate")         # `verify.SPEAKER_KINDS` minus the
 # Why a row or a document fact needs a human, and why one is NOT CHECKED - the order a row takes its first reason in.
 FIX = ("law", "evidence", "evidence_flagged", "pincite", "zone", "fact", "eoir", "placeholder", "marker")
 NOT = ("no_source", "evidence_unanswered", "evidence_pictures", "evidence_unrecorded", "evidence_changed", "no_pin",
-       "exhibit_no_file", "nothing_filed")
+       "exhibit_no_file", "nothing_filed", "law_unrecorded")
 LABEL = {
     "law": "law quotations flagged",
     "evidence": "evidence quotations flagged (a law corpus was never going to hold them)",
@@ -122,7 +122,9 @@ LABEL = {
     "unread": "documents in tiers A+B not read",                  # K400: do_lines and result.json «to_do» share it
     "passed_agent": "evidence quotations that passed only on a file an agent saved",
     "passed_unknown": "evidence quotations that passed only on a file of unknown origin",
-    "law_unrecorded": "clean law verdicts on a law file no krokai download recorded",
+    "law_unrecorded": "clean law verdicts on a law file with no record - no krokai download, no statement of how its "
+                      "text got here",
+    "law_stated": "clean law verdicts on a law file krokai never downloaded - its origin is only stated",
 }
 WHERE = {                                     # the REPORT.md section that lists each one
     "law": "the verdict sections below", "evidence": "«Asked of its exhibit»",
@@ -135,6 +137,7 @@ WHERE = {                                     # the REPORT.md section that lists
     "exhibit_no_file": "this section, below", "nothing_filed": "this section, below",
     "unread": "«NOT READ», above the verdict table",
     "passed_agent": "this section, below", "passed_unknown": "this section, below", "law_unrecorded": "this section, below",
+    "law_stated": "this section, below",
 }
 # 🔴 K346: what to do about each count - ONE home for every surface that shows the count: the console's «what to do»
 # lines (`do_lines`), result.json's decision («do» beside each profile's counts, `record`) and REPORT.md's «Decision».
@@ -183,10 +186,15 @@ DO = {
     "passed_unknown": "a pass proves the words are in the file, not where the file came from - when you know who "
                       "brought it, record that: `krokai evidence delete <file> --why \"origin known\" --apply`, then "
                       "`krokai evidence add <file> --origin client|third-party|agent --apply`",
-    "law_unrecorded": "no krokai download recorded these law files (`krokai dates`: «no record») - a verdict proves the "
-                      "words are in the file, not that the file is the law as published: download each through krokai "
-                      "(`krokai library --suggest-fetches`; `krokai fetch <url>`, then `krokai intake`; an AAO "
-                      "decision: `krokai fetch-aao <id>`), move the hand-placed copy out of «law», and check again",
+    "law_unrecorded": "nothing records where these law files came from (`krokai dates`: «no record») - a verdict proves "
+                      "the words are in the file, not that the file is the law as published: download each through "
+                      "krokai (`krokai library --suggest-fetches`; `krokai fetch <url>`, then `krokai intake`; an AAO "
+                      "decision: `krokai fetch-aao <id>`), or - when you know how its text got here - state it: `krokai "
+                      "intake --existing <file or folder> --how download|ocr|excerpt|typed --apply` (`--source <url>` "
+                      "when the file does not name it); a file nobody can account for leaves «law»",
+    "law_stated": "a statement is not a download: krokai recorded the file's bytes and what someone said about them "
+                  "(`krokai dates` shows each) - an «ocr», «excerpt» or «typed» file can differ from the published "
+                  "words; for a quotation the argument rests on, download the law through krokai and check again",
 }
 # 🔴 K414 (K397's reviewer f52, item 1 (b) and (c)): what the filing decision's passes and clean law verdicts REST ON -
 # counted and named on every surface, never in the exit code. Since K388 an evidence quotation passes under filing only
@@ -197,7 +205,12 @@ DO = {
 # real-matter copies measured hold no law file a krokai download recorded - 293 of 293 clean law verdicts on each
 # (private record K414) - while no command takes an existing law file into the register: a gate would be a wall of
 # NOT CHECKED with one way out, downloading the whole library again. Each count carries what to do (`DO`).
-LOOK = ("passed_agent", "passed_unknown", "law_unrecorded")
+# 🔴 K417: that way out exists now - `krokai intake --existing` states how a law file's text got here (`dates.HOW`) -
+# so a clean law verdict on a file with NO record is NOT CHECKED under filing (`law_unrecorded` moved to NOT), and one
+# on a file whose origin is only stated is named (`law_stated`), never gated. Measured on copies of the two real
+# matters (private record K417): the gate turned 293 of 293 clean law verdicts on each NOT CHECKED; one statement per
+# law folder, read from the files' own first lines, cleared them.
+LOOK = ("passed_agent", "passed_unknown", "law_stated")
 
 
 def tier_of(row):
@@ -297,17 +310,19 @@ def decide(res, profile="compat"):
     held = _held(res) if profile == "filing" else None             # K388
     origin_of = _origin_of(res) if profile == "filing" else None   # K414: None for a scan written before it
     named = {"unrecorded": [], "changed": []}
-    by, look, look_files, law_rec = {}, {}, {k: [] for k in LOOK}, {}
+    by, look, look_files, law_rec = {}, {}, {k: [] for k in LOOK + ("law_unrecorded",)}, {}
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
             continue
         if profile == "filing" and row_class(r) == "law" and r.get("verdict") in CLEAN and r.get("law_record"):
-            law_rec[r["law_record"]] = law_rec.get(r["law_record"], 0) + 1          # K414 (c): never gated
-            if r["law_record"] == "none":
-                look["law_unrecorded"] = look.get("law_unrecorded", 0) + 1
+            law_rec[r["law_record"]] = law_rec.get(r["law_record"], 0) + 1          # K414 (c)
+            k = {"none": "law_unrecorded", "stated": "law_stated"}.get(r["law_record"])      # K417: «none» gates
+            if k:
+                if k in LOOK:
+                    look[k] = look.get(k, 0) + 1
                 wf = (r.get("where") or "").replace(os.sep, "/")
-                if wf and wf not in look_files["law_unrecorded"]:
-                    look_files["law_unrecorded"].append(wf)
+                if wf and wf not in look_files[k]:
+                    look_files[k].append(wf)
         why_fix, why_not, ok = _judge(r, profile, held, not_own_words)
         for a in ("unrecorded", "changed"):                          # K388: the files are named beside the count
             if "evidence_" + a in why_not:
@@ -393,6 +408,8 @@ def _judge(r, profile, held, not_own_words):
         why_fix.append("law")
     elif v in UNCHECKABLE:
         why_not.append("no_source")
+    elif profile == "filing" and not ev and v in CLEAN and r.get("law_record") == "none":
+        why_not.append("law_unrecorded")              # K417: no download, no statement - not a check of the law
     pins = [p for p in r.get("pin") or () if (p.get("tier") or "")[:1] in ("A", "B")]
     if any(p.get("state") in pin_mod.LOUD for p in pins):
         why_fix.append("pincite")
@@ -688,8 +705,8 @@ def _named(f, ind, short=False):
         out.append(ind + "held clean only by a file whose bytes differ from its line in the evidence record: %s"
                    % ", ".join(ef["changed"]))
     lf = f.get("look_files") or {}
-    for k in LOOK:                                     # K414: what the passes and the clean law verdicts rest on
-        n = (f.get("look") or {}).get(k)
+    for k in ("law_unrecorded",) + LOOK:               # K414: what the passes and the clean law verdicts rest on
+        n = ((f.get("not") or {}) if k == "law_unrecorded" else (f.get("look") or {})).get(k)   # K417: the gate's too
         if n:
             names = list(lf.get(k) or [])
             more = (" ... (the first %d named in REPORT.md «Decision»)" % len(names) if short and len(names) > 5

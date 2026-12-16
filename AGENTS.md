@@ -62,11 +62,21 @@ check --filing             the FILING decision as the exit code (or «decision_p
                            .pdf with no .docx / .md / .txt of its name beside it -> 3.
                            Each pass is counted by the file that holds it (a client
                            original, a translation, a file an agent saved ...); a pass
-                           only on an agent's or an unknown file, and a clean law
-                           verdict on a law file no krokai download recorded, are named
-                           with what to do - never in the exit code.
+                           only on an agent's or an unknown file is named with what to
+                           do - never in the exit code. A clean law verdict on a law
+                           file with NO record (no krokai download, no statement) -> 4,
+                           NOT CHECKED; on a file whose origin is only stated, named.
                            Every check prints both decisions; `close --filing` gates [9]
                            on the recorded one
+intake --existing <file|folder> --how download|ocr|excerpt|typed
+                           a law file krokai never downloaded: state how its TEXT got
+                           here (the publisher's file or a program's text of it, an OCR
+                           text, an excerpt, typed) - never who wrote the law, never a
+                           download day; the address from --source or the file's own
+                           «SOURCE:» line. A file whose first lines say OCR or passages is
+                           refused as a download; a folder fills only files not stated
+                           yet. Nobody knows how it was made -> do not state it. Dry-run;
+                           --apply
 check --judge <channel>    opt-in: an HTTP channel's model reads each clean filed
                            quotation against its passage; its doubts go FIRST in part 2
                            of READING-LIST.md. Order only - never a verdict, a REPORT.md

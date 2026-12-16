@@ -27,16 +27,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `--list` prints every suite in the order the full run runs it) and times each one. A partial run is never the
   verdict: its last line says PARTIAL instead of «self-test: N/N passed», and it exits 4 unless `--partial-ok`; a
   substring no suite holds runs nothing and exits 2. The full run now ends with its slowest suites.
+- **`krokai intake --existing <file or folder> --how download|ocr|excerpt|typed`** (K417). States how the text of
+  law files already in the sources folders got here - the publisher's file or text a program extracted from it, an
+  OCR text, an excerpt, typed by a person - with the address from `--source` or the file's own first lines
+  («SOURCE: https://...»). It records the bytes (sha256) in `.krokai/law_origins.jsonl`, never a download day:
+  `krokai dates` shows the file as «never downloaded by krokai - stated», and a statement ends when the bytes
+  change. A file whose own first lines say OCR or passages is refused as a download; a folder fills only the files
+  not stated yet (name a file to change its statement). No «unknown»: a file nobody can account for stays
+  unrecorded. Dry run unless `--apply`; nothing is moved, renamed, indexed or downloaded.
 
 ### Changed
+- **Under `check --filing` a clean law verdict on a law file with no record is NOT CHECKED** (K417): no krokai
+  download, no index day, no statement - the words are in the file, nothing says the file is the law as published.
+  What to do names both ways out: download it through krokai, or state how its text got here (`intake --existing`);
+  a verdict on a stated file is named («law_stated»), never gated. Measured on copies of two real matters: 291
+  clean law verdicts each turned NOT CHECKED, and seven statements, one per folder and kind of file, cleared them.
 - **The filing decision says what its passes rest on** (K414). Each evidence quotation that passes under `check
   --filing` is counted by the file that holds it - a client or third-party original, a page krokai captured, a
   labelled copy, a translation, an OCR text, a file an agent saved, a file of unknown origin (a file made from an
   agent's or an unknown original counts as that origin) - on the decision line, REPORT.md «Decision», `close` [9]
-  and result.json («passed_by», each passed row's «rests_on»). Passes only on an agent's or an unknown file, and
-  clean law verdicts on a law file no krokai download recorded (each law row's new «law_record»: fetched / index
-  / none), are named with what to do («look», «look_files», «do») - never in the exit code: on two real-matter
-  copies every clean law verdict rested on such a file, and no command yet takes an existing law file in.
+  and result.json («passed_by», each passed row's «rests_on»). Passes only on an agent's or an unknown file are
+  named with what to do («look», «look_files», «do») - never in the exit code. Each law row found in a law file
+  carries «law_record» - fetched, index, stated (K417) or none; K417 turns a clean verdict on a «none» file NOT
+  CHECKED under filing.
 - **`check`'s advisories come from one table** (K402). `run.ADVISORY_TABLE` holds each advisory beside the verdicts
   once - its scan, its console lines (kept in result.json «advice»), its REPORT.md section, its result.json key and
   its place on each surface - where one was wired by hand in several places of `run.py`. Nothing a user reads

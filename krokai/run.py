@@ -474,13 +474,15 @@ def used_in(sites, cap=12):
     return md
 
 
-LAW_RECORD = {"register": "fetched", "index": "index"}
+LAW_RECORD = {"register": "fetched", "index": "index", "stated": "stated"}       # K417: «stated» - `intake --existing`
 
 
 def law_records(rows, cfg):
     """🔴 K414 (f52 item 1 (c)): each law row found in a law file gets `law_record` - «fetched» (the law register holds
-    the file: `krokai fetch` + `intake`), «index» (only the library index's «Retrieved» day), «none» (no record: a file
-    put into «law» by hand) - the record `krokai dates` prints (`dates.law_rows`). A typed law file gave VERIFIED while
+    the file: `krokai fetch` + `intake`), «index» (only the library index's «Retrieved» day), «stated» (K417: never
+    downloaded by krokai - someone stated how its text got here, `krokai intake --existing`, and its bytes are the
+    bytes stated), «none» (no record: a file put into «law» by hand) - the record `krokai dates` prints
+    (`dates.law_rows`). A typed law file gave VERIFIED while
     `dates` said «no record»; the filing decision now names such verdicts (`decision.LOOK`). A register that cannot be
     read records nothing: `dates` names it."""
     recs, problem = dates_mod.law_rows(cfg)

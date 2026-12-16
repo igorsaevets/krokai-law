@@ -1338,6 +1338,18 @@ def cmd_intake(a):
     from .citations import load_packs
     from .fetch import intake
     cfg = load(a.dir)
+    if a.existing:                                    # K417: a statement of origin - the inbox is not read
+        from .dates import origins_add, HOW
+        bad = [f for f, v in (("--address", a.address), ("--into", a.into),
+                              ("--allow-low-overlap", a.allow_low_overlap)) if v]
+        if bad or not a.how:
+            print("🔴 %s" % ("%s belong(s) to the inbox intake, not to --existing" % ", ".join(bad) if bad else
+                             "--existing needs --how: %s" % "; ".join("%s - %s" % wd for wd in HOW)))
+            return 2
+        return origins_add(cfg, a.existing, a.how, source=a.source, apply=a.apply)
+    if a.how or a.source or a.apply:
+        print("🔴 --how, --source and --apply belong to --existing (law files already in the sources folders)")
+        return 2
     packs = load_packs(cfg["citation_packs"])
     # 🔴 K107c: a file another program holds past held.WAIT stops the intake - and the user is shown what
     # was filed before it (each one already in the register) and the file it stopped on, never a traceback.
@@ -2709,6 +2721,21 @@ def build_parser():
     p.add_argument("--allow-low-overlap", action="store_true",
                    help="the new file shares little text with the address's current edition and you "
                         "have read both: it IS the new edition (K026; refused without this)")
+    from .dates import HOW
+    p.add_argument("--existing", nargs="+", metavar="PATH",
+                   help="K417: law files ALREADY in the sources folders, never downloaded by krokai - a file or a "
+                        "folder: state how each one's text got here (--how). The inbox is not read; nothing is moved, "
+                        "renamed, indexed or downloaded, and no download day is written - `krokai dates` and `check "
+                        "--filing` show the file as «stated», never as downloaded. Dry run unless --apply")
+    p.add_argument("--how", choices=[w for w, _d in HOW],
+                   help="with --existing, how the file's TEXT was made (not who wrote the law): "
+                        + "; ".join("%s - %s" % wd for wd in HOW)
+                        + ". A file nobody can account for is not stated; a text a language model wrote or retyped "
+                          "is not a source")
+    p.add_argument("--source", metavar="URL",
+                   help="with --existing, the address the document was taken from (default: the file's own first "
+                        "lines «SOURCE: https://...» or «URL: https://...», when it has one)")
+    p.add_argument("--apply", action="store_true", help="with --existing, write the statements")
     p.set_defaults(fn=cmd_intake)
 
     p = common(sub.add_parser("mutate", help="regression bank: how often does it say clean wrongly"))
