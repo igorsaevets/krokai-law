@@ -519,13 +519,16 @@ def anchor_facts(cfg):
     return out
 
 
-def close_line(cfg):
-    """`(line, gated)` for `krokai close` [10] - advisory: never gated, never the exit code."""
+def close_line(cfg, info=None):
+    """`(line, gated)` for `krokai close` [10] - advisory: never gated, never the exit code. `info` (a dict, when
+    given) gets «absent»: True when the matter holds no law file yet (K416: `krokai next --json` says «absent»)."""
     rows, problem = law_rows(cfg)
     if problem:
         return "[10] law dates (advisory): the register cannot be read - %s  🟡" % problem, False
     cur = [r for r in rows if r["current"]]
     if not cur:
+        if info is not None:
+            info["absent"] = True
         return "[10] law dates (advisory): no law file yet  OK", False
     old = [r for r in cur if r["confirmed"] is None or (_today() - r["confirmed"]).days > STALE_DAYS]
     if not old:

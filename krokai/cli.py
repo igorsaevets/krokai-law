@@ -247,8 +247,9 @@ def cmd_init(a):
     # printout); the daily commands below come from `matter.DAILY`, the table the matter block and `--help` print from.
     from .matter import daily_lines
     print("""
-Next - `krokai next` judges this matter now: what blocks filing, the command for each step, and who does it (an
-agent or a person). Run it at the start of each session and after each step. Before the first one:
+Next - `krokai next` judges this matter now: what blocks filing, the command for each step, and who does it (the
+client, the attorney, the team or an agent). Run it at the start of each session and after each step. Before the
+first one:
   1. Put PRIMARY SOURCES in law/  - statutes, regulations, decisions, agency manuals AS PUBLISHED.
      🔴 Nothing of your own in there. A quotation copied out of your own memo would otherwise
      verify against your own memo, and a mistake made once would validate itself forever.
@@ -2766,8 +2767,9 @@ def build_parser():
     p.set_defaults(fn=cmd_close)
 
     p = common(sub.add_parser("next", help="what to do now in this matter: every `close` step in the order of work "
-                                           "(%s), the ones `close --filing` gates on first, with who does each - an "
-                                           "agent or a person" % ", ".join(s for s, _t in matter.STAGES)))
+                                           "(%s), the ones `close --filing` gates on first, with who does each - the "
+                                           "client, the attorney, the team or an agent"
+                                           % ", ".join(s for s, _t in matter.STAGES)))
     p.add_argument("--json", action="store_true",
                    help="the whole list as JSON - its «schema» number and reference (`krokai agents --next-json`)")
     p.set_defaults(fn=cmd_next)

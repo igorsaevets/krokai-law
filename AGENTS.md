@@ -264,8 +264,11 @@ close                      end-of-round checks; ALL CLEAR only when a `check`
 next                       what to do now in this matter: every `close` step in the
                            order of work (setup, intake, law, petition, check),
                            judged as `close --filing` judges - the ones it gates on
-                           first, each with its command and who does it (an agent
-                           or a person); exit 0 once it ran - a list, not a gate.
+                           first, each with its command and who does it (the
+                           client, the attorney, the team or an agent - which
+                           criteria to argue is the attorney's); a step with nothing
+                           in the matter yet reads «absent»; exit 0 once it ran - a
+                           list, not a gate.
                            Computed on every call, never stored; `--json` is the
                            whole list («schema», `agents --next-json`)
 gate <file>                outbound check for secrets and personal identifiers,

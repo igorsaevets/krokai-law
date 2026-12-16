@@ -14,8 +14,9 @@ The rules this module keeps:
   two commands to each other. Each item's words are `close`'s words.
 - Nothing is stored. A state file drifts from the records it summarises, and an agent can edit it (both reviewers,
   section 8). Every call reads the records again.
-- The only new knowledge is the order of work (`STAGES`, `STEPS`) and who does a step: an agent, or a person - the
-  client, the attorney, staff - where the step's own words say a person decides or does it.
+- The only new knowledge is the order of work (`STAGES`, `STEPS`), who does what a step has open (`WHO`: the client,
+  the attorney, the team, an agent - where the step's own words say so) and whether there is anything to judge yet
+  (`STATES`: «absent» beside «open» and «done», set by the step's own code - K416).
 - Never a score, a «met» or «ready to file»: `next`'s last line says what it judged and what it did not.
 - One table of commands (K401b): `COMMANDS` puts every top-level command in its stage of work and `DAILY` holds the
   daily ones with their form - `--help`, `init`'s «Next» and the matter block print their lists from them.
@@ -35,24 +36,52 @@ STAGES = (
     ("check", "the filed documents: their quotations and their text"),
 )
 
+# K416 (2026-12-16): who does what a step has open, in the product's own words - the request list's «by:» and the
+# questionnaire's speakers (client, attorney, staff, agent). K401 had two values, agent / person; K415 measured six
+# fresh agents on `next`: the petition step said «agent» while what it waited for - which criteria the letter argues -
+# is the attorney's decision, and one agent of three on the version before K401b chose five criteria itself. Fixed
+# before the first release that carries `next`: a new value of an enum after it breaks every agent that parses
+# `next --json`. The order here is the order of every «who» array: the people first, an agent last.
+WHO = (
+    ("client", "the client - an answer only the client gives, a document only the client has"),
+    ("attorney", "the attorney's decision - which criteria the letter argues, the category, the attorney's questions, "
+                 "which documents the filing needs; an agent prepares it and records it, never makes it"),
+    ("team", "a person on the attorney's side (the attorney or staff) where the step's words name no one: a file to put "
+             "back, a marker to close, a placeholder to fill, the installation"),
+    ("agent", "a krokai command, or an edit an assistant may make"),
+)
+WHO_IDS = tuple(w for w, _d in WHO)
+
+# K416: a step's state. Until K416 a step with nothing in it read «done» - K401b's console already said «nothing open»
+# for it, because on a fresh matter the questionnaire, the evidence record and the petition workspace have nothing open
+# only because nothing is there yet. «absent» is set by the step's own code (`_Steps.absent`), never read from its
+# words; a step whose lines carry 🔴 or 🟡 is «open» whatever else is true of it.
+STATES = (
+    ("open", "something to do or to read: the step's lines carry 🔴 or 🟡"),
+    ("done", "what the step reads is in the matter, and nothing in it is open"),
+    ("absent", "what the step reads is not in the matter yet - no questionnaire, no request list, no workspace, no "
+               "evidence taken in, no law file, no bank entry, no filed document: nothing to judge; its lines may name "
+               "the command that starts it"),
+)
+
 # One row per `close` step, in the ORDER OF WORK (stage, then within it): (step, id, stage, who, name, from). `close`
 # keeps its own numbering - an employee's notes and the docs cite «[9]». `who` is the default; a step whose lines know
 # better says so itself (`S.who`). `from` names the function the step reads: the one home of its rule.
 STEPS = (
-    (4, "setup.outbound_gate", "setup", ("person",), "outbound gate self-test", "redact.self_test"),
-    (13, "intake.questionnaire", "intake", ("person",), "questionnaire", "questionnaire.state"),
-    (14, "intake.requests", "intake", ("person",), "request list", "request_list.state"),
-    (12, "intake.evidence", "intake", ("person",), "evidence record", "evidence.scan"),
+    (4, "setup.outbound_gate", "setup", ("team",), "outbound gate self-test", "redact.self_test"),
+    (13, "intake.questionnaire", "intake", ("client", "attorney"), "questionnaire", "questionnaire.state"),
+    (14, "intake.requests", "intake", ("team",), "request list", "request_list.state"),
+    (12, "intake.evidence", "intake", ("team",), "evidence record", "evidence.scan"),
     (2, "law.index", "law", ("agent",), "library index", "library.orphans"),
     (3, "law.sidecars", "law", ("agent",), "PDF sidecars", "corpus.walk"),
     (10, "law.dates", "law", ("agent",), "law dates", "dates.close_line"),
     (1, "law.queue", "law", ("agent",), "quote queue", "bank.queue_open_items"),
-    (5, "law.bank_ledger", "law", ("person",), "bank ledger", "bank_add.revision_ledger"),
+    (5, "law.bank_ledger", "law", ("team",), "bank ledger", "bank_add.revision_ledger"),
     (6, "law.inventory", "law", ("agent",), "corpus <-> bank", "coverage.corpus_bank_inventory"),
     (11, "petition.workspace", "petition", ("agent",), "petition workspace", "criteria.close_lines"),
     (9, "check.quotations", "check", ("agent",), "quotations checked", "checkrecord.judge"),
-    (7, "check.markers", "check", ("person",), "markers in filed documents", "markers.analyse"),
-    (8, "check.placeholders", "check", ("person",), "placeholders in filed documents", "placeholders.scan"),
+    (7, "check.markers", "check", ("team",), "markers in filed documents", "markers.analyse"),
+    (8, "check.placeholders", "check", ("team",), "placeholders in filed documents", "placeholders.scan"),
 )
 
 # K401b: every top-level command by the stage of work it belongs to - the one table the command lists of `--help`,
@@ -76,7 +105,7 @@ COMMANDS = (
 # first word is its command, and a selftest parses every form with its <placeholders> filled.
 DAILY = (
     (None, "next", "what to do now: every step in the order of work, what blocks filing first, the command for "
-                   "each, who does it - an agent or a person"),
+                   "each, who does it - the client, the attorney, the team or an agent"),
     ("setup", "install-hooks", "so the checks stop depending on anyone remembering them"),
     ("setup", "agents", "the full working discipline, on demand"),
     ("intake", "evidence add <file> --origin client|third-party|agent --apply", "take in each file as it arrives"),
@@ -152,7 +181,7 @@ class _Steps:
         self.pr, self.steps = pr, []
 
     def begin(self, n):
-        self.steps.append({"n": n, "gated": False, "lines": [], "who": None, "count": None})
+        self.steps.append({"n": n, "gated": False, "lines": [], "who": None, "count": None, "absent": False})
 
     def __call__(self, text=""):
         self.pr(text)
@@ -162,12 +191,40 @@ class _Steps:
     def gate(self):
         self.steps[-1]["gated"] = True
 
+    def absent(self):
+        """K416: what this step reads is not in the matter yet - `next --json` says «absent», not «done»."""
+        self.steps[-1]["absent"] = True
+
     def who(self, kinds):
+        # K416: in `WHO`'s order; a kind it lacks is kept at the end, never dropped - the schema's enum pin names it
         if kinds:
-            self.steps[-1]["who"] = sorted(set(kinds))
+            self.steps[-1]["who"] = sorted(set(kinds), key=lambda k: WHO_IDS.index(k) if k in WHO_IDS
+                                           else len(WHO_IDS))
 
     def count(self, n):
         self.steps[-1]["count"] = n
+
+
+def _filed(cfg, docs):
+    """K416: the tier-A documents of `run.draft_docs` other than the matter's own quotation bank - `init` puts the bank
+    in case/, so «a tier-A file» alone would call a fresh matter's markers step «done»."""
+    bank = os.path.normcase(os.path.abspath(cfg.abs(cfg["bank"])))
+    return [d for d in docs if d[0] == "A"
+            and os.path.normcase(os.path.abspath(os.path.join(cfg.root, d[1]))) != bank]
+
+
+def _request_who(word):
+    """The request list's own «who» of a line (`request_list.state`: client, attorney, «attorney or staff», team) as
+    `next`'s «who» (K416). Before K416 every word but client / attorney / staff became «agent» - a document «the team
+    obtains» read as an agent's."""
+    w = str(word or "")
+    if "client" in w:
+        return "client"
+    if w == "attorney":
+        return "attorney"
+    if re.search(r"attorney|staff|team", w):
+        return "team"
+    return "agent"
 
 
 def close_steps(cfg, filing=False, pr=print):
@@ -183,6 +240,8 @@ def close_steps(cfg, filing=False, pr=print):
     S.begin(1)
     op, done, items = queue_open_items(cfg.abs(cfg["queue"]))
     S.count(op)
+    if not (op or done):
+        S.absent()                                  # K416: the queue holds no line yet
     S("[1] quote queue: %d open, %d closed  %s" % (op, done, "OK" if not op else "🔴 CLEAR IT"))
     for it in items[:15]:
         S("      • %s" % it)
@@ -196,6 +255,10 @@ def close_steps(cfg, filing=False, pr=print):
     unindexed, missing = orphans(cfg.source_dirs, cfg.abs(cfg["library_index"]),
                                  skip_dirs=set(cfg["skip_dirs"]))
     S.count(len(unindexed) + len(missing))
+    if not (unindexed or missing):
+        from .library import index_entries
+        if not index_entries(cfg.abs(cfg["library_index"])):
+            S.absent()                              # K416: no law file on disk and no row in the index
     S("\n[2] library index: %d unindexed file(s), %d dead row(s)  %s"
       % (len(unindexed), len(missing), "OK" if not (unindexed or missing) else "🔴"))
     if unindexed or missing:
@@ -211,6 +274,8 @@ def close_steps(cfg, filing=False, pr=print):
     pdfs = list(walk(cfg.source_dirs, (".pdf",), set(cfg["skip_dirs"])))
     without = [p for p in pdfs if not os.path.exists(p[:-4] + SUFFIX)]
     S.count(len(without))
+    if not pdfs:
+        S.absent()                                  # K416: no PDF among the sources
     S("\n[3] PDF sidecars: %d of %d PDFs have none  %s"
       % (len(without), len(pdfs), "OK" if not without else "🔴 grep is blind to these"))
     if without:
@@ -232,6 +297,8 @@ def close_steps(cfg, filing=False, pr=print):
     from .bank import read_bank
     from .bank_add import revision_ledger
     ledger, body = revision_ledger(read_bank(cfg.abs(cfg["bank"])))
+    if not (body or ledger):
+        S.absent()                                  # K416: the bank holds no entry, and its header counts none
     if ledger is None:
         S("\n[5] bank ledger: no revision line yet (the bank predates `krokai bank add`)  OK")
     elif body < ledger:
@@ -271,6 +338,7 @@ def close_steps(cfg, filing=False, pr=print):
         # step printed NOTHING - `close` read [1]..[5], [7].. on a fresh matter and on a petition matter, a step skipped
         # in silence (K225 fixed the same silence for the exception branch only). Every way out now prints its line.
         if not entries:
+            S.absent()                              # K416
             S("\n[6] corpus <-> bank: not compared - the bank holds no entry yet (`krokai bank add` writes the "
               "first)  OK")
         elif not controls_pass(printer=lambda s: None):
@@ -337,6 +405,8 @@ def close_steps(cfg, filing=False, pr=print):
         n_a = sum(o["gap"] + o["conflict"] for o in a_open)
         a_unread = [u for u in unread if u["tier"] == "A"]
         S.count(n_a)
+        if not a_unread and not _filed(cfg, docs):
+            S.absent()                              # K416: no filed document (tier A) in the matter yet
         S("\n[7] markers in filed documents (tier A): %d open in %d file(s)  %s"
           % (n_a, len(a_open), "🔴 a filed document must not carry them" if n_a
              else "🔴 not checked in every file - see below" if a_unread else "OK"))
@@ -394,6 +464,8 @@ def close_steps(cfg, filing=False, pr=print):
         fa = [f for f in found if f["tier"] == "A"]
         red = [f for f in fa if gated(f)]
         S.count(len(red))
+        if not _filed(cfg, docs) and not [u for u in unread if u["tier"] == "A"]:
+            S.absent()                              # K416: no filed document (tier A) in the matter yet
         S("\n[8] unfilled placeholders in filed documents (tier A): %d in %d file(s)  %s"
           % (len(red), len({f["file"] for f in red}), "🔴 fill them before filing" if red
              else "🔴 not checked in every file - see [7]" if [u for u in unread if u["tier"] == "A"] else "OK"))
@@ -437,7 +509,10 @@ def close_steps(cfg, filing=False, pr=print):
     S.begin(10)
     try:
         from .dates import close_line
-        S("\n%s" % close_line(cfg)[0])
+        said = {}
+        S("\n%s" % close_line(cfg, info=said)[0])
+        if said.get("absent"):
+            S.absent()                              # K416: no law file yet
     except Exception as exc:                                          # noqa: BLE001
         S("\n[10] law dates (advisory): could not be told (%s)  🟡" % type(exc).__name__)
 
@@ -449,12 +524,18 @@ def close_steps(cfg, filing=False, pr=print):
     S.begin(11)
     try:
         from .criteria import close_lines
-        got = close_lines(cfg, filing=info.get("profile") == "filing")      # K332: the profile [9] judged under
+        kinds = []                                  # K416: who the step's own lines name (`criteria.close_lines`)
+        got = close_lines(cfg, filing=info.get("profile") == "filing", who=kinds)   # K332: the profile [9] judged under
         if got is not None:
             S("\n%s" % "\n".join(got[0]))
+            S.who(kinds)
             if not got[1]:
                 S.gate()
         else:
+            # K416: no workspace - nothing to judge; whether this matter is a petition, and its category, is the
+            # attorney's decision, and `petition init` records it
+            S.absent()
+            S.who(["attorney", "agent"])
             S("\n[11] petition workspace: none in this matter (`krokai petition init <category>` makes one)  OK")
     except Exception as exc:                                          # noqa: BLE001
         S("\n[11] petition workspace: could not be told (%s)  🔴" % type(exc).__name__)
@@ -471,6 +552,10 @@ def close_steps(cfg, filing=False, pr=print):
         red = ev_mod.red_count(s)
         S.count(red)
         if not s.get("present"):
+            if s.get("files_on_disk"):
+                S.who(["team", "agent"])            # K416: an agent runs `evidence add`; who brought each file, a person
+            else:
+                S.absent()                          # K416: no record and no exhibit file
             S("\n[12] evidence record: none in this matter (%s)%s" % (
                 ev_mod.MANIFEST.replace(os.sep, "/"),
                 " - %d exhibit file(s) never taken in (`krokai evidence add`)  🟡" % s["files_on_disk"]
@@ -484,6 +569,8 @@ def close_steps(cfg, filing=False, pr=print):
             if filing:
                 S.gate()
         else:
+            if not (s.get("recorded") or s.get("unrecorded")):
+                S.absent()                          # K416: the record holds no file, and no exhibit file waits
             S("\n[12] evidence record: %d file(s) recorded, every original as taken in%s  OK"
               % (s.get("recorded") or 0, "; %d file(s) with no line (`krokai evidence`)" % len(s["unrecorded"])
                  if s.get("unrecorded") else ""))
@@ -506,9 +593,11 @@ def close_steps(cfg, filing=False, pr=print):
         cat_id = cat_id or (rep or {}).get("category")
         if code == 3:
             if cat_id:
+                S.who(["agent"])                    # K416: `questionnaire make` is an agent's; the answers are not
                 S("\n[13] questionnaire: none in this %s matter (%s) - `krokai questionnaire make --category %s` "
                   "writes one  🟡" % (cat_id, rel, cat_id))
             else:
+                S.absent()                          # K416
                 S("\n[13] questionnaire: none in this matter (%s)  OK" % rel)
         elif rep is None:
             S("\n[13] questionnaire %s: not read - %s  %s" % (rel, qlines[0].lstrip("🔴 "), "🔴" if filing else "🟡"))
@@ -525,7 +614,8 @@ def close_steps(cfg, filing=False, pr=print):
               "to fix  %s" % (rel, n_req, n_att, n_fix, "🔴" if filing else "🟡"))
             S("      `krokai questionnaire` names each; the client and the attorney answer, krokai writes no answer%s"
               % ("" if filing else " - `close --filing` gates on it"))
-            S.who((["person"] if n_req or n_att else []) + (["agent"] if n_fix else []))
+            # K416: a required answer not marked the attorney's is the client's (`questionnaire.validate` sorts them so)
+            S.who((["client"] if n_req else []) + (["attorney"] if n_att else []) + (["agent"] if n_fix else []))
             if filing:
                 S.gate()
     except Exception as exc:                                          # noqa: BLE001
@@ -543,9 +633,11 @@ def close_steps(cfg, filing=False, pr=print):
         code, rep, rel, rlines = R.state(cfg)
         if code == 3:
             if cat_id:
+                S.who(["agent"])                    # K416: `requests make` is an agent's
                 S("\n[14] request list: none in this %s matter (%s) - `krokai requests make --category %s` writes "
                   "one  🟡" % (cat_id, rel, cat_id))
             else:
+                S.absent()                          # K416
                 S("\n[14] request list: none in this matter (%s)  OK" % rel)
         elif rep is None:
             S("\n[14] request list %s: not read - %s  %s" % (rel, rlines[0].lstrip("🔴 "), "🔴" if filing else "🟡"))
@@ -563,9 +655,7 @@ def close_steps(cfg, filing=False, pr=print):
                   % (rel, len(open_lines), n_fix, "🔴" if filing else "🟡"))
                 S("      `krokai requests` names each line, who it waits for and what to do%s"
                   % ("" if filing else " - `close --filing` gates on it"))
-                kinds = ["person" if re.search(r"client|attorney|staff", str(it.get("who") or "")) else "agent"
-                         for it in open_lines]
-                S.who(kinds + (["agent"] if n_fix else []))
+                S.who([_request_who(it.get("who")) for it in open_lines] + (["agent"] if n_fix else []))
                 if filing:
                     S.gate()
     except Exception as exc:                                          # noqa: BLE001
@@ -591,7 +681,8 @@ def _item(step, row):
                 do.append(c)
     yellow = any("🟡" in ln or "🔴" in ln for ln in lines)
     return {"id": sid, "stage": stage, "step": n, "name": name,
-            "state": "open" if step["gated"] or yellow else "done", "blocks_filing": step["gated"],
+            "state": "open" if step["gated"] or yellow else "absent" if step.get("absent") else "done",
+            "blocks_filing": step["gated"],
             "who": list(step["who"] or who), "count": step["count"],
             "what": re.sub(r"^\[\d+\]\s*", "", lines[0]).strip() if lines else "", "do": do, "from": frm,
             "lines": lines}
@@ -610,6 +701,7 @@ def state(cfg):
             "blocks_filing": sum(1 for it in items if it["blocks_filing"]),
             "open": sum(1 for it in items if it["state"] == "open"),
             "done": sum(1 for it in items if it["state"] == "done"),
+            "absent": sum(1 for it in items if it["state"] == "absent"),
             "stages": [{"id": s, "title": t} for s, t in STAGES], "items": items}
 
 
@@ -620,12 +712,13 @@ def _short(text, n):
 
 def render(p, cap=CAP):
     """`krokai next`'s printout: the items that block filing first, in the order of work, each with its first command
-    and who does it; then the open ones that block nothing, then those with nothing open (state «done» in `--json`),
-    each with the command its lines name - inside `cap` characters, the items left out counted (the whole list is
-    `--json`)."""
+    and who does it; then the open ones that block nothing, then those with nothing there yet (state «absent» in
+    `--json`), then those with nothing open (state «done»), each with the command its lines name - inside `cap`
+    characters, the items left out counted (the whole list is `--json`)."""
     items = p.get("items") or []
     block = [it for it in items if it.get("blocks_filing")]
     soft = [it for it in items if it.get("state") == "open" and not it.get("blocks_filing")]
+    absent = [it for it in items if it.get("state") == "absent"]
     done = [it for it in items if it.get("state") == "done"]
     head = ("krokai next · category %s · judged as `krokai close --filing` judges: %d item(s) block filing"
             % (p.get("category") or "none", len(block)))
@@ -652,6 +745,8 @@ def render(p, cap=CAP):
     # K401b: «nothing open», never «done» - on a fresh matter the questionnaire, the evidence record and the petition
     # workspace have nothing open because nothing is there yet; and such a step's own line may name the command that
     # starts it (`krokai petition init <category>`), which an agent following this list would otherwise never meet.
+    # K416: those now have their own state and line, before the steps whose work is in the matter and has nothing open.
+    absent_line = listing("nothing there yet", absent, True)
     done_line = listing("nothing open", done, True)
 
     def size(lines):
@@ -667,7 +762,7 @@ def render(p, cap=CAP):
         out.append(c)
     if left:
         out.append("... and %d more item(s) that block filing - krokai next --json" % left)
-    for extra in (soft_line, done_line):
+    for extra in (soft_line, absent_line, done_line):
         if not extra:
             continue
         room = cap - size(out + [tail]) - 1
@@ -683,11 +778,12 @@ ITEM = (
     ("stage", "string", True, "the stage of work it belongs to - one of «stages», in their order"),
     ("step", "integer", True, "its number in `krokai close`'s printout ([1] .. [14])"),
     ("name", "string", True, "a short name of the step"),
-    ("state", "string", True, "«open» - something to do or to read (its lines carry 🔴 or 🟡); «done» - nothing"),
+    ("state", "string", True, " ".join("«%s» - %s." % (s, d) for s, d in STATES)),
     ("blocks_filing", "boolean", True, "true exactly when `krokai close --filing` gates on this step - the same line "
                                        "of code decides both"),
-    ("who", "array", True, "who does it: «agent» (a krokai command, or an edit an assistant may make) and / or "
-                           "«person» (the client, the attorney, staff - where the step's own words say so)"),
+    ("who", "array", True, "who does what the step has open, in this order (the people first): "
+                           + " ".join("«%s» - %s." % (w, d) for w, d in WHO)
+                           + " Every value but «agent» is a person: an agent asks or waits, never acts for them"),
     ("count", ["integer", "null"], True, "how many things the step names, when it counts them; null otherwise"),
     ("what", "string", True, "the step's first line, as `close` prints it"),
     ("do", "array", True, "the krokai commands the step's lines name, in their order - the first is the next one"),
@@ -705,7 +801,8 @@ TOP = (
                                            "when it has none"),
     ("blocks_filing", "integer", True, "how many items block filing"),
     ("open", "integer", True, "how many items are open, blocking or not"),
-    ("done", "integer", True, "how many items are done"),
+    ("done", "integer", True, "how many items are done - their work is in the matter and nothing in it is open"),
+    ("absent", "integer", True, "how many items have nothing in the matter yet to judge"),
     ("stages", "array", True, "the stages of work, in their order"),
     ("items", "array", True, "every `close` step as an item, in the order of work - computed on every call from the "
                              "records on disk, never stored"),
@@ -721,9 +818,9 @@ def json_schema():
     above - the one home of what each key means (K400's way for result.json)."""
     from .resultjson import _obj
     item = _obj(ITEM, "one `close` step", {
-        "who": {"items": {"type": "string", "enum": ["agent", "person"]}},
+        "who": {"items": {"type": "string", "enum": list(WHO_IDS)}},
         "do": {"items": {"type": "string"}}, "lines": {"items": {"type": "string"}},
-        "state": {"enum": ["open", "done"]}, "stage": {"enum": [s for s, _t in STAGES]}})
+        "state": {"enum": [s for s, _d in STATES]}, "stage": {"enum": [s for s, _t in STAGES]}})
     top = _obj(TOP, None, {"stages": {"items": _obj(STAGE, "a stage of work")}, "items": {"items": item},
                            "schema": {"const": SCHEMA}, "profile": {"const": "filing"}})
     top.update({"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "krokai next --json",

@@ -29788,7 +29788,8 @@ def suite_k332_close_scope(tmp):
     ok("k332: an empty NIW workspace - check --filing 4 (nothing examined), close --filing 1 ([11] no section is red), "
        "no ALL CLEAR; the default close keeps exit 0 and says no filed quotation was checked",
        rc0 == 0 and rc1 == 4 and "filing with nothing krokai examined" in out1 and rc2 == 1
-       and "[11] petition workspace: no section yet - under the filing profile nothing of the letter is written  🔴"
+       and "[11] petition workspace: no section yet - which criteria it argues is the attorney's decision; under the "
+           "filing profile nothing of the letter is written  🔴"      # K416: the attorney's decision on the first line
        in out2 and "ALL CLEAR" not in out2 + out3 and rc3 == 0
        and last(out3).startswith("🟡 nothing above is gated, and no quotation of a filed document was checked"),
        "%s %s %s | %s || %s" % (rc1, rc2, rc3, out2[-400:], last(out3)))
@@ -32852,9 +32853,9 @@ def suite_k401_next(tmp):
         rrep = {}
     q13, r14 = item(pb, 13), item(pb, 14)
     chk("k401 next: the questionnaire with required answers empty blocks filing - its count is the empty required "
-        "answers plus the attorney's open ones (`questionnaire --json`), a person answers them, and the step names "
-        "`krokai questionnaire`",
-        lambda: (q13.get("blocks_filing") is True and q13.get("state") == "open" and "person" in (q13.get("who") or [])
+        "answers plus the attorney's open ones (`questionnaire --json`), the client answers them (K416: «client»), and "
+        "the step names `krokai questionnaire`",
+        lambda: (q13.get("blocks_filing") is True and q13.get("state") == "open" and "client" in (q13.get("who") or [])
                  and qrep.get("empty_required") is not None
                  and q13.get("count") == len(qrep["empty_required"]) + len(qrep.get("attorney_open") or [])
                  and "krokai questionnaire" in (q13.get("do") or []), "%s | q %s" % (q13, str(qrep)[:120])))
@@ -32878,10 +32879,11 @@ def suite_k401_next(tmp):
     for p in (pa, pb):
         for it in p.get("items") or []:
             whos.update(it.get("who") or [])
-    chk("k401 next: «who» says an agent or a person - nothing else - and both kinds stand in a petition matter's list "
-        "(the outbound gate's failure and a marker wait for a person; `krokai check` is an agent's)",
-        lambda: (whos == {"agent", "person"} and item(pa, 9).get("who") == ["agent"]
-                 and item(pa, 7).get("who") == ["person"], str(whos)))
+    chk("k401 next: «who» says the client, the attorney, the team or an agent - nothing else (K416; K401 had agent / "
+        "person) - and each stands in these two matters' lists (the questionnaire's empty answers are the client's, "
+        "the criteria the attorney's, a marker the team's; `krokai check` is an agent's)",
+        lambda: (whos == {"client", "attorney", "team", "agent"} and item(pa, 9).get("who") == ["agent"]
+                 and item(pa, 7).get("who") == ["team"], str(whos)))
 
     # ---- fixture C: a questionnaire under the DEFAULT profile (no `petition init`): named, gated only by --filing
     c = os.path.join(base, "c")
@@ -33082,6 +33084,163 @@ def suite_k401b_views(tmp):
         "command a step's own line gives - `krokai petition init <category>` - inside 2 000 characters",
         lambda: (rc_n == 0 and "nothing open (" in out_n and "done (" not in out_n
                  and "krokai petition init <category>" in out_n and len(out_n) <= 2000, out_n[-500:]))
+
+
+def suite_k416_next_enums(tmp):
+    """K416 (2026-12-16): `next --json`'s two enums settled before the first release that carries `next` - a new value
+    after it breaks every agent that parses the list. «who»: client, attorney, team, agent (K401: agent / person; K415
+    measured the petition step saying «agent» while which criteria the letter argues is the attorney's decision, and
+    one fresh agent of three choosing five criteria itself). «state»: open, done, absent (a step with nothing in the
+    matter to judge read «done»; K401b's console already said «nothing open» for it). Each pin reads what an agent
+    reads - `next --json`, `next`'s console, `agents --next-json` - green paths too (E-1072). Every fixture is invented."""
+    import json
+    import re as _re
+    import subprocess as _sp
+    try:
+        from krokai import matter as M
+    except ImportError:                     # R0: before K401 - every pin below reads red, none crashes
+        M = None
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k416")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro0(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=300)
+        return p.returncode, p.stdout or "", p.stderr or ""
+
+    def kro(root, *args):
+        return kro0(*(list(args) + ["--dir", root]))
+
+    def nxt(root):
+        rc, out, err = kro(root, "next", "--json")
+        try:
+            return rc, json.loads(out)
+        except ValueError:
+            return rc, {"_raw": (out + err)[:300]}
+
+    def item(p, step):
+        for it in p.get("items") or []:
+            if it.get("step") == step:
+                return it
+        return {}
+
+    def states(p):
+        return {it.get("step"): it.get("state") for it in p.get("items") or []}
+
+    # ---- A: a fresh matter (`init` only) - nothing is there yet but the installation and the empty quotation bank
+    a = os.path.join(base, "a")
+    kro0("init", a, "--no-claude-md")
+    rc_a, pa = nxt(a)
+    st = states(pa)
+    gone = {1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 14}
+    chk("k416 next --json: on a fresh matter the twelve steps with nothing in the matter read «absent», never «done»; "
+        "the outbound gate (the installation) reads «done», `check` «open» - and the top counts add up",
+        lambda: (rc_a == 0 and {n for n, s in st.items() if s == "absent"} == gone and st.get(4) == "done"
+                 and st.get(9) == "open" and pa.get("absent") == 12 and pa.get("done") == 1 and pa.get("open") == 1
+                 and pa.get("absent") + pa.get("done") + pa.get("open") == len(pa.get("items") or []), str(st)))
+    rc_ta, out_ta, _e = kro(a, "next")
+    lines_ta = out_ta.splitlines()
+    there = [ln for ln in lines_ta if ln.startswith("nothing there yet (")]
+    nothing = [ln for ln in lines_ta if ln.startswith("nothing open (")]
+    chk("k416 next: the console lists the absent steps on their own line, «nothing there yet», with the command that "
+        "starts one (`krokai petition init <category>`) - and «nothing open» keeps only the steps whose work is there",
+        lambda: (rc_ta == 0 and len(there) == 1 and there[0].startswith("nothing there yet (12)")
+                 and "krokai petition init <category>" in there[0] and len(nothing) == 1
+                 and nothing[0].startswith("nothing open (1): setup: outbound gate") and len(out_ta) <= 2000,
+                 out_ta[-700:]))
+
+    # ---- B: a petition matter with no section - which criteria it argues is the attorney's decision
+    b = os.path.join(base, "b")
+    kro0("init", b, "--no-claude-md")
+    kro(b, "petition", "init", "eb1a")
+    rc_b, pb = nxt(b)
+    p11 = item(pb, 11)
+    chk("k416 next --json: a petition workspace with no section blocks filing, and «who» is the attorney and an agent - "
+        "the attorney first; its first line says which criteria it argues is the attorney's decision",
+        lambda: (p11.get("blocks_filing") is True and p11.get("state") == "open"
+                 and p11.get("who") == ["attorney", "agent"]
+                 and "which criteria it argues is the attorney's decision" in (p11.get("what") or ""), str(p11)[:400]))
+    rc_tb, out_tb, _e = kro(b, "next")
+    row = [ln for ln in out_tb.splitlines() if _re.match(r"\s*\d+ petition\s+🔴", ln)]
+    chk("k416 next: the console's 🔴 petition item says the attorney decides the criteria and ends «[attorney+agent]»",
+        lambda: (rc_tb == 0 and len(row) == 1 and "the attorney's decision" in row[0]
+                 and row[0].rstrip().endswith("[attorney+agent]"), out_tb[:600]))
+    chk("k416 next --json: with no workspace at all the petition step reads «absent» and names the attorney and an "
+        "agent (whether the matter is a petition, and its category, is the attorney's decision)",
+        lambda: (item(pa, 11).get("state") == "absent" and item(pa, 11).get("who") == ["attorney", "agent"],
+                 str(item(pa, 11))[:300]))
+
+    # ---- C: green paths - a filed letter makes [7] / [8] «done»; a law file makes the law steps judge it
+    c = os.path.join(base, "c")
+    kro0("init", c, "--no-claude-md")
+    with io.open(os.path.join(c, "case", "letter.md"), "w", encoding="utf-8") as fh:
+        fh.write("Letter.\n\nThe rule says \"a plain invented sentence\" (Rule 1).\n")
+    with io.open(os.path.join(c, "law", "rule-1.md"), "w", encoding="utf-8") as fh:
+        fh.write("Rule 1. A plain invented sentence stands here.\n")
+    rc_c, pc = nxt(c)
+    sc = states(pc)
+    chk("k416 next --json: a filed letter in case/ makes the markers and placeholders steps «done» (the quotation bank "
+        "`init` writes there is not a filed document); a law file not in the index makes [2] «open» and [10] judge it",
+        lambda: (rc_c == 0 and sc.get(7) == "done" and sc.get(8) == "done" and sc.get(2) == "open"
+                 and sc.get(10) in ("open", "done") and sc.get(3) == "absent", str(sc)))
+
+    # ---- D: exhibit files on disk and no evidence record - an agent runs `evidence add`, a person knows who brought each
+    d = os.path.join(base, "d")
+    kro0("init", d, "--no-claude-md")
+    try:
+        from krokai import evidence as E
+        man = os.path.join(d, E.MANIFEST)
+    except ImportError:
+        man = os.path.join(d, ".krokai", "evidence.jsonl")
+    if os.path.exists(man):
+        os.remove(man)
+    os.makedirs(os.path.join(d, "exhibits", "client-documents"), exist_ok=True)
+    with io.open(os.path.join(d, "exhibits", "client-documents", "cv.txt"), "w", encoding="utf-8") as fh:
+        fh.write("An invented curriculum vitae.\n")
+    rc_d, pd_ = nxt(d)
+    e12 = item(pd_, 12)
+    chk("k416 next --json: exhibit files never taken in - the evidence step is open and names the team and an agent",
+        lambda: (e12.get("state") == "open" and e12.get("who") == ["team", "agent"]
+                 and "krokai evidence add" in (e12.get("do") or []), str(e12)[:300]))
+
+    # ---- the reference and the mapping
+    rc_s, sj, _e = kro0("agents", "--next-json")
+    try:
+        sch = json.loads(sj)
+    except ValueError:
+        sch = {}
+    props = sch.get("properties") or {}
+    iprops = (((props.get("items") or {}).get("items") or {}).get("properties")) or {}
+    chk("k416 agents --next-json: «state» is open / done / absent and «who» client / attorney / team / agent, each "
+        "value described; the top counts «absent» too",
+        lambda: (rc_s == 0 and (iprops.get("state") or {}).get("enum") == ["open", "done", "absent"]
+                 and ((iprops.get("who") or {}).get("items") or {}).get("enum") == ["client", "attorney", "team", "agent"]
+                 and all("«%s»" % w in (iprops.get("who") or {}).get("description", "")
+                         for w in ("client", "attorney", "team", "agent"))
+                 and "«absent»" in (iprops.get("state") or {}).get("description", "") and "absent" in props,
+                 "%s | %s" % ((iprops.get("state") or {}).get("enum"), (iprops.get("who") or {}).get("items"))))
+    whos = set()
+    for p in (pa, pb, pc, pd_):
+        for it in p.get("items") or []:
+            whos.update(it.get("who") or [])
+    chk("k416 next --json: every «who» value of four matters stands in the enum, each array in its order (the people "
+        "first, an agent last)",
+        lambda: (M is not None and whos <= set(M.WHO_IDS)
+                 and all(it.get("who") == sorted(it.get("who"), key=M.WHO_IDS.index)
+                         for p in (pa, pb, pc, pd_) for it in p.get("items") or []), str(whos)))
+    chk("k416: the request list's own words become `next`'s «who» - client, attorney, «attorney or staff» and team "
+        "(the team obtains it) never an agent's",
+        lambda: (M is not None and [M._request_who(w) for w in ("client", "attorney", "attorney or staff", "team", None)]
+                 == ["client", "attorney", "team", "team", "agent"]))
 
 
 def suite_k402_advisory_table(tmp):
@@ -34190,6 +34349,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k400_result_contract(tmp)
         suite_k401_next(tmp)
         suite_k401b_views(tmp)
+        suite_k416_next_enums(tmp)
         suite_k402_advisory_table(tmp)
         suite_k402_selftest_only(tmp)
         suite_k402_ratchet_shapes(tmp)

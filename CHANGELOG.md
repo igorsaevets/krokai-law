@@ -13,13 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
-- **`krokai next` - what to do now in this matter** (K401). Every step `krokai close` runs, in the order of work
-  (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each with
-  the command its own lines name and who does it - an agent, or a person (the client, the attorney, staff). The
-  printout stays inside 2 000 characters; `--json` gives the whole list with a «schema» number, and `krokai agents
-  --next-json` prints its reference. It is computed on every call from the records on disk and never stored, and it
-  exits 0 once it ran - a list, not a gate. `close`'s steps now live in one function that `close` prints and `next`
-  reads, so the two cannot disagree about what blocks filing.
+- **`krokai next` - what to do now in this matter** (K401, K416). Every step `krokai close` runs, in the order of
+  work (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each
+  with the command its own lines name and who does it - the client, the attorney, the team or an agent. A step that
+  waits for the attorney's decision says so: a petition workspace with no section waits for the attorney to choose
+  the criteria it argues (`close` [11] says it too). Each step is open, done, or absent - nothing in the matter yet
+  to judge (no questionnaire, no workspace, no law file) - and the absent ones stand on their own line, «nothing
+  there yet». The printout stays inside 2 000 characters; `--json` gives the whole list with a «schema» number, and
+  `krokai agents --next-json` prints its reference. It is computed on every call from the records on disk and never
+  stored, and it exits 0 once it ran - a list, not a gate. `close`'s steps now live in one function that `close`
+  prints and `next` reads, so the two cannot disagree about what blocks filing.
 - **`krokai selftest --only <substring>`** (K402). Runs the suites whose name holds the substring (repeatable;
   `--list` prints every suite in the order the full run runs it) and times each one. A partial run is never the
   verdict: its last line says PARTIAL instead of «self-test: N/N passed», and it exits 4 unless `--partial-ok`; a
@@ -49,9 +52,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   start each session with `next`, above the same list. All three lists come from one table in `krokai/matter.py`
   (`COMMANDS`, `DAILY`) - a command added without its stage there is red in the self-test - where three were kept
   by hand before and `next` had reached one. Refresh an existing matter's block with `krokai init .
-  --claude-md-only`. `next` calls a step with nothing open «nothing open», never «done» - on a fresh matter the
-  questionnaire, the evidence record and the petition workspace have nothing open because nothing is there yet -
-  and names the command such a step's own line gives (`krokai petition init <category>`).
+  --claude-md-only`. `next` lists a step with nothing in the matter yet as «nothing there yet», never «done», and
+  names the command such a step's own line gives (`krokai petition init <category>`).
 - **`close` reads the questionnaire and the request list** (K401). [13]: a required answer still empty, the
   attorney's questions open, or a line to fix in `client/QUESTIONNAIRE.md`; [14]: a request line neither received
   nor closed by a word (its own «blocks_filing» in `requests --json`), or a line to fix. Gated under the filing

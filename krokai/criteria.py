@@ -881,13 +881,14 @@ def _bank_add_command(address, packs, secs, cfg):
 
 
 # ------------------------------------------------------------------------------------------------ close [11]
-def close_lines(cfg, filing=False):
+def close_lines(cfg, filing=False, who=None):
     """`krokai close` [11]: `(lines, ok)`, or None when the matter has no petition workspace. Gated (ok False): a broken
     manifest, a section whose words are not in the letter `check` reads. Advisory: the criteria count.
     🔴 K332 (Codex F-01 / F-03, K331 rows 1-3): under the FILING profile a workspace with no section, and every red
     «before filing» item of `petition status` (a required prong or base argued nowhere, a section declared and not
     written, evidence the matter does not hold, the criteria count below the category's minimum ...), gate too - an
-    empty NIW / O-1A workspace and three empty EB-1A sections closed ALL CLEAR. The default profile lists them, ungated."""
+    empty NIW / O-1A workspace and three empty EB-1A sections closed ALL CLEAR. The default profile lists them, ungated.
+    `who` (a list, when given) gets who the lines name - `krokai next`'s «who» (K416)."""
     ws = W.workspace_dir(cfg)
     if not ws or not os.path.isfile(os.path.join(ws, W.MANIFEST)):
         return None
@@ -896,13 +897,17 @@ def close_lines(cfg, filing=False):
     if sp.load(quiet.append, need_category=False):
         return ["[11] petition workspace: %s  🔴" % (quiet[0].lstrip("🔴 ") if quiet else "it cannot be read")], False
     if not sp.secs:
-        # K401: the step named no command - `krokai next` showed this item with nothing to do
+        # K401: the step named no command - `krokai next` showed this item with nothing to do. K416: and it said «agent»
+        # while what it waits for, which criteria the letter argues, is the attorney's decision - K415 measured one
+        # fresh agent of three choosing five criteria itself. The first line says so: it is the line `next` shows.
         how = ("      `krokai petition status` lists the criteria; `krokai petition choose <criterion> --evidence <ids>` "
-               "declares a section")
+               "records each the attorney chose as a section")
+        if who is not None:
+            who.extend(["attorney", "agent"])
         if filing:
-            return ["[11] petition workspace: no section yet - under the filing profile nothing of the letter is "
-                    "written  🔴", how], False
-        return ["[11] petition workspace: no section yet", how], True
+            return ["[11] petition workspace: no section yet - which criteria it argues is the attorney's decision; "
+                    "under the filing profile nothing of the letter is written  🔴", how], False
+        return ["[11] petition workspace: no section yet - which criteria it argues is the attorney's decision", how], True
     pet = _letter_state(cfg)
     lines, ok = [], True
     if pet.get("problems"):

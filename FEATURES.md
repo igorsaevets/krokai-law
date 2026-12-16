@@ -1551,7 +1551,9 @@ validates a check's result.json against it and names any key nobody described.
 
 **`krokai next` - one computed matter state** (K401). Nothing printed the order of work: each command named only its
 own module's next step. `next` lists every `close` step in the order of work, judged as `close --filing` judges -
-the ones that block filing first, each with its command and who does it (an agent or a person); `--json` carries a
+the ones that block filing first, each with its command and who does it (the client, the attorney, the team or an
+agent - K416: a petition workspace with no section waits for the attorney, who chooses the criteria; each step is
+open, done, or absent when the matter holds nothing yet for it to judge); `--json` carries a
 «schema» number and its reference (`agents --next-json`). The steps live in one function that `close` prints and
 `next` reads - the same line of code decides «blocks filing» for both - and nothing is stored: every call reads the
 records again. `close` now reads the questionnaire ([13]) and the request list ([14]) too.
