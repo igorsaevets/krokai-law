@@ -1478,7 +1478,8 @@ def decision_block(dec, res, where):
 
 def pdf_library_record(summary, root):
     """K351: what the PDF libraries logged while this run read (readers.engine_messages) - {count, by_file, lines, file}
-    with each file relative to the matter; «lines» feed readers.ENGINE_LOG_FILE beside REPORT.md, never result.json."""
+    with each file relative to the matter; «lines» feed readers.ENGINE_LOG_FILE beside REPORT.md, never result.json.
+    «file» is None when the libraries logged nothing: no log is written then."""
     def rel(p):
         if not p:
             return ""
@@ -1487,10 +1488,14 @@ def pdf_library_record(summary, root):
         except ValueError:                      # another drive (E-1098)
             return p
     s = summary or {}
-    return {"count": int(s.get("count") or 0),
+    count = int(s.get("count") or 0)
+    # 🔴 K351c (2026-12-16): K351b's measurement ran `check` twice on one matter; the second run took the exhibits' text
+    # from the text cache, so the library logged nothing - and result.json still named the log, which was not there.
+    # The record names a file only when this run writes it.
+    return {"count": count,
             "by_file": {rel(p): n for p, n in (s.get("by_file") or {}).items()},
             "lines": [(rel(p), name, msg) for p, name, msg in s.get("lines") or ()],
-            "file": ENGINE_LOG_FILE}
+            "file": ENGINE_LOG_FILE if count else None}
 
 
 def pdf_library_line(rec):
@@ -1508,9 +1513,18 @@ def pdf_library_line(rec):
 
 def write_pdf_library_log(rec, out_dir):
     """K351: readers.ENGINE_LOG_FILE in the report folder - the count per file, then every message kept; None when the
-    libraries logged nothing (no file is written)."""
+    libraries logged nothing (no file is written, and an older run's log in the same folder is removed)."""
     rec = rec or {}
     if not rec.get("count"):
+        # 🔴 K351c: a report folder used again (`check --out <the same folder>`) kept the previous run's log under this
+        # name, beside a REPORT.md and a result.json that say nothing about it - it read as this run's. The folder's
+        # files are krokai's own (REPORT.md and result.json are rewritten in place the same way), so the old log goes.
+        old = os.path.join(out_dir, ENGINE_LOG_FILE)
+        if os.path.isfile(old):
+            try:
+                os.remove(old)
+            except OSError:                     # held open elsewhere - nothing this run can do about it
+                pass
         return None
     lines = ["# What the PDF libraries logged while `krokai check` read this matter - their own messages, not krokai's",
              "# findings. %d message(s); per file, most first:" % rec["count"]]

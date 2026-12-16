@@ -1551,8 +1551,10 @@ characters and a slice ending at character 30 000 - never the end - when it exit
 does. So the reading lines go out as the run reads, the decision, its counts and what to do follow them, everything the
 run printed while it read comes after as the details, and the same block closes the output for a reader of its last
 lines. A PDF library's own log (pypdf's notes on fonts it worked around) goes to `pdf-library-messages.log` beside
-REPORT.md - counted in result.json «pdf_library», one «ℹ» line on the console; a long advisory family prints its first
-lines and says where every one stands (result.json «advice», REPORT.md «What to do»).
+REPORT.md - counted in result.json «pdf_library», one «ℹ» line on the console. A run whose library logged nothing (for
+example a second run that reads the PDFs' text from the cache) writes no log, its «file» is null, and an older run's log in a report
+folder used again is removed. A long advisory family prints its first lines and says where every one stands
+(result.json «advice», REPORT.md «What to do»).
 
 **Miss classification.** A `NOT_FOUND` is labelled *evidentiary* (no legal citation nearby — a
 reference letter, a news article — or the reference attached to it is an exhibit), *legal and the source is

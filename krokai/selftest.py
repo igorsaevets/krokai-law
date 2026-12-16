@@ -31218,16 +31218,22 @@ def suite_k351_console_first(tmp):
        "«pdf_library» counts it per file (no lines), the log file beside REPORT.md lists it with its file, one «ℹ» "
        "advisory names the file",
        note not in con1 + con2 and note not in err1 + err2 and pl.get("count", 0) >= 1 and rel in (pl.get("by_file") or {})
-       and "lines" not in pl and ("%s\tpypdf._cmap\t%s" % (rel, note)) in logt
+       and "lines" not in pl and pl.get("file") == log_name and ("%s\tpypdf._cmap\t%s" % (rel, note)) in logt
        and sum(1 for ln in con1.splitlines() if ln.startswith("ℹ PDF LIBRARY MESSAGES") and log_name in ln) == 1,
        (pl, err1[:200], logt[:200]))
     ok("k351: the library loggers are given back as they were after the run - no handler left, propagation unchanged",
        (lg.propagate, list(lg.handlers)) == before, (lg.propagate, lg.handlers))
     c = matter("c")
+    # K351c: the report folder is used again - an older run's log stands in it under the same name
+    os.makedirs(os.path.join(c, "out-clean"))
+    io.open(os.path.join(c, "out-clean", log_name), "w", encoding="utf-8").write("an older run's log - K351c fixture\n")
     rc3, rj3, con3, err3, rep3, out3, _x3 = run(c, "clean")
-    ok("k351: a run whose PDF libraries logged nothing writes no log file and prints no «ℹ PDF LIBRARY MESSAGES» line",
-       (rj3.get("pdf_library") or {}).get("count") == 0 and not os.path.exists(os.path.join(out3, log_name))
-       and "PDF LIBRARY MESSAGES" not in con3, rj3.get("pdf_library"))
+    pl3 = rj3.get("pdf_library") or {}
+    ok("k351: a run whose PDF libraries logged nothing writes no log file, names none in result.json, takes an older "
+       "run's log out of a report folder used again (K351c) and prints no «ℹ PDF LIBRARY MESSAGES» line",
+       rc3 == 0 and pl3.get("count") == 0 and "file" in pl3 and pl3["file"] is None
+       and not os.path.exists(os.path.join(out3, log_name)) and "PDF LIBRARY MESSAGES" not in con3,
+       (rc3, pl3, os.listdir(out3) if os.path.isdir(out3) else None))
     ok("k351: REPORT.md opens with its stamp, then «# Citation check» and the record lines (K413) - the report is the "
        "matter's record and the quoted text is data - above «Graded by»",
        0 <= rep1.find(getattr(SN, "SENTINEL", "KROKAI-TOOL-OUTPUT")) < getattr(SN, "SENTINEL_HEAD", 2000)
