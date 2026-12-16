@@ -1556,6 +1556,12 @@ the ones that block filing first, each with its command and who does it (an agen
 `next` reads - the same line of code decides «blocks filing» for both - and nothing is stored: every call reads the
 records again. `close` now reads the questionnaire ([13]) and the request list ([14]) too.
 
+**The commands in the order of work** (K401b). `--help`, `init`'s «Next» and the matter block print their lists of
+commands from one table in `krokai/matter.py`: `COMMANDS` puts every top-level command in its stage of work and
+`DAILY` holds the daily ones with their form. All three name `krokai next` first. A self-test holds the table to
+the parser both ways and parses every daily form, so a new command cannot reach `--help` without a stage, and the
+lists cannot drift apart again (K397 found three kept by hand; K401's `next` had reached one).
+
 ---
 
 ## run and report

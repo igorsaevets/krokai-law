@@ -4268,8 +4268,11 @@ def suite_r78(tmp):
     numbered = re.findall(r"(?m)^\d+\.\s", section)
     ok("r78 Б-6: the snippet ladder has exactly len(SIX_CAUSES) rungs - counted, not recalled",
        len(numbered) == len(SIX_CAUSES), "snippet %d vs code %d" % (len(numbered), len(SIX_CAUSES)))
+    # K401b moved it: the block's command list is printed from `matter.DAILY` now - read the rendered block.
+    from krokai.cli import _render_snippet
     ok("r78 В-1: the snippet points the matter's assistant at `agents` for the full discipline",
-       "{KROKAI} agents" in snip)
+       "{KROKAI_COMMANDS}" in snip and re.search(r"(?m)^python \"[^\"]+\" agents +the full working discipline",
+                                                  _render_snippet()) is not None)
 
     # --- В-1: AGENTS.md travels with the package and the command prints it --------------------
     agents_path = data_file("AGENTS.md")
@@ -22067,7 +22070,8 @@ def suite_k267_protocol(tmp):
 
     rc, out = run(["agents"])
     agents = io.open(data_file("AGENTS.md"), encoding="utf-8").read()
-    snip = io.open(os.path.join(data_dir("templates"), "CLAUDE.md.snippet"), encoding="utf-8").read()
+    from krokai.cli import _render_snippet               # K401b: the block's commands come from `matter.DAILY`
+    snip = _render_snippet()
     ok("k267 `krokai agents` alone still prints AGENTS.md, and AGENTS.md and the matter's block name "
        "`agents --petition <category> --criterion <id>`",
        rc == 0 and "ai-second-opinion" in out and "Research protocol" not in out
@@ -29874,7 +29878,8 @@ def suite_k317_rules_first(tmp):
     rc0, out0, _e0 = run()
     ok("k317: `krokai --help` ends with the rules, its top sends an assistant there, and bare `krokai` prints the same",
        rc == 0 and out.rstrip().endswith(R) and "read the rules at the end of this help" in out.split(
-           "positional arguments:", 1)[0] and rc0 == 0 and out0 == out, (rc, rc0, out[-300:]))
+           "commands, in the order of work", 1)[0] and "commands, in the order of work" in out   # K401b: the listing
+       and rc0 == 0 and out0 == out, (rc, rc0, out[-300:]))
 
     rc, out, err = run("agents")
     at = out.find(R)
@@ -32869,6 +32874,155 @@ def suite_k401_next(tmp):
                  "top missing %s, item missing %s" % (sorted(set(pb) - set(props)), sorted(KEYS - set(iprops)))))
 
 
+def suite_k401b_views(tmp):
+    """K401b (2026-12-16): `krokai next`'s views - the order of work reaches the places an agent looks (K316: `--help`,
+    `init`'s printout, the console, result.json; the matter block where its harness loads it). One table in
+    `krokai/matter.py` - every top-level command by its stage of work (`COMMANDS`), the daily ones with their form
+    (`DAILY`) - is what `--help`, `init`'s «Next» and the matter block print: K397 f52 6.3 found three hand-kept lists,
+    and K401's `next` had reached only `--help`'s. `next`'s console calls a step with nothing open «nothing open», never
+    «done» (a fresh matter has no questionnaire, no evidence taken in, no petition workspace - none of them done), and
+    names the command such a step's own line gives (`petition init <category>`). Every fixture is invented."""
+    import argparse as _ap
+    import contextlib
+    import re as _re
+    import shlex
+    import subprocess as _sp
+    try:
+        from krokai import matter as M
+    except ImportError:                     # R0: the code before K401 - every pin below reads red, none crashes
+        M = None
+    from krokai.cli import build_parser
+    from krokai.agent_rules import RULES
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k401b")
+    os.makedirs(base, exist_ok=True)
+    COMMANDS = tuple(getattr(M, "COMMANDS", None) or ())
+    DAILY = tuple(getattr(M, "DAILY", None) or ())
+    STAGES = tuple(getattr(M, "STAGES", None) or ())
+    sids = [s for s, _t in STAGES]
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=300)
+        return p.returncode, p.stdout or "", p.stderr or ""
+
+    ap = build_parser()
+    sub = [a for a in ap._actions if isinstance(a, _ap._SubParsersAction)][0]
+    parser_cmds = list(sub.choices)
+    names = [n for n, _s in COMMANDS]
+
+    # 1-2. The table and the parser, both ways.
+    chk("k401b: every top-level command has ONE row in `matter.COMMANDS` and every row names a command - a command "
+        "added without its stage of work is red here",
+        lambda: (bool(names) and sorted(names) == sorted(parser_cmds) and len(set(names)) == len(names),
+                 (sorted(set(parser_cmds) - set(names)), sorted(set(names) - set(parser_cmds)))))
+    chk("k401b: each row's stage is one of `STAGES`; only `next` stands before them (it reads every stage)",
+        lambda: (bool(COMMANDS) and dict(COMMANDS).get("next", "x") is None
+                 and all(s in sids for n, s in COMMANDS if n != "next"),
+                 [(n, s) for n, s in COMMANDS if (s not in sids) != (n == "next")]))
+
+    # 3. The daily forms: in the order of work, and each parses as written (its placeholders filled).
+    def argv_of(form):
+        s = _re.sub(r"\[[^\]]*\]", "", form)                              # an optional part
+        s = _re.sub(r"<[^<>]*>", "X1", s)
+        s = _re.sub(r"\b([a-z][a-z-]*)(?:\|[a-z][a-z-]*)+", r"\1", s)    # a|b|c -> a
+        return shlex.split(s)
+
+    bad = []
+    for _st, form, _w in DAILY:
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                build_parser().parse_args(argv_of(form))
+        except SystemExit:
+            bad.append(form)
+    rank = [(-1 if st is None else (sids.index(st) if st in sids else 99)) for st, _f, _w in DAILY]
+    chk("k401b: the daily commands (`matter.DAILY`) stand in the order of work - `next` first, then stage by stage - "
+        "each form's command is a row of `COMMANDS`, and each form parses as written (its <placeholders> filled)",
+        lambda: (bool(DAILY) and DAILY[0][1] == "next" and rank == sorted(rank) and not bad
+                 and all(f.split()[0] in names for _s, f, _w in DAILY), (bad, rank)))
+
+    # 4. `--help`: the commands by stage of work, `next` before the stages; the usage line no longer lists them all.
+    rc, out, err = kro("--help")
+    heads = ["  %s - %s" % (s, t) for s, t in STAGES]
+    pos = [out.find("\n" + h + "\n") for h in heads]
+
+    def under(name, stage):
+        hits = [m.start() for m in _re.finditer(r"(?m)^    %s(?: |$)" % _re.escape(name), out)]
+        if len(hits) != 1:
+            return False
+        at = hits[0]
+        if stage is None:
+            return 0 <= at < min(p for p in pos if p >= 0)
+        if stage not in sids:                     # a row in no stage of `STAGES`: red here, never a crash
+            return False
+        k = sids.index(stage)
+        end = pos[k + 1] if k + 1 < len(pos) else out.find("\noptions:")
+        return pos[k] < at < end
+
+    missing = [n for n, s in COMMANDS if not under(n, s)] if COMMANDS and all(p >= 0 for p in pos) else ["(no table)"]
+    chk("k401b: `--help` lists every command once, under its stage of work, the stages in the order of `STAGES` and "
+        "`next` before them - the same table `next` keeps its order in",
+        lambda: (rc == 0 and bool(heads) and all(p >= 0 for p in pos) and pos == sorted(pos) and not missing,
+                 (pos, missing[:8])))
+    chk("k401b: `--help`'s usage line no longer prints every command name (K397 f52 3.5: twice, before any word of what "
+        "they do), its top still sends an assistant to the rules, and it still ends with them",
+        lambda: (rc == 0 and "{init," not in out and out.find("read the rules at the end of this help") >= 0
+                 and bool(heads) and out.find("read the rules at the end of this help") < out.find(heads[0])
+                 and out.rstrip().endswith(RULES.strip()), out[:400]))
+
+    # 5. `init`'s printout.
+    m1 = os.path.join(base, "m1")
+    rc_i, out_i, err_i = kro("init", m1)
+    forms = [f for _s, f, _w in DAILY]
+    hpos = [out_i.find("  %s - %s" % (s, t)) for s, t in STAGES]
+    chk("k401b: `init`'s «Next» names `krokai next` inside its first 2 000 characters (K316: agents read `init`'s "
+        "printout; K351: a long output reaches them by its first 2 000 characters)",
+        lambda: (rc_i == 0 and "krokai next" in out_i[:2000], out_i[:600]))
+    chk("k401b: `init` prints the daily commands from `matter.DAILY` - every form, each stage named in the order of work",
+        lambda: (rc_i == 0 and bool(forms) and all(("krokai " + f) in out_i for f in forms)
+                 and all(p >= 0 for p in hpos) and hpos == sorted(hpos),
+                 ([f for f in forms if ("krokai " + f) not in out_i], hpos)))
+    rc_i2, out_i2, _e2 = kro("init", m1)
+    chk("k401b: `init` on a matter that exists already (nothing touched) still names `krokai next`",
+        lambda: (rc_i2 == 1 and "krokai next" in out_i2, out_i2[:300]))
+
+    # 6. The matter block.
+    snip = io.open(os.path.join(data_dir("templates"), "CLAUDE.md.snippet"), encoding="utf-8").read()
+    try:
+        block = io.open(os.path.join(m1, "CLAUDE.md"), encoding="utf-8").read()
+    except OSError:
+        block = ""
+    q_at = block.find("## Quotations of law")
+    from krokai import cli as _C
+    want = ("\n".join(M.daily_lines("{KROKAI}")).replace("{KROKAI}", _C._krokai_command())   # columns kept
+            if hasattr(M, "daily_lines") else "\x00")
+    chk("k401b: the matter block's command list is printed from `matter.DAILY` - the template holds "
+        "`{KROKAI_COMMANDS}` once and no hand-kept command line; the block `init` wrote names every daily form, `next` "
+        "first, and no placeholder is left",
+        lambda: (snip.split("-->", 1)[-1].count("{KROKAI_COMMANDS}") == 1
+                 and _re.search(r"(?m)^\{KROKAI\} ", snip) is None and "{KROKAI" not in block
+                 and bool(forms) and ("```\n" + want + "\n```") in block, [f for f in forms if (" " + f) not in block]))
+    m_start = _re.search(r"\*\*Start each session with `[^`]* next`\*\*", block)
+    chk("k401b: the block tells the assistant to start each session with `next`, above its first section",
+        lambda: (m_start is not None and 0 <= m_start.start() < q_at, q_at))
+
+    # 7. `next`'s console on a fresh matter.
+    rc_n, out_n, err_n = kro("next", "--dir", m1)
+    chk("k401b: `next` on a fresh matter calls the steps with nothing open «nothing open», never «done», and names the "
+        "command a step's own line gives - `krokai petition init <category>` - inside 2 000 characters",
+        lambda: (rc_n == 0 and "nothing open (" in out_n and "done (" not in out_n
+                 and "krokai petition init <category>" in out_n and len(out_n) <= 2000, out_n[-500:]))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -33521,6 +33675,7 @@ def main():
         suite_k388_recorded_inputs(tmp)
         suite_k400_result_contract(tmp)
         suite_k401_next(tmp)
+        suite_k401b_views(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)

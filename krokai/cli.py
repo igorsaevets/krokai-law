@@ -61,7 +61,11 @@ def _render_snippet():
             tpl = stripped[end + 3:]
     # K317: the block OPENS with the rules - a CLAUDE.md that loads on demand past its size limit reaches the model by
     # its start only (code.claude.com/docs/en/memory), and the start is where a skimming reader stops.
-    return tpl.strip().replace("{KROKAI_RULES}", AGENT_RULES.strip()).replace("{KROKAI}", _krokai_command())
+    # K401b: the daily commands come from `matter.DAILY`, the table `--help` and `init` print theirs from - never a
+    # list kept by hand here (K397 f52 6.3: three such lists had drifted apart).
+    from .matter import daily_lines
+    return (tpl.strip().replace("{KROKAI_RULES}", AGENT_RULES.strip())
+            .replace("{KROKAI_COMMANDS}", "\n".join(daily_lines("{KROKAI}"))).replace("{KROKAI}", _krokai_command()))
 
 
 def _claude_block_body():
@@ -173,11 +177,13 @@ def cmd_init(a):
         print("assistant block %s %s" % (action, target))
         if not getattr(a, "no_skills", False):
             _print_skills(root, print)
+        print(_NEXT_LINE)
         _print_agent_rules(print)
         return 0
     if os.path.exists(cfgp) and not a.force:
         print("%s already exists. Nothing was touched. Use --force to overwrite." % cfgp)
         print("(the assistant block can still be refreshed on its own: `krokai init . --claude-md-only`)")
+        print(_NEXT_LINE)
         _print_agent_rules(print)
         return 1
 
@@ -237,8 +243,12 @@ def cmd_init(a):
     print("created in %s:" % root)
     for m in made:
         print("   %s" % m)
+    # K401b: `next` first - it judges the matter's steps in the order of work each time it runs (K316: agents read this
+    # printout); the daily commands below come from `matter.DAILY`, the table the matter block and `--help` print from.
+    from .matter import daily_lines
     print("""
-Next:
+Next - `krokai next` judges this matter now: what blocks filing, the command for each step, and who does it (an
+agent or a person). Run it at the start of each session and after each step. Before the first one:
   1. Put PRIMARY SOURCES in law/  - statutes, regulations, decisions, agency manuals AS PUBLISHED.
      🔴 Nothing of your own in there. A quotation copied out of your own memo would otherwise
      verify against your own memo, and a mistake made once would validate itself forever.
@@ -249,11 +259,16 @@ Next:
        krokai evidence add <file> --origin client|third-party|agent --received YYYY-MM-DD --apply
      (its sha256, origin and date go into .krokai/evidence.jsonl; `krokai evidence` then reads a changed or
      vanished original red. A hash proves the bytes, never that a document is genuine.)
-  4. krokai sidecar      - so grep can see inside your PDFs
-  5. krokai check        - the whole-matter pass
-  6. krokai install-hooks - so steps 4-5 stop depending on anyone remembering them""")
+
+The daily commands, in the order of work:""")
+    for line in daily_lines("krokai", block=False):
+        print(line)
     _print_agent_rules(print)
     return 0
+
+
+# K401b: an `init` that changes nothing (the matter exists) or refreshes only the block still points at the order of work.
+_NEXT_LINE = "What to do now in this matter, in the order of work, and who does each step: krokai next"
 
 
 def _print_agent_rules(printer):
@@ -2152,14 +2167,26 @@ def cmd_fix_pdfs(a):
 def build_parser():
     # K317: the help ENDS with the rules (both real agents of the field study ran `--help`; neither reached AGENTS.md's
     # discipline) and its top says so. Raw: the epilog's line breaks are the rules' numbering - argparse would refill it.
+    # K401b: the commands are listed by stage of work (`matter.help_listing`, from `matter.COMMANDS`) in the
+    # description; argparse's own flat list - and the usage line that printed every name twice - is suppressed.
+    from . import matter
+    intro = ("Check that every quotation of law in your documents is really in the source.\n"
+             "An AI assistant: read the rules at the end of this help before you rely on any result.")
     ap = argparse.ArgumentParser(
         prog="krokai",
-        description="Check that every quotation of law in your documents is really in the source.\n"
-                    "An AI assistant: read the rules at the end of this help before you rely on any result.",
+        usage="%(prog)s [-h] [--version] <command> ...",
+        description=intro,
         epilog=AGENT_RULES.strip(),
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version="krokai " + __version__)
-    sub = ap.add_subparsers(dest="cmd")
+    sub = ap.add_subparsers(dest="cmd", metavar="<command>", help=argparse.SUPPRESS)
+    helps = {}
+    _add_parser = sub.add_parser
+
+    def _recorded(name, **kw):
+        helps[name] = kw.get("help", "")
+        return _add_parser(name, **kw)
+    sub.add_parser = _recorded
 
     def common(p):
         p.add_argument("--dir", help="start looking for casefile.json here (default: cwd)")
@@ -2738,8 +2765,8 @@ def build_parser():
     p.set_defaults(fn=cmd_close)
 
     p = common(sub.add_parser("next", help="what to do now in this matter: every `close` step in the order of work "
-                                           "(setup, intake, law, petition, check), the ones `close --filing` gates "
-                                           "on first, with who does each - an agent or a person"))
+                                           "(%s), the ones `close --filing` gates on first, with who does each - an "
+                                           "agent or a person" % ", ".join(s for s, _t in matter.STAGES)))
     p.add_argument("--json", action="store_true",
                    help="the whole list as JSON - its «schema» number and reference (`krokai agents --next-json`)")
     p.set_defaults(fn=cmd_next)
@@ -2847,6 +2874,7 @@ def build_parser():
     p.add_argument("--dir", help="matter root; default: walk up from cwd looking for casefile.json")
     p.set_defaults(fn=lambda a: __import__("krokai.upgrade", fromlist=["cmd_upgrade"]).cmd_upgrade(a))
 
+    ap.description = intro + "\n\n" + matter.help_listing(helps)
     return ap
 
 

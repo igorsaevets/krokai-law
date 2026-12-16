@@ -17,6 +17,8 @@ The rules this module keeps:
 - The only new knowledge is the order of work (`STAGES`, `STEPS`) and who does a step: an agent, or a person - the
   client, the attorney, staff - where the step's own words say a person decides or does it.
 - Never a score, a «met» or «ready to file»: `next`'s last line says what it judged and what it did not.
+- One table of commands (K401b): `COMMANDS` puts every top-level command in its stage of work and `DAILY` holds the
+  daily ones with their form - `--help`, `init`'s «Next» and the matter block print their lists from them.
 """
 import os
 import re
@@ -52,6 +54,95 @@ STEPS = (
     (7, "check.markers", "check", ("person",), "markers in filed documents", "markers.analyse"),
     (8, "check.placeholders", "check", ("person",), "placeholders in filed documents", "placeholders.scan"),
 )
+
+# K401b: every top-level command by the stage of work it belongs to - the one table the command lists of `--help`,
+# `init`'s «Next» and the matter block are printed from. K397 (f52 6.3) found those three lists kept by hand, and K401's
+# `next` reached one of them only. `next` stands before the stages: it reads every one. A selftest holds this table to
+# the parser both ways - a command added without its row here is red, and so is a row without a command.
+COMMANDS = (
+    ("next", None),
+    ("init", "setup"), ("install-hooks", "setup"), ("doctor", "setup"), ("keys", "setup"), ("packs", "setup"),
+    ("agents", "setup"), ("upgrade", "setup"), ("selftest", "setup"), ("mutate", "setup"),
+    ("evidence", "intake"), ("questionnaire", "intake"), ("requests", "intake"), ("capture", "intake"),
+    ("fetch", "law"), ("intake", "law"), ("fetch-precedent", "law"), ("fetch-aao", "law"), ("aao", "law"),
+    ("library", "law"), ("sidecar", "law"), ("scan-pdfs", "law"), ("fix-pdf", "law"), ("fix-pdfs", "law"),
+    ("dates", "law"), ("research", "law"), ("bank", "law"),
+    ("petition", "petition"), ("facts", "petition"), ("coverage", "petition"), ("appendix", "petition"),
+    ("check", "check"), ("quote", "check"), ("check-exhibits", "check"), ("dump-forms", "check"), ("labels", "check"),
+    ("gate", "check"), ("brief", "check"), ("review", "check"), ("close", "check"),
+)
+
+# The daily commands, in the order of work: what the matter block and `init` print. (stage, form, words); the form's
+# first word is its command, and a selftest parses every form with its <placeholders> filled.
+DAILY = (
+    (None, "next", "what to do now: every step in the order of work, what blocks filing first, the command for "
+                   "each, who does it - an agent or a person"),
+    ("setup", "install-hooks", "so the checks stop depending on anyone remembering them"),
+    ("setup", "agents", "the full working discipline, on demand"),
+    ("intake", "evidence add <file> --origin client|third-party|agent --apply", "take in each file as it arrives"),
+    ("intake", "questionnaire make --category <id>", "the client questionnaire - the client and the attorney "
+                                                     "answer it, never you"),
+    ("intake", "requests make --category <id>", "the document request list"),
+    ("law", "library --suggest-fetches", "for every missing source, the ready-to-run fetch command"),
+    ("law", "fetch-precedent <URL> --party <name> --subject <words> --court <court>",
+     "download a decision AND require party/subject/court"),
+    ("law", "fetch-aao <ID>", "an AAO non-precedent decision by its file id, page 1 checked"),
+    ("law", "bank add --side pro|con --address <cite> --from <words> --to <words> --not-proves <text>",
+     "bank a quotation - SLICED from the source, never typed"),
+    ("petition", "petition init <category>", "a petition letter kept as sections; it sets the filing profile"),
+    ("petition", "petition status [<criterion>]", "argued where, on what, what is missing"),
+    ("petition", "agents --petition <category> --criterion <id>", "the research protocol for one criterion"),
+    ("petition", "coverage <draft>", "bank <-> draft: mines, unapplied, paraphrases"),
+    ("petition", "appendix --side pro", "the legal appendix from the bank, freshly re-verified"),
+    ("check", 'quote "<the quotation>"', "one, right now"),
+    ("check", "check", "everything, before anything is filed"),
+    ("check", 'labels add <pdf> --text "Exhibit A-1" --out <new folder>', "exhibit labels - never your own PDF script"),
+    ("check", "gate <file>", "before pasting anything into another AI"),
+    ("check", "close", "end of session"),
+)
+
+
+def daily_lines(kr="krokai", block=True, width=38):
+    """`DAILY` as the matter block (`block`: inside a code block, a stage named on a «# » line) and `init` print it:
+    `next` first, then each stage's name and title from `STAGES` and its commands. `kr` runs krokai."""
+    titles, out, last = dict(STAGES), [], None
+    for stage, form, words in DAILY:
+        if stage and stage != last:
+            out.append(("# %s - %s" if block else "  %s - %s:") % (stage, titles.get(stage, "")))
+        last = stage or last
+        cmd = "%s %s" % (kr, form)
+        line = "%-*s %s" % (width, cmd, words) if len(cmd) < width else "%s  %s" % (cmd, words)
+        out.append(line if block else "    " + line)
+    return out
+
+
+def help_listing(helps, width=79):
+    """`--help`'s list of commands: `next` first, then each stage of `STAGES` with its commands from `COMMANDS`, each
+    with the help string its parser was given (`helps`: name -> help). A command the table lacks is listed last under
+    «other», never dropped (a selftest keeps that list empty)."""
+    import textwrap
+    stage_of = dict(COMMANDS)
+
+    def entry(name):
+        text = " ".join(str(helps.get(name) or "").split())
+        rows = textwrap.wrap(text, width - 24) or [""]
+        return ["    %-19s %s" % (name, rows[0])] + ["%24s%s" % ("", r) for r in rows[1:]]
+
+    out = ["commands, in the order of work (`krokai next` judges a matter's steps in this order):"]
+    for name, stage in COMMANDS:
+        if stage is None and name in helps:
+            out += entry(name)
+    for sid, title in STAGES:
+        out += ["", "  %s - %s" % (sid, title)]
+        for name, stage in COMMANDS:
+            if stage == sid and name in helps:
+                out += entry(name)
+    rest = [n for n in helps if n not in stage_of]
+    if rest:
+        out += ["", "  other"]
+        for name in rest:
+            out += entry(name)
+    return "\n".join(out)
 
 
 class _Steps:
@@ -529,8 +620,9 @@ def _short(text, n):
 
 def render(p, cap=CAP):
     """`krokai next`'s printout: the items that block filing first, in the order of work, each with its first command
-    and who does it; then the open ones that block nothing, then the done ones - inside `cap` characters, the items
-    left out counted (the whole list is `--json`)."""
+    and who does it; then the open ones that block nothing, then those with nothing open (state «done» in `--json`),
+    each with the command its lines name - inside `cap` characters, the items left out counted (the whole list is
+    `--json`)."""
     items = p.get("items") or []
     block = [it for it in items if it.get("blocks_filing")]
     soft = [it for it in items if it.get("state") == "open" and not it.get("blocks_filing")]
@@ -557,7 +649,10 @@ def render(p, cap=CAP):
         return "%s (%d): %s" % (label, len(its), " · ".join(parts)) if its else ""
 
     soft_line = listing("open, not blocking", soft, True)
-    done_line = listing("done", done, False)
+    # K401b: «nothing open», never «done» - on a fresh matter the questionnaire, the evidence record and the petition
+    # workspace have nothing open because nothing is there yet; and such a step's own line may name the command that
+    # starts it (`krokai petition init <category>`), which an agent following this list would otherwise never meet.
+    done_line = listing("nothing open", done, True)
 
     def size(lines):
         return sum(len(x) + 1 for x in lines if x)

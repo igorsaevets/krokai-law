@@ -22,6 +22,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   reads, so the two cannot disagree about what blocks filing.
 
 ### Changed
+- **`--help`, `init` and the matter block print the commands in the order of work, and name `krokai next` first** (K401b).
+  `--help` lists every command under its stage of work (setup, intake, law, petition, check), `next` before them;
+  its usage line no longer prints every command name twice. `init`'s «Next» opens with `krokai next` and ends with
+  the daily commands stage by stage; the matter block (`init` writes it into CLAUDE.md) tells the assistant to
+  start each session with `next`, above the same list. All three lists come from one table in `krokai/matter.py`
+  (`COMMANDS`, `DAILY`) - a command added without its stage there is red in the self-test - where three were kept
+  by hand before and `next` had reached one. Refresh an existing matter's block with `krokai init .
+  --claude-md-only`. `next` calls a step with nothing open «nothing open», never «done» - on a fresh matter the
+  questionnaire, the evidence record and the petition workspace have nothing open because nothing is there yet -
+  and names the command such a step's own line gives (`krokai petition init <category>`).
 - **`close` reads the questionnaire and the request list** (K401). [13]: a required answer still empty, the
   attorney's questions open, or a line to fix in `client/QUESTIONNAIRE.md`; [14]: a request line neither received
   nor closed by a word (its own «blocks_filing» in `requests --json`), or a line to fix. Gated under the filing

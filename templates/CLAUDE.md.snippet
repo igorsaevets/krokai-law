@@ -1,8 +1,10 @@
 <!--
 Paste this into the CLAUDE.md / AGENTS.md of a matter that uses `krokai` - or let `krokai init`
 do it: it appends everything below this comment between marker lines, replaces `{KROKAI}` with
-the real command for the machine and `{KROKAI_RULES}` with the rules `krokai agents` prints
-first, and refreshes the block in place on a re-run.
+the real command for the machine, `{KROKAI_RULES}` with the rules `krokai agents` prints
+first and `{KROKAI_COMMANDS}` with the daily commands in the order of work (`init` prints the same
+list; `krokai init . --claude-md-only` renders this block without touching anything else), and
+refreshes the block in place on a re-run.
 
 Why this block matters at all: a project-root CLAUDE.md is re-read at every session start AND
 after every /compact - it is the one instruction surface that survives a compaction on the
@@ -21,6 +23,14 @@ convenience; the hooks are the mechanism. Install them.
 -->
 
 {KROKAI_RULES}
+
+**Start each session with `{KROKAI} next`**, and run it again after each step: what to do now in this matter, the
+steps that block filing first, each with its command and who does it - an agent or a person. The daily commands, in
+the same order of work:
+
+```
+{KROKAI_COMMANDS}
+```
 
 ## Quotations of law — how this matter works
 
@@ -52,23 +62,6 @@ the round — and three things are checked, not one:
 1. is the phrase in the source at all;
 2. is the **address** printed beside it correct;
 3. 🔴 was a **condition** cut off (`If` / `Where` / `Unless` / `provided that` / `, but`).
-
-```
-{KROKAI} quote "<the quotation>"     one, right now
-{KROKAI} check                        everything, before anything is filed
-{KROKAI} bank add                     bank a quotation - SLICED from the source, never typed
-{KROKAI} coverage <draft>             bank <-> draft: mines, unapplied, paraphrases
-{KROKAI} petition status [<criterion>] a letter kept as sections: argued where, on what, what is missing
-{KROKAI} library --suggest-fetches    for every missing source, the ready-to-run fetch command
-{KROKAI} appendix --side pro          the legal appendix from the bank, freshly re-verified
-{KROKAI} fetch-precedent <URL> ...    download a decision AND require party/subject/court
-{KROKAI} fetch-aao <ID>              an AAO non-precedent decision by its file id, page 1 checked
-{KROKAI} agents --petition <category> --criterion <id>  the research protocol for one criterion
-{KROKAI} close                        end of session
-{KROKAI} gate <file>                  before pasting anything into another AI
-{KROKAI} labels add <pdf> --text "Exhibit A-1" --out <new folder>   exhibit labels - never your own PDF script
-{KROKAI} agents                       the full working discipline, on demand
-```
 
 **A clean `check` covers only what it examined.** Its «NOT examined» block counts, per file, the
 short and Cyrillic quoted phrases it skipped and the paragraphs that cite the law without a quotation:
