@@ -1562,6 +1562,12 @@ commands from one table in `krokai/matter.py`: `COMMANDS` puts every top-level c
 the parser both ways and parses every daily form, so a new command cannot reach `--help` without a stage, and the
 lists cannot drift apart again (K397 found three kept by hand; K401's `next` had reached one).
 
+**One table of advisories** (K402). The advisories `check` prints beside its verdicts - the exhibit quotes,
+figures and stages, the letters that share wording, the evidence record, the salary comparisons, the subsections,
+the Policy Manual history - are rows of `run.ADVISORY_TABLE`: a scan, console lines, a REPORT.md section, a
+result.json form and a slot on each surface. A new advisory is one row and its module, and the console, REPORT.md
+and result.json cannot disagree about it (K346 was a whole item because one surface lacked what another had).
+
 ---
 
 ## run and report

@@ -29461,6 +29461,13 @@ IMPORT_LAYERS = (
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
+# 🔴 K402 (2026-12-16): an import whose name is COMPUTED - `__import__(x)`, `importlib.import_module(x)` with anything but a
+# string literal - is an edge no reader can see: K376 «fixed» a cycle the ratchet named by importing the module as
+# `import_module(__package__ + ".evidence")`, the ratchet passed and the cycle stayed (ledger E-1526). Every such call in
+# the package is red unless it stands here - (module, the argument's source) and why it can never name a krokai module.
+# Like the baseline above, the list only shrinks: an entry the code no longer has is red.
+IMPORT_COMPUTED_OK = {("engines", "name"): "`_importable` tries the optional engines by their own pip names (ENGINES) - "
+                                           "never a krokai module"}
 
 
 def _import_edges(pkg_dir, pkg="krokai"):
@@ -29494,6 +29501,10 @@ def _import_edges(pkg_dir, pkg="krokai"):
             if fname in ("__import__", "import_module") and isinstance(arg, ast.Constant) \
                     and isinstance(arg.value, str) and (arg.value == pkg or arg.value.startswith(pkg + ".")):
                 return [((arg.value.split(".") + ["__init__"])[1], ("<dynamic>",))]
+            # K402: a relative literal, `import_module(".evidence", __package__)` - one dot names a module of this package
+            if fname == "import_module" and isinstance(arg, ast.Constant) and isinstance(arg.value, str) \
+                    and arg.value.startswith(".") and not arg.value.startswith(".."):
+                return [(arg.value[1:].split(".")[0] or "__init__", ("<dynamic>",))]
         return []
 
     for m in mods:
@@ -29544,16 +29555,56 @@ def _sccs(g):
     return sorted(out)
 
 
-def _layer_problems(pkg_dir, layers, baseline, harness=IMPORT_HARNESS, pkg="krokai"):
+def _computed_and_libraries(pkg_dir, pkg="krokai"):
+    """K402: the package's computed import calls - `__import__(x)` / `import_module(x)` whose first argument is not a
+    string literal: [(module, line, the argument's source)] - and the libraries it imports by absolute name: {top-level
+    name: (module, line) of its first import}, the package's own name left out."""
+    import ast
+    comp, libs = [], {}
+    for m in sorted(f[:-3] for f in os.listdir(pkg_dir) if f.endswith(".py")):
+        with io.open(os.path.join(pkg_dir, m + ".py"), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                names = [a.name for a in n.names]
+            elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
+                names = [n.module]
+            else:
+                if isinstance(n, ast.Call):
+                    f = n.func
+                    arg = n.args[0] if n.args else None
+                    if (f.id if isinstance(f, ast.Name) else getattr(f, "attr", "")) in ("__import__", "import_module") \
+                            and not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)):
+                        comp.append((m, n.lineno, ast.unparse(arg) if arg is not None else "<no argument>"))
+                continue
+            for nm in names:
+                top = nm.split(".")[0]
+                if top != pkg and (top not in libs or (m, n.lineno) < libs[top]):
+                    libs[top] = (m, n.lineno)
+    return sorted(comp), libs
+
+
+def _layer_problems(pkg_dir, layers, baseline, harness=IMPORT_HARNESS, pkg="krokai", computed_ok=None):
     """What breaks the layering of the package in `pkg_dir`: modules with no layer and layer names with no module, an
     upward import outside `baseline`, a baseline entry that is no longer an upward import, the harness imported by
-    anything but its callers, and the import cycles left once the baseline's imports are set aside."""
+    anything but its callers, and the import cycles left once the baseline's imports are set aside. K402: and a computed
+    import outside `computed_ok` (an entry the code no longer has is stale), and a module named like a library the
+    package imports or a standard-library module - the run-the-folder form (`python <clone>/krokai ...`) puts the folder
+    itself first on sys.path, so that module is what `import <name>` loads, for krokai and every library it loads."""
     edges = _import_edges(pkg_dir, pkg)
     layer = {m: i for i, (_name, mods) in enumerate(layers) for m in mods}
     test, callers = harness
     mods = [m for m in edges if m != test]
     p = {"unplaced": sorted(m for m in mods if m not in layer), "missing": sorted(m for m in layer if m not in edges),
          "up": [], "stale": [], "harness": [], "cycles": []}
+    comp, libs = _computed_and_libraries(pkg_dir, pkg)
+    allowed = computed_ok or {}
+    p["computed"] = ["%s (line %d: %s)" % row for row in comp if row[0] != test and (row[0], row[2]) not in allowed]
+    p["computed_stale"] = sorted("%s: %s" % k for k in allowed if k not in {(m, src) for m, _ln, src in comp})
+    std = set(getattr(sys, "stdlib_module_names", ()))
+    p["shadows"] = sorted(("%s.py - %s imports the library «%s» (line %d)" % (m, libs[m][0], m, libs[m][1]))
+                          if m in libs else "%s.py - a standard-library module of that name" % m
+                          for m in edges if m not in ("__init__", "__main__") and (m in libs or m in std))
     ups = set()
     for a in mods:
         for b, rows in sorted(edges[a].items()):
@@ -33023,6 +33074,240 @@ def suite_k401b_views(tmp):
                  and "krokai petition init <category>" in out_n and len(out_n) <= 2000, out_n[-500:]))
 
 
+def suite_k402_advisory_table(tmp):
+    """K402 (2026-12-16): the advisory table - one row of `run.ADVISORY_TABLE` reaches every surface of `check`: the
+    console and result.json «advice» (its console lines, in the slot it names), REPORT.md (its section, and its lines
+    under «What to do») and result.json (its key). A row whose scan raises reads «could not run» on all of them and
+    `check` still writes its report (K222d). The pin adds made-up rows to the table - one per slot of each surface, and
+    one that raises - and runs `check` once: a new advisory is one row, and the surfaces cannot disagree about it. The
+    slots keep each surface's order as it stood before the table; K402's golden A/B compared every in-process `check` of
+    this self-test byte for byte, before and after the move."""
+    import contextlib
+    import json
+    from krokai import resultjson as RJ
+    from krokai import run as RUN
+    from krokai.cli import main as cli_main
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    table = getattr(RUN, "ADVISORY_TABLE", None)
+    top = [k for k, _t, _r, _m in RJ.TOP]
+    chk("k402: run.ADVISORY_TABLE holds each advisory once - a key, a label, a scan, its REPORT.md and result.json forms, "
+        "and on each surface a slot the surface renders (no console form = no console slot)", lambda: (
+            table is not None and len({a.key for a in table}) == len(table) == len({a.label for a in table})
+            and all(callable(a.scan) and callable(a.report) and callable(a.to_json)
+                    and (a.console is None) == (a.console_at is None) for a in table)
+            and all(a.console_at in RUN.CONSOLE_SLOTS + (None,) and a.report_at in RUN.REPORT_SLOTS
+                    and a.json_at in RUN.JSON_SLOTS for a in table),
+            [(a.key, a.console_at, a.report_at, a.json_at) for a in table or ()]))
+    chk("k402: every key of the table is documented in result.json's reference (resultjson.TOP)",
+        lambda: (table is not None and not [a.key for a in table if a.key not in top],
+                 [a.key for a in table or () if a.key not in top]))
+
+    base = os.path.join(tmp, "k402-table")
+    m = os.path.join(base, "m")
+    got = {}
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m])
+        io.open(os.path.join(m, "law", "fixture-statute-k402.md"), "w", encoding="utf-8").write(
+            "# Fixture statute\n\nSection 1. An applicant shall submit the invented form within ninety days of the "
+            "invented notice.\n")
+        io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8").write(
+            "# Letter\n\nThe rule reads: \"An applicant shall submit the invented form within ninety days of the "
+            "invented notice.\" (Section 1.)\n")
+
+        def fake(fid, console_at, report_at, json_at, boom=False):
+            def scan(_inp):
+                if boom:
+                    raise RuntimeError("k402 boom")
+                return {"k402": fid}
+            return RUN.Advisory(
+                key="k402_" + fid, label="K402 FAKE " + fid.upper(), scan=scan,
+                console=(lambda x, res, fid=fid: ["🟡 K402 FAKE LINE %s (%s)" % (fid, (x or {}).get("k402"))])
+                if console_at else None,
+                report=lambda x, res, fid=fid: ["## K402 fake section " + fid, "", "held %s" % (x or {}).get("k402"), ""],
+                to_json=lambda x, fid=fid: dict(x or {}, seen=fid),
+                console_at=console_at, report_at=report_at, json_at=json_at)
+        fakes = (fake("a", "main", "main", "main"), fake("b", "subsections", "subsections", "late"),
+                 fake("c", "salary", "salary", "main"), fake("d", None, "pm_history", "late"),
+                 fake("e", "main", "main", "main", boom=True))
+        saved = RUN.ADVISORY_TABLE
+        RUN.ADVISORY_TABLE = saved + fakes
+        try:
+            buf = io.StringIO()
+            out = os.path.join(base, "out")
+            with contextlib.redirect_stdout(buf):
+                got["rc"] = cli_main(["check", "--dir", m, "--out", out])
+        finally:
+            RUN.ADVISORY_TABLE = saved
+        got["con"] = buf.getvalue()
+        got["det"] = got["con"].split(RUN.DETAILS_HEAD, 1)[-1]
+        got["rep"] = io.open(os.path.join(out, "REPORT.md"), encoding="utf-8").read()
+        got["rj"] = json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))
+        got["keys"] = list(got["rj"])
+        got["adv"] = [(a.get("key"), a.get("text")) for a in got["rj"].get("advice") or []]
+    except Exception as exc:                                                         # noqa: BLE001
+        got["error"] = "%s: %s" % (type(exc).__name__, exc)
+
+    line = {f: "🟡 K402 FAKE LINE %s (%s)" % (f, f) for f in "abcd"}
+    boom = "🔴 K402 FAKE E could not run (RuntimeError: k402 boom) - the verdicts stand; it checked nothing."
+    chk("k402: ONE row of the table reaches the console, result.json «advice» (under its key), REPORT.md (its section, and "
+        "its line under «What to do») and result.json (its key, in its JSON form) - no other edit", lambda: (
+            line["a"] in got["det"] and ("k402_a", line["a"]) in got["adv"]
+            and "## K402 fake section a" in got["rep"] and got["rep"].count(line["a"]) >= 1
+            and got["rj"].get("k402_a") == {"k402": "a", "seen": "a"}, got.get("error") or got["con"][-900:]))
+    chk("k402: a row whose scan raises reads «could not run» on the console, in «advice», in REPORT.md and as «error» in "
+        "result.json - and `check` still wrote its report (K222d)", lambda: (
+            boom in got["det"] and ("k402_e", boom) in got["adv"] and boom in got["rep"]
+            and (got["rj"].get("k402_e") or {}).get("error") == "RuntimeError: k402 boom",
+            got.get("error") or [ln for ln in got["con"].splitlines() if "K402" in ln]))
+    chk("k402: the console slots keep their place - main (the exhibit family), then subsections (after the pincite line), "
+        "then salary (after the fact bank); a row with no console form prints nothing and adds no «advice»", lambda: (
+            got["det"].index(line["a"]) < got["det"].index(line["b"]) < got["det"].index(line["c"])
+            and line["d"] not in got["con"] and not [k for k, _t in got["adv"] if k == "k402_d"],
+            got.get("error") or [ln for ln in got["det"].splitlines() if "K402" in ln]))
+    chk("k402: the REPORT.md slots keep their place - pm_history, then subsections, then salary, then main (the exhibit "
+        "family, a failing row's line in its place)", lambda: (
+            got["rep"].index("## K402 fake section d") < got["rep"].index("## K402 fake section b")
+            < got["rep"].index("## K402 fake section c") < got["rep"].index("## K402 fake section a")
+            < got["rep"].rindex(boom), got.get("error") or [ln for ln in got["rep"].splitlines() if "K402" in ln]))
+    chk("k402: the result.json slots keep their place - main after «subsections» and before «currency», late after "
+        "«pm_history» and before «corpus_files»", lambda: (
+            got["keys"].index("subsections") < got["keys"].index("k402_a") < got["keys"].index("k402_c")
+            < got["keys"].index("k402_e") < got["keys"].index("currency")
+            and got["keys"].index("pm_history") < got["keys"].index("k402_b") < got["keys"].index("k402_d")
+            < got["keys"].index("corpus_files"), got.get("error") or got.get("keys")))
+    chk("k402: on the same run every advisory of the table is a key of result.json", lambda: (
+        table is not None and not [a.key for a in table if a.key not in got["rj"]],
+        got.get("error") or [a.key for a in table or () if a.key not in got["rj"]]))
+
+
+def suite_k402_selftest_only(tmp):
+    """K402: `krokai selftest --only <substring>` runs the suites whose name holds it and never reads as the verdict:
+    its summary says PARTIAL and it exits 4 unless `--partial-ok` (a failed pin still exits 1); a substring no suite
+    holds runs nothing and exits 2; `--list` prints main()'s suites in their order. And every suite this file defines
+    is one main() runs - a suite left out of main() never runs, and no run said so (f52 compared the sets by hand)."""
+    import re as _re
+    import subprocess as _sp
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def st(*args):
+        p = _sp.run([sys.executable, "-m", "krokai", "selftest"] + list(args), cwd=repo, env=env, capture_output=True,
+                    text=True, encoding="utf-8", errors="replace", timeout=600)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    g = globals()
+    names = g["_suite_names"]() if "_suite_names" in g else []
+    defined = sorted(n for n, v in g.items() if n.startswith("suite_") and callable(v))
+    chk("k402: every suite this file defines is one main() runs, once (`_suite_names` reads main()'s own calls)",
+        lambda: (bool(names) and sorted(names) == defined and len(names) == len(set(names)),
+                 "defined, not run: %s | run, not defined: %s" % (sorted(set(defined) - set(names)),
+                                                                  sorted(set(names) - set(defined)))))
+    rc, out = st("--only", "suite_normalise")
+    full = _re.compile(r"(?m)^self-test: \d+/\d+ passed")
+    chk("k402: `selftest --only suite_normalise` runs that one suite, prints its time, says PARTIAL and exits 4 - "
+        "never the full run's «self-test: N/N passed» line", lambda: (
+            rc == 4 and "PARTIAL - not a verdict" in out and ("1 of %d suites" % len(names)) in out
+            and _re.search(r"suite_normalise +\d+\.\d s", out) is not None and not full.search(out),
+            "rc %s | %s" % (rc, out[-700:])))
+    rc, out = st("--only", "suite_normalise", "--only", "suite_extract", "--partial-ok")
+    chk("k402: two --only substrings run both suites; --partial-ok exits 0 when they pass - and still says PARTIAL",
+        lambda: (rc == 0 and "PARTIAL - not a verdict" in out and ("2 of %d suites" % len(names)) in out
+                 and not full.search(out), "rc %s | %s" % (rc, out[-700:])))
+    rc, out = st("--only", "zz_no_suite_holds_this_k402")
+    chk("k402: a substring no suite name holds runs nothing and exits 2", lambda: (
+        rc == 2 and "no suite" in out and "PARTIAL" not in out, "rc %s | %s" % (rc, out[-500:])))
+    rc, out = st("--list")
+    chk("k402: `selftest --list` prints main()'s suites, one per line, in the order main() runs them", lambda: (
+        rc == 0 and [ln.strip() for ln in out.splitlines() if ln.strip().startswith("suite_")] == names and bool(names),
+        "rc %s | %s" % (rc, out[:300])))
+
+
+def suite_k402_ratchet_shapes(tmp):
+    """K402: two shapes the import ratchet (K194) could not see. A COMPUTED import string inside the package
+    (`importlib.import_module(__package__ + ".evidence")`) passed it and kept a cycle (ledger E-1526), and a relative
+    literal (`import_module(".evidence", __package__)`) was no edge at all; and a module named like a library -
+    `krokai/requests.py` beside `import requests`, or a standard-library name - is what the run-the-folder form
+    (`python <clone>/krokai ...`, which puts the folder itself first on sys.path) imports in that library's place, for
+    krokai and for every library it loads. Each is red now; the computed imports krokai keeps on purpose are listed in
+    IMPORT_COMPUTED_OK with the reason, and that list only shrinks."""
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    real = os.path.dirname(os.path.abspath(__file__))
+    chk("k402: krokai's computed imports are the ones IMPORT_COMPUTED_OK names with its reason (each still in the code), "
+        "and no krokai module is named like a library or a standard-library module", lambda: (
+            lambda p: (p.get("computed") == [] and p.get("computed_stale") == [] and p.get("shadows") == [], str(
+                {k: p.get(k) for k in ("computed", "computed_stale", "shadows")})))(
+            _layer_problems(real, IMPORT_LAYERS, IMPORT_UP_BASELINE, computed_ok=IMPORT_COMPUTED_OK)))
+
+    layers = (("low", ("__init__", "a")), ("mid", ("b", "c")), ("top", ("d",)))
+    plain = {"__init__.py": "", "a.py": "", "b.py": "from . import a\n", "c.py": "from .a import x\n",
+             "d.py": "from . import b, c\n"}
+
+    def fake(case, files, lay=layers, **kw):
+        d = os.path.join(tmp, "k402-pkg", case)
+        os.makedirs(d)
+        merged = dict(plain)
+        merged.update(files)
+        for n, src in merged.items():
+            with io.open(os.path.join(d, n), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(src)
+        return _layer_problems(d, lay, {}, harness=("selftest", ("d",)), **kw)
+
+    chk("k402 control: `importlib.import_module(__package__ + \".d\")` inside the package is named - module, line and the "
+        "expression (E-1526's shape)", lambda: (lambda q: (q.get("computed") == ["a (line 2: __package__ + '.d')"], str(q)))(
+            fake("computed", {"a.py": "import importlib\nX = importlib.import_module(__package__ + '.d')\n"})))
+    chk("k402 control: `__import__(\"krokai.\" + name)` inside a function is named too", lambda: (
+        lambda q: (q.get("computed") == ["b (line 5: 'krokai.' + n)"], str(q)))(
+            fake("computed-fn", {"b.py": "from . import a\n\n\ndef f(n):\n    return __import__('krokai.' + n)\n"})))
+    chk("k402 control: a relative literal `import_module(\".d\", __package__)` is an import of d (an upward one here)",
+        lambda: (lambda q: (q["up"] == ["a -> d (module level, line 2: <dynamic>)"] and q.get("computed") == [], str(q)))(
+            fake("relative", {"a.py": "import importlib\nX = importlib.import_module('.d', __package__)\n"})))
+    chk("k402 control: a computed import IMPORT_COMPUTED_OK names stays quiet; an entry the code no longer has reads red",
+        lambda: (lambda q1, q2: (q1.get("computed") == [] and q1.get("computed_stale") == []
+                                 and q2.get("computed_stale") == ["a: name"], "%s | %s" % (q1, q2)))(
+            fake("allowed", {"a.py": "import importlib\nX = importlib.import_module(__package__ + '.d')\n"},
+                 computed_ok={("a", "__package__ + '.d'"): "a made-up reason"}),
+            fake("allowed-stale", {}, computed_ok={("a", "name"): "a made-up reason"})))
+    chk("k402 control: the harness (selftest) may compute its imports - it imports anything", lambda: (
+        lambda q: (q.get("computed") == [] and q["harness"] == [], str(q)))(
+            fake("harness", {"selftest.py": "def f(n):\n    return __import__(n)\n"})))
+    chk("k402 control: a module named like a library the package imports (`requests.py` beside `import requests`) is named",
+        lambda: (lambda q: (q.get("shadows") == ["requests.py - b imports the library «requests» (line 2)"], str(q)))(
+            fake("shadow", {"requests.py": "", "b.py": "from . import a\nimport requests\n"},
+                 lay=(("low", ("__init__", "a", "requests")), ("mid", ("b", "c")), ("top", ("d",))))))
+    chk("k402 control: a module named like a standard-library module (`token.py`) is named, imported or not", lambda: (
+        lambda q: (q.get("shadows") == ["token.py - a standard-library module of that name"], str(q)))(
+            fake("stdlib", {"token.py": ""}, lay=(("low", ("__init__", "a", "token")), ("mid", ("b", "c")), ("top", ("d",))))))
+    chk("k402 control: a layered package with neither shape reads clean on the new keys", lambda: (
+        lambda q: (q.get("computed") == [] and q.get("computed_stale") == [] and q.get("shadows") == [], str(q)))(
+            fake("clean", {})))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -33510,10 +33795,64 @@ def suite_k390_questionnaire(tmp):
     chk("k390 words: no eligibility word in the questionnaire or in what krokai prints about it", _words)
 
 
-def main():
+def _suite_names():
+    """K402: the suites main() runs, in its order - read from main()'s own code with `ast`, never a second copy of the
+    list, so a suite added to main() is here the same minute (and the self-test pins that every suite defined in this
+    file is one main() runs)."""
+    import ast
+    with io.open(os.path.abspath(__file__), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    seen = []
+    for node in sorted((n for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id.startswith("suite_")),
+                       key=lambda n: (n.lineno, n.col_offset)):
+        if node.id not in seen:
+            seen.append(node.id)
+    return seen
+
+
+def _timed(name, fn, times):
+    import time
+
+    def run(*args, **kwargs):
+        t0 = time.time()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            times.append((time.time() - t0, name))
+    return run
+
+
+def _skipped(*_args, **_kwargs):
+    return None
+
+
+def main(only=None, partial_ok=False, listing=False):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
         sys.path.insert(0, root)
+
+    # 🔴 K402 (2026-12-16): `krokai selftest --only <substring>`. The suite took no argument, so every change waited for
+    # the whole run (192 suites, minutes) and sessions kept private runners of their own to run one suite. A partial run
+    # must never read as the verdict (the K397 review f5 0.10): its summary line says PARTIAL instead of «self-test:
+    # N/N passed», and it exits 4 - the contract's «not everything was checked» - unless `--partial-ok`. The suites
+    # main() does not pick are swapped for a no-op in this module's namespace for the run and put back after it, so
+    # the list below stays the one list (`_suite_names` reads it); every suite it does run is timed.
+    names = _suite_names()
+    if listing:
+        for n in names:
+            print(n)
+        return 0
+    picked = [n for n in names if not only or any(o in n for o in only)]
+    if only and not picked:
+        print("selftest --only %s: no suite name holds it - nothing ran. `krokai selftest --list` prints the suites."
+              % " / ".join(only))
+        return 2
+    g = globals()
+    saved_suites = {n: g[n] for n in names}
+    times = []
+    for n in names:
+        g[n] = _timed(n, saved_suites[n], times) if n in picked else _skipped
 
     tmp = tempfile.mkdtemp(prefix="krokai-selftest-")
     saved_env = _quiet_update_check(tmp)                          # K114: before the first suite
@@ -33676,6 +34015,9 @@ def main():
         suite_k400_result_contract(tmp)
         suite_k401_next(tmp)
         suite_k401b_views(tmp)
+        suite_k402_advisory_table(tmp)
+        suite_k402_selftest_only(tmp)
+        suite_k402_ratchet_shapes(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)
@@ -33731,6 +34073,7 @@ def main():
                   "      To run them: git clone the repo and `python -m krokai selftest` there."
                   % (len(repo_suites), root))
     finally:
+        g.update(saved_suites)                                   # K402: every suite as it was, whatever ran
         _restore_env(saved_env)
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -33739,6 +34082,15 @@ def main():
         # K131: a pin whose note is a tuple or a list (K104c's row() helpers) crashed this summary the first time one of
         # them failed - TypeError, exit 1, and the list of failures was never printed.
         print("FAIL  %s%s" % (name, ("  ::  " + (note if isinstance(note, str) else repr(note))) if note else ""))
+    if only:
+        print()
+        for t, n in times:
+            print("  %-56s %6.1f s" % (n, t))
+        print("\nPARTIAL - not a verdict: %d/%d passed in %d of %d suites (--only %s); the verdict is the full run, "
+              "`krokai selftest`%s" % (len(PASS), total, len(picked), len(names), " ".join(only),
+                                       "" if partial_ok else " - exit 4 (with --partial-ok: 0)"))
+        return 1 if FAIL else (0 if partial_ok else 4)
+    print("\nslowest suites: %s" % ", ".join("%s %.0f s" % (n, t) for t, n in sorted(times, reverse=True)[:5]))
     print("\nself-test: %d/%d passed  (no vendor was contacted, nothing was written outside %s)"
           % (len(PASS), total, tempfile.gettempdir()))
     return 0 if not FAIL else 1

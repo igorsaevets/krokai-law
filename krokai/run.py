@@ -23,6 +23,7 @@ keep up with names. So the generator **stamps what it writes** and the walker re
 from __future__ import annotations
 
 import bisect
+import collections
 import contextlib
 import io
 import json
@@ -299,12 +300,64 @@ def miss_kind(sites, packs, keymap, unloaded=None):
 # 🔴 K222d: an advisory beside the verdicts must never take `check` down with it - K222c's probe crashed `check` on a
 # null entry of «exhibits» inside the first exhibit advisory, before any report was written. Each runs through
 # `_advisory`: an exception becomes {"error": ...}, the console and REPORT.md say in one line that it could not run.
-ADVISORIES = {"exhibit_quotes": "EXHIBIT QUOTES", "exhibit_figures": "EXHIBIT FIGURES",
-              "exhibit_stages": "EXHIBIT STAGES", "subsections": "SUBSECTION",
-              "letters_shared": "LETTERS THAT SHARE WORDING",                      # K268b
-              "pm_history": "THE POLICY MANUAL HISTORY",                           # K044b
-              "salary_comparisons": "SALARY COMPARISONS",                          # K271b
-              "evidence": "THE EVIDENCE MANIFEST"}                                 # K374
+#
+# 🔴 K402 (2026-12-16): THE ADVISORY TABLE. One advisory was wired by hand in seven places of this file - its import, a
+# label, its call in `scan_matter`, its result key, `print_summary`, `write_report` and the result.json payload (K397's
+# architecture reviews counted them for `letters`) - and the console and REPORT.md mirrored each other by hand: K346 was
+# a whole item because one surface lacked what another had, and phase 8 adds about eight more. A row below is one
+# advisory: its scan (an `AdvisoryInput` in, run through `_advisory`), its console lines (`print_summary` keeps each in
+# result.json «advice»), its REPORT.md lines, its result.json form, and the SLOT it takes on each surface. The slots
+# keep the place each surface gave it before the table (the console printed the subsections line after the pincite
+# line, REPORT.md the Policy Manual history after the AAO decisions), so the move changed no byte - K402's golden A/B
+# read every in-process `check` of the self-test before and after it. A new advisory is its module, one row with the
+# default slots, and its line in result.json's reference (`resultjson.TOP`); the self-test adds made-up rows and reads
+# them on every surface. Not in the table: the blocks with an opt-in network pass of their own (`currency`, the EOIR,
+# CourtListener and AAO lists) and the families `print_summary` counts from the rows (OCR layers, copies, splits,
+# pincites) - each prints, reports and keeps its result where its comment says.
+Advisory = collections.namedtuple("Advisory", "key label scan console report to_json console_at report_at json_at",
+                                  defaults=("main", "main", "main"))
+AdvisoryInput = collections.namedtuple("AdvisoryInput", "rows cfg docs packs keymap corpus facts printer quiet")
+CONSOLE_SLOTS = ("main", "subsections", "salary")                     # print_summary prints them in this order
+REPORT_SLOTS = ("pm_history", "subsections", "salary", "main")        # write_report writes them in this order
+JSON_SLOTS = ("main", "late")                                         # the result.json payload holds them in this order
+
+
+def _as_json(x):
+    return x or {}
+
+
+ADVISORY_TABLE = (
+    Advisory("exhibit_quotes", "EXHIBIT QUOTES",                                                            # K183
+             lambda i: exq_mod.compare(i.rows, i.cfg, printer=i.printer, quiet=i.quiet, docs=i.docs),       # docs: K341
+             lambda x, res: exq_mod.console_lines(x, [r for r in res["rows"] if _tier_of(r) in ("A", "B")]),
+             lambda x, res: exq_mod.report_md(x, res["rows"]), _as_json),
+    Advisory("exhibit_figures", "EXHIBIT FIGURES",                                                          # K180b
+             lambda i: exf_mod.compare(i.docs, i.cfg, i.packs, printer=i.printer, quiet=i.quiet),
+             lambda x, res: exf_mod.console_lines(x), lambda x, res: exf_mod.report_md(x), _as_json),
+    Advisory("exhibit_stages", "EXHIBIT STAGES",                                                            # K222b
+             lambda i: exs_mod.scan(i.docs, i.cfg, printer=i.printer, quiet=i.quiet),
+             lambda x, res: exs_mod.console_lines(x), lambda x, res: exs_mod.report_md(x), _as_json),
+    Advisory("letters_shared", "LETTERS THAT SHARE WORDING",                                                # K268b
+             lambda i: let_mod.scan(i.docs, i.cfg, printer=i.printer, quiet=i.quiet),
+             lambda x, res: let_mod.console_lines(x), lambda x, res: let_mod.report_md(x), _as_json),
+    Advisory("evidence", "THE EVIDENCE MANIFEST", lambda i: ev_mod.scan(i.cfg),                             # K374
+             lambda x, res: ev_mod.console_lines(x), lambda x, res: ev_mod.report_md(x), _as_json),
+    Advisory("salary_comparisons", "SALARY COMPARISONS",                                                    # K271b
+             lambda i: sal_mod.compare(i.facts, facts_mod.read_bank(i.cfg.abs(i.cfg["fact_bank"])),
+                                       sal_mod.quote_bank(i.cfg.abs(i.cfg["bank"]))),
+             lambda x, res: sal_mod.console_lines(x), lambda x, res: sal_mod.report_md(x), _as_json,
+             console_at="salary", report_at="salary"),
+    Advisory("subsections", "SUBSECTION",                                                                   # K198b
+             lambda i: sub_mod.scan(i.docs, i.rows, i.packs, i.keymap, i.corpus, i.cfg.root),
+             lambda x, res: [ln for ln in (sub_mod.console_line(x),) if ln], lambda x, res: sub_mod.report_md(x),
+             _as_json, console_at="subsections", report_at="subsections"),
+    # K044b: its console block is printed by its own pass in `check` (`pmhistory.check_pass`, after the opt-in network
+    # step), never by `print_summary` - so no console slot here.
+    Advisory("pm_history", "THE POLICY MANUAL HISTORY",
+             lambda i: pmh_mod.scan(i.docs, i.packs, i.keymap, i.corpus, i.cfg),
+             None, lambda x, res: pmh_mod.report_md(x), pmh_mod.result_json,
+             console_at=None, report_at="pm_history", json_at="late"),
+)
 
 
 def _advisory(fn, *args, **kwargs):
@@ -318,13 +371,37 @@ def _advisory_failed(res, key):
     """The one console / REPORT.md line of an advisory that could not run, or None."""
     x = res.get(key)
     if isinstance(x, dict) and x.get("error"):
-        return ("🔴 %s could not run (%s) - the verdicts stand; it checked nothing." % (ADVISORIES[key], x["error"]))
+        lbl = next(a.label for a in ADVISORY_TABLE if a.key == key)
+        return "🔴 %s could not run (%s) - the verdicts stand; it checked nothing." % (lbl, x["error"])
     return None
 
 
 def _advisory_md(res, key, report):
     failed = _advisory_failed(res, key)
     return [failed, ""] if failed else report(res.get(key))
+
+
+def advisories_console(res, say, at):
+    """K402: the console lines of the table's advisories in slot `at`, each through `say` (printed and kept)."""
+    for a in ADVISORY_TABLE:
+        if a.console_at == at:
+            failed = _advisory_failed(res, a.key)
+            for line in ([failed] if failed else a.console(res.get(a.key), res)):
+                say(a.key, line)
+
+
+def advisories_md(res, at):
+    """K402: the REPORT.md lines of the table's advisories in slot `at` (one line each that could not run)."""
+    md = []
+    for a in ADVISORY_TABLE:
+        if a.report_at == at:
+            md += _advisory_md(res, a.key, lambda x, a=a: a.report(x, res))
+    return md
+
+
+def advisories_json(res, at):
+    """K402: the result.json keys of the table's advisories in slot `at`, in the table's order."""
+    return {a.key: a.to_json(res.get(a.key)) for a in ADVISORY_TABLE if a.json_at == at}
 
 
 # 🔴 K342b (2026-12-14): WHICH SITES ADDRESS A FOUND QUOTATION, AND WHICH OF THEIR CITATIONS. A distinct quotation's near
@@ -601,30 +678,19 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     for r in (rows if nrl else ()):
         if r["verdict"] not in CLEAN:
             r["sources_not_read"] = len(nrl)
-    # 🔴 K183: a NOT_FOUND attached to an exhibit is asked of that exhibit's own file(s) under «exhibits» - an advisory
-    # beside its kind (`exhibit_quote` says why); the verdict, the exit code, the corpus and the address stay as they are.
-    exq = _advisory(exq_mod.compare, rows, cfg, printer=printer, quiet=quiet, docs=docs)   # docs: K341
     fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
-    # K271b: a sentence citing a banked OWN pay and a banked BENCHMARK, side by side - an advisory (`salary` says
-    # why and what it never says); never a verdict, never the exit code.
-    sal = _advisory(lambda: sal_mod.compare(fres, facts_mod.read_bank(cfg.abs(cfg["fact_bank"])),
-                                            sal_mod.quote_bank(cfg.abs(cfg["bank"]))))
-    # 🔴 K180b: a sentence with no [F-nnn] that cites ONE exhibit has its dates, amounts and numbers held to that
-    # exhibit's text - an advisory (`exhibit_figures` says why and what it cannot see), never a verdict or the exit code.
-    exf = _advisory(exf_mod.compare, docs, cfg, packs, printer=printer, quiet=quiet)
-    # 🔴 K222b: a sentence stating an act (participated, judged, won, featured ...) whose cited exhibits show only an
-    # invitation, a nomination or a press release - an advisory (`exhibit_stages` says why and what it cannot see),
-    # never a verdict or the exit code.
-    exs = _advisory(exs_mod.scan, docs, cfg, printer=printer, quiet=quiet)
-    # 🔴 K268b: the letters the drafts' exhibit lists name, compared word for word - a translator's certificate, stamps
-    # and contact lines set aside and counted; an advisory (`letters` says why and what it cannot see), never a verdict,
-    # the exit code or a claim about who wrote a letter.
-    lets = _advisory(let_mod.scan, docs, cfg, printer=printer, quiet=quiet)
-    # K374: the evidence intake record against the disk - sizes and times (`evidence` says why), an advisory.
-    evi = _advisory(ev_mod.scan, cfg)
-    # 🔴 K198b: the subsection path a law citation names, read against the cited section's own text - an advisory
-    # (`subsections` says why and what it cannot see), never a verdict or the exit code.
-    subs = _advisory(sub_mod.scan, docs, rows, packs, keymap, corpus, cfg.root)
+    # 🔴 K402: every advisory of ADVISORY_TABLE, in its order - each never a verdict, never the exit code, and an
+    # exception in one is its «could not run» line (K222d). What each does and cannot see: the module its row names -
+    # K183 a NOT_FOUND attached to an exhibit asked of that exhibit's own file(s); K180b the dates, amounts and numbers
+    # of a sentence citing ONE exhibit held to its text; K222b an act stated where the exhibits show only an invitation,
+    # a nomination or a press release; K268b the letters the exhibit lists name, compared word for word (never a claim
+    # about who wrote one); K374 the evidence intake record against the disk; K271b a banked own pay and benchmark side
+    # by side; K198b a cited subsection path read against the section's own text; K044b the Policy Manual chapters
+    # cited, their copies' «Current as of» and USCIS's updates page as `check --pm-history` last read it. The order is
+    # the one the console's progress lines had (exhibit quotes, figures, stages, letters); the facts check before them
+    # prints nothing (the salary row reads its result).
+    adv_in = AdvisoryInput(rows, cfg, docs, packs, keymap, corpus, fres, printer, quiet)
+    adv = {a.key: _advisory(a.scan, adv_in) for a in ADVISORY_TABLE}
     # 🔴 K193b: every CFR section cited in tiers A+B, its copies on disk with their dates, and the changes eCFR's lists
     # (asked by `check --ecfr`, read here from its cache) name after them - an advisory (`currency` says why and what it
     # cannot see), never a verdict or the exit code.
@@ -646,9 +712,6 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     decs = eoir_mod.scan(docs, packs, keymap)                     # K043b: I&N citations vs EOIR's lists
     fed = cl_mod.scan(docs)                                       # K043c: federal reporter citations, offline
     aao = aao_mod.scan(docs, packs, keymap, cfg.root)             # K042b: AAO non-precedent decisions, offline
-    # K044b: the Policy Manual chapters cited or linked, their copies' «Current as of», the drafts' `filed` dates and
-    # USCIS's updates page as `check --pm-history` last read it - an advisory, never a verdict or the exit code.
-    pmh = _advisory(pmh_mod.scan, docs, packs, keymap, corpus, cfg)
 
     grid = {t: {s: 0 for s in ORDER} for t in "ABCD"}
     for r in rows:
@@ -660,17 +723,10 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
             "not_read": nrl,                                      # K089b: SOURCES this install could not read
             "packs_not_loaded": packs_not_loaded(docs, unloaded, packs, list(uniq.values())),     # K192
             "placeholders": plc,                                  # K052
-            "exhibit_quotes": exq,                                # K183
-            "exhibit_figures": exf,                               # K180b
-            "exhibit_stages": exs,                                # K222b
-            "letters_shared": lets,                               # K268b
-            "evidence": evi,                                      # K374
-            "salary_comparisons": sal,                            # K271b
-            "subsections": subs,                                  # K198b
+            **adv,                                                # K402: ADVISORY_TABLE, one key per row
             "currency": cur,                                      # K193b
             "editions": eds, "decisions": decs, "federal": fed,
             "aao": aao,                                           # K042b
-            "pm_history": pmh,                                    # K044b
             "drop_cyrillic": bool(cfg["drop_cyrillic_quotes"]),
             "packs": packs, "mixed": mixed_provisions(rows, packs),
             "seconds": round(time.time() - t0, 1),
@@ -1656,16 +1712,9 @@ def print_summary(res, lang="en", printer=print):
         say("picture_pages", "🟡 PICTURE PAGES: %d indexed file(s) have pages whose words are in a picture, not in "
                 "the text - %d NOT FOUND may quote one of them (REPORT.md lists the pages)."
                 % (len(pics), nf))
-    # K183: advisory as well - what the exhibit attached to each NOT FOUND quotation says of its words.
-    for key, lines in (("exhibit_quotes", lambda x: exq_mod.console_lines(
-                            x, [r for r in res["rows"] if _tier_of(r) in ("A", "B")])),
-                       ("exhibit_figures", exf_mod.console_lines),          # K180b: advisory as well
-                       ("exhibit_stages", exs_mod.console_lines),           # K222b: advisory as well
-                       ("letters_shared", let_mod.console_lines),           # K268b: advisory as well
-                       ("evidence", ev_mod.console_lines)):                 # K374: advisory as well
-        failed = _advisory_failed(res, key)                                 # K222d: one line when it could not run
-        for line in ([failed] if failed else lines(res.get(key))):
-            say(key, line)
+    # K183 / K180b / K222b / K268b / K374: advisories as well - ADVISORY_TABLE's main slot (K402), one line each that
+    # could not run (K222d).
+    advisories_console(res, say, "main")
     # K091b: advisory as well - a flagged quotation whose words stand in a file the corpus left out as our own writing.
     lo = [r for r in res["rows"] if r.get("left_out") and _tier_of(r) in ("A", "B")]
     if lo:
@@ -1705,17 +1754,13 @@ def print_summary(res, lang="en", printer=print):
     if pl:
         say("pincite", pl)
     # K198b: a cited subsection path the section does not print, a quotation under another subsection - its own line,
-    # whatever the verdict; never in the counts or the exit code (`subsections` says why).
-    sl = _advisory_failed(res, "subsections") or sub_mod.console_line(res.get("subsections"))     # K222d
-    if sl:
-        say("subsections", sl)
+    # whatever the verdict; never in the counts or the exit code (`subsections` says why). K402: the table's slot.
+    advisories_console(res, say, "subsections")
     # K046: sentences that cite the fact bank - a red one in tiers A+B counts in the exit code below.
     for ln in facts_mod.console_lines(res.get("facts")):
         say("facts", ln)
     ab_bad += facts_mod.red_count(res.get("facts"))
-    failed = _advisory_failed(res, "salary_comparisons")          # K271b: advisory - never added to ab_bad
-    for ln in ([failed] if failed else sal_mod.console_lines(res.get("salary_comparisons"))):
-        say("salary_comparisons", ln)
+    advisories_console(res, say, "salary")                        # K271b: advisory - never added to ab_bad (K402 slot)
     # K025: advisory too - a quotation that reads differently in another copy of its source.
     cc = copy_counts(res)
     if cc["disagree"]:
@@ -1851,20 +1896,16 @@ def write_report(res, cfg, out_dir, lang="en"):
     md += eoir_mod.report_md(res.get("decisions"))                # K043b
     md += cl_mod.report_md(res.get("federal"))                    # K043c
     md += aao_mod.report_md(res.get("aao"))                       # K042b
-    md += _advisory_md(res, "pm_history", pmh_mod.report_md)      # K044b
+    md += advisories_md(res, "pm_history")                        # K044b (K402: the table's slots from here on)
     md += pin_mod.report_md(res["rows"])                          # K111b: every verdict, VERIFIED included
-    md += _advisory_md(res, "subsections", sub_mod.report_md)     # K198b: every verdict as well
+    md += advisories_md(res, "subsections")                       # K198b: every verdict as well
     md += cur_mod.report_md(res.get("currency"))                  # K193b
     md += _ocr_md(res, cfg.root)                                  # K024
     md += _copies_md(res)                                         # K025
     md += _splits_md(res)                                         # K097
     md += facts_mod.report_md(res.get("facts"))                   # K046
-    md += _advisory_md(res, "salary_comparisons", sal_mod.report_md)                       # K271b
-    md += _advisory_md(res, "exhibit_quotes", lambda x: exq_mod.report_md(x, res["rows"]))   # K183
-    md += _advisory_md(res, "exhibit_figures", exf_mod.report_md)                          # K180b
-    md += _advisory_md(res, "exhibit_stages", exs_mod.report_md)                           # K222b
-    md += _advisory_md(res, "letters_shared", let_mod.report_md)                           # K268b
-    md += _advisory_md(res, "evidence", ev_mod.report_md)                                  # K374
+    md += advisories_md(res, "salary")                            # K271b
+    md += advisories_md(res, "main")                              # K183, K180b, K222b, K268b, K374 - and a new advisory
 
     if c.excluded_derived:
         dwhy = getattr(c, "derived_why", {})                          # K091: the reason, per file
@@ -2006,19 +2047,13 @@ def write_report(res, cfg, out_dir, lang="en"):
                "packs_not_loaded": res.get("packs_not_loaded") or [],                      # K192
                "markers": {k: (res.get("markers") or {}).get(k) or [] for k in ("open", "gone")},
                "placeholders": res.get("placeholders") or {},                              # K052
-               "exhibit_quotes": res.get("exhibit_quotes") or {},                          # K183
-               "exhibit_figures": res.get("exhibit_figures") or {},                        # K180b
-               "exhibit_stages": res.get("exhibit_stages") or {},                          # K222b
-               "letters_shared": res.get("letters_shared") or {},                          # K268b
-               "evidence": res.get("evidence") or {},                                      # K374
-               "salary_comparisons": res.get("salary_comparisons") or {},                  # K271b
-               "subsections": res.get("subsections") or {},                                # K198b
+               **advisories_json(res, "main"),                     # K402: K183, K180b, K222b, K268b, K374, K271b, K198b
                "currency": res.get("currency") or {},                                      # K193b
                "editions": res.get("editions") or {},
                "decisions": res.get("decisions") or {},                                     # K043b
                "federal": res.get("federal") or {},                                         # K043c
                "aao": res.get("aao") or {},                                                 # K042b
-               "pm_history": pmh_mod.result_json(res.get("pm_history")),                    # K044b
+               **advisories_json(res, "late"),                                              # K044b (K402 slot)
                "corpus_files": len(c.paths),
                "corpus_derived": [os.path.relpath(p, cfg.root) for p in c.excluded_derived],
                "corpus_derived_why": {os.path.relpath(p, cfg.root): w                      # K091

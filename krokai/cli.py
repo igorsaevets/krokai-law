@@ -2019,7 +2019,8 @@ def cmd_agents(a):
 
 def cmd_selftest(a):
     from .selftest import main as st
-    return st()
+    return st(only=getattr(a, "only", None), partial_ok=getattr(a, "partial_ok", False),
+              listing=getattr(a, "list_suites", False))
 
 
 def _exhibit_inputs(a):
@@ -2852,6 +2853,13 @@ def build_parser():
     p.set_defaults(fn=cmd_dump_forms)
 
     p = sub.add_parser("selftest", help="behavioural checks; contacts nothing")
+    # K402: one suite or a few while you work - a PARTIAL run, never the verdict (exit 4 unless --partial-ok)
+    p.add_argument("--only", action="append", metavar="SUBSTRING",
+                   help="run only the suites whose name holds it (repeatable); says PARTIAL and exits 4 - not a verdict")
+    p.add_argument("--partial-ok", action="store_true", dest="partial_ok",
+                   help="with --only: exit 0 when the suites run pass (still PARTIAL)")
+    p.add_argument("--list", action="store_true", dest="list_suites",
+                   help="print the suites, in the order the full run runs them")
     p.set_defaults(fn=cmd_selftest)
 
     p = sub.add_parser("install-hooks", help="wire the hooks into a Claude Code settings.json")

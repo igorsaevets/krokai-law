@@ -19,6 +19,10 @@ python -m krokai selftest        # must be N/N
 python -m krokai gate --self-test
 ```
 
+While you work, `python -m krokai selftest --only <part of a suite name>` runs only the suites whose name holds
+it (`--list` prints them, in order). It says PARTIAL and exits 4: the full run above is the verdict a pull request
+needs (`--partial-ok` exits 0 when the suites it ran pass).
+
 If you touched `verify.py`, also run the regression bank against a real corpus:
 
 ```bash

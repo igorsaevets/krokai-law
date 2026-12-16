@@ -20,8 +20,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   --next-json` prints its reference. It is computed on every call from the records on disk and never stored, and it
   exits 0 once it ran - a list, not a gate. `close`'s steps now live in one function that `close` prints and `next`
   reads, so the two cannot disagree about what blocks filing.
+- **`krokai selftest --only <substring>`** (K402). Runs the suites whose name holds the substring (repeatable;
+  `--list` prints every suite in the order the full run runs it) and times each one. A partial run is never the
+  verdict: its last line says PARTIAL instead of «self-test: N/N passed», and it exits 4 unless `--partial-ok`; a
+  substring no suite holds runs nothing and exits 2. The full run now ends with its slowest suites.
 
 ### Changed
+- **`check`'s advisories come from one table** (K402). `run.ADVISORY_TABLE` holds each advisory beside the verdicts
+  once - its scan, its console lines (kept in result.json «advice»), its REPORT.md section, its result.json key and
+  its place on each surface - where one was wired by hand in several places of `run.py`. Nothing a user reads
+  changed: every in-process `check` of the self-test was compared byte for byte before and after the move. A
+  self-test adds made-up rows and reads each on the console, in «advice», in REPORT.md and in result.json. The
+  import ratchet (K194) now also names a computed import string inside the package, a relative literal one, and a
+  module named like a library the package imports or a standard-library module - the module the run-the-folder
+  form would load in that library's place.
 - **`--help`, `init` and the matter block print the commands in the order of work, and name `krokai next` first** (K401b).
   `--help` lists every command under its stage of work (setup, intake, law, petition, check), `next` before them;
   its usage line no longer prints every command name twice. `init`'s «Next» opens with `krokai next` and ends with
