@@ -12,7 +12,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Added
+- **`krokai next` - what to do now in this matter** (K401). Every step `krokai close` runs, in the order of work
+  (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each with
+  the command its own lines name and who does it - an agent, or a person (the client, the attorney, staff). The
+  printout stays inside 2 000 characters; `--json` gives the whole list with a «schema» number, and `krokai agents
+  --next-json` prints its reference. It is computed on every call from the records on disk and never stored, and it
+  exits 0 once it ran - a list, not a gate. `close`'s steps now live in one function that `close` prints and `next`
+  reads, so the two cannot disagree about what blocks filing.
+
 ### Changed
+- **`close` reads the questionnaire and the request list** (K401). [13]: a required answer still empty, the
+  attorney's questions open, or a line to fix in `client/QUESTIONNAIRE.md`; [14]: a request line neither received
+  nor closed by a word (its own «blocks_filing» in `requests --json`), or a line to fix. Gated under the filing
+  profile, named (🟡) under the default - so a petition matter whose questionnaire or request list is still open now
+  reads red in `close`. A petition matter with neither file is told the `make` command and never gated: both are
+  tools, not requirements. [11] says in one line when the matter has no petition workspace and names `petition
+  status` / `petition choose` when it has no section yet; [2] and [3] name the command that repairs them.
 - **`check` prints its decision first, then the details, then the decision again** (K351, K413). Measured in Claude
   Code: an output past ~30 000 characters reaches an AI agent as a file path and its first ~2 000 characters when the
   command exits 0, and as its first ~5 000 characters and a slice ending at character 30 000 - never the end - when it

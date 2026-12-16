@@ -896,10 +896,13 @@ def close_lines(cfg, filing=False):
     if sp.load(quiet.append, need_category=False):
         return ["[11] petition workspace: %s  🔴" % (quiet[0].lstrip("🔴 ") if quiet else "it cannot be read")], False
     if not sp.secs:
+        # K401: the step named no command - `krokai next` showed this item with nothing to do
+        how = ("      `krokai petition status` lists the criteria; `krokai petition choose <criterion> --evidence <ids>` "
+               "declares a section")
         if filing:
             return ["[11] petition workspace: no section yet - under the filing profile nothing of the letter is "
-                    "written  🔴"], False
-        return ["[11] petition workspace: no section yet"], True
+                    "written  🔴", how], False
+        return ["[11] petition workspace: no section yet", how], True
     pet = _letter_state(cfg)
     lines, ok = [], True
     if pet.get("problems"):

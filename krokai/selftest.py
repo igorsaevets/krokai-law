@@ -20799,11 +20799,14 @@ def suite_k266c_petition_selection(tmp):
         run(["petition", "assemble", "--dir", root])
         b = run(["close", "--dir", root])
         c = run(["close", "--dir", matter("plain", letter)])
+        # K401 moved the last clause on purpose: without a workspace [11] prints one line saying so (`krokai next`
+        # lists every `close` step - K398 ended the same silence for [6]), never a petition letter line
         return ("[11] petition letter: 1 section(s) are not in it as they stand now" in a[1] and a[0] == 1
                 and "[11] petition letter: it holds every section as it stands now" in b[1]
-                and "(advisory)" in b[1] and "[11]" not in c[1]), (a[1][-500:], b[1][-500:])
-    pin("close [11]: 🔴 while a section's words are not in the letter, ✅ after assemble; no [11] without a workspace",
-        close_gate)
+                and "(advisory)" in b[1] and "[11] petition workspace: none in this matter" in c[1]
+                and "[11] petition letter" not in c[1]), (a[1][-500:], b[1][-500:])
+    pin("close [11]: 🔴 while a section's words are not in the letter, ✅ after assemble; without a workspace one "
+        "line says there is none (K401)", close_gate)
 
     def typo():
         root = st["s"]
@@ -29449,7 +29452,8 @@ IMPORT_LAYERS = (
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "aao_index", "cli", "criteria", "protocol", "questionnaire", "request_list", "run")),
+    ("commands", ("__main__", "aao_index", "cli", "criteria", "matter", "protocol", "questionnaire",
+                  "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -32656,6 +32660,215 @@ def suite_k400_result_contract(tmp):
        "seeds, never a set's first", named == {"8 C.F.R. § 245.1"}, sorted(named))
 
 
+def suite_k401_next(tmp):
+    """K401 (2026-12-16): `krokai next` - the matter's state computed on every call from the steps `close` runs, never
+    stored (K397's two architecture reviews, reached independently: f5 0.1, f52 item 3 and 3.7 A). Each item is one
+    `close` step, in the order of work (setup, intake, law, petition, check), with what to do and who does it (an
+    agent, or a person); «blocks_filing» is what `close --filing` gates on - one function decides both, and these pins
+    hold the two commands to each other. `close` gains [13] the questionnaire and [14] the request list (K390, K390b2:
+    an open request line already said «blocks_filing» in `requests --json`, which `close` never read). `--json` carries
+    a «schema» number and its reference, `agents --next-json`. Every fixture is invented."""
+    import json
+    import re as _re
+    import shutil
+    import subprocess as _sp
+    try:
+        from krokai import matter as M
+    except ImportError:                     # R0: the code before K401 - every pin below reads red, none crashes
+        M = None
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k401")
+    STAGE_IDS = ["setup", "intake", "law", "petition", "check"]
+    KEYS = {"id", "stage", "step", "name", "state", "blocks_filing", "who", "count", "what", "do", "from", "lines"}
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro0(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=300)
+        return p.returncode, p.stdout or "", p.stderr or ""
+
+    def kro(root, *args):
+        return kro0(*(list(args) + ["--dir", root]))
+
+    def nxt(root):
+        rc, out, err = kro(root, "next", "--json")
+        try:
+            return rc, json.loads(out)
+        except ValueError:
+            return rc, {"_raw": (out + err)[:300]}
+
+    def segments(out):
+        """`close`'s printout cut at each step's «[n] » line: {n: the step's text}."""
+        segs, cur = {}, None
+        for ln in out.splitlines():
+            m = _re.match(r"\[(\d+)\] ", ln)
+            if m:
+                cur = int(m.group(1))
+                segs[cur] = segs.get(cur, "") + ln + "\n"
+            elif cur is not None and ln.strip() and not ln.startswith(("ALL CLEAR", "🔴 there are", "🟡 nothing")):
+                segs[cur] += ln + "\n"
+        return segs
+
+    def agree(root):
+        """`close --filing` and `next` on one matter: the exit code and the steps that gate."""
+        rc_n, p = nxt(root)
+        rc_c, out, err = kro(root, "close", "--filing")
+        items = p.get("items") or []
+        blocking = [it["step"] for it in items if it.get("blocks_filing")]
+        segs = segments(out)
+        red = sorted(n for n, t in segs.items() if "🔴" in t)
+        good = (rc_n == 0 and rc_c == (1 if blocking else 0) and items
+                and all("🔴" in segs.get(n, "") for n in blocking) and set(red) <= set(blocking))
+        return good, "next %s blocking %s; close --filing %s red %s" % (rc_n, blocking, rc_c, red)
+
+    def item(p, step):
+        for it in p.get("items") or []:
+            if it.get("step") == step:
+                return it
+        return {}
+
+    # ---- fixture A: a fresh matter (`init` only, the default profile)
+    a = os.path.join(base, "a")
+    kro0("init", a, "--no-claude-md")
+    rc_a, pa = nxt(a)
+    ia = pa.get("items") or []
+    chk("k401 next --json: exit 0, «schema» 1, its reference `krokai agents --next-json`, judged as `close --filing` "
+        "(«profile» filing); one item per `close` step 1..14, each with every key and the function it reads («from»)",
+        lambda: (rc_a == 0 and pa.get("schema") == 1 and pa.get("reference") == "krokai agents --next-json"
+                 and pa.get("profile") == "filing" and sorted(it.get("step") for it in ia) == list(range(1, 15))
+                 and all(KEYS <= set(it) for it in ia)
+                 and all(_re.match(r"^[a-z_]+\.[A-Za-z_]+$", it.get("from") or "") for it in ia),
+                 "rc %s keys %s steps %s" % (rc_a, sorted(pa)[:12], [it.get("step") for it in ia])))
+    chk("k401 next --json: the stages in the order of work (setup, intake, law, petition, check) and every item in its "
+        "stage's order - the intake before the law, the law before the check",
+        lambda: ([s.get("id") for s in pa.get("stages") or []] == STAGE_IDS and ia
+                 and [STAGE_IDS.index(it["stage"]) for it in ia] == sorted(STAGE_IDS.index(it["stage"]) for it in ia),
+                 str([it.get("stage") for it in ia])))
+    chk("k401 next and close --filing agree on a fresh matter: `close --filing` exits 1 exactly when an item blocks "
+        "filing, and each blocking step's lines in `close --filing` read 🔴 - no other step does", lambda: agree(a))
+    rc_ca, out_ca, _e = kro(a, "close", "--filing")
+    chk("k401 close: its steps print once each, in its own order [1] .. [14] - the body moved out of cli.py unchanged, "
+        "[13] the questionnaire and [14] the request list added before the last line",
+        lambda: ([int(m) for m in _re.findall(r"^\[(\d+)\] ", out_ca, flags=_re.M)] == list(range(1, 15)),
+                 str(_re.findall(r"^\[(\d+)\] ", out_ca, flags=_re.M))))
+    rc_t, out_t, _e = kro(a, "next")
+    nb = pa.get("blocks_filing")
+    chk("k401 next: exit 0 (a list, not a gate), the first line says how many items block filing - the same number as "
+        "--json - the whole printout inside 2 000 characters, and it names `krokai next --json`",
+        lambda: (rc_t == 0 and out_t.startswith("krokai next") and isinstance(nb, int)
+                 and ("%d item(s) block filing" % nb) in out_t.splitlines()[0] and len(out_t) <= 2000
+                 and "krokai next --json" in out_t, "rc %s len %d head %r" % (rc_t, len(out_t), out_t[:160])))
+
+    # ---- fixture B: a petition matter - `petition init` (the filing profile), the questionnaire, the request list
+    b = os.path.join(base, "b")
+    kro0("init", b, "--no-claude-md")
+    kro(b, "petition", "init", "eb1a")
+    kro(b, "questionnaire", "make", "--category", "eb1a")
+    kro(b, "requests", "make", "--category", "eb1a")
+    rc_b, pb = nxt(b)
+    rc_q, qj, _e = kro(b, "questionnaire", "--json")
+    rc_r, rj, _e = kro(b, "requests", "--json")
+    try:
+        qrep = json.loads(qj)
+    except ValueError:
+        qrep = {}
+    try:
+        rrep = json.loads(rj)
+    except ValueError:
+        rrep = {}
+    q13, r14 = item(pb, 13), item(pb, 14)
+    chk("k401 next: the questionnaire with required answers empty blocks filing - its count is the empty required "
+        "answers plus the attorney's open ones (`questionnaire --json`), a person answers them, and the step names "
+        "`krokai questionnaire`",
+        lambda: (q13.get("blocks_filing") is True and q13.get("state") == "open" and "person" in (q13.get("who") or [])
+                 and qrep.get("empty_required") is not None
+                 and q13.get("count") == len(qrep["empty_required"]) + len(qrep.get("attorney_open") or [])
+                 and "krokai questionnaire" in (q13.get("do") or []), "%s | q %s" % (q13, str(qrep)[:120])))
+    open_lines = [ln for ln in rrep.get("lines") or [] if ln.get("blocks_filing")]
+    chk("k401 next: the request list blocks filing exactly when one of its own lines says so (`requests --json` "
+        "«blocks_filing», K390b2) - the count is those lines, the step names `krokai requests`",
+        lambda: (bool(open_lines) and r14.get("blocks_filing") is True and r14.get("count") == len(open_lines)
+                 and "krokai requests" in (r14.get("do") or []), "%s | open %d" % (str(r14)[:300], len(open_lines))))
+    chk("k401 next and close --filing agree on a petition matter (questionnaire and request list open)",
+        lambda: agree(b))
+    rc_tb, out_tb, _e = kro(b, "next")
+    rc_cb, _o, _e = kro(b, "close", "--filing")
+    shown = [_re.match(r"\s*\d+ (\w+)", ln).group(1) for ln in out_tb.splitlines()
+             if _re.match(r"\s*\d+ (setup|intake|law|petition|check)\b", ln)]
+    chk("k401 next: a guide, not a gate - exit 0 over items that block filing while `close --filing` exits 1 on the same "
+        "matter; the numbered items it prints stand in the order of work, inside 2 000 characters",
+        lambda: (rc_tb == 0 and rc_cb == 1 and shown and len(out_tb) <= 2000
+                 and [STAGE_IDS.index(s) for s in shown] == sorted(STAGE_IDS.index(s) for s in shown),
+                 "rc %s/%s shown %s len %d" % (rc_tb, rc_cb, shown, len(out_tb))))
+    whos = set()
+    for p in (pa, pb):
+        for it in p.get("items") or []:
+            whos.update(it.get("who") or [])
+    chk("k401 next: «who» says an agent or a person - nothing else - and both kinds stand in a petition matter's list "
+        "(the outbound gate's failure and a marker wait for a person; `krokai check` is an agent's)",
+        lambda: (whos == {"agent", "person"} and item(pa, 9).get("who") == ["agent"]
+                 and item(pa, 7).get("who") == ["person"], str(whos)))
+
+    # ---- fixture C: a questionnaire under the DEFAULT profile (no `petition init`): named, gated only by --filing
+    c = os.path.join(base, "c")
+    kro0("init", c, "--no-claude-md")
+    kro(c, "questionnaire", "make", "--category", "eb1a")
+    rc_c0, out_c0, _e = kro(c, "close")
+    rc_c1, out_c1, _e = kro(c, "close", "--filing")
+    s0, s1 = segments(out_c0).get(13, ""), segments(out_c1).get(13, "")
+    rc_nc, pc = nxt(c)
+    chk("k401 close [13]: under the default profile the open questionnaire is named (🟡, «`close --filing` gates on it») "
+        "and gates nothing; `close --filing` reads it 🔴 and exits 1 - and `next` judges as --filing on that matter too",
+        lambda: ("🟡" in s0 and "close --filing" in s0 and "🔴" not in s0 and "🔴" in s1 and rc_c1 == 1
+                 and item(pc, 13).get("blocks_filing") is True, "%r | %r | rc %s/%s" % (s0[:160], s1[:120], rc_c0, rc_c1)))
+
+    # ---- fixture B2: B without its questionnaire - a petition matter is told how to make one, never gated on it
+    b2 = os.path.join(base, "b2")
+    shutil.copytree(b, b2)
+    os.remove(os.path.join(b2, "client", "QUESTIONNAIRE.md"))
+    rc_b2, pb2 = nxt(b2)
+    q2 = item(pb2, 13)
+    chk("k401 next: a petition matter with no questionnaire - the item is open, blocks nothing, and names `krokai "
+        "questionnaire make --category eb1a` (the questionnaire is a tool, not a requirement)",
+        lambda: (q2.get("state") == "open" and q2.get("blocks_filing") is False
+                 and "krokai questionnaire make --category eb1a" in (q2.get("do") or []), str(q2)[:300]))
+
+    # ---- the printout's cap: 14 blocking items with long lines still fit, the first in full, the rest counted
+    def synth():
+        its = [{"id": "x.%d" % n, "stage": STAGE_IDS[min(n // 3, 4)], "step": n, "name": "step %d" % n, "state": "open",
+                "blocks_filing": True, "who": ["agent"], "count": n, "what": ("W%d " % n) + "x" * 300,
+                "do": ["krokai check"], "from": "m.f", "lines": []} for n in range(1, 15)]
+        return {"schema": 1, "profile": "filing", "category": "eb1a", "blocks_filing": 14, "open": 14, "done": 0,
+                "stages": [{"id": s, "title": s} for s in STAGE_IDS], "items": its}
+    txt = M.render(synth()) if M else ""
+    chk("k401 next: the printout stays inside 2 000 characters with 14 long blocking items - the first shown, the "
+        "ones left out counted with `krokai next --json` (an agent's harness shows the first 2 000 characters)",
+        lambda: (0 < len(txt) <= 2000 and "W1 " in txt and _re.search(r"\d+ more", txt) is not None
+                 and "krokai next --json" in txt, "len %d tail %r" % (len(txt), txt[-200:])))
+
+    # ---- the reference
+    rc_s, sj, _e = kro0("agents", "--next-json")
+    try:
+        sch = json.loads(sj)
+    except ValueError:
+        sch = {}
+    props = sch.get("properties") or {}
+    iprops = (((props.get("items") or {}).get("items") or {}).get("properties")) or {}
+    chk("k401 agents --next-json: a JSON Schema document that describes every key `next --json` writes - the top and "
+        "each item",
+        lambda: (rc_s == 0 and "$schema" in sch and pb and set(pb) <= set(props)
+                 and all(set(it) <= set(iprops) for it in pb.get("items") or []) and KEYS <= set(iprops),
+                 "top missing %s, item missing %s" % (sorted(set(pb) - set(props)), sorted(KEYS - set(iprops)))))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -33307,6 +33520,7 @@ def main():
         suite_k351_console_first(tmp)
         suite_k388_recorded_inputs(tmp)
         suite_k400_result_contract(tmp)
+        suite_k401_next(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)

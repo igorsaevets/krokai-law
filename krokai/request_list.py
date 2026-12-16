@@ -542,31 +542,38 @@ def report_lines(rep):
     return out
 
 
-def check(cfg, path=None, category=None, as_json=False, folder=None, printer=print):
-    """`krokai requests`: the list against the evidence record and the disk. Exit 0 every line closed; 1 a line or a
-    link to fix (or lines missing from the file); 3 no file; 4 lines still open."""
+def state(cfg, path=None, category=None, folder=None):
+    """`check`'s reading without its printing - `close` [14] and `krokai next` read the same (K401). Returns (exit
+    code, the report or None, the file's path relative to the matter, the lines `check` prints)."""
     p = _path(cfg, path)
     rel = Q._rel(p, cfg.root)
     if not os.path.isfile(p):
-        printer("no request list at %s - `krokai requests make --category <id>` writes it" % rel)
-        return 3
+        return 3, None, rel, ["no request list at %s - `krokai requests make --category <id>` writes it" % rel]
     with open(p, "rb") as fh:
         parsed = Q.parse(fh.read().decode("utf-8-sig", errors="replace"), head=HEAD)
     cid = category or parsed["category"] or _questionnaire_category(cfg) or Q._workspace_category(cfg)
     try:
         kit, cat = Q.load_kit(folder), Q._category(cid or "", folder)
     except ValueError as exc:
-        printer("🔴 %s - the file's header line names its category (or pass --category)" % exc)
-        return 1
+        return 1, None, rel, ["🔴 %s - the file's header line names its category (or pass --category)" % exc]
     rep = report(cfg, parsed, kit, cat)
     rep.update(file=rel, revision=parsed["revision"], kit_revision=kit["revision"])
-    if as_json:
+    if rep["defects"] or rep["missing_blocks"] or rep["record_problems"]:
+        code = 1
+    elif any(it["state"] not in RESOLVED for it in rep["lines"]):
+        code = 4
+    else:
+        code = 0
+    return code, rep, rel, report_lines(rep)
+
+
+def check(cfg, path=None, category=None, as_json=False, folder=None, printer=print):
+    """`krokai requests`: the list against the evidence record and the disk. Exit 0 every line closed; 1 a line or a
+    link to fix (or lines missing from the file); 3 no file; 4 lines still open."""
+    code, rep, _rel_path, lines = state(cfg, path, category, folder)
+    if as_json and rep is not None:
         printer(json.dumps(rep, ensure_ascii=False, indent=1))
     else:
-        for ln in report_lines(rep):
+        for ln in lines:
             printer(ln)
-    if rep["defects"] or rep["missing_blocks"] or rep["record_problems"]:
-        return 1
-    if any(it["state"] not in RESOLVED for it in rep["lines"]):
-        return 4
-    return 0
+    return code

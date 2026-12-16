@@ -1704,303 +1704,36 @@ def _keep_markers(cfg, res):
 # --------------------------------------------------------------------------------- close
 def cmd_close(a):
     """Mechanical end-of-round checks, and whether a `check` stands behind the filed documents as they are now (K225:
-    [9] reads the record every check leaves; it never runs one). Changes nothing; prints. The decision stays human."""
+    [9] reads the record every check leaves; it never runs one). Changes nothing; prints. The decision stays human.
+    K401: the steps live in krokai/matter.py (`close_steps`) - `krokai next` reads the same ones, so what it marks
+    «blocks filing» is what `close --filing` gates on."""
     from .config import load
-    from .bank import queue_open_items
-    from .library import orphans
+    from .matter import close_steps
+    from .checkrecord import last_line
 
     cfg = load(a.dir)
-    ok = True
-
-    op, done, items = queue_open_items(cfg.abs(cfg["queue"]))
-    print("[1] quote queue: %d open, %d closed  %s" % (op, done, "OK" if not op else "🔴 CLEAR IT"))
-    for it in items[:15]:
-        print("      • %s" % it)
-    if op:
-        print("      Closing a line = `krokai bank add` (slices the quotation from the source,")
-        print("      verifies it BEFORE writing, and ticks the line here itself), or")
-        print("      `krokai bank dismiss \"<fragment>\" --why ...` to decline with a reason.")
-        ok = False
-
-    unindexed, missing = orphans(cfg.source_dirs, cfg.abs(cfg["library_index"]),
-                                 skip_dirs=set(cfg["skip_dirs"]))
-    print("\n[2] library index: %d unindexed file(s), %d dead row(s)  %s"
-          % (len(unindexed), len(missing), "OK" if not (unindexed or missing) else "🔴"))
-    if unindexed or missing:
-        ok = False
-
-    from .sidecar import SUFFIX
-    from .corpus import walk
-    # R76 (orglm53): skip_dirs was not passed, so `krokai close` reported phantom missing
-    # sidecars for archived material and gated the round on folders the corpus itself skips.
-    pdfs = list(walk(cfg.source_dirs, (".pdf",), set(cfg["skip_dirs"])))
-    without = [p for p in pdfs if not os.path.exists(p[:-4] + SUFFIX)]
-    print("\n[3] PDF sidecars: %d of %d PDFs have none  %s"
-          % (len(without), len(pdfs), "OK" if not without else "🔴 grep is blind to these"))
-    if without:
-        ok = False
-
-    from .redact import self_test
-    print("\n[4] outbound gate")
-    if not self_test(printer=lambda s: print("      " + s)):
-        ok = False
-
-    # 🔴 The bank is append-only BY RULE, and a rule enforces nothing: this check does. The
-    # header's revision line is refreshed by every `krokai bank add --apply`; a body SMALLER
-    # than the ledger means entries vanished between writes - a hand or model deletion, the one
-    # edit an append-only file must make loud. A body larger is merely hand-written entries.
-    from .bank import read_bank
-    from .bank_add import revision_ledger
-    ledger, body = revision_ledger(read_bank(cfg.abs(cfg["bank"])))
-    if ledger is None:
-        print("\n[5] bank ledger: no revision line yet (the bank predates `krokai bank add`)  OK")
-    elif body < ledger:
-        print("\n[5] bank ledger: the header says %d entries, the body holds %d  🔴 ENTRIES "
-              "VANISHED" % (ledger, body))
-        print("      An entry was deleted since the last gatekeeper write. Restore it from "
-              "version control")
-        print("      or a backup; if the deletion was deliberate, correct the revision line by "
-              "hand - in writing.")
-        ok = False
-    elif body > ledger:
-        print("\n[5] bank ledger: %d hand-written entr%s since the last gatekeeper write  🟡"
-              % (body - ledger, "y" if body - ledger == 1 else "ies"))
-        print("      Legitimate - the bank stays hand-editable. The next `krokai bank add "
-              "--apply` refreshes the count.")
-    else:
-        print("\n[5] bank ledger: header and body agree (%d entries)  OK" % body)
-
-    # [6] corpus <-> bank inventory. The other half of "what is not connected": a file with no
-    # bank entry is a rule the matter has yet to take a position on, and the read side (bank
-    # entry with no file) produces the same NOT_FOUND signal as fabrication. Only fires when
-    # both a bank and a corpus exist - a fresh matter has neither. Yellow, not red: neither
-    # direction is inherently wrong, and gating close on it would teach people to bank noise
-    # to make the count go down.
-    try:
-        from .coverage import (parse_bank_entries, corpus_bank_inventory, controls_pass)
-        from .citations import load_packs
-        from .run import corpus_for
-        from .fetch import superseded_paths
-        # K113 (the K103 panel; `private` K113 probe R4): the register used to be read only through
-        # `corpus_for` below, behind a non-empty bank - with no bank entry yet, a register `check` stops
-        # on read as ALL CLEAR here. It is read first, whatever the bank holds.
-        superseded_paths(cfg.root)
-        entries = parse_bank_entries(read_bank(cfg.abs(cfg["bank"])))
-        # 🔴 K398 (2026-12-16, K397's review, f52 / f5): with no bank entry, failing controls or an empty corpus this
-        # step printed NOTHING - `close` read [1]..[5], [7].. on a fresh matter and on a petition matter, a step skipped
-        # in silence (K225 fixed the same silence for the exception branch only). Every way out now prints its line.
-        if not entries:
-            print("\n[6] corpus <-> bank: not compared - the bank holds no entry yet (`krokai bank add` writes the "
-                  "first)  OK")
-        elif not controls_pass(printer=lambda s: None):
-            print("\n[6] corpus <-> bank: not compared - the inventory's own controls failed  🟡")
-            print("      `krokai library --bank` runs the same inventory and shows the error.")
-        else:
-            corpus = corpus_for(cfg, quiet=True)
-            if not corpus.paths:
-                print("\n[6] corpus <-> bank: not compared - no law file on disk (the corpus is empty), so each of "
-                      "the %d bank entr%s has no source  🟡" % (len(entries), "y" if len(entries) == 1 else "ies"))
-                print("      `krokai library --suggest-fetches` prints the download command for each.")
-            else:
-                packs = load_packs(cfg["citation_packs"])
-                inv = corpus_bank_inventory(corpus, entries, packs)
-                verdict = ("OK" if not (inv["unparsed_sources"] or inv["missing_for_bank"])
-                           else "🟡")
-                print("\n[6] corpus <-> bank: %d source(s) with no bank entry, %d bank "
-                      "entr%s with no source  %s"
-                      % (len(inv["unparsed_sources"]), len(inv["missing_for_bank"]),
-                         "y" if len(inv["missing_for_bank"]) == 1 else "ies", verdict))
-                for p in inv["unparsed_sources"][:5]:
-                    print("      • unparsed: %s" % os.path.relpath(p, cfg.root))
-                for m in inv["missing_for_bank"][:5]:
-                    print("      • missing:  %s  (%s)" % (m["id"], m["address"]))
-                if inv["unparsed_sources"] or inv["missing_for_bank"]:
-                    print("      `krokai library --bank` prints the whole inventory. Not "
-                          "gated: a")
-                    print("      fresh matter has holes both ways by construction.")
-    except (SystemExit, Exception) as exc:                            # noqa: BLE001
-        # A malformed bank must not kill `close` - this is one check of six and the round-end
-        # decisions depend on the other five. `SystemExit` handled the same as any Exception
-        # because it is this codebase's fatal-user-message idiom (`_configured_surnames`).
-        # K107: but the law register is read here too (`corpus_for`), and one that cannot be read is
-        # not a pass - every verdict in the matter depends on it.
-        from .fetch import RegistryError
-        if isinstance(exc, RegistryError):
-            print("\n[6] corpus <-> bank: not checked - the law register cannot be read (%s): %s  🔴"
-                  % (exc.path, exc.why))
-            print("      `krokai check` prints the repair.")
-            ok = False
-        else:
-            # K225 (Codex F-03): this branch printed NOTHING - the inventory was simply missing from the list. [6] never
-            # gates (above), so neither does its failure; the silence was the defect.
-            print("\n[6] corpus <-> bank: could not be checked (%s)  🟡" % type(exc).__name__)
-            print("      `krokai library --bank` runs the same inventory and shows the error.")
-
-    # [7] K027: gap and conflict markers. A filed document must not carry one - that is a fact about
-    # the text, not a guess, so it gates. Measured before it was allowed to (audit rule: no new exit-code
-    # signal without a measurement on the real matter): the filed petition's tier A held 0 markers, so
-    # this check changes nothing for it. B and C are listed, never gated - working notes are where
-    # markers belong. A marker gone since the last `check` gates too, until a check has named it with
-    # the sentence now in its place: otherwise deleting a marker would be the fastest way to a green
-    # close. Read-only, like every check here.
-    try:
-        from .markers import analyse, load_state, gone_line
-        from .run import draft_docs
-        prev, perr = load_state(cfg.root)
-        unread = []                                 # K109: a filed document it cannot read is not «0 open»
-        docs = draft_docs(cfg, unread=unread)
-        mk = analyse(docs, prev, unread=[u["file"] for u in unread])     # K113b: NOT READ is not «file gone»
-        a_open = [o for o in mk["open"] if o["tier"] == "A"]
-        rest = [o for o in mk["open"] if o["tier"] != "A"]
-        n_a = sum(o["gap"] + o["conflict"] for o in a_open)
-        a_unread = [u for u in unread if u["tier"] == "A"]
-        print("\n[7] markers in filed documents (tier A): %d open in %d file(s)  %s"
-              % (n_a, len(a_open), "🔴 a filed document must not carry them" if n_a
-                 else "🔴 not checked in every file - see below" if a_unread else "OK"))
-        for u in a_unread[:8]:
-            print("      🔴 NOT READ %s - %s" % (u["file"], u["why"]))
-        if a_unread:
-            print("      Its markers were never checked: fix the file and run again.")
-            ok = False
-        for o in a_open[:8]:
-            for t in o["markers"][:3]:
-                print("      • %s: %s  (open since %s)" % (o["file"], t, o["since"]))
-        if n_a:
-            print("      A person closes a marker: get the document or decide the conflict, then")
-            print("      replace the marker by hand. Never write one away - `krokai check` names every")
-            print("      marker that vanishes, with the sentence now standing in its place.")
-            ok = False
-        if rest:
-            print("      tiers B+C: %d open in %d file(s) - not gated: working notes may carry them"
-                  % (sum(o["gap"] + o["conflict"] for o in rest), len(rest)))
-        if perr:
-            # K225 (Codex F-03): this was a ⚠️ and the round closed clear - with the record unreadable the vanished-marker
-            # gate above cannot run, and that gate is the one that stops a marker being written away.
-            print("      🔴 the marker record could not be read (%s): a marker written away since the last check"
-                  % perr)
-            print("      cannot be named. Run `krokai check` - it says so and starts a fresh record.")
-            ok = False
-        gone = [g for g in mk["gone"] if g["how"] != "reworded"]
-        if gone:
-            print("      🔴 %d marker(s) gone since the last `krokai check` - run it: it names each one"
-                  % len(gone))
-            for g in gone[:8]:
-                print("      • " + gone_line(g))
-            ok = False
-    except (SystemExit, Exception) as exc:                            # noqa: BLE001
-        # Not a pass: a marker check that could not run says nothing about the filed documents.
-        print("\n[7] markers: could not be checked (%s)  🔴" % type(exc).__name__)
-        ok = False
-
-    # [8] K052: unfilled template placeholders in filed documents. A filed «Date: [filing date]» is the slip a reviewer
-    # sees first, and a slot / an instruction / TBD outside a quotation is never right in a filed paper - so it gates.
-    # Measured before it was allowed to (A1 rule 2; private record K052): on a copy of a real matter the papers actually
-    # sent carried 0 (this item changes nothing for them); the AI-written version chain carried «[filing date]» in 4 of 4
-    # versions (each a true finding); the law that matter cites, read AS IF it were a filed draft, gave 7 gated
-    # placeholders outside quotation marks in 3 of 759 files (a guidance page's own «[current year]» / «[start date]»
-    # templates ×4, the Federal Register's «‘‘TBD’’» ×2 in a PDF whose paragraphs hide the quotation, a table's «TBD»). A blank
-    # and an X mask are listed, never gated: a declaration printed to be dated by hand, a form and a redacted decision
-    # carry them too. Tiers B and C are counted, never gated: guides and notes carry templates by design.
-    try:
-        from .placeholders import scan as placeholder_scan, gated, where, why_yellow
-        from .run import draft_docs
-        unread = []
-        docs = draft_docs(cfg, unread=unread)
-        found = placeholder_scan(docs)["found"]
-        fa = [f for f in found if f["tier"] == "A"]
-        red = [f for f in fa if gated(f)]
-        print("\n[8] unfilled placeholders in filed documents (tier A): %d in %d file(s)  %s"
-              % (len(red), len({f["file"] for f in red}), "🔴 fill them before filing" if red
-                 else "🔴 not checked in every file - see [7]" if [u for u in unread if u["tier"] == "A"] else "OK"))
-        for f in red[:8]:
-            print("      • %s: %s" % (where(f), f["text"]))
-        if len(red) > 8:
-            print("      ... and %d more - `krokai check` lists them all" % (len(red) - 8))
-        yellow = [f for f in fa if not gated(f)]
-        for f in yellow[:5]:
-            print("      🟡 %s: %s - %s" % (where(f), f["text"], why_yellow(f)))
-        if len(yellow) > 5:
-            print("      🟡 ... and %d more to read - `krokai check` lists them all" % (len(yellow) - 5))
-        if red or [u for u in unread if u["tier"] == "A"]:
-            ok = False
-        rest = [f for f in found if f["tier"] != "A"]
-        if rest:
-            print("      tiers B+C: %d in %d file(s) - not gated: guides and notes carry templates by design"
-                  % (len(rest), len({f["file"] for f in rest})))
-    except (SystemExit, Exception) as exc:                            # noqa: BLE001
-        print("\n[8] unfilled placeholders: could not be checked (%s)  🔴" % type(exc).__name__)
-        ok = False
-
-    # [9] K225 (Codex F-03, 2026-12-08): none of [1]-[8] reads a quotation, yet «ALL CLEAR» read as a verdict on the
-    # round - printed after a `check` that never ran, or stopped on an empty corpus. `close` does not run `check`
-    # (minutes, and it writes); it reads the record every check leaves and hashes the filed documents as they are now
-    # (krokai/checkrecord.py says what gates and what only names).
-    clean = False
-    info = {"profile": "filing" if getattr(a, "filing", False) else "compat"}
-    try:
-        from .checkrecord import judge
-        passes, clean = judge(cfg, filing=getattr(a, "filing", False), info=info)     # K226b: the recorded decision
-        if not passes:
-            ok = False
-    except (SystemExit, Exception) as exc:                            # noqa: BLE001
-        print("\n[9] quotations checked: could not be told (%s)  🔴" % type(exc).__name__)
-        ok = False
-
-    # [10] K264: when the law was last confirmed at its publishers. ADVISORY - never gated, never the exit code (the
-    # threshold, 20 days, is the owner's choice over a measured cadence, not a rule of law; krokai/dates.py `STALE_DAYS`).
-    try:
-        from .dates import close_line
-        print("\n%s" % close_line(cfg)[0])
-    except Exception as exc:                                          # noqa: BLE001
-        print("\n[10] law dates (advisory): could not be told (%s)  🟡" % type(exc).__name__)
-
-    # [11] K266c: a petition letter kept as sections is filed as the ASSEMBLED letter - a section edited after the last
-    # assembly is not in it, and [9] stays clean (the record covers the section `check` read on its own). Shown only
-    # when the matter has a workspace; gated on a broken manifest or a stale letter; the criteria count is advisory.
-    try:
-        from .criteria import close_lines
-        got = close_lines(cfg, filing=info.get("profile") == "filing")      # K332: the profile [9] judged under
-        if got is not None:
-            print("\n%s" % "\n".join(got[0]))
-            if not got[1]:
-                ok = False
-    except Exception as exc:                                          # noqa: BLE001
-        print("\n[11] petition workspace: could not be told (%s)  🔴" % type(exc).__name__)
-        ok = False
-
-    # [12] 🔴 K388: the evidence intake record against the disk (`krokai evidence`, quick mode) - an original whose bytes
-    # changed, or that is gone with no deletion line, or a damaged line. Gated under the filing profile: the filing
-    # decision asked its quotations of files that are no longer what was received. Named (🟡) under the default.
-    filing = info.get("profile") == "filing"
-    try:
-        from . import evidence as ev_mod
-        s = ev_mod.scan(cfg)
-        red = ev_mod.red_count(s)
-        if not s.get("present"):
-            print("\n[12] evidence record: none in this matter (%s)%s" % (
-                ev_mod.MANIFEST.replace(os.sep, "/"),
-                " - %d exhibit file(s) never taken in (`krokai evidence add`)  🟡" % s["files_on_disk"]
-                if s.get("files_on_disk") else ", and no exhibit file  OK"))
-        elif red:
-            print("\n[12] evidence record: %d original(s) changed or gone with no deletion line, or damaged line(s)  %s"
-                  % (red, "🔴" if filing else "🟡"))
-            print("      `krokai evidence` names each: put the received file back, or record why it changed (`krokai "
-                  "evidence delete <file> --why ... --apply`, then `add`)%s"
-                  % ("" if filing else " - `close --filing` gates on it"))
-            if filing:
-                ok = False
-        else:
-            print("\n[12] evidence record: %d file(s) recorded, every original as taken in%s  OK"
-                  % (s.get("recorded") or 0, "; %d file(s) with no line (`krokai evidence`)" % len(s["unrecorded"])
-                     if s.get("unrecorded") else ""))
-    except Exception as exc:                                          # noqa: BLE001
-        print("\n[12] evidence record: could not be read (%s)  %s" % (type(exc).__name__, "🔴" if filing else "🟡"))
-        if filing:
-            ok = False
-
-    from .checkrecord import last_line
+    ok, clean, info, _steps = close_steps(cfg, filing=getattr(a, "filing", False))
     print("\n%s" % last_line(ok, clean, info))                       # K332 + K241: the scope, never «ready to file»
     return 0 if ok else 1
+
+
+def cmd_next(a):
+    """K401: `krokai next` - the matter's state: every `close` step in the order of work (setup, intake, law,
+    petition, check), judged as `close --filing` judges, with what to do and who does it; the ones that block filing
+    first. Computed on every call from the records on disk, never stored (krokai/matter.py says why). Exit 0 once it
+    ran - a list, not a gate (`close --filing` is the gate); 2 when it could not run."""
+    import contextlib
+    from .config import load
+    from . import matter
+
+    cfg = load(a.dir)
+    with contextlib.redirect_stdout(sys.stderr):                 # a step's stray print goes to stderr: never into the JSON
+        p = matter.state(cfg)
+    if getattr(a, "json", False):
+        print(json.dumps(p, ensure_ascii=False, indent=1))
+    else:
+        print(matter.render(p))
+    return 0
 
 
 # -------------------------------------------------------------------------------- doctor
@@ -2246,6 +1979,11 @@ def cmd_agents(a):
     `--petition <category> [--criterion <id>]` (K267) prints the research protocol for one criterion
     instead, built from the category data - see `protocol.py` for why it is generated, not prose.
     """
+    if getattr(a, "next_json", False):
+        # K401: the reference of `krokai next --json`, generated from the tables in krokai/matter.py
+        from .matter import json_schema as next_schema
+        print(json.dumps(next_schema(), ensure_ascii=False, indent=1))
+        return 0
     if getattr(a, "result_json", False):
         # K400: the reference of result.json - what each key means, as a JSON Schema document generated from the one
         # table that describes them (`resultjson`); a selftest validates a check's result.json against it
@@ -2999,6 +2737,13 @@ def build_parser():
                         "\"decision_profile\": \"filing\", or a last check run with --filing)")
     p.set_defaults(fn=cmd_close)
 
+    p = common(sub.add_parser("next", help="what to do now in this matter: every `close` step in the order of work "
+                                           "(setup, intake, law, petition, check), the ones `close --filing` gates "
+                                           "on first, with who does each - an agent or a person"))
+    p.add_argument("--json", action="store_true",
+                   help="the whole list as JSON - its «schema» number and reference (`krokai agents --next-json`)")
+    p.set_defaults(fn=cmd_next)
+
     p = common(sub.add_parser("doctor", help="what is installed, what is configured, what is missing"))
     p.add_argument("--probe-sites", dest="probe_sites", action="store_true",
                    help="hit the four known-good publisher URLs (govinfo x3 + eCFR API) once "
@@ -3029,6 +2774,8 @@ def build_parser():
                    help="instead, what each key of `check`'s result.json means - a JSON Schema document; "
                         "result.json says its own «schema» number, the last run's path stands in "
                         ".krokai/last_check.json «result»")
+    p.add_argument("--next-json", action="store_true",
+                   help="instead, what each key of `krokai next --json` means - a JSON Schema document")
     p.set_defaults(fn=cmd_agents)
 
     p = sub.add_parser("scan-pdfs",

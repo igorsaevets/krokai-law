@@ -1549,6 +1549,13 @@ what it counted. Paths are relative to the matter with `/`; `.krokai/last_check.
 run's result.json; `krokai agents --result-json` prints the reference as a JSON Schema document, and a selftest
 validates a check's result.json against it and names any key nobody described.
 
+**`krokai next` - one computed matter state** (K401). Nothing printed the order of work: each command named only its
+own module's next step. `next` lists every `close` step in the order of work, judged as `close --filing` judges -
+the ones that block filing first, each with its command and who does it (an agent or a person); `--json` carries a
+«schema» number and its reference (`agents --next-json`). The steps live in one function that `close` prints and
+`next` reads - the same line of code decides «blocks filing» for both - and nothing is stored: every call reads the
+records again. `close` now reads the questionnaire ([13]) and the request list ([14]) too.
+
 ---
 
 ## run and report

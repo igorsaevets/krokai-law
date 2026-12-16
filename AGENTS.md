@@ -254,7 +254,15 @@ close                      end-of-round checks; ALL CLEAR only when a `check`
                            file». `close --filing` also gates a petition workspace with
                            no section or a red `petition status` item, and a check
                            whose --strict-address failed, an original changed or gone
-                           since `evidence add`, and a check run on part of the matter
+                           since `evidence add`, a check run on part of the matter,
+                           and a questionnaire or a request list still open
+next                       what to do now in this matter: every `close` step in the
+                           order of work (setup, intake, law, petition, check),
+                           judged as `close --filing` judges - the ones it gates on
+                           first, each with its command and who does it (an agent
+                           or a person); exit 0 once it ran - a list, not a gate.
+                           Computed on every call, never stored; `--json` is the
+                           whole list («schema», `agents --next-json`)
 gate <file>                outbound check for secrets and personal identifiers,
                            BEFORE pasting anything into another AI
 doctor --probe-sites       live probe of the four known-good publisher URLs; the ONLY
