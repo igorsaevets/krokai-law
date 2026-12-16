@@ -10,7 +10,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.33.0] - 2026-12-16
+
+Take this update if an AI assistant drafts petitions with krokai: 0.32.0 checks the draft; 0.33.0 also puts
+krokai's rules where the assistant reads first, records the client's evidence as it arrives, and opens a
+petition matter with the client questionnaire and the document request list. What changes for you, in short:
+
+- The seven rules for an AI assistant open `krokai agents`, close `--help`, end every `init` and stand at the top
+  of the matter's CLAUDE.md; result.json gives the run's advice first.
+- Under the filing profile nothing checked is no longer a pass: `check --filing` exits 4 when tier A holds no
+  quotation, or an exhibit it cites has no file; `close`'s last line says what a clean result covers.
+- `krokai evidence add` records each evidence file's sha256, origin and the day it came, and `krokai evidence`
+  reads a changed or vanished original red; `init` makes exhibits/ with its layers (client-documents/,
+  client-statements/, third-party/, letters/, translations/).
+- `krokai capture <URL>` keeps a web page as the server sent it, with its address and time, and a filing copy that
+  prints both on every page (network).
+- `krokai labels add` writes exhibit labels on COPIES of PDFs, each page proved unchanged; `labels audit` reads a
+  package another tool labelled.
+- The client: `krokai questionnaire make | check` and `krokai requests make | check` (each request's state read
+  from the evidence record); published material as criterion slots (`facts add --side item|context`, `petition
+  status <criterion>`).
+- Exhibits that 0.32.0 read as missing or as text: a numbered package, an id joined by a hyphen or an underscore,
+  a picture placed as an exhibit, a translation beside its original.
+- Fewer false flags on the law: a short quotation is looked for at its cited address, a CFR section ends at its
+  effective-date note, a Federal Register citation binds the document itself, and more (### Fixed).
+- A new petition matter: `petition init` sets the filing profile, `petition status` exits 1 over a red item, a
+  bare `check-exhibits` reads casefile.json, and `check` with no law file names the law to fetch.
+
+How to take it: «Upgrading from 0.32.0» at the end of this section - an existing matter needs one command.
 
 ### Added
 - **The document request list - `krokai requests make | check`** (K390b2). The questionnaire asks the client the
@@ -559,6 +586,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   first in a Federal Register rule that quotes them, read SUPERSEDED_EDITION when the older edition is on disk -
   never clean. With no file of the rule on disk, a file that cites it stays its home, as before. On six filed papers
   no verdict moved; on the shelf, 33 of the 40 sampled quotations now read FOUND_ELSEWHERE.
+
+### Upgrading from 0.32.0
+
+Measured on Windows on throwaway installs of 0.32.0 from PyPI, each with a matter 0.32.0 made, with pipx 1.21.5 and
+uv 0.13.16:
+
+- Installed with pip: run `python -m krokai upgrade` (or `pip install -U krokai`) from inside the matter - run there,
+  it also refreshes the matter's assistant block and installs the exhibit-labels skill. `krokai upgrade` run through
+  the install's `krokai.exe` stops before pip, changes nothing and prints that command.
+- Installed with pipx: run `pipx upgrade krokai`, then `krokai init . --claude-md-only` in each matter. 0.32.0's own
+  `krokai upgrade` runs pipx from inside the `krokai.exe` it was started from, which Windows will not let pipx move:
+  it ends in pipx's own traceback (`PermissionError`, WinError 32), and the install reads 0.33.0 afterwards all the same.
+- Installed as a uv tool: `uv tool upgrade krokai`, then `krokai init . --claude-md-only` in each matter. 0.32.0's own
+  `krokai upgrade` takes 0.33.0 too, prints «Failed to install entrypoint» and refreshes the matter it ran in; a later
+  `uv tool upgrade krokai` says «Nothing to upgrade». A uv install pinned to a version stays on it; `uv tool install
+  krokai@latest` takes the new release.
+- 🔴 The assistant block 0.32.0 wrote into a matter's CLAUDE.md is not the one 0.33.0 writes (it now opens with the
+  seven rules). A package manager's own upgrade leaves it and adds no skill - measured after `pipx upgrade krokai`;
+  `krokai doctor` names a block that differs, and `krokai init . --claude-md-only` re-renders it.
+- Exit codes that changed: `petition status` exits 1 while a red item stands (it was 0); `check --filing` exits 4 when
+  tier A holds no quotation (it was 0). A script that reads them reads the new values.
+- A petition workspace 0.32.0 made keeps «decision_profile» «compat»; `petition init` run again says how to switch.
+  The first `petition init` in a matter with no workspace sets «filing», and `check` and `close` then exit non-zero
+  while something blocks filing.
+- A matter 0.32.0 made has no exhibits/ layers; `krokai evidence add` records a file in its exhibits/ as it stands.
+- An installed 0.32.0 states this release by itself once it has been 24 hours on PyPI (one check a day at most; off
+  with `KROKAI_UPDATE_CHECK=0`).
 
 ## [0.32.0] - 2026-12-11
 
