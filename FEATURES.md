@@ -1373,6 +1373,19 @@ that misses an item's date, a figure with no measure, two measures of one outlet
 petitioner or the employer. Everything named is 🟡: a listing for the drafter and the attorney, never the exit code
 and never a gate. The salary sides (`own|benchmark`) are unchanged.
 
+## questionnaire
+
+`krokai questionnaire make --category <id>` writes the client questionnaire, `client/QUESTIONNAIRE.md` (K390): the
+base parts from krokai's data (`petitions/_intake-kit.json`) and one question per evidence slot of the category's
+criteria - a slot with a «question» and no «per». Each answer stands between a fixed `[answer <id>]` and `[end <id>]`
+line, with a `by:` line naming its session; a session line records who spoke, who typed, the channel, the day and the
+language. A repeated block (a job, a passport) is copied and renumbered (`work-2-start`). `krokai questionnaire`
+(or `check`) reads the file against the same data: broken lines, ids twice or unknown, dates it cannot read, an end
+before its start, a day to come where only the past fits, a choice outside its list, answers no session gave, the
+required answers still empty - exit 0 complete, 1 to fix, 3 no file, 4 required answers empty; `--json` prints the
+answers and sessions. `make --update` appends the question blocks a file lacks and changes none of its bytes. krokai
+writes no answer.
+
 ## capture
 
 `krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server

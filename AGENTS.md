@@ -129,6 +129,15 @@ evidence add <file|folder> --origin client|third-party|agent|unknown [--received
                            --kind translation --language ru --certificate <file>` names
                            the original's sha256; `evidence delete <file> --why ...` says
                            why a file left (krokai never deletes one). Dry-run; --apply
+questionnaire make --category <id>
+                           the client questionnaire (client/QUESTIONNAIRE.md): base parts
+                           + one question per evidence slot of the category; write each
+                           answer between its fixed [answer <id>] / [end <id>] lines, in
+                           the client's own words and language, and name its session on
+                           «by:» (one [session S1] line: who spoke, who typed, channel,
+                           day, language). `questionnaire` alone checks it: broken lines,
+                           dates it cannot read, answers no session gave, required ones
+                           empty. krokai writes no answer; --update adds missing blocks
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

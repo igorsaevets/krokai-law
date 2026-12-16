@@ -13,6 +13,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The client questionnaire - `krokai questionnaire make | check`** (K390). A new matter started empty: nothing told
+  the team, or the AI agent working as its paralegal, what to ask the client. `questionnaire make --category <id>`
+  writes `client/QUESTIONNAIRE.md`: the base parts (the matter as the attorney records it, the name in every spelling
+  including the native script, birth, citizenship, addresses, family, passports, visits to the United States and
+  earlier filings, education, work, the plans the category asks about) and one question per evidence slot of the
+  category's criteria. Every answer stands between a fixed `[answer <id>]` and `[end <id>]` line - plain text, so an
+  editor that strips HTML comments keeps them; the ids use hyphens, so no editor turns them into web links. A
+  `by:` line under each answer names the session it came from, and each session is one line: who spoke, who typed,
+  the channel, the day, the language. The questions live in krokai's data (`petitions/_intake-kit.json`, the
+  categories' slots), never in the matter: a slot added to a category's data becomes a question with no code change.
+  `questionnaire check` names a broken pair of lines, an id twice, an unknown id, a date it cannot read, an end before
+  its start, a day to come where only the past fits, a choice outside its list, an answer no session gave, an
+  attorney's answer a session gives to someone else, and every required answer still empty; it lists (🟡, never the
+  exit code) a verbatim answer with no Cyrillic letter where every session says the client spoke a Cyrillic-script
+  language. `make --update` appends the blocks a file lacks and changes none of its bytes. krokai writes no answer
+  and no word about whether anyone qualifies; the attorney's questions are marked, and a Form I-485's admissibility
+  questions are left to the attorney and the form. The document request list is the next step.
 - **A web page kept with its provenance - `krokai capture <URL>`** (K375). A third-party web page (an article about
   the beneficiary, an award's rules, an outlet's audience page) entered a matter as a printout or as a model's summary,
   without its address or the moment it was read; the AAO has given no weight to a web printout that carried no specific

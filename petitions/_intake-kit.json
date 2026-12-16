@@ -1,0 +1,192 @@
+{
+ "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
+ "schema": 1,
+ "revision": 1,
+ "documents": [
+  {"id": "passport", "label": "International passport"},
+  {"id": "internal-passport", "label": "Internal passport"},
+  {"id": "birth-certificate", "label": "Birth certificate"},
+  {"id": "marriage-certificate", "label": "Marriage certificate"},
+  {"id": "child-birth-certificate", "label": "Each child's birth certificate"},
+  {"id": "i94", "label": "I-94 record"},
+  {"id": "us-visa", "label": "U.S. visa page"},
+  {"id": "notices", "label": "Notices of earlier filings"},
+  {"id": "diploma", "label": "Diploma and its transcript"},
+  {"id": "employer-letter", "label": "Letter from the employer"},
+  {"id": "cv", "label": "CV"},
+  {"id": "plans-evidence", "label": "Offers, contracts or letters about the U.S. work"}
+ ],
+ "sections": [
+  {
+   "id": "matter",
+   "title": "The matter",
+   "who": "attorney",
+   "items": [
+    {"id": "matter-category", "type": "text", "required": true,
+     "ask": "The category the attorney chose for this matter (a krokai category id such as eb1a, o1a or eb2-niw), or «not decided»."},
+    {"id": "matter-processing", "type": "choice", "choices": ["consular", "adjustment", "not decided"], "required": true,
+     "ask": "How the green card part goes on: through a U.S. consulate abroad (consular), by adjustment of status in the United States, or not decided yet."},
+    {"id": "matter-concurrent-i485", "type": "choice", "choices": ["yes", "no", "not decided"], "required": true,
+     "ask": "Is a Form I-485 filed together with the petition?"},
+    {"id": "matter-g28", "type": "choice", "choices": ["yes", "no"], "required": true,
+     "ask": "Is the attorney's representation recorded on a Form G-28 for this filing?"},
+    {"id": "matter-petitioner", "type": "text", "required": true,
+     "ask": "Who files the petition: the person it is for, an employer, or an agent - the name as the form will give it."},
+    {"note": "When a Form I-485 goes with the petition, its questions about immigration violations, arrests, crimes and the other grounds of inadmissibility are asked by the attorney from the form itself. Nothing about them is written in this file."}
+   ]
+  },
+  {
+   "id": "identity",
+   "title": "Name, birth, citizenship",
+   "items": [
+    {"id": "name-latin", "type": "text", "required": true, "verbatim": true, "card": "name.latin", "proof": ["passport"],
+     "ask": "Your full name in Latin letters, exactly as your international passport prints it."},
+    {"id": "name-native", "type": "text", "required": true, "verbatim": true, "card": "name.native",
+     "proof": ["internal-passport", "birth-certificate"], "why": "8 C.F.R. § 103.2(a)(5)",
+     "ask": "Your full name in your native script, exactly as your internal passport or birth certificate prints it - every part, the patronymic too."},
+    {"id": "name-other", "type": "text", "verbatim": true, "card": "name.other",
+     "ask": "Every other name or spelling you have used or that a document prints: an earlier surname, another transliteration, the spelling in your diplomas or publications - and where each one appears."},
+    {"id": "birth-date", "type": "date", "past": true, "required": true, "card": "birth.date",
+     "proof": ["passport", "birth-certificate"], "ask": "Your date of birth."},
+    {"id": "birth-place", "type": "text", "required": true, "verbatim": true, "card": "birth.place",
+     "proof": ["birth-certificate"], "ask": "The city and country of your birth, as your birth certificate names them."},
+    {"id": "citizenship", "type": "text", "required": true, "card": "citizenship", "proof": ["passport"],
+     "ask": "Every country whose citizen you are now, and any country whose citizen you were before."},
+    {"id": "a-number", "type": "text", "card": "a-number", "ask": "Your A-number (Alien Registration Number), if you have one."},
+    {"id": "uscis-account", "type": "text", "ask": "Your USCIS online account number, if you have one."},
+    {"id": "ssn", "type": "text", "ask": "Your U.S. Social Security number, if you have one."}
+   ]
+  },
+  {
+   "id": "contact",
+   "title": "Addresses and contacts",
+   "items": [
+    {"id": "address-now", "type": "text", "required": true, "card": "address.now",
+     "ask": "Your home address now: street, building, apartment, city, postal code, country."},
+    {"id": "address-mail", "type": "text", "ask": "Your mailing address, if it is not your home address."},
+    {"id": "phone", "type": "text", "required": true, "ask": "Your phone number, with the country code."},
+    {"id": "email", "type": "text", "required": true, "ask": "Your e-mail address."},
+    {"group": "address", "entry": "Address", "ask": "Every address you have lived at, the newest first, for the period the attorney names.",
+     "fields": [
+      {"id": "place", "type": "text", "required": true, "ask": "The address."},
+      {"id": "from", "type": "date", "past": true, "required": true, "ask": "From when you lived there."},
+      {"id": "to", "type": "date", "past": true, "ongoing": true, "after": "from", "required": true,
+       "ask": "Until when (present if you live there now)."}
+     ]}
+   ]
+  },
+  {
+   "id": "family",
+   "title": "Family",
+   "items": [
+    {"id": "marital", "type": "choice", "choices": ["single", "married", "divorced", "widowed"], "required": true,
+     "ask": "Your marital status today."},
+    {"id": "spouse-name", "type": "text", "verbatim": true, "proof": ["marriage-certificate"],
+     "ask": "Your spouse's full name, exactly as the spouse's passport prints it."},
+    {"id": "spouse-birth-date", "type": "date", "past": true, "ask": "Your spouse's date of birth."},
+    {"id": "spouse-birth-place", "type": "text", "verbatim": true, "ask": "The city and country of your spouse's birth."},
+    {"id": "spouse-citizenship", "type": "text", "ask": "Your spouse's citizenship."},
+    {"group": "child", "entry": "Child", "ask": "Each of your children, of any age.",
+     "fields": [
+      {"id": "name", "type": "text", "verbatim": true, "required": true, "proof": ["child-birth-certificate"],
+       "ask": "The child's full name, as the birth certificate prints it."},
+      {"id": "birth-date", "type": "date", "past": true, "required": true, "ask": "The child's date of birth."},
+      {"id": "birth-place", "type": "text", "verbatim": true, "ask": "The city and country of the child's birth."}
+     ]}
+   ]
+  },
+  {
+   "id": "passports",
+   "title": "Passports",
+   "items": [
+    {"group": "passport", "entry": "Passport", "required": true, "ask": "Every passport you hold or held.",
+     "fields": [
+      {"id": "country", "type": "text", "required": true, "proof": ["passport"], "ask": "The country that issued it."},
+      {"id": "number", "type": "text", "required": true, "ask": "Its number."},
+      {"id": "issued", "type": "date", "past": true, "required": true, "ask": "The day it was issued."},
+      {"id": "expires", "type": "date", "after": "issued", "required": true, "ask": "The day it expires."},
+      {"id": "name", "type": "text", "verbatim": true, "ask": "Your name exactly as this passport prints it, if it differs from the name above."}
+     ]}
+   ]
+  },
+  {
+   "id": "us-history",
+   "title": "Visits to the United States and earlier filings",
+   "items": [
+    {"id": "in-us", "type": "choice", "choices": ["yes", "no"], "required": true, "ask": "Are you in the United States now?"},
+    {"id": "us-status", "type": "text", "proof": ["i94"],
+     "ask": "If you are in the United States now: your status (for example H-1B, O-1, F-1, B-2) and the day your I-94 record says it ends."},
+    {"id": "i94-number", "type": "text", "proof": ["i94"], "ask": "The number of your most recent I-94 record, if you have one."},
+    {"group": "entry", "entry": "Entry", "ask": "Each time you entered the United States, the newest first.",
+     "fields": [
+      {"id": "date", "type": "date", "past": true, "required": true, "ask": "The day you entered."},
+      {"id": "place", "type": "text", "ask": "The airport or border crossing."},
+      {"id": "status", "type": "text", "required": true, "ask": "The visa or status you entered in."}
+     ]},
+    {"group": "visa", "entry": "U.S. visa", "ask": "Every U.S. visa you were issued.",
+     "fields": [
+      {"id": "type", "type": "text", "required": true, "proof": ["us-visa"], "ask": "The visa type."},
+      {"id": "issued", "type": "date", "past": true, "required": true, "ask": "The day it was issued."},
+      {"id": "expires", "type": "date", "after": "issued", "ask": "The day it expires."},
+      {"id": "post", "type": "text", "ask": "The embassy or consulate that issued it."}
+     ]},
+    {"id": "refused", "type": "text", "verbatim": true,
+     "ask": "Any U.S. visa, entry or status ever refused to you: for each, when, where and what kind."},
+    {"id": "j-status", "type": "choice", "choices": ["yes", "no"], "ask": "Were you ever in the United States in J-1 or J-2 status?"},
+    {"group": "filing", "entry": "Earlier filing", "ask": "Every petition or application anyone filed for you with USCIS, the Department of Labor or the Department of State.",
+     "fields": [
+      {"id": "form", "type": "text", "required": true, "proof": ["notices"], "ask": "The form or filing (for example I-140, I-129, I-130, a labor certification)."},
+      {"id": "by", "type": "text", "ask": "Who filed it."},
+      {"id": "filed", "type": "date", "past": true, "ask": "The day it was filed."},
+      {"id": "receipt", "type": "text", "ask": "Its receipt or case number."},
+      {"id": "result", "type": "text", "ask": "What happened to it, as its last notice says."}
+     ]}
+   ]
+  },
+  {
+   "id": "education",
+   "title": "Education",
+   "items": [
+    {"group": "education", "entry": "Degree or diploma", "required": true, "ask": "Every degree or diploma after school, the newest first.",
+     "fields": [
+      {"id": "school", "type": "text", "verbatim": true, "required": true, "proof": ["diploma"], "ask": "The institution, as the diploma names it."},
+      {"id": "country", "type": "text", "required": true, "ask": "The country."},
+      {"id": "degree", "type": "text", "verbatim": true, "required": true, "ask": "The degree or diploma, as the diploma names it."},
+      {"id": "field", "type": "text", "verbatim": true, "ask": "The field of study."},
+      {"id": "start", "type": "date", "past": true, "required": true, "ask": "When you started."},
+      {"id": "end", "type": "date", "past": true, "ongoing": true, "after": "start", "required": true, "ask": "When you finished (present if you still study there)."},
+      {"id": "awarded", "type": "date", "past": true, "after": "start", "ask": "The day the diploma was awarded."}
+     ]}
+   ]
+  },
+  {
+   "id": "work",
+   "title": "Work",
+   "items": [
+    {"group": "work", "entry": "Job", "required": true, "ask": "Every job, the newest first.",
+     "fields": [
+      {"id": "employer", "type": "text", "verbatim": true, "required": true, "proof": ["employer-letter"], "ask": "The employer, as it names itself in its documents."},
+      {"id": "place", "type": "text", "required": true, "ask": "The city and country."},
+      {"id": "title", "type": "text", "verbatim": true, "required": true, "ask": "Your job title, as the employer's documents write it."},
+      {"id": "start", "type": "date", "past": true, "required": true, "proof": ["employer-letter", "cv"], "ask": "When you started."},
+      {"id": "end", "type": "date", "past": true, "ongoing": true, "after": "start", "required": true, "ask": "When you left (present if you work there now)."},
+      {"id": "duties", "type": "text", "verbatim": true, "ask": "What you did there, in your own words."}
+     ]}
+   ]
+  },
+  {
+   "id": "plans",
+   "title": "Plans in the United States",
+   "items": [
+    {"id": "plans-continue", "for": ["eb1a"], "type": "text", "required": true, "verbatim": true, "proof": ["plans-evidence"],
+     "why": "8 C.F.R. § 204.5(h)(5)",
+     "ask": "Your plans to continue your work in the United States: what you will do, where and with whom, and any offer, contract or letter about it."},
+    {"id": "plans-endeavor", "for": ["eb2-niw"], "type": "text", "required": true, "verbatim": true, "proof": ["plans-evidence"],
+     "why": "Matter of Dhanasar, 26 I&N Dec. 884 (AAO 2016)",
+     "ask": "The work you propose to do in the United States: what it is, where and with whom, and how you will carry it out."},
+    {"id": "plans-itinerary", "for": ["o1a", "o1b-arts", "o1b-mptv"], "type": "text", "required": true, "verbatim": true, "proof": ["plans-evidence"],
+     "ask": "Each event, engagement or job you will do in the United States: what, where, from when to when, and for whom."}
+   ]
+  }
+ ]
+}

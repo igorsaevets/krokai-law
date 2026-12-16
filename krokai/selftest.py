@@ -29441,7 +29441,7 @@ IMPORT_LAYERS = (
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "aao_index", "cli", "criteria", "protocol", "run")),
+    ("commands", ("__main__", "aao_index", "cli", "criteria", "protocol", "questionnaire", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -31491,6 +31491,309 @@ def suite_k194_import_layers(tmp):
        only(q, harness=["b (line 1)"]), str(q))
 
 
+def suite_k390_questionnaire(tmp):
+    """K390 (2026-12-16): the client questionnaire - every answer between fixed [answer] / [end] lines, a session line
+    per conversation (who spoke, who typed, the channel, the day, the language), the base parts from krokai's kit data
+    and the criterion questions from the category's evidence slots - a slot added to a category's data becomes a
+    question with no code change (the build rule of the K389b panel). The validator names broken lines, dates it cannot
+    read, an end before its start, an answer no session gave, and the required answers still empty."""
+    import json
+    import re as _re
+    import shutil
+    import subprocess as _sp
+    from krokai import questionnaire as Q
+    from krokai import petitions as P
+    from krokai.config import load as cfg_load
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k390")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def matter(name):
+        root = os.path.join(base, name)
+        os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}, fh)
+        return root
+
+    def qfile(root):
+        return os.path.join(root, "client", "QUESTIONNAIRE.md")
+
+    def read(p, mode="r"):
+        with io.open(p, mode, **({} if "b" in mode else {"encoding": "utf-8", "newline": ""})) as fh:
+            return fh.read()
+
+    def write(p, text):
+        with io.open(p, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def fill(text, vals):
+        lines, out, i = text.split("\n"), [], 0
+        while i < len(lines):
+            m = _re.match(r"^\[answer ([a-z0-9-]+)\]$", lines[i])
+            if m and m.group(1) in vals:
+                ans, by = vals[m.group(1)]
+                j = i + 1
+                while not lines[j].startswith("[end "):
+                    j += 1
+                out += [lines[i]] + ans.split("\n") + [lines[j], "by: %s" % by if by else "by:"]
+                i = j + 2
+                continue
+            out.append(lines[i])
+            i += 1
+        return "\n".join(out)
+
+    sessions = ("## Sessions\n[session S1] spoke: client · typed: agent (a chat model) · channel: video · on: "
+                "2026-12-01 · language: ru\n[session S2] spoke: attorney; typed: staff; channel: in-person; on: "
+                "2026-12-02; language: en\n")
+
+    def required_values(cid):
+        kit, cat = Q.load_kit(), P.load(cid)
+        singles, groups = Q.expected(Q.build(kit, cat))
+        vals = {}
+        for qid, q in singles.items():
+            if q.get("required"):
+                by = "S2" if q.get("who") == "attorney" else "S1"
+                v = (q["choices"][0] if q.get("type") == "choice" else "2001-02-03" if q.get("type") == "date"
+                     else "Иванов Иван Иванович")
+                vals[qid] = (v, by)
+        for g, (gq, fields) in groups.items():
+            if gq.get("required"):
+                for fid, f in fields.items():
+                    if f.get("required"):
+                        v = ("Иванов" if f.get("type") == "text" else "present" if f.get("ongoing") else
+                             ("2012-01-01" if f.get("past") else "2030-01-01") if f.get("after") else "2010-01-01")
+                        vals["%s-1-%s" % (g, fid)] = (v, "S1")
+        return vals
+
+    def complete(root, cid, extra=None):
+        p = qfile(root)
+        vals = required_values(cid)
+        vals.update(extra or {})
+        write(p, fill(read(p), vals).replace("## Sessions\n", sessions, 1))
+        return p
+
+    def rep(root, **kw):
+        out = []
+        rc = Q.check(cfg_load(root), printer=out.append, **kw)
+        return rc, "\n".join(out)
+
+    # -- the data
+    def _kit():
+        kit = Q.load_kit()
+        cats = P.available()
+        fors = {c for s in kit["sections"] for it in s["items"] for c in (it.get("for") or ())}
+        return (not Q.kit_problems(kit) and fors <= set(cats) and "_intake-kit" not in cats
+                and not [c for c in cats if c.startswith("_")], (sorted(fors - set(cats)), cats))
+    chk("k390 kit: the shipped questions read clean, every «for» names a category, the kit is no category", _kit)
+
+    def _bad_kit():
+        kit = json.loads(json.dumps(Q.load_kit()))
+        items = kit["sections"][1]["items"]
+        items.append({"id": "birth.date", "type": "date", "ask": "x"})              # a dot: an editor links «.date»
+        items.append(dict(items[0]))                                                  # an id twice
+        items.append({"id": "pet", "type": "text", "ask": "x", "proof": ["no-such-doc"]})
+        kit["sections"][7]["items"][0]["fields"][4]["after"] = "employer"            # not a date field
+        bad = Q.kit_problems(kit)
+        want = ("no all-digit part", "twice", "no-such-doc", "no date field")
+        return all(any(w in b for b in bad) for w in want), bad
+    chk("k390 kit: a dotted id, an id twice, an unknown proof document and a wrong «after» are named", _bad_kit)
+
+    # -- make, through the CLI
+    m1 = matter("eb1a")
+    rc_m1, out_m1 = kro(m1, "questionnaire", "make", "--category", "eb1a")
+    text1 = read(qfile(m1)) if os.path.isfile(qfile(m1)) else ""
+
+    def _make_eb1a():
+        has = all("[answer %s]" % i in text1 for i in ("name-native", "plans-continue", "work-1-start",
+                                                         "crit-published-material-article", "matter-g28"))
+        hasnt = not any(x in text1 for x in ("[answer plans-endeavor]", "[answer crit-published-material-outlet]",
+                                             "<!--"))
+        return rc_m1 == 0 and has and hasnt and "personal data" in out_m1, out_m1[-300:]
+    chk("k390 make: an EB-1A matter's questionnaire - base parts, continuing work, the slot question; no comment "
+        "markers, no per-outlet question", _make_eb1a)
+
+    def _no_overwrite():
+        before = read(qfile(m1), "rb")
+        rc, out = kro(m1, "questionnaire", "make", "--category", "eb1a")
+        return rc == 1 and read(qfile(m1), "rb") == before and "exists" in out, out[-200:]
+    chk("k390 make: an existing questionnaire is never overwritten", _no_overwrite)
+
+    def _other_categories():
+        kit = Q.load_kit()
+        o1 = Q.render(kit, P.load("o1a"), Q.build(kit, P.load("o1a")))
+        niw = Q.render(kit, P.load("eb2-niw"), Q.build(kit, P.load("eb2-niw")))
+        return ("[answer plans-itinerary]" in o1 and "[answer crit-published-material-article]" in o1
+                and "[answer plans-continue]" not in o1 and "[answer plans-endeavor]" in niw
+                and "[answer crit-" not in niw and "yet for: Academic record" in niw), niw[-400:]
+    chk("k390 make: O-1A gets the itinerary and its slot question, NIW the proposed endeavor and the list of criteria "
+        "with no questions yet", _other_categories)
+
+    def _dummy_slot():
+        folder = os.path.join(base, "data")
+        os.makedirs(folder, exist_ok=True)
+        shutil.copy(Q.kit_path(), os.path.join(folder, Q.KIT))
+        kt = {"schema": 1, "id": "kt", "title": "A test category", "form": "I-000", "statute": [], "standard": [],
+              "threshold": {"at_least": 1, "address": "8 C.F.R. § 999.1(a)"}, "no_comparable": "a test category",
+              "fetch": ["8 C.F.R. part 999"],
+              "criteria": [{"id": "widgets", "label": "Widgets", "address": "8 C.F.R. § 999.1(b)", "slots": [
+                  {"id": "gadget", "label": "The gadget", "side": "item", "pm": "9 USCIS-PM Z.1", "gatherer": "the "
+                   "client", "fact": "a gadget", "decides": [["it is a gadget", "the attorney"]],
+                   "question": "Q-DUMMY-7: every gadget you made, with the day you made it."},
+                  {"id": "shop", "label": "The shop", "side": "context", "per": "source", "pm": "9 USCIS-PM Z.1",
+                   "gatherer": "the agent", "fact": "a shop", "decides": [["x", "the attorney"]],
+                   "question": "For {source}: who runs it?"}]}]}
+        with io.open(os.path.join(folder, "kt.json"), "w", encoding="utf-8") as fh:
+            json.dump(kt, fh)
+        root = matter("kt")
+        out = []
+        rc = Q.make(cfg_load(root), category="kt", folder=folder, printer=out.append)
+        t = read(qfile(root)) if rc == 0 else ""
+        rc2, out2 = (lambda o: (Q.check(cfg_load(root), folder=folder, printer=o.append), o))([])
+        return (not P.problems(P.load("kt", folder)) and "[answer crit-widgets-gadget]" in t and "Q-DUMMY-7" in t
+                and "crit-widgets-shop" not in t and rc2 == 4), (rc, rc2, out[-1:] + out2[:3])
+    chk("k390 dummy slot: a slot added to a test category's data becomes a question, no code changed", _dummy_slot)
+
+    # -- check
+    def _fresh():
+        rc, out = kro(m1, "questionnaire")
+        return rc == 4 and "name-latin (line" in out and "🔴" not in out and "child-1-name" not in out, out[:600]
+    chk("k390 check: a fresh file reads clean, exit 4, its required answers listed (an optional group's are not)",
+        _fresh)
+
+    m2 = matter("eb1a-full")
+    kro(m2, "questionnaire", "make", "--category", "eb1a")
+    complete(m2, "eb1a")
+
+    def _complete():
+        rc, out = kro(m2, "questionnaire", "check")
+        return rc == 0 and "every required answer is written" in out, out[:600]
+    chk("k390 check: every required answer written by a session - exit 0", _complete)
+
+    def _variant(name, extra=None, edit=None):
+        root = matter(name)
+        Q.make(cfg_load(root), category="eb1a", printer=lambda *_: None)
+        p = complete(root, "eb1a", extra)
+        if edit:
+            write(p, edit(read(p)))
+        return rep(root)
+
+    def _broken():
+        rc, out = _variant("broken", edit=lambda t: t.replace("[end name-native]\n", "", 1))
+        return rc == 1 and "an [end] line is missing" in out, out[:500]
+    chk("k390 check: a deleted [end] line is named, exit 1", _broken)
+
+    def _values():
+        rc, out = _variant("values", {"work-1-start": ("01.02.2015", "S1"), "birth-date": ("2999-01-01", "S1"),
+                                      "education-1-start": ("2010-09", "S1"), "education-1-end": ("2008-06", "S1"),
+                                      "marital": ("engaged", "S1"), "passport-1-issued": ("2015-02-30", "S1")})
+        want = ("work-1-start: «01.02.2015» is no date", "birth-date: 2999-01-01 is a day to come",
+                "education-1-end: 2008-06 is before education-1-start", "marital: «engaged» is not one of",
+                "«2015-02-30» is no calendar date")
+        return rc == 1 and all(w in out for w in want), out[:900]
+    chk("k390 check: a date it cannot read, a day to come, an end before its start, a choice outside its list", _values)
+
+    def _who():
+        rc, out = _variant("who", {"name-other": ("Ваня", "S9"), "citizenship": ("Россия", ""),
+                                   "matter-g28": ("yes", "S1")},
+                           edit=lambda t: t.replace("typed: staff", "typed: robot", 1))
+        want = ("names S9 - no [session] line defines it", "citizenship: answered, and «by:» names no session",
+                "«typed:» is one of", "matter-g28: the attorney's answer, and a session")
+        return rc == 1 and all(w in out for w in want), out[:900]
+    chk("k390 check: an answer no session gave, an undefined session, a session it cannot read, the attorney's answer "
+        "given by the client", _who)
+
+    def _copies():
+        def edit(t):
+            a = t.index("#### Job 1")
+            b = t.index("## Plans in the United States")
+            job = t[a:b]
+            lost = job.replace("Job 1", "Job 2").replace("work-1-", "work-2-")
+            lost = _re.sub(r"work-2-place · .*?\nby:\n\n", "", lost, count=1, flags=_re.S)
+            return t[:b] + job + lost + t[b:]
+        rc, out = _variant("copies", edit=edit)
+        return rc == 1 and "answered twice" in out and "Job 2: no [answer work-2-place]" in out, out[:700]
+    chk("k390 check: a block copied and not renumbered, and a copy that lost a field, are named", _copies)
+
+    def _none():
+        rc, out = _variant("none", {"work-1-employer": ("none", "S1"), "work-1-place": ("", None),
+                                    "work-1-title": ("", None), "work-1-start": ("", None), "work-1-end": ("", None)})
+        rc2, out2 = _variant("none-2", {"work-1-employer": ("none", "S1"), "work-1-title": ("Инженер", "S1")})
+        return rc == 0 and rc2 == 1 and "«none» stands in this block's first answer" in out2, (rc, rc2, out2[:400])
+    chk("k390 check: «none» answers a repeated block; a «none» block with another answer is named", _none)
+
+    def _russian():
+        words = "Иванов Иван Иванович — «Ваня», 2-й;\nвторая строка: ёЁ й № 😀"
+        root = matter("ru")
+        Q.make(cfg_load(root), category="eb1a", printer=lambda *_: None)
+        p = complete(root, "eb1a", {"name-other": (words, "S1"), "work-1-duties": ("Проектировал мосты", "S1")})
+        out = []
+        Q.check(cfg_load(root), as_json=True, printer=out.append)
+        a1 = json.loads(out[0])["answers"]
+        write(p, read(p).replace("\n", "\r\n"))                                     # the same file with CRLF ends
+        out2 = []
+        rc2 = Q.check(cfg_load(root), as_json=True, printer=out2.append)
+        a2 = json.loads(out2[0])["answers"]
+        same = a1["name-other"]["text"].encode("utf-8") == words.encode("utf-8") == a2["name-other"]["text"].encode(
+            "utf-8")
+        return same and a1 == a2 and rc2 == 0 and json.loads(out2[0])["sessions"]["S1"]["typed"].startswith(
+            "agent"), (a1.get("name-other"), rc2)
+    chk("k390 check: the client's Russian bytes come back unchanged, LF or CRLF; the session's typist is kept",
+        _russian)
+
+    def _look():
+        rc, out = _variant("look", {"name-other": ("Ivan Ivanovich Ivanov, also Vanya", "S1")})
+        rc2, out2 = _variant("look-2", {"name-other": ("Ivan Ivanov / Иван Иванов, also Vanya", "S1")})
+        return (rc == 0 and "name-other: every session says the client spoke ru" in out and rc2 == 0
+                and "🟡" not in out2), out[-400:]
+    chk("k390 check: a verbatim answer with no Cyrillic under a Russian session is listed (🟡), never the exit code",
+        _look)
+
+    def _update():
+        root = matter("update")
+        kro(root, "questionnaire", "make", "--category", "eb1a")
+        p = qfile(root)
+        t = read(p)
+        a = t.index("email · ")
+        b = t.index("by:\n", a) + 4
+        write(p, t[:a] + t[b:])
+        old = read(p, "rb")
+        rc1, out1 = kro(root, "questionnaire")
+        rc2, out2 = kro(root, "questionnaire", "make", "--update")
+        new = read(p, "rb")
+        rc3, out3 = kro(root, "questionnaire")
+        return (rc1 == 1 and "lacks" in out1 and "email" in out1 and rc2 == 0 and new.startswith(old)
+                and new[len(old):].count(b"[answer email]") == 1 and rc3 == 4 and "lacks" not in out3), (rc1, rc2, rc3)
+    chk("k390 make --update: the block the file lacks is appended, every byte it held kept", _update)
+
+    def _no_file():
+        rc, out = kro(matter("empty"), "questionnaire")
+        return rc == 3 and "questionnaire make" in out, out[:200]
+    chk("k390 check: no questionnaire - exit 3, the command that writes one named", _no_file)
+
+    def _words():
+        bad = ("eligib", "qualif", "likely", "chance", "strong case", "you should", "satisf", "meets the")
+        texts = [text1, out_m1, kro(m1, "questionnaire")[1], kro(m2, "questionnaire")[1]]
+        hits = [(w, i) for i, t in enumerate(texts) for w in bad if w in t.lower()]
+        return not hits, hits
+    chk("k390 words: no eligibility word in the questionnaire or in what krokai prints about it", _words)
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if root not in sys.path:
@@ -31625,6 +31928,7 @@ def main():
         suite_k383c_filing_copy_seen(tmp)
         suite_k383e_static_copy_tokenizer(tmp)
         suite_k376_published_material_slots(tmp)
+        suite_k390_questionnaire(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

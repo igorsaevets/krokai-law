@@ -709,6 +709,17 @@ def cmd_evidence(a):
     return evidence.status(cfg, as_json=getattr(a, "json", False))
 
 
+def cmd_questionnaire(a):
+    """K390: `krokai questionnaire make | check` - the client questionnaire (krokai/questionnaire.py)."""
+    from .config import load
+    from . import questionnaire as Q
+    cfg = load(getattr(a, "dir", None))
+    if getattr(a, "questionnaire_cmd", None) == "make":
+        return Q.make(cfg, category=a.category, path=a.file, update=a.update)
+    return Q.check(cfg, path=getattr(a, "file", None), category=getattr(a, "category", None),
+                   as_json=getattr(a, "json", False))
+
+
 def cmd_facts(a):
     """`krokai facts` with no subcommand: the bank's entries, one line each (id, exhibit, page, layer)."""
     from .config import load
@@ -2515,6 +2526,33 @@ def build_parser():
     q.add_argument("--why", required=True, help="why it left the evidence")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_evidence)
+
+    # K390: the client questionnaire - fixed [answer] / [end] lines per question, who answered per session
+    p = common(sub.add_parser(
+        "questionnaire", help="the client questionnaire (client/QUESTIONNAIRE.md): `make` writes it for the matter's "
+                              "category - base parts + the category's slot questions, each answer between fixed "
+                              "[answer] / [end] lines, a session line per conversation (who spoke, who typed, the "
+                              "channel, the day); alone or `check`: empty required answers, broken lines, dates it "
+                              "cannot read, answers no session gave. It never writes an answer"))
+    p.add_argument("--file", metavar="FILE", help="the questionnaire (default: client/QUESTIONNAIRE.md)")
+    p.add_argument("--category", metavar="ID", help="read it as this category's (default: its header line)")
+    p.add_argument("--json", action="store_true", help="print the report as JSON, the answers and sessions included")
+    p.set_defaults(fn=cmd_questionnaire)
+    qsub = p.add_subparsers(dest="questionnaire_cmd")
+    q = bank_common(qsub.add_parser(
+        "make", help="write the questionnaire for a category (refused when the file exists); --update appends the "
+                     "question blocks the file lacks and changes none of its lines"))
+    q.add_argument("--category", metavar="ID", help="a category id (default: the petition workspace's) - `krokai "
+                                                     "library --category` lists them")
+    q.add_argument("--file", metavar="FILE", help="where (default: client/QUESTIONNAIRE.md)")
+    q.add_argument("--update", action="store_true", help="add the blocks of questions the file lacks, at its end")
+    q.set_defaults(fn=cmd_questionnaire)
+    q = bank_common(qsub.add_parser(
+        "check", help="exit 0 complete, 1 a line or a value to fix, 3 no file, 4 required answers still empty"))
+    q.add_argument("--file", metavar="FILE", default=argparse.SUPPRESS, help="the questionnaire")
+    q.add_argument("--category", metavar="ID", default=argparse.SUPPRESS, help="read it as this category's")
+    q.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="the report as JSON")
+    q.set_defaults(fn=cmd_questionnaire)
 
     # K375: a third-party web page kept as served, with its provenance
     p = common(sub.add_parser(

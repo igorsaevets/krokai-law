@@ -1,0 +1,686 @@
+# -*- coding: utf-8 -*-
+"""K390 (2026-12-16): the client questionnaire - a Markdown file with a fixed pair of lines around every answer.
+
+WHY. A new matter started empty: `krokai init` made the folders and `evidence add` recorded each file's bytes, but
+nothing told the team - or the AI agent working as its paralegal - what to ask the client. Every practice the K389
+agents read starts with a questionnaire, and its typical failures are the ones this module is built against: dates
+that differ from the CV, the native spelling of the name recorded nowhere, the client's Russian answer replaced by an
+agent's English paraphrase, and no record of who said what (report `private/reports/K389`, §5 (в), §11.5).
+
+THE FILE. Markdown, because an agent edits it, a client reads it in any note app, git shows every change and Russian
+needs nothing. Every answer stands between two lines krokai writes and never changes:
+
+    [answer name-latin]
+    IVANOV IVAN
+    [end name-latin]
+    by: S1
+
+Plain text on purpose, not HTML comments: editors and converters strip comments (15-voice panel, K389b). The ids use
+hyphens, never dots - «contact.email» or «birth.date» end in a top-level domain and an editor turns them into links.
+The «by:» line under each answer names the sessions it came from; each session is one line - who spoke, who typed, the
+channel, the day and the language - because one «answered-by» conflates the speaker with the typist (panel). A
+repeated block (a job, a passport) is copied whole and renumbered: «work-2-start».
+
+THE DATA. The questions live in krokai's own data, never in the matter (a copy there drifts from the tool's): the base
+parts in `petitions/_intake-kit.json` (a leading «_» keeps it out of the category list), the criterion questions in
+each category's evidence slots (`petitions/<category>.json`, K376). A slot with a «question» and no «per» becomes a
+question here with no code change - K377 adds questions for the other criteria by data alone (the rule both halves
+of the panel accepted, report §11.3). One schema for every question: id, type, required, the card field it feeds
+(K391), the documents that prove it (the request list, K390 part 2), the slot it comes from.
+
+WHAT IT NEVER DOES. It writes no answer (P5: the client's words are the client's). It says nothing about whether a
+person qualifies: the attorney decides; the questions ask facts. The questions the attorney answers are marked so,
+and an answer there that a session gives to anyone else is named. The admissibility questions of a Form I-485 are not
+asked here at all: the attorney asks them from the form. The file holds the client's personal data - it stays in the
+matter, and `krokai gate` reads it before any part of it leaves.
+
+`check` names: a broken pair of lines, an id twice, an unknown id, a date krokai cannot read (YYYY, YYYY-MM or
+YYYY-MM-DD; «present» where the question allows it; «unknown» anywhere), an end before its start, a date to come where
+only the past fits, a choice outside its list, an answer whose «by:» names no session, a session line it cannot read,
+and every required answer still empty. It lists (🟡, never the exit code) a verbatim answer with no Cyrillic letter
+where every session says the client spoke a Cyrillic-script language: the client's words, or a translation?"""
+from __future__ import annotations
+
+import datetime
+import io
+import json
+import os
+import re
+
+from . import __version__
+
+__all__ = ["KIT", "DEFAULT_FILE", "load_kit", "kit_problems", "build", "render", "parse", "validate", "make",
+           "check", "criterion_items"]
+
+KIT = "_intake-kit.json"
+SCHEMA = 1
+DEFAULT_FILE = "client/QUESTIONNAIRE.md"
+TYPES = ("text", "date", "choice")
+SPOKE = ("client", "attorney", "staff", "agent", "document", "other")
+TYPED = ("client", "attorney", "staff", "agent", "other")
+CHANNELS = ("in-person", "phone", "video", "chat", "email", "this-file", "paper", "other")
+CYRILLIC = ("ru", "uk", "be", "bg", "sr", "mk", "kk", "ky", "tg", "mn")
+ASK_CAP = 400
+HEAD = "krokai client questionnaire"
+_ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*\Z")       # no all-digit part: those number a group's entries
+_MARK = re.compile(r"^\s*\[\s*(answer|end)\s+([A-Za-z0-9-]+)\s*\]\s*$", re.I)
+_BY = re.compile(r"^\s*by\s*:(.*)$", re.I)
+_SESSION = re.compile(r"^\s*\[\s*session\s+([A-Za-z0-9]+)\s*\](.*)$", re.I)
+_KEY = re.compile(r"\b(spoke|typed|channel|on|language|note)\s*:", re.I)
+_ENTRY = re.compile(r"^(.+?)-(\d+)-(.+)$")
+_DATE = re.compile(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$")
+_KITLINE = re.compile(r"intake kit revision (\d+)")
+_CATLINE = re.compile(r"category ([a-z0-9-]+)")
+_CYR = re.compile(u"[Ѐ-ӿ]")
+_LATWORD = re.compile(r"[A-Za-z]{2,}")
+TOKENS = ("unknown",)
+
+
+# ============================================================================================ the data
+def kit_path(folder=None):
+    from .petitions import directory
+    return os.path.join(folder or directory(), KIT)
+
+
+def load_kit(folder=None):
+    """The intake kit's data. ValueError when the file is missing or `kit_problems` rejects it."""
+    p = kit_path(folder)
+    if not os.path.isfile(p):
+        raise ValueError("no intake kit at %s" % p)
+    with io.open(p, encoding="utf-8") as fh:
+        kit = json.load(fh)
+    bad = kit_problems(kit)
+    if bad:
+        raise ValueError("the intake kit %s is malformed: %s" % (KIT, "; ".join(bad)))
+    return kit
+
+
+def _q_problems(q, where, docs, sibling_dates=None):
+    out = []
+    if not isinstance(q, dict) or not isinstance(q.get("id"), str) or not _ID.match(q["id"]):
+        return ["%s: a question needs an id of lower-case letters, digits and dashes (no all-digit part)" % where]
+    w = "%s %s" % (where, q["id"])
+    if q.get("type") not in TYPES:
+        out.append("%s: type is one of %s" % (w, ", ".join(TYPES)))
+    if q.get("type") == "choice" and (not isinstance(q.get("choices"), list) or not q["choices"]):
+        out.append("%s: a choice lists its choices" % w)
+    if not isinstance(q.get("ask"), str) or not q["ask"].strip():
+        out.append("%s: no «ask»" % w)
+    elif len(q["ask"]) > ASK_CAP:
+        out.append("%s: «ask» is %d characters (cap %d)" % (w, len(q["ask"]), ASK_CAP))
+    for d in q.get("proof") or ():
+        if d not in docs:
+            out.append("%s: proof «%s» is no document of the kit" % (w, d))
+    if q.get("after") and q["after"] not in (sibling_dates or ()):
+        out.append("%s: «after» names %s, no date field of its group" % (w, q["after"]))
+    if q.get("for") is not None and (not isinstance(q["for"], list) or not all(isinstance(c, str) for c in q["for"])):
+        out.append("%s: «for» is a list of category ids" % w)
+    return out
+
+
+def kit_problems(kit):
+    """What is wrong with the kit's data - [] when nothing."""
+    if not isinstance(kit, dict):
+        return ["not a JSON object"]
+    out = []
+    if kit.get("schema") != SCHEMA:
+        out.append("schema is %r, this krokai reads %d" % (kit.get("schema"), SCHEMA))
+    if not isinstance(kit.get("revision"), int):
+        out.append("revision: a whole number, raised whenever a question is added")
+    docs = {d.get("id") for d in kit.get("documents") or () if isinstance(d, dict) and d.get("id") and d.get("label")}
+    seen = set()
+    secs = kit.get("sections")
+    if not isinstance(secs, list) or not secs:
+        return out + ["sections: none"]
+    for s in secs:
+        if not isinstance(s, dict) or not s.get("id") or not s.get("title") or not isinstance(s.get("items"), list):
+            out.append("a section needs id, title and items")
+            continue
+        for it in s["items"]:
+            if isinstance(it, dict) and "note" in it:
+                continue
+            if isinstance(it, dict) and "group" in it:
+                g = it["group"]
+                if not isinstance(g, str) or not _ID.match(g) or not it.get("entry") or not isinstance(it.get("fields"), list):
+                    out.append("%s: a group needs an id, an «entry» name and fields" % s["id"])
+                    continue
+                dates = [f.get("id") for f in it["fields"] if isinstance(f, dict) and f.get("type") == "date"]
+                for f in it["fields"]:
+                    out += _q_problems(f, "%s group %s" % (s["id"], g), docs, dates)
+                ids = [g] + ["%s-1-%s" % (g, f.get("id")) for f in it["fields"] if isinstance(f, dict)]
+            else:
+                out += _q_problems(it, s["id"], docs)
+                ids = [it.get("id")] if isinstance(it, dict) else []
+            for i in ids:
+                if i in seen:
+                    out.append("id %s twice" % i)
+                seen.add(i)
+    return out
+
+
+def criterion_items(cat):
+    """(questions, labels): one question per evidence slot that carries a «question» and no «per» (a per-source slot
+    is asked once its sources are banked, K376), and the labels of the criteria with no such slot."""
+    from .slots import slots_of
+    out, none = [], []
+    for c in (cat or {}).get("criteria") or ():
+        if not isinstance(c, dict) or not c.get("id"):
+            continue
+        qs = [s for s in slots_of(cat, c["id"]) if s.get("question") and not s.get("per")]
+        if not qs:
+            none.append(c.get("label") or c["id"])
+        for s in qs:
+            out.append({"id": "crit-%s-%s" % (c["id"], s["id"]), "type": "text", "ask": s["question"],
+                        "criterion": c["id"], "slot": s["id"], "title": "%s - %s" % (c.get("label") or c["id"],
+                                                                                    s.get("label") or s["id"]),
+                        "why": s.get("pm")})
+    return out, none
+
+
+def build(kit, cat):
+    """The sections of one category's questionnaire: the kit's base parts (an item with «for» only in its categories)
+    and «Achievements by criterion» from the category's slots."""
+    cid = (cat or {}).get("id")
+    secs = []
+    for s in kit["sections"]:
+        items = [dict(it) for it in s["items"] if not (isinstance(it, dict) and it.get("for") is not None
+                                                       and cid not in it["for"])]
+        if [it for it in items if "note" not in it]:
+            secs.append({"id": s["id"], "title": s["title"], "who": s.get("who") or "client", "items": items})
+    qs, none = criterion_items(cat)
+    note = ("The questions below come from krokai's category data - one per evidence slot. Which criteria the "
+            "petition argues is the attorney's decision.")
+    items = [{"note": note}] + qs
+    if none:
+        items.append({"note": "No questions in krokai's data yet for: %s - the attorney asks about them."
+                              % ", ".join(none)})
+    secs.append({"id": "criteria", "title": "Achievements by criterion", "who": "client", "items": items})
+    return secs
+
+
+def expected(secs):
+    """({single id: question}, {group id: (group, {field id: question})}) of the built sections."""
+    singles, groups = {}, {}
+    for s in secs:
+        for it in s["items"]:
+            if "note" in it:
+                continue
+            q = dict(it, who=s["who"])
+            if "group" in it:
+                groups[it["group"]] = (q, {f["id"]: dict(f, who=s["who"]) for f in it["fields"]})
+            else:
+                singles[it["id"]] = q
+    return singles, groups
+
+
+# ============================================================================================ the file
+def _meta(q, docs):
+    bits = []
+    if q.get("who") == "attorney":
+        bits.append("the attorney answers")
+    bits.append("required" if q.get("required") else "optional")
+    t = q.get("type", "text")
+    if t == "date":
+        bits.append("date: YYYY-MM-DD, YYYY-MM or YYYY%s" % (" or «present»" if q.get("ongoing") else ""))
+    elif t == "choice":
+        bits.append("one of: %s" % " | ".join(q["choices"]))
+    if q.get("verbatim"):
+        bits.append("in the client's own words and language")
+    if q.get("proof"):
+        bits.append("shown by: %s" % ", ".join(docs.get(d, d) for d in q["proof"]))
+    if q.get("why"):
+        bits.append("asked for: %s" % q["why"])
+    return "(%s)" % " · ".join(bits)
+
+
+def _block(qid, q, docs):
+    return ["%s · %s" % (qid, q["ask"]), _meta(q, docs), "[answer %s]" % qid, "", "[end %s]" % qid, "by:", ""]
+
+
+def _group_lines(g, fields, n, docs):
+    out = ["#### %s %d" % (g["entry"], n), ""]
+    for f in fields:
+        out += _block("%s-%d-%s" % (g["group"], n, f["id"]), dict(f, who=g.get("who")), docs)
+    return out
+
+
+def render(kit, cat, secs, today=None, only=None, heading=None):
+    """The questionnaire's text (LF line ends). `only`: the ids to write (an update); `heading`: the update's heading."""
+    docs = {d["id"]: d["label"] for d in kit.get("documents") or ()}
+    rev = kit["revision"]
+    day = today or datetime.date.today().isoformat()
+    out = []
+    if only is None:
+        out += ["# Client questionnaire", "",
+                "%s · intake kit revision %d · category %s (%s) · made %s by krokai %s"
+                % (HEAD, rev, cat["id"], cat.get("title") or cat["id"], day, __version__), "",
+                "How to fill it in:",
+                "- Write each answer on the lines between its [answer ...] line and its [end ...] line. Never change "
+                "those two lines.",
+                "- Keep the client's words as the client said them, in the client's language. An English version, if "
+                "one is needed, goes into a separate file - never into an answer.",
+                "- Dates: YYYY-MM-DD, or YYYY-MM / YYYY when that is all that is known; «present» for an end that has "
+                "not come; «unknown» when the client does not know.",
+                "- Under each answer, «by:» names the session it came from (S1, or S1, S2). Each session is one line "
+                "under «Sessions».",
+                "- A repeated block (a job, a passport): copy it whole, from its heading to its last «by:» line, and "
+                "write the next number in the heading and in every [answer] and [end] line of the copy. Where there "
+                "is none, write none as the first answer of block 1.",
+                "- An answer marked «the attorney answers» is the attorney's. An agent writes nothing there.",
+                "- This file holds the client's personal data. It stays in the matter: run `krokai gate` on any part "
+                "of it before it goes to another tool or AI.",
+                "- `krokai questionnaire check` names every empty required answer, broken line and date it cannot "
+                "read.", "",
+                "## Sessions", "",
+                "One line per conversation or exchange that gave answers, for example: [session S1] spoke: client · "
+                "typed: agent · channel: video · on: 2026-12-20 · language: ru",
+                "spoke: %s · typed: %s · channel: %s" % (" | ".join(SPOKE), " | ".join(TYPED), " | ".join(CHANNELS)),
+                ""]
+    else:
+        out += ["", "## %s" % (heading or "Added by krokai"), "",
+                "%s · intake kit revision %d · category %s · added %s by krokai %s"
+                % (HEAD, rev, cat["id"], day, __version__), ""]
+    for s in secs:
+        body = []
+        for it in s["items"]:
+            if "note" in it:
+                if only is None:
+                    body += [it["note"], ""]
+            elif "group" in it:
+                if only is not None and it["group"] not in only:
+                    continue
+                g = dict(it, who=s["who"])
+                body += ["### %s" % it["entry"], it["ask"] + (" (at least one)" if it.get("required") else ""), ""]
+                body += _group_lines(g, it["fields"], 1, docs)
+            else:
+                if only is not None and it["id"] not in only:
+                    continue
+                q = dict(it, who=s["who"])
+                if it.get("title"):
+                    body += ["### %s" % it["title"], ""]
+                body += _block(it["id"], q, docs)
+        if body and [b for b in body if b.startswith("[answer ")]:
+            out += ["## %s%s" % (s["title"], " - the attorney answers" if s["who"] == "attorney" else ""), ""] + body
+        elif body and only is None:
+            out += ["## %s" % s["title"], ""] + body
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+# ============================================================================================ reading it
+def _by_ids(s):
+    return [x.strip().upper() for x in re.split(r"[,;\s]+", s.strip()) if x.strip()]
+
+
+def _fields(s):
+    """A session line's «key: value» pairs, whatever stands between them («·», «;», «|», «,»)."""
+    ks = list(_KEY.finditer(s))
+    out = {}
+    for i, k in enumerate(ks):
+        end = ks[i + 1].start() if i + 1 < len(ks) else len(s)
+        out[k.group(1).lower()] = s[k.end():end].strip().strip("·;|,").strip()
+    return out
+
+
+def parse(text):
+    """{"answers": {id: {"text", "line", "by", "by_line"}}, "sessions": {id: {...}}, "problems": [(line, reason)],
+    "revision": the highest kit revision the file names, "category"} - never raises."""
+    lines = text.split("\n")
+    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in lines]
+    answers, sessions, probs = {}, {}, []
+    rev, cat = None, None
+    cur, start, buf = None, 0, []
+    i = 0
+    while i < len(lines):
+        ln, n = lines[i], i + 1
+        m = _MARK.match(ln)
+        if cur is not None:
+            if m and m.group(1).lower() == "end":
+                eid = m.group(2).lower()
+                if eid != cur:
+                    probs.append((n, "[end %s] closes [answer %s] of line %d - one of the two ids is wrong"
+                                  % (eid, cur, start)))
+                by, by_line = None, None
+                if i + 1 < len(lines) and _BY.match(lines[i + 1]):
+                    by, by_line = _by_ids(_BY.match(lines[i + 1]).group(1)), i + 2
+                    i += 1
+                else:
+                    probs.append((n, "no «by:» line under [end %s]" % eid))
+                if cur in answers:
+                    probs.append((start, "%s: answered twice (lines %d and %d) - a copied block not renumbered?"
+                                  % (cur, answers[cur]["line"], start)))
+                else:
+                    answers[cur] = {"text": "\n".join(buf).strip(), "line": start, "by": by or [], "by_line": by_line}
+                cur = None
+            elif m:
+                probs.append((n, "[answer %s] opens before [end %s] (line %d) - an [end] line is missing"
+                              % (m.group(2).lower(), cur, start)))
+                cur, start, buf = m.group(2).lower(), n, []
+            else:
+                buf.append(ln)
+        elif m and m.group(1).lower() == "answer":
+            cur, start, buf = m.group(2).lower(), n, []
+        elif m:
+            probs.append((n, "[end %s] with no [answer %s] before it" % (m.group(2).lower(), m.group(2).lower())))
+        else:
+            sm = _SESSION.match(ln)
+            if sm:
+                sid = sm.group(1).upper()
+                f = _fields(sm.group(2))
+                if sid in sessions:
+                    probs.append((n, "session %s twice (lines %d and %d)" % (sid, sessions[sid]["line"], n)))
+                else:
+                    sessions[sid] = dict(f, line=n)
+            elif HEAD in ln:
+                km, cm = _KITLINE.search(ln), _CATLINE.search(ln)
+                if km:
+                    rev = max(rev or 0, int(km.group(1)))
+                if cm and cat is None:
+                    cat = cm.group(1)
+        i += 1
+    if cur is not None:
+        probs.append((start, "[answer %s] has no [end %s] line" % (cur, cur)))
+    return {"answers": answers, "sessions": sessions, "problems": probs, "revision": rev, "category": cat}
+
+
+def _word(v):
+    return (v or "").strip().split("(")[0].strip().split(" ")[0].lower()
+
+
+def _date(v):
+    """(precision tuple, None) or (None, reason) for a date answer that is not a token."""
+    m = _DATE.match(v)
+    if not m:
+        return None, "«%s» is no date krokai reads: write YYYY-MM-DD, YYYY-MM or YYYY" % v
+    y, mo, d = int(m.group(1)), m.group(2), m.group(3)
+    try:
+        if d:
+            datetime.date(y, int(mo), int(d))
+        elif mo and not 1 <= int(mo) <= 12:
+            raise ValueError
+    except ValueError:
+        return None, "«%s» is no calendar date" % v
+    return tuple(int(x) for x in (y, mo, d) if x), None
+
+
+def _today():
+    return datetime.date.today()
+
+
+def _future(t):
+    td = _today()
+    return t > (td.year, td.month, td.day)[:len(t)]
+
+
+def _session_problems(sessions):
+    out = []
+    for sid, f in sorted(sessions.items()):
+        n = f["line"]
+        for key, vocab in (("spoke", SPOKE), ("typed", TYPED), ("channel", CHANNELS)):
+            if _word(f.get(key)) not in vocab:
+                out.append((n, "session %s: «%s:» is one of %s" % (sid, key, " | ".join(vocab))))
+        d = (f.get("on") or "").strip()[:10]
+        t, why = _date(d) if d else (None, "no «on:» day")
+        if why or (t and len(t) < 3):
+            out.append((n, "session %s: «on:» takes the day as YYYY-MM-DD" % sid))
+        elif _future(t):
+            out.append((n, "session %s: «on:» %s is a day to come" % (sid, d)))
+        if not re.fullmatch(r"[a-z]{2,3}", _word(f.get("language"))):
+            out.append((n, "session %s: «language:» takes the language the speaker used, e.g. ru or en" % sid))
+    return out
+
+
+def validate(parsed, secs):
+    """The questionnaire against its questions: a report dict (see `check`)."""
+    singles, groups = expected(secs)
+    ans, sessions = parsed["answers"], parsed["sessions"]
+    defects = list(parsed["problems"]) + _session_problems(sessions)
+    empty, unknown, look, attorney_open, missing = [], [], [], [], []
+    entries = {}
+    for aid in ans:
+        if aid in singles:
+            continue
+        m = _ENTRY.match(aid)
+        if m and m.group(1) in groups and m.group(3) in groups[m.group(1)][1]:
+            entries.setdefault(m.group(1), {}).setdefault(int(m.group(2)), set()).add(m.group(3))
+        else:
+            defects.append((ans[aid]["line"], "%s: no question of this questionnaire has this id" % aid))
+    checks = []                                            # (id, question, answer or None, group entry)
+    for qid, q in singles.items():
+        if qid not in ans:
+            missing.append(qid)
+        checks.append((qid, q, ans.get(qid), None))
+    for g, (gq, fields) in groups.items():
+        got = entries.get(g) or {}
+        if not got:
+            missing.append(g)
+            continue
+        for n in sorted(got):
+            for fid, f in fields.items():
+                aid = "%s-%d-%s" % (g, n, fid)
+                if aid not in ans:
+                    defects.append((min(ans["%s-%d-%s" % (g, n, x)]["line"] for x in got[n]),
+                                    "%s %d: no [answer %s] - a copied block lost a field" % (gq["entry"], n, aid)))
+                else:
+                    checks.append((aid, f, ans[aid], (g, n)))
+    firsts = {g: "%s-1-%s" % (g, next(iter(fields))) for g, (gq, fields) in groups.items()}
+    none_groups = {g for g, a in firsts.items() if (ans.get(a) or {}).get("text", "").lower() == "none"}
+    filled = {ent for _i, _q, a, ent in checks if ent and a and a.get("text")}
+    values = {}
+    for aid, q, a, ent in checks:
+        txt = (a or {}).get("text", "")
+        if ent and ent[0] in none_groups:
+            if txt and aid != firsts[ent[0]] and ent[1] == 1:
+                defects.append((a["line"], "%s: «none» stands in this block's first answer - this one stays empty"
+                                % aid))
+            continue
+        if not txt:
+            # a group's required field counts in a block that holds an answer, and in block 1 of a required group
+            counts = ent is None or ent in filled or (ent[1] == 1 and groups[ent[0]][0].get("required"))
+            if q.get("required") and a is not None and counts:
+                (attorney_open if q.get("who") == "attorney" else empty).append((aid, a["line"]))
+            continue
+        line = a["line"]
+        low = txt.lower()
+        if low in TOKENS:
+            unknown.append((aid, line))
+        elif q.get("type") == "date":
+            if q.get("ongoing") and low == "present":
+                values[aid] = "present"
+            else:
+                t, why = _date(txt)
+                if why:
+                    defects.append((line, "%s: %s" % (aid, why)))
+                elif q.get("past") and _future(t):
+                    defects.append((line, "%s: %s is a day to come - this question asks for one that has passed"
+                                    % (aid, txt)))
+                else:
+                    values[aid] = t
+        elif q.get("type") == "choice" and low not in [c.lower() for c in q["choices"]]:
+            defects.append((line, "%s: «%s» is not one of: %s" % (aid, txt, " | ".join(q["choices"]))))
+        by = a["by"]
+        undefined = [s for s in by if s not in sessions]
+        if not by:
+            defects.append((a["by_line"] or line, "%s: answered, and «by:» names no session - who said it is "
+                                                  "unknown" % aid))
+        elif undefined:
+            defects.append((a["by_line"] or line, "%s: «by:» names %s - no [session] line defines it"
+                            % (aid, ", ".join(undefined))))
+        ss = [sessions[s] for s in by if s in sessions]
+        if q.get("who") == "attorney" and ss and any(_word(s.get("spoke")) != "attorney" for s in ss):
+            defects.append((line, "%s: the attorney's answer, and a session of «by:» says someone else spoke" % aid))
+        if (q.get("verbatim") and ss and all(_word(s.get("spoke")) == "client" and _word(s.get("language")) in CYRILLIC
+                                             for s in ss)
+                and not _CYR.search(txt) and len(_LATWORD.findall(txt)) >= 3):
+            look.append((line, "%s: every session says the client spoke %s, and this answer holds no Cyrillic letter - "
+                               "the client's words, or a translation?" % (aid, "/".join(sorted({_word(s.get(
+                                   "language")) for s in ss})))))
+    for aid, q, a, ent in checks:
+        if not (a and q.get("after") and ent and ent[0] not in none_groups):
+            continue
+        prev = "%s-%d-%s" % (ent[0], ent[1], q["after"])
+        v, w = values.get(aid), values.get(prev)
+        if isinstance(v, tuple) and isinstance(w, tuple):
+            k = min(len(v), len(w))
+            if v[:k] < w[:k]:
+                defects.append((a["line"], "%s: %s is before %s (%s)" % (aid, a["text"], prev, ans[prev]["text"])))
+    nq =len(singles) + sum(len(f) for _g, f in groups.values())
+    req = sum(1 for q in singles.values() if q.get("required")) + sum(           # an optional group's fields count
+        1 for gq, f in groups.values() if gq.get("required") for q in f.values() if q.get("required"))  # once filled
+    answered = sum(1 for _i, _q, a, _e in checks if a and a.get("text"))
+    return {"questions": nq, "required": req, "answered": answered, "defects": sorted(set(defects)),
+            "empty_required": sorted(set(empty), key=lambda x: x[1]), "attorney_open": attorney_open,
+            "unknown": unknown, "look": look, "missing": sorted(missing),
+            "sessions": {k: {x: v for x, v in s.items()} for k, s in sorted(sessions.items())},
+            "answers": {k: {"text": v["text"], "by": v["by"], "line": v["line"]} for k, v in ans.items()}}
+
+
+# ============================================================================================ the commands
+def _path(cfg, path):
+    return os.path.abspath(path) if path else cfg.abs(cfg.get("questionnaire") or DEFAULT_FILE)
+
+
+def _rel(p, root):
+    try:
+        return os.path.relpath(p, root).replace(os.sep, "/")
+    except ValueError:                                             # another drive (E-1098)
+        return p
+
+
+def _workspace_category(cfg):
+    from .workspace import MANIFEST, workspace_dir
+    ws = workspace_dir(cfg)
+    p = os.path.join(ws, MANIFEST) if ws else None
+    if p and os.path.isfile(p):
+        try:
+            with io.open(p, encoding="utf-8") as fh:
+                return (json.load(fh) or {}).get("category")
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def _category(cid, folder=None):
+    from .petitions import load
+    return load(cid, folder)
+
+
+def make(cfg, category=None, path=None, update=False, folder=None, printer=print, today=None):
+    """`krokai questionnaire make`: write the questionnaire of the matter's category; `update` appends the blocks
+    the file lacks and leaves every byte it holds as it is. Exit 0 written, 1 refused, 2 a usage error."""
+    p = _path(cfg, path)
+    rel = _rel(p, cfg.root)
+    try:
+        kit = load_kit(folder)
+    except ValueError as exc:
+        printer("🔴 %s" % exc)
+        return 2
+    old = None
+    if os.path.exists(p):
+        if not update:
+            printer("🔴 %s exists - nothing written. `krokai questionnaire check` reads it; `krokai questionnaire make "
+                    "--update` adds the questions it lacks and changes none of its lines." % rel)
+            return 1
+        with open(p, "rb") as fh:
+            old = fh.read()
+    elif update:
+        printer("🔴 %s does not exist - `krokai questionnaire make` writes it" % rel)
+        return 1
+    parsed = parse(old.decode("utf-8-sig", errors="replace")) if old is not None else None
+    cid = category or (parsed or {}).get("category") or _workspace_category(cfg)
+    if not cid:
+        printer("🔴 which category? `--category <id>` (`krokai library --category` lists them), or start the petition "
+                "workspace first: `krokai petition init <category>`")
+        return 2
+    try:
+        cat = _category(cid, folder)
+    except ValueError as exc:
+        printer("🔴 %s" % exc)
+        return 2
+    secs = build(kit, cat)
+    if old is None:
+        text = render(kit, cat, secs, today=today)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        singles, groups = expected(secs)
+        printer("wrote %s - category %s, %d questions in %d parts (intake kit revision %d)"
+                % (rel, cid, len(singles) + sum(len(f) for _g, f in groups.values()), len(secs), kit["revision"]))
+    else:
+        singles, groups = expected(secs)
+        have = set(parsed["answers"])
+        lack = [q for q in singles if q not in have] + [g for g in groups if not any(
+            a.startswith(g + "-") and _ENTRY.match(a) and _ENTRY.match(a).group(1) == g for a in have)]
+        if not lack:
+            printer("%s holds every question of intake kit revision %d for %s - nothing to add" % (rel, kit["revision"],
+                                                                                                 cid))
+            return 0
+        add = render(kit, cat, secs, today=today, only=set(lack), heading="Added by krokai")
+        nl = b"\r\n" if b"\r\n" in old else b"\n"
+        data = add.replace("\n", "\r\n") if nl == b"\r\n" else add
+        lead = b"" if old.endswith((b"\n", b"\r")) else nl
+        with open(p, "ab") as fh:
+            fh.write(lead + data.encode("utf-8"))
+        printer("added %d question block(s) at the end of %s: %s - no line it held was changed"
+                % (len(lack), rel, ", ".join(lack)))
+    printer("This file holds the client's personal data: it stays in the matter, and `krokai gate` reads any part "
+            "of it before it goes to another tool or AI.")
+    printer("next: fill the answers between their lines (the client's own words), one [session] line per "
+            "conversation, then `krokai questionnaire check`.")
+    return 0
+
+
+def report_lines(rep, rel):
+    out = ["questionnaire %s - category %s, intake kit revision %s: %d questions, %d required; answered %d"
+           % (rel, rep.get("category") or "?", rep.get("revision") or "?", rep["questions"], rep["required"],
+              rep["answered"])]
+    if rep["defects"]:
+        out.append("🔴 %d to fix - a line krokai cannot read, or a value it cannot use:" % len(rep["defects"]))
+        out += ["   line %d: %s" % (n, why) for n, why in rep["defects"]]
+    if rep["missing"]:
+        out.append("🔴 question blocks this file lacks (deleted, or added to krokai's kit later): %s - `krokai "
+                   "questionnaire make --update` adds them at the end" % ", ".join(rep["missing"]))
+    if rep["empty_required"]:
+        out.append("❗ %d required, still empty:" % len(rep["empty_required"]))
+        out += ["   %s (line %d)" % (i, n) for i, n in rep["empty_required"]]
+    if rep["attorney_open"]:
+        out.append("❗ the attorney's, still empty: %s" % ", ".join(i for i, _n in rep["attorney_open"]))
+    if rep["unknown"]:
+        out.append("   «unknown» - the client does not know: %s" % ", ".join(i for i, _n in rep["unknown"]))
+    if rep["look"]:
+        out.append("🟡 to read (krokai lists; a person decides):")
+        out += ["   line %d: %s" % (n, why) for n, why in rep["look"]]
+    if not (rep["defects"] or rep["missing"] or rep["empty_required"] or rep["attorney_open"]):
+        out.append("every required answer is written and every line reads - what the answers say is for the team "
+                   "and the attorney to weigh")
+    return out
+
+
+def check(cfg, path=None, category=None, as_json=False, folder=None, printer=print):
+    """`krokai questionnaire check`: the file against its questions. Exit 0 complete; 1 a line or a value to fix (or
+    blocks missing); 3 no file; 4 readable, required answers still empty."""
+    p = _path(cfg, path)
+    rel = _rel(p, cfg.root)
+    if not os.path.isfile(p):
+        printer("no questionnaire at %s - `krokai questionnaire make --category <id>` writes it" % rel)
+        return 3
+    with open(p, "rb") as fh:
+        raw = fh.read()
+    parsed = parse(raw.decode("utf-8-sig", errors="replace"))
+    cid = category or parsed["category"] or _workspace_category(cfg)
+    try:
+        kit, cat = load_kit(folder), _category(cid or "", folder)
+    except ValueError as exc:
+        printer("🔴 %s - the file's header line names its category (or pass --category)" % exc)
+        return 1
+    rep = validate(parsed, build(kit, cat))
+    rep.update(file=rel, category=cid, revision=parsed["revision"], kit_revision=kit["revision"])
+    if as_json:
+        printer(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        for ln in report_lines(rep, rel):
+            printer(ln)
+    if rep["defects"] or rep["missing"]:
+        return 1
+    if rep["empty_required"] or rep["attorney_open"]:
+        return 4
+    return 0
