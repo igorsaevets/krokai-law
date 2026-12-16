@@ -1544,6 +1544,16 @@ is a single number teaches you to trust the number; one that says *"42 source fi
 layer, 2 excluded as your own writing"* lets you notice that the folder you meant is not the folder it
 read.
 
+**The decision first, then the details, then the decision again.** An AI agent reads `check`'s output through its
+harness, and the harness decides what it sees: measured in Claude Code (2026-12), an output past ~30 000 characters
+reaches the model as a file path and its first ~2 000 characters when the command exits 0, and as its first ~5 000
+characters and a slice ending at character 30 000 - never the end - when it exits nonzero, as every gating `check`
+does. So the reading lines go out as the run reads, the decision, its counts and what to do follow them, everything the
+run printed while it read comes after as the details, and the same block closes the output for a reader of its last
+lines. A PDF library's own log (pypdf's notes on fonts it worked around) goes to `pdf-library-messages.log` beside
+REPORT.md - counted in result.json «pdf_library», one «ℹ» line on the console; a long advisory family prints its first
+lines and says where every one stands (result.json «advice», REPORT.md «What to do»).
+
 **Miss classification.** A `NOT_FOUND` is labelled *evidentiary* (no legal citation nearby — a
 reference letter, a news article — or the reference attached to it is an exhibit), *legal and the source is
 on disk* 🔴, or *legal but the authority is not in the corpus* 🟡. The three need separate piles, or the big

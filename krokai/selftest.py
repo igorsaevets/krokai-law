@@ -19974,7 +19974,8 @@ def suite_k222d_exhibit_stages_fixes(tmp):
     pin("an alias in the list table (X-13 = P-07) carries its row's stage; no file named",
         lambda: ((fired(S["alias"]) or {}).get("stage_in") == "the draft's own list row of P-7"
                  and (fired(S["alias"]) or {}).get("nofile") == ["P-7"], fired(S["alias"])))
-    line = next((ln for ln in con1.splitlines() if "EXHIBIT STAGES" in ln), "")
+    # K351: the index «advisory lines below: ... EXHIBIT STAGES» now stands first - read the advisory line itself
+    line = next((ln for ln in con1.splitlines() if "EXHIBIT STAGES" in ln and not ln.startswith("advisory lines")), "")
     pin("the console: «carry an act word», the quiet count by reason, the not-compared states, the fires that rest "
         "on what krokai could not read (F3, F6)",
         lambda: ("🟡 EXHIBIT STAGES, tiers A+B: 6 of 12 sentence(s) citing an exhibit carry an act word" in line
@@ -20003,7 +20004,7 @@ def suite_k222d_exhibit_stages_fixes(tmp):
         lambda: (lambda ln: ("names the first 80" in ln and "names each" not in ln, ln))(
             (X.console_lines(many) or [""])[0]))
     rc2, res2, con2, rep2 = run("clean", drafts=[{"tier": "A", "label": "clean", "path": "clean"}])
-    cl = next((ln for ln in con2.splitlines() if "EXHIBIT STAGES" in ln), "")
+    cl = next((ln for ln in con2.splitlines() if "EXHIBIT STAGES" in ln and not ln.startswith("advisory lines")), "")
     pin("a run that names nothing and compares every sentence prints no 🟡 (F6)",
         lambda: (cl.startswith("EXHIBIT STAGES, tiers A+B: 0 of 1") and "🟡" not in cl, cl))
     rc3, res3, con3, rep3 = run("bad", exhibits=["exhibits", None, 5, ""])
@@ -30877,7 +30878,8 @@ def suite_k280_image_exhibits(tmp):
     rc1, rj1, con1, rep1 = run("compat")
     rc2, rj2, con2, rep2 = run("filing", "--filing")
     e1, e4, e5, e8 = (entry(rj1, e) for e in ("Q-1", "Q-4", "Q-5", "Q-8"))
-    att = next((ln for ln in con1.splitlines() if "ATTACHED EXHIBITS" in ln), "")
+    # K351: the index «advisory lines below: ATTACHED EXHIBITS ...» now stands first - read the advisory line itself
+    att = next((ln for ln in con1.splitlines() if "ATTACHED EXHIBITS" in ln and not ln.startswith("advisory lines")), "")
     ok("k280: a quotation attached to an exhibit that is only a .jpg is never compared with its bytes - «no text», an "
        "image file; the console counts the text file that lacks the words (Q-8) «not in its text», the pictures, the "
        ".heic and the .numbers «no text»",
@@ -31011,10 +31013,12 @@ def suite_k346_advice_where_read(tmp):
     ok("k346: «do» adds words, never a count - each profile's recorded counts and code equal `decide` over the same "
        "result.json", same, (D.decide(rj1, "filing"), f1))
     want = [DO.get(k, "<no DO>") for k in ("law", "evidence", "evidence_unanswered", "exhibit_no_file")]
-    ok("k346: the console prints what to do once per reason, after the decision - default profile and --filing alike "
-       "(the filing block no longer repeats it)",
-       all(con1.count(s) == 1 and con2.count(s) == (0 if s == DO.get("evidence", "<no DO>") else 1) for s in want)
-       and con1.find(do_head) > con1.find("filing profile (") > 0 and con2.find(do_head) > 0,
+    det = getattr(RN, "DETAILS_HEAD", "<no DETAILS_HEAD>")
+    ok("k346 / K351: the console prints what to do once per reason in each copy of the decision block - right after the "
+       "reading lines and again at the end - default profile and --filing alike (the filing block never repeats it)",
+       all(con1.count(s) == 2 and con2.count(s) == (0 if s == DO.get("evidence", "<no DO>") else 2) for s in want)
+       and 0 < con1.find("filing profile (") < con1.find(do_head) < con1.find(det) < con1.rfind(do_head)
+       and 0 < con2.find(do_head) < con2.find(det) < con2.rfind(do_head),
        [(con1.count(s), con2.count(s)) for s in want])
     ok("k346: REPORT.md's «Decision» carries the same sentence beside each count",
        "what to do: %s" % DO.get("evidence_unanswered", "<no DO>") in rep1 and "what to do: %s" % DO.get("law", "<no DO>") in rep1, rep1[:300])
@@ -31039,8 +31043,238 @@ def suite_k346_advice_where_read(tmp):
        rc3 == 0 and rj3.get("advice") == [] and do_head not in con3 and "advisory lines above" not in con3
        and "## %s" % adv_head not in rep3, (rc3, rj3.get("advice")))
     ok("k346: rule 6 of the rules for an AI assistant says where what to do stands now - result.json «advice» and the "
-       "decision's «do», the end of `check`'s output",
+       "decision's «do», first and last in `check`'s output (K351)",
        '"advice"' in AR.RULES and '"do"' in AR.RULES and "not in result.json" not in AR.RULES, "")
+
+
+def suite_k351_console_first(tmp):
+    """K351 + K413 (2026-12-16). An agent reads `check`'s output through its harness; measured on Claude Code 2.1.335,
+    an output past ~30 000 characters reaches the model as a file path and its first ~2 000 characters when the command
+    exits 0, and as its first ~5 000 characters and a slice ending at character 30 000 - never the end - when it exits
+    nonzero, as every gating `check` does. K346 had put the decision in the last lines; a real petition's console ran to
+    tens of thousands of characters - a PDF library's warnings and one long advisory family - before it. Now the decision
+    and what to do stand right after the reading lines, the details follow, the decision stands again last; the PDF
+    library's log goes to a file beside REPORT.md; a long family prints its first lines and says where the rest stand;
+    REPORT.md, READING-LIST.md and a new bank carry the three record lines K413 asked for."""
+    import contextlib
+    import json as _json
+    import logging as _logging
+    from krokai import agent_rules as AR
+    from krokai import decision as D
+    from krokai import readers as RD
+    from krokai import run as RN
+    from krokai import sentinel as SN
+    from krokai.cli import main as cli_main
+    start = getattr(RN, "CHECK_START", "<no CHECK_START>")
+    det = getattr(RN, "DETAILS_HEAD", "<no DETAILS_HEAD>")
+    do_head = getattr(D, "DO_HEAD", "<no DO_HEAD>")
+    adv_head = getattr(RN, "ADVICE_HEAD", "What to do")
+    mixed_head = getattr(RN, "MIXED_HEAD", "One provision, two texts")
+    shown = getattr(RN, "MIXED_SHOWN", 10 ** 6)
+    quoted, record = getattr(SN, "QUOTED_IS_DATA", "<no QUOTED_IS_DATA>"), getattr(SN, "REPORT_IS_RECORD", "<none>")
+    log_name = getattr(RD, "ENGINE_LOG_FILE", "pdf-library-messages.log")
+    note = "Skipping broken line b'0a 0b 1c': fixture k351 odd-length string"
+    held_line = "K351 FIXTURE: printed while reading, before the failure"
+    gap = "\n\n" + ("The fixture record was long, and the parties briefed every fixture issue at length before the "
+                    "fixture panel heard it. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
+    parts = [301 + i for i in range(7)]
+
+    def rule(p, bad=False):
+        return ("the fixture officer %s enter every fixture application of class %d in the register within %s days"
+                % ("may" if bad else "shall", p, "ninety" if bad else "thirty"))
+
+    def tiny_pdf(path, text):
+        body = ("BT /F1 12 Tf 72 720 Td (%s) Tj ET" % text).encode("latin-1")
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R "
+                b">> >> >>", b"<< /Length %d >>\nstream\n" % len(body) + body + b"\nendstream",
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+        pdf, offs = bytearray(b"%PDF-1.4\n"), []
+        for i, o in enumerate(objs, 1):
+            offs.append(len(pdf))
+            pdf += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+        xref = len(pdf)
+        pdf += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offs)
+        pdf += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+        with open(path, "wb") as fh:
+            fh.write(bytes(pdf))
+
+    def matter(name, law=True, short=0, pdf=False):
+        root = os.path.join(tmp, "k351", name)
+        for d in ("law", "case"):
+            os.makedirs(os.path.join(root, d))
+        for p in (parts if law else ()):
+            io.open(os.path.join(root, "law", "8CFR-%d.md" % p), "w", encoding="utf-8").write(
+                "PART %d - FIXTURE PART %d\n\n§ %d.1 Fixture registers.\n\n(a) Under this part %s, and no later.\n"
+                % (p, p, p, rule(p)))
+        for i in range(short):
+            io.open(os.path.join(root, "law", "short-source-%03d-of-the-fixture-set.md" % i), "w",
+                    encoding="utf-8").write("§ 9.%d Fixture term %d means a fixture.\n" % (i, i))
+        if pdf:
+            tiny_pdf(os.path.join(root, "law", "k351-notice.pdf"), "Fixture notice of the fixture board for the record.")
+        sents = []
+        for p in parts:
+            sents += ['The rule says "%s" 8 C.F.R. § %d.1(a).' % (rule(p, bad), p) for bad in (False, True)]
+        sents.append("The fixture society wrote that \"the fixture society honoured her work with its silver lantern "
+                     "award for coastal fixture research.\" (Exhibit Q-7)")
+        io.open(os.path.join(root, "case", "letter.md"), "w", encoding="utf-8").write(gap.join(sents) + "\n")
+        io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(_json.dumps({
+            "sources": ["law"], "citation_packs": ["us-federal", "us-immigration"], "exhibits": ["no-exhibits-here"],
+            "drafts": [{"tier": "A", "label": "letter", "path": "case"}]}))
+        return root
+
+    def run(root, tag, *extra, printing_root=False):
+        out, buf, ebuf, exc = os.path.join(root, "out-" + tag), io.StringIO(), io.StringIO(), None
+        rc = None
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(ebuf):
+            # `printing_root`: the root logger prints, as in a program that configured logging - a library record that
+            # propagated would reach stderr through it
+            h = _logging.StreamHandler(sys.stderr) if printing_root else None
+            if h:
+                _logging.getLogger().addHandler(h)
+            try:
+                rc = cli_main(["check", "--dir", root, "--out", out] + list(extra))
+            except SystemExit as e:
+                rc = e.code
+            except Exception as e:                                          # noqa: BLE001 - the failure is the fixture
+                exc = e
+            finally:
+                if h:
+                    _logging.getLogger().removeHandler(h)
+        p = os.path.join(out, "result.json")
+        rj = _json.loads(io.open(p, encoding="utf-8").read()) if os.path.exists(p) else {}
+        rep = os.path.join(out, "REPORT.md")
+        return (rc, rj, buf.getvalue(), ebuf.getvalue(), io.open(rep, encoding="utf-8").read()
+                if os.path.exists(rep) else "", out, exc)
+
+    def head_ok(con):
+        i_dec, i_do = con.find("decision - profile"), con.find(do_head)
+        row_end = con.find("\n", con.find("\n", i_do) + 1) if i_do >= 0 else -1
+        return con.splitlines()[:1] == [start] and 0 < i_dec < i_do < row_end <= 2000, (i_dec, i_do, row_end)
+
+    def once(con, prefixes):
+        lines = con.splitlines()
+        return [sum(1 for ln in lines if ln.startswith(p)) for p in prefixes]
+
+    lg = _logging.getLogger("pypdf")
+    before = (lg.propagate, list(lg.handlers))
+    saved = getattr(RD, "_READING", None)
+
+    class _Push(list):
+        def append(self, p):                    # a PDF library's record while krokai reads a PDF, as pypdf logs one
+            list.append(self, p)
+            if str(p).lower().endswith(".pdf"):
+                _logging.getLogger("pypdf._cmap").warning(note)
+
+    m = matter("m", short=200, pdf=True)
+    RD._READING = _Push()
+    try:
+        rc1, rj1, con1, err1, rep1, out1, _x1 = run(m, "compat", printing_root=True)
+        rc2, rj2, con2, err2, rep2, out2, _x2 = run(m, "filing", "--filing")
+    finally:
+        if saved is None and hasattr(RD, "_READING"):
+            del RD._READING
+        elif saved is not None:
+            RD._READING = saved
+    ok("k351: the decision, its counts and the first «what to do» line end inside the first 2 000 characters - exit 0 "
+       "(compat) and a gating exit (--filing) alike - while the console runs past what a nonzero exit shows whole",
+       rc1 == 0 and rc2 not in (0, None) and len(con1) > 12000 and head_ok(con1)[0] and head_ok(con2)[0],
+       (rc1, rc2, len(con1), head_ok(con1)[1], head_ok(con2)[1]))
+    i_det, i_need = con1.find(det), con1.find("🔴 needs a human")
+    ok("k351: the details follow the decision under their own heading - what the run read (a long corpus list), then "
+       "the summary - and the decision block stands again after them, «advisory lines below» at the head and «above» "
+       "at the end",
+       0 < con1.find(do_head) < con1.find("advisory lines below") < i_det < con1.find("SHORT text source") < i_need
+       < con1.rfind("decision - profile") < con1.rfind(do_head) < con1.rfind("advisory lines above"),
+       (con1.find(do_head), i_det, i_need, con1.rfind("decision - profile")))
+
+    def block(con, a, b):
+        return con[a:b].replace("advisory lines below", "advisory lines above").strip()
+    ok("k351: the copy at the end says what the head says, line for line (the advisory index's «below» / «above» apart)",
+       block(con1, con1.find("decision - profile"), i_det)
+       == block(con1, con1.rfind("decision - profile"), con1.find("\nreport -> ")) != "",
+       (block(con1, con1.find("decision - profile"), i_det)[:200],))
+    rd = ("citation packs:", "corpus:", "targets:")
+    ok("k351: each reading line - citation packs, corpus, targets - stands once before the decision, as the run goes, "
+       "and once in the details, where the lists it names follow it",
+       once(con1, rd) == [2, 2, 2] and all(con1.find("\n" + p) < con1.find("decision - profile") < i_det
+                                           < con1.rfind("\n" + p) for p in rd), once(con1, rd))
+    mx = [a for a in rj1.get("advice") or [] if a.get("key") == "mixed"]
+    printed = [ln for ln in con1.splitlines() if "is quoted both CLEAN" in ln]
+    more = [ln for ln in con1.splitlines() if ln.startswith("   ... and %d more quoted both CLEAN" % (len(mx) - shown))]
+    wtd = rep1.split("## %s" % adv_head, 1)[-1].split("\n## ", 1)[0]
+    grp = rep1.split("## 🔴 %s" % mixed_head, 1)[-1].split("\n## ", 1)[0]
+    ok("k351: a long advisory family prints its first lines word for word and one line for the rest, naming where every "
+       "one stands - result.json «advice», REPORT.md «What to do» and «One provision, two texts» keep all of them",
+       len(mx) == 7 and printed == [a["text"] for a in mx[:shown]] and len(more) == 1 and "«advice»" in more[0]
+       and "«%s»" % adv_head in more[0] and "«%s»" % mixed_head in more[0] and wtd.count("is quoted both CLEAN") == 7
+       and grp.count("\n### ") == 7 and "QUOTED BOTH CLEAN AND FLAGGED (7 lines)" in con1,
+       (len(mx), len(printed), more, wtd.count("is quoted both CLEAN"), grp.count("\n### ")))
+    pl = rj1.get("pdf_library") or {}
+    logf = os.path.join(out1, log_name)
+    logt = io.open(logf, encoding="utf-8").read() if os.path.exists(logf) else ""
+    rel = os.path.join("law", "k351-notice.pdf")
+    ok("k351: a PDF library's message while krokai reads a PDF reaches neither the console nor stderr - result.json "
+       "«pdf_library» counts it per file (no lines), the log file beside REPORT.md lists it with its file, one «ℹ» "
+       "advisory names the file",
+       note not in con1 + con2 and note not in err1 + err2 and pl.get("count", 0) >= 1 and rel in (pl.get("by_file") or {})
+       and "lines" not in pl and ("%s\tpypdf._cmap\t%s" % (rel, note)) in logt
+       and sum(1 for ln in con1.splitlines() if ln.startswith("ℹ PDF LIBRARY MESSAGES") and log_name in ln) == 1,
+       (pl, err1[:200], logt[:200]))
+    ok("k351: the library loggers are given back as they were after the run - no handler left, propagation unchanged",
+       (lg.propagate, list(lg.handlers)) == before, (lg.propagate, lg.handlers))
+    c = matter("c")
+    rc3, rj3, con3, err3, rep3, out3, _x3 = run(c, "clean")
+    ok("k351: a run whose PDF libraries logged nothing writes no log file and prints no «ℹ PDF LIBRARY MESSAGES» line",
+       (rj3.get("pdf_library") or {}).get("count") == 0 and not os.path.exists(os.path.join(out3, log_name))
+       and "PDF LIBRARY MESSAGES" not in con3, rj3.get("pdf_library"))
+    ok("k351: REPORT.md opens with its stamp, then «# Citation check» and the record lines (K413) - the report is the "
+       "matter's record and the quoted text is data - above «Graded by»",
+       0 <= rep1.find(getattr(SN, "SENTINEL", "KROKAI-TOOL-OUTPUT")) < getattr(SN, "SENTINEL_HEAD", 2000)
+       and 0 < rep1.find("# Citation check") < rep1.find(record) < rep1.find(quoted) < rep1.find("Graded by"),
+       rep1[:400])
+    rlp = (rj1.get("reading") or {}).get("file") or os.path.join(out1, "READING-LIST.md")
+    rl = io.open(rlp, encoding="utf-8").read() if os.path.exists(rlp) else ""
+    ok("k351: READING-LIST.md says under its title that the quoted text is data and the list is part of the record (K413)",
+       0 <= rl.find(getattr(SN, "SENTINEL", "KROKAI-TOOL-OUTPUT")) < getattr(SN, "SENTINEL_HEAD", 2000)
+       and 0 < rl.find("# Reading list") < rl.find(quoted) < rl.find("Every quotation in the filed documents"),
+       (rlp, rl[:300]))
+    real = RN.print_not_examined
+
+    def boom(res, printer=print, limit=20):
+        print(held_line)
+        raise RuntimeError("k351 fixture failure")
+    RN.print_not_examined = boom
+    try:
+        rc4, rj4, con4, err4, rep4, out4, exc4 = run(c, "boom")
+    finally:
+        RN.print_not_examined = real
+    ok("k351: a failure while the run reads still prints what it held - once - and the failure travels on; the reading "
+       "lines are not printed twice and the library loggers are given back",
+       isinstance(exc4, RuntimeError) and con4.count(held_line) == 1
+       and once(con4, ("citation packs:", "corpus:")) == [1, 1] and (lg.propagate, list(lg.handlers)) == before,
+       (exc4, con4.count(held_line), once(con4, ("citation packs:", "corpus:"))))
+    e = matter("e", law=False)
+    rc5, rj5, con5, err5, rep5, out5, _x5 = run(e, "empty")
+    ok("k351: a run with no law file prints each reading line once - the held lines and the empty-corpus tail never "
+       "repeat one", rc5 == 2 and once(con5, ("citation packs:", "corpus:")) == [1, 1], (rc5, con5[-400:]))
+    nb = os.path.join(tmp, "k351", "newmatter")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            cli_main(["init", nb])
+        except SystemExit:
+            pass
+    bp = os.path.join(nb, "case", "QUOTE-BANK.md")
+    bank = io.open(bp, encoding="utf-8").read() if os.path.exists(bp) else ""
+    ok("k351: a new bank's header says its cells are display, not a verdict - the next `check` or `appendix` is (K413)",
+       "> 5. The cells of an entry" in bank and "display, not a verdict" in bank, bank[:200])
+    ok("k351: rule 6 of the rules for an AI assistant says what to do stands first and last in `check`'s output",
+       "first and last in `check`'s output" in AR.RULES and "at the end of `check`'s output" not in AR.RULES, "")
+    every = getattr(RN, "progress_every", lambda _n: 200)
+    sizes = (1, 199, 2000, 2001, 15000, 250000)
+    ok("k351: `check` prints at most ~10 progress lines whatever the matter's size, never more often than every 200 "
+       "quotations - they stand before the decision",
+       all(every(n) >= 200 and n // every(n) <= 10 for n in sizes), [(n, every(n)) for n in sizes])
 
 
 def suite_k330c_labels(tmp):
@@ -32544,6 +32778,7 @@ def main():
         suite_k332_close_scope(tmp)
         suite_k317_rules_first(tmp)
         suite_k346_advice_where_read(tmp)
+        suite_k351_console_first(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)

@@ -63,6 +63,9 @@ Every quotation below has been **opened in the primary source by a person** and 
 > reported as NOT FOUND - a false alarm produced by the tool's own template. Measured on the first
 > real run.
 > 4. Run `krokai check` before anything is filed, and read every flag rather than binning it.
+> 5. The cells of an entry (its weight, Verified, Used in) record what a person saw on that day:
+>    display, not a verdict. The verdict is the next `krokai check` or `krokai appendix`, which
+>    re-reads each source as it stands on disk now.
 
 Weight legend: 🟢 primary text, personally verified · 🟡 my inference, or a quotation with a
 caveat · 🔴 not personally verified - open the source before this goes anywhere.

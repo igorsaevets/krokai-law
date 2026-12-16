@@ -10,11 +10,14 @@ import bisect
 import builtins
 import codecs
 import collections
+import contextlib
+import functools
 import hashlib
 import html
 import importlib.util
 import io
 import json
+import logging
 import os
 import re
 import tempfile
@@ -328,6 +331,72 @@ _OCR_SAID = set()       # K007: broken-font files whose «OCR cannot run» line 
 # source IS on disk … and these words are not in it» - the loudest fabrication sentence the tool prints.
 _CIPHER = {}
 
+# 🔴 K351 (2026-12-16): a PDF library's own log goes to a file beside REPORT.md, never to the console. pypdf reports a
+# font's broken character map it worked around («Got invalid hex string», «Skipping broken line») through Python's
+# logging; with no handler configured, Python prints every record to stderr. A real petition's `check` (a field study,
+# 2026-12) printed over a thousand such lines before its decision - a library's notes, not a krokai finding, enough to push
+# the decision out of what an agent's harness shows of a long output. krokai names a file it could not read itself
+# (NOT READ - K109 / K089b); what a library logged while reading is counted per file and kept in ENGINE_LOG_FILE.
+ENGINE_LOGGERS = ("pypdf",)
+ENGINE_LOG_FILE = "pdf-library-messages.log"
+_READING = []           # K351: the file a reader below is reading now - names the file of each library message
+
+
+class EngineMessages(logging.Handler):
+    """K351: the PDF libraries' log records (ENGINE_LOGGERS) while krokai reads - a count, the count per file, and the
+    lines themselves (file, logger, message) up to KEEP."""
+    KEEP = 20000
+
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.count, self.by_file, self.lines = 0, collections.Counter(), []
+
+    def emit(self, record):
+        try:
+            msg = record.getMessage()
+        except Exception:                       # noqa: BLE001 - a malformed record must never stop a read
+            msg = str(record.msg)
+        f = _READING[-1] if _READING else ""
+        self.count += 1
+        self.by_file[f] += 1
+        if len(self.lines) < self.KEEP:
+            self.lines.append((f, record.name, " ".join(str(msg).split())))
+
+    def summary(self):
+        """{count, by_file: {path or "": n}, lines: [(path or "", logger, message)]} - most messages first."""
+        return {"count": self.count, "by_file": dict(self.by_file.most_common()), "lines": list(self.lines)}
+
+
+@contextlib.contextmanager
+def engine_messages():
+    """K351: the PDF libraries' log records go into an EngineMessages for the duration - off the console, where Python's
+    last-resort handler prints each one to stderr. Each logger's handlers and `propagate` come back as they were."""
+    h = EngineMessages()
+    saved = []
+    for name in ENGINE_LOGGERS:
+        lg = logging.getLogger(name)
+        saved.append((lg, lg.propagate))
+        lg.addHandler(h)
+        lg.propagate = False
+    try:
+        yield h
+    finally:
+        for lg, prop in saved:
+            lg.removeHandler(h)
+            lg.propagate = prop
+
+
+def _names_file(fn):
+    """K351: while `fn(path, ...)` reads, a PDF library's message names `path` (EngineMessages)."""
+    @functools.wraps(fn)
+    def wrapper(path, *args, **kwargs):
+        _READING.append(path)
+        try:
+            return fn(path, *args, **kwargs)
+        finally:
+            _READING.pop()
+    return wrapper
+
 
 def cipher_kept(path):
     """K089b: (why, do) when the last read of `path` kept a broken font's cipher; None otherwise."""
@@ -558,6 +627,7 @@ def page_check(facts, at):
     return ends, ""
 
 
+@_names_file
 def _measure_pages(path, at):
     """K018: the pages of a PDF whose text cache was written before the pages file existed:
     re-read it page by page and keep the first engine whose pages add up to `at`. PyMuPDF first -
@@ -636,6 +706,7 @@ def page_table_facts(path, at, cache_dir=None):
     return ends, "", got
 
 
+@_names_file
 def _measure_layer(path):
     """The count for a file whose text came from the cache (written by an older version) or was
     never read in this run. PyMuPDF first - 4.7 s against pypdf's 30 s on the measured 101 files."""
@@ -952,6 +1023,7 @@ def _form_values_fitz(path):
     return "[FORM FIELDS: %d filled]\n" % len(out) + "\n".join(out)
 
 
+@_names_file
 def _form_values(path):
     """`field name = value` for every FILLED field of an AcroForm PDF. Empty string if none.
 
@@ -1433,6 +1505,7 @@ def _choose_extraction(primary, alt):
     return primary, ""
 
 
+@_names_file
 def read_pdf(path, cache_dir=None):
     """Extract with **both** available engines and keep the one that did not break words apart.
 
@@ -2342,6 +2415,7 @@ def _pdf_facts(path, cache_dir):
     return form, pages
 
 
+@_names_file
 def _page_count(path):
     """Page count from whichever engine answers. 0 when neither does, which disables the rate test
     rather than inventing a denominator."""

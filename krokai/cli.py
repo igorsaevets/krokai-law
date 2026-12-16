@@ -309,7 +309,7 @@ def cmd_labels(a):
 def cmd_check(a):
     from .config import load
     from .run import (scan_matter, print_summary, write_report, print_not_examined, print_markers,
-                     print_editions, advice_line, CHECK_START)
+                     print_editions, CHECK_START)
 
     cfg = load(a.dir)
     from . import checkrecord, decision
@@ -320,13 +320,44 @@ def cmd_check(a):
         print("🔴 %s" % why)
         checkrecord.write(cfg.root, only=a.only, tiers=a.tiers, stopped=why)
         return 2
-    print(CHECK_START)                          # K346: where the decision and the advice stand - for a reader of the start
+    print(CHECK_START)                          # K346 / K351: where the decision and the advice stand - line 1
     for kind, p in cfg.missing_paths():
         print("🔴 configured %s folder does not exist: %s" % (kind, p))
     from .precedent import print_saved_outside
-    print_saved_outside(cfg)                    # K232: decisions an older fetch-precedent left outside «sources»
-    res = scan_matter(cfg, only=a.only, tiers=a.tiers, quiet=a.quiet)
+    from .readers import engine_messages
+    from .run import HeldOutput, decision_block, pdf_library_record, DETAILS_HEAD
+    # 🔴 K351: everything the run prints while it reads is HELD and printed after the decision, as the details (the
+    # reading and progress lines also go out at once); a PDF library's own log goes to a file, never to the console.
+    # Measured on a real petition (a field study, 2026-12): tens of thousands of characters, the decision in the last
+    # lines - the part of a long output an agent's harness never shows when `check` exits nonzero (run.CHECK_START).
+    held = HeldOutput(sys.stdout)
+    with held.hold(), engine_messages() as eng:
+        print_saved_outside(cfg)                # K232: decisions an older fetch-precedent left outside «sources»
+        res = scan_matter(cfg, only=a.only, tiers=a.tiers, quiet=a.quiet)
+        if res is not None:
+            res["pdf_library"] = pdf_library_record(eng.summary(), cfg.root)          # K351: counted, kept for a file
+            # K023: what was NOT examined, before the verdicts - informational, never in the exit code.
+            print_not_examined(res)
+            # K027: gap / conflict markers and the ones that vanished - never in this exit code either.
+            print_markers(res)
+            from .placeholders import print_block as print_placeholders
+            print_placeholders(res.get("placeholders"))  # K052: unfilled template placeholders - never in this exit code
+            print_editions(res)                         # K028
+            from .eoir import print_block
+            print_block(res.get("decisions"))           # K043b: I&N citations vs EOIR's lists - never in the exit code
+            from .courtlistener import check_pass
+            check_pass(a, cfg, res)                     # K043c: federal reporter citations - opt-in network; never in it
+            from .currency import check_pass as currency_pass
+            currency_pass(a, cfg, res)                  # K193b: eCFR's changes after your copy - opt-in network
+            from .aao import check_pass as aao_pass
+            aao_pass(a, cfg, res)                       # K042b: AAO non-precedent decisions - opt-in network
+            from .pmhistory import check_pass as pmh_pass
+            pmh_pass(a, cfg, res)                       # K044b: the Policy Manual history - opt-in network
+            print_summary(res, cfg["language"])
     if res is None:
+        rest = held.text(unseen=True)           # K351: what the reading printed and did not show at once
+        if rest.strip():
+            print(rest)
         from .run import empty_tail
         for ln in empty_tail(cfg):              # K398: the law to fetch, the exhibits, then the decision - last
             print(ln)
@@ -334,24 +365,6 @@ def cmd_check(a):
         checkrecord.write(cfg.root, only=a.only, tiers=a.tiers,
                           stopped="the corpus is EMPTY - no source to compare a quotation with")
         return 2
-    # K023: what was NOT examined, before the verdicts - informational, never in the exit code.
-    print_not_examined(res)
-    # K027: gap / conflict markers and the ones that vanished - never in this exit code either.
-    print_markers(res)
-    from .placeholders import print_block as print_placeholders
-    print_placeholders(res.get("placeholders"))  # K052: unfilled template placeholders - never in this exit code
-    print_editions(res)                         # K028
-    from .eoir import print_block
-    print_block(res.get("decisions"))           # K043b: I&N citations vs EOIR's lists - never in the exit code
-    from .courtlistener import check_pass
-    check_pass(a, cfg, res)                     # K043c: federal reporter citations - opt-in network; never in the exit code
-    from .currency import check_pass as currency_pass
-    currency_pass(a, cfg, res)                  # K193b: eCFR's changes after your copy - opt-in network; never in it either
-    from .aao import check_pass as aao_pass
-    aao_pass(a, cfg, res)                       # K042b: AAO non-precedent decisions - opt-in network; never in it either
-    from .pmhistory import check_pass as pmh_pass
-    pmh_pass(a, cfg, res)                       # K044b: the Policy Manual history - opt-in network; never in it either
-    print_summary(res, cfg["language"])
     # K226b: ONE decision of what blocks (krokai/decision.py) - the exit code below, REPORT.md's head, result.json and
     # the record `close` reads; the other profile's line is printed too, so the filing decision reaches every run.
     # 🔴 K332 (Codex F13, re-measured by K331): `--strict-address` exited 5 AFTER the report and the record were written
@@ -363,15 +376,19 @@ def cmd_check(a):
         sa = {"asked": True, "missing": sum(1 for r in res["rows"] if _tier_of(r) in ("A", "B") and (
             r.get("address") or {}).get("status") in ("NO_NEARBY_CITATION", "ADDRESS_NOT_IN_CORPUS"))}
     res["decision"] = dec = decision.both(res, profile, strict_address=sa)
-    for ln in decision.console_lines(dec):
+    # 🔴 K351: the decision, what to do about each count and the advisory index FIRST - inside the first ~2 000
+    # characters, the one part of a long output every harness shows - then the details, then the same block LAST, where
+    # an agent reading the output through `tail` meets it (K346: the field study's agent read it through `tail`). The
+    # words come from `decision.DO` and from the advisory lines `print_summary` kept - result.json and REPORT.md print
+    # the same.
+    for ln in decision_block(dec, res, "below"):
         print(ln)
-    # 🔴 K346: what to do about each count, then which advisory lines stand above - in the last lines of the output,
-    # where an agent reading it through `tail` meets them (the field study's agent read it through `tail`; on a real
-    # petition a long list stood between the advisories and the end). The words come from `decision.DO`
-    # and from the advisory lines `print_summary` kept - result.json and REPORT.md print the same.
-    for ln in decision.do_lines(dec) + [advice_line(res.get("advice"))]:
-        if ln:
-            print(ln)
+    details = held.text()
+    if details.strip():
+        print("\n" + DETAILS_HEAD)
+        print(details)
+    for ln in decision_block(dec, res, "above"):
+        print(ln)
     # K226b: to the second - two checks in one minute wrote one folder, the second over the first
     out = a.out or os.path.join(cfg.root, "reports",
                                 "check-" + __import__("time").strftime("%Y-%m-%d-%H%M%S"))

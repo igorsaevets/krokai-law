@@ -23,6 +23,7 @@ keep up with names. So the generator **stamps what it writes** and the walker re
 from __future__ import annotations
 
 import bisect
+import contextlib
 import io
 import json
 import os
@@ -49,7 +50,7 @@ from . import pincite as pin_mod
 from . import pmhistory as pmh_mod
 from . import subsections as sub_mod
 from . import currency as cur_mod
-from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW
+from .readers import read_any, unread_reason, WORD_XML_EXT, OCR_CHECK, ocr_pages_cell, ocr_label, PICTURE_ADVICE, picture_pages_cell, OCR_HOW, ENGINE_LOG_FILE
 from .verdicts import ORDER, DANGEROUS, CLEAN, UNCHECKABLE, MEANING, MARK, label, meaning
 from .verify import check, copies_check, left_out, page_of, split_join, zone_of
 from .workspace import blank_block, held_in_letter, note_lines as petition_lines
@@ -60,7 +61,7 @@ __all__ = ["scan_matter", "write_report", "print_not_examined", "print_markers",
 
 # K194 (2026-12-10): the tool-output stamp and its head window live in `sentinel` - a module that imports nothing - with
 # the R77 and rename incidents behind them; re-exported here (`__all__`) for every caller that imports them from `run`.
-from .sentinel import SENTINEL, SENTINEL_HEAD, SENTINELS
+from .sentinel import SENTINEL, SENTINEL_HEAD, SENTINELS, QUOTED_IS_DATA, REPORT_IS_RECORD
 # K194 (2026-12-10): which files are drafts and how one is read live in `drafts` - TARGET_EXT, WALK_EXT, TIER_D, the
 # K109 reader, the tool-output test, the K225 / K266b walk - with their incidents; re-exported here under the old
 # names. K109: OTHER_DOC_EXT are documents a drafter may file that `check` does not read at all (scan_matter says why
@@ -508,6 +509,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     keymap = addr_mod.KeyMap(corpus, packs)
     rows = []
     t1 = time.time()
+    step = progress_every(len(uniq))
     for i, (_k, rec) in enumerate(sorted(uniq.items()), 1):
         verdict, where, detail = check(rec["quote"], corpus)
         near = sorted({c for s in rec["sites"] for c in s["near"]})
@@ -565,7 +567,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                      "copies": copies})
         if pin:
             rows[-1]["pin"] = pin
-        if not quiet and i % 200 == 0:
+        if not quiet and i % step == 0:
             printer("   ...%d/%d (%.0f s)" % (i, len(uniq), time.time() - t1))
 
     def fold_one(text, v, w, d, pieces):                         # K097: the address layer, joined
@@ -1392,14 +1394,140 @@ def _copies_md(res, cap=60):
 
 
 ADVICE_HEAD = "What to do"                    # K346: REPORT.md's section of the console's advisory lines
-# K346: the first line `check` prints. Claude Code shows a command's output past ~30 000 characters as a file path and
-# a preview of its first 2 000 characters (code.claude.com/docs/en/tools-reference, «Output limits», read 2026-12-13), and
-# a real petition's `check` ran past that limit (field study, 2026-12) - an agent that sees only
-# the start learns here where the decision and the advice stand.
-CHECK_START = ("krokai check - the decision and what to do stand at the END of this output, and in result.json "
-               "«decision» and «advice» (REPORT.md «Decision» and «%s»)" % ADVICE_HEAD)
+# 🔴 K351 (2026-12-16): the decision FIRST - right after the few lines that say what the run reads - then the details,
+# then the decision again. K346 put the decision and what to do in the LAST lines and said so in the first; a real
+# petition's `check` printed tens of thousands of characters (a field study, 2026-12). What an agent's harness shows of
+# a long output, Claude Code (code.claude.com/docs/en/tools-reference, «Output limits», read 2026-12-16, and measured
+# on 2.1.335 with numbered lines): exit 0 past ~30 000 characters -> a file path and the first ~2 000 characters; a
+# NONZERO exit past ~10 000 -> the first ~5 000 and the last ~5 000 characters of the first 30 000, and no file path -
+# nothing after character 30 000 reaches the model. `check` exits nonzero whenever it gates (the filing profile a
+# petition matter starts with, `--strict`, `--filing`), so on a long run the end of the output is the one part that is
+# never shown. The first ~2 000 characters are shown in every case: the decision stands there.
+CHECK_START = ("krokai check - the decision and what to do print right after the reading lines below, then the details, "
+               "then the decision again at the end; result.json «decision» and «advice» and REPORT.md «Decision» and "
+               "«%s» hold the same" % ADVICE_HEAD)
+DETAILS_HEAD = ("details - what this run read and named, in the order it found them (the decision above stands again "
+                "after them):")
+
+
+class HeldOutput(io.TextIOBase):
+    """K351: `check`'s console while it reads the matter (see CHECK_START). Every line is kept and printed AFTER the
+    decision, as the details; the reading lines (citation packs, corpus, targets, the exhibits each pass reads) also go
+    out at once and the progress lines only at once - a person watching a long run sees it move, and nothing long
+    stands before the decision (measured on copies of two real petitions, K351b: well inside the first 2 000
+    characters)."""
+    LIVE = ("citation packs:", "corpus:", "targets:", "exhibits:")
+    PROGRESS = re.compile(r"^\s+\.\.\.\d+/\d+ \(\d+ s\)$")
+    encoding = "utf-8"
+
+    def __init__(self, live):
+        super().__init__()
+        self.live, self.kept, self.shown, self._part = live, [], set(), ""
+
+    def writable(self):
+        return True
+
+    def write(self, s):
+        self._part += s
+        while "\n" in self._part:
+            line, self._part = self._part.split("\n", 1)
+            progress = bool(self.PROGRESS.match(line))
+            if progress or line.startswith(self.LIVE):
+                self.live.write(line + "\n")
+                self.live.flush()
+                if not progress:
+                    self.shown.add(len(self.kept))
+            if not progress:
+                self.kept.append(line)
+        return len(s)
+
+    def text(self, unseen=False):
+        """The kept lines (`unseen`: only those that did not go out at once)."""
+        kept = [ln for i, ln in enumerate(self.kept) if not (unseen and i in self.shown)]
+        return "\n".join(kept + ([self._part] if self._part else []))
+
+    @contextlib.contextmanager
+    def hold(self):
+        """stdout comes here for the duration; on an exception (a crash, Ctrl+C) the kept lines that did not go out at
+        once are printed before it travels on - nothing read is lost, nothing is printed twice."""
+        try:
+            with contextlib.redirect_stdout(self):
+                yield self
+        except BaseException:
+            rest = self.text(unseen=True)
+            if rest.strip():
+                self.live.write(rest + "\n")
+                self.live.flush()
+            raise
+
+
+def progress_every(n):
+    """K351: the number of quotations between two progress lines of `check` - at most ~10 lines whatever the matter's
+    size, never more often than every 200. They go out before the decision (HeldOutput); one line every 200 quotations
+    grows with the matter and would push the decision past the first 2 000 characters of a matter a few times the size
+    of the real petitions measured (a field study, 2026-12)."""
+    return max(200, -(-int(n) // 10))
+
+
+def decision_block(dec, res, where):
+    """K351: the decision lines, what to do about each count and the index of the advisory lines - printed right after
+    the reading lines and again at the end (`where`: «below» at the head, «above» at the end)."""
+    return [ln for ln in decision_mod.console_lines(dec) + decision_mod.do_lines(dec)
+            + [advice_line(res.get("advice"), where=where)] if ln]
+
+
+def pdf_library_record(summary, root):
+    """K351: what the PDF libraries logged while this run read (readers.engine_messages) - {count, by_file, lines, file}
+    with each file relative to the matter; «lines» feed readers.ENGINE_LOG_FILE beside REPORT.md, never result.json."""
+    def rel(p):
+        if not p:
+            return ""
+        try:
+            return os.path.relpath(p, root)
+        except ValueError:                      # another drive (E-1098)
+            return p
+    s = summary or {}
+    return {"count": int(s.get("count") or 0),
+            "by_file": {rel(p): n for p, n in (s.get("by_file") or {}).items()},
+            "lines": [(rel(p), name, msg) for p, name, msg in s.get("lines") or ()],
+            "file": ENGINE_LOG_FILE}
+
+
+def pdf_library_line(rec):
+    """K351: the one console line (an «ℹ» advisory) for what the PDF libraries logged - never the messages themselves."""
+    rec = rec or {}
+    if not rec.get("count"):
+        return ""
+    named = [(f, n) for f, n in (rec.get("by_file") or {}).items() if f]
+    most = " (the most: %s, %d)" % named[0] if named else ""
+    return ("ℹ PDF LIBRARY MESSAGES: the PDF library logged %d message(s) while this run read %d file(s)%s - its own "
+            "notes on fonts and streams it worked around, not a krokai finding; a file krokai could not read is named "
+            "NOT READ. Each one per file in %s beside REPORT.md."
+            % (rec["count"], len(named), most, rec.get("file") or ENGINE_LOG_FILE))
+
+
+def write_pdf_library_log(rec, out_dir):
+    """K351: readers.ENGINE_LOG_FILE in the report folder - the count per file, then every message kept; None when the
+    libraries logged nothing (no file is written)."""
+    rec = rec or {}
+    if not rec.get("count"):
+        return None
+    lines = ["# What the PDF libraries logged while `krokai check` read this matter - their own messages, not krokai's",
+             "# findings. %d message(s); per file, most first:" % rec["count"]]
+    lines += ["#   %6d  %s" % (n, f or "(a file not named)") for f, n in (rec.get("by_file") or {}).items()]
+    kept = rec.get("lines") or []
+    if len(kept) < rec["count"]:
+        lines.append("# the first %d messages follow (file, logger, message)" % len(kept))
+    lines += ["%s\t%s\t%s" % (f or "-", name, msg) for f, name, msg in kept]
+    path = os.path.join(out_dir, rec.get("file") or ENGINE_LOG_FILE)
+    io.open(path, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
+    return path
+
+
 LEVELS = (("🔴", "red"), ("🟡", "yellow"), ("?", "not checked"), ("ℹ", "info"), ("✅", "ok"))
 KEY_LABEL = {"mixed": "QUOTED BOTH CLEAN AND FLAGGED", "address": "NO_NEARBY_CITATION"}
+MIXED_HEAD = "One provision, two texts"         # REPORT.md's section of the «quoted both CLEAN and FLAGGED» groups
+MIXED_SHOWN = 5                                 # K351: the console prints this many of them; the rest stand in files
 
 
 def _level(line):
@@ -1415,9 +1543,10 @@ def _advice_head(a):
     return KEY_LABEL.get(a["key"]) or (s[:cut] if cut <= 40 else a["key"].replace("_", " ").upper())
 
 
-def advice_line(advice, cap=8):
-    """K346: the one line `check` prints after the decision - which advisory lines stand above it and where they stand
-    word for word, so an agent reading the output's last lines learns they exist."""
+def advice_line(advice, cap=8, where="above"):
+    """K346: the one line `check` prints after the decision - which advisory lines stand in the details and where they
+    stand word for word, so an agent reading only the output's start or its last lines learns they exist (K351: «below»
+    at the head of the output, «above» at its end)."""
     heads, n = [], {}
     for a in advice or ():
         h = _advice_head(a)
@@ -1427,8 +1556,9 @@ def advice_line(advice, cap=8):
     if not heads:
         return ""
     names = ["%s%s" % (h, " (%d lines)" % n[h] if n[h] > 1 else "") for h in heads]
-    return ("advisory lines above, word for word in result.json «advice» and REPORT.md «%s»: %s%s"
-            % (ADVICE_HEAD, " · ".join(names[:cap]), " and %d more" % (len(names) - cap) if len(names) > cap else ""))
+    return ("advisory lines %s, word for word in result.json «advice» and REPORT.md «%s»: %s%s"
+            % (where, ADVICE_HEAD, " · ".join(names[:cap]), " and %d more" % (len(names) - cap) if len(names) > cap
+               else ""))
 
 
 def advice_md(res):
@@ -1450,8 +1580,9 @@ def print_summary(res, lang="en", printer=print):
     # after them pushed them out of the tail it read.
     advice = res["advice"] = []
 
-    def say(key, line):
-        printer(line)
+    def say(key, line, show=True):
+        if show:                                # K351: a long family prints its first lines - every one is kept
+            printer(line)
         advice.append({"key": key, "level": _level(line), "text": line.strip()})
     printer("\n%-25s %7s %7s %7s %7s" % ("verdict", "A filed", "B guides", "C research", "D tool"))
     for s in ORDER:
@@ -1579,12 +1710,24 @@ def print_summary(res, lang="en", printer=print):
     if cc["confirmed"]:
         say("copies", "✅ SECOND COPY, tiers A+B: %d quotation(s) read the same way in every copy of their "
                 "source." % cc["confirmed"])
+    pl = pdf_library_line(res.get("pdf_library"))      # K351: the PDF libraries' own messages - a file, never the console
+    if pl:
+        say("pdf_library", pl)
 
-    for lbl, clean, flagged in res.get("mixed") or []:
+    # 🔴 K351: the console prints the first MIXED_SHOWN of these word for word and one line for the rest; result.json
+    # «advice», REPORT.md «What to do» and REPORT.md «One provision, two texts» keep every one. Measured on copies of
+    # two real petitions (K351b, 2026-12-16): this family ran to dozens of lines, each repeating one sentence - about
+    # half of what the console printed once the PDF library's log went to its file.
+    mixed = res.get("mixed") or []
+    for i, (lbl, clean, flagged) in enumerate(mixed):
         say("mixed", "🔴 %s is quoted both CLEAN (%d) and FLAGGED (%d) in this matter - the flagged "
                 "copies are the same provision. Fix EVERY occurrence, not the first: measured, a "
                 "correction landed in a memo body and missed the exhibit caption below it."
-                % (lbl, len(clean), len(flagged)))
+                % (lbl, len(clean), len(flagged)), show=i < MIXED_SHOWN)
+    if len(mixed) > MIXED_SHOWN:
+        printer("   ... and %d more quoted both CLEAN and FLAGGED - each one word for word in result.json «advice» and "
+                "REPORT.md «%s», their quotations side by side in REPORT.md «%s»"
+                % (len(mixed) - MIXED_SHOWN, ADVICE_HEAD, MIXED_HEAD))
 
     astat = {}
     for r in res["rows"]:
@@ -1661,6 +1804,7 @@ def write_report(res, cfg, out_dir, lang="en"):
         "<!-- %s : generated by `krokai check`. Not a primary source and not our argument: "
         "quotations from this file must never be counted in tier A or B. -->" % SENTINEL,
         "# Citation check", "",
+        REPORT_IS_RECORD + " " + QUOTED_IS_DATA, "",                # K413: the record, and quoted text is data
         # K114 (G4): every round names its grader - after an upgrade two rounds of one matter can
         # differ, and before this line nothing on the page said the grader had changed. K226b: and its BUILD - a clone
         # of unreleased code said the version of the release before it.
@@ -1747,7 +1891,7 @@ def write_report(res, cfg, out_dir, lang="en"):
         md += [""]
 
     if res.get("mixed"):
-        md += ["## 🔴 One provision, two texts", "",
+        md += ["## 🔴 %s" % MIXED_HEAD, "",
                "The same provision is quoted both clean and flagged somewhere in this matter. "
                "These pairs are invisible in a per-quotation list - the two copies can sit pages "
                "or files apart - and the measured way this happens is a correction applied to one "
@@ -1815,6 +1959,7 @@ def write_report(res, cfg, out_dir, lang="en"):
 
     report_md = os.path.join(out_dir, "REPORT.md")
     io.open(report_md, "w", encoding="utf-8", newline="\n").write("\n".join(md))
+    write_pdf_library_log(res.get("pdf_library"), out_dir)         # K351: beside REPORT.md, never on the console
 
     shas = res.get("draft_sha256") or {}
     payload = {"generated_by": SENTINEL,
@@ -1866,6 +2011,8 @@ def write_report(res, cfg, out_dir, lang="en"):
                                   "of": f["pages"], "why": {str(n): w for n, w in f["flagged"]}}
                                  for p, f in pics],
                "copies": {k: v for k, v in copy_counts(res).items() if k != "rows"},
+               # K351: what the PDF libraries logged while reading - counts here, the messages in their own file
+               "pdf_library": {k: v for k, v in (res.get("pdf_library") or {}).items() if k != "lines"},
                # K046: every [F-nnn] reference of the drafts, graded against the fact bank
                "facts": (res.get("facts") or {}).get("refs") or [],
                "seconds": res["seconds"]}

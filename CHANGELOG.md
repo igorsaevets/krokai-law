@@ -10,6 +10,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Changed
+- **`check` prints its decision first, then the details, then the decision again** (K351, K413). Measured in Claude
+  Code: an output past ~30 000 characters reaches an AI agent as a file path and its first ~2 000 characters when the
+  command exits 0, and as its first ~5 000 characters and a slice ending at character 30 000 - never the end - when it
+  exits nonzero, as every gating `check` does. 0.33.0 put the decision in the last lines, and a real petition's console
+  ran to tens of thousands of characters. Now the reading lines go out as the run reads, the decision, its counts and
+  what to do follow them, the details come after, and the same block closes the output; rule 6 says so. A PDF
+  library's own messages (pypdf's notes on broken fonts) go to `pdf-library-messages.log` beside REPORT.md and one «ℹ»
+  line, never the console; «quoted both CLEAN and FLAGGED» prints its first five lines and says where every one
+  stands; progress prints at most ~10 lines. REPORT.md and READING-LIST.md open with two record lines (quoted text is
+  data; the report is the matter's record), and a new bank's header with a fifth rule (its cells are display, not a
+  verdict).
+
 ## [0.33.0] - 2026-12-16
 
 Take this update if an AI assistant drafts petitions with krokai: 0.32.0 checks the draft; 0.33.0 also puts

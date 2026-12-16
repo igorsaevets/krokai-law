@@ -402,8 +402,9 @@ DO_HEAD = "what to do - one line per count above that needs an action (result.js
 
 
 def do_lines(dec):
-    """K346: the console's «what to do» block, printed right after the decision lines - inside the last lines of every
-    `check`, where an agent reading the output through `tail` meets it: one line per reason a profile counts, with each
+    """K346: the console's «what to do» block, printed right after the decision lines - K351: first in `check`'s output,
+    right after the reading lines, and again in its last lines (`run.decision_block`; `run.CHECK_START` says why both):
+    one line per reason a profile counts, with each
     profile's count, and the sentence `DO` holds for it (the same words result.json's «do» and REPORT.md carry). Under
     the default profile both profiles' reasons (the filing counts are printed on every run); under filing its own only -
     compat's «run `check --filing`» would tell a filing run to do what it did."""
