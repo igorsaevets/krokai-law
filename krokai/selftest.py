@@ -18675,8 +18675,11 @@ def suite_k089b_not_read(tmp):
     cli("init", m3)
     rc5, oc5 = cli("check", "--dir", m3, "--out", os.path.join(tmp, "k089b-o3"))
     rq5, oq5 = cli("quote", "--dir", m3, s_pdf)
-    ok("k089b: nothing downloaded at all - `check` still says «a path problem», and `quote` now says the same, exit 2",
-       rc5 == 2 and "really a path problem" in oc5 and rq5 == 2 and "really a path problem" in oq5
+    # K398: with every sources folder on disk and empty, the law is what is missing - «a path problem» sent the user to
+    # a path that was right; a missing folder still reads «a path problem» (suite_k398_first_walk pins it).
+    ok("k089b: nothing downloaded at all - `check` and `quote` say no law file is on disk yet, never «a path problem», "
+       "exit 2", rc5 == 2 and "no law file on disk yet - nothing was compared" in oc5 and rq5 == 2
+       and "no law file on disk yet - nothing was compared" in oq5 and "path problem" not in oc5 + oq5
        and nf_meaning not in oq5, "rc=%s/%s %s" % (rc5, rq5, oq5[-400:]))
 
     # A kept cipher: the record `read_pdf` writes is stubbed (a bare leg cannot read a PDF at all); its own write is
@@ -20674,7 +20677,7 @@ def suite_k266c_petition_selection(tmp):
         rc2, out2 = run(["petition", "status", "--dir", root])
         rc3, out3 = run(["petition", "assemble", "--dir", root])
         return (rc == 0 and m["category"] == "eb1a" and m["order"] == [] and m["letter"] ==
-                "case/petition/eb1a-letter.md" and not os.path.isdir(pdir(root, "sections")) and rc2 == 0
+                "case/petition/eb1a-letter.md" and not os.path.isdir(pdir(root, "sections")) and rc2 == 1
                 and "no section yet" in out2 and "0 of 10 - at least 3" in out2 and rc3 == 1
                 and "no section yet" in out3 and not os.path.exists(pdir(root, "eb1a-letter.md"))), (rc, rc2, rc3, out3)
     pin("init: the manifest with an empty order, no section file; status reads it; assemble refuses «no section yet»",
@@ -20716,7 +20719,7 @@ def suite_k266c_petition_selection(tmp):
         rc2, out2 = run(["petition", "status", "awards", "--dir", root])
         words = "Invented criterion i asks for documentation of fixture item i"
         sec = rb(pdir(root, "sections", "01-awards.md")).decode("utf-8")
-        return (rc == 0 and "no bank entry FOR US" in out and rb_ == 0 and "VERIFIED" in outb and rc2 == 0
+        return (rc == 1 and "no bank entry FOR US" in out and rb_ == 0 and "VERIFIED" in outb and rc2 == 1
                 and "§P-1 · for us" in out2 and words in out2 and "> (i) " + words in out2 and words not in sec
                 and "no bank entry FOR US" not in out2), (out[-600:], outb[-400:], out2[-600:])
     pin("status <criterion>: no entry -> a READY bank add (its own search: --to-nth where the end repeats) that banks "
@@ -20752,7 +20755,7 @@ def suite_k266c_petition_selection(tmp):
 
     def missing():
         rc, out = run(["petition", "status", "--dir", st["s"]])
-        return (rc == 0 and "🔴 prong-3 (Balance favors the waiver): argued in no section" in out
+        return (rc == 1 and "🔴 prong-3 (Balance favors the waiver): argued in no section" in out
                 and "🔴 base (Base eligibility): argued in no section" in out
                 and "only for the exceptional-ability base route" in out
                 and "sections that argue no criterion: %s, %s" % (st["names"][0], st["names"][2]) in out), out[-900:]
@@ -20803,7 +20806,7 @@ def suite_k266c_petition_selection(tmp):
         with open(p, "wb") as fh:
             fh.write(b"<!-- krokai:section\nargue: prong-3\n-->\n" + rb(p))
         rc, out = run(["petition", "status", "--dir", root])
-        return rc == 0 and "unknown key «argue»" in out and "🔴 prong-3" in out, out[-700:]
+        return rc == 1 and "unknown key «argue»" in out and "🔴 prong-3" in out, out[-700:]
     pin("a typo'd key is named 🔴 - it declares nothing", typo)
 
 
@@ -21916,7 +21919,7 @@ def suite_k271b_salary_comparisons(tmp):
     s1_line = (io.open(sec, encoding="utf-8").read().split("\n").index(s1) + 1) if os.path.isfile(sec) else 0
     chk("k271b: `petition status high-salary` lists the comparisons of its sections, side by side - at the file's "
         "line, the SOC code first",
-        lambda: (rcc == 0 and rcs == 0 and "salary comparisons in its section(s): 1" in logs_
+        lambda: (rcc == 0 and rcs == 1 and "salary comparisons in its section(s): 1" in logs_
                  and "01-high-salary.md:%d  F-001 own | F-002 benchmark" % s1_line in logs_ and "<- differ" in logs_
                  and "SOC 99-9911 · Lattice" in logs_, (rcc, s1_line, logc[-300:], logs_[-900:])))
     rcj, logj = kro("petition", "choose", "judging", "--evidence", "F-003", at=pet)
@@ -21926,7 +21929,7 @@ def suite_k271b_salary_comparisons(tmp):
                 fh.write("\n" + s1 + "\n")
     rcj2, logj2 = kro("petition", "status", "judging", at=pet)
     chk("k271c: `petition status` of a criterion whose data names no salary comparison prints none - though its "
-        "section holds one", lambda: (rcj == 0 and rcj2 == 0 and "judging" in logj2 and s1[:40] in io.open(
+        "section holds one", lambda: (rcj == 0 and rcj2 == 1 and "judging" in logj2 and s1[:40] in io.open(
             os.path.join(os.path.dirname(sec), next(f for f in os.listdir(os.path.dirname(sec)) if "judging" in f)),
             encoding="utf-8").read() and "salary comparisons" not in logj2, (rcj, logj[-300:], logj2[-600:])))
     from krokai import protocol as PR
@@ -25620,7 +25623,7 @@ def suite_k376_published_material_slots(tmp):
         lambda: (sl1 and not _re.search(r"\b(major|met|sufficient)\b", sl1 + sl2 + pre[1][pre[1].find("evidence slots"):]
                                         + pm[pm.find("Evidence slots"):], _re.I), ""))
     chk("k376: the overview lists the slot lines under «before filing» as 🟡 only - a slot never gates close --filing",
-        lambda: (rc2 == 0 and "🟡 published-material: F-002 (A-2): no author banked" in ov
+        lambda: (rc2 == 1 and "🟡 published-material: F-002 (A-2): no author banked" in ov
                  and not _re.search(r"🔴 published-material: (F-0|Riverside|Lakeside|no item)", ov), ov[-1500:]))
     chk("k376: one fact may serve several criteria - F-002 names original-contributions too, and that criterion's "
         "status lists it", lambda: ("facts banked for it (their «Criterion» names it): F-002" in oc, oc[-500:]))
@@ -29656,6 +29659,14 @@ def suite_k332_close_scope(tmp):
             'applicant establishes eligibility at the time of filing."\n')
     bare = '"No application for adjustment of status shall be approved unless the applicant establishes eligibility."\n'
 
+    def _k398_compat(m):
+        """K398: `petition init` now writes «decision_profile» «filing»; the compat-default pins below set it back."""
+        p = os.path.join(m, "casefile.json")
+        t = io.open(p, encoding="utf-8").read()
+        assert t.count('"decision_profile": "filing"') == 1, t.count('"decision_profile": "filing"')
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t.replace('"decision_profile": "filing"', '"decision_profile": "compat"'))
+
     def mk(name):
         m = os.path.join(tmp, "k332-" + name)
         rc, out = run("init", m)
@@ -29704,6 +29715,7 @@ def suite_k332_close_scope(tmp):
         ok("k332: init failed - the CLI pins were skipped", False)
         return
     rc0, out0 = run("petition", "init", "eb2-niw", "--dir", m)
+    _k398_compat(m)             # K398: `petition init` sets «filing»; these pins read the compat default close
     rc1, out1 = chk_(m, "--filing")
     rc2, out2 = run("close", "--dir", m, "--filing")
     chk_(m)
@@ -29719,6 +29731,7 @@ def suite_k332_close_scope(tmp):
     m = mk("eb1a")
     w(m, os.path.join("exhibits", "A-1 note.txt"), "A short note about rain on a spring morning in a coastal town.\n")
     run("petition", "init", "eb1a", "--dir", m)
+    _k398_compat(m)             # K398: as above
     for crit in ("awards", "membership", "judging"):
         run("petition", "choose", crit, "--evidence", "A-1", "--dir", m)
     run("petition", "assemble", "--dir", m)
@@ -29729,7 +29742,7 @@ def suite_k332_close_scope(tmp):
     rc3, out3 = run("close", "--dir", m)
     ok("k332: three EB-1A sections declared on one exhibit and never written - status names each red (declared, not "
        "written), close --filing gates on status's reds; the default close lists them as advisory",
-       rs == 0 and outs.count("and holds no text yet - declared, not written") == 3 and rc2 == 1
+       rs == 1 and outs.count("and holds no text yet - declared, not written") == 3 and rc2 == 1
        and "[11] before filing (krokai petition status): 3 red - gated under the filing profile  🔴" in out2
        and "ALL CLEAR" not in out2 and "3 red - advisory here; `krokai close --filing` gates on them  🟡" in out3,
        "%s %s | %s || %s" % (rs, rc2, out2[-500:], out3[-300:]))
@@ -31883,6 +31896,190 @@ def suite_k390b2_request_list(tmp):
         "replace the HTTP library when the package folder runs as a script)", _no_shadow)
 
 
+def suite_k398_first_walk(tmp):
+    """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
+    read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
+    category cites (the fetch lines), what the exhibits wait for, the decision line and what to do - exit 2, nothing
+    graded; «a path problem» only when a sources folder is missing. (b) a bare `check-exhibits` reads the matter's filed
+    documents and exhibit folders from casefile.json. (c) a quotation attached to an exhibit never joins «quoted both
+    CLEAN and FLAGGED» - a law quotation still does. (d) `petition status <criterion>` names the law to fetch under
+    «before filing», never «nothing named here» below it, and exits 1 over a red item, 0 over yellow ones. (e) `close`
+    prints step [6] when it skips it. (f) `petition init` sets the filing profile on a new workspace and says so."""
+    import json
+    import shutil
+    import subprocess as _sp
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k398")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro0(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=repo, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=300)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def kro(root, *args):
+        return kro0(*(list(args) + ["--dir", root]))
+
+    def w(root, rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def last(out, n):
+        return [ln for ln in out.splitlines() if ln.strip()][-n:]
+
+    def profile(root):
+        with io.open(os.path.join(root, "casefile.json"), encoding="utf-8") as fh:
+            return json.load(fh).get("decision_profile")
+
+    reg = ("Documentation of the alien's receipt of lesser nationally or internationally recognized prizes or awards "
+           "for excellence in the field of endeavor")
+    law = ("Title 8 - Aliens and Nationality\nPART 204 - IMMIGRANT PETITIONS\n\n"
+           "§ 204.5 Petitions for employment-based immigrants.\n\n(h) Aliens with extraordinary ability.\n\n"
+           "(3) Initial evidence. A petition for an alien of extraordinary ability must be accompanied by evidence that "
+           "the alien has sustained national or international acclaim. Such evidence shall include evidence of a "
+           "one-time achievement (that is, a major, international recognized award), or at least three of the "
+           "following:\n\n(i) %s;\n\n(ii) Documentation of the alien's membership in associations in the field for "
+           "which classification is sought, which require outstanding achievements of their members;\n" % reg)
+    section = ("<!-- krokai:section\nargues: awards\nevidence: A-1\n-->\n\n## Prizes or awards\n\n"
+               "The certificate states: \"The prize is given once a year to one engineer chosen by a jury of twelve "
+               "independent experts from 340 nominations.\" Exhibit A-1.\n\n"
+               "The regulation asks for \"%s.\" 8 C.F.R. § 204.5(h)(3)(i).\n\n"
+               "The director wrote that she \"is among the small percentage of engineers at the very top of the field "
+               "and has risen above all others.\" Exhibit B-1.\n" % reg)
+
+    def fresh(name):
+        root = os.path.join(base, name)
+        rc, out = kro0("init", root)
+        rp, op = kro(root, "petition", "init", "eb1a")
+        return root, rc, rp, op
+
+    def petition_matter(name, with_law=False, memo=False):
+        root, _rc, _rp, _op = fresh(name)
+        w(root, os.path.join("exhibits", "client-documents", "A-1_Award-certificate.txt"),
+          "NATIONAL PRIZE\n\nThe prize is given once a year to one engineer chosen by a jury of twelve independent "
+          "experts from 340 nominations. The award carries a cash grant.\n")
+        w(root, os.path.join("exhibits", "letters", "B-1_Letter.txt"),
+          "To whom it may concern,\n\nIn my opinion she is among the small percentage of engineers at the very top of "
+          "the field.\n\nSincerely,\nDirector of Systems\n")
+        w(root, os.path.join("case", "petition", "sections", "01-awards.md"), section)
+        mp = os.path.join(root, "case", "petition", "petition.json")
+        with io.open(mp, encoding="utf-8") as fh:
+            m = json.load(fh)
+        m["order"] = [{"file": "01-awards.md", "kind": "criterion"}]
+        with io.open(mp, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(m, fh, ensure_ascii=False, indent=1)
+        if with_law:
+            w(root, os.path.join("law", "8-CFR-204.5.txt"), law)
+        if memo:
+            w(root, os.path.join("case", "memo.md"),
+              "# Memo\n\nThe rule asks for \"Documentation of the alien's receipt of major nationally recognized "
+              "prizes or awards for excellence in the field of endeavor.\" 8 C.F.R. § 204.5(h)(3)(i).\n")
+        return root
+
+    # ---- (f) petition init: the filing profile on a new workspace, said; idempotent; a compat matter is only named
+    f1, rc_i, rc_p, out_p = fresh("fresh")
+    chk("k398 (f): `petition init` on a new matter sets casefile.json «decision_profile» to «filing» and says so - "
+        "`init` alone keeps compat", lambda: (rc_i == 0 and rc_p == 0 and profile(f1) == "filing"
+                                             and "«decision_profile» is now «filing»" in out_p, out_p[-500:]))
+    with io.open(os.path.join(f1, "casefile.json"), "rb") as fh:
+        before = fh.read()
+    rc_p2, out_p2 = kro(f1, "petition", "init", "eb1a")
+    with io.open(os.path.join(f1, "casefile.json"), "rb") as fh:
+        after = fh.read()
+    chk("k398 (f): a second `petition init` changes nothing - the file's bytes stay, no profile line",
+        lambda: (rc_p2 == 0 and "nothing changed" in out_p2 and before == after and "decision_profile" not in out_p2,
+                 out_p2[-300:]))
+    c1 = os.path.join(base, "compat")
+    shutil.copytree(f1, c1)
+    cp = os.path.join(c1, "casefile.json")
+    with io.open(cp, encoding="utf-8") as fh:
+        t = fh.read()
+    with io.open(cp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(t.replace('"decision_profile": "filing"', '"decision_profile": "compat"'))
+    rc_p3, out_p3 = kro(c1, "petition", "init", "eb1a")
+    chk("k398 (f): on a workspace that exists, a compat profile is named (🟡, how to set it) and never rewritten",
+        lambda: (rc_p3 == 0 and "🟡 casefile.json «decision_profile» is «compat»" in out_p3
+                 and profile(c1) == "compat", out_p3[-400:]))
+
+    # ---- (e) close prints [6] when it skips the inventory
+    rc_c, out_c = kro(f1, "close")
+    chk("k398 (e): `close` on a new matter prints step [6] - the bank holds no entry yet - between [5] and [7]",
+        lambda: ("[6] corpus <-> bank: not compared - the bank holds no entry yet" in out_c
+                 and out_c.find("[5]") < out_c.find("[6]") < out_c.find("[7]"), out_c[:900]))
+
+    # ---- (d) petition status: the law to fetch is named under «before filing»; the exit code follows the reds
+    rc_s, out_s = kro(f1, "petition", "status", "awards")
+    chk("k398 (d): `petition status awards` with no law on disk lists the fetch lines AND names them under «before "
+        "filing» - never «nothing named here» below them; 🟡 alone exits 0",
+        lambda: (rc_s == 0 and "the source is not on disk" in out_s
+                 and "🟡 awards: the law its rule cites is not on disk - fetch it" in out_s
+                 and "nothing named here" not in out_s, (rc_s, out_s[-600:])))
+    rc_o, out_o = kro(f1, "petition", "status")
+    chk("k398 (d): `petition status` exits 1 when its «before filing» list holds a 🔴 (no criterion argued yet)",
+        lambda: (rc_o == 1 and "🔴 criteria argued: 0 of 10" in out_o, (rc_o, out_o[-500:])))
+
+    # ---- (a) check with exhibits and a section, no law file: the law to fetch, the exhibits, the decision - last
+    pm = petition_matter("pet")
+    rc_a, out_a = kro(pm, "check")
+    tail2 = last(out_a, 2)
+    chk("k398 (a): `check` on a petition matter with no law file names the law its category cites with a fetch line, "
+        "what the exhibits wait for, and ENDS with the decision and what to do - exit 2, nothing graded",
+        lambda: (rc_a == 2 and "no law file on disk yet - nothing was compared" in out_a and "path problem" not in out_a
+                 and "the law the eb1a petition cites - fetch it" in out_a and "krokai fetch " in out_a
+                 and "evidence: 2 exhibit file(s) on disk" in out_a
+                 and tail2[0].startswith("decision - nothing graded: the corpus holds no law file")
+                 and tail2[1].startswith("what to do - fetch the law above"), (rc_a, out_a[-900:])))
+    ty = os.path.join(base, "typo")
+    kro0("init", ty)
+    shutil.rmtree(os.path.join(ty, "law"))
+    rc_t, out_t = kro(ty, "check")
+    chk("k398 (a): a sources folder that is NOT there still reads «a path problem» - and the run still ends with the "
+        "decision line", lambda: (rc_t == 2 and "really a path problem" in out_t
+                                  and last(out_t, 2)[0].startswith("decision - nothing graded"), out_t[-600:]))
+
+    # ---- (b) check-exhibits reads the matter's own inputs when none is given
+    rc_b, out_b = kro(pm, "check-exhibits")
+    rc_b2, out_b2 = kro0("check-exhibits", "--petition", os.path.join(pm, "case", "petition", "sections"),
+                         "--exhibits", os.path.join(pm, "exhibits"))
+    chk("k398 (b): a bare `check-exhibits` in a matter reads tier A and casefile.json «exhibits» - both exhibits "
+        "matched, as with the two arguments given by hand", lambda: (
+            rc_b == 0 and "read from casefile.json" in out_b and "| Exhibits matched | 2 |" in out_b
+            and rc_b2 == 0 and "| Exhibits matched | 2 |" in out_b2 and "read from casefile.json" not in out_b2,
+            (rc_b, out_b[:500], rc_b2)))
+    rc_b3, out_b3 = kro(f1, "check-exhibits")
+    nowhere = os.path.join(base, "nowhere")
+    os.makedirs(nowhere)
+    rc_b4, out_b4 = kro(nowhere, "check-exhibits")
+    chk("k398 (b): no filed document yet -> 4 (an input is missing) and why; no matter at all -> 2 and how to pass them",
+        lambda: (rc_b3 == 4 and "no filed document in tier A yet" in out_b3 and rc_b4 == 2
+                 and "no casefile.json in this folder or any parent" in out_b4, (rc_b3, out_b3[-300:], rc_b4, out_b4)))
+
+    # ---- (c) «quoted both CLEAN and FLAGGED»: evidence quotations never join; a law quotation still does
+    lm = petition_matter("law", with_law=True)
+    rc_l, out_l = kro(lm, "check")
+    chk("k398 (c): a criterion section (the regulation's words beside evidence attached to Exhibits A-1 / B-1) draws "
+        "no «quoted both CLEAN and FLAGGED» line", lambda: (rc_l in (0, 1, 4) and "is quoted both CLEAN" not in out_l
+                                                           and "corpus: 1 file" in out_l, (rc_l, out_l[-700:])))
+    l2 = petition_matter("law2", with_law=True, memo=True)
+    rc_l2, out_l2 = kro(l2, "check")
+    chk("k398 (c): the same regulation quoted altered in a memo, under its citation, still draws the line - flagged "
+        "once (the memo), never the evidence rows", lambda: (
+            "8 CFR part 204 is quoted both CLEAN (1) and FLAGGED (1)" in out_l2, out_l2[-900:]))
+
+
 def suite_k390_questionnaire(tmp):
     """K390 (2026-12-16): the client questionnaire - every answer between fixed [answer] / [end] lines, a session line
     per conversation (who spoke, who typed, the channel, the day, the language), the base parts from krokai's kit data
@@ -32322,6 +32519,7 @@ def main():
         suite_k376_published_material_slots(tmp)
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
+        suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
         suite_k228b_strict_home(tmp)

@@ -357,6 +357,7 @@ def init(cfg, cid, printer=print):
             return 1
         if have == cid:
             printer("The workspace already argues %s - nothing changed." % cid)
+            _filing_profile(cfg, printer, set_it=False)     # K398: named, never rewritten - «nothing changed» holds
             return 0
         sp.m["category"], sp.m["category_read_on"] = cid, (cat.get("read") or {}).get("on")
         sp.save()
@@ -380,9 +381,51 @@ def init(cfg, cid, printer=print):
     printer("Every criterion is a candidate until a section argues it:")
     for i, _g, lab, _a in known:
         printer("   %-24s %s" % (i, lab))
+    _filing_profile(cfg, printer)
     printer("Next: krokai petition choose <criterion> --evidence <exhibit or fact ids> - a section only for a "
             "criterion with evidence the matter holds; krokai petition status - what is argued and what is missing.")
     return 0
+
+
+# 🔴 K398 (2026-12-16, both Fable reviewers of K397: f52 item 8, f5 section 3): `init` writes «decision_profile»
+# «compat», which decision.py itself calls red by construction for a petition that quotes its evidence (compat asks an
+# evidence quotation of the LAW corpus - 680 of 725 counted rows on real papers); the tool's first advice to every
+# petition matter was to switch profile, and under compat a deliverable kept in tier C still exited 0. A new petition
+# workspace now sets «filing» in casefile.json and says so; a matter without a workspace keeps compat (a law-only memo
+# is not a filing, and hooks / CI of old matters read the old codes). Only the one line `init` wrote is rewritten -
+# never the user's other settings - and the file is read back before it replaces the old one.
+_COMPAT_LINE = '"decision_profile": "compat"'
+
+
+def _filing_profile(cfg, printer, set_it=True):
+    """Set casefile.json «decision_profile» to «filing» when it is «compat» (`set_it`), else name the line to change;
+    returns True when the file was rewritten."""
+    if cfg.get("decision_profile") != "compat":
+        return False
+    path = cfg.path
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        text = None
+    how = ("casefile.json «decision_profile» is «compat» - a petition matter decides by «filing»: an evidence "
+           "quotation goes by its own exhibit, and `check` exits 1 / 3 / 4 while something blocks filing")
+    if not set_it or text is None or text.count(_COMPAT_LINE) != 1:
+        printer("🟡 %s; write \"decision_profile\": \"filing\" there by hand." % how)
+        return False
+    new = text.replace(_COMPAT_LINE, '"decision_profile": "filing"')
+    try:
+        if json.loads(new).get("decision_profile") != "filing":
+            raise ValueError("read back %r" % json.loads(new).get("decision_profile"))
+        W._write(path, new.encode("utf-8"))
+    except (OSError, ValueError) as exc:
+        printer("🟡 %s; it could not be set (%s) - write \"decision_profile\": \"filing\" there by hand." % (how, exc))
+        return False
+    printer("casefile.json: «decision_profile» is now «filing» - every `check` decides by the filing decision: an "
+            "evidence quotation goes by its own exhibit, and the exit code is 1 / 3 / 4 while something blocks filing "
+            "(«compat» there gives the old codes back).")
+    return True
 
 
 # ------------------------------------------------------------------------------------------------ choose
@@ -557,7 +600,8 @@ def status(cfg, criterion=None, printer=print, findings=None):
     """`krokai petition status [<criterion>]` - per criterion: argued or a candidate, the sections arguing it, its
     evidence, its rule's bank entries; the threshold; the prongs; summaries and holistic sections; what is missing
     before filing. With a criterion: its rule's words FROM THE BANK, with the law file's dates, or how to bank them.
-    0 a readable workspace (whatever is missing), 1 manifest problems, 2 no workspace / category / such criterion.
+    0 a readable workspace with no red «before filing» item, 1 a red item (K398) or manifest problems, 2 no workspace /
+    category / such criterion.
     K332: `findings`, a list when given, receives the «before filing» items `(severity, line)` but the letter's own
     state (not assembled, sections changed - `close` [11] names those itself): `close --filing` gates on the red ones,
     ONE home for what status calls red - never a second reading of the printed text."""
@@ -669,7 +713,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
             printer("%s %s" % (sev, line))
         miss += [n for n in notes if n[0] == "🔴"]
     else:
-        _one(cfg, sp, rows[0], packs, printer)
+        miss += [m for m in _one(cfg, sp, rows[0], packs, printer) or () if m not in miss]
     printer("")
     if findings is not None:
         findings.extend(m for m in miss if m not in own_state)
@@ -682,7 +726,10 @@ def status(cfg, criterion=None, printer=print, findings=None):
         printer("before filing: nothing named here - the argument itself is the drafter's to judge")
     if not criterion:
         printer("next: krokai petition status <criterion> - one criterion, with its rule's words from the bank")
-    return 0
+    # 🔴 K398 (2026-12-16, f52 section 3.2): this view exited 0 while it printed a red «before filing» item - the one
+    # command of the walk whose code said «nothing for you» over a 🔴. 1 = read the list and fix, as `close` and `check`
+    # say it; a 🟡 alone (a step to take, not a block) keeps 0.
+    return 1 if any(sev == "🔴" for sev, _line in miss) else 0
 
 
 def _evidence_live(cfg):
@@ -747,10 +794,19 @@ def _one(cfg, sp, row, packs, printer):
                 printer("      law file:%s" % _row_line(r)[1:])
     if not pro:
         printer("   no bank entry FOR US holds its rule's words. Each address, read in your copies:")
-        _how_to_bank(cfg, sp, addrs, packs, printer)
+        fetched = _how_to_bank(cfg, sp, addrs, packs, printer)
+        # 🔴 K398 (2026-12-16, f52 item 4): the view printed «the source is not on disk - ...: krokai fetch ...» and then
+        # «before filing: nothing named here» directly under it - each step this view names stands in «before filing».
+        if fetched:
+            return [("🟡", "%s: the law its rule cites is not on disk - fetch it (the line%s above), then bank its words"
+                     % (i, "" if fetched == 1 else "s"))]
+        if not where:
+            return [("🟡", "%s: no bank entry for its rule - bank its words (above) before a section argues it" % i)]
+    return []
 
 
 def _how_to_bank(cfg, sp, addrs, packs, printer):
+    """Print each address's state and how to bank its words; returns how many «not on disk» fetch lines it printed."""
     from .address import KeyMap
     from .petitions import available, items, load, resolve, sources
     from .run import corpus_for
@@ -761,6 +817,7 @@ def _how_to_bank(cfg, sp, addrs, packs, printer):
     rows = {r["address"]: r for r in resolve(sp.cat, corpus, packs, keymap, root=cfg.root, shipped=shipped)}
     secs = sub._Sections(corpus, keymap)
     fetch = None
+    printed = 0
     for a in addrs:
         r = rows.get(a) or {"state": "not checked", "detail": ""}
         st = r["state"]
@@ -779,6 +836,8 @@ def _how_to_bank(cfg, sp, addrs, packs, printer):
             for s, files, sug in fetch:
                 if not files and sug is not None:
                     printer("     the source is not on disk - %s: %s" % (s, sug.command or sug.note))
+                    printed += 1
+    return printed
 
 
 def _bank_add_command(address, packs, secs, cfg):

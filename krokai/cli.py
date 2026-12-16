@@ -327,6 +327,9 @@ def cmd_check(a):
     print_saved_outside(cfg)                    # K232: decisions an older fetch-precedent left outside «sources»
     res = scan_matter(cfg, only=a.only, tiers=a.tiers, quiet=a.quiet)
     if res is None:
+        from .run import empty_tail
+        for ln in empty_tail(cfg):              # K398: the law to fetch, the exhibits, then the decision - last
+            print(ln)
         # K225: a run that stopped is recorded too - `close` must not read an older run's verdicts as today's.
         checkrecord.write(cfg.root, only=a.only, tiers=a.tiers,
                           stopped="the corpus is EMPTY - no source to compare a quotation with")
@@ -1747,9 +1750,22 @@ def cmd_close(a):
         # on read as ALL CLEAR here. It is read first, whatever the bank holds.
         superseded_paths(cfg.root)
         entries = parse_bank_entries(read_bank(cfg.abs(cfg["bank"])))
-        if entries and controls_pass(printer=lambda s: None):
+        # 🔴 K398 (2026-12-16, K397's review, f52 / f5): with no bank entry, failing controls or an empty corpus this
+        # step printed NOTHING - `close` read [1]..[5], [7].. on a fresh matter and on a petition matter, a step skipped
+        # in silence (K225 fixed the same silence for the exception branch only). Every way out now prints its line.
+        if not entries:
+            print("\n[6] corpus <-> bank: not compared - the bank holds no entry yet (`krokai bank add` writes the "
+                  "first)  OK")
+        elif not controls_pass(printer=lambda s: None):
+            print("\n[6] corpus <-> bank: not compared - the inventory's own controls failed  🟡")
+            print("      `krokai library --bank` runs the same inventory and shows the error.")
+        else:
             corpus = corpus_for(cfg, quiet=True)
-            if corpus.paths:
+            if not corpus.paths:
+                print("\n[6] corpus <-> bank: not compared - no law file on disk (the corpus is empty), so each of "
+                      "the %d bank entr%s has no source  🟡" % (len(entries), "y" if len(entries) == 1 else "ies"))
+                print("      `krokai library --suggest-fetches` prints the download command for each.")
+            else:
                 packs = load_packs(cfg["citation_packs"])
                 inv = corpus_bank_inventory(corpus, entries, packs)
                 verdict = ("OK" if not (inv["unparsed_sources"] or inv["missing_for_bank"])
@@ -2181,10 +2197,59 @@ def cmd_selftest(a):
     return st()
 
 
+def _exhibit_inputs(a):
+    """K398: `--petition` / `--exhibits` left out -> the matter's own: the filed documents `check` reads in tier A (the
+    letter, or the sections it does not hold yet; krokai's bank, queue and register left out) and casefile.json
+    «exhibits». Returns (petition, exhibits, code): code 2 = no matter to read them from, 4 = the matter holds no filed
+    document or no exhibit folder yet - each with its line printed."""
+    petition = a.petition if (a.petition is None or isinstance(a.petition, list)) else [a.petition]
+    exhibits = a.exhibits if (a.exhibits is None or isinstance(a.exhibits, list)) else [a.exhibits]
+    if petition and exhibits:
+        return petition, exhibits, 0
+    from .config import load
+    from .drafts import iter_drafts
+    cfg = load(getattr(a, "dir", None), required=False)
+    if cfg is None:
+        print("check-exhibits: no casefile.json in this folder or any parent - pass --petition <the filed document(s)> "
+              "and --exhibits <the exhibit folder(s)>, or run it inside a matter (`krokai init`).")
+        return None, None, 2
+    said = []
+    if not petition:
+        own = set()
+        for k in ("bank", "queue", "fabrication_register"):
+            try:
+                own.add(os.path.normcase(os.path.abspath(cfg.abs(cfg[k]))))
+            except (KeyError, TypeError, ValueError):
+                pass
+        petition = [p for t, p in iter_drafts(cfg) if t == "A" and os.path.normcase(os.path.abspath(p)) not in own]
+        said.append("petition = the filed documents (tier A): %s" % (
+            ", ".join(os.path.relpath(p, cfg.root) for p in petition[:6]) + (" and %d more" % (len(petition) - 6)
+                                                                             if len(petition) > 6 else "")
+            if petition else "none yet"))
+    if not exhibits:
+        exhibits = [cfg.abs(x) for x in cfg["exhibits"] or () if x and os.path.isdir(cfg.abs(x))]
+        said.append("exhibits = casefile.json «exhibits»: %s" % (
+            ", ".join(os.path.relpath(x, cfg.root) for x in exhibits) if exhibits else "no such folder on disk"))
+    print("check-exhibits, read from %s - %s" % (os.path.relpath(cfg.path, cfg.root), "; ".join(said)))
+    if not petition:
+        print("🔴 nothing to cross-check: no filed document in tier A yet - the letter or its sections go there "
+              "(`krokai petition init`), then run this again.")
+        return None, None, 4
+    if not exhibits:
+        print("🔴 nothing to cross-check: no exhibit folder on disk - `krokai init` makes exhibits/, `krokai evidence "
+              "add` records what goes in.")
+        return None, None, 4
+    return petition, exhibits, 0
+
+
 def cmd_check_exhibits(a):
     from .exhibit_check import reconcile
-    petition = a.petition if isinstance(a.petition, list) else [a.petition]
-    exhibits = a.exhibits if isinstance(a.exhibits, list) else [a.exhibits]
+    # 🔴 K398 (2026-12-16, both Fable reviewers of K397): rule 4 opens with «run `check-exhibits` first», and a bare
+    # `check-exhibits` in a matter was an argparse error (exit 2) - `--petition` and `--exhibits` were required although
+    # casefile.json names both. Left out, they now come from the matter; given, they win as before.
+    petition, exhibits, code = _exhibit_inputs(a)
+    if code:
+        return code
     forms = a.forms if a.forms else None
     if forms and not isinstance(forms, list):
         forms = [forms]
@@ -2915,10 +2980,13 @@ def build_parser():
 
     p = sub.add_parser("check-exhibits",
                        help="cross-check exhibits/forms in petitions against files on disk")
-    p.add_argument("--petition", "-p", nargs="+", required=True,
-                   help="petition document(s) or folder(s) to read for exhibit references")
-    p.add_argument("--exhibits", "-e", nargs="+", required=True,
-                   help="exhibit directory(ies) to scan for files")
+    p.add_argument("--petition", "-p", nargs="+", default=None,
+                   help="petition document(s) or folder(s) to read for exhibit references (default: the matter's "
+                        "filed documents - tier A of casefile.json, as `check` reads them)")
+    p.add_argument("--exhibits", "-e", nargs="+", default=None,
+                   help="exhibit directory(ies) to scan for files (default: casefile.json «exhibits»)")
+    p.add_argument("--dir", help="start looking for casefile.json here (default: cwd) - only when --petition or "
+                                 "--exhibits is left out")
     p.add_argument("--forms", "-f", nargs="*", default=None,
                    help="form directory(ies) to scan (optional)")
     p.add_argument("--out", help="write the report to this file")

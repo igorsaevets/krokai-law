@@ -88,9 +88,16 @@ def empty_lines(corpus, cfg):
             out += ["   not read: %s %s" % (_rel_to(d["path"], cfg.root), d["why"]), "      %s" % d["do"]]
         if len(nr) > 10:
             out.append("   ... and %d more not read" % (len(nr) - 10))
-    else:
+    elif any(kind == "sources" for kind, _p in cfg.missing_paths()):
         out = ["\n🔴 The corpus is EMPTY. Every quotation will come back NOT FOUND, which looks "
                "like catastrophe and is really a path problem."]
+    else:
+        # 🔴 K398 (2026-12-16, f52 section 3.1): every sources folder is there and holds no law file - the state of every
+        # new matter, and of every petition matter's first `check` (phase 8 puts evidence before law). «a path problem»
+        # sent an agent to check a path that was right; the law is what is missing.
+        out = ["\n🔴 The corpus is EMPTY: no law file on disk yet - nothing was compared. Every quotation would come back "
+               "NOT FOUND, the shape a fabrication makes, for words that may well stand in the law you have not "
+               "downloaded."]
     out.append("   sources configured: %s" % ", ".join(cfg["sources"]))
     for kind, p in cfg.missing_paths():
         out.append("   missing %s folder: %s" % (kind, p))
@@ -99,6 +106,58 @@ def empty_lines(corpus, cfg):
         out.append("   left out: %s - %s" % (_rel_to(p, cfg.root), dwhy.get(p, "")))
     if len(corpus.excluded_derived) > 10:
         out.append("   ... and %d more left out" % (len(corpus.excluded_derived) - 10))
+    return out
+
+
+def empty_tail(cfg):
+    """K398: what `check` prints after the EMPTY block - its first line promised «the decision and what to do stand at
+    the END of this output», and the run stopped with neither. 🔴 f52 section 3.1 (the K397 sandbox): a petition matter
+    with exhibits and a section but no law file read «a path problem» and the configured folder - not which law its
+    category needs, not the command that fetches it, not that the exhibits were asked nothing. Now: the law a petition
+    workspace's category cites, each with its fetch line (the commands `petition status <criterion>` prints); what the
+    exhibits on disk wait for; then the decision line and what to do, last, where a `tail` reader looks. Nothing is
+    graded here: no verdict without law (the exit code stays 2 - nothing was graded)."""
+    out = []
+    cat = None
+    try:
+        from . import workspace as W
+        ws = W.workspace_dir(cfg)
+        if ws and os.path.isfile(os.path.join(ws, W.MANIFEST)):
+            m, _probs = W.load_manifest(cfg, ws)
+            cat = (m or {}).get("category")
+    except Exception:                                                  # noqa: BLE001 - a listing only
+        cat = None
+    if cat:
+        try:
+            from .address import KeyMap
+            from .petitions import load as load_category, sources
+            packs = load_packs(cfg["citation_packs"])
+            corpus = corpus_for(cfg, quiet=True)
+            lines = []
+            for s, files, sug in sources(load_category(cat), packs, KeyMap(corpus, packs), cfg.root):
+                if not files and sug is not None:
+                    lines.append("   %s  (%s)" % (sug.command or sug.note, s))
+            if lines:
+                out.append("\nthe law the %s petition cites - fetch it, then run `krokai check` again:" % cat)
+                out += lines[:12]
+                if len(lines) > 12:
+                    out.append("   ... and %d more - `krokai petition status <criterion>` names them" % (len(lines) - 12))
+        except Exception as exc:                                       # noqa: BLE001 - a listing only
+            out.append("\nthe law the %s petition cites could not be listed (%s) - `krokai petition status <criterion>` "
+                       "names it" % (cat, type(exc).__name__))
+    nex = 0
+    for d in cfg["exhibits"] or ():
+        if d and os.path.isdir(cfg.abs(d)):
+            nex += sum(len(fs) for _r, _ds, fs in os.walk(cfg.abs(d)))
+    if nex:
+        out.append("evidence: %d exhibit file(s) on disk - nothing in them was compared either: a quotation of an "
+                   "exhibit is asked of its own exhibit once a law file is on disk (`check --filing`); `krokai "
+                   "check-exhibits` cross-checks the exhibit ids now, without law." % nex)
+    out.append("\ndecision - nothing graded: the corpus holds no law file, so no quotation was compared (exit 2, "
+               "whatever the profile)")
+    out.append("what to do - %s, then `krokai check` again." % (
+        "fetch the law above" if cat else "put the law you cite into %s (`krokai fetch`, `krokai intake`)"
+        % ", ".join(cfg["sources"])))
     return out
 
 
@@ -659,9 +718,19 @@ def mixed_provisions(rows, packs):
     written down.
 
     Returns `[(label, clean_rows, flagged_rows)]`, largest flagged count first.
+
+    🔴 K398 (2026-12-16, both Fable reviewers of K397; f52 item 4): a quotation ATTACHED to an exhibit at every place it
+    stands is evidence - the words of a letter or a certificate - and never a copy of the provision cited near it. It
+    joined the group by its near ring all the same, so every petition criterion section (the regulation's words beside
+    the evidence that meets them) drew this red line over its evidence: 83 such lines on a real petition (K351), and on
+    the K397 sandbox «8 CFR part 204 is quoted both CLEAN (1) and FLAGGED (1)» where the flagged row was a letter's
+    words under «Exhibit B-1». A row joins only when one of its places is not attached to an exhibit; a law exhibit
+    («law exhibit») is law and still joins.
     """
     groups = {}
     for r in rows:
+        if r.get("sites") and all((s.get("attached") or {}).get("to") == "exhibit" for s in r["sites"]):
+            continue
         for k in packs.keys(r.get("near") or []):
             g = groups.setdefault(k, ([], []))
             if r["verdict"] in _CLEANISH:

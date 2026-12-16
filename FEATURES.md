@@ -1519,6 +1519,16 @@ different settings from the CLI is worse than no hook.
 produces a corpus of zero files, and a corpus of zero files makes **every** quotation come back
 NOT FOUND — which reads like catastrophe and is really a typo in a path.
 
+**A matter with no law file yet is not a path problem** (K398). Every sources folder there and empty is the
+state of every new matter, and of a petition matter's first `check` - its evidence comes before its law. `check`
+then says no law file is on disk yet, lists the law the petition workspace's category cites with each fetch
+command, says what the exhibits wait for, and ends with the decision line: nothing graded, exit 2. `petition init`
+writes «decision_profile»: «filing» into a new workspace's casefile.json - a petition decides by its exhibits; a
+matter without a workspace keeps «compat». `check-exhibits` with no arguments reads the matter's filed documents
+(tier A) and its «exhibits» folders, and `close` names step [6] whenever it skips the corpus <-> bank inventory.
+«<provision> is quoted both CLEAN and FLAGGED» counts no quotation attached to an exhibit: evidence quoted beside
+the regulation it meets is not a second copy of the regulation.
+
 ---
 
 ## run and report

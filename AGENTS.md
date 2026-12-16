@@ -10,6 +10,8 @@
 6. Counts: a count is a reading list, not a score - never drop quotation marks or a citation to move it, never publish it as a badge. What to do stands beside each count: in result.json ("advice", the decision's "do"), at the end of `check`'s output, in REPORT.md.
 7. Version: run an install that does not change while you work (pip, or your own clone), never a folder someone develops krokai in; write `--version` (from a clone, also the commit) into your log.
 
+**Exit codes, one contract:** `0` - nothing for you to act on (a bare `check` exits 0 once it RAN; its decision line says whether anything passed) · `1` - read the output and fix · `2` - nothing was graded, the command could not run (a usage error, an empty corpus) · `3` / `4` - not everything was checked: a file could not be read, or an input is missing (a source, an exhibit, an answer) · `5` - `check --strict-address` only. Never read a nonzero code as «it ran fine».
+
 You are reading the working discipline for **krokai**, a citation safety harness for
 AI-assisted legal work. One sentence explains the whole tool: **a grounded citation does not
 prove the quotation is real.** Measured, in a real matter: a model fetched the correct page,

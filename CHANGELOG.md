@@ -206,6 +206,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   answer, print web pages to PDF instead of a screenshot.
 
 ### Changed
+- **The first walk of a new petition matter no longer contradicts itself** (K398). Two outside reviews of the
+  architecture walked a new EB-1A matter in the order an agent does - `init`, `petition init`, the questionnaire, the
+  evidence, `check`, `check-exhibits`, `close` - and met six messages that each taught it to distrust the next:
+  - `petition init` now sets casefile.json «decision_profile» to «filing» on a new workspace, and says so: the compat
+    default asks an evidence quotation of the law corpus, which the decision module itself calls red by construction
+    for a petition, and the first advice to every petition matter was to switch profile. A matter without a workspace
+    keeps «compat»; on a workspace that exists already the line is named, never rewritten.
+  - `check` on a matter with no law file yet (phase 8 puts evidence before law) stopped with «a path problem» after
+    its first line promised the decision at the END. It now lists the law the petition's category cites, each with
+    its fetch command, says what the exhibits wait for, and ends with the decision line and what to do. Exit 2 as
+    before - nothing was graded; «a path problem» only when a configured sources folder is missing.
+  - A bare `check-exhibits` inside a matter was an argparse error although rule 4 says to run it first: `--petition`
+    and `--exhibits` now default to the matter's filed documents (tier A, as `check` reads them) and casefile.json
+    «exhibits»; exit 4 when the matter holds no filed document or no exhibit folder yet.
+  - «<provision> is quoted both CLEAN and FLAGGED» no longer fires over quotations attached to an exhibit - a criterion
+    section quotes the regulation beside the evidence that meets it, and a real petition drew 83 such red lines. A
+    law quotation quoted twice, one copy altered, is still named.
+  - `petition status <criterion>` printed «before filing: nothing named here» directly under the fetch lines it had
+    just printed; each step it names now stands under «before filing». `petition status` exits 1 when that list holds a
+    red item (it exited 0 over one) - 1 = read and fix, as `close` and `check` say it.
+  - `close` printed nothing for step [6] when the bank was empty, its controls failed or no law file was on disk; each
+    way out now has its line.
 - **What to do after a `check` now stands where an agent reads the run** (K346). The same field study saw one agent
   read result.json with its own code dozens of times and the console only through `tail`, the other read REPORT.md
   through grep. The advice of a run stood on the console alone: result.json kept the counts, the default profile printed
