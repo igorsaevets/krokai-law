@@ -273,6 +273,21 @@ def _print_skills(root, printer):
         printer("skill %s %s" % (action, path))
 
 
+def _record_labelled(out_dir, done):
+    """K388: the matter that holds the copies (found from their folder up, the way every command finds casefile.json)
+    records each copy written under its «exhibits» as derived from its original. No matter there: nothing to record.
+    A failure is named in one line - the labelled copies are written and proved already."""
+    try:
+        from .config import load
+        from . import evidence
+        cfg = load(os.path.abspath(out_dir), required=False)
+        if cfg is not None:
+            evidence.record_labelled(cfg, done)
+    except (SystemExit, Exception) as exc:                            # noqa: BLE001
+        print("   🟡 evidence: the labelled copies were not recorded (%s) - record each with `krokai evidence derive "
+              "<copy> --from <original> --kind label --apply`" % type(exc).__name__)
+
+
 def cmd_labels(a):
     """K330b: exhibit labels written as an appended revision that proves the original unchanged, and an
     audit of a labelled package - see `labels.py` for why a command and not a skill alone."""
@@ -297,7 +312,8 @@ def cmd_labels(a):
                 raise labels.LabelError("--text is required with PDF files, e.g. --text \"Exhibit A-1\"")
             else:
                 jobs = [(f, a.text) for f in a.pdf]
-            return labels.cmd_add(jobs, a.out, a.where, a.first_page, a.over_existing_label)
+            return labels.cmd_add(jobs, a.out, a.where, a.first_page, a.over_existing_label,
+                                  on_done=lambda done: _record_labelled(a.out, done))
     except labels.LabelError as exc:
         print("🔴 %s" % exc)
         return 2
@@ -321,6 +337,8 @@ def cmd_check(a):
         checkrecord.write(cfg.root, only=a.only, tiers=a.tiers, stopped=why)
         return 2
     print(CHECK_START)                          # K346 / K351: where the decision and the advice stand - line 1
+    # 🔴 K388 + K333: the inputs as the check STARTS - a file changed while it runs differs from this snapshot at `close`
+    inputs = checkrecord.inputs_of(cfg)
     for kind, p in cfg.missing_paths():
         print("🔴 configured %s folder does not exist: %s" % (kind, p))
     from .precedent import print_saved_outside
@@ -399,7 +417,8 @@ def cmd_check(a):
         print("reading list -> %s\n   %s" % (res["reading"]["file"], summary(res["reading"])))
     _judge_pass(a, cfg, res, out)               # K061b: opt-in, order only - never reaches the exit code below
     _keep_markers(cfg, res)
-    problem = checkrecord.write(cfg.root, res, only=a.only, tiers=a.tiers, report=path)       # K225: for `close`
+    problem = checkrecord.write(cfg.root, res, only=a.only, tiers=a.tiers, report=path,       # K225: for `close`
+                                inputs=inputs)                                              # K388
     if problem:
         print("⚠️ the record of this check could not be written (%s): `krokai close` will ask for a check." % problem)
     print("took %.0f s" % res["seconds"])
@@ -1948,6 +1967,36 @@ def cmd_close(a):
     except Exception as exc:                                          # noqa: BLE001
         print("\n[11] petition workspace: could not be told (%s)  🔴" % type(exc).__name__)
         ok = False
+
+    # [12] 🔴 K388: the evidence intake record against the disk (`krokai evidence`, quick mode) - an original whose bytes
+    # changed, or that is gone with no deletion line, or a damaged line. Gated under the filing profile: the filing
+    # decision asked its quotations of files that are no longer what was received. Named (🟡) under the default.
+    filing = info.get("profile") == "filing"
+    try:
+        from . import evidence as ev_mod
+        s = ev_mod.scan(cfg)
+        red = ev_mod.red_count(s)
+        if not s.get("present"):
+            print("\n[12] evidence record: none in this matter (%s)%s" % (
+                ev_mod.MANIFEST.replace(os.sep, "/"),
+                " - %d exhibit file(s) never taken in (`krokai evidence add`)  🟡" % s["files_on_disk"]
+                if s.get("files_on_disk") else ", and no exhibit file  OK"))
+        elif red:
+            print("\n[12] evidence record: %d original(s) changed or gone with no deletion line, or damaged line(s)  %s"
+                  % (red, "🔴" if filing else "🟡"))
+            print("      `krokai evidence` names each: put the received file back, or record why it changed (`krokai "
+                  "evidence delete <file> --why ... --apply`, then `add`)%s"
+                  % ("" if filing else " - `close --filing` gates on it"))
+            if filing:
+                ok = False
+        else:
+            print("\n[12] evidence record: %d file(s) recorded, every original as taken in%s  OK"
+                  % (s.get("recorded") or 0, "; %d file(s) with no line (`krokai evidence`)" % len(s["unrecorded"])
+                     if s.get("unrecorded") else ""))
+    except Exception as exc:                                          # noqa: BLE001
+        print("\n[12] evidence record: could not be read (%s)  %s" % (type(exc).__name__, "🔴" if filing else "🟡"))
+        if filing:
+            ok = False
 
     from .checkrecord import last_line
     print("\n%s" % last_line(ok, clean, info))                       # K332 + K241: the scope, never «ready to file»

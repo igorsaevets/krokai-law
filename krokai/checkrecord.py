@@ -27,7 +27,21 @@ read -> 🔴; nothing -> OK (an evidence quotation its own exhibit holds clean p
 (a check by an older krokai) is no filing decision: 🔴, check again.
 
 A document is matched by its BYTES, not its name: a version folder copied unchanged into the next round was checked.
-The sources are not compared: the record names no corpus manifest yet (BACKLOG K197) - after a download, `check` again.
+
+🔴 K388 + K333 (2026-12-16): THE RECORD BINDS ITS INPUTS. K225 bound the drafts' bytes only, and five changes made after
+a passing check still closed «ALL CLEAR» under --filing (K331 measured one, Codex's second pass of 2026-12-11 four more):
+an exhibit rewritten without the quoted words, the matching words removed from a law file, a research note copied
+byte for byte into the filed folder (its bytes were «read» - as tier C), «AAO» changed to «BIA» in a filed document
+with no quotation, the quotation floor lowered from 200 to 30. Now:
+- a filed document is matched by its bytes READ AS TIER A, and a filed document the check read under other bytes is
+  behind whether or not it holds a quotation (an I&N citation or a placeholder counts under filing without one);
+- `inputs_of` is taken when `check` starts (a file changed while it ran counts as changed after it): the krokai
+  version, a digest of the settings (casefile.json as loaded, defaults merged), the evidence record's digest, and the
+  size and modification time of every file under the source folders and the exhibits folders (`evidence.list_files`'s
+  rules) - K374's quick mode, nothing hashed: one `stat` per file at `close`. A difference -> 🔴 «run `krokai check`»
+  under both profiles (as a changed draft always was); a record that binds no inputs (an older krokai) is one too;
+- under filing a check run with --only or --tiers narrower than ABCD decided for part of the matter -> 🔴.
+A touched modification time with the same bytes (a sync tool) asks for one check more - the safe direction.
 
 🔴 NO PROSE IN THE STATE: file names, hashes and counts only (the `markers.json` rule). The record lives in the matter.
 """
@@ -42,7 +56,7 @@ import time
 from . import __version__
 from . import held
 
-__all__ = ["STATE", "sha256_of", "write", "load", "judge", "last_line"]
+__all__ = ["STATE", "sha256_of", "inputs_of", "write", "load", "judge", "last_line"]
 
 STATE = os.path.join(".krokai", "last_check.json")
 SHOWN = 8               # files listed by name in `close`; the rest are counted
@@ -64,17 +78,90 @@ def _rel(path, root):
         return os.path.abspath(path)
 
 
-def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None):
+def _stats(dirs, root, files=None):
+    """{path relative to the matter, «/»: [size, mtime_ns]} of every file under `dirs` (dot files and folders left out)
+    - or of `files` when given. A file that cannot be stat'ed is [None, None]."""
+    out = {}
+    if files is None:
+        files = []
+        for d in dirs:
+            if not os.path.isdir(d):
+                continue
+            for dp, dns, fns in os.walk(d):
+                dns[:] = sorted(x for x in dns if not x.startswith("."))
+                files += [os.path.join(dp, fn) for fn in sorted(fns) if not fn.startswith(".")]
+    for p in files:
+        try:
+            st = os.stat(p)
+            val = [st.st_size, st.st_mtime_ns]
+        except OSError:
+            val = [None, None]
+        out[_rel(p, root).replace(os.sep, "/")] = val
+    return out
+
+
+def inputs_of(cfg):
+    """🔴 K388 + K333: what a check's verdicts rest on besides the drafts (the module docstring says why each). Never
+    raises: a failure is recorded as {"error": ...} and `close` reads it as unbound."""
+    try:
+        from . import evidence
+        skip = set(cfg.get("skip_dirs") or ())
+        src = [d for d in cfg.source_dirs]
+        sources = {k: v for k, v in _stats(src, cfg.root).items()
+                   if not any(part in skip for part in k.split("/")[:-1])}
+        ex = evidence.list_files([cfg.abs(d) for d in cfg["exhibits"]], tuple(skip))
+        man = os.path.join(cfg.root, evidence.MANIFEST)
+        return {"krokai": __version__,
+                "settings": hashlib.sha256(json.dumps(cfg.data, sort_keys=True, default=str,
+                                                      ensure_ascii=False).encode("utf-8")).hexdigest(),
+                "evidence": sha256_of(man) if os.path.isfile(man) else None,
+                "sources": sources, "exhibits": _stats((), cfg.root, files=ex)}
+    except Exception as exc:                                            # noqa: BLE001 - never cost the check itself
+        return {"error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def _stale(cfg, then):
+    """The inputs that differ between the record and the disk now - one short line each; [] when none does."""
+    if not isinstance(then, dict):
+        return ["the record binds no inputs - a check by a krokai before K388 kept the drafts' hashes only"]
+    if then.get("error"):
+        return ["the check could not record its inputs (%s)" % then["error"]]
+    now = inputs_of(cfg)
+    if now.get("error"):
+        return ["the inputs cannot be read now (%s)" % now["error"]]
+    out = []
+    if then.get("krokai") != now.get("krokai"):
+        out.append("krokai %s ran the check, %s runs now" % (then.get("krokai"), now.get("krokai")))
+    if then.get("settings") != now.get("settings"):
+        out.append("the settings changed (casefile.json)")
+    if then.get("evidence") != now.get("evidence"):
+        out.append("the evidence record changed (.krokai/evidence.jsonl)")
+    for kind, what in (("sources", "source"), ("exhibits", "exhibit file")):
+        a, b = then.get(kind) or {}, now.get(kind) or {}
+        for f in sorted(set(a) | set(b)):
+            if f not in b:
+                out.append("%s gone: %s" % (what, f))
+            elif f not in a:
+                out.append("%s added: %s" % (what, f))
+            elif list(a[f]) != list(b[f]):
+                out.append("%s changed: %s" % (what, f))
+    return out
+
+
+def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, inputs=None):
     """Write the record of this `check` run atomically. Returns None, or why it could not be written (never raises:
-    a record that cannot be kept must not cost the user the check itself)."""
+    a record that cannot be kept must not cost the user the check itself). `inputs` - `inputs_of(cfg)` as the check
+    started (K388)."""
     from .decision import build
     # K226b (version 2): the build beside the version - a clone of unreleased code said the release before it - and
-    # the decision of both profiles, which `close` [9] reads under the profile it gates with.
-    rec = {"_doc": "krokai (K225, K226b): the last `krokai check` of this matter - when, by which build, the sha256 of "
-                   "every draft it read, what it could not read, its tier A + B counts and its decision under both "
-                   "profiles. `krokai close` compares the filed documents with it. File names, hashes and counts "
-                   "only; delete it and `close` asks for a check.",
-           "version": 2, "krokai": __version__, "build": build(),
+    # the decision of both profiles, which `close` [9] reads under the profile it gates with. K388 (version 3): the
+    # inputs the check read, bound.
+    rec = {"_doc": "krokai (K225, K226b, K388): the last `krokai check` of this matter - when, by which build, the "
+                   "sha256 of every draft it read, what it could not read, its tier A + B counts, its decision under "
+                   "both profiles and the inputs it read (sizes and times of the sources and exhibits, digests of the "
+                   "settings and the evidence record). `krokai close` compares them with the disk. File names, hashes "
+                   "and counts only; delete it and `close` asks for a check.",
+           "version": 3, "krokai": __version__, "build": build(), "inputs": inputs,
            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "only": only or None, "tiers": tiers}
     if stopped is not None:
         rec.update(state="stopped", why=stopped)
@@ -147,8 +234,12 @@ def judge(cfg, printer=print, filing=False, info=None):
         return bool(extract_quotes(body, cfg["min_quote_length"], cfg["drop_cyrillic_quotes"]))
 
     rec, problem = load(cfg.root)
-    read = {e.get("sha256") for e in rec.get("read") or []} if rec.get("state") == "done" else set()
-    behind = []                     # filed documents with quotations whose bytes the last check did not read
+    done = rec.get("state") == "done"
+    # K388 (Codex F12 «promotion»): bytes read AS TIER A - a research note copied byte for byte into the filed folder
+    # was read as tier C, and its research treatment carried into the filing
+    read = {e.get("sha256") for e in rec.get("read") or [] if (e.get("tier") or "")[:1] == "A"} if done else set()
+    known = {os.path.normcase(str(e.get("file") or "").replace("\\", "/")) for e in rec.get("read") or []} if done else set()
+    behind = []                     # filed documents whose bytes the last check did not read as they stand
     for tier, p in iter_drafts(cfg):
         if tier != "A":
             continue
@@ -156,8 +247,11 @@ def judge(cfg, printer=print, filing=False, info=None):
             sha = sha256_of(p)
         except OSError:
             sha = None
-        if (sha is None or sha not in read) and quoting(p):      # matched by BYTES: only these are read again
-            behind.append(_rel(p, cfg.root).replace(os.sep, "/"))
+        rp = _rel(p, cfg.root).replace(os.sep, "/")
+        # matched by BYTES: only these are read again. K388 (Codex F12 «unquoted»): a document the check read under
+        # other bytes is behind with or without a quotation - «AAO» -> «BIA» in an unquoted citation changed its facts
+        if (sha is None or sha not in read) and (os.path.normcase(rp) in known or quoting(p)):
+            behind.append(rp)
     head = "\n[9] quotations checked - the last `krokai check` against the filed documents (tier A)"
     if not rec and not problem and info["profile"] == "filing":
         # 🔴 K332: under filing nothing checked is never a pass - a fresh matter closed «ALL CLEAR» under --filing.
@@ -198,6 +292,17 @@ def judge(cfg, printer=print, filing=False, info=None):
             printer("      ... and %d more" % (len(behind) - SHOWN))
         printer("      Run `krokai check`: no verdict stands behind their quotations as they read now.")
         return False, False
+    stale = _stale(cfg, rec.get("inputs"))
+    if stale:
+        # 🔴 K388 + K333: the drafts are as the check read them, but what it read them AGAINST is not
+        printer(head + ": the last check (%s) read inputs that changed since - %d  🔴" % (_at(rec), len(stale)))
+        for s in stale[:SHOWN]:
+            printer("      • %s" % s)
+        if len(stale) > SHOWN:
+            printer("      ... and %d more" % (len(stale) - SHOWN))
+        printer("      Run `krokai check%s`: its verdicts were made on the sources, exhibits and settings as they were "
+                "then." % (" --filing" if info["profile"] == "filing" else ""))
+        return False, False
     c = (rec.get("counts") or {}).get("A") or {}
     flagged, unknown = int(c.get("flagged") or 0), int(c.get("not_checkable") or 0)
     where = rec.get("report")
@@ -225,6 +330,14 @@ def judge(cfg, printer=print, filing=False, info=None):
         return (False, False) if why else (True, False)
     if why:
         # K226b: under the filing profile the check's own filing decision gates - one decision for every surface.
+        if rec.get("only") or (rec.get("tiers") or "ABCD") != "ABCD":
+            # 🔴 K388 (Codex F12, the scope experiment): `--tiers A` turned a red matter green - a part is no filing
+            printer(head + ": the last check (%s) ran on part of the matter (%s)  🔴" % (_at(rec), " ".join(
+                (["--only %s" % rec["only"]] if rec.get("only") else [])
+                + (["--tiers %s" % rec["tiers"]] if (rec.get("tiers") or "ABCD") != "ABCD" else []))))
+            printer("      Profile filing (%s) reads a decision over the whole matter: run `krokai check --filing` "
+                    "without --only / --tiers." % why)
+            return False, False
         if fd is None:
             printer(head + ": the last check (%s) recorded no filing decision - a check by an older krokai  🔴"
                     % _at(rec))

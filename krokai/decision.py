@@ -59,9 +59,20 @@ under filing, never under compat (whose codes stay byte for byte):
 `--strict-address` stays its own exit code (5) and its own record (`strict_address`, written before the report and the
 record now): an optional policy is never folded into the decision of a run that did not ask for it.
 
-Not here: acknowledgments of a false alarm (BACKLOG K295 - no false block a user could not pass honestly was measured),
-a manifest of the sources and exhibits a run read (K197): a decision stands on the evidence as it was when `check` read
-it - after an exhibit changes, `check` again.
+🔴 K388 - UNRECORDED EVIDENCE NEVER PASSES under filing (K397's reviewer, reproduced on `2b754d3`: one text file put
+under «exhibits» with an invented sentence and no intake line turned `check --filing` from «1 to fix» to «0 to fix, 2
+evidence quotation(s) passed»; the only trace was an advisory line). An exhibit's clean answer passes only when a file
+the evidence record (`.krokai/evidence.jsonl`, `krokai evidence add | derive`) holds with the bytes it took in holds the
+words (`evidence.scan` «intact»). Held clean only by a file with no line -> NOT CHECKED, `evidence_unrecorded`; only by a
+file whose bytes differ from its line -> NOT CHECKED, `evidence_changed`. A matter with no record (made before 0.33.0)
+gets the same answer, never today's pass: the panel's «keep the old behaviour without a record» would leave the hole
+open on every matter whose operator never ran `evidence add` - one command takes a whole folder in, of the origin the
+user can state («unknown» when nobody knows). Recording a file is a statement of who brought it, and the record keeps
+it; krokai never records a file by itself to make a count pass.
+
+Not here: acknowledgments of a false alarm (BACKLOG K295 - no false block a user could not pass honestly was measured).
+The inputs a decision stood on - sources, exhibits, the evidence record, the settings, each draft's tier - are bound in
+`.krokai/last_check.json` since K388 (`checkrecord.inputs_of`): `close` asks for a new check when one changed.
 """
 from __future__ import annotations
 
@@ -84,7 +95,8 @@ STRUCTURAL = ("headnote", "separate")         # `verify.SPEAKER_KINDS` minus the
 
 # Why a row or a document fact needs a human, and why one is NOT CHECKED - the order a row takes its first reason in.
 FIX = ("law", "evidence", "evidence_flagged", "pincite", "zone", "fact", "eoir", "placeholder", "marker")
-NOT = ("no_source", "evidence_unanswered", "evidence_pictures", "no_pin", "exhibit_no_file", "nothing_filed")
+NOT = ("no_source", "evidence_unanswered", "evidence_pictures", "evidence_unrecorded", "evidence_changed", "no_pin",
+       "exhibit_no_file", "nothing_filed")
 LABEL = {
     "law": "law quotations flagged",
     "evidence": "evidence quotations flagged (a law corpus was never going to hold them)",
@@ -100,6 +112,9 @@ LABEL = {
                            "script, or the exhibit beside them is not their own source)",
     "evidence_pictures": "evidence quotations whose exhibit's words may be in a picture (a picture page, an OCR layer, "
                          "an image file krokai reads no text from)",
+    "evidence_unrecorded": "evidence quotations held clean only by an exhibit file the evidence record has no line for",
+    "evidence_changed": "evidence quotations held clean only by an exhibit file whose bytes differ from its line in the "
+                        "evidence record",
     "no_pin": "quotations under a bound citation with no pincite, their words not on its first page",
     "exhibit_no_file": "exhibit ids the filed documents cite with no file under «exhibits»",
     "nothing_filed": "filing with nothing krokai examined: no quotation of 45+ characters in a tier A document (its "
@@ -112,6 +127,7 @@ WHERE = {                                     # the REPORT.md section that lists
     "eoir": "«Decisions cited (I&N Dec.)»", "placeholder": "«Unfilled placeholders»", "marker": "the markers section",
     "no_source": "the verdict sections below", "evidence_unanswered": "«Asked of its exhibit»",
     "evidence_pictures": "«Asked of its exhibit»", "no_pin": "«Pincite and printed page disagree»",
+    "evidence_unrecorded": "this section, below", "evidence_changed": "this section, below",
     "exhibit_no_file": "this section, below", "nothing_filed": "this section, below",
 }
 # 🔴 K346: what to do about each count - ONE home for every surface that shows the count: the console's «what to do»
@@ -141,6 +157,14 @@ DO = {
                            "its exhibit» says what each one lacks",
     "evidence_pictures": "read the image itself - the page or the image file: words in a picture are not in its text "
                          "and an OCR layer can misread them; correct the quotation only after reading it there",
+    "evidence_unrecorded": "take the file in, saying who brought it: `krokai evidence add <file> --origin "
+                           "client|third-party|agent|unknown --apply` (a translation, OCR text or labelled copy: `krokai "
+                           "evidence derive <file> --from <original> --kind ... --apply`; a matter with no record: `krokai "
+                           "evidence add exhibits --origin unknown --apply`) - a file that is no evidence (a summary, a "
+                           "note) leaves the exhibits folder instead",
+    "evidence_changed": "the file's bytes are not the bytes taken in (`krokai evidence` names it): put the received "
+                        "file back - or, replaced on purpose, record it (`krokai evidence delete <file> --why ... "
+                        "--apply`, then `krokai evidence add`)",
     "no_pin": "add the page the words stand on to the citation",
     "no_source": "download the cited source (`krokai library --suggest-fetches`)",
     "exhibit_no_file": "put the exhibit's file under «exhibits» (its id in the file name) or correct the reference - "
@@ -159,17 +183,24 @@ def tier_of(row):
     return "?"
 
 
-def exhibit_answer(row):
+def exhibit_answer(row, held=None):
     """K183's answers on an evidence row, as one word: «clean» (an exhibit holds the words clean), «text» (flagged by an
     exhibit read from its text layer), «pictures» (flagged by one with picture pages or an OCR layer - the words may be
     the picture's), «none» (no exhibit attached, no file, no text, not read).
     🔴 K280 + K348: an exhibit file that is a picture (`readers.text_kind`, «images») is never read as text, so a row
     it touches is a picture question - «pictures» - unless a file krokai read holds the words clean. Its decoded bytes
-    had made a .jpg's «NOT in its text» the filing profile's only «to fix» on a real petition (private record K316f2)."""
+    had made a .jpg's «NOT in its text» the filing profile's only «to fix» on a real petition (private record K316f2).
+    🔴 K388: `held` (the filing decision passes `_held(res)`) answers «ok», «changed» or «unrecorded» for an exhibit
+    file. A clean answer is «clean» only when a file the evidence record holds with its bytes holds the words; held only
+    by files with other bytes - «changed»; only by files with no line - «unrecorded» (the module docstring says why)."""
     xs = row.get("exhibit") or ()
     cmp_ = [x for x in xs if x.get("state") == "compared"]
-    if any(x.get("verdict") in CLEAN for x in cmp_):
-        return "clean"
+    clean = [x for x in cmp_ if x.get("verdict") in CLEAN]
+    if clean:
+        if held is None:
+            return "clean"
+        st = {held(f) for x in clean for f in (x.get("held_by") or [x.get("file")])}
+        return "clean" if "ok" in st else "changed" if "changed" in st else "unrecorded"
     # 🔴 K341: an exhibit that is not the quotation's own source (`exhibit_quote.whose`) answers nothing for it - its
     # «not in its text» on an AI audit's links made «to fix» lines of quotations their exhibits were never asked about.
     xs = [x for x in xs if not x.get("not_own")]
@@ -237,6 +268,8 @@ def decide(res, profile="compat"):
     fix = {k: 0 for k in FIX}
     nc = {k: 0 for k in NOT}
     passed = 0
+    held = _held(res) if profile == "filing" else None             # K388
+    named = {"unrecorded": [], "changed": []}
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
             continue
@@ -250,9 +283,17 @@ def decide(res, profile="compat"):
                 why_not.append("no_source")
         else:
             if ev and v in DANGEROUS + UNCHECKABLE:
-                a = exhibit_answer(r)
+                a = exhibit_answer(r, held)
                 if a == "clean":
                     ok = True
+                elif a in ("unrecorded", "changed"):                # K388: the files are named beside the count
+                    why_not.append("evidence_" + a)
+                    for x in r.get("exhibit") or ():
+                        if x.get("state") == "compared" and x.get("verdict") in CLEAN:
+                            for fp in x.get("held_by") or [x.get("file")]:
+                                fp = (fp or "").replace(os.sep, "/")
+                                if held(fp) == a and fp not in named[a]:
+                                    named[a].append(fp)
                 elif a == "text":
                     why_fix.append("evidence_flagged")
                 elif a == "pictures":
@@ -297,6 +338,7 @@ def decide(res, profile="compat"):
     if profile == "filing":
         out["unread_files"] = unread_files[:SHOWN]
         out["exhibits_no_file"] = missing[:SHOWN]
+        out["evidence_files"] = {k: sorted(v)[:SHOWN] for k, v in named.items() if v}       # K388
     return out
 
 
@@ -305,6 +347,26 @@ SHOWN = 20                                    # names a decision keeps of a list
 
 def _stem(rel):
     return os.path.normcase(os.path.splitext(rel or "")[0])
+
+
+def _pkey(p):
+    return os.path.normcase(os.path.normpath(p or ""))
+
+
+def _held(res):
+    """🔴 K388: exhibit file -> «ok» | «changed» | «unrecorded», from the evidence scan `check` ran («evidence» in its
+    result and in result.json). «ok» only for a file on the scan's positive list «intact» (recorded, bytes as taken in);
+    «changed» for a recorded file whose bytes differ. No scan, a failed one, or a matter with no record: no file is «ok».
+    """
+    ev = res.get("evidence")
+    ev = ev if isinstance(ev, dict) else {}
+    intact = {_pkey(p) for p in ev.get("intact") or ()}
+    changed = {_pkey(r.get("path")) for r in ev.get("changed") or () if isinstance(r, dict)}
+
+    def held(f):
+        k = _pkey(f)
+        return "ok" if k in intact else "changed" if k in changed else "unrecorded"
+    return held
 
 
 def _filed(res):
@@ -430,6 +492,13 @@ def _named(f, ind):
                    "a .docx, .md or .txt of the same name beside it is read instead" % ", ".join(f["unread_files"]))
     if f.get("exhibits_no_file"):
         out.append(ind + "exhibit ids cited with no file: %s" % ", ".join(f["exhibits_no_file"]))
+    ef = f.get("evidence_files") or {}                                  # K388
+    if ef.get("unrecorded"):
+        out.append(ind + "held clean only by a file with no line in the evidence record: %s - never a pass until "
+                   "someone states who brought it" % ", ".join(ef["unrecorded"]))
+    if ef.get("changed"):
+        out.append(ind + "held clean only by a file whose bytes differ from its line in the evidence record: %s"
+                   % ", ".join(ef["changed"]))
     if (f.get("not") or {}).get("nothing_filed"):
         fd = f.get("filed") or {}
         out.append(ind + "tier A holds %s other than krokai's own bank, queue and register, and no quotation krokai "
@@ -475,8 +544,9 @@ def report_md(dec):
     named = _named(f, "* ") + ["* " + s for s in strict_lines(dec.get("strict_address"))]
     if named:
         md += named + [""]
-    md += ["Under filing an evidence quotation is asked of its own exhibit, not of the law: held clean there it "
-           "passes; with no answer, or flagged where the file has picture pages or an OCR layer, or touched by an image "
+    md += ["Under filing an evidence quotation is asked of its own exhibit, not of the law: held clean there - by a "
+           "file the evidence record (`.krokai/evidence.jsonl`) holds with the bytes it took in - it passes; held clean "
+           "only by a file with no line there, or with other bytes, it is NOT CHECKED; with no answer, or flagged where the file has picture pages or an OCR layer, or touched by an image "
            "file krokai reads no text from, it is NOT CHECKED - "
            "never a pass. Kept out of both profiles: an address not beside the quotation, a recital, the meaning of a cited "
            "subsection, the exhibit figures / stages / shared letters, the network advisories and the reading aids "

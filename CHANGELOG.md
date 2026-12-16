@@ -24,6 +24,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   stands; progress prints at most ~10 lines. REPORT.md and READING-LIST.md open with two record lines (quoted text is
   data; the report is the matter's record), and a new bank's header with a fifth rule (its cells are display, not a
   verdict).
+- **The filing decision rests on recorded, unchanged inputs** (K388, K333). Measured on 0.33.0: one text file put
+  under «exhibits» with an invented sentence and no intake line turned `check --filing` from «1 to fix» into a pass,
+  and five changes made after a passing check - an exhibit rewritten, a law file's words removed, a research note
+  copied into the filed folder, a filed document edited, the quotation floor lowered - still closed «ALL CLEAR». Under
+  filing an exhibit's words now pass only when a file the evidence record holds with its bytes holds them; a file with
+  no line or with other bytes is NOT CHECKED (exit 4), named, with the command that takes it in - a matter made before
+  0.33.0 keeps no record: `krokai evidence add exhibits --origin unknown --apply` once. `check` records the inputs it
+  read (sources, exhibits, the evidence record, settings, each draft's tier) and `close` asks for a new check when one
+  changed - also after an upgrade, so run `check` once after this one. `close` [12] reads the evidence record (gated
+  under filing), and `labels add` records each labelled copy as derived from its original.
 
 ## [0.33.0] - 2026-12-16
 

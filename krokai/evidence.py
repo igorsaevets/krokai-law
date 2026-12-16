@@ -49,7 +49,7 @@ from .display import clean
 from .walker import walk_error
 
 __all__ = ["MANIFEST", "LAYERS", "ORIGINS", "KINDS", "make_layers", "start", "read", "fold", "scan", "add", "derive",
-           "delete", "status", "console_lines", "report_md", "sha256_file"]
+           "delete", "status", "console_lines", "report_md", "sha256_file", "record_labelled", "list_files"]
 
 MANIFEST = os.path.join(".krokai", "evidence.jsonl")
 # The layers K372b decided (report §4.1, §7.4 A14), as folders UNDER an exhibits folder, so the tiers and every reader of
@@ -70,6 +70,9 @@ EVENTS = ("add", "derive", "move", "delete")
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 JUNK = frozenset({"thumbs.db", "desktop.ini", ".ds_store"})
+# K388: `labels.MANIFEST` - the record `krokai labels add` keeps beside the copies it labelled: krokai's own output, no
+# evidence (it carries no exhibit id, so no exhibit reads it). A selftest pins the two names equal.
+LABELS_MANIFEST = "krokai-labels.json"
 HEADER = {"_doc": "krokai evidence manifest (K374): one line per event - add, derive, move, delete - appended, never "
                   "rewritten. A RECORD, not a cache: the intake hashes cannot be made again. Read it with `krokai "
                   "evidence`; write it with `krokai evidence add | derive | delete`. A sha256 proves the bytes are the "
@@ -161,7 +164,8 @@ def list_files(dirs, skip=()):
         for dp, dns, fns in os.walk(d, onerror=walk_error):
             dns[:] = sorted(x for x in dns if not x.startswith(".") and x not in skip)
             for fn in sorted(fns):
-                if (fn.startswith((".", "~$")) or fn.lower() in JUNK or fn.endswith(".krokai-tmp")):
+                if (fn.startswith((".", "~$")) or fn.lower() in JUNK or fn.endswith(".krokai-tmp")
+                        or fn == LABELS_MANIFEST):
                     continue
                 p = os.path.join(dp, fn)
                 k = os.path.normcase(os.path.abspath(p))
@@ -263,7 +267,7 @@ def scan(cfg, full=False):
            "exhibit_dirs": [rel(d, root) for d in dirs], "dirs_on_disk": [rel(d, root) for d in dirs if os.path.isdir(d)],
            "files_on_disk": len(files), "recorded": 0, "ok": 0, "hashed": 0, "changed": [], "missing": [], "moved": [],
            "unrecorded": [], "derived_stale": [], "translations": [], "deleted": [], "facts_other_bytes": [],
-           "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}}
+           "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}, "intact": []}
     if events is None:
         out["unrecorded"] = [rel(p, root) for p in files]
         return out
@@ -334,6 +338,10 @@ def scan(cfg, full=False):
                     unrec.remove(p)
                     break
     out["unrecorded"] = [rel(p, root) for p in unrec]
+    # 🔴 K388: the recorded files whose bytes are the bytes their line took in (a file moved with its bytes counts at its
+    # new path) - the one list the filing decision lets an exhibit's clean answer rest on (`decision.exhibit_answer`).
+    # A positive list: a file this scan never looked at (a skipped folder) is in no list and so never «intact».
+    out["intact"] = sorted([live[k]["path"] for k in live if states.get(k) == "ok"] + [r["to"] for r in out["moved"]])
     originals = {}
     for k, e in live.items():
         originals.setdefault(e["sha256"], []).append(k)
@@ -815,6 +823,51 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
                                                  " · language %s · certificate %s" % (ev["language"], ev.get(
                                                      "certificate") or "none recorded") if kind == "translation" else ""))
     return _finish(root, [ev], 0, apply, printer)
+
+
+def record_labelled(cfg, entries, printer=print):
+    """🔴 K388: `krokai labels add` wrote labelled COPIES and the record listed each as a file with no intake line - under
+    the filing profile an exhibit's words held only by such a copy pass nowhere (`decision.exhibit_answer`). A copy written
+    under an «exhibits» folder now gets a derive line (kind «label») naming the original's sha256, when the record holds
+    a file of exactly the bytes `labels add` read (its manifest entry's «original»); otherwise one line says what to run.
+    `entries` are `labels.add`'s results. Returns the number of lines written."""
+    root = cfg.root
+    dirs = [cfg.abs(d) for d in cfg["exhibits"]]
+    mine = [e for e in entries if _inside(os.path.abspath(e["output"]), dirs)]
+    if not mine:
+        return 0
+    events, bad = read(root)
+    if events is None or bad:
+        printer("   🟡 evidence: %d labelled cop%s under «exhibits» not recorded - %s; record each with `krokai evidence "
+                "derive <copy> --from <original> --kind label --apply`"
+                % (len(mine), "y" if len(mine) == 1 else "ies",
+                   "the matter keeps no evidence record" if events is None else "its record has damaged lines"))
+        return 0
+    live, _d, _p = fold(events, root)
+    by_sha = {}
+    for e in sorted(live.values(), key=lambda v: v["_first"]):
+        by_sha.setdefault(e["sha256"], e)
+    new = []
+    for e in mine:
+        out = os.path.abspath(e["output"])
+        if os.path.normcase(out) in live:
+            continue
+        orig = by_sha.get((e.get("original") or {}).get("sha256"))
+        if orig is None:
+            printer("   🟡 evidence: %s not recorded - the record holds no file of its original's bytes (sha256 %s…); "
+                    "take the original in (`krokai evidence add`), then `krokai evidence derive %s --from <original> "
+                    "--kind label --apply`" % (rel(out, root), _short((e.get("original") or {}).get("sha256")),
+                                               rel(out, root)))
+            continue
+        st = os.stat(out)
+        new.append({"event": "derive", "path": rel(out, root), "sha256": sha256_file(out), "size": st.st_size,
+                    "mtime_ns": st.st_mtime_ns, "kind": "label", "of": orig["sha256"], "of_path": orig["path"],
+                    "at": _now(), "by": _by()})
+    if new:
+        append(root, new)
+        printer("evidence: %d labelled cop%s recorded in %s, each derived from its original (kind label)"
+                % (len(new), "y" if len(new) == 1 else "ies", MANIFEST.replace(os.sep, "/")))
+    return len(new)
 
 
 def delete(cfg, path, why, apply=False, printer=print):

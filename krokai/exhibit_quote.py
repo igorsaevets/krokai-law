@@ -240,6 +240,8 @@ def _ask(quote, eid, paths, corp, indexed, nr, cfg, check, other=None, counts=No
     v, p, d = best(answers)
     x.update(state="compared", verdict=v, file=_rel(p, cfg.root), detail="" if v in CLEAN else d,
              ocr=bool(corp.ocr_layer(p)), pictures=bool(corp.picture_pages(p)))
+    if v in CLEAN:      # K388: every file that holds the words clean - the filing decision asks which the record holds
+        x["held_by"] = [_rel(q, cfg.root) for vq, q, _dq in answers if vq in CLEAN]
     return x
 
 

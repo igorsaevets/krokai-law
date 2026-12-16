@@ -45,7 +45,9 @@ quote "<the quotation>"    check ONE quotation, right now, against the corpus
 check                      check everything you wrote, before anything is filed
 check --filing             the FILING decision as the exit code (or «decision_profile»:
                            «filing» in casefile.json): an evidence quotation passes only
-                           when its own exhibit holds it; flagged in the exhibit's text,
+                           when its own exhibit holds it, in a file the evidence record
+                           holds with the bytes it took in (no line, other bytes -> 4,
+                           NOT CHECKED: `evidence add`); flagged in the exhibit's text,
                            a pincite to another page, a headnote's or a separate
                            opinion's words, EOIR «differs», a placeholder `close`
                            refuses or an open marker -> 1; no exhibit answered, or only
@@ -237,15 +239,18 @@ labels add <pdf> --text "Exhibit A-1" --out <new folder>
                            label COPIES of exhibits: one appended revision with the label's
                            text in a blank margin, each page proved unchanged (bytes,
                            streams, paint order, text, pixels), else the copy is deleted;
+                           a copy under «exhibits» is recorded as derived (kind label);
                            never write your own stamping script (skill krokai-exhibit-labels)
 labels audit <folder>      a package someone else labelled: text hidden under white bands at
                            the page edges, pages labelled twice, pages with margin text only
 close                      end-of-round checks; ALL CLEAR only when a `check`
-                           read every filed document as it is now - and the line says
+                           read every filed document as it is now, against the sources,
+                           exhibits, evidence record and settings as they are now - and the line says
                            what it covered (the filed quotations), never «ready to
                            file». `close --filing` also gates a petition workspace with
                            no section or a red `petition status` item, and a check
-                           whose --strict-address failed
+                           whose --strict-address failed, an original changed or gone
+                           since `evidence add`, and a check run on part of the matter
 gate <file>                outbound check for secrets and personal identifiers,
                            BEFORE pasting anything into another AI
 doctor --probe-sites       live probe of the four known-good publisher URLs; the ONLY

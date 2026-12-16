@@ -17679,14 +17679,16 @@ def suite_k226b_filing_decision(tmp):
         return r
 
     def res(*rows, **kw):
+        # K388: the evidence record holds the exhibit's file with its bytes - an unrecorded one passes nowhere now
         out = {"rows": list(rows), "unread": [], "facts": {"refs": []}, "decisions": {"cites": []},
-               "placeholders": {"found": []}, "markers": {"open": [], "gone": []}}
+               "placeholders": {"found": []}, "markers": {"open": [], "gone": []},
+               "evidence": {"present": True, "intact": ["exhibits/Z-1 fixture.md"], "changed": [], "unrecorded": []}}
         out.update(kw)
         return out
 
     def exa(verdict="VERIFIED", state="compared", **kw):
         x = {"id": "Z-1", "state": state, "verdict": verdict if state == "compared" else "", "pictures": False,
-             "ocr": False}
+             "ocr": False, "file": "exhibits/Z-1 fixture.md"}
         x.update(kw)
         return x
 
@@ -17872,6 +17874,8 @@ def suite_k226b_filing_decision(tmp):
       % (q7, fill))
     w(os.path.join("exhibits", "Q-8 Fixture estuary report.md"), "# Q-8\n\nThe fixture text says: %s.%s\n"
       % (q8.replace("northern estuary", "southern estuary"), fill))
+    # K388: under filing an evidence quotation passes only on a file the evidence record holds - take the exhibits in
+    cli(["evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--apply", "--dir", m])
     gap = "\n\n" + ("The fixture record was long, and the parties briefed every fixture issue at length before the "
                     "fixture panel heard the argument. Nothing in this paragraph cites any source. ") * 3 + "\n\n"
     s7 = 'The fixture society wrote that "%s." (Exhibit Q-7)' % q7
@@ -30737,6 +30741,7 @@ def suite_k347_numbered_exhibits(tmp):
        "`12 - bare.md` — opens with a number" in rep and "«Exhibit 12 - …»" in rep
        and "* **numbered**: 11 IDs, max 11, gaps: none" in rep, section("FILES WITHOUT RECOGNIZED EXHIBIT ID")[:400])
     out = os.path.join(root, "out")
+    run(["evidence", "add", ex, "--origin", "client", "--apply", "--dir", root])     # K388: a pass needs a recorded file
     rc2, con = run(["check", "--dir", root, "--out", out, "--filing"])
     rj = _json.load(io.open(os.path.join(out, "result.json"), encoding="utf-8"))
     att = [x for r in rj.get("rows") or () for x in (r.get("exhibit") or ())]
@@ -30875,6 +30880,9 @@ def suite_k280_image_exhibits(tmp):
     ok("k280: the exhibit walker takes a .heic photo and a .numbers sheet (walked by nobody before) and every type it "
        "took before", before <= set(EI.DOC_EXTS) and {".heic", ".numbers"} <= set(EI.DOC_EXTS), sorted(EI.DOC_EXTS))
 
+    # K388: under filing an evidence quotation passes only on a file the evidence record holds - take the exhibits in
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli_main(["evidence", "add", os.path.join(root, "exhibits"), "--origin", "client", "--apply", "--dir", root])
     rc1, rj1, con1, rep1 = run("compat")
     rc2, rj2, con2, rep2 = run("filing", "--filing")
     e1, e4, e5, e8 = (entry(rj1, e) for e in ("Q-1", "Q-4", "Q-5", "Q-8"))
@@ -32136,6 +32144,243 @@ def suite_k390b2_request_list(tmp):
         "replace the HTTP library when the package folder runs as a script)", _no_shadow)
 
 
+def suite_k388_recorded_inputs(tmp):
+    """K388 + K333 (2026-12-16): the filing decision rests on recorded, unchanged inputs. (1) Under filing an exhibit's
+    clean answer passes only when a file the evidence record holds with its bytes holds the words - K397's reviewer
+    reproduced one unrecorded text file turning «1 to fix» into a pass. (2) `close` reads the inputs the last check
+    bound - K333's five faces (an exhibit rewritten, a law file's words removed, a research note copied into the filed
+    folder, a filed document without quotations edited, the quotation floor lowered) each closed «ALL CLEAR». (3) `close`
+    [12] reads the evidence record. (4) `labels add` records its copies. Every fixture is invented."""
+    import json
+    import shutil
+    import subprocess as _sp
+    from krokai import decision as D
+    from krokai.verdicts import CLEAN
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text):
+        p = os.path.join(m, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    def at(out, start):
+        """The block a `close` step prints: its first line (starting `start`) and the indented lines under it."""
+        lines, got = out.splitlines(), []
+        for i, ln in enumerate(lines):
+            if ln.startswith(start):
+                got = [ln] + [x for x in lines[i + 1:i + 30] if x.startswith("      ")]
+                break
+        return "\n".join(got)
+
+    # ---- (1) the decision, synthetic
+    ev_kind = D.EVIDENCE + "attached to an exhibit"
+
+    def row(*answers):
+        return {"verdict": "NOT_FOUND", "kind": ev_kind, "sites": [{"tier": "A", "file": "case/l.md"}], "detail": "",
+                "quote": "q", "exhibit": list(answers)}
+
+    def ans(f, v="VERIFIED", held_by=None):
+        x = {"id": "A-1", "state": "compared", "verdict": v, "file": f}
+        if v in CLEAN:
+            x["held_by"] = held_by or [f]
+        return x
+
+    def res(r, evidence=True, **ev):
+        e = {"present": True, "intact": [], "changed": [], "unrecorded": []}
+        e.update(ev)
+        out = {"rows": [r], "unread": [], "facts": {"refs": []}, "decisions": {"cites": []},
+               "placeholders": {"found": []}, "markers": {"open": [], "gone": []}, "per_file": [["A", "case/l.md", 1]]}
+        if evidence:
+            out["evidence"] = e
+        return out
+
+    f1, t1 = "exhibits/a/A-1.txt", "exhibits/a/A-1_text.txt"
+    d = D.decide(res(row(ans(f1)), intact=[f1]), "filing")
+    ok("k388: a clean answer by a file the record holds with its bytes passes (filing 0)",
+       d["passed"] == 1 and d["code"] == 0 and not d["not"], d)
+    d = D.decide(res(row(ans(t1)), unrecorded=[t1], intact=[f1]), "filing")
+    ok("k388: held clean only by a file with no intake line - NOT CHECKED «evidence_unrecorded», exit 4, the file named",
+       d["passed"] == 0 and d["not"] == {"evidence_unrecorded": 1} and d["code"] == 4
+       and d.get("evidence_files") == {"unrecorded": [t1]}, d)
+    d = D.decide(res(row(ans(f1)), changed=[{"path": f1, "kind": "original"}]), "filing")
+    ok("k388: held clean only by a file whose bytes differ from its line - NOT CHECKED «evidence_changed»",
+       d["not"] == {"evidence_changed": 1} and d["code"] == 4 and d.get("evidence_files") == {"changed": [f1]}, d)
+    d = D.decide(res(row(ans(t1, held_by=[t1, f1])), unrecorded=[t1], intact=[f1]), "filing")
+    ok("k388: two files hold the words, one recorded with its bytes - it passes", d["passed"] == 1 and d["code"] == 0, d)
+    d = D.decide(res(row(ans(f1)), evidence=False), "filing")
+    ok("k388: no evidence scan (no record kept) - never a pass", d["not"] == {"evidence_unrecorded": 1}, d)
+    d = D.decide(res(row(ans(f1)), present=False, unrecorded=[f1]), "filing")
+    ok("k388: a matter with no record - the same NOT CHECKED (the panel's «keep today's pass» rejected)",
+       d["not"] == {"evidence_unrecorded": 1} and d["code"] == 4, d)
+    d = D.decide(res(row(ans(t1)), unrecorded=[t1]), "compat")
+    ok("k388: compat keeps its codes - the evidence row is the law corpus's flag, as before",
+       d["fix"] == {"evidence": 1} and "evidence_files" not in d, d)
+    ok("k388: the console names the file and the DO line says who must state the origin",
+       any(t1 in s for s in D.console_lines(D.both(res(row(ans(t1)), unrecorded=[t1]), "filing")))
+       and "--origin client|third-party|agent|unknown" in D.DO["evidence_unrecorded"], D.DO["evidence_unrecorded"])
+
+    # ---- the matter: a passing filing check, then one change per copy
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
+           "eligibility at the time of filing and at every later stage of the review.")
+    sentence = "The prize is given once a year to one engineer chosen by a jury of twelve independent experts."
+    letter = ('As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved unless the '
+              'applicant establishes eligibility at the time of filing."\n\nThe certificate states: "%s" Exhibit A-1.\n'
+              % sentence)
+    cover = "Cover letter for the petition of an invented beneficiary, written in 2026.\n"
+    cert_rel = "exhibits/client-documents/A-1_Prize-certificate.txt"
+    m0 = os.path.join(tmp, "k388-m0")
+    rc, out = run("init", m0)
+    ok("k388: fixture matter made", rc == 0, out[-400:])
+    if rc != 0:
+        return
+    w(m0, "law/8USC-1255.md", law)
+    idx = io.open(os.path.join(m0, "law", "INDEX.md"), encoding="utf-8").read()
+    w(m0, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    w(m0, cert_rel, "Example Prize Committee\n%s\nSigned by the chair.\n" % sentence)
+    w(m0, "case/letter.md", letter)
+    w(m0, "case/cover.md", cover)
+    w(m0, "research/old.md", 'An old note: "The prize is given every month to many engineers by one judge of the '
+                             'committee alone."\n')
+    rc, out = run("evidence", "add", os.path.join(m0, "exhibits"), "--origin", "client", "--apply", "--dir", m0)
+    ok("k388: the exhibit taken in", rc == 0, out[-400:])
+    rc, out = run("check", "--dir", m0, "--filing", "--out", os.path.join(m0, "reports", "c1"))
+    ok("k388: green path - a recorded exhibit holds the evidence quotation: check --filing 0, one evidence pass",
+       rc == 0 and "✅ decision - profile filing" in out and D.passed_words(1) in out, (rc, out[-1500:]))
+    if rc != 0:
+        return
+
+    def copy(name):
+        m = os.path.join(tmp, "k388-" + name)
+        shutil.copytree(m0, m)
+        return m
+
+    def close(m, *extra):
+        return run("close", "--dir", m, *extra)
+
+    m = copy("same")
+    rc, out = close(m, "--filing")
+    ok("k388: an unchanged copy of the passing matter closes ALL CLEAR (copying itself changes no input)",
+       rc == 0 and out.strip().splitlines()[-1].startswith("ALL CLEAR") and "[12] evidence record: 1 file(s) "
+       "recorded, every original as taken in  OK" in out, out[-1500:])
+
+    def face(name, change, want):
+        mm = copy(name)
+        change(mm)
+        rc_, out_ = close(mm, "--filing")
+        nine = at(out_, "[9]")
+        ok("k388 / K333: %s after a passing check - close --filing 🔴, «run `krokai check`»" % name,
+           rc_ == 1 and "🔴" in nine and "Run `krokai check" in nine and want in nine
+           and "ALL CLEAR" not in out_, (rc_, nine, out_[-600:]))
+
+    face("an exhibit rewritten", lambda mm: w(mm, cert_rel, "Example Prize Committee\nAnother text entirely.\n"),
+         "exhibit file changed: " + cert_rel)
+    face("a law file's words removed", lambda mm: w(mm, "law/8USC-1255.md", law.replace("eligibility", "status")),
+         "source changed: law/8USC-1255.md")
+    face("a research note copied byte for byte into the filed folder",
+         lambda mm: shutil.copy2(os.path.join(mm, "research", "old.md"), os.path.join(mm, "case", "old.md")),
+         "case/old.md")
+    face("a filed document without quotations edited", lambda mm: w(mm, "case/cover.md", cover.replace("2026", "2025")),
+         "case/cover.md")
+
+    def floor(mm):
+        p = os.path.join(mm, "casefile.json")
+        data = json.load(io.open(p, encoding="utf-8"))
+        data["min_quote_length"] = 30
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=1)
+    face("the quotation floor lowered", floor, "the settings changed (casefile.json)")
+
+    def manifest(mm):
+        with io.open(os.path.join(mm, ".krokai", "evidence.jsonl"), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n")
+    face("the evidence record written to", manifest, "the evidence record changed")
+
+    def v2(mm):
+        p = os.path.join(mm, ".krokai", "last_check.json")
+        rec = json.load(io.open(p, encoding="utf-8"))
+        rec.pop("inputs", None)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(rec, fh)
+    face("a record by an older krokai (no inputs bound)", v2, "binds no inputs")
+
+    m = copy("tiers")
+    rc, out = run("check", "--dir", m, "--filing", "--tiers", "A", "--out", os.path.join(m, "reports", "c2"))
+    rc2, out2 = close(m, "--filing")
+    nine = at(out2, "[9]")
+    ok("k388: under filing a check on part of the matter (--tiers A) is no filing decision - 🔴",
+       rc2 == 1 and "ran on part of the matter (--tiers A)" in nine, (rc, rc2, nine))
+
+    # ---- (3) [12]: an original changed - its words still there
+    m = copy("changed")
+    w(m, cert_rel, "Example Prize Committee\n%s\nSigned by the chair. Stamped again.\n" % sentence)
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c2"))
+    ok("k388: an original edited after intake, the words kept - NOT CHECKED «evidence_changed», exit 4",
+       rc == 4 and D.LABEL["evidence_changed"] in out and cert_rel in out, (rc, out[-1500:]))
+    rc, out = close(m, "--filing")
+    twelve = at(out, "[12]")
+    ok("k388: close --filing [12] gates a changed original 🔴", rc == 1 and "🔴" in twelve and "1 original" in twelve,
+       twelve)
+    rc, out = run("check", "--dir", m, "--out", os.path.join(m, "reports", "c3"))
+    rc, out = close(m)
+    twelve = at(out, "[12]")
+    ok("k388: under the default profile [12] names it 🟡 and does not gate",
+       "🟡" in twelve and "`close --filing` gates on it" in twelve and "🔴" not in twelve, (rc, twelve))
+
+    # ---- (1) end to end: K397's hole on this matter
+    m = copy("hole")
+    w(m, "case/letter.md", letter.replace(sentence, sentence[:-1] + " and has risen above all the others."))
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c2"))
+    ok("k388: words the recorded exhibit does not hold - 1 to fix (exit 1)", rc == 1, (rc, out[-800:]))
+    twin = "exhibits/client-documents/A-1_Prize-certificate_text.txt"
+    w(m, twin, "Summary typed by an assistant: %s\n" % (sentence[:-1] + " and has risen above all the others."))
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c3"))
+    ok("k388: K397's hole - an unrecorded file holding the words no longer passes: exit 4, the file named",
+       rc == 4 and "held clean only by a file with no line in the evidence record: " + twin in out
+       and D.passed_words(0) in out, (rc, out[-1500:]))
+    rc, out = run("evidence", "add", os.path.join(m, twin), "--origin", "agent", "--apply", "--dir", m)
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c4"))
+    ok("k388: once someone states its origin (`evidence add --origin agent`), the record decides - exit 0",
+       rc == 0, (rc, out[-800:]))
+
+    # ---- (4) labels add records its copies
+    from . import _pdfengine
+    try:
+        fitz = _pdfengine.load()
+    except ImportError:
+        fitz = None
+    if fitz is None:
+        print("note: k388 label pins need PyMuPDF (krokai[pdf]) - not run on this leg")
+        return
+    m = copy("labels")
+    pdf = os.path.join(m, "exhibits", "client-documents", "A-2_Plain.pdf")
+    _k330b_pdf(fitz, pdf, "plain")
+    rc, out = run("evidence", "add", pdf, "--origin", "client", "--apply", "--dir", m)
+    rc, out = run("labels", "add", pdf, "--text", "Exhibit A-2", "--out", os.path.join(m, "exhibits", "labelled"))
+    lines = [json.loads(x) for x in io.open(os.path.join(m, ".krokai", "evidence.jsonl"), encoding="utf-8")
+             if x.strip()]
+    lab = [x for x in lines if x.get("event") == "derive" and x.get("kind") == "label"]
+    ok("k388: `labels add` writes a derive line (kind label) naming its original",
+       rc == 0 and len(lab) == 1 and lab[0].get("of_path") == "exhibits/client-documents/A-2_Plain.pdf"
+       and lab[0]["path"].startswith("exhibits/labelled/"), (rc, out[-600:], lab))
+    rc, out = run("evidence", "--dir", m, "--json")
+    try:
+        unrec = json.loads(out[out.index("{"):]).get("unrecorded")
+    except ValueError:
+        unrec = None
+    ok("k388: `evidence` lists the labelled copy as recorded, not as a file with no line - nor krokai's own manifest",
+       unrec is not None and not any(u.startswith("exhibits/labelled/") for u in unrec), (rc, unrec, out[-400:]))
+    from . import evidence as _ev, labels as _lb
+    ok("k388: the evidence scan leaves out the labels manifest by the name `labels` writes",
+       _ev.LABELS_MANIFEST == _lb.MANIFEST, (_ev.LABELS_MANIFEST, _lb.MANIFEST))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -32785,6 +33030,7 @@ def main():
         suite_k317_rules_first(tmp)
         suite_k346_advice_where_read(tmp)
         suite_k351_console_first(tmp)
+        suite_k388_recorded_inputs(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)

@@ -734,7 +734,9 @@ def read_map(path):
     return rows
 
 
-def cmd_add(jobs, out_dir, where, first_only, over_existing, printer=print):
+def cmd_add(jobs, out_dir, where, first_only, over_existing, printer=print, on_done=None):
+    """`on_done(entries)` (K388): called with the copies written, before the summary line - `cli` records them in the
+    matter's evidence record (`evidence.record_labelled`); this module reads no matter."""
     _fitz()                                              # no engine: one line, exit 2 - before any file
     done, refused = [], 0
     for src, text in jobs:
@@ -757,6 +759,8 @@ def cmd_add(jobs, out_dir, where, first_only, over_existing, printer=print):
             printer("   🟡 not labelled - no free margin: page(s) %s" % _ranges(e["skipped"]))
     if done:
         printer("manifest: %s" % _write_manifest(out_dir, done))
+        if on_done is not None:
+            on_done(done)
     printer("labelled %d of %d file(s)%s" % (len(done), len(jobs), "; %d refused" % refused if refused else ""))
     return 1 if refused else 0
 

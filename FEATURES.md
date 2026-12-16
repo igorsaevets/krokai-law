@@ -1529,6 +1529,16 @@ matter without a workspace keeps «compat». `check-exhibits` with no arguments 
 «<provision> is quoted both CLEAN and FLAGGED» counts no quotation attached to an exhibit: evidence quoted beside
 the regulation it meets is not a second copy of the regulation.
 
+**The filing decision rests on recorded, unchanged inputs** (K388, K333). Under filing an evidence quotation passes
+only when a file the evidence record (`.krokai/evidence.jsonl`) holds with the bytes it took in holds its words - held
+only by a file with no line it is NOT CHECKED as `evidence_unrecorded`, only by a file with other bytes as
+`evidence_changed`, each named with what to run. `.krokai/last_check.json` binds the inputs the check read - the
+krokai version, the settings, the evidence record, the size and time of every source and exhibit file, the bytes of
+each filed document read as tier A - and `close` reads a difference as «run `krokai check`», under both profiles;
+under filing a check run with --only or --tiers is no filing decision. `close` [12] reads the evidence record: a
+changed or vanished original gates `close --filing` and is named under the default profile. `labels add` writes a
+derive line (kind label) for each copy it puts under «exhibits».
+
 ---
 
 ## run and report
