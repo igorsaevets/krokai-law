@@ -43,6 +43,10 @@ refuse to restate its own counts here.
 ```
 quote "<the quotation>"    check ONE quotation, right now, against the corpus
 check                      check everything you wrote, before anything is filed
+                           (its result.json: «schema» and the work list «to_do» first,
+                           each row's «class» and what each profile «decides»;
+                           `agents --result-json` says what each key means; the last
+                           run's path: .krokai/last_check.json «result»)
 check --filing             the FILING decision as the exit code (or «decision_profile»:
                            «filing» in casefile.json): an evidence quotation passes only
                            when its own exhibit holds it, in a file the evidence record

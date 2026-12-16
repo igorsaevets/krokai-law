@@ -1,0 +1,260 @@
+# -*- coding: utf-8 -*-
+"""K400: result.json as a versioned contract - its schema number, its paths written with «/», and the reference of its
+keys (`krokai agents --result-json` prints it as a JSON Schema document).
+
+🔴 Why (K397's two architecture reviews, f5 0.7 and f52 item 6; the K316e field study): AI agents read result.json, not
+the console - one agent read it 42 times with its own code. It was never designed as an interface: no version, a row's
+class lived in the prose of its `kind`, no row said under which reason the decision counted it (a consumer had to
+re-implement `decision.decide`, and would have drifted from it the day K388 added two reasons), the paths mixed «\\» and
+«/» in one file (a real copy, measured: 17 path fields with «\\», 15 with «/»), and nothing pointed at the newest report.
+
+THE CONTRACT. `schema` is an integer. Keys may be ADDED at any time without a new number: ignore keys you do not know.
+The number rises when a described key is removed or renamed, or its type or meaning changes - read `schema` first and
+stop on a number you do not know. An advisory payload (described as one) keeps its inner shape private: its lines reach
+you word for word in «advice», and its inner keys may change without a new number. Every key the writer puts at a
+described level is described here - a selftest validates a check's result.json against `json_schema()` and names a key
+nobody described (f5: «a new key or changed shape» must not slip in silently).
+
+Not here, on purpose: a second copy of the decision's rules. Each row's `decides` is written by `decision.row_decides`
+from the same per-row judgement `decision.decide` counts with; the reasons' words stay in `decision.LABEL` / `DO`.
+"""
+from __future__ import annotations
+
+import os
+
+__all__ = ["SCHEMA", "posix", "json_schema", "PATH_KEYS"]
+
+SCHEMA = 1
+
+# 🔴 The keys whose value is a path relative to the matter (a string, a list of them, or a dict keyed by them), measured
+# on a real copy's result.json (K400: every string with a «\\» outside quoted text sat under one of these). NOT «path»:
+# `subsections` writes a subsection's path («(h)(3)(i)») under it; NOT «to»: a site's `attached.to` is «exhibit».
+PATH_KEYS = ("file", "where", "decider", "expected_files", "in", "held_by", "own_files", "corpus_derived",
+             "corpus_no_text_layer", "unread_files", "files", "names", "reading_from", "ocr_cited")
+PATH_KEYED = ("corpus_derived_why", "by_file")     # dicts keyed by a path
+
+
+def _p(s):
+    return s.replace("\\", "/") if isinstance(s, str) else s
+
+
+def _walk(x, key=None):
+    if isinstance(x, dict):
+        keyed = key in PATH_KEYED or key in PATH_KEYS
+        return {(_p(k) if keyed else k): _walk(v, k) for k, v in x.items()}
+    if isinstance(x, list):
+        if key == "per_file":                     # [tier, file, quotations]
+            return [[e[0], _p(e[1])] + list(e[2:]) if isinstance(e, (list, tuple)) and len(e) > 1 else e for e in x]
+        return [_walk(v, key) for v in x]
+    if isinstance(x, str) and key in PATH_KEYS:
+        return _p(x)
+    return x
+
+
+def posix(payload, sep=None):
+    """The payload with every path relative to the matter written with «/» - on Windows only: elsewhere a «\\» is a
+    character a file name may hold, never a separator. Quoted text, details and advisory lines are never touched (a
+    quotation is compared with its draft byte for byte); only the values under `PATH_KEYS` / `PATH_KEYED` / `per_file`."""
+    if (sep or os.sep) != "\\":
+        return payload
+    return _walk(payload)
+
+
+# ------------------------------------------------------------------------------------------------ the key reference
+ADV = "advisory payload (%s) - its inner shape may change without a new schema number; its lines are in «advice»"
+OPEN = "its inner keys are advisory: they may change without a new schema number"
+
+# (key, JSON type or types, required, meaning)
+TOP = (
+    ("generated_by", "string", True, "krokai's stamp on its own output - a file holding it is never a source"),
+    ("schema", "integer", True, "the number of this shape: read it first, stop on a number you do not know; keys may "
+                                "be added without a new number - ignore the ones you do not know"),
+    ("to_do", "object", True, "the work list of the profile that gates this run: each reason it counted, with its "
+                              "sentence of what to do and the first rows - first in the file on purpose"),
+    ("advice", "array", True, "the console's advisory lines word for word, in its order: {key, level, text}"),
+    ("decision", "object", True, "the decision of both profiles («compat», «filing»): counts per reason, what to do for "
+                                 "each, the krokai version and build that decided"),
+    ("drafts", "array", True, "each draft read: {tier, file, sha256 of the bytes read}"),
+    ("rows", "array", True, "one entry per distinct quotation found in the drafts (see the row keys)"),
+    ("grid", "object", True, "counts per tier (A filed, B guides, C research, D tool output) and verdict"),
+    ("per_file", "array", True, "each draft read: [tier, file, number of quotations]"),
+    ("not_examined", "array", True, "per draft: quoted text `check` did not examine (too short, Cyrillic, an unpaired "
+                                    "quotation mark) - {tier, file, examined, short, cyrillic, cited, unpaired}"),
+    ("unread", "array", True, "drafts not read: {tier, file, kind, why}"),
+    ("own_files", "array", True, "krokai's own files in tier A (the bank, the queue, the fabrication register) - "
+                                 "never counted as filed"),
+    ("exhibit_refs", "object", True, "exhibit ids the filed documents cite, and the ones no file under «exhibits» "
+                                     "holds (`check-exhibits`' engine)"),
+    ("corpus_not_read", "array", True, "source files on disk this install could not read, with why and the command"),
+    ("packs_not_loaded", "array", True, "citation packs that could not be loaded"),
+    ("markers", "object", True, "gap and conflict markers: {open, gone}"),
+    ("placeholders", "object", True, "unfilled placeholders found in the drafts"),
+    ("exhibit_quotes", "object", True, ADV % "K183, evidence quotations asked of their exhibits"),
+    ("exhibit_figures", "object", True, ADV % "K180b, figures compared with exhibits"),
+    ("exhibit_stages", "object", True, ADV % "K222b, the stage an exhibit is named at"),
+    ("letters_shared", "object", True, ADV % "K268b, sentences letters share"),
+    ("evidence", "object", True, ADV % "K374, the evidence intake record against the disk; K388: «intact» lists the "
+                                       "recorded files whose bytes are as taken in"),
+    ("salary_comparisons", "object", True, ADV % "K271b, salary comparisons"),
+    ("subsections", "object", True, ADV % "K198b, the meaning of a cited subsection"),
+    ("currency", "object", True, ADV % "K193b, the eCFR currency of cited sections"),
+    ("editions", "object", True, ADV % "older editions on disk"),
+    ("decisions", "object", True, ADV % "K043b, I&N Dec. citations against EOIR's list"),
+    ("federal", "object", True, ADV % "K043c, federal reporter citations asked of CourtListener"),
+    ("aao", "object", True, ADV % "K042b, AAO non-precedent decisions asked of uscis.gov"),
+    ("pm_history", "object", True, ADV % "K044b, Policy Manual updates after your copy"),
+    ("corpus_files", "integer", True, "how many source files the corpus indexed"),
+    ("corpus_derived", "array", True, "files left out of the corpus as our own derived text"),
+    ("corpus_derived_why", "object", True, "why each of them was left out, keyed by file"),
+    ("corpus_kept", "array", True, "files a rule would have left out, kept by casefile.json «keep_sources»: {file, why}"),
+    ("corpus_titled", "array", True, "files indexed although the name rule would leave them out: {file, why}"),
+    ("corpus_no_text_layer", "array", True, "source files with no text layer (a quotation of one reads a false miss)"),
+    ("ocr_layers", "array", True, "source files whose text is an OCR layer"),
+    ("picture_pages", "array", True, "indexed files with pages whose words are a picture: {file, pages, of, why}"),
+    ("copies", "object", True, "counts of quotations asked of other copies of their document"),
+    ("pdf_library", "object", True, "counts of what the PDF libraries logged while reading (the messages are in "
+                                    "pdf-library-messages.log beside REPORT.md)"),
+    ("facts", "array", True, "every [F-nnn] reference of the drafts, graded against the fact bank"),
+    ("seconds", "number", True, "how long the check took"),
+)
+
+ROW = (
+    ("verdict", "string", True, "the verdict against the LAW corpus (VERIFIED, NOT_FOUND, ...) - for an evidence "
+                                "quotation read `class` and `decides`, never this alone"),
+    ("detail", "string", True, "the difference, in words"),
+    ("quote", "string", True, "the quotation as the draft gives it"),
+    ("kind", "string", True, "for a NOT_FOUND: the kind of miss, in words («evidentiary - ...» marks evidence)"),
+    ("where", "string", True, "the source file the words were found in, relative to the matter; empty when none"),
+    ("cites", "array", True, "the citations printed beside the quotation"),
+    ("near", "array", True, "the citations of the near ring"),
+    ("sites", "array", True, "each place the quotation stands in the drafts"),
+    ("address", ["object", "null"], True, "the cited address against the file the words were found in - " + OPEN),
+    ("ocr_layer", ["object", "boolean", "null"], True, "the source's text is an OCR layer - " + OPEN),
+    ("ocr_cited", "array", True, "cited files whose text is an OCR layer"),
+    ("page", ["object", "null"], True, "the PDF and printed page the words stand on - " + OPEN),
+    ("zone", ["object", "null"], True, "the zone of a decision the words stand in (opinion, headnote, separate) - "
+                                       + OPEN),
+    ("copies", "array", True, "the same quotation asked of other copies of the document - " + OPEN),
+    ("exhibit", "array", False, "K183: each exhibit asked for this quotation and its answer - " + OPEN),
+    ("pin", "array", False, "K111b: each pincite against the printed page of the match - " + OPEN),
+    ("left_out", "array", False, "files on disk holding the words that the corpus left out: {file, why}"),
+    ("sources_not_read", "integer", False, "how many cited sources this install could not read"),
+    ("split", "object", False, "K097: a quotation read together with the pieces quoted beside it - " + OPEN),
+    ("class", "string", True, "«evidence» - the decision treats the row as an evidence quotation (its kind begins "
+                              "«evidentiary - »); «law» - every other row"),
+    ("decides", "object", True, "what each profile decided for this row - written by the decision itself"),
+)
+
+SITE = (
+    ("tier", "string", True, "the draft's tier and its folder"),
+    ("file", "string", True, "the draft, relative to the matter"),
+    ("line", "integer", True, "the line the quotation starts on"),
+    ("at", "array", True, "[start, end] character offsets in the draft as read"),
+    ("near", "array", True, "the citations of the near ring at this place"),
+    ("far", "array", True, "the citations of the wide ring at this place"),
+    ("attached", ["object", "null"], True, "what the quotation is attached to (a citation, an exhibit) - " + OPEN),
+    ("line_refs", "array", True, "citations on the quotation's own line"),
+    ("line_refs_near", "array", True, "citations on the lines next to it"),
+    ("near_unit", "array", True, "citations of the quotation's own unit"),
+)
+
+COUNTS = ("to_fix", "not_checked", "passed", "nothing", "outside")
+DECIDE = (
+    ("counts", "string", True, "«to_fix» or «not_checked»: counted under `reason`; «passed»: an evidence quotation its "
+                               "own exhibit holds (filing); «nothing»: decided, counted under no reason; «outside»: "
+                               "never decided (tiers C and D)"),
+    ("reason", ["string", "null"], True, "the reason it was counted under - a key of the decision's «fix» / «not» and "
+                                         "of its «do»; null when it was not counted"),
+    ("also", "array", True, "the row's other reasons, counted only once (under `reason`) - fix them in the same pass"),
+)
+
+TO_DO = (
+    ("profile", "string", True, "the profile whose work list this is - the one that gates this run"),
+    ("code", "integer", True, "the exit code that profile gives"),
+    ("items", "array", True, "one item per reason the profile counted, «to fix» first, then «not checked», then "
+                             "documents not read"),
+)
+TO_DO_ITEM = (
+    ("reason", "string", True, "the reason's key (the decision's «fix» / «not» key, or «unread»)"),
+    ("counts", "string", True, "«to_fix», «not_checked» or «not_read»"),
+    ("n", "integer", True, "how many the decision counted"),
+    ("label", "string", True, "the reason in words"),
+    ("report_section", "string", True, "the REPORT.md section that lists them"),
+    ("do", "string", True, "what to do - the sentence every surface prints for this reason"),
+    ("rows", "array", True, "the first rows counted under it: {row: its index in «rows», file, line}"),
+    ("more", "integer", True, "rows counted under it beyond the ones listed"),
+    ("names", "array", True, "the files or exhibit ids the decision names for it (filing names them)"),
+)
+TO_DO_ROW = (
+    ("row", "integer", True, "the row's index in «rows»"),
+    ("file", "string", True, "the first filed place of the quotation (tier A, else B)"),
+    ("line", "integer", True, "its line"),
+)
+
+DECISION = (
+    ("profile", "string", True, "the profile that gates this run"),
+    ("compat", "object", True, "the default profile's decision"),
+    ("filing", "object", True, "the filing profile's decision"),
+    ("strict_address", ["object", "null"], True, "`--strict-address`'s own record when the run asked it"),
+    ("krokai", "string", True, "the krokai version that decided"),
+    ("build", "string", True, "the build that decided (a clone names its commit)"),
+)
+PROFILE = (
+    ("profile", "string", True, "this profile's name"),
+    ("code", "integer", True, "the exit code this profile gives"),
+    ("to_fix", "integer", True, "rows and document facts to fix"),
+    ("not_checked", "integer", True, "rows and document facts not checked"),
+    ("unread", "integer", True, "tier A + B documents not read"),
+    ("passed", "integer", True, "evidence quotations their own exhibit holds (filing)"),
+    ("fix", "object", True, "reason -> count, «to fix»"),
+    ("not", "object", True, "reason -> count, «not checked»"),
+    ("filed", "object", True, "what the filed documents hold: {quotations, facts, documents}"),
+    ("do", "object", True, "reason -> what to do, for every reason counted"),
+    ("unread_files", "array", False, "the documents not read, by name (the first ones)"),
+    ("exhibits_no_file", "array", False, "exhibit ids cited with no file (filing)"),
+    ("evidence_files", "object", False, "K388: exhibit files that held words clean with no record line or other "
+                                        "bytes (filing)"),
+)
+DRAFT = (
+    ("tier", "string", True, "the draft's tier"),
+    ("file", "string", True, "the draft, relative to the matter"),
+    ("sha256", "string", True, "the sha256 of the bytes read"),
+)
+
+
+def _obj(fields, desc=None, sub=None):
+    sub = sub or {}
+    out = {"type": "object", "additionalProperties": True,
+           "required": [k for k, _t, req, _m in fields if req],
+           "properties": {k: dict({"type": t, "description": m}, **sub.get(k, {})) for k, t, _req, m in fields}}
+    if desc:
+        out["description"] = desc
+    return out
+
+
+def json_schema():
+    """The reference of result.json as a JSON Schema (draft 2020-12) document - generated from the tables above, the
+    one home of what each key means. Every object allows keys it does not describe (a newer krokai may add them)."""
+    decide = _obj(DECIDE, "what one profile decided for the row")
+    decide["properties"]["counts"]["enum"] = list(COUNTS)
+    row = _obj(ROW, "one distinct quotation", {
+        "sites": {"items": _obj(SITE, "a place the quotation stands")},
+        "class": {"enum": ["law", "evidence"]},
+        "decides": {"properties": {"compat": decide, "filing": decide}, "required": ["compat", "filing"]}})
+    item = _obj(TO_DO_ITEM, "one reason the gating profile counted", {
+        "rows": {"items": _obj(TO_DO_ROW)}, "counts": {"enum": ["to_fix", "not_checked", "not_read"]}})
+    prof = _obj(PROFILE, "one profile's decision")
+    top = _obj(TOP, None, {
+        "schema": {"const": SCHEMA},
+        "to_do": dict(_obj(TO_DO), **{}),
+        "decision": dict(_obj(DECISION), **{}),
+        "drafts": {"items": _obj(DRAFT)},
+        "rows": {"items": row}})
+    top["properties"]["to_do"]["properties"]["items"]["items"] = item
+    for p in ("compat", "filing"):
+        top["properties"]["decision"]["properties"][p].update({k: v for k, v in prof.items() if k != "description"})
+    top.update({"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "krokai result.json",
+                "description": "Written by every `krokai check` beside its REPORT.md; the last run's path stands in "
+                               ".krokai/last_check.json «result». " + __doc__.split("THE CONTRACT. ", 1)[1].split(
+                                   "\n\nNot here", 1)[0].replace("\n", " ")})
+    return top

@@ -159,7 +159,7 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
     rec = {"_doc": "krokai (K225, K226b, K388): the last `krokai check` of this matter - when, by which build, the "
                    "sha256 of every draft it read, what it could not read, its tier A + B counts, its decision under "
                    "both profiles and the inputs it read (sizes and times of the sources and exhibits, digests of the "
-                   "settings and the evidence record). `krokai close` compares them with the disk. File names, hashes "
+                   "settings and the evidence record); «result» is the last run's result.json (K400). `krokai close` compares them with the disk. File names, hashes "
                    "and counts only; delete it and `close` asks for a check.",
            "version": 3, "krokai": __version__, "build": build(), "inputs": inputs,
            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "only": only or None, "tiers": tiers}
@@ -180,6 +180,10 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
                                "not_checkable": sum((grid.get(t) or {}).get(s, 0) for s in UNCHECKABLE)}
                            for t in ("A", "B")},
                    report=_rel(report, root) if report else None)
+        # 🔴 K400: the stable pointer to the last run's result.json - relative to the matter, with «/» - so an agent
+        # reaches the newest report without listing reports/ (every run writes a new reports/check-<time>/; f52 3.4)
+        rj = os.path.join(os.path.dirname(report), "result.json") if report else None
+        rec["result"] = _rel(rj, root).replace(os.sep, "/") if rj and os.path.isfile(rj) else None
     p = os.path.join(root, STATE)
     tmp = p + ".tmp"
     try:

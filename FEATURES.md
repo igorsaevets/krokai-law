@@ -1539,6 +1539,16 @@ under filing a check run with --only or --tiers is no filing decision. `close` [
 changed or vanished original gates `close --filing` and is named under the default profile. `labels add` writes a
 derive line (kind label) for each copy it puts under «exhibits».
 
+**result.json is a versioned contract** (K400). It opens with `"schema": 1` (keys may be added without a new
+number; it rises when a described key is removed, renamed or changes meaning) and `to_do`, the gating profile's
+work list - each reason it counted with its count, words, REPORT.md section, what to do and the first rows (index,
+file, line). Each row carries `class` (`law` / `evidence`, the decision's own) and `decides` - per profile
+`{counts, reason, also}`, counts one of `to_fix`, `not_checked`, `passed`, `nothing`, `outside` - from the same
+per-row rule the decision counts with, so `.rows[] | select(.decides.filing.counts == "to_fix")` lists exactly
+what it counted. Paths are relative to the matter with `/`; `.krokai/last_check.json` «result» points at the last
+run's result.json; `krokai agents --result-json` prints the reference as a JSON Schema document, and a selftest
+validates a check's result.json against it and names any key nobody described.
+
 ---
 
 ## run and report

@@ -34,6 +34,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   read (sources, exhibits, the evidence record, settings, each draft's tier) and `close` asks for a new check when one
   changed - also after an upgrade, so run `check` once after this one. `close` [12] reads the evidence record (gated
   under filing), and `labels add` records each labelled copy as derived from its original.
+- **result.json is a versioned contract** (K400, K129). AI agents read result.json with their own code - one read
+  it 42 times in a field study - and it was never designed for that: no version, a row's class lived in the words
+  of its `kind`, a script had to re-implement the decision to know why a row was counted, paths mixed `\` and `/`
+  on Windows, and nothing pointed at the newest report. It now opens with `"schema": 1` and `to_do` - the gating
+  profile's work list: each reason with its count, what to do and the first rows - and every row carries `class`
+  (`law` / `evidence`) and `decides`: per profile, counted to fix or not checked under which reason, passed,
+  nothing, or outside the decision - written by the decision's own per-row rule, so the rows add up to its counts.
+  Paths are written with `/`; `.krokai/last_check.json` «result» names the last run's result.json; `krokai agents
+  --result-json` prints what each key means as a JSON Schema document. Every key read before is still there - on
+  Windows a path read from result.json now uses `/`.
 
 ## [0.33.0] - 2026-12-16
 

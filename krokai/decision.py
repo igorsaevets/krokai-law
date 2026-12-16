@@ -85,7 +85,7 @@ from . import pincite as pin_mod
 from .verdicts import CLEAN, DANGEROUS, UNCHECKABLE
 
 __all__ = ["PROFILES", "EVIDENCE", "DO", "tier_of", "exhibit_answer", "profile_of", "decide", "both", "do_of", "record",
-           "console_lines", "do_lines", "report_md", "build"]
+           "console_lines", "do_lines", "report_md", "build", "row_class", "row_decides", "to_do"]
 
 PROFILES = ("compat", "filing")
 # `run.miss_kind`'s two evidence kinds begin so (K179b: attached to an exhibit / no legal citation anywhere near it) -
@@ -119,6 +119,7 @@ LABEL = {
     "exhibit_no_file": "exhibit ids the filed documents cite with no file under «exhibits»",
     "nothing_filed": "filing with nothing krokai examined: no quotation of 45+ characters in a tier A document (its "
                      "own bank, queue and register aside)",
+    "unread": "documents in tiers A+B not read",                  # K400: do_lines and result.json «to_do» share it
 }
 WHERE = {                                     # the REPORT.md section that lists each one
     "law": "the verdict sections below", "evidence": "«Asked of its exhibit»",
@@ -129,6 +130,7 @@ WHERE = {                                     # the REPORT.md section that lists
     "evidence_pictures": "«Asked of its exhibit»", "no_pin": "«Pincite and printed page disagree»",
     "evidence_unrecorded": "this section, below", "evidence_changed": "this section, below",
     "exhibit_no_file": "this section, below", "nothing_filed": "this section, below",
+    "unread": "«NOT READ», above the verdict table",
 }
 # 🔴 K346: what to do about each count - ONE home for every surface that shows the count: the console's «what to do»
 # lines (`do_lines`), result.json's decision («do» beside each profile's counts, `record`) and REPORT.md's «Decision».
@@ -273,45 +275,15 @@ def decide(res, profile="compat"):
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
             continue
-        v = r.get("verdict")
-        ev = (r.get("kind") or "").startswith(EVIDENCE)
-        why_fix, why_not, ok = [], [], False
-        if profile == "compat":
-            if v in DANGEROUS:
-                why_fix.append("evidence" if ev else "law")
-            elif v in UNCHECKABLE:
-                why_not.append("no_source")
-        else:
-            if ev and v in DANGEROUS + UNCHECKABLE:
-                a = exhibit_answer(r, held)
-                if a == "clean":
-                    ok = True
-                elif a in ("unrecorded", "changed"):                # K388: the files are named beside the count
-                    why_not.append("evidence_" + a)
-                    for x in r.get("exhibit") or ():
-                        if x.get("state") == "compared" and x.get("verdict") in CLEAN:
-                            for fp in x.get("held_by") or [x.get("file")]:
-                                fp = (fp or "").replace(os.sep, "/")
-                                if held(fp) == a and fp not in named[a]:
-                                    named[a].append(fp)
-                elif a == "text":
-                    why_fix.append("evidence_flagged")
-                elif a == "pictures":
-                    why_not.append("evidence_pictures")
-                else:
-                    why_not.append("evidence_unanswered")
-            elif v in DANGEROUS:
-                why_fix.append("law")
-            elif v in UNCHECKABLE:
-                why_not.append("no_source")
-            pins = [p for p in r.get("pin") or () if (p.get("tier") or "")[:1] in ("A", "B")]
-            if any(p.get("state") in pin_mod.LOUD for p in pins):
-                why_fix.append("pincite")
-            w = not_own_words(v, r.get("detail"), r.get("zone"))
-            if w and w["kind"] in STRUCTURAL:
-                why_fix.append("zone")
-            if any(p.get("state") == "no pin" for p in pins):
-                why_not.append("no_pin")
+        why_fix, why_not, ok = _judge(r, profile, held, not_own_words)
+        for a in ("unrecorded", "changed"):                          # K388: the files are named beside the count
+            if "evidence_" + a in why_not:
+                for x in r.get("exhibit") or ():
+                    if x.get("state") == "compared" and x.get("verdict") in CLEAN:
+                        for fp in x.get("held_by") or [x.get("file")]:
+                            fp = (fp or "").replace(os.sep, "/")
+                            if held(fp) == a and fp not in named[a]:
+                                named[a].append(fp)
         if why_fix:
             fix[why_fix[0]] += 1
         elif why_not:
@@ -342,7 +314,116 @@ def decide(res, profile="compat"):
     return out
 
 
-SHOWN = 20                                    # names a decision keeps of a list; the counts above are whole
+def row_class(row):
+    """K400: «evidence» when the decision treats the row as an evidence quotation - its `kind` begins `EVIDENCE` (the
+    two evidence kinds of `run.miss_kind`) - else «law». `decide` asks it too: one home for the class."""
+    return "evidence" if (row.get("kind") or "").startswith(EVIDENCE) else "law"
+
+
+def _judge(r, profile, held, not_own_words):
+    """(why_fix, why_not, ok) of one tier A + B row under one profile, each list in the order the row takes its first
+    reason - the per-row rule `decide` counts with and `row_decides` writes into result.json (K400: one home)."""
+    v = r.get("verdict")
+    ev = row_class(r) == "evidence"
+    why_fix, why_not, ok = [], [], False
+    if profile == "compat":
+        if v in DANGEROUS:
+            why_fix.append("evidence" if ev else "law")
+        elif v in UNCHECKABLE:
+            why_not.append("no_source")
+        return why_fix, why_not, ok
+    if ev and v in DANGEROUS + UNCHECKABLE:
+        a = exhibit_answer(r, held)
+        if a == "clean":
+            ok = True
+        elif a in ("unrecorded", "changed"):                                 # K388
+            why_not.append("evidence_" + a)
+        elif a == "text":
+            why_fix.append("evidence_flagged")
+        elif a == "pictures":
+            why_not.append("evidence_pictures")
+        else:
+            why_not.append("evidence_unanswered")
+    elif v in DANGEROUS:
+        why_fix.append("law")
+    elif v in UNCHECKABLE:
+        why_not.append("no_source")
+    pins = [p for p in r.get("pin") or () if (p.get("tier") or "")[:1] in ("A", "B")]
+    if any(p.get("state") in pin_mod.LOUD for p in pins):
+        why_fix.append("pincite")
+    w = not_own_words(v, r.get("detail"), r.get("zone"))
+    if w and w["kind"] in STRUCTURAL:
+        why_fix.append("zone")
+    if any(p.get("state") == "no pin" for p in pins):
+        why_not.append("no_pin")
+    return why_fix, why_not, ok
+
+
+OUTSIDE = {"counts": "outside", "reason": None, "also": []}
+
+
+def _decided(why_fix, why_not, ok):
+    if why_fix:
+        return {"counts": "to_fix", "reason": why_fix[0], "also": why_fix[1:] + why_not}
+    if why_not:
+        return {"counts": "not_checked", "reason": why_not[0], "also": why_not[1:]}
+    return {"counts": "passed" if ok else "nothing", "reason": None, "also": []}
+
+
+def row_decides(res):
+    """🔴 K400: for each row of `res["rows"]`, in order, what each profile decided for it - {profile: {counts, reason,
+    also}} - from the same `_judge` `decide` counts with, so the rows of one result.json add up to its decision (a
+    selftest holds them to it). Before K400 a consumer re-implemented `decide` from a row's `kind` prose and verdict:
+    the NIW agent's own code read result.json 42 times (K316e), and K388 had just added two reasons it would not know.
+    «outside» - a tier C or D row, never decided."""
+    from .verify import not_own_words
+    held = _held(res)
+    out = []
+    for r in res.get("rows") or ():
+        if tier_of(r) not in ("A", "B"):
+            out.append({p: dict(OUTSIDE) for p in PROFILES})
+            continue
+        out.append({p: _decided(*_judge(r, p, held if p == "filing" else None, not_own_words)) for p in PROFILES})
+    return out
+
+
+def _filed_site(row):
+    """The first place a quotation stands in a filed document (tier A, else B)."""
+    for t in "AB":
+        for s in row.get("sites") or ():
+            if (s.get("tier") or "")[:1] == t:
+                return s
+    return {}
+
+
+def to_do(dec, decides, rows):
+    """K400 (f52 3.3): the gating profile's work list, first in result.json - one item per reason it counted («to fix»
+    in FIX order, then «not checked», then documents not read), each with its words (LABEL), its REPORT.md section
+    (WHERE), what to do (DO) and the first SHOWN rows counted under it. Built from the decision and `row_decides` - a
+    view, never a second home of a rule. An agent that reads the start of the file stops at the work list."""
+    p = dec.get("profile") or "compat"
+    d = dec.get(p) or {}
+    items = []
+    for k in list(FIX) + list(NOT) + ["unread"]:
+        n = d.get("unread") if k == "unread" else (d.get("fix") or {}).get(k) or (d.get("not") or {}).get(k)
+        if not n:
+            continue
+        hits = [i for i, x in enumerate(decides) if (x.get(p) or {}).get("reason") == k]
+        refs = []
+        for i in hits[:SHOWN]:
+            s = _filed_site(rows[i])
+            refs.append({"row": i, "file": s.get("file") or "", "line": s.get("line") or 0})
+        names = (d.get("unread_files") if k == "unread" else d.get("exhibits_no_file") if k == "exhibit_no_file"
+                 else (d.get("evidence_files") or {}).get(k[len("evidence_"):]) if k in ("evidence_unrecorded",
+                                                                                         "evidence_changed")
+                 else None) or []
+        items.append({"reason": k, "counts": "not_read" if k == "unread" else "to_fix" if k in FIX else "not_checked",
+                      "n": n, "label": LABEL[k], "report_section": WHERE[k], "do": DO[k], "rows": refs,
+                      "more": max(0, len(hits) - SHOWN), "names": list(names)})
+    return {"profile": p, "code": d.get("code"), "items": items}
+
+
+SHOWN = 20                                   # names a decision keeps of a list; the counts above are whole
 
 
 def _stem(rel):
@@ -478,7 +559,7 @@ def do_lines(dec):
               or 0) for name, d in shown]
         n = [(name, x) for name, x in n if x]
         if n:
-            what = "documents in tiers A+B not read" if k == "unread" else LABEL[k]
+            what = LABEL[k]
             rows.append("   %s (%s): %s" % (what, " · ".join("%s %d" % nx for nx in n), DO[k]))
     return [DO_HEAD] + rows if rows else []
 

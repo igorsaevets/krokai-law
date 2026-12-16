@@ -2246,6 +2246,12 @@ def cmd_agents(a):
     `--petition <category> [--criterion <id>]` (K267) prints the research protocol for one criterion
     instead, built from the category data - see `protocol.py` for why it is generated, not prose.
     """
+    if getattr(a, "result_json", False):
+        # K400: the reference of result.json - what each key means, as a JSON Schema document generated from the one
+        # table that describes them (`resultjson`); a selftest validates a check's result.json against it
+        from .resultjson import json_schema
+        print(json.dumps(json_schema(), ensure_ascii=False, indent=1))
+        return 0
     if getattr(a, "petition", None) is not None or getattr(a, "criterion", None):
         from .protocol import cli_protocol
         return cli_protocol(getattr(a, "petition", None), getattr(a, "criterion", None))
@@ -3019,6 +3025,10 @@ def build_parser():
                         "for in your own draft, when to stop; alone, the list of categories")
     p.add_argument("--criterion", metavar="ID",
                    help="with --petition: the protocol for one criterion (the ids `petition choose` takes)")
+    p.add_argument("--result-json", action="store_true",
+                   help="instead, what each key of `check`'s result.json means - a JSON Schema document; "
+                        "result.json says its own «schema» number, the last run's path stands in "
+                        ".krokai/last_check.json «result»")
     p.set_defaults(fn=cmd_agents)
 
     p = sub.add_parser("scan-pdfs",

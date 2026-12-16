@@ -35,6 +35,7 @@ from . import address as addr_mod
 from . import aao as aao_mod
 from . import courtlistener as cl_mod
 from . import decision as decision_mod
+from . import resultjson                                          # K400: the result.json contract
 from . import eoir as eoir_mod
 from . import evidence as ev_mod
 from . import exhibit_figures as exf_mod
@@ -1976,8 +1977,14 @@ def write_report(res, cfg, out_dir, lang="en"):
     write_pdf_library_log(res.get("pdf_library"), out_dir)         # K351: beside REPORT.md, never on the console
 
     shas = res.get("draft_sha256") or {}
+    decides = decision_mod.row_decides(res)                       # K400: per row, from `decide`'s own judgement
     payload = {"generated_by": SENTINEL,
-               # 🔴 K346: FIRST - the console's advisory lines word for word ({key, level, text}). An agent that reads
+               # 🔴 K400: the contract's number (`resultjson` - keys may be added without a new one), then the gating
+               # profile's work list - an agent that reads the start of the file stops at what to do, row by row
+               # (f52 3.3), before the advisory prose.
+               "schema": resultjson.SCHEMA,
+               "to_do": decision_mod.to_do(dec, decides, res["rows"]),
+               # 🔴 K346: then the console's advisory lines word for word ({key, level, text}). An agent that reads
                # this file by its own code, by `head` or by a tool that shows only its start meets them before the rows
                # (agents read the first chunk of a tool's answer and do not ask for the next: arXiv 2608.26130).
                "advice": res.get("advice") or [],
@@ -1986,8 +1993,10 @@ def write_report(res, cfg, out_dir, lang="en"):
                "decision": decision_mod.record(dec),
                "drafts": [{"tier": t, "file": rel, "sha256": shas[rel]} for t, rel, _n in res.get("per_file") or []
                           if rel in shas],
-               "rows": [{k: v for k, v in r.items() if k not in ("where_abs",)}
-                        for r in res["rows"]],
+               # K400: each row's class and what each profile decided for it - the decision's own per-row rule
+               "rows": [dict({k: v for k, v in r.items() if k not in ("where_abs", "class", "decides")},
+                             **{"class": decision_mod.row_class(r), "decides": dd})
+                        for r, dd in zip(res["rows"], decides)],
                "grid": grid, "per_file": res["per_file"],
                "not_examined": res.get("not_examined") or [],
                "unread": res.get("unread") or [],                                          # K109
@@ -2030,7 +2039,8 @@ def write_report(res, cfg, out_dir, lang="en"):
                # K046: every [F-nnn] reference of the drafts, graded against the fact bank
                "facts": (res.get("facts") or {}).get("refs") or [],
                "seconds": res["seconds"]}
-    json.dump(payload, io.open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8"),
+    # K400: every path relative to the matter with «/» (Windows wrote «\» in some keys and «/» in others)
+    json.dump(resultjson.posix(payload), io.open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     # K047: every quotation of the filed tier beside its source passage - flagged first, then the rest by the
     # facts noted (reading.py says why there is no verdict label beside a clean one). Written on EVERY run,

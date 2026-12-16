@@ -5629,7 +5629,7 @@ def suite_k023_not_examined(tmp):
     except (OSError, ValueError) as exc:
         ok("k023: the report files were written", False, repr(exc))
         return
-    rec = [x for x in data.get("not_examined", []) if x["file"] == rel]
+    rec = [x for x in data.get("not_examined", []) if x["file"] == rel.replace(os.sep, "/")]   # K400: «/»
     ok("k023: result.json carries the per-file record",
        len(rec) == 1 and rec[0]["examined"] == 1 and len(rec[0]["short"]) == 1
        and len(rec[0]["cyrillic"]) == 1 and len(rec[0]["cited"]) == 2, str(rec)[:300])
@@ -26855,7 +26855,7 @@ def suite_k198b_subsections(tmp):
     absent = {a["cite"]: a for a in sb.get("absent") or ()}
     els = sb.get("elsewhere") or []
     nchk = {e["section"]: e for e in sb.get("not_checked") or ()}
-    brief = os.path.join("case", "brief.md")
+    brief = "case/brief.md"                                                   # K400: result.json paths read «/»
     ok("k198b: an invented paragraph «(b)(99)» under a quotation is named, with the deepest part that stands (P2)",
        (absent.get("8 C.F.R. § 997.3(b)(99)") or {}).get("deepest") == "(b)"
        and absent["8 C.F.R. § 997.3(b)(99)"].get("file") == brief, sorted(absent))
@@ -29436,7 +29436,7 @@ def suite_k185_operator_edge(tmp):
 # `eoir` into the primitives - `citations` binds a decision's file by the «Interim Decision #N» it prints through it.
 IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "display", "eoir_index", "held", "layout",
-                    "markers", "normalize", "placeholders", "sentinel", "verdicts", "walker")),
+                    "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
@@ -30992,9 +30992,12 @@ def suite_k346_advice_where_read(tmp):
     texts = [a.get("text") for a in adv]
     lines1 = con1.splitlines()
     att = next((a for a in adv if "ATTACHED EXHIBITS" in (a.get("text") or "")), {})
-    ok("k346: result.json opens with «advice» - the first key after its stamp - each line {key, level, text}; the "
-       "no-exhibit-folder advisory stands there with its key and level",
-       list(rj1)[:2] == ["generated_by", "advice"] and all(set(a) == {"key", "level", "text"} for a in adv)
+    # K400 moved «advice» behind the contract's head on purpose: its stamp, «schema» and the work list «to_do» (f52 3.3:
+    # a reader of the file's start stops at what to do) - the advisory prose still comes before the rows
+    ok("k346: result.json opens with «advice» right after its head (stamp, «schema», «to_do» - K400) - each line {key, "
+       "level, text}; the no-exhibit-folder advisory stands there with its key and level",
+       list(rj1)[:4] == ["generated_by", "schema", "to_do", "advice"]
+       and all(set(a) == {"key", "level", "text"} for a in adv)
        and att.get("key") == "exhibit_quotes" and att.get("level") == "yellow"
        and "name it there" in att.get("text", ""), list(rj1)[:3])
     i0 = next((i for i, ln in enumerate(lines1) if ln.startswith("🔴 needs a human")), -1)
@@ -31225,7 +31228,8 @@ def suite_k351_console_first(tmp):
     ok("k351: a PDF library's message while krokai reads a PDF reaches neither the console nor stderr - result.json "
        "«pdf_library» counts it per file (no lines), the log file beside REPORT.md lists it with its file, one «ℹ» "
        "advisory names the file",
-       note not in con1 + con2 and note not in err1 + err2 and pl.get("count", 0) >= 1 and rel in (pl.get("by_file") or {})
+       note not in con1 + con2 and note not in err1 + err2 and pl.get("count", 0) >= 1
+       and "law/k351-notice.pdf" in (pl.get("by_file") or {})                     # K400: result.json paths read «/»
        and "lines" not in pl and pl.get("file") == log_name and ("%s\tpypdf._cmap\t%s" % (rel, note)) in logt
        and sum(1 for ln in con1.splitlines() if ln.startswith("ℹ PDF LIBRARY MESSAGES") and log_name in ln) == 1,
        (pl, err1[:200], logt[:200]))
@@ -32381,6 +32385,277 @@ def suite_k388_recorded_inputs(tmp):
        _ev.LABELS_MANIFEST == _lb.MANIFEST, (_ev.LABELS_MANIFEST, _lb.MANIFEST))
 
 
+def suite_k400_result_contract(tmp):
+    """K400 (2026-12-16): result.json as a versioned contract - K397's two architecture reviews (f5 0.7, f52 item 6) and
+    the K316e field study (an agent read result.json 42 times with its own code). A «schema» number, the gating
+    profile's work list first («to_do»), each row's class and what each profile decided for it («decides», written by
+    the decision's own per-row rule - the rows add up to the decision), paths with «/», the last run's result.json named
+    in .krokai/last_check.json «result», a reference every written key is described in (`agents --result-json`), every
+    key a consumer read before K400 kept, and (K129) one matter's result.json the same under two hash seeds. Every
+    fixture is invented."""
+    import collections
+    import json
+    import subprocess as _sp
+    from krokai import decision as D
+    try:
+        from krokai import resultjson as RJ
+    except ImportError:                     # R0: the code before K400 - every pin below reads red, none crashes
+        RJ = None
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    BS = chr(92)
+
+    def run(*args, seed=None):
+        e = dict(env, PYTHONHASHSEED=str(seed)) if seed is not None else env
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=e, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def w(m, rel, text):
+        p = os.path.join(m, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    def load(p):
+        try:
+            with io.open(p, encoding="utf-8") as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return {}
+
+    # ---- (1) posix(): only the path keys, only where «\\» is a separator
+    src = {"rows": [{"quote": "a" + BS + "b", "where": "law" + BS + "x.md", "detail": "d" + BS,
+                     "sites": [{"file": "case" + BS + "l.md", "attached": {"to": "exhibit"}}],
+                     "exhibit": [{"held_by": ["exhibits" + BS + "A-1.txt"]}]}],
+           "per_file": [["A", "case" + BS + "l.md", 1]], "corpus_derived_why": {"law" + BS + "INDEX.md": "w" + BS},
+           "subsections": {"path": "(h)" + BS + "(3)"}, "advice": [{"key": "k", "text": "reports" + BS + "x"}]}
+    got = RJ.posix(src, sep=BS) if RJ else {}
+    r0 = (got.get("rows") or [{}])[0]
+    ok("k400: posix() writes «/» in path keys only - a row's where, a site's file, an exhibit's held_by, per_file, a "
+       "dict keyed by paths - never in a quotation, a detail, a subsection path or an advisory line",
+       r0.get("where") == "law/x.md" and r0["sites"][0]["file"] == "case/l.md"
+       and r0["exhibit"][0]["held_by"] == ["exhibits/A-1.txt"] and got["per_file"] == [["A", "case/l.md", 1]]
+       and list(got["corpus_derived_why"]) == ["law/INDEX.md"] and got["corpus_derived_why"]["law/INDEX.md"] == "w" + BS
+       and r0["quote"] == "a" + BS + "b" and r0["detail"] == "d" + BS and got["subsections"]["path"] == "(h)" + BS + "(3)"
+       and got["advice"][0]["text"] == "reports" + BS + "x" and r0["sites"][0]["attached"]["to"] == "exhibit", got)
+    ok("k400: posix() leaves everything as it is where «\\» is a file-name character (a POSIX system)",
+       bool(RJ) and RJ.posix(src, sep="/") is src, "")
+
+    # ---- (2) the matter: a filed letter in a sub-folder - a clean law quotation, a misquoted one, an evidence
+    # quotation its recorded exhibit holds - and a research note (tier C)
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
+           "eligibility at the time of filing and at every later stage of the review.")
+    sentence = "The prize is given once a year to one engineer chosen by a jury of twelve independent experts."
+    letter = ('As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved unless the '
+              'applicant establishes eligibility at the time of filing."\n\n'
+              'Again under 8 U.S.C. § 1255: "No application for adjustment of status shall be granted unless the '
+              'applicant proves eligibility at every later stage of the review."\n\n'
+              'The certificate states: "%s" Exhibit A-1.\n' % sentence)
+    m = os.path.join(tmp, "k400-m")
+    rc, out = run("init", m)
+    ok("k400: fixture matter made", rc == 0, out[-400:])
+    if rc != 0:
+        return
+    w(m, "law/8USC-1255.md", law)
+    idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
+    w(m, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    w(m, "exhibits/client-documents/A-1_Prize-certificate.txt", "Example Prize Committee\n%s\nSigned.\n" % sentence)
+    w(m, "case/petition/letter.md", letter)
+    w(m, "research/old.md", 'An old note: "The prize is given every month to many engineers by one judge of the '
+                            'committee alone."\n')
+    rc, out = run("evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--apply", "--dir", m)
+    ok("k400: the exhibit taken in", rc == 0, out[-400:])
+    o1, o2 = os.path.join(m, "reports", "c1"), os.path.join(m, "reports", "c2")
+    rc1, out1 = run("check", "--dir", m, "--out", o1)
+    rj1 = load(os.path.join(o1, "result.json"))
+    rec1 = load(os.path.join(m, ".krokai", "last_check.json"))
+    rc2, out2 = run("check", "--dir", m, "--filing", "--out", o2)
+    rj2 = load(os.path.join(o2, "result.json"))
+    rec2 = load(os.path.join(m, ".krokai", "last_check.json"))
+    ok("k400: both checks ran (compat 0, filing 1 - the misquoted law quotation)", rc1 == 0 and rc2 == 1 and bool(rj1) and bool(rj2),
+       (rc1, rc2, out2[-800:]))
+    if not (rj1 and rj2):
+        return
+
+    ok("k400: result.json opens with its stamp, «schema» (the contract's number), the work list «to_do», then «advice»",
+       list(rj1)[:4] == ["generated_by", "schema", "to_do", "advice"] and rj1.get("schema") == 1
+       and bool(RJ) and RJ.SCHEMA == 1, list(rj1)[:5])
+    old_top = ("generated_by advice decision drafts rows grid per_file not_examined unread own_files exhibit_refs "
+               "corpus_not_read packs_not_loaded markers placeholders exhibit_quotes exhibit_figures exhibit_stages "
+               "letters_shared evidence salary_comparisons subsections currency editions decisions federal aao "
+               "pm_history corpus_files corpus_derived corpus_derived_why corpus_kept corpus_titled corpus_no_text_layer "
+               "ocr_layers picture_pages copies pdf_library facts seconds").split()
+    old_row = "verdict detail quote kind where cites near sites address ocr_layer ocr_cited page zone copies".split()
+    ok("k400: every key a consumer read before K400 is still there - at the top and in every row (keys are only added)",
+       not [k for k in old_top if k not in rj2] and all(set(old_row) <= set(r) for r in rj2["rows"]),
+       ([k for k in old_top if k not in rj2], [sorted(set(old_row) - set(r)) for r in rj2["rows"]][:2]))
+
+    rows = rj2["rows"]
+    counts = ("to_fix", "not_checked", "passed", "nothing", "outside")
+    shape = all(r.get("class") in ("law", "evidence") and r.get("class") == D.row_class(r)
+                and set(r.get("decides") or {}) == {"compat", "filing"}
+                and all(set(x) == {"counts", "reason", "also"} and x["counts"] in counts
+                        and (x["reason"] is None) == (x["counts"] not in ("to_fix", "not_checked"))
+                        for x in (r.get("decides") or {}).values()) for r in rows)
+    ok("k400: every row says its class («law» / «evidence», the decision's own) and, per profile, {counts, reason, also}",
+       bool(rows) and shape, [(r.get("class"), r.get("decides")) for r in rows][:4])
+
+    def by_quote(rs, words):
+        return next((r for r in rs if words in (r.get("quote") or "")), {})
+    ev, bad, good, note = (by_quote(rows, "once a year to one engineer"), by_quote(rows, "shall be granted"),
+                           by_quote(rows, "at the time of filing"), by_quote(rows, "every month to many engineers"))
+    dc = lambda r, p: ((r.get("decides") or {}).get(p) or {})              # noqa: E731
+    ok("k400: the evidence quotation its recorded exhibit holds - class evidence, verdict still NOT_FOUND against the "
+       "law, compat counts it «to fix» (evidence), filing «passed» - an agent reading «verdict» alone is told which",
+       ev.get("class") == "evidence" and ev.get("verdict") == "NOT_FOUND"
+       and dc(ev, "compat") == {"counts": "to_fix", "reason": "evidence", "also": []}
+       and dc(ev, "filing") == {"counts": "passed", "reason": None, "also": []}, (ev.get("class"), ev.get("decides")))
+    ok("k400: the misquoted law quotation - «to fix», reason «law», under both; the clean one - «nothing»; the research "
+       "note (tier C) - «outside», never decided",
+       dc(bad, "compat").get("reason") == "law" and dc(bad, "filing").get("reason") == "law"
+       and dc(bad, "filing").get("counts") == "to_fix" and dc(good, "compat").get("counts") == "nothing"
+       and dc(good, "filing").get("counts") == "nothing" and dc(note, "compat").get("counts") == "outside"
+       and dc(note, "filing").get("counts") == "outside",
+       [(r.get("verdict"), r.get("decides")) for r in (bad, good, note)])
+
+    # f52's success criterion: the rows add up to the decision, under both profiles, in both runs
+    doc_facts = ("fact", "eoir", "placeholder", "marker", "exhibit_no_file", "nothing_filed")
+
+    def adds_up(rj):
+        bad_ = []
+        for p in D.PROFILES:
+            dd = (rj.get("decision") or {}).get(p) or {}
+            want = {k: n for k, n in dict(dd.get("fix") or {}, **(dd.get("not") or {})).items() if k not in doc_facts}
+            got_ = collections.Counter(dc(r, p)["reason"] for r in rj.get("rows") or ()
+                                       if dc(r, p).get("counts") in ("to_fix", "not_checked"))
+            passed = sum(1 for r in rj.get("rows") or () if dc(r, p).get("counts") == "passed")
+            if dict(got_) != want or passed != dd.get("passed"):
+                bad_.append((p, dict(got_), want, passed, dd.get("passed")))
+        return bad_
+    ok("k400: the rows add up to the decision - per profile, the rows counted under each reason equal the decision's "
+       "count, the «passed» rows its passed (f52: `select(.decides.filing.counts == «to_fix»)` lists what it counted)",
+       not adds_up(rj1) and not adds_up(rj2), (adds_up(rj1), adds_up(rj2)))
+
+    def todo_ok(rj, prof, reasons):
+        t = rj.get("to_do") or {}
+        dd = (rj.get("decision") or {}).get(prof) or {}
+        items = t.get("items") or []
+        good_ = (t.get("profile") == prof and t.get("code") == dd.get("code") and [i["reason"] for i in items] == reasons)
+        for i in items:
+            k = i["reason"]
+            n = dd.get("unread") if k == "unread" else (dd.get("fix") or {}).get(k) or (dd.get("not") or {}).get(k)
+            good_ = good_ and i["n"] == n and i["do"] == D.DO[k] and i["label"] == D.LABEL[k] and all(
+                dc(rj["rows"][x["row"]], prof).get("reason") == k and x["file"] == "case/petition/letter.md"
+                and x["line"] > 0 for x in i["rows"]) and len(i["rows"]) + i["more"] == n
+        return good_
+    ok("k400: «to_do» is the gating profile's work list - its profile and code, one item per reason in the decision's "
+       "order with its count, words, REPORT.md section and «do», and the rows counted under it (index, file, line)",
+       todo_ok(rj1, "compat", ["law", "evidence"]) and todo_ok(rj2, "filing", ["law"]),
+       (rj1.get("to_do"), rj2.get("to_do")))
+
+    text_keys = ("quote", "detail", "kind", "text", "sentence", "excerpt", "read_with", "label", "do", "why", "note")
+    slashed = []
+
+    def walk(x, key=None, path=""):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if BS in str(k):
+                    slashed.append(path + "." + str(k))
+                walk(v, k, path + "." + str(k))
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, key, path + "[]")
+        elif isinstance(x, str) and BS in x and key not in text_keys:
+            slashed.append(path)
+    walk(rj1)
+    walk(rj2)
+    ok("k400: no path in result.json holds «\\» - a draft in a sub-folder reads case/petition/letter.md in its sites, "
+       "drafts and per_file (on Windows the writer used to give «\\» in some keys and «/» in others)",
+       not slashed and rows and all(s["file"] == "case/petition/letter.md" for r in rows for s in r.get("sites") or ()
+                                    if s["tier"].startswith("A"))
+       and [d["file"] for d in rj2["drafts"]].count("case/petition/letter.md") == 1, slashed[:8])
+
+    ok("k400: .krokai/last_check.json «result» names the last run's result.json - relative, with «/» - and moves with "
+       "the next run",
+       rec1.get("result") == "reports/c1/result.json" and rec2.get("result") == "reports/c2/result.json"
+       and os.path.isfile(os.path.join(m, *str(rec2.get("result")).split("/"))), (rec1.get("result"), rec2.get("result")))
+
+    # ---- (3) the reference: every key written at a described level is described; the types hold
+    sch = RJ.json_schema() if RJ else {}
+    jt = {"string": str, "integer": int, "number": (int, float), "object": dict, "array": list, "boolean": bool,
+          "null": type(None)}
+    probs, undescribed = [], set()
+
+    def typed(v, t):
+        return any(isinstance(v, jt[x]) and not (x in ("integer", "number") and isinstance(v, bool))
+                   for x in (t if isinstance(t, list) else [t]))
+
+    def validate(v, s, path):
+        if "type" in s and not typed(v, s["type"]):
+            probs.append("%s: %s is not %s" % (path, type(v).__name__, s["type"]))
+            return
+        if "enum" in s and v not in s["enum"]:
+            probs.append("%s: %r not in %s" % (path, v, s["enum"]))
+        if "const" in s and v != s["const"]:
+            probs.append("%s: %r is not %r" % (path, v, s["const"]))
+        if isinstance(v, dict) and "properties" in s:
+            for k in s.get("required") or ():
+                if k not in v:
+                    probs.append("%s.%s: missing" % (path, k))
+            for k, x in v.items():
+                if k in s["properties"]:
+                    validate(x, s["properties"][k], path + "." + k)
+                else:
+                    undescribed.add(path + "." + k)
+        if isinstance(v, list) and "items" in s:
+            for x in v:
+                validate(x, s["items"], path + "[]")
+    if sch:
+        validate(rj1, sch, "")
+        validate(rj2, sch, "")
+    ok("k400: a check's result.json validates against the reference (types, required keys, «counts» and «class» "
+       "values) and every key at a described level is described - a key added without a word fails here",
+       bool(sch) and not probs and not undescribed, (probs[:6], sorted(undescribed)[:10]))
+    rc, out = run("agents", "--result-json")
+    try:
+        printed = json.loads(out)
+    except ValueError:
+        printed = {}
+    ok("k400: `krokai agents --result-json` prints the reference as a JSON Schema document (schema, to_do, rows ...)",
+       rc == 0 and printed.get("$schema", "").startswith("https://json-schema.org/")
+       and {"schema", "to_do", "rows", "decision"} <= set(printed.get("properties") or {})
+       and "decides" in ((printed.get("properties") or {}).get("rows") or {}).get("items", {}).get("properties", {}),
+       (rc, out[:300]))
+
+    # ---- (4) K129: one matter's result.json does not depend on the hash seed of a set
+    o3, o4 = os.path.join(m, "reports", "s1"), os.path.join(m, "reports", "s2")
+    run("check", "--dir", m, "--filing", "--out", o3, seed=1)
+    run("check", "--dir", m, "--filing", "--out", o4, seed=2)
+    a, b = load(os.path.join(o3, "result.json")), load(os.path.join(o4, "result.json"))
+    for x in (a, b):
+        x.pop("seconds", None)
+    ok("k400 (K129): the result.json of one matter is the same under two hash seeds («seconds» aside)",
+       bool(a) and a == b, sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))[:8])
+    # K129's own case: two cited keys bind the file the words stand in - `address_check` names the one first in
+    # `_key_order` (K228b sorted them), never the first of a set, whose order follows the process's hash seed
+    probe = ("from krokai.address import address_check\n"
+             "class P:\n"
+             "    def keys(self, cites): return {('8', 'CFR', '245.2'), ('8', 'CFR', '245.1')}\n"
+             "    def label(self, k): return '%s C.F.R. § %s' % (k[0], k[2])\n"
+             "class K:\n"
+             "    def resolve(self, k): return ['law/8CFR-245.md']\n"
+             "    def homes(self, k): return {'law/8CFR-245.md'}\n"
+             "print(address_check(['x'], 'law/8CFR-245.md', K(), P()).get('matched'))\n")
+    named = set()
+    for seed in range(1, 7):
+        p = _sp.run([sys.executable, "-c", probe], cwd=root, env=dict(env, PYTHONHASHSEED=str(seed)),
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        named.add((p.stdout or p.stderr or "").strip())
+    ok("k400 (K129): two cited keys binding the found file - «matched» names the first in key order under six hash "
+       "seeds, never a set's first", named == {"8 C.F.R. § 245.1"}, sorted(named))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -33031,6 +33306,7 @@ def main():
         suite_k346_advice_where_read(tmp)
         suite_k351_console_first(tmp)
         suite_k388_recorded_inputs(tmp)
+        suite_k400_result_contract(tmp)
         suite_k280_image_exhibits(tmp)
         suite_k347_numbered_exhibits(tmp)
         suite_k350_evidence_rows(tmp)
