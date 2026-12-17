@@ -166,7 +166,8 @@ DO = {
                            "its exhibit» says what each one lacks",
     "evidence_pictures": "read the image itself - the page or the image file: words in a picture are not in its text "
                          "and an OCR layer can misread them; correct the quotation only after reading it there",
-    "evidence_unrecorded": "take the file in, saying who brought it: `krokai evidence add <file> --origin "
+    "evidence_unrecorded": "take the file in, saying who handed you the file («client» for anything the client sent, "
+                           "whatever its folder): `krokai evidence add <file> --origin "
                            "client|third-party|agent|unknown --apply` (a translation, OCR text or labelled copy: `krokai "
                            "evidence derive <file> --from <original> --kind ... --apply`; a matter with no record: `krokai "
                            "evidence add exhibits --origin unknown --apply`) - a file that is no evidence (a summary, a "
@@ -176,8 +177,9 @@ DO = {
                         "--apply`, then `krokai evidence add`)",
     "no_pin": "add the page the words stand on to the citation",
     "no_source": "download the cited source (`krokai library --suggest-fetches`)",
-    "exhibit_no_file": "put the exhibit's file under «exhibits» (its id in the file name) or correct the reference - "
-                       "`krokai check-exhibits` lists every reference",
+    "exhibit_no_file": "put the exhibit's file under «exhibits» (its id in the file name, or given once: `krokai "
+                       "evidence add <file> --exhibit <id> --apply`) or correct the reference - `krokai check-exhibits` "
+                       "lists every reference",
     "nothing_filed": "keep the letter you file in tier A (the «case» folder) as .docx, .md or .txt - a filing that "
                      "quotes nothing gets no verdict from krokai",
     "passed_agent": "a pass proves the words are in a file an agent (a model or an assistant) saved, not that this file "

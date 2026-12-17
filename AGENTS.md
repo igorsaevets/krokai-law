@@ -154,7 +154,13 @@ evidence                   the evidence intake record (.krokai/evidence.jsonl) a
                            client-statements/, third-party/, letters/, translations/
 evidence add <file|folder> --origin client|third-party|agent|unknown [--received DAY]
                            take evidence in: sha256, size, origin, the day received (never
-                           guessed); a renamed recorded file is found by its bytes and
+                           guessed). The origin is who handed you the FILE - «client» for
+                           anything the client sent, an article in third-party/ too - never
+                           who wrote it: the folders say that. `--exhibit A-1` (one file)
+                           records its exhibit id - every reader of ids finds the file
+                           whatever its name; a name that reads another id answers for
+                           neither («none» takes the id away); a renamed recorded
+                           file is found by its bytes and
                            recorded as moved. `evidence derive <file> --from <original>
                            --kind translation --language ru --certificate <file>` names
                            the original's sha256; `evidence delete <file> --why ...` says

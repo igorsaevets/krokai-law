@@ -245,12 +245,15 @@ class Evidence(object):
         return self._facts
 
     def files(self, eid):
-        from .exhibit_check import DEFAULT_SERIES, scan_exhibit_dir
+        from .evidence import recorded_ids
+        from .exhibit_check import DEFAULT_SERIES, scan_exhibit_dir, with_recorded
         letter = eid.split("-")[0]
         if letter not in self._scans:
             got = {}
+            recorded = recorded_ids(self.cfg)            # K403: the evidence record's ids beside the file names
             for d in self.cfg["exhibits"]:               # K092: the id's own series is read even where none declares it
                 fs, _probs = scan_exhibit_dir(self.cfg.abs(d), series=list(DEFAULT_SERIES) + [letter])
+                fs, _probs, _clash = with_recorded(fs, _probs, recorded, self.cfg.abs(d))
                 for k, v in fs.items():
                     got.setdefault(k, []).extend(v)
             self._scans[letter] = got

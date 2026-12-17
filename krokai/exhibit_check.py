@@ -634,6 +634,50 @@ def scan_exhibit_dir(root, series=None):
     return files, problems
 
 
+def with_recorded(files, problems, recorded, root):
+    """K403: `scan_exhibit_dir`'s (files, problems) for the folder `root` with the exhibit ids the evidence record gives
+    its files (`evidence.recorded_ids`: {absolute path: id}). A recorded file answers for its recorded id
+    whatever its name - a NO-ID or NOT-EXHIBIT name included. A file whose NAME reads another id than its record
+    answers for NEITHER and is returned in `conflicts` [(path, recorded id, the name's id)]: one of the two is stale
+    (a renumbering by rename, an id given to the wrong file), and an exhibit read under the wrong id passes a quotation
+    against the wrong document - krokai says so instead of choosing. Returns (files, problems, conflicts)."""
+    if not recorded:
+        return files, problems, []
+    top = os.path.normcase(os.path.abspath(root))
+    mine, real = {}, {}
+    for p, e in recorded.items():
+        k = os.path.normcase(os.path.abspath(p))
+        if k == top or k.startswith(top.rstrip(os.sep) + os.sep):
+            mine[k], real[k] = e, p
+    if not mine:
+        return files, problems, []
+    named = {}
+    for eid, ps in files.items():
+        for p in ps:
+            named[os.path.normcase(os.path.abspath(p))] = eid
+    out = {eid: list(ps) for eid, ps in files.items()}
+    probs, conflicts = [], []
+    for kind, p in problems:
+        k = os.path.normcase(os.path.abspath(p))
+        if kind in ("NO-ID", "NOT-EXHIBIT") and k in mine:
+            continue                                   # the record names it: an exhibit now (added below)
+        probs.append((kind, p))
+    paths = {os.path.normcase(os.path.abspath(p)): p for ps in files.values() for p in ps}
+    paths.update({os.path.normcase(os.path.abspath(p)): p for _kind, p in problems})
+    for k, rid in sorted(mine.items()):
+        nid = named.get(k)
+        p = paths.get(k) or real[k]                    # the walk's spelling of the path, else the record's
+        if nid is None:
+            out.setdefault(rid, []).append(p)
+        elif nid != rid:
+            out[nid] = [q for q in out.get(nid, []) if os.path.normcase(os.path.abspath(q)) != k]
+            if not out[nid]:
+                del out[nid]
+            conflicts.append((p, rid, nid))
+            probs.append(("ID-CONFLICT", p))
+    return out, probs, conflicts
+
+
 def scan_form_dir(root):
     """Walk a forms directory and extract form IDs from filenames.
 
@@ -670,7 +714,7 @@ def scan_form_dir(root):
 
 # ------------------------------------------------------------------------------- reconcile
 
-def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=None):
+def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=None, recorded=None):
     """Cross-check petition references against exhibit/form directories.
 
     Args:
@@ -679,6 +723,8 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         form_dirs: optional list of paths to form directories
         series: exhibit series letters (default: DEFAULT_SERIES)
         out: optional path to write the report
+        recorded: K403 - the exhibit ids the matter's evidence record gives its files (`evidence.recorded_ids`); the
+            caller in a matter passes them, so a file named by a camera answers for its recorded id
 
     Returns:
         dict with keys: cited_no_file, file_no_cite, duplicates, matched,
@@ -811,18 +857,34 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     # --- scan exhibit directories ---
     on_disk = {}
     all_problems = []
+    conflicts = []
     for d in exhibit_dirs:
         say("exhibit directory: `%s`" % d)
         if not os.path.isdir(d):
             say("  (does not exist)")
             continue
         files, problems = scan_exhibit_dir(d, series)
+        files, problems, clash = with_recorded(files, problems, recorded, d)     # K403: the record's ids
+        conflicts.extend(clash)
         for eid, paths in files.items():
             on_disk.setdefault(eid, []).extend(paths)
         all_problems.extend(problems)
     total_exhibit_files = sum(len(v) for v in on_disk.values())
     say("exhibit files on disk: **%d** files in **%d** exhibit IDs" % (
         total_exhibit_files, len(on_disk)))
+    if recorded:
+        say("exhibit ids the evidence record gives its files: **%d** (`krokai evidence add <file> --exhibit <id>`)"
+            % len(recorded))
+    if conflicts:
+        say("")
+        say("## 🟡 EXHIBIT ID: THE RECORD AND THE FILE NAME DISAGREE — %d" % len(conflicts))
+        say("")
+        say("Each file below answers for NEITHER id until one of them changes: an exhibit read under a stale id would "
+            "be compared with the wrong document. Give the file its id again (`krokai evidence add <file> --exhibit "
+            "<id> --apply`), or rename the file.")
+        say("")
+        for p, rid, nid in conflicts:
+            say("* `%s` — the record: %s · its name: %s" % (os.path.basename(p), rid, nid))
     extra = sorted(declared - {s.upper() for s in series})
     if extra:
         say("series read because the exhibit folders use them (not in krokai's default list): **%s**"
@@ -859,8 +921,9 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         say("krokai cannot tell which exhibit these files are, so a «cited, no file» line below may be one of them, and "
             "no exhibit they hold was compared. Name COPIES of the files the way the petition cites them - «Exhibit "
             "A-1 - title.pdf», «Exhibit 12 - title.pdf» - from your own file -> exhibit map if you made one (krokai "
-            "reads ids from file names, never from a table), then run again. The files: FILES WITHOUT RECOGNIZED "
-            "EXHIBIT ID, below.")
+            "reads ids from file names and from the evidence record, never from a table), or record each file's id "
+            "without renaming it: `krokai evidence add <file> --exhibit A-1 --apply`; then run again. The files: FILES "
+            "WITHOUT RECOGNIZED EXHIBIT ID, below.")
         say("")
 
     # --- exhibits: cited but no file ---
@@ -1180,6 +1243,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         "form_file_no_cite": form_file_no_cite,
         "form_matched": form_matched,
         "problems": all_problems,
+        "id_conflicts": [{"path": p, "recorded": r, "name": n} for p, r, n in conflicts],     # K403
         "report_lines": L,
         "refused": False,
         "unread": unread,

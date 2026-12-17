@@ -770,9 +770,11 @@ def _exhibit_refs(cfg, docs, own):
     paths = [os.path.join(cfg.root, rel) for t, rel, _b, _m in docs if t == "A" and os.path.normcase(rel) not in own]
     if not paths:
         return {"documents": 0, "cited_no_file": []}
+    from .evidence import recorded_ids
     from .exhibit_check import reconcile
-    try:
-        r = reconcile(paths, [cfg.abs(d) for d in cfg["exhibits"] or () if os.path.isdir(cfg.abs(d))])
+    try:                                                     # K403: the record's exhibit ids beside the file names
+        r = reconcile(paths, [cfg.abs(d) for d in cfg["exhibits"] or () if os.path.isdir(cfg.abs(d))],
+                      recorded=recorded_ids(cfg))
     except Exception as exc:                                              # noqa: BLE001 - named, never a pass
         return {"documents": len(paths), "cited_no_file": ["(not read: %s)" % type(exc).__name__]}
     return {"documents": len(paths), "cited_no_file": sorted(r.get("cited_no_file") or ())}

@@ -27,6 +27,7 @@ import re
 import time
 from decimal import Decimal, InvalidOperation
 
+from .factbank import _ENTRY_RE, _FIELD_RE, fid, read_bank  # noqa: F401 - K403: the bank's reader, moved down a layer
 from .normalize import normalise, strip_markdown
 
 AMOUNT, DATE, NUMBER, NAME = "amount", "date", "number", "name"
@@ -343,32 +344,9 @@ FACT_HEADER = (
     "to the slice, lists its names the slice does not hold, and says when the sentence cites another exhibit than "
     "the entry's. This file holds evidence text: keep it in the matter.\n\n"
     "Fact bank revision: - entries: 0\n")
-_ENTRY_RE = re.compile(r"(?m)^### (F-\d{1,4})[ \t]*$")
-_FIELD_RE = re.compile(r"(?m)^- ([A-Za-z0-9 ]+): (.*)$")
 _REV_RE = re.compile(r"(?m)^Fact bank revision: .*$")
-
-
-def fid(s):
-    """«F-12» / «F-012» -> «F-012», the bank's own spelling."""
-    return "F-%03d" % int(s.split("-")[1])
-
-
-def read_bank(path):
-    """{id: entry} - entry fields lowercased (`exhibit`, `file`, `sha256`, `page`, `text layer`) + `slice`; None when
-    the file does not exist."""
-    try:
-        with io.open(path, encoding="utf-8") as fh:
-            text = fh.read()
-    except OSError:
-        return None
-    out = {}
-    heads = list(_ENTRY_RE.finditer(text))
-    for i, m in enumerate(heads):
-        body = text[m.end(): heads[i + 1].start() if i + 1 < len(heads) else len(text)]
-        e = {k.strip().lower(): v.strip() for k, v in _FIELD_RE.findall(body)}
-        e["slice"] = " ".join(ln[1:].strip() for ln in body.splitlines() if ln.startswith(">")).strip()
-        out[fid(m.group(1))] = e
-    return out
+# K403: `_ENTRY_RE`, `_FIELD_RE`, `fid` and `read_bank` live in `factbank` (imported at the top) - `evidence` reads the
+# bank there, so `facts` may read the evidence record's exhibit ids without an import cycle
 
 
 def exhibit_id(s):
@@ -451,7 +429,8 @@ def run_add(a, printer=print, cat=None):
     from .bank_add import LONG_SLICE_WARN, _norm_anchor, _slice, _write_atomic
     from .config import load
     from .corpus import Corpus
-    from .exhibit_check import DEFAULT_SERIES, name_id, scan_exhibit_dir
+    from .evidence import recorded_ids
+    from .exhibit_check import DEFAULT_SERIES, name_id, scan_exhibit_dir, with_recorded
     from .verify import page_of
 
     cfg = load(a.dir)
@@ -488,19 +467,28 @@ def run_add(a, printer=print, cat=None):
             printer("🔴 --file %s does not exist." % a.file)
             return 3
         got = name_id(os.path.basename(path), None)
-        if not got or got[0] != eid:
+        rec = {os.path.normcase(os.path.abspath(p)): e for p, e in recorded_ids(cfg).items()}.get(
+            os.path.normcase(os.path.abspath(path)))                                   # K403: the record's id
+        if rec and rec != eid:
+            printer("🟡 the evidence record gives this file exhibit %s, not %s - the entry keeps the id you gave."
+                    % (rec, eid))
+        elif not rec and (not got or got[0] != eid):
             printer("🟡 the file name does not carry %s as krokai reads exhibit ids - the entry keeps the id you gave."
                     % eid)
     else:
         found = []
+        recorded = recorded_ids(cfg)                      # K403: a file the record gives the id, whatever its name
         for d in cfg["exhibits"]:
             # K092: the requested id's own series is read even where no other file declares it.
             files, _probs = scan_exhibit_dir(cfg.abs(d), series=list(DEFAULT_SERIES) + [eid.split("-")[0]])
+            files, _probs, _clash = with_recorded(files, _probs, recorded, cfg.abs(d))
             found += files.get(eid, [])
         if not found:
-            printer("🔴 no file carries exhibit %s in its name under %s." % (eid, ", ".join(cfg["exhibits"])))
+            printer("🔴 no file carries exhibit %s in its name or in the evidence record under %s."
+                    % (eid, ", ".join(cfg["exhibits"])))
             printer("   Name the file with --file <path> (an id krokai cannot read from a name, a folder not listed in "
-                    "casefile.json «exhibits»).")
+                    "casefile.json «exhibits»), or give it its id once: `krokai evidence add <file> --exhibit %s "
+                    "--apply`." % eid)
             return 3
         groups = collections.OrderedDict()
         for p in found:

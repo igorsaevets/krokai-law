@@ -13,6 +13,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The exhibit id as a recorded fact; `--origin` read as who handed the file in** (K403, K418): `krokai evidence add
+  <file> --exhibit A-1` writes the id on the file's intake line, or - for a file recorded already - an `exhibit` line
+  (`--exhibit none` takes it away; the last line counts). `check`, `check-exhibits`, `facts add --exhibit`, `petition
+  choose --evidence` and the request list then find the file whatever its name (a camera's `IMG_0001.pdf` answers for
+  A-1), and a translation or labelled copy answers for its original's id. A file whose NAME reads another id than its
+  record answers for neither until one changes - `evidence`, `check` and `check-exhibits` name it. Before, an
+  exhibit's id was only a file-name convention: a real package whose files a camera and a scanner named had 0 files
+  krokai could read as exhibits. `--origin`'s help, `init` and `evidence add` now say the origin is who handed you
+  the FILE, not who wrote the document - in an agent A/B 6 of 6 agents recorded an article the client sent as
+  «third-party», the folder's word; a file under third-party/ taken in as «third-party» gets one line saying so. An
+  old record reads as before; krokai 0.33.0 and older read an `exhibit` line as a damaged line, so update every
+  machine that opens a matter once an id is given after intake (a newer krokai's event now reads «update krokai»).
 - **Evidence slots for eight of EB-1A's ten criteria** (K377): awards, membership, published material, judging,
   original contributions, scholarly articles, exhibitions and a leading or critical role (high salary compares two
   figures; commercial success waits). A criterion's slots are data: one anchor slot (the award, the membership, the

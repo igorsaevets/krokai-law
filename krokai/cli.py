@@ -260,6 +260,8 @@ first one:
        krokai evidence add <file> --origin client|third-party|agent --received YYYY-MM-DD --apply
      (its sha256, origin and date go into .krokai/evidence.jsonl; `krokai evidence` then reads a changed or
      vanished original red. A hash proves the bytes, never that a document is genuine.)
+     The folder says what a document is; --origin says who handed you the FILE: everything the client
+     sent is «client» - an article in third-party/ too. Add --exhibit A-1 once its exhibit id is known.
 
 The daily commands, in the order of work:""")
     for line in daily_lines("krokai", block=False):
@@ -776,7 +778,8 @@ def cmd_evidence(a):
     cfg = load(getattr(a, "dir", None))
     sub = getattr(a, "evidence_cmd", None)
     if sub == "add":
-        return evidence.add(cfg, a.paths, origin=a.origin, received=a.received, source=a.source, apply=a.apply)
+        return evidence.add(cfg, a.paths, origin=a.origin, received=a.received, source=a.source, apply=a.apply,
+                            exhibit=getattr(a, "exhibit", None))
     if sub == "derive":
         return evidence.derive(cfg, a.path, a.original, a.kind, language=a.language, certificate=a.certificate,
                                apply=a.apply)
@@ -2129,7 +2132,12 @@ def cmd_check_exhibits(a):
     forms = a.forms if a.forms else None
     if forms and not isinstance(forms, list):
         forms = [forms]
-    result = reconcile(petition, exhibits, form_dirs=forms, out=a.out)
+    # K403: inside a matter, the exhibit ids its evidence record gives its files are read beside their names
+    from .config import load
+    from .evidence import recorded_ids
+    cfg = load(getattr(a, "dir", None), required=False)
+    result = reconcile(petition, exhibits, form_dirs=forms, out=a.out,
+                       recorded=recorded_ids(cfg) if cfg is not None else None)
     for line in result["report_lines"]:
         print(line)
     if result.get("refused"):
@@ -2477,9 +2485,15 @@ def build_parser():
         "add", help="take files in: sha256, size, origin, the day received - a folder is walked. Files only under an "
                     "exhibits folder (casefile.json «exhibits»). Dry-run unless --apply"))
     q.add_argument("paths", nargs="+", metavar="PATH", help="evidence files or folders")
-    q.add_argument("--origin", choices=("client", "third-party", "agent", "unknown"),
-                   help="who brought it: the client, a third party, an agent (a model or an assistant saved it), or "
-                        "unknown (a file taken in before this record) - required for a file new to the record")
+    from .evidence import ORIGIN_WORDS                     # K418: one line per word, the words `evidence add` prints
+    q.add_argument("--origin", choices=tuple(w for w, _what in ORIGIN_WORDS),
+                   help="who handed you the FILE - not who wrote the document, and not the folder it is filed in: %s. "
+                        "Required for a file new to the record"
+                        % "; ".join("%s = %s" % (w, what) for w, what in ORIGIN_WORDS))
+    q.add_argument("--exhibit", metavar="ID",
+                   help="the exhibit id the petition cites this ONE file by (A-1, B-12, 12) - recorded on its intake "
+                        "line, or given to a recorded file later; «none» takes a recorded id away. Every command that "
+                        "reads exhibit ids then finds the file whatever its name (K403)")
     q.add_argument("--received", metavar="YYYY-MM-DD", help="the day it came in, when you know it - never guessed")
     q.add_argument("--source", metavar="TEXT", help="how it came, e.g. «client e-mail of 2026-12-01»")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")

@@ -11,7 +11,12 @@ copy was filed.
 The record. One line per event in `.krokai/evidence.jsonl`, appended and never rewritten:
 - `add`: a file taken in. It records the sha256 and size, the origin and the source (how it came). The origin is one
   of client, third-party, agent or unknown; `capture` is written by `krokai capture` alone. The day it was received is
-  recorded when a person states it - never guessed.
+  recorded when a person states it - never guessed. The origin says who HANDED the file in, never who wrote the
+  document: an article the client sent is «client» (K418: in an agent A/B 6 of 6 agents recorded it «third-party»,
+  the name of the folder they had filed it under - the folders say what a document is, `LAYERS`).
+  `--exhibit A-1` adds the exhibit id the petition cites it by (K403).
+- `exhibit`: an exhibit id given to a recorded file later, changed, or taken away (an empty id) - the last one counts.
+  An id is a recorded fact, not a file-name convention: a file named by a camera answers for its id (K403, below).
 - `derive`: a file made from a recorded one (an OCR layer, a labelled copy, a translation, a redaction, an excerpt).
   It names its original's sha256. A translation also records the original's language and the translator's certificate
   file with its sha256 (K378 reads them; 8 C.F.R. § 103.2(b)(3) asks for the certificate).
@@ -50,17 +55,22 @@ from .walker import walk_error
 
 __all__ = ["MANIFEST", "LAYERS", "ORIGINS", "KINDS", "make_layers", "start", "read", "fold", "scan", "add", "derive",
            "delete", "status", "console_lines", "report_md", "sha256_file", "record_labelled", "list_files",
-           "PROVENANCE", "provenance_codes"]
+           "PROVENANCE", "provenance_codes", "ORIGIN_WORDS", "exhibit_ids", "recorded_ids"]
 
 MANIFEST = os.path.join(".krokai", "evidence.jsonl")
 # The layers K372b decided (report §4.1, §7.4 A14), as folders UNDER an exhibits folder, so the tiers and every reader of
 # «exhibits» keep working. They are generic evidence classes: client documents, statements and translations are part of
 # any USCIS filing (8 C.F.R. § 103.2(b)(3) asks a certified translation of every foreign-language document), so a matter
 # that files no petition gets them too. Criterion folders are not created here: K376 decides them.
-LAYERS = (("client-documents", "L0 - documents others issued, given by the client (passport, diploma, award certificate)"),
+# 🔴 K418: a folder says what a DOCUMENT is (who wrote or issued it); who handed the FILE in is its `--origin` - an article
+# the client sent stands in third-party/ with origin «client». The descriptions said «given by the client» and «gathered
+# from others», and agents took the folder's word for the origin (6 of 6 in K415's A/B).
+LAYERS = (("client-documents", "L0 - official documents others issued about the client (passport, diploma, award "
+                               "certificate)"),
           ("client-statements", "L1 - the client's own words (answers, signed declarations): a lead, never "
                                 "corroboration of itself"),
-          ("third-party", "L2 - material gathered from others (articles, award rules, audience data, salary surveys)"),
+          ("third-party", "L2 - what others wrote or compiled (articles, award rules, audience data, salary surveys) - "
+                          "whoever handed the file in"),
           ("letters", "L3 - letters from experts and colleagues"),
           ("translations", "translations and their certificates, each paired to its original"))
 ORIGINS = ("client", "third-party", "agent", "unknown")
@@ -72,7 +82,15 @@ KINDS = ("translation", "ocr", "label", "redaction", "excerpt", "other")
 # of an agent's or an unknown original reads as that origin: its words go back to that file (`provenance_codes`).
 PROVENANCE = ("client", "third-party", CAPTURE, "label", FILING, "redaction", "translation", "excerpt", "ocr", "other",
               "agent", "unknown")
-EVENTS = ("add", "derive", "move", "delete")
+EVENTS = ("add", "derive", "move", "delete", "exhibit")
+# K418: one line per origin word - the `--origin` help, `evidence add`'s refusal and the docs say the same thing
+ORIGIN_WORDS = (("client", "the client gave or sent you the file - whoever wrote the document (an article, a letter, a "
+                           "certificate)"),
+                ("third-party", "someone other than the client sent the file to you directly (a recommender, a "
+                                "university, a publisher)"),
+                ("agent", "a model or an assistant saved the file (a web page, a download)"),
+                ("unknown", "nobody knows who handed it in (a file taken in before this record)"))
+NONE_ID = "none"                      # K403: `--exhibit none` takes a recorded id away - the file's name is read again
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 JUNK = frozenset({"thumbs.db", "desktop.ini", ".ds_store"})
@@ -215,7 +233,12 @@ def read(root):
             if "_doc" in ev and "event" not in ev:
                 continue                                             # the header
             if ev.get("event") not in EVENTS or not isinstance(ev.get("path"), str) or not ev["path"].strip():
-                problems.append((n, "no event of %s with a path" % "/".join(EVENTS)))
+                # K403: a newer krokai may write an event this one does not know (`exhibit` reads so in 0.33.0) -
+                # still red (this reading of the record is incomplete), but the line says to update, not to repair
+                newer = isinstance(ev.get("event"), str) and ev["event"].isalpha() and isinstance(ev.get("path"), str)
+                problems.append((n, "event «%s» is not one this krokai reads (written by %s) - update krokai before "
+                                    "relying on this record; never edit the line" % (ev["event"], ev.get("by") or "?")
+                                 if newer else "no event of %s with a path" % "/".join(EVENTS)))
                 continue
             if not SHA_RE.fullmatch(str(ev.get("sha256") or "")):
                 problems.append((n, "%s %s: no sha256" % (ev["event"], ev["path"])))
@@ -249,14 +272,87 @@ def fold(events, root):
             live[k] = dict(e, path=ev["path"], size=ev.get("size", e.get("size")),
                            mtime_ns=ev.get("mtime_ns", e.get("mtime_ns")), _line=ev["_line"],
                            moved_from=list(e.get("moved_from") or []) + [e["path"]])
-        else:                                                            # delete
+        elif kind == "delete":
             e = live.get(k)
             if e is None or e["sha256"] != ev["sha256"]:
                 problems.append((ev["_line"], "delete %s: no recorded file of these bytes there" % ev["path"]))
                 continue
             del live[k]
             deleted.append(dict(e, why=ev.get("why") or "", deleted_at=ev.get("at") or "", _line=ev["_line"]))
+        elif kind == "exhibit":                                          # K403: an id given, changed or taken away
+            e = live.get(k)
+            if e is None or e["sha256"] != ev["sha256"] or not isinstance(ev.get("exhibit"), str):
+                problems.append((ev["_line"], "exhibit %s: no recorded file of these bytes there" % ev["path"]))
+                continue
+            live[k] = dict(e, exhibit=ev["exhibit"], exhibit_line=ev["_line"])
+        else:                                                            # an event `read` let through: none today
+            problems.append((ev["_line"], "%s %s: not an event of this record" % (kind, ev["path"])))
     return live, deleted, problems
+
+
+def exhibit_ids(live):
+    """K403: {key: exhibit id} for every file the record holds an id for (`fold`'s `live`): its own (the `add` line's
+    or the last `exhibit` event's), else - a derived file (a translation, a labelled copy, an OCR layer) - its
+    original's, through the sha256 it names, as a file named «A-1 … EN.pdf» answers for A-1. An id taken away («»)
+    stands for no id and stops the inheritance."""
+    by_sha = {}
+    for e in live.values():
+        by_sha.setdefault(e.get("sha256"), []).append(e)
+
+    def own(e, seen):
+        if "exhibit" in e:
+            return e["exhibit"] or ""
+        if e["event"] != "derive":
+            return ""
+        for u in by_sha.get(e.get("of"), ()):
+            if id(u) not in seen:
+                got = own(u, seen | {id(u)})
+                if got:
+                    return got
+        return ""
+    out = {}
+    for k, e in live.items():
+        got = own(e, frozenset([id(e)]))
+        if got:
+            out[k] = got
+    return out
+
+
+def recorded_ids(cfg):
+    """K403: {absolute path: exhibit id} - the files the evidence record gives an exhibit id, where each stands now:
+    its recorded path, or - moved with no `move` line yet - the file under the exhibits folders with its bytes that
+    the record does not hold. A matter with no record, or a record with no id, gives {} - every reader of exhibit ids
+    then reads file names alone, as before K403. Compare paths through `os.path.normcase` (Windows)."""
+    root = cfg.root
+    events, _bad = read(root)
+    if not events:
+        return {}
+    live, _deleted, _probs = fold(events, root)
+    ids = exhibit_ids(live)
+    if not ids:
+        return {}
+    out, gone = {}, []
+    for k, eid in ids.items():
+        p = absp(live[k]["path"], root)
+        if os.path.isfile(p):
+            out[p] = eid
+        else:
+            gone.append((live[k], eid))
+    if gone:
+        dirs = [cfg.abs(d) for d in cfg["exhibits"] or ()]
+        free = [p for p in list_files(dirs, tuple(cfg.get("skip_dirs") or ()))
+                if os.path.normcase(os.path.abspath(p)) not in live]
+        for e, eid in gone:
+            for p in free:
+                try:
+                    same = os.path.getsize(p) == e.get("size") and sha256_file(p) == e["sha256"]
+                except OSError:
+                    continue
+                if same:
+                    out[os.path.abspath(p)] = eid
+                    free.remove(p)
+                    break
+    return out
 
 
 def provenance_codes(live):
@@ -300,7 +396,7 @@ def scan(cfg, full=False):
            "files_on_disk": len(files), "recorded": 0, "ok": 0, "hashed": 0, "changed": [], "missing": [], "moved": [],
            "unrecorded": [], "derived_stale": [], "translations": [], "deleted": [], "facts_other_bytes": [],
            "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}, "intact": [],
-           "provenance": {}}
+           "provenance": {}, "exhibit_ids": {"recorded": 0, "conflicts": []}}
     if events is None:
         out["unrecorded"] = [rel(p, root) for p in files]
         return out
@@ -430,7 +526,25 @@ def scan(cfg, full=False):
                        for k, e in sorted(live.items(), key=lambda kv: kv[1]["_first"])
                        if e["event"] == "add" and e.get("origin") == CAPTURE]
     out["facts_other_bytes"] = _facts_agree(cfg, live)
+    out["exhibit_ids"] = _id_state(cfg)
     return out
+
+
+def _id_state(cfg):
+    """K403: how many files the record gives an exhibit id, and the files whose NAME reads another id than their
+    record (`exhibit_check.with_recorded`: such a file answers for neither until one changes)."""
+    rec = recorded_ids(cfg)
+    if not rec:
+        return {"recorded": 0, "conflicts": []}
+    from .exhibit_check import scan_exhibit_dir, with_recorded
+    conflicts = []
+    for d in cfg["exhibits"] or ():
+        a = cfg.abs(d)
+        if os.path.isdir(a):
+            files, probs = scan_exhibit_dir(a)
+            _f, _p, clash = with_recorded(files, probs, rec, a)
+            conflicts += [{"path": rel(p, cfg.root), "recorded": r, "name": n} for p, r, n in clash]
+    return {"recorded": len(rec), "conflicts": conflicts}
 
 
 def _folder(path, dirs):
@@ -447,7 +561,7 @@ def _folder(path, dirs):
 def _facts_agree(cfg, live):
     """Facts of the fact bank sliced from a recorded file whose bytes then differed from its manifest line: the bank
     records the sha256 it sliced from (K046), the manifest the one taken in - two records of one file must agree."""
-    from .facts import read_bank
+    from .factbank import read_bank                      # K403: the format's reader, not the `facts` command
     try:
         bank = read_bank(cfg.abs(cfg["fact_bank"])) or {}
     except Exception:                                    # noqa: BLE001 - a bank it cannot read is `facts`' to report
@@ -511,6 +625,10 @@ def console_lines(s):
         amber.append("%d derived file(s) not as recorded" % n_der)
     if s["facts_other_bytes"]:
         amber.append("%d fact(s) sliced from bytes other than the intake's" % len(s["facts_other_bytes"]))
+    clash = (s.get("exhibit_ids") or {}).get("conflicts") or []
+    if clash:
+        amber.append("%d file(s) whose recorded exhibit id and file name disagree (each answers for neither)"
+                     % len(clash))
     if amber:
         out.append("🟡 EVIDENCE: %s - `krokai evidence` lists them." % ", ".join(amber))
     return out
@@ -563,6 +681,9 @@ def status(cfg, as_json=False, printer=print):
             % (", ".join("%s %d" % kv for kv in sorted(s["origins"].items())), s["received_unstated"]))
     if s["folders"]:
         say("   by folder: %s" % " · ".join("%s %d" % kv for kv in sorted(s["folders"].items())))
+    if (s.get("exhibit_ids") or {}).get("recorded"):
+        say("   exhibit ids the record gives: %d file(s) - each answers for its id whatever its name"
+            % s["exhibit_ids"]["recorded"])
     for n_why in s["problems"]:
         say("🔴 DAMAGED manifest %s - nothing else was changed; repair or remove that line by hand" % n_why)
     sections = (
@@ -580,6 +701,10 @@ def status(cfg, as_json=False, printer=print):
          "the fact bank's sha256 and the manifest's differ for the same file - read which copy the fact came from"),
         ("🟡", "NOT RECORDED - files with no intake line", [{"path": p} for p in s["unrecorded"]],
          "krokai evidence add <file> --origin client|third-party|agent|unknown [--received YYYY-MM-DD] --apply"),
+        ("🟡", "EXHIBIT ID - the record and the file name disagree; each file answers for neither id",
+         [{"path": c["path"], "why": "the record: %s, its name: %s" % (c["recorded"], c["name"])}
+          for c in (s.get("exhibit_ids") or {}).get("conflicts") or []],
+         "give the file its id again (krokai evidence add <file> --exhibit <id> --apply), or rename it"),
     )
     for mark, title, rows, do in sections:
         if not rows:
@@ -629,6 +754,7 @@ def status(cfg, as_json=False, printer=print):
             say(ln)
     red = red_count(s)
     amber = (s["moved"] or s["unrecorded"] or s["derived_stale"] or s["facts_other_bytes"]
+             or (s.get("exhibit_ids") or {}).get("conflicts")
              or any(r["kind"] != "original" for r in s["changed"] + s["missing"]))
     say("%s %d of %d recorded file(s) as recorded at intake. A sha256 proves the bytes are the ones recorded - never that "
         "a document is genuine." % ("🔴" if red else "🟡" if amber else "✅", s["ok"], s["recorded"]))
@@ -728,10 +854,36 @@ def _finish(root, new, refused, apply, printer):
     return 1 if refused else 0
 
 
-def add(cfg, paths, origin=None, received=None, source=None, apply=False, printer=print):
+def _exhibit_arg(exhibit, printer):
+    """(the id to record, or «» to take one away) for `--exhibit`, or None after a refusal line."""
+    if exhibit.strip().lower() == NONE_ID:
+        return ""
+    from .exhibit_check import id_of
+    eid = id_of(exhibit.strip())
+    if not eid:
+        printer("🔴 --exhibit takes the exhibit id the petition cites the file by (A-1, B-12, 12) - or «none» to take "
+                "a recorded id away: %r is no exhibit id" % exhibit)
+    return eid
+
+
+def _layer_of(p, dirs):
+    """The layer folder (`LAYERS`) a file stands in under an exhibits folder, or None."""
+    for d in dirs:
+        try:
+            first = os.path.relpath(p, d).replace(os.sep, "/").split("/", 1)[0]
+        except ValueError:
+            continue
+        if not first.startswith("..") and first in dict(LAYERS):
+            return first
+    return None
+
+
+def add(cfg, paths, origin=None, received=None, source=None, apply=False, printer=print, exhibit=None):
     """`krokai evidence add`: take files in - their sha256, size, origin, the day received, the source. A file whose
-    bytes a recorded file had at a path that is gone is recorded as MOVED (origin and dates carry over). Dry-run unless
-    `apply`. Exit 1 when any file was refused."""
+    bytes a recorded file had at a path that is gone is recorded as MOVED (origin and dates carry over). `exhibit`
+    (K403) gives ONE file its exhibit id: on its `add` line when the file is new to the record, as an `exhibit` line
+    when it is recorded already («none» takes a recorded id away). Dry-run unless `apply`. Exit 1 when any file was
+    refused."""
     root = cfg.root
     if origin == CAPTURE:
         printer("🔴 --origin capture is written by `krokai capture` alone, with the page's address and time - a file "
@@ -740,16 +892,24 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
     if received is not None and not _date_ok(received):
         printer("🔴 --received takes the day the file came in as YYYY-MM-DD, not later than today: %r" % received)
         return 2
+    eid = None
+    if exhibit is not None:
+        eid = _exhibit_arg(exhibit, printer)
+        if eid is None:
+            return 2
     dirs = [cfg.abs(d) for d in cfg["exhibits"]]
     if not dirs:
         printer("🔴 casefile.json «exhibits» names no folder - evidence is recorded only under an exhibits folder")
         return 2
     events, bad = read(root)
     if bad:
-        printer("🔴 the manifest has %d damaged line(s) (`krokai evidence` names them) - repair them before adding"
-                % len(bad))
+        newer = [w for _n, w in bad if "update krokai" in w]
+        printer("🔴 the manifest holds %d line(s) a newer krokai wrote (`krokai evidence` names them) - update krokai "
+                "before adding" % len(newer) if newer else "🔴 the manifest has %d damaged line(s) (`krokai evidence` "
+                "names them) - repair them before adding" % len(bad))
         return 1
     live, _deleted, _probs = fold(events or [], root)
+    ids_now = exhibit_ids(live)
     by_sha = {}
     for e in live.values():
         by_sha.setdefault(e["sha256"], []).append(e)
@@ -758,6 +918,23 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
     if not targets:
         printer("nothing to take in: no evidence file under %s" % ", ".join(paths))
         return 0
+    if eid is not None and len(targets) != 1:
+        printer("🔴 --exhibit gives ONE file its id: %d files were named (a folder is walked) - name each file with its "
+                "own id" % len(targets))
+        return 2
+
+    def give(r, k, h, at_path):
+        """An `exhibit` line when the id asked differs from the one the record gives the file now."""
+        was = ids_now.get(k, "")
+        if eid == was:
+            printer("   %s - %s" % (r, "exhibit %s already" % eid if eid else "no exhibit id to take away"))
+            return
+        new.append({"event": "exhibit", "path": at_path, "sha256": h, "exhibit": eid, "at": now, "by": _by()})
+        printer("   %s - %s exhibit %s%s" % (r, "giving it" if apply else "would give it", eid,
+                                             " (was %s)" % was if was else "") if eid else
+                "   %s - %s exhibit id %s: its file name is read again" % (r, "taking away" if apply
+                                                                         else "would take away", was))
+    third = 0
     for p, why in targets:
         r = rel(p, root)
         if why:
@@ -770,6 +947,8 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
         if e is not None:
             if e["sha256"] == h:
                 printer("   %s - recorded already (line %d, sha256 %s…)" % (r, e["_first"], _short(h)))
+                if eid is not None:
+                    give(r, k, h, e["path"])
             else:
                 printer("🔴 %s - CHANGED since its line %d (sha256 %s… recorded, %s… now): restore the bytes you "
                         "received, or record its removal (`krokai evidence delete`) and take the new file in as a new one"
@@ -782,21 +961,35 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
             by_sha[h].remove(x)
             new.append({"event": "move", "path": r, "from": x["path"], "sha256": h, "size": st.st_size,
                         "mtime_ns": st.st_mtime_ns, "at": now, "by": _by()})
-            printer("   %s - MOVED from %s (the same bytes, sha256 %s…): its origin and dates carry over"
+            printer("   %s - MOVED from %s (the same bytes, sha256 %s…): its origin, dates and exhibit id carry over"
                     % (r, x["path"], _short(h)))
+            if eid is not None:
+                ids_now[k] = ids_now.get(_key(x["path"], root), "")
+                give(r, k, h, r)
             continue
         if origin is None:
-            printer("🔴 %s - new to the record: --origin is required (%s)" % (r, " | ".join(ORIGINS)))
+            printer("🔴 %s - new to the record: --origin is required - who handed you the file:" % r)
+            for w, what in ORIGIN_WORDS:
+                printer("     %-12s %s" % (w, what))
             refused += 1
             continue
         twins = [x["path"] for x in by_sha.get(h, ())]
         ev = {"event": "add", "path": r, "sha256": h, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "origin": origin,
-              "received": received, "source": source or None, "at": now, "by": _by()}
+              "received": received, "source": source or None, "exhibit": eid or None, "at": now, "by": _by()}
+        if origin == "third-party" and _layer_of(p, dirs) == "third-party":
+            third += 1
         new.append(ev)
         by_sha.setdefault(h, []).append(dict(ev, path=r))
-        printer("   %s - %s: sha256 %s…, origin %s, received %s%s"
+        printer("   %s - %s: sha256 %s…, origin %s, received %s%s%s"
                 % (r, "taking in" if apply else "would take in", _short(h), origin, received or "not stated",
+                   " · exhibit %s" % eid if eid else "",
                    " · the same bytes as %s" % ", ".join(twins) if twins else ""))
+    if third:
+        # 🔴 K418: the folder says who WROTE the document; the origin says who HANDED the file in - the same word
+        # names both, and agents followed the folder (K415's A/B: 6 of 6 recorded a client's article «third-party»)
+        printer("🟡 %d file(s) under third-party/ with --origin third-party: the origin is who handed you the FILE, not "
+                "who wrote the document - an article or a letter the client sent you is «--origin client» whatever its "
+                "folder; keep «third-party» for a file someone else sent you directly" % third)
     return _finish(root, new, refused, apply, printer)
 
 

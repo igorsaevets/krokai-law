@@ -1373,6 +1373,14 @@ that misses an item's date, a figure with no measure, two measures of one outlet
 petitioner or the employer. Everything named is 🟡: a listing for the drafter and the attorney, never the exit code
 and never a gate. The salary sides (`own|benchmark`) are unchanged.
 
+**The exhibit id and the origin on the intake line (K403, K418).** `krokai evidence add <file> --exhibit A-1` records
+the exhibit id the petition cites the file by - on its intake line, or as an `exhibit` line for a file recorded
+already (`--exhibit none` takes it away). Every command that reads exhibit ids (`check`, `check-exhibits`, `facts add`,
+`petition choose`, the request list) finds the file whatever its name, and a translation or labelled copy answers for
+its original's id. When a file's NAME reads another id than its record, it answers for neither - one of the two is
+stale - and `evidence`, `check` and `check-exhibits` name it. `--origin` is who handed you the FILE (the client for
+anything the client sent, an article in third-party/ included), never who wrote the document: the folders say that.
+
 **The text of the client's documents (K392).** `krokai evidence text` walks every file under the exhibits folders
 and prints three lists, each line saying what krokai saw and who looks next - never that a document is bad:
 - PICTURES: an image file, a PDF with no text layer, the picture pages of a PDF - words krokai cannot read;

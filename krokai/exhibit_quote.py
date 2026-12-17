@@ -71,14 +71,18 @@ def _rel(path, root):
 def exhibit_files(cfg, ids):
     """{id: [paths]} - the files under casefile.json «exhibits» whose NAMES carry each of `ids`, read as `facts add`
     reads them: the series a reader of names knows, plus each id's own letter (K092). An id no file carries is absent.
-    The one home of «an exhibit id becomes files» for `check` (K183's quotations, K180b's figures)."""
-    from .exhibit_check import DEFAULT_SERIES, scan_exhibit_dir
+    The one home of «an exhibit id becomes files» for `check` (K183's quotations, K180b's figures). K403: and the
+    files the evidence record gives each id, whatever their names (`exhibit_check.with_recorded`)."""
+    from .evidence import recorded_ids
+    from .exhibit_check import DEFAULT_SERIES, scan_exhibit_dir, with_recorded
     series = list(DEFAULT_SERIES) + sorted({e.split("-")[0] for e in ids})
     files = {}
+    recorded = recorded_ids(cfg)
     for d in cfg["exhibits"] or ():
         if not os.path.isdir(cfg.abs(d)):
             continue
         got, _probs = scan_exhibit_dir(cfg.abs(d), series=series)
+        got, _probs, _clash = with_recorded(got, _probs, recorded, cfg.abs(d))
         for e in ids:
             for p in got.get(e, ()):
                 if p not in files.setdefault(e, []):

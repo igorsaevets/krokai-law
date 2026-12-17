@@ -29450,7 +29450,7 @@ IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "display", "eoir_index", "held", "layout",
                     "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
-    ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "outbound", "pincite", "redact",
+    ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "evidence",
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
@@ -34178,6 +34178,187 @@ def suite_k392_text_twins(tmp):
        (p.stdout + p.stderr).decode("utf-8", "replace")[-400:])
 
 
+def suite_k403_exhibit_ids(tmp):
+    """K403 + K418 (2026-12-17): the intake line. An exhibit id is a recorded fact - `evidence add --exhibit` writes it
+    on the file's `add` line, or an `exhibit` line for a recorded file - and every reader of exhibit ids (`check`,
+    `check-exhibits`, `facts add`, `petition choose`, the request list) finds the file whatever its name; a file whose
+    NAME reads another id answers for neither. `--origin` says who handed the file in, not who wrote it: in K415's A/B
+    6 of 6 agents recorded an article the client sent as «third-party», the folder's word. Every fixture is invented."""
+    import json
+    import subprocess as _sp
+    from krokai import criteria as CR
+    from krokai import decision as D
+    from krokai import evidence as EV
+    from krokai import exhibit_check as XC
+    from krokai import request_list as RL
+    from krokai.config import load
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text):
+        p = os.path.join(m, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def lines(m):
+        with io.open(os.path.join(m, ".krokai", "evidence.jsonl"), encoding="utf-8") as fh:
+            return [json.loads(x) for x in fh if x.strip()][1:]
+
+    # ---- (1) the record's functions, in-process
+    m0 = os.path.join(tmp, "k403-unit")
+    a = w(m0, "exhibits/client-documents/scan-0001.txt", "Example text one.\n")
+    t = w(m0, "exhibits/translations/scan-0001-en.txt", "Example text one, translated.\n")
+    sa, st_ = EV.sha256_file(a), EV.sha256_file(t)
+    evs = [{"event": "add", "path": "exhibits/client-documents/scan-0001.txt", "sha256": sa, "origin": "client",
+            "_line": 2},
+           {"event": "derive", "path": "exhibits/translations/scan-0001-en.txt", "sha256": st_, "of": sa,
+            "kind": "translation", "_line": 3}]
+    live, _dl, probs = EV.fold(evs, m0)
+    ok("k403 old record: lines with no exhibit id give no id - every reader reads file names alone, as before",
+       EV.exhibit_ids(live) == {} and not probs, repr(EV.exhibit_ids(live)))
+    give = {"event": "exhibit", "path": "exhibits/client-documents/scan-0001.txt", "sha256": sa, "exhibit": "A-1",
+            "_line": 4}
+    live, _dl, probs = EV.fold(evs + [give], m0)
+    ids = EV.exhibit_ids(live)
+    ka, kt = EV._key(a, m0), EV._key(t, m0)
+    ok("k403 fold: an `exhibit` line gives the recorded file its id, and its translation answers for it too",
+       ids.get(ka) == "A-1" and ids.get(kt) == "A-1" and not probs, repr((ids, probs)))
+    take = dict(give, exhibit="", _line=5)
+    live, _dl, probs = EV.fold(evs + [give, take], m0)
+    ok("k403 fold: an empty id takes it away - from the translation too (no inheritance from a taken id)",
+       EV.exhibit_ids(live) == {} and not probs, repr(EV.exhibit_ids(live)))
+    own_t = {"event": "exhibit", "path": "exhibits/translations/scan-0001-en.txt", "sha256": st_, "exhibit": "A-1a",
+             "_line": 6}
+    live, _dl, probs = EV.fold(evs + [give, own_t], m0)
+    ok("k403 fold: a derived file's own id wins over its original's",
+       EV.exhibit_ids(live).get(kt) == "A-1a" and EV.exhibit_ids(live).get(ka) == "A-1", repr(EV.exhibit_ids(live)))
+    wrong = dict(give, sha256="0" * 64, _line=7)
+    _lv, _dl, probs = EV.fold(evs + [wrong], m0)
+    ok("k403 fold: an `exhibit` line for bytes the record does not hold there is a damaged line (red)",
+       [p for p in probs if p[0] == 7 and "exhibit" in p[1]], repr(probs))
+    os.makedirs(os.path.join(m0, ".krokai"), exist_ok=True)
+    with io.open(os.path.join(m0, ".krokai", "evidence.jsonl"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(EV.HEADER) + "\n" + json.dumps({"event": "seal", "path": "x", "sha256": sa,
+                                                          "by": "krokai 9.9.9"}) + "\n")
+    _ev, bad = EV.read(m0)
+    ok("k403 read: an event this krokai does not know says to update krokai, never to edit the line",
+       bad and "update krokai" in bad[0][1] and "krokai 9.9.9" in bad[0][1] and "never edit" in bad[0][1], repr(bad))
+    # with_recorded: a NO-ID name answers for its recorded id; a name that reads another id answers for neither
+    xd = os.path.join(tmp, "k403-x")
+    f_cam = w(xd, "IMG_0002.pdf", "x")
+    f_b2 = w(xd, "B-2 letter.pdf", "x")
+    f_b3 = w(xd, "B-3 award.pdf", "x")
+    files, problems = XC.scan_exhibit_dir(xd)
+    got, probs2, clash = XC.with_recorded(files, problems, {f_cam: "B-1", f_b2: "B-5", f_b3: "B-3"}, xd)
+    ok("k403 with_recorded: a camera-named file answers for its recorded id; a name that reads another id answers for "
+       "neither and is named; the same id is not counted twice",
+       got.get("B-1") == [f_cam] and "B-2" not in got and "B-5" not in got and got.get("B-3") == [f_b3]
+       and clash == [(f_b2, "B-5", "B-2")] and not [p for k, p in probs2 if k == "NO-ID"]
+       and ("ID-CONFLICT", f_b2) in probs2, repr((got, probs2, clash)))
+    ok("k403 with_recorded: no record - the name scan comes back untouched",
+       XC.with_recorded(files, problems, {}, xd) == (files, problems, []), "")
+
+    # ---- (2) a matter, through the CLI
+    m = os.path.join(tmp, "k403-m")
+    rc, out = run("init", m)
+    ok("k418 init: the evidence step says the folder is what a document is and the origin who handed the file in",
+       rc == 0 and "who handed you the FILE" in out and "--exhibit A-1" in out, out[-1500:])
+    if rc != 0:
+        return
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
+           "eligibility at the time of filing and at every later stage of the review.")
+    s1 = "The prize is given once a year to one engineer chosen by a jury of twelve independent experts."
+    w(m, "law/8USC-1255.md", law)
+    idx = io.open(os.path.join(m, "law", "INDEX.md"), encoding="utf-8").read()
+    w(m, "law/INDEX.md", idx + "\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026 | |\n")
+    cam = "exhibits/client-documents/IMG_0001.txt"
+    art = "exhibits/third-party/magazine-article.txt"
+    dip = "exhibits/client-documents/A-2 diploma.txt"
+    w(m, cam, "Example Prize Committee\n%s\nSigned by the chair.\n" % s1)
+    w(m, art, "The magazine wrote that the method cut the plant's water losses by a third in its first year.\n")
+    w(m, dip, "Diploma of a master of engineering, awarded by the Northfield Institute after a thesis defence.\n")
+    w(m, "case/letter.md", 'As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved '
+      'unless the applicant establishes eligibility at the time of filing."\n\nThe certificate states: "%s" Exhibit '
+      'A-1.\n\nThe diploma was awarded by the Northfield Institute (Exhibit A-2).\n' % s1)
+    rc, out = run("evidence", "add", "--help")
+    flat = " ".join(out.split())
+    ok("k418 help: --origin says who handed you the FILE, not who wrote it, one line per word as `evidence add` prints",
+       "who handed you the FILE" in flat and "not who wrote the document" in flat
+       and all(" ".join(("%s = %s" % (wd, what)).split()) in flat for wd, what in EV.ORIGIN_WORDS), flat[:1500])
+    rc, out = run("evidence", "add", os.path.join(m, art), "--origin", "third-party", "--dir", m)
+    rc2, out2 = run("evidence", "add", os.path.join(m, art), "--origin", "client", "--dir", m)
+    ok("k418 hint: a file under third-party/ taken in as «third-party» is told what the origin means (the dry run "
+       "too); as «client» it is not",
+       rc == 0 and "who handed you the FILE" in out and "«--origin client» whatever its folder" in out
+       and rc2 == 0 and "who handed you the FILE" not in out2, out + "\n---\n" + out2)
+    ok("k418 the decision's advice for an unrecorded file says the same", "who handed you the file" in
+       D.DO["evidence_unrecorded"] and "--origin client|third-party|agent|unknown" in D.DO["evidence_unrecorded"],
+       D.DO["evidence_unrecorded"])
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c0"))
+    before = out
+    rc, out = run("evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--apply", "--dir", m)
+    ok("k403 fixture: the three files taken in", rc == 0 and len(lines(m)) == 3, out[-800:])
+    rc, out = run("evidence", "add", os.path.join(m, cam), "--exhibit", "foo", "--dir", m)
+    rc2, out2 = run("evidence", "add", os.path.join(m, "exhibits"), "--exhibit", "A-9", "--apply", "--dir", m)
+    ok("k403 refusals: a value that is no exhibit id, and one id for a folder of files - exit 2, nothing written",
+       rc == 2 and "no exhibit id" in out and rc2 == 2 and "ONE file" in out2 and len(lines(m)) == 3,
+       out + "\n---\n" + out2)
+    rc, out = run("evidence", "add", os.path.join(m, cam), "--exhibit", "A1", "--apply", "--dir", m)
+    ln = lines(m)
+    ok("k403 give: a recorded file gets an `exhibit` line with the id in its canonical form (A1 -> A-1)",
+       rc == 0 and len(ln) == 4 and ln[-1]["event"] == "exhibit" and ln[-1]["exhibit"] == "A-1"
+       and ln[-1]["path"] == cam, repr(ln[-1:]) + out[-500:])
+    rc, out = run("evidence", "add", os.path.join(m, cam), "--exhibit", "A-1", "--apply", "--dir", m)
+    ok("k403 give: the same id again writes nothing", rc == 0 and len(lines(m)) == 4 and "already" in out, out[-400:])
+    rc, out = run("check", "--dir", m, "--filing", "--out", os.path.join(m, "reports", "c1"))
+    ok("k403 check --filing: the quotation of Exhibit A-1 passes on the file the record gives A-1 - a camera's name; "
+       "before the id it did not",
+       "1 evidence quotation(s) passed" in out and "1 evidence quotation(s) passed" not in before,
+       out[-1800:] + "\n--- before ---\n" + before[-900:])
+    rc, out = run("check-exhibits", "--dir", m)
+    ok("k403 check-exhibits: A-1 is matched by the record - the file is not among the files without an id",
+       "CITED-NO-FILE: referenced in petition, no file on disk — 0" in out and "exhibit ids the evidence record gives "
+       "its files: **1**" in out and "IMG_0001" not in out.split("FILES WITHOUT RECOGNIZED EXHIBIT ID")[-1],
+       out[-2500:])
+    rc, out = run("evidence", "add", os.path.join(m, dip), "--exhibit", "A-3", "--apply", "--dir", m)
+    rc2, out2 = run("check-exhibits", "--dir", m)
+    rc3, out3 = run("evidence", "--dir", m)
+    ok("k403 conflict: a file named A-2 and recorded A-3 answers for neither - check-exhibits and `evidence` name it",
+       rc == 0 and "THE RECORD AND THE FILE NAME DISAGREE" in out2 and "**A-2** — cited in" in out2
+       and "the record: A-3, its name: A-2" in out3 and rc3 == 0, out2[-2000:] + "\n---\n" + out3[-1200:])
+    cfg = load(m)
+    ok("k403 petition choose: the matter holds A-1 by its record, A-2 by nothing while the two disagree",
+       CR.Evidence(cfg).what("A-1")[0] == "exhibit" and CR.Evidence(load(m)).what("A-2")[0] is None,
+       repr((CR.Evidence(cfg).what("A-1"), CR.Evidence(load(m)).what("A-2"))))
+    rc, out = run("evidence", "add", os.path.join(m, dip), "--exhibit", "none", "--apply", "--dir", m)
+    ok("k403 none: taking the id away writes an empty one, and the file's name is read again",
+       rc == 0 and lines(m)[-1]["exhibit"] == "" and CR.Evidence(load(m)).what("A-2")[0] == "exhibit",
+       repr(lines(m)[-1:]) + out[-300:])
+    rc, out = run("facts", "add", "--exhibit", "A-1", "--from", "The prize", "--to", "experts.", "--dir", m)
+    ok("k403 facts add: --exhibit A-1 slices from the file the record gives A-1 (no --file, no id in its name)",
+       rc == 0 and "IMG_0001.txt" in out and "jury of twelve" in out, out[-900:])
+    cfg = load(m)
+    live = EV.fold(EV.read(m)[0], m)[0]
+    ctx = {"root": m, "dirs": [cfg.abs("exhibits")], "live": live, "gone": {}, "translations": {}, "cache": cfg.cache,
+           "linked_at": {}, "look": [], "ids": EV.exhibit_ids(live)}
+    RL._check_link(cam, {"id": "award-certificate", "from": "client"}, ctx)
+    ok("k403 request list: a linked file the record gives an id says so beside the document's line - the join",
+       [x for x in ctx["look"] if x.startswith("award-certificate:") and "exhibit A-1 in the evidence record" in x],
+       repr(ctx["look"]))
+    moved = os.path.join(m, "exhibits", "client-documents", "photo-of-certificate.txt")
+    os.rename(os.path.join(m, cam), moved)
+    rec = EV.recorded_ids(load(m))
+    ok("k403 moved: renamed with no `move` line yet, the file keeps its recorded id at its new path",
+       [p for p, e in rec.items() if e == "A-1" and os.path.normcase(p) == os.path.normcase(moved)], repr(rec))
+
+
 def suite_k401_next(tmp):
     """K401 (2026-12-16): `krokai next` - the matter's state computed on every call from the steps `close` runs, never
     stored (K397's two architecture reviews, reached independently: f5 0.1, f52 item 3 and 3.7 A). Each item is one
@@ -35921,6 +36102,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k390b2_request_list(tmp)
         suite_k411_request_rows(tmp)
         suite_k392_text_twins(tmp)
+        suite_k403_exhibit_ids(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

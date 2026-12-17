@@ -327,6 +327,9 @@ def _check_link(raw, ln, ctx):
                              "removal (`krokai evidence delete`) and take the new file in" % (r, e["_first"], how))
     for f in _file_facts(p, ctx["cache"]):
         ctx["look"].append("%s: %s - %s" % (ln["id"], r, f))
+    if (ctx.get("ids") or {}).get(k):
+        # K403: the join - this request's document is the exhibit the record names (`evidence add --exhibit`)
+        ctx["look"].append("%s: %s - exhibit %s in the evidence record" % (ln["id"], r, ctx["ids"][k]))
     if e["event"] == "derive" and e.get("kind") == "translation":
         if not e.get("certificate"):
             return r, "finish", ("%s - a translation recorded with no certificate file (8 C.F.R. § 103.2(b)(3) asks "
@@ -458,7 +461,7 @@ def report(cfg, parsed, kit, cat):
     linked_at, returned_at = {}, set()
     items, look, ladder = [], [], []
     ctx = {"root": root, "dirs": dirs, "live": live, "gone": gone, "translations": translations, "cache": cfg.cache,
-           "linked_at": linked_at, "look": look}
+           "linked_at": linked_at, "look": look, "ids": E.exhibit_ids(live)}
     for ln in lines:
         a = ans.get(ln["id"])
         if a is None:

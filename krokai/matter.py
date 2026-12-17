@@ -108,7 +108,8 @@ DAILY = (
                    "each, who does it - the client, the attorney, the team or an agent"),
     ("setup", "install-hooks", "so the checks stop depending on anyone remembering them"),
     ("setup", "agents", "the full working discipline, on demand"),
-    ("intake", "evidence add <file> --origin client|third-party|agent --apply", "take in each file as it arrives"),
+    ("intake", "evidence add <file> --origin client|third-party|agent --apply",
+     "take in each file as it arrives - the origin is who handed you the file, --exhibit <id> its exhibit id"),
     ("intake", "questionnaire make --category <id>", "the client questionnaire - the client and the attorney "
                                                      "answer it, never you"),
     ("intake", "requests make --category <id>", "the document request list"),
