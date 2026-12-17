@@ -37,6 +37,18 @@ Authorized Provider», re-read 2026-12-16). The list is the team's working mater
 the client, and it says so in its header. A line is closed by a received file or by a person's word; nothing is
 hidden because a questionnaire answer seems to make it unneeded (a wrong or empty answer would hide it in silence).
 
+TWO MORE ROWS (K411, 2026-12-17). `instead: <path>` under `unavailable` (or `none`) names a file that stands in the
+document's place, and is checked like a path. 8 C.F.R. § 103.2(b)(2) names what may stand there (secondary evidence;
+where that cannot be had either, two or more affidavits; a record's absence shown by the authority's statement) - read
+on eCFR's /current/ page 2026-12-17 (up to date as of 2026-12-15) and equal, word for word, to the K101b shelf's copy
+of 2026-11-24 - and `krokai requests` prints it beside every `unavailable` line, with the Department of State's
+civil-documents page by its address only: krokai never reads that page (on 2026-12-17 it answered jina, Page2AI and a
+curl-like client with a Cloudflare challenge, Playwright with a proxy failure; a copy stored here would go stale, and a
+page read at each run would need a «not read» state of its own). `returned: <path> - <reason>` keeps a file a person
+sent back (a cut page, a missing side) with its reason: it counts as nothing and the line's state comes from its other
+rows - a send-back is a record with its reason, never a state (the K390b practice report B02: tools record it as a
+comment). Before K411 a path written under a word was read as the word's reason, and the file was never checked.
+
 THE DATA. The documents and their request data live in `petitions/_intake-kit.json` (revision 2): «form» (how the
 team wants it), «for» (categories), «when» (printed, never evaluated), «lead» (gathered early, listed first), «from»
 (client or team), «rule» (an address, only where the source was re-read). The criterion lines come from each
@@ -73,6 +85,28 @@ CAP = 20
 DOCS_HEAD = "Documents krokai's data names for it - which of them the filing uses is the attorney's decision:"
 _WORD =re.compile(r"^(none|unavailable|not-needed)\b[\s:.,;-]*(.*)$", re.I)
 _BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+# K411: a row that names a file with its role - read wherever it stands in a block, before the word or the paths
+_ROW = re.compile(r"^(instead|returned)\s*:\s*(.*)$", re.I)
+_SEP = re.compile(r"\s+[-–—]\s+")                 # «<path> - <words>»: a dash with a space on each side
+_EXT = re.compile(r"\.[A-Za-z0-9]{1,6}$")
+IN_PLACE = ("none", "unavailable")                         # the words an `instead:` row may follow
+STATE_PAGE = ("https://travel.state.gov/content/travel/en/us-visas/"
+              "Visa-Reciprocity-and-Civil-Documents-by-Country.html")
+# K411: 8 C.F.R. § 103.2(b)(2)(i) and (ii) in close paraphrase, read on eCFR 2026-12-17 (the docstring says how). The
+# attorney decides; a line never says which step a matter takes, and the State page's address is all krokai knows of it.
+LADDER = ("%s: 8 C.F.R. § 103.2(b)(2) (eCFR, up to date as of 2026-12-15) names what may stand in the place of a "
+          "document that does not exist or cannot be obtained - secondary evidence, such as church or school records; "
+          "where that cannot be had either, two or more sworn or affirmed affidavits by persons who are not parties to "
+          "the petition and have direct personal knowledge of the event and circumstances. Which of them the filing "
+          "uses is the attorney's decision; each file goes under its line as `instead: <path>`.")
+LADDER_ABSENT = ("8 C.F.R. § 103.2(b)(2)(ii): a record that does not exist is shown by an original written statement "
+                 "on government letterhead from the relevant authority, giving the reason and whether similar records "
+                 "of the time and place are available (or by evidence of repeated good-faith attempts to get it); no "
+                 "such statement is asked where the Department of State's Foreign Affairs Manual says that kind of "
+                 "document generally does not exist. The Department of State's «U.S. Visa: Reciprocity and Civil "
+                 "Documents by Country» (krokai did not read it): " + STATE_PAGE)
+UNREAD_ROW = ("%s: the row «%s» under «%s» names a file on disk and is read as the word's reason - a file that stands "
+              "in the document's place is written `instead: <path>`")
 
 
 # ============================================================================================ the lines
@@ -188,6 +222,11 @@ def render(kit, cat, lines, today=None, only=None, heading=None):
                 "- Instead of paths, one word: none (no such document exists), unavailable (it cannot be had - the "
                 "attorney decides what stands in its place) or not-needed (the attorney's decision for this filing). "
                 "A reason may follow it.",
+                "- A file that stands in a document's place, under none or unavailable: one row per file, "
+                "`instead: <path>` - 8 C.F.R. § 103.2(b)(2) names what may stand there, and `krokai requests` prints it "
+                "beside each unavailable line.",
+                "- A file a person sends back (a cut page, a missing side): change its row to "
+                "`returned: <path> - <what was wrong>` instead of deleting it. The line stays open and keeps the reason.",
                 "- Under each block, «by:» names who wrote the lines: attorney, staff, client or agent. Lines an agent "
                 "wrote wait until a person confirms them.",
                 "- Every document is wanted as %s, unless its line says more." % kit.get(
@@ -219,18 +258,93 @@ def render(kit, cat, lines, today=None, only=None, heading=None):
 
 # ============================================================================================ reading a block
 def _entries(text):
-    """(word, reason, paths) of one block's text: a word that closes the line, or the paths written there."""
-    rows = []
+    """One block's rows: {word, reason, paths, instead, returned, under_word}. K411: an `instead:` or a `returned:` row
+    is taken out wherever it stands (the text after its colon, split against the disk later); the rest reads as before
+    - a word on the first row closes the line and its reason runs on over the next rows, or else each row is a path."""
+    rows, instead, returned = [], [], []
     for ln in text.split("\n"):
         s = _BULLET.sub("", ln.strip()).strip().strip("`\"'<>").strip()
-        if s:
-            rows.append(s)
+        if not s:
+            continue
+        m = _ROW.match(s)
+        if m:
+            (instead if m.group(1).lower() == "instead" else returned).append(m.group(2).strip())
+            continue
+        rows.append(s)
+    out = {"word": None, "reason": "", "paths": [], "instead": instead, "returned": returned, "under_word": []}
     if not rows:
-        return None, "", []
+        return out
     m = _WORD.match(rows[0])
     if m:
-        return m.group(1).lower(), " ".join([m.group(2).strip()] + rows[1:]).strip(), []
-    return None, "", rows
+        out.update(word=m.group(1).lower(), reason=" ".join([m.group(2).strip()] + rows[1:]).strip(),
+                   under_word=[x for x in [m.group(2).strip()] + rows[1:] if x])
+    else:
+        out["paths"] = rows
+    return out
+
+
+def _on_disk(p, root):
+    return bool(p) and os.path.isfile(E.absp(p.replace("\\", "/"), root))
+
+
+def _split_row(raw, root):
+    """K411: the text of an `instead:` / `returned:` row -> (path, words). A text that names a file on disk whole is a
+    path; else the first « - » whose left part names a file on disk, else the first whose left part ends in a file
+    extension, else the first « - » - a returned file is often gone from disk, and Windows names a copy «<name> - Copy»."""
+    s = raw.strip().strip("`\"'<>").strip()
+    cands = [(s[:m.start()].strip().strip("`\"'<>").strip(), s[m.end():].strip()) for m in _SEP.finditer(s)]
+    if not cands or _on_disk(s, root):
+        return s, ""
+    for p, w in cands:
+        if _on_disk(p, root):
+            return p, w
+    for p, w in cands:
+        if _EXT.search(p):
+            return p, w
+    return cands[0]
+
+
+def _check_link(raw, ln, ctx):
+    """One linked file - a path row, or the path of an `instead:` row - against the evidence record and the disk
+    (K411: factored out of `report`, word for word). Returns (its path relative to the matter, "defect" | "open" |
+    "finish" | "ok", the words for it); the facts a person weighs go to ctx["look"]."""
+    root = ctx["root"]
+    p = E.absp(raw.replace("\\", "/"), root)
+    r = E.rel(p, root)
+    k = os.path.normcase(p)
+    ctx["linked_at"].setdefault(k, []).append(ln["id"])
+    if not os.path.isfile(p):
+        g = ctx["gone"].get(k)
+        return r, "defect", "%s - no such file%s" % (r, (" (the record says it was removed: %s)" % g.get("why"))
+                                                       if g else "")
+    e = ctx["live"].get(k)
+    if e is None:
+        where = "" if E._inside(p, ctx["dirs"]) else (" - it stands outside every exhibits folder; evidence is "
+                                                      "recorded only there")
+        return r, "open", "%s - linked, not taken in%s: %s" % (r, where, _evidence_add(r, ln))
+    how = _bytes_changed(e, p)
+    if how:
+        return r, "defect", ("%s - CHANGED since its record (line %d: %s): restore the bytes received, or record the "
+                             "removal (`krokai evidence delete`) and take the new file in" % (r, e["_first"], how))
+    for f in _file_facts(p, ctx["cache"]):
+        ctx["look"].append("%s: %s - %s" % (ln["id"], r, f))
+    if e["event"] == "derive" and e.get("kind") == "translation":
+        if not e.get("certificate"):
+            return r, "finish", ("%s - a translation recorded with no certificate file (8 C.F.R. § 103.2(b)(3) asks "
+                                 "for the translator's certification)" % r)
+        return r, "ok", ""
+    if e["event"] == "derive":
+        return r, "ok", ""
+    if _non_latin(_text_of(p, ctx["cache"])):
+        tr = ctx["translations"].get(e["sha256"]) or []
+        if not tr:
+            return r, "finish", ("%s - a text of mostly non-Latin letters, and no translation of it is in the record: "
+                                 "`krokai evidence derive <the translation> --from %s --kind translation --language "
+                                 "<xx> --certificate <its certificate> --apply`" % (r, r))
+        if not [t for t in tr if t.get("certificate")]:
+            return r, "finish", "%s - its translation %s is recorded with no certificate file" % (
+                r, ", ".join(t["path"] for t in tr))
+    return r, "ok", ""
 
 
 def _non_latin(text):
@@ -335,22 +449,39 @@ def report(cfg, parsed, kit, cat):
         if e["event"] == "derive" and e.get("kind") == "translation":
             translations.setdefault(e.get("of"), []).append(e)
     written = _written(cfg)
-    linked_at = {}
-    items, look = [], []
+    linked_at, returned_at = {}, set()
+    items, look, ladder = [], [], []
+    ctx = {"root": root, "dirs": dirs, "live": live, "gone": gone, "translations": translations, "cache": cfg.cache,
+           "linked_at": linked_at, "look": look}
     for ln in lines:
         a = ans.get(ln["id"])
         if a is None:
             continue
         n = a["line"]
         who_wrote = [b.lower() for b in a["by"]]
-        word, reason, paths = _entries(a["text"])
-        notes, dfx, files = [], [], []
+        ent = _entries(a["text"])
+        word, reason, paths = ent["word"], ent["reason"], ent["paths"]
+        notes, dfx, files, open_paths, to_finish, instead, returned, mine = [], [], [], [], [], [], [], set()
         state, who, do = "missing", ("client" if ln["from"] == "client" else "team"), None
         strange = [b for b in who_wrote if b not in LINKERS]
-        if (word or paths) and not who_wrote:
+        if (word or paths or ent["instead"] or ent["returned"]) and not who_wrote:
             dfx.append("lines written, and «by:» names nobody - who wrote them is unknown")
         if strange:
             dfx.append("«by:» names %s - it takes %s" % (", ".join(strange), ", ".join(LINKERS)))
+
+        def link(raws):
+            for raw in raws:
+                r, kind, msg = _check_link(raw, ln, ctx)
+                files.append(r)
+                mine.add(os.path.normcase(E.absp(raw.replace("\\", "/"), root)))
+                if kind == "defect":
+                    dfx.append(msg)
+                elif kind == "open":
+                    open_paths.append(r)
+                    notes.append(msg)
+                elif kind == "finish":
+                    to_finish.append(msg)
+
         if word:
             state, who = word, "-"
             if "agent" in who_wrote:
@@ -361,49 +492,27 @@ def report(cfg, parsed, kit, cat):
                 notes.append("«not-needed» is the attorney's decision, and «by:» names %s" % ", ".join(who_wrote))
             if reason:
                 notes.append("reason: %s" % reason)
-        elif paths:
-            open_paths, to_finish = [], []
-            for raw in paths:
-                p = E.absp(raw.replace("\\", "/"), root)
-                r = E.rel(p, root)
-                files.append(r)
-                k = os.path.normcase(p)
-                linked_at.setdefault(k, []).append(ln["id"])
-                if not os.path.isfile(p):
-                    g = gone.get(k)
-                    dfx.append("%s - no such file%s" % (r, (" (the record says it was removed: %s)" % g.get("why"))
-                                                         if g else ""))
-                    continue
-                e = live.get(k)
-                if e is None:
-                    where = "" if E._inside(p, dirs) else (" - it stands outside every exhibits folder; evidence is "
-                                                           "recorded only there")
-                    open_paths.append(r)
-                    notes.append("%s - linked, not taken in%s: %s" % (r, where, _evidence_add(r, ln)))
-                    continue
-                how = _bytes_changed(e, p)
-                if how:
-                    dfx.append("%s - CHANGED since its record (line %d: %s): restore the bytes received, or record "
-                               "the removal (`krokai evidence delete`) and take the new file in" % (r, e["_first"], how))
-                    continue
-                for f in _file_facts(p, cfg.cache):
-                    look.append("%s: %s - %s" % (ln["id"], r, f))
-                if e["event"] == "derive" and e.get("kind") == "translation":
-                    if not e.get("certificate"):
-                        to_finish.append("%s - a translation recorded with no certificate file (8 C.F.R. § 103.2(b)(3) "
-                                         "asks for the translator's certification)" % r)
-                    continue
-                if e["event"] == "derive":
-                    continue
-                if _non_latin(_text_of(p, cfg.cache)):
-                    tr = translations.get(e["sha256"]) or []
-                    if not tr:
-                        to_finish.append("%s - a text of mostly non-Latin letters, and no translation of it is in the "
-                                         "record: `krokai evidence derive <the translation> --from %s --kind translation "
-                                         "--language <xx> --certificate <its certificate> --apply`" % (r, r))
-                    elif not [t for t in tr if t.get("certificate")]:
-                        to_finish.append("%s - its translation %s is recorded with no certificate file" % (
-                            r, ", ".join(t["path"] for t in tr)))
+            for row in ent["under_word"]:               # K411: a file written under a word is never checked as one
+                if _on_disk(row, root):
+                    look.append(UNREAD_ROW % (ln["id"], row, word))
+        if ent["instead"]:                              # K411: what stands in the document's place
+            if word in IN_PLACE:
+                for raw in ent["instead"]:
+                    pth, note = _split_row(raw, root)
+                    if not pth:
+                        dfx.append("an `instead:` row names no file")
+                        continue
+                    link([pth])
+                    instead.append({"file": files[-1], "note": note})
+            elif word:
+                dfx.append("`instead:` rows follow none or unavailable - «%s» is the attorney's decision that the "
+                           "filing does not use the document, so nothing stands in its place" % word)
+            else:
+                dfx.append("`instead:` names a file that stands in a document's place - write unavailable or none on "
+                           "the line's first row")
+        if paths:
+            link(paths)
+        if paths or instead:
             notes += to_finish
             if dfx:
                 state, who = "defect", "team"
@@ -413,14 +522,39 @@ def report(cfg, parsed, kit, cat):
             elif to_finish:
                 state, who = "incomplete", "team"
                 do = "finish what the line names, then `krokai requests`"
+            elif word:
+                pass                                    # every file in its place received: the word's state stands
             elif "agent" in who_wrote:
                 state, who = "unconfirmed", "attorney or staff"
                 notes.append("linked by an agent - a person reads the link and writes their role on «by:»")
             else:
                 state, who = "received", "-"
+        if word == "unavailable" or (word == "none" and instead):
+            ladder.append(ln["id"])
+        for raw in ent["returned"]:                     # K411: a file a person sent back - a record with its reason
+            pth, why = _split_row(raw, root)
+            if not pth:
+                dfx.append("a `returned:` row names no file")
+                continue
+            p = E.absp(pth.replace("\\", "/"), root)
+            r, k = E.rel(p, root), os.path.normcase(p)
+            returned_at.add(k)
+            returned.append({"file": r, "reason": why})
+            if not why:
+                dfx.append("returned %s names no reason - a send-back keeps what was wrong: `returned: <path> - "
+                           "<reason>`" % r)
+            elif k in mine:
+                dfx.append("%s is both linked and sent back - keep one row for it" % r)
+            else:
+                notes.append("sent back: %s - %s" % (r, why))
         if dfx:
             state, who = "defect", "team"
             defects += [(n, "%s: %s" % (ln["id"], d)) for d in dfx]
+        if do is None and state == "missing" and returned:
+            do = (("ask the client for it again (sent back: %s); once a file comes, `krokai evidence add` it and "
+                   "write its path here" if ln["from"] == "client" else
+                   "the team obtains it again (sent back: %s); once it is on disk, `krokai evidence add` it and write "
+                   "its path here") % returned[-1]["reason"])
         if do is None:
             do = {"missing": ("ask the client for it; once a file comes, `krokai evidence add` it and write its path "
                               "here" if ln["from"] == "client" else
@@ -435,17 +569,22 @@ def report(cfg, parsed, kit, cat):
                       "do": do, "line": n, "lead": ln["lead"], "from": ln["from"], "files": files, "notes": notes,
                       "shows": shows, "written": got,
                       # K393: who wrote the line and a word's reason - `petition map` shows a «named empty» with both
-                      "by": who_wrote, "reason": reason if word else ""})
+                      "by": who_wrote, "reason": reason if word else "",
+                      # K411: the files that stand in the document's place, and the files a person sent back
+                      "instead": instead, "returned": returned})
     for k, where in sorted(linked_at.items()):
         if len(set(where)) > 1:
             look.append("%s stands under %d lines: %s" % (E.rel(k, root), len(set(where)), ", ".join(sorted(set(where)))))
+    if ladder:
+        look += [LADDER % ", ".join(ladder), LADDER_ABSENT]
     unlinked = sorted(e["path"] for k, e in live.items()
-                      if e["event"] == "add" and e.get("origin") == "client" and k not in linked_at)
+                      if e["event"] == "add" and e.get("origin") == "client" and k not in linked_at
+                      and k not in returned_at)
     counts = {s: sum(1 for it in items if it["state"] == s) for s in
               ("missing", "linked", "incomplete", "unconfirmed", "defect", "received") + WORDS}
     return {"category": cat["id"], "lines": items, "defects": sorted(set(defects)), "missing_blocks": missing_blocks,
             "look": look, "unlinked": unlinked, "record": events is not None, "record_problems": record_problems,
-            "counts": counts, "questionnaire": written is not None}
+            "counts": counts, "questionnaire": written is not None, "ladder": ladder}
 
 
 # ============================================================================================ the commands
@@ -563,11 +702,20 @@ def report_lines(rep):
     if look:
         out.append("🟡 to look at (krokai lists; a person decides):")
         out += ["   %s" % x for x in look]
+    def closed(it):
+        if it["state"] == "received":
+            s = "%d file%s" % (it["count"], "" if it["count"] == 1 else "s")
+        else:
+            s = it["state"]
+            k = len(it.get("instead") or ())
+            if k:                                       # K411: what stands in the document's place
+                s += ", %d file%s in its place" % (k, "" if k == 1 else "s")
+        if it.get("returned"):                          # K411: a send-back stays on the record
+            s += ", %d sent back" % len(it["returned"])
+        return "%s (%s)" % (it["line_id"], s)
     done = [it for it in rep["lines"] if it["state"] in RESOLVED]
     if done:
-        out.append("✅ %s" % " · ".join(
-            "%s (%s)" % (it["line_id"], it["state"] if it["state"] != "received" else "%d file%s" % (
-                it["count"], "" if it["count"] == 1 else "s")) for it in done))
+        out.append("✅ %s" % " · ".join(closed(it) for it in done))
     if not (fix or rep["missing_blocks"] or opened):
         out.append("every line is closed - a received file or a person's word. Whether each document says what the "
                    "matter needs is for the team and the attorney to read.")

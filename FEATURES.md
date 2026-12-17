@@ -1402,6 +1402,13 @@ under no line; it counts the questionnaire answers each document shows. Exit 0 e
 4 open; `--json` gives one item per line. `make --update` appends the lines a file lacks and changes none of its bytes.
 krokai links no file to a line itself and says nothing about what USCIS requires.
 
+Two more rows (K411). `instead: <path>` under `unavailable` or `none` names a file that stands in the document's place:
+it is checked like a path, and the word's state stands once each such file is received. Beside every `unavailable`
+line `krokai requests` names what 8 C.F.R. § 103.2(b)(2) lets stand there, and the Department of State's «U.S. Visa:
+Reciprocity and Civil Documents by Country» by its address - krokai does not read that page. `returned: <path> -
+<reason>` keeps a file a person sent back (a cut page, a missing side): it counts as nothing, and the line stays open
+with the reason. A path written under a word is named: before K411 it was read as the word's reason and never checked.
+
 ## capture
 
 `krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server

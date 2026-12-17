@@ -154,7 +154,9 @@ def _r_cell(rid, rq):
     if it is None:
         return {"id": rid, "state": "no-block"}
     return {"id": rid, "state": it["state"], "files": it["count"], "by": list(it.get("by") or []),
-            "reason": it.get("reason") or "", "notes": list(it.get("notes") or [])}
+            "reason": it.get("reason") or "", "notes": list(it.get("notes") or []),
+            # K411: the files in the document's place (`instead:`) and the files a person sent back (`returned:`)
+            "instead": len(it.get("instead") or ()), "returned": [dict(x) for x in it.get("returned") or ()]}
 
 
 def _cells(rep):
@@ -297,6 +299,10 @@ def _r_line(cell):
         txt += " - by: %s" % ", ".join(cell["by"])
     if cell.get("reason"):
         txt += " - reason: %s" % cell["reason"]
+    if cell.get("instead"):                                 # K411
+        txt += " - in its place: %d file%s" % (cell["instead"], "" if cell["instead"] == 1 else "s")
+    if cell.get("returned"):
+        txt += " - sent back: %s" % "; ".join(x["reason"] or x["file"] for x in cell["returned"])
     return "%s %s" % (cell["id"], txt)
 
 
@@ -412,6 +418,10 @@ CELL_R = (
     ("by", "array", False, "who wrote the line's text («by:»): attorney, staff, client or agent"),
     ("reason", "string", False, "the words after none / unavailable / not-needed"),
     ("notes", "array", False, "what `krokai requests` names on the line"),
+    ("instead", "integer", False, "how many files stand in the document's place (`instead:` rows under none / "
+                                  "unavailable)"),
+    ("returned", "array", False, "the files a person sent back, each {file, reason} (`returned:` rows) - they count "
+                                 "as nothing"),
 )
 FACT = (
     ("fact", "string", True, "the fact id in the fact bank"),

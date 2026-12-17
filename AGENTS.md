@@ -172,7 +172,11 @@ requests make [--category <id>]
                            the document request list (client/REQUESTS.md): one block per
                            document the category asks for, then one per criterion slot;
                            under each a person writes the path of each file received (or
-                           none / unavailable / not-needed) and «by:». `requests` alone:
+                           none / unavailable / not-needed) and «by:»; under none /
+                           unavailable, `instead: <path>` for each file in the document's
+                           place (8 C.F.R. § 103.2(b)(2) printed beside it); `returned:
+                           <path> - <reason>` for a file sent back - it counts as
+                           nothing, the reason stays. `requests` alone:
                            each line's state from the evidence record - missing, linked
                            but not taken in, received, something to finish (a non-Latin
                            text with no recorded translation), a link to fix. krokai never

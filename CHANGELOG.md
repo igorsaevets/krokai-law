@@ -49,6 +49,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   prongs. Presence only: no score, no «met», no count toward the category's threshold (its first and last line say
   so). `--category <id>` maps another category from the same facts; `--json` gives every cell (reference: `krokai
   agents --map-json`). `requests --json` lines carry «by» and «reason».
+- **The request list keeps what stands in a document's place, and a file sent back with its reason** (K411). Under
+  `unavailable` (or `none`) a person writes each file that stands in the document's place as `instead: <path>`; each
+  is checked like a path, and once all are received the word's state stands. Beside every `unavailable` line
+  `krokai requests` names what 8 C.F.R. § 103.2(b)(2) lets stand there (secondary evidence, affidavits, the
+  authority's statement that a record does not exist) and the Department of State's civil-documents page by its
+  address - krokai does not read that page. `returned: <path> - <reason>` keeps a file a person sent back: it counts
+  as nothing, the line stays open with the reason, and `petition map` shows it. A path written under a word (read as
+  its reason, never checked) is named; an `instead:` row with no word or under `not-needed`, a send-back with no
+  reason and a file both linked and sent back are red. `requests --json` lines carry «instead» and «returned».
 - **`krokai next` - what to do now in this matter** (K401, K416). Every step `krokai close` runs, in the order of
   work (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each
   with the command its own lines name and who does it - the client, the attorney, the team or an agent. A step that

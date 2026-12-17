@@ -33711,6 +33711,277 @@ def suite_k400_result_contract(tmp):
        "seeds, never a set's first", named == {"8 C.F.R. § 245.1"}, sorted(named))
 
 
+def suite_k411_request_rows(tmp):
+    """K411 (2026-12-17): two more rows a person writes in a request list block. `instead: <path>` under `unavailable`
+    (or `none`) names a file that stands in the document's place - checked like a path, the word's state stands once
+    every such file is received - and `krokai requests` prints what 8 C.F.R. § 103.2(b)(2) names for that place beside
+    every `unavailable` line (the State page by its address only: krokai never reads it). `returned: <path> - <reason>`
+    keeps a file a person sent back with its reason: it counts as nothing, the line's state comes from its other rows.
+    A path written under a word is named (it is read as the reason); a misplaced row, a send-back with no reason and a
+    file both linked and sent back are red. No line says which step a matter takes."""
+    import json
+    import re as _re
+    from krokai import criteria_map as CM
+    from krokai import evidence as E
+    from krokai import request_list as R
+    from krokai.config import load as cfg_load
+
+    base = os.path.join(tmp, "k411")
+    quiet = lambda *a, **k: None                                                     # noqa: E731
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def matter(name):
+        root = os.path.join(base, name)
+        os.makedirs(os.path.join(root, "exhibits", "client-documents"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}, fh)
+        R.make(cfg_load(root), category="eb1a", printer=quiet, today="2026-12-17")
+        return root
+
+    def rfile(root):
+        return os.path.join(root, "client", "REQUESTS.md")
+
+    def read(p):
+        with io.open(p, encoding="utf-8", newline="") as fh:
+            return fh.read()
+
+    def write(p, text):
+        with io.open(p, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def put(root, name, data="A statement of the registry about the record asked for, dated and sealed. " * 3):
+        p = os.path.join(root, "exhibits", "client-documents", name)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(data)
+        return p
+
+    def take_in(root, *names):
+        return E.add(cfg_load(root), [os.path.join(root, "exhibits", "client-documents", n) for n in names],
+                     origin="client", received="2026-12-01", apply=True, printer=quiet)
+
+    def link(root, lid, body, by):
+        p = rfile(root)
+        t, n = _re.subn(r"(\[answer %s\]\n).*?(\[end %s\]\n)by:[^\n]*" % (_re.escape(lid), _re.escape(lid)),
+                        lambda m: m.group(1) + (body + "\n" if body else "") + m.group(2) + "by:" + (" " + by if by else ""),
+                        read(p), count=1, flags=_re.S)
+        assert n == 1, lid
+        write(p, t)
+
+    def run(root):
+        out = []
+        rc = R.check(cfg_load(root), printer=out.append)
+        return rc, "\n".join(out)
+
+    def rep(root):
+        out = []
+        R.check(cfg_load(root), as_json=True, printer=out.append)
+        return json.loads(out[0])
+
+    def item(root, lid):
+        return next(it for it in rep(root)["lines"] if it["line_id"] == lid)
+
+    def close_rest(root, keep):
+        for it in rep(root)["lines"]:
+            if it["line_id"] not in keep:
+                link(root, it["line_id"], "none", "attorney")
+
+    cdoc = "exhibits/client-documents/"
+
+    # -- instead: what stands in the document's place
+    m1 = matter("instead")
+    put(m1, "registry-statement.txt")
+    put(m1, "affidavit-one.txt")
+    take_in(m1, "registry-statement.txt", "affidavit-one.txt")
+    link(m1, "birth-certificate", "unavailable - the registry burned\ninstead: %sregistry-statement.txt - the "
+         "registry's statement\n- instead: `%saffidavit-one.txt`" % (cdoc, cdoc), "staff")
+    close_rest(m1, {"birth-certificate"})
+
+    def _instead():
+        rc, out = run(m1)
+        it = item(m1, "birth-certificate")
+        return (rc == 0 and it["state"] == "unavailable" and not it["blocks_filing"] and it["count"] == 2
+                and [x["file"] for x in it["instead"]] == [cdoc + "registry-statement.txt", cdoc + "affidavit-one.txt"]
+                and it["instead"][0]["note"] == "the registry's statement" and it["reason"] == "the registry burned"
+                and "birth-certificate (unavailable, 2 files in its place)" in out
+                and cdoc + "registry-statement.txt" not in rep(m1)["unlinked"], (rc, it, out[-300:]))
+    chk("k411 instead: files under `unavailable` are checked like paths; all received, the word's state stands", _instead)
+
+    put(m1, "affidavit-two.txt")
+    link(m1, "birth-certificate", "unavailable\ninstead: %sregistry-statement.txt\ninstead: %saffidavit-two.txt"
+         % (cdoc, cdoc), "staff")
+
+    def _instead_open():
+        rc, out = run(m1)
+        it = item(m1, "birth-certificate")
+        a = (rc == 4 and it["state"] == "linked" and it["blocks_filing"]
+             and "krokai evidence add %saffidavit-two.txt" % cdoc in it["do"])
+        link(m1, "birth-certificate", "unavailable\ninstead: %sgone.txt" % cdoc, "staff")
+        rc2, out2 = run(m1)
+        b = rc2 == 1 and item(m1, "birth-certificate")["state"] == "defect" and "gone.txt - no such file" in out2
+        return a and b, (rc, it["state"], it["do"][:80], rc2, out2[:300])
+    chk("k411 instead: a file in its place not taken in stays open; one that is not on disk is red", _instead_open)
+    take_in(m1, "affidavit-two.txt")
+
+    def _misplaced():
+        link(m1, "birth-certificate", "instead: %saffidavit-two.txt" % cdoc, "staff")
+        link(m1, "i693", "not-needed - no I-485 in this filing\ninstead: %saffidavit-two.txt" % cdoc, "attorney")
+        rc, out = run(m1)
+        return (rc == 1 and item(m1, "birth-certificate")["state"] == "defect" and item(m1, "i693")["state"] == "defect"
+                and "write unavailable or none on the line's first row" in out
+                and "«not-needed» is the attorney's decision that the filing does not use the document" in out,
+                (rc, out[:500]))
+    chk("k411 instead: an `instead:` row with no word, or under not-needed, is red", _misplaced)
+    link(m1, "birth-certificate", "none", "attorney")
+    link(m1, "i693", "none", "attorney")
+
+    # -- returned: a send-back with its reason
+    m2 = matter("returned")
+    put(m2, "passport - Copy.txt")
+    take_in(m2, "passport - Copy.txt")
+    link(m2, "passport", "returned: %spassport - Copy.txt - page 3 is cut off" % cdoc, "staff")
+    close_rest(m2, {"passport"})
+
+    def _returned():
+        rc, out = run(m2)
+        it = item(m2, "passport")
+        r = rep(m2)
+        return (rc == 4 and it["state"] == "missing" and it["blocks_filing"] and it["count"] == 0
+                and it["returned"] == [{"file": cdoc + "passport - Copy.txt", "reason": "page 3 is cut off"}]
+                and "sent back: %spassport - Copy.txt - page 3 is cut off" % cdoc in it["notes"]
+                and "ask the client for it again (sent back: page 3 is cut off)" in it["do"]
+                and "sent back:" in out and cdoc + "passport - Copy.txt" not in r["unlinked"], (rc, it, r["unlinked"]))
+    chk("k411 returned: a file sent back counts as nothing - the line stays open with its reason, the file is linked",
+        _returned)
+
+    put(m2, "passport-full.txt")
+    take_in(m2, "passport-full.txt")
+    link(m2, "passport", "returned: %spassport - Copy.txt - page 3 is cut off\n%spassport-full.txt" % (cdoc, cdoc),
+         "staff")
+
+    def _returned_then_received():
+        rc, out = run(m2)
+        it = item(m2, "passport")
+        return (rc == 0 and it["state"] == "received" and it["count"] == 1 and len(it["returned"]) == 1
+                and "passport (1 file, 1 sent back)" in out, (rc, it["state"], out[-200:]))
+    chk("k411 returned: the new file received closes the line; the send-back stays on the record", _returned_then_received)
+
+    def _returned_bad():
+        link(m2, "passport", "returned: %spassport-full.txt" % cdoc, "staff")
+        rc, out = run(m2)
+        a = rc == 1 and item(m2, "passport")["state"] == "defect" and "names no reason" in out
+        link(m2, "passport", "%spassport-full.txt\nreturned: %spassport-full.txt - blurred" % (cdoc, cdoc), "staff")
+        rc2, out2 = run(m2)
+        b = rc2 == 1 and "is both linked and sent back" in out2
+        link(m2, "passport", "%spassport-full.txt" % cdoc, "staff")
+        return a and b, (rc, out[:300], rc2, out2[:300])
+    chk("k411 returned: a send-back with no reason, or a file both linked and sent back, is red", _returned_bad)
+
+    # -- the ladder beside `unavailable`, and a path written under a word
+    m3 = matter("ladder")
+    put(m3, "old-diploma.txt")
+    take_in(m3, "old-diploma.txt")
+    put(m3, "aunt-affidavit.txt")
+    take_in(m3, "aunt-affidavit.txt")
+    link(m3, "diploma", "unavailable - the school archive is lost\nthe second request is in the notes\n%sold-diploma.txt"
+         % cdoc, "staff")
+    link(m3, "marriage-certificate", "none - never married", "client")
+    link(m3, "child-birth-certificate", "none\ninstead: %saunt-affidavit.txt" % cdoc, "staff")
+
+    def _ladder():
+        r = rep(m3)
+        look = "\n".join(r["look"])
+        it = item(m3, "diploma")
+        return (r["ladder"] == ["child-birth-certificate", "diploma"]
+                and (R.LADDER % "child-birth-certificate, diploma") in r["look"] and R.LADDER_ABSENT in r["look"]
+                and "8 C.F.R. § 103.2(b)(2)" in look and R.STATE_PAGE in look and "krokai did not read it" in look
+                and "marriage-certificate" not in r["ladder"] and it["state"] == "unavailable", (r["ladder"], look[:600]))
+    chk("k411 ladder: beside every unavailable line (and a none line with files in its place) 8 C.F.R. § 103.2(b)(2) "
+        "is named, the State page by its address only", _ladder)
+
+    def _old_rows():
+        it = item(m3, "diploma")
+        r = rep(m3)
+        return (it["reason"] == "the school archive is lost the second request is in the notes %sold-diploma.txt" % cdoc
+                and it["count"] == 0 and not it["instead"]
+                and (R.UNREAD_ROW % ("diploma", cdoc + "old-diploma.txt", "unavailable")) in r["look"]
+                and cdoc + "old-diploma.txt" in r["unlinked"]
+                and not any("second request" in x and "names a file" in x for x in r["look"]), (it, r["look"][:3]))
+    chk("k411 old rows: a reason over several rows reads as before; a row under a word naming a file is named, not counted",
+        _old_rows)
+
+    def _fresh_quiet():
+        m4 = matter("fresh")
+        r = rep(m4)
+        return (not r["ladder"] and not any("103.2(b)(2)" in x for x in r["look"])
+                and all(it["instead"] == [] and it["returned"] == [] for it in r["lines"]), r["look"][:3])
+    chk("k411 ladder: a list with no unavailable line prints no ladder", _fresh_quiet)
+
+    def _split():
+        root = os.path.join(base, "returned")
+        a = R._split_row(cdoc + "passport - Copy.txt - page 3 is cut off", root)
+        b = R._split_row(cdoc + "scan.pdf - torn at the fold", root)
+        c = R._split_row(cdoc + "passport-full.txt", root)
+        d = R._split_row(cdoc + "folder - two/scan - cut", root)
+        put(root, "notes.v2 - final.txt")                  # an extension-like «.v2» before the dash: the disk decides
+        e = R._split_row(cdoc + "notes.v2 - final.txt - blurred", root)
+        return (a == (cdoc + "passport - Copy.txt", "page 3 is cut off") and b == (cdoc + "scan.pdf", "torn at the fold")
+                and c == (cdoc + "passport-full.txt", "") and d == (cdoc + "folder", "two/scan - cut")
+                and e == (cdoc + "notes.v2 - final.txt", "blurred"), (a, b, c, d, e))
+    chk("k411 split: a row's path ends where the disk or a file extension says - a Windows «- Copy» name kept whole",
+        _split)
+
+    def _make():
+        t = read(rfile(m3))
+        return ("`instead: <path>` - 8 C.F.R. § 103.2(b)(2) names what may stand there" in t
+                and "`returned: <path> - <what was wrong>` instead of deleting it" in t, t[:200])
+    chk("k411 make: the list's header teaches both rows", _make)
+
+    def _no_verdict():
+        texts = [R.LADDER, R.LADDER_ABSENT, R.UNREAD_ROW] + [ln for ln in read(rfile(m3)).splitlines()
+                                                              if "instead:" in ln or "returned:" in ln]
+        for root in (m1, m2, m3):
+            texts += rep(root)["look"] + [d for _n, d in rep(root)["defects"]]
+            texts += [x for it in rep(root)["lines"] for x in it["notes"] + [it["do"]]]
+        bad = [t[:80] for t in texts if _re.search(r"\b(required|must|eligib\w*|accepted|approved?|sufficient)\b", t, _re.I)]
+        return not bad, bad
+    chk("k411 never a verdict: no new line says required, must, eligible, accepted or sufficient", _no_verdict)
+
+    # -- the map shows both on a criterion line
+    m5 = matter("map")
+    put(m5, "prize-statement.txt")
+    take_in(m5, "prize-statement.txt")
+    link(m5, "crit-awards-award", "unavailable - the prize body closed\ninstead: %sprize-statement.txt" % cdoc,
+         "attorney")
+    link(m5, "crit-membership-membership", "returned: %sold-card.jpg - the card is expired" % cdoc, "staff")
+
+    def _map():
+        out = []
+        rc = CM.run(cfg_load(m5), category="eb1a", printer=out.append)
+        txt = "\n".join(out)
+        js = []
+        CM.run(cfg_load(m5), category="eb1a", as_json=True, printer=js.append)
+        m = json.loads(js[0])
+        cells = {c["id"]: c for row in m["rows"] for c in row.get("requests") or ()}
+        props = CM.json_schema()
+        sch = json.dumps(props)
+        return (rc == 0 and "crit-awards-award unavailable - by: attorney - reason: the prize body closed - in its "
+                            "place: 1 file" in txt
+                and "crit-membership-membership missing - sent back: the card is expired" in txt
+                and cells["crit-awards-award"]["instead"] == 1
+                and cells["crit-membership-membership"]["returned"] == [{"file": cdoc + "old-card.jpg",
+                                                                         "reason": "the card is expired"}]
+                and '"instead"' in sch and '"returned"' in sch, (rc, txt[-700:]))
+    chk("k411 map: a criterion line shows the files in its place and the send-back's reason (console and --json)", _map)
+
+
 def suite_k401_next(tmp):
     """K401 (2026-12-16): `krokai next` - the matter's state computed on every call from the steps `close` runs, never
     stored (K397's two architecture reviews, reached independently: f5 0.1, f52 item 3 and 3.7 A). Each item is one
@@ -35452,6 +35723,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k393_criteria_map(tmp)
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
+        suite_k411_request_rows(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
