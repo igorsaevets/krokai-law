@@ -95,6 +95,12 @@ def items(cat):
     for g in ("final_merits", "other"):
         for it in cat.get(g) or ():
             add(g, it)
+    # 🔴 K377 (C14): a criterion's evidence slots cite the Policy Manual too - `library --category` and the pack check
+    # walked every group but the slots, so a slot's `pm` address was never read against a copy or the packs
+    for c in cat.get("criteria") or ():
+        for s in (c.get("slots") if isinstance(c, dict) and isinstance(c.get("slots"), list) else ()) or ():
+            if isinstance(s, dict) and s.get("pm"):
+                add("slots", {"label": "%s/%s" % (c.get("id"), s.get("id")), "address": s["pm"]})
     return out
 
 

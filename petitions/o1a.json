@@ -1,6 +1,7 @@
 {
  "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
  "schema": 1,
+ "slot_schema": 2,
  "id": "o1a",
  "title": "O-1A - sciences, education, business, athletics",
  "form": "I-129",
@@ -56,21 +57,42 @@
    "slots": [
     {
      "id": "article",
+     "kind": "anchor",
      "label": "The published material",
-     "side": "item",
-     "needs": [
-      "title",
-      "date",
-      "author"
+     "legacy": {
+      "side": "item"
+     },
+     "attrs": [
+      {
+       "id": "source",
+       "type": "text",
+       "need": true,
+       "noun": "outlet"
+      },
+      {
+       "id": "title",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "author",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent captures each copy",
      "fact": "an article, a book, or a transcript of audio or video coverage about the person and the person's work",
      "decides": [
-      [
-       "the copy prints its title, date and author",
-       "the tool"
-      ],
       [
        "the material is about the person and the person's work in the field",
        "the attorney"
@@ -80,17 +102,44 @@
     },
     {
      "id": "outlet",
+     "kind": "companion",
      "label": "The outlet's audience",
-     "side": "context",
      "per": "source",
+     "legacy": {
+      "side": "context"
+     },
+     "attrs": [
+      {
+       "id": "measure",
+       "type": "vocab",
+       "vocab": "measures",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "source-kind",
+       "type": "vocab",
+       "vocab": "source-kinds"
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      }
+     ],
+     "checks": [
+      "covers",
+      "one-measure",
+      "independent"
+     ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the agent, from sources other than the outlet itself where they exist",
      "fact": "who the outlet is for, or how many read, watch or buy it - by a stated measure, for a stated period, from a named source",
      "decides": [
-      [
-       "a figure's measure, period and source stand on its copy",
-       "the tool"
-      ],
       [
        "what the outlet is under the regulation's words",
        "the attorney"

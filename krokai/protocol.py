@@ -195,10 +195,19 @@ def cli_protocol(pet, crit):
     if crit and crit not in [t[0] for t in ids]:
         print("no criterion %r in %s - its ids: %s" % (crit, pet, ", ".join(t[0] for t in ids)))
         return 2
-    for line in render(cat, crit or None):
+    for line in protocol_text(cat, crit or None):
         print(line)
-    if crit:                                               # K376: what the criterion needs, from its slot data
-        from .slots import protocol_lines
-        for line in protocol_lines(cat, crit):
-            print(line)
     return 0
+
+
+def protocol_text(cat, crit=None):
+    """The lines `agents --petition <category> [--criterion <id>]` prints. 🔴 K377 (C8): the criterion's evidence slots
+    come FIRST - K376 printed them after the protocol, at character 5 468 of 7 563, and an agent's tool shows the first
+    ~2 000 characters of an output (ledger E-1574); a selftest pin holds every slot's command inside them."""
+    out = []
+    if crit:
+        from .slots import protocol_lines
+        out += protocol_lines(cat, crit)
+        if out:
+            out.append("")
+    return out + render(cat, crit)

@@ -1,33 +1,41 @@
 # -*- coding: utf-8 -*-
-"""K376 (2026-12-15): a criterion's EVIDENCE SLOTS - what the criterion needs, as data, and what the matter holds.
+"""A criterion's EVIDENCE SLOTS - what the criterion needs, as data, and what the matter holds (K376, K377).
 
-The category data (`petitions/<category>.json`) gives a criterion «slots»: the ITEM side (the thing itself - an
-article) and the CONTEXT side (about its source - the outlet's audience). A slot carries addresses only, never the
-law's words (P5): its Policy Manual address, who gathers it, what kind of fact fills it, who decides what about it (the
-tool, the agent, a human, the attorney) and the question krokai asks the client when it is empty.
+K377 (2026-12-17, decided by K377 part 1c from eleven architecture opinions, read whole and checked against the
+code): a criterion's slots in the category data
+(`petitions/<category>.json`) are exactly ONE `anchor` slot - the thing the criterion counts (an award, an article, a
+judging engagement, a contribution) - and zero or more `companion` slots. A companion binds one of two ways, declared in
+the data: by NAME (`"per": "<an attribute id of the anchor>"`: a dossier about a named body - an outlet, a grantor -
+serving every anchor that names it; names join folded, a name no anchor carries is listed, a near one named «a misspelt
+name?», never merged) or by FACT (`"per": "anchor"`: `facts add ... --for F-007` - a companion of those anchors only: a
+request to judge, a letter about a contribution). Attributes are data (`attrs: [{id, type, vocab?, need?, noun?}]`);
+the TYPES, the VOCABULARIES and the CHECKS are closed registries in this module that the data names by id - no list of
+values, words or regexes lives in the data, and a new one is code + its incident + a pin. The slice test is tri-state:
+said / not in the slice / not testable - untestable never prints «not in the slice».
 
-A slot is held by fact-bank entries - `facts add --side item|context`, sliced from an exhibit, each declared value
-(title, date, author; measure, period) tested against its slice. The context side binds to a SOURCE, the label both
-sides carry (`--source`): an outlet's dossier is every context fact naming it, shared by every article in that outlet.
-No third store (K376's answer to K372b's open question): the evidence manifest records FILES and their bytes, append
-only; the fact bank records what the files SAY, sliced - an outlet's figures are things a file says. The salary sides
-(`--side own|benchmark`, K047 / K245) stay as they are: they are the item and context of the high-salary criterion,
-read by `salary.py`; a later fan-out (K377) maps them, nothing is migrated.
+The data carries law ADDRESSES and krokai's own questions, never the law's words (P5), and never a characterization:
+`STOP_WORDS` refuses «major», «significant», «sufficient», «leading» ... in every slot string, and a slot's `decides`
+names the attorney's questions only - the tool's line is generated from the types. A held slot is PRESENCE, never
+adequacy: a later gate over slots (phase 8) is a completeness gate, never a merit gate.
 
-The checks (K372 §4.5, 1-4) - each a listing (🟡), never a verdict, never the exit code, never a gate of `close`:
-1. an item shows its title, date and author - the list the regulation itself gives for this criterion (8 C.F.R.
-   § 204.5(h)(3)(iii); § 214.2(o)(3)(iii)(B)(3)) - and a foreign-language item has a translation recorded (K374);
-2. a context figure's period covers its item's date;
-3. the figure's measure is named - visits are not unique visitors, copies printed are not readers;
-4. who stated it is named - the outlet about itself, the petitioner or the employer is not an independent measure.
-Measured behind them, one decision for all three of 2-4: AAO JUL142021_02B2203 (EB-1A, criterion (iii)) gave an
-editor's own figure of unique users a year no significant weight - no objective source; the analytics figure beside it
-counted «total visits» (higher than unique visitors, the AAO noted) for one month of 2016, years after the articles of
-2010 and 2012. Whether an outlet qualifies, whether a criterion is satisfied, whether evidence is enough: the
+K376's grammar still reads: `side: item|context` is the anchor / companion of a category file written before K377, and
+the bank's old `- Side: item|context` entries are placed through a slot's `legacy` field. `--side item|context` writes
+K376's lines unchanged; `--slot <criterion>/<slot> --set <attr>=<value>` writes `- Slot:` + `- Criterion:` (derived) +
+`- For:` + one line per value. The salary sides (`--side own|benchmark`) are `salary.py`'s, and a criterion that
+`compares` never takes slots.
+
+This module is in the judgement layer and never imports `petitions` (K194): the command loads the category and passes it
+down. K376's own words, kept: the outlet checks (K372 §4.5) - a figure's period covers its item's date; the figure's
+measure is named (visits are not unique visitors, copies printed are not readers); who stated it is named (the outlet
+about itself, the petitioner or the employer is not an independent measure). Measured behind them: AAO
+JUL142021_02B2203 (EB-1A, criterion (iii)) gave an editor's own figure of unique users a year no significant weight - no
+objective source; the analytics figure beside it counted «total visits» for one month of 2016, years after the articles
+of 2010 and 2012. Whether an outlet qualifies, whether a criterion is satisfied, whether evidence is enough: the
 attorney's decision - krokai lists what holds each slot and what is empty (9 of 13 K372 panel answers raised UPL)."""
 from __future__ import annotations
 
 import calendar
+import collections
 import datetime
 import re
 
@@ -234,35 +242,476 @@ def said(attr, value, sl):
     return None
 
 
-# ============================================================================================ the category data
+# ============================================================================================ the registries (K377)
+TYPES = ("text", "date", "period", "vocab", "lang")
+VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELATIONS,
+          # K377: what a document about a contribution IS - a kind of document, never how much it weighs
+          "significance-kinds": ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other")}
+VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
+CHECKS = ("covers", "one-measure", "independent")   # + always on: the empty slot, the orphan name, the translation
+KINDS = ("anchor", "companion")
+ATTR_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
+MAX_ATTRS = 6
+# the keys the bank writes itself: an attribute whose line name equals one would be read as it (read_bank lowercases)
+RESERVED = ("exhibit", "file", "sha256", "page", "text layer", "sliced", "side", "criterion", "slot", "for")
+# 🔴 K377 (decision §2.7; 9 of 13 K372 answers raised UPL): words that characterize evidence - the attorney's decision.
+STOP_WORDS = ("meets", "meet", "qualifies", "qualify", "sufficient", "satisfies", "satisfy", "proves", "establishes",
+              "eligible", "outstanding", "major", "significant", "leading", "critical", "distinguished", "recognized as",
+              "national", "nationally", "international", "internationally", "prestigious", "renowned", "acclaimed")
+_STOP_RX = re.compile(r"(?<![a-z])(%s)(?![a-z])" % "|".join(re.escape(w) for w in STOP_WORDS))
+PRESENCE = ("presence, never adequacy - krokai lists what holds each slot; whether the evidence carries the criterion "
+            "is the attorney's decision")
+TOOL_LINE = "the tool: each value is found in its slice or named as resting on your word"
+_LEGACY = {
+    "item": {"kind": "anchor", "attrs": [
+        {"id": "source", "type": "text", "need": True, "noun": "outlet"},
+        {"id": "title", "type": "text", "need": True}, {"id": "date", "type": "date", "need": True},
+        {"id": "author", "type": "text", "need": True}, {"id": "language", "type": "lang"}]},
+    "context": {"kind": "companion", "per": "source", "checks": ["covers", "one-measure", "independent"], "attrs": [
+        {"id": "measure", "type": "vocab", "vocab": "measures", "need": True}, {"id": "period", "type": "period"},
+        {"id": "source-kind", "type": "vocab", "vocab": "source-kinds"},
+        {"id": "relation", "type": "vocab", "vocab": "relations", "need": True}]}}
+_PLACE_RX = re.compile(r"\{([a-z][a-z0-9-]*)\}")
+
+
+def line_name(aid):
+    """An attribute id as its bank line names it: «source-kind» -> «Source kind» (K376's lines, `_FIELD_RE` reads no
+    hyphen - K377 C2)."""
+    n = aid.replace("-", " ")
+    return n[:1].upper() + n[1:]
+
+
+def _key(aid):
+    return aid.replace("-", " ")                  # read_bank's lowercased key of the line
+
+
+def _normal(s):
+    """One slot of the data in K377's grammar - K376's `side: item|context` read as anchor / companion; None when the
+    slot is neither."""
+    if not isinstance(s, dict):
+        return None
+    d = dict(s)
+    side = s.get("side")
+    if not s.get("kind") and side in SIDES:
+        base = _LEGACY[side]
+        d["kind"] = base["kind"]
+        if "attrs" not in s:
+            at = [dict(x) for x in base["attrs"]]
+            if side == "item" and isinstance(s.get("needs"), list):
+                for x in at:
+                    if x["id"] in ("title", "date", "author"):
+                        x["need"] = x["id"] in s["needs"]
+            d["attrs"] = at
+        if side == "context":
+            d.setdefault("per", base["per"])
+            d.setdefault("checks", list(base["checks"]))
+        d.setdefault("legacy", {"side": side})
+    if d.get("kind") not in KINDS:
+        return None
+    d["attrs"] = [a for a in d.get("attrs") or () if isinstance(a, dict)]
+    d["checks"] = list(d.get("checks") or ())
+    return d
+
+
+def _crit(cat, crit_id):
+    return next((c for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id") == crit_id), None)
+
+
 def slots_of(cat, crit_id):
-    """The criterion's slots from the category data ([] when it has none) - each a dict with id, label, side ..."""
-    for c in (cat or {}).get("criteria") or ():
-        if isinstance(c, dict) and c.get("id") == crit_id:
-            return [s for s in c.get("slots") or () if isinstance(s, dict) and s.get("side") in SIDES]
-    return []
+    """The criterion's slots from the category data ([] when it has none), each in K377's grammar (`_normal`)."""
+    c = _crit(cat, crit_id)
+    return [n for n in (_normal(s) for s in (c or {}).get("slots") or ()) if n] if c else []
 
 
+def anchor_of(slots):
+    return next((s for s in slots if s["kind"] == "anchor"), None)
+
+
+def bind_of(slot, anchor):
+    """The anchor attribute a companion binds by NAME, or None (bound by fact, or an anchor)."""
+    per = slot.get("per")
+    if slot["kind"] != "companion" or not per or per == "anchor" or not anchor:
+        return None
+    return next((a for a in anchor["attrs"] if a["id"] == per), None)
+
+
+def attrs_of(slot, anchor):
+    """The attributes a fact in this slot carries: a by-name companion carries the anchor's name attribute first."""
+    b = bind_of(slot, anchor)
+    return ([b] if b else []) + [a for a in slot["attrs"] if not b or a["id"] != b["id"]]
+
+
+# ============================================================================================ the slice test, per type
+def _ends(v):
+    s = (v or "").strip()
+    m = _YEARS_RE.match(s)
+    return [m.group(1), m.group(2)] if m else ([p.strip() for p in s.split("..", 1)] if ".." in s else [s])
+
+
+def find(attr, value, sl):
+    """(True | False | None, the words found): is the declared value in the slice - None when its type cannot be held
+    (a language, a vocabulary with no per-value words, a NAME that joins facts: a label, never a claim of the copy)."""
+    t, v = attr.get("type"), (value or "").strip()
+    if not v or t == "lang" or attr.get("noun"):
+        return None, ""
+    text = _fold(sl)
+    if t == "text":
+        m = re.search(r"(?<!\w)%s(?!\w)" % re.escape(_fold(v)), text)
+        return m is not None, m.group(0) if m else ""
+    if t in ("date", "period"):
+        got = []
+        for p in ([v] if t == "date" else _ends(v)):
+            m = next((x for x in (re.search(rx, text) for rx in _date_rx(p)) if x), None)
+            if not m:
+                return False, ""
+            got.append(m.group(0))
+        return True, " .. ".join(got)
+    if t == "vocab":
+        rx = VOCAB_RX.get(attr.get("vocab"), {}).get(v)
+        if rx is None:
+            return None, ""
+        m = re.search(rx, text)
+        return m is not None, m.group(0) if m else ""
+    return None, ""
+
+
+def _bad_value(attr, v):
+    t = attr.get("type")
+    if t == "date" and not _ONE_RE.match(v):
+        return "«%s»: a date as YYYY-MM-DD (or YYYY-MM, YYYY when the copy prints no more)" % v
+    if t == "period" and span(v) is None:
+        return "«%s»: the span the figure is for - 2016, 2016-09, 2016-09-14, 2015-2017 or 2016-01..2016-06" % v
+    if t == "vocab" and v not in VOCABS.get(attr.get("vocab"), ()):
+        return "«%s»: one of %s" % (v, ", ".join(VOCABS.get(attr.get("vocab"), ())))
+    if t == "lang" and not LANG_RE.match(v):
+        return "«%s»: a language code, e.g. ru, es, zh" % v
+    if t == "text" and len(v) > (80 if attr.get("noun") else 300):
+        return "«%s…»: %d characters at most - a name or a title as printed, never a passage" % (
+            v[:40], 80 if attr.get("noun") else 300)
+    return None
+
+
+def _hint(attr, slot=None, anchor=None):
+    """The placeholder of a value in a ready command."""
+    t = attr.get("type")
+    if t == "date":
+        return "YYYY-MM-DD"
+    if t == "period":
+        return "<2016|2016-09|2015-2017>"
+    if t == "vocab":
+        return "<%s>" % "|".join(VOCABS.get(attr.get("vocab"), ()))
+    if t == "lang":
+        return "<code>"
+    if attr.get("noun"):
+        if slot is not None and slot["kind"] == "companion":
+            return "<as its %s names it>" % anchor["id"]
+        return "<the %s's name>" % attr["noun"]
+    return "<as printed>"
+
+
+def optional_sets(slot, anchor):
+    """The `--set` keys of a slot that are not needed - printed apart, so the command itself parses (K267's pin)."""
+    b = bind_of(slot, anchor)
+    return ['--set "%s=%s"' % (at["id"], _hint(at, slot, anchor)) for at in attrs_of(slot, anchor)
+            if not at.get("need") and at is not b]
+
+
+def command(crit_id, slot, anchor, for_id=None, optional=True):
+    """The ready `facts add --slot` command of a slot: its needed `--set` keys from its attributes; the optional ones
+    after it in parentheses (`optional=False`: the command alone)."""
+    bits = ['krokai facts add --exhibit <id> --from "<its first words>" --to "<its last words>" --slot %s/%s'
+            % (crit_id, slot["id"])]
+    if slot.get("per") == "anchor":
+        bits.append("--for %s" % (for_id or "<the F-number of its %s>" % anchor["id"]))
+    b = bind_of(slot, anchor)
+    bits += ['--set "%s=%s"' % (at["id"], _hint(at, slot, anchor)) for at in attrs_of(slot, anchor)
+             if at.get("need") or at is b]
+    opt = optional_sets(slot, anchor)
+    return " ".join(bits + ["--apply"]) + (" (optional: %s)" % " ".join(opt) if optional and opt else "")
+
+
+# ============================================================================================ facts add --slot
+def plan(a, cat, bank):
+    """`facts add --slot <criterion>/<slot>[,...] --set <attr>=<value> ... [--for F-n]`: (plan, problems). The plan:
+    {"slots": [(criterion, slot id)], "values": [(attr id, value)], "for": [fact ids]} - None when anything is wrong."""
+    g = lambda k: getattr(a, k, None)                                          # noqa: E731
+    out, pairs = [], []
+    for k in ("side", "criterion") + tuple(sorted(set(ITEM_FLAGS[1:] + CONTEXT_FLAGS))) + SALARY_FLAGS + ("prospective",):
+        if g(k):
+            out.append("--%s does not go with --slot: each value is a --set <key>=<value> of the slot"
+                       % k.replace("_", "-"))
+    raw = [p.strip().lower() for p in re.split(r"[,;]", g("slot") or "") if p.strip()]
+    if not raw:
+        out.append("--slot: <criterion>/<slot>, e.g. awards/award (`krokai agents --petition <category> --criterion "
+                   "<id>` prints each slot's command)")
+    for p in raw:
+        c, _, s = p.partition("/")
+        crit = _crit(cat, c)
+        if crit is None:
+            out.append("--slot %s: %s has no criterion «%s» - its criteria: %s" % (p, (cat or {}).get("id"), c, ", ".join(
+                x.get("id") for x in (cat or {}).get("criteria") or () if isinstance(x, dict))))
+            continue
+        if crit.get("compares"):
+            out.append("--slot %s: %s compares two figures - bank each with --side own|benchmark, never a slot" % (p, c))
+            continue
+        sl = slots_of(cat, c)
+        slot = next((x for x in sl if x["id"] == s), None)
+        if not sl:
+            out.append("--slot %s: krokai's data has no slots for %s yet - bank the fact without --slot" % (p, c))
+        elif slot is None:
+            out.append("--slot %s: %s has no slot «%s» - its slots: %s" % (p, c, s, ", ".join(x["id"] for x in sl)))
+        elif (c, s) in [(x[0], x[1]["id"]) for x in pairs]:
+            out.append("--slot %s twice" % p)
+        else:
+            pairs.append((c, slot, anchor_of(sl)))
+    if out:
+        return None, out
+    declared = collections.OrderedDict()
+    for c, slot, anc in pairs:
+        for at in attrs_of(slot, anc):
+            declared.setdefault(at["id"], at)
+    vals, unknown = {}, []
+    for item in g("set") or ():
+        k, eq, v = item.partition("=")
+        k, v = k.strip().lower(), " ".join(v.split())
+        if not eq or not k or not v:
+            out.append("--set «%s»: <key>=<value>, e.g. --set \"date=2019-05-02\"" % item)
+        elif k in vals:
+            out.append("--set %s twice - one value per key" % k)
+        elif k not in declared:
+            unknown.append(k)
+        else:
+            bad = _bad_value(declared[k], v)
+            if bad:
+                out.append("--set %s=%s" % (k, bad))
+            vals[k] = v.lower() if declared[k]["type"] == "lang" else v
+    if unknown:
+        out.append("--set %s: not a key of %s - its keys:%s" % (", ".join(unknown), ", ".join(
+            "%s/%s" % (c, s["id"]) for c, s, _a in pairs), "".join(
+            "\n     %-12s %s%s" % (k, at["type"] + (" (%s)" % at["vocab"] if at.get("vocab") else ""),
+                                   "   needed" if at.get("need") else "") for k, at in declared.items())))
+    fors = []
+    for x in re.split(r"[,;\s]+", g("for_") or ""):
+        if not x:
+            continue
+        if not re.match(r"^[Ff]-\d{1,4}$", x):
+            out.append("--for «%s»: a fact id of the bank, e.g. F-007" % x)
+            continue
+        fors.append("F-%03d" % int(x[2:]))
+    by_fact = [(c, s, anc) for c, s, anc in pairs if s.get("per") == "anchor"]
+    if fors and not by_fact:
+        out.append("--for goes with a slot bound by fact (its data says per: anchor) - %s binds by name or is an anchor"
+                   % ", ".join("%s/%s" % (c, s["id"]) for c, s, _a in pairs))
+    for c, s, anc in by_fact:
+        if not fors:
+            out.append("--slot %s/%s is bound to its %s by fact: --for F-n (the %s's id in the fact bank)"
+                       % (c, s["id"], anc["id"], anc["id"]))
+        for f in fors:
+            if f not in (bank or {}):
+                out.append("--for %s: the fact bank holds no %s" % (f, f))
+            elif (c, anc["id"]) not in placements(bank[f], cat):
+                out.append("--for %s: not a banked %s of %s (%s/%s) - bank the %s first" % (f, anc["id"], c, c,
+                                                                                         anc["id"], anc["id"]))
+    for c, s, anc in pairs:
+        b = bind_of(s, anc)
+        if b and not vals.get(b["id"]):
+            out.append("--slot %s/%s is one dossier per %s: --set \"%s=%s\" joins it to the %s(s) naming it"
+                       % (c, s["id"], b.get("noun") or b["id"], b["id"], _hint(b, s, anc), anc["id"]))
+    if out:
+        return None, out
+    return {"slots": [(c, s["id"]) for c, s, _a in pairs], "values": [(k, vals[k]) for k in declared if k in vals],
+            "for": fors}, []
+
+
+def plan_lines(p):
+    """The bank lines of a --slot fact: Slot (one comma line - read_bank keeps the last of a repeated key, K377 C3),
+    Criterion (derived: every reader of «Criterion» keeps working), For, one line per value."""
+    crits = []
+    for c, _s in p["slots"]:
+        if c not in crits:
+            crits.append(c)
+    out = ["- Slot: %s" % ", ".join("%s/%s" % x for x in p["slots"]), "- Criterion: %s" % ", ".join(crits)]
+    if p["for"]:
+        out.append("- For: %s" % ", ".join(p["for"]))
+    return out + ["- %s: %s" % (line_name(k), v) for k, v in p["values"]]
+
+
+def plan_said(p, cat, sl):
+    """What `facts add --slot` prints: each value and where the slice says it (K377 P5) - or that it does not."""
+    vals = dict(p["values"])
+    out, seen = [], set()
+    for c, sid in p["slots"]:
+        sl_ = slots_of(cat, c)
+        slot = next(x for x in sl_ if x["id"] == sid)
+        anc = anchor_of(sl_)
+        out.append("slot    : %s/%s (%s)%s - `krokai petition status %s` sets it in its slot" % (
+            c, sid, slot["kind"], (" of %s" % ", ".join(p["for"])) if slot.get("per") == "anchor" else "", c))
+        for at in attrs_of(slot, anc):
+            if at["id"] in seen:
+                continue
+            seen.add(at["id"])
+            v = vals.get(at["id"])
+            if not v:
+                if at.get("need"):
+                    out.append("   %-12s -   🟡 not given - `petition status` names it" % at["id"])
+                continue
+            st, words = find(at, v, sl)
+            note = ("   found: «%s»" % words if st else "   🟡 the slice does not say it - it rests on your word there"
+                    if st is False else "   (a name: how facts join - never tested)" if at.get("noun") else "")
+            out.append("   %-12s %s%s" % (at["id"], v, note))
+    return out
+
+
+# ============================================================================================ reading an entry
+def placements(e, cat):
+    """[(criterion, slot id)] one bank entry sits in: its «Slot» line, or an old «Side: item|context» line read through
+    the slot whose «legacy» names that side (an item in each criterion its «Criterion» names; a context fact - it named
+    no criterion - in every criterion with such a slot)."""
+    raw = ((e or {}).get("slot") or "").strip()
+    if raw:
+        return [tuple(x.strip().lower().split("/", 1)) for x in raw.split(",") if "/" in x]
+    side = ((e or {}).get("side") or "").strip().lower()
+    if side not in SIDES:
+        return []
+    crits = criteria_of(e.get("criterion")) if side == "item" else [
+        c.get("id") for c in (cat or {}).get("criteria") or () if isinstance(c, dict)]
+    return [(c, s["id"]) for c in crits for s in slots_of(cat, c) if (s.get("legacy") or {}).get("side") == side]
+
+
+def _fact(fid, e, attrs):
+    return {"id": fid, "exhibit": e.get("exhibit") or "?", "sha256": e.get("sha256") or "", "slice": e.get("slice") or "",
+            "values": {a["id"]: (e.get(_key(a["id"])) or "").strip() for a in attrs},
+            "for": ["F-%03d" % int(x[2:]) for x in re.split(r"[,;\s]+", e.get("for") or "")
+                    if re.match(r"^[Ff]-\d{1,4}$", x)]}
+
+
+# ============================================================================================ the category data
 def data_problems(cat):
-    """What is wrong with a category's slot data (lines) - read by `petitions.problems` and a selftest pin."""
+    """What is wrong with a category's slot data (lines) - read by `petitions.problems` and the selftest sweep."""
     out = []
+    v2 = False
     for c in (cat or {}).get("criteria") or ():
         if not isinstance(c, dict) or "slots" not in c:
             continue
-        sl = c.get("slots")
-        if not isinstance(sl, list) or not sl:
-            out.append("%s: «slots» is not a list of slots" % c.get("id"))
+        cid = c.get("id")
+        raw = c.get("slots")
+        if not isinstance(raw, list) or not raw:
+            out.append("%s: «slots» is not a list of slots" % cid)
             continue
-        for s in sl:
-            miss = [k for k in ("id", "label", "side", "pm", "gatherer", "fact", "decides", "question")
+        if c.get("compares"):
+            out.append("%s compares two figures (salary) - such a criterion takes no slots" % cid)
+        norm = []
+        for s in raw:
+            miss = [k for k in ("id", "label", "pm", "gatherer", "fact", "decides", "question")
                     if not (s or {}).get(k)] if isinstance(s, dict) else ["(not an object)"]
+            if isinstance(s, dict) and not s.get("kind") and not s.get("side"):
+                miss.append("kind")
             if miss:
-                out.append("%s: slot %s lacks %s" % (c.get("id"), (s or {}).get("id") if isinstance(s, dict) else "?",
+                out.append("%s: slot %s lacks %s" % (cid, (s or {}).get("id") if isinstance(s, dict) else "?",
                                                     ", ".join(miss)))
-            elif s["side"] not in SIDES:
-                out.append("%s: slot %s side «%s» is not item or context" % (c.get("id"), s["id"], s["side"]))
-        if [s.get("side") for s in sl if isinstance(s, dict)].count("item") != 1:
-            out.append("%s: a criterion's slots hold exactly one item side" % c.get("id"))
+                continue
+            v2 = v2 or bool(s.get("kind") or "attrs" in s)
+            n = _normal(s)
+            if n is None:
+                out.append("%s: slot %s kind «%s» is not anchor or companion (K376: side item or context)"
+                           % (cid, s["id"], s.get("kind") or s.get("side")))
+                continue
+            norm.append((s, n))
+        ids = [n["id"] for _s, n in norm]
+        if len(set(ids)) != len(ids) or any(not ID_RE.match(str(i)) for i in ids):
+            out.append("%s: each slot needs its own lower-case id" % cid)
+        anchors = [n for _s, n in norm if n["kind"] == "anchor"]
+        if len(anchors) != 1:
+            out.append("%s: a criterion's slots hold exactly one anchor (the thing it counts)" % cid)
+        anc = anchors[0] if anchors else None
+        for s, n in norm:
+            out += ["%s/%s: %s" % (cid, n["id"], p) for p in _slot_problems(s, n, anc)]
+        legs = [(n.get("legacy") or {}).get("side") for _s, n in norm if n.get("legacy")]
+        if len(set(legs)) != len(legs):
+            out.append("%s: two slots read the same old side" % cid)
+    if v2 and (cat or {}).get("slot_schema") != 2:
+        out.append("slot_schema: a category whose slots say kind / attrs says \"slot_schema\": 2")
+    return out
+
+
+def _slot_problems(s, n, anc):
+    out = []
+    if s.get("kind") and s.get("side"):
+        out.append("kind and side both - side is K376's name of kind")
+    if "attrs" in s and not isinstance(s["attrs"], list):
+        out.append("attrs: a list of {id, type, vocab?, need?, noun?}")
+    at = n["attrs"]
+    if len(at) > MAX_ATTRS:
+        out.append("%d attributes - %d at most (a fact is one short slice)" % (len(at), MAX_ATTRS))
+    seen = set()
+    for a in at:
+        aid = a.get("id") or ""
+        if not ATTR_RE.match(aid) or aid in seen:
+            out.append("attribute «%s»: its own id of lower-case letters, digits and dashes" % aid)
+        seen.add(aid)
+        if _key(aid) in RESERVED:
+            out.append("attribute «%s»: the bank writes «%s» itself" % (aid, line_name(aid)))
+        if a.get("type") not in TYPES:
+            out.append("attribute %s: type «%s» - one of %s" % (aid, a.get("type"), ", ".join(TYPES)))
+        if (a.get("type") == "vocab") != bool(a.get("vocab")) or (a.get("vocab") and a["vocab"] not in VOCABS):
+            out.append("attribute %s: a vocab type names one of krokai's vocabularies (%s), no other type does"
+                       % (aid, ", ".join(VOCABS)))
+        if "need" in a and not isinstance(a["need"], bool):
+            out.append("attribute %s: need is true or false" % aid)
+        if a.get("noun") and (a.get("type") != "text" or len(str(a["noun"])) > 60):
+            out.append("attribute %s: a noun names a text attribute (60 characters at most)" % aid)
+    if isinstance(s.get("needs"), list) and "attrs" in s:
+        if sorted(s["needs"]) != sorted(a["id"] for a in at if a.get("need")):
+            out.append("needs and attrs disagree - attrs' need is the one home")
+    if len([a for a in at if a.get("noun")]) > 1:
+        out.append("two nouns - one attribute names the body")
+    bad = [k for k in n["checks"] if k not in CHECKS]
+    if bad:
+        out.append("checks %s - krokai's are %s" % (", ".join(map(str, bad)), ", ".join(CHECKS)))
+    ids = {a.get("id"): a for a in at}
+    if "covers" in n["checks"] and not ("period" in ids and anc and any(x.get("id") == "date" for x in anc["attrs"])):
+        out.append("check covers needs a period attribute here and a date on the anchor")
+    if "one-measure" in n["checks"] and (ids.get("measure") or {}).get("vocab") != "measures":
+        out.append("check one-measure needs a measure attribute (vocab measures)")
+    if "independent" in n["checks"] and (ids.get("relation") or {}).get("vocab") != "relations":
+        out.append("check independent needs a relation attribute (vocab relations)")
+    if n["kind"] == "anchor":
+        if n.get("per"):
+            out.append("an anchor binds to nothing - per belongs to a companion")
+        if _PLACE_RX.search(s.get("question") or ""):
+            out.append("an anchor's question is asked before anything is banked - no {…} in it")
+    else:
+        per = n.get("per")
+        if not per:
+            out.append("a companion says per: anchor (bound by fact) or per: <an attribute of the anchor> (by name)")
+        elif per != "anchor":
+            b = next((a for a in (anc or {}).get("attrs") or () if a.get("id") == per), None)
+            if not b or b.get("type") != "text":
+                out.append("per «%s»: no text attribute of the anchor by that id" % per)
+            elif per in ids:
+                out.append("per «%s»: the name it binds by is the anchor's - not declared again here" % per)
+        known = {"dates"} | {a.get("id") for a in (anc or {}).get("attrs") or ()}
+        for ph in _PLACE_RX.findall(s.get("question") or ""):
+            if ph not in known:
+                out.append("question: {%s} - only {dates} and the anchor's attributes (%s)" % (ph, ", ".join(
+                    sorted(known - {"dates"}))))
+    leg = (n.get("legacy") or {}).get("side")
+    if leg is not None and (leg not in SIDES or {"item": "anchor", "context": "companion"}[leg] != n["kind"]):
+        out.append("legacy side «%s» does not read as this %s" % (leg, n["kind"]))
+    for w, who in [d for d in s.get("decides") or () if isinstance(d, (list, tuple)) and len(d) == 2] or [("", "")]:
+        if who != "the attorney":
+            out.append("decides: «%s - %s» - a slot names the attorney's questions only; the tool's part is printed "
+                       "from the types" % (w, who))
+    if not isinstance(s.get("decides"), list) or any(not isinstance(d, (list, tuple)) or len(d) != 2
+                                                      for d in s.get("decides") or ()):
+        out.append("decides: a list of [question, «the attorney»] pairs")
+    texts = [s.get(k) for k in ("id", "label", "fact", "gatherer", "question")] + [a.get("noun") for a in at] + [
+        d[0] for d in s.get("decides") or () if isinstance(d, (list, tuple)) and d]
+    for t in texts:
+        m = _STOP_RX.search(str(t or "").lower())
+        if m:
+            out.append("«%s» in «%s…» - the data never characterizes evidence (the attorney's decision)"
+                       % (m.group(1), str(t)[:50]))
     return out
 
 
@@ -279,151 +728,254 @@ def translation_maps(live):
     return own, of
 
 
+def _look(d, attrs, where, named, maps):
+    """The named lines of one fact: needed values not banked, values not in the slice, a language with no
+    translation recorded."""
+    miss = [a["id"] for a in attrs if a.get("need") and not d["values"].get(a["id"])]
+    if miss:
+        named.append("%s (%s): no %s banked - bank each from its copy, or record why the copy prints none"
+                     % (d["id"], where, " / ".join(miss)))
+    for a in attrs:
+        v = d["values"].get(a["id"])
+        if v and find(a, v, d["slice"])[0] is False:
+            named.append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
+                         % (d["id"], where, a["id"], v))
+    lang = next((d["values"].get(a["id"]) for a in attrs if a.get("type") == "lang" and d["values"].get(a["id"])), "")
+    lang = lang.lower()
+    if lang and lang != "en":
+        own, of = maps
+        if d["sha256"] in own:
+            d["translation"] = "sliced from a recorded translation"
+        elif of.get(d["sha256"]):
+            d["translation"] = "translation recorded: %s" % ", ".join(of[d["sha256"]])
+        else:
+            named.append("%s (%s): in «%s» - no translation of its file is recorded (krokai evidence derive "
+                         "<translation> --from <its file> --kind translation --language %s)"
+                         % (d["id"], d["exhibit"], lang, lang))
+
+
 def report(cfg, cat, crit_id, bank, live=None):
-    """The slot report of one criterion: its slots, the items and sources that hold them, what is named (🟡 lines)
-    and the client's questions. `bank` is `facts.read_bank`'s dict (or None); `live` the evidence manifest's live
-    files (`evidence.fold`), read by the caller - None reads as «no translation recorded»."""
+    """The slot report of one criterion: its slots, the facts that hold them, what is named (🟡 lines) and the
+    client's questions. `bank` is `facts.read_bank`'s dict (or None); `live` the evidence manifest's live files
+    (`evidence.fold`), read by the caller - None reads as «no translation recorded»."""
     slots = slots_of(cat, crit_id)
-    rep = {"criterion": crit_id, "slots": slots, "items": [], "sources": [], "named": [], "questions": []}
+    rep = {"criterion": crit_id, "slots": slots, "anchors": [], "companions": {}, "named": [], "questions": [],
+           "orphans": [], "pre": [], "stray": []}
     if not slots:
         return rep
-    item_slot = next(s for s in slots if s["side"] == "item")
-    ctx_slots = [s for s in slots if s["side"] == "context"]
-    items, ctx = [], []
+    anc = anchor_of(slots)
+    if anc is None:
+        return rep
+    rep["anchor"] = anc
+    by_id = {s["id"]: s for s in slots}
+    held = {s["id"]: [] for s in slots}
     for fid in sorted(bank or {}):
-        d = side_of(bank[fid])
-        if not d:
+        e = bank[fid]
+        here = [s for c, s in placements(e, cat) if c == crit_id]
+        if not here:
+            if crit_id in criteria_of(e.get("criterion")):
+                rep["pre"].append((fid, e.get("exhibit") or "?"))
             continue
-        d.update(id=fid, exhibit=bank[fid].get("exhibit") or "?", sha256=bank[fid].get("sha256") or "",
-                 slice=bank[fid].get("slice") or "")
-        if d["side"] == "item" and crit_id in d["criteria"]:
-            items.append(d)
-        elif d["side"] == "context":
-            ctx.append(d)
-    own, of = translation_maps(live)
-    for it in items:
-        it["unsaid"] = [k for k in ("title", "date", "author") if it.get(k) and said(k, it[k], it["slice"]) is False]
-        it["missing"] = [k for k in item_slot.get("needs") or ("title", "date", "author") if not it.get(k)]
-        if it["missing"]:
-            rep["named"].append("%s (%s): no %s banked - the regulation's own list for this criterion is the title, date and "
-                         "author; bank each from the copy, or record why the copy prints none"
-                         % (it["id"], it["exhibit"], " / ".join(it["missing"])))
-        for k in it["unsaid"]:
-            rep["named"].append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
-                         % (it["id"], it["exhibit"], k, it[k]))
-        lang = (it.get("language") or "").lower()
-        if lang and lang != "en":
-            if it["sha256"] in own:
-                it["translation"] = "sliced from a recorded translation"
-            elif of.get(it["sha256"]):
-                it["translation"] = "translation recorded: %s" % ", ".join(of[it["sha256"]])
+        for sid in here:
+            if sid not in by_id:
+                rep["stray"].append((fid, e.get("exhibit") or "?", sid))
             else:
-                it["translation"] = None
-                rep["named"].append("%s (%s): in «%s» - no translation of its file is recorded (krokai evidence derive "
-                             "<translation> --from <its file> --kind translation --language %s)"
-                             % (it["id"], it["exhibit"], lang, lang))
-    keys = sorted({i["key"] for i in items if i["key"]} | {c["key"] for c in ctx if c["key"]})
-    for k in keys:
-        its = [i for i in items if i["key"] == k]
-        cs = [c for c in ctx if c["key"] == k]
-        if not its:
-            continue                                   # a source no item of THIS criterion names: not its dossier
-        label = its[0]["source"]
-        src = {"key": k, "label": label, "items": its, "context": cs}
-        rep["sources"].append(src)
-        figs = [c for c in cs if c.get("measure") not in NO_FIGURE]
-        for c in cs:
-            c["span"] = span(c.get("period"))
-            c["unsaid"] = [x for x in ("measure", "period") if c.get(x) and said(x, c[x], c["slice"]) is False]
-            if not c.get("measure"):
-                rep["named"].append("%s (%s): the measure is not named - visits, unique visitors, page views, copies, "
-                             "readers, viewers ... (--measure)" % (c["id"], label))
-            if c.get("measure") not in NO_FIGURE and not c.get("period"):
-                rep["named"].append("%s (%s): the period the figure is for is not stated (--period)" % (c["id"], label))
-            rel = c.get("relation")
-            if not rel:
-                rep["named"].append("%s (%s): who stated the figure is not named (--relation %s)"
-                             % (c["id"], label, "|".join(RELATIONS)))
-            elif rel != "independent":
-                rep["named"].append("%s (%s): %s - not an independent measure" % (c["id"], label, RELATION_SAYS[rel]))
-            for x in c["unsaid"]:
-                rep["named"].append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
-                             % (c["id"], label, x, c[x]))
-        if not cs:
-            rep["named"].append("%s: no fact about the outlet is banked for its %d item(s) - the context side is empty"
-                         % (label, len(its)))
-            for s in ctx_slots:
-                rep["questions"].append(_question(s, label, its))
+                held[sid].append(_fact(fid, e, attrs_of(by_id[sid], anc)))
+    maps = translation_maps(live)
+    named = rep["named"]
+    anchors = rep["anchors"] = held[anc["id"]]
+    for d in anchors:
+        _look(d, anc["attrs"], d["exhibit"], named, maps)
+    for s in slots:
+        if s["kind"] != "companion":
             continue
-        measures = sorted({c["measure"] for c in figs if c.get("measure")})
-        if len(measures) > 1:
-            rep["named"].append("%s: its figures count %s - different measures, never one count" % (label, ", ".join(
-                "%s (%s)" % (m, ", ".join(c["id"] for c in figs if c.get("measure") == m)) for m in measures)))
-        dated = [c for c in figs if c.get("span")]
-        for it in its:
-            d = _one(it.get("date"))
-            if not d or not dated:
-                continue
-            if not any(c["span"][0] <= d[0] and d[1] <= c["span"][1] for c in dated):
-                rep["named"].append("%s: no figure's period covers %s (%s) - the figures are for %s" % (
-                    label, it["date"], it["id"], ", ".join("%s (%s)" % (c["period"], c["id"]) for c in dated)))
-    orphans = sorted({c["source"] for c in ctx if c["key"] and c["key"] not in {i["key"] for i in items}})
-    rep["orphans"] = orphans
-    if not items:
-        rep["named"].append("no item is banked for it - the item side is empty (krokai facts add --side item --criterion %s)"
-                     % crit_id)
-        rep["questions"].insert(0, item_slot["question"])
+        facts = held[s["id"]]
+        b = bind_of(s, anc)
+        rep["companions"][s["id"]] = info = {"slot": s, "bind": b, "groups": [], "orphans": [], "by_anchor": []}
+        attrs = attrs_of(s, anc)
+        if b:
+            _by_name(rep, s, anc, b, facts, attrs, maps, info)
+        else:
+            _by_fact(rep, s, anc, facts, attrs, maps, info)
+    for fid, ex in rep["pre"]:
+        named.append("%s (%s): banked for %s before its slots existed (no «Slot» line) - re-bank it with %s"
+                     % (fid, ex, crit_id, "--slot %s/%s" % (crit_id, anc["id"])))
+    for fid, ex, sid in rep["stray"]:
+        named.append("%s (%s): its «Slot» %s/%s is not in this category's data - krokai reads nothing of it here"
+                     % (fid, ex, crit_id, sid))
+    if not anchors:
+        named.append("nothing is banked in its anchor slot «%s» yet (%s)" % (anc["id"], command(crit_id, anc, anc)))
+        rep["questions"].insert(0, anc["question"])
     return rep
 
 
-def _question(slot, label, its):
-    q = slot["question"]
-    dates = ", ".join(i.get("date") or "undated" for i in its)
-    return q.replace("{source}", label).replace("{dates}", dates)
+def _ask(slot, its):
+    def one(m):
+        k = m.group(1)
+        if k == "dates":
+            return ", ".join(i["values"].get("date") or "undated" for i in its)
+        return next((i["values"].get(k) for i in its if i["values"].get(k)), "<%s>" % k)
+    return _PLACE_RX.sub(one, slot["question"])
+
+
+def _by_name(rep, s, anc, b, facts, attrs, maps, info):
+    named, crit_id = rep["named"], rep["criterion"]
+    anchors = rep["anchors"]
+    noun = b.get("noun") or b["id"]
+    keys = sorted({_fold(i["values"].get(b["id"])) for i in anchors if i["values"].get(b["id"])})
+    for k in keys:
+        its = [i for i in anchors if _fold(i["values"].get(b["id"])) == k]
+        cs = [c for c in facts if _fold(c["values"].get(b["id"])) == k]
+        label = its[0]["values"][b["id"]]
+        info["groups"].append({"key": k, "label": label, "anchors": its, "facts": cs})
+        for c in cs:
+            _look(c, [a for a in attrs if a is not b], label, named, maps)
+            if "covers" in s["checks"] and c["values"].get("measure") not in NO_FIGURE and not c["values"].get("period"):
+                named.append("%s (%s): the period the figure is for is not stated (--set \"period=…\")" % (c["id"], label))
+            rel = c["values"].get("relation")
+            if "independent" in s["checks"] and rel and rel != "independent":
+                named.append("%s (%s): %s - not an independent measure" % (c["id"], label, _says(rel, noun)))
+        if not cs:
+            named.append("%s: nothing is banked in «%s» for its %d %s(s) - the companion slot is empty"
+                         % (label, s["label"], len(its), anc["id"]))
+            rep["questions"].append(_ask(s, its))
+            continue
+        figs = [c for c in cs if c["values"].get("measure") not in NO_FIGURE]
+        if "one-measure" in s["checks"]:
+            ms = sorted({c["values"]["measure"] for c in figs if c["values"].get("measure")})
+            if len(ms) > 1:
+                named.append("%s: its figures count %s - different measures, never one count" % (label, ", ".join(
+                    "%s (%s)" % (m, ", ".join(c["id"] for c in figs if c["values"].get("measure") == m)) for m in ms)))
+        if "covers" in s["checks"]:
+            dated = [(c, span(c["values"].get("period"))) for c in figs if span(c["values"].get("period"))]
+            for it in its:
+                d = _one(it["values"].get("date"))
+                if d and dated and not any(sp[0] <= d[0] and d[1] <= sp[1] for _c, sp in dated):
+                    named.append("%s: no figure's period covers %s (%s) - the figures are for %s" % (
+                        label, it["values"]["date"], it["id"], ", ".join("%s (%s)" % (c["values"]["period"], c["id"])
+                                                                         for c, _sp in dated)))
+    import difflib
+    names = {_fold(i["values"].get(b["id"])): i["values"].get(b["id"]) for i in anchors if i["values"].get(b["id"])}
+    for k in sorted({_fold(c["values"].get(b["id"])) for c in facts} - set(names)):
+        if not k:
+            continue
+        shown = next(c["values"].get(b["id"]) for c in facts if _fold(c["values"].get(b["id"])) == k)
+        near = difflib.get_close_matches(k, list(names), n=1, cutoff=0.75)
+        info["orphans"].append((shown, names[near[0]] if near else None))
+        if near:
+            named.append("«%s»: %s facts are banked under this name, and no %s names it - a misspelt name? the closest "
+                         "%s name is «%s»" % (shown, s["id"], anc["id"], noun, names[near[0]]))
+    rep["orphans"] += [o for o, _n in info["orphans"]]
+
+
+def _by_fact(rep, s, anc, facts, attrs, maps, info):
+    named = rep["named"]
+    anchors = rep["anchors"]
+    ids = {i["id"] for i in anchors}
+    for c in facts:
+        for f in c["for"]:
+            if f not in ids:
+                named.append("%s (%s): its «For» names %s - not a banked %s of %s" % (c["id"], c["exhibit"], f,
+                                                                                   anc["id"], rep["criterion"]))
+        if not c["for"]:
+            named.append("%s (%s): no «For» line - a %s binds to its %s by fact (--for F-n)" % (
+                c["id"], c["exhibit"], s["id"], anc["id"]))
+        _look(c, attrs, c["exhibit"], named, maps)
+    for i in anchors:
+        mine = [c for c in facts if i["id"] in c["for"]]
+        info["by_anchor"].append((i, mine))
+        if not mine:
+            named.append("%s (%s): nothing is banked in «%s» for it (--slot %s/%s --for %s)" % (
+                i["id"], i["exhibit"], s["label"], rep["criterion"], s["id"], i["id"]))
+            rep["questions"].append(_ask(s, [i]))
+
+
+def _says(rel, noun):
+    return {"outlet": "the %s's own statement about itself" % noun}.get(rel) or RELATION_SAYS.get(rel, rel)
+
+
+def _shown(d, attrs, b=None):
+    bits = []
+    for a in attrs:
+        v = d["values"].get(a["id"])
+        if a.get("type") == "lang":
+            if v:
+                bits.append("language %s" % v)
+            continue
+        if v:
+            bits.append(("%s %s" % (a.get("noun") or a["id"], v)) if a["type"] != "text" or a.get("noun")
+                        else "%s «%s»" % (a["id"], v))
+        elif a.get("need"):
+            bits.append("%s not banked" % a["id"])
+    if d.get("translation"):
+        bits.append(d["translation"])
+    return " · ".join(bits)
+
+
+def _kind_words(s, anc):
+    if s["kind"] == "anchor":
+        return "anchor"
+    b = bind_of(s, anc)
+    if b:
+        return "companion, one dossier per %s" % (b.get("noun") or b["id"])
+    return "companion of each %s, bound by --for" % anc["id"]
+
+
+def _decides(s):
+    return "; ".join(["%s - %s" % (w, who) for w, who in s["decides"]] + [TOOL_LINE])
 
 
 def section_lines(rep):
-    """The console lines of `petition status <criterion>` for a criterion with slots."""
-    if not rep.get("slots"):
+    """The console lines of `petition status <criterion>` for a criterion with slots: presence first and last."""
+    if not rep.get("slots") or not rep.get("anchor"):
         return []
-    out = ["", "   evidence slots (krokai's category data: addresses only - the law's words come from your bank)"]
+    crit, anc = rep["criterion"], rep["anchor"]
+    out = ["", "   evidence slots (krokai's category data: addresses only - the law's words come from your bank)",
+           "   %s" % PRESENCE]
     for s in rep["slots"]:
-        out.append("   ▸ %s (%s side%s) - %s · %s · who gathers it: %s" % (
-            s["id"], s["side"], ", one dossier per source" if s["side"] == "context" else "", s["label"], s["pm"],
-            s["gatherer"]))
-        if s["side"] == "item":
-            for src in rep["sources"]:
-                for i in src["items"]:
-                    out.append("       %s %s «%s» · %s · %s · in %s%s" % (
-                        i["id"], i["exhibit"], i.get("title") or "title not banked", i.get("date") or "date not banked",
-                        ("by " + i["author"]) if i.get("author") else "author not banked", src["label"],
-                        (" · " + i["translation"]) if i.get("translation") else ""))
-            if not rep["sources"]:
-                out.append("       empty")
+        out.append("   ▸ %s (%s) - %s · %s · who gathers it: %s" % (s["id"], _kind_words(s, anc), s["label"], s["pm"],
+                                                                 s["gatherer"]))
+        if s["kind"] == "anchor":
+            for d in rep["anchors"]:
+                out.append("       %s %s · %s" % (d["id"], d["exhibit"], _shown(d, s["attrs"])))
+            if not rep["anchors"]:
+                out.append("       empty - bank one: %s" % command(crit, s, anc))
         else:
-            for src in rep["sources"]:
-                out.append("       %s - %d item(s): %s" % (src["label"], len(src["items"]), ", ".join(
-                    "%s %s" % (i["id"], i.get("date") or "undated") for i in src["items"])))
-                for c in src["context"]:
-                    out.append("         %s %s · %s · %s · %s · %s" % (
-                        c["id"], c["exhibit"], c.get("measure") or "measure not named",
-                        c.get("period") or ("-" if c.get("measure") in NO_FIGURE else "period not stated"),
-                        c.get("source kind") or "kind not named",
-                        RELATION_SAYS.get(c.get("relation"), "who stated it not named")))
-                if not src["context"]:
-                    out.append("         empty")
-            if not rep["sources"]:
-                out.append("       empty - no banked item names an outlet yet")
-            for o in rep.get("orphans") or ():
-                out.append("       %s - outlet facts banked, but no item of this criterion names it (a misspelt "
-                           "--source?)" % o)
-        out.append("     decides: %s" % "; ".join("%s - %s" % (w, who) for w, who in s["decides"]))
+            info = rep["companions"].get(s["id"]) or {}
+            attrs = attrs_of(s, anc)
+            if info.get("bind"):
+                b = info["bind"]
+                for g in info["groups"]:
+                    out.append("       %s - %d %s(s): %s" % (g["label"], len(g["anchors"]), anc["id"], ", ".join(
+                        "%s %s" % (i["id"], i["values"].get("date") or "undated") for i in g["anchors"])))
+                    for c in g["facts"]:
+                        out.append("         %s %s · %s" % (c["id"], c["exhibit"], _shown(c, [a for a in attrs
+                                                                                           if a is not b])))
+                    if not g["facts"]:
+                        out.append("         empty - bank one: %s" % command(crit, s, anc).replace(
+                            _hint(b, s, anc), g["label"], 1))
+                if not info["groups"]:
+                    out.append("       empty - no banked %s names a %s yet" % (anc["id"], b.get("noun") or b["id"]))
+                for o, near in info["orphans"]:
+                    out.append("       %s - %s facts banked, but no %s of this criterion names it%s" % (
+                        o, s["id"], anc["id"], " (a misspelt name? closest: %s)" % near if near else ""))
+            else:
+                for i, mine in info.get("by_anchor") or ():
+                    if mine:
+                        for c in mine:
+                            out.append("       %s ← %s %s · %s" % (i["id"], c["id"], c["exhibit"], _shown(c, attrs)))
+                    else:
+                        out.append("       %s - empty - bank one: %s" % (i["id"], command(crit, s, anc, i["id"])))
+                if not info.get("by_anchor"):
+                    out.append("       empty - it binds to a banked %s (--for its F-number)" % anc["id"])
+        out.append("     decides: %s" % _decides(s))
     if rep["named"]:
         out.append("   named - to read before filing (krokai lists; it never weighs the evidence):")
         out += ["     🟡 %s" % n for n in rep["named"]]
     if rep["questions"]:
         out.append("   questions for the client (krokai's words; an answer is a lead - bank the copy it points to):")
         out += ["     ? %s" % q for q in rep["questions"]]
+    out.append("   %s" % PRESENCE)
     return out
 
 
@@ -442,27 +994,28 @@ def banked_for(bank, crit_id):
 
 
 def protocol_lines(cat, crit_id):
-    """`agents --petition <category> --criterion <id>`: the criterion's slots, the commands that bank each side,
-    who decides what - never the law's words, never whether the criterion is satisfied."""
+    """`agents --petition <category> --criterion <id>`: the criterion's slots - the ready command of each FIRST (an
+    agent's tool shows the first ~2 000 characters of an output, ledger E-1574; K377 C8 measured them at character
+    5 468 of 7 563), then what each holds, who gathers it, who decides what. Never the law's words, never whether the
+    criterion is satisfied."""
     slots = slots_of(cat, crit_id)
-    if not slots:
+    anc = anchor_of(slots)
+    if not slots or anc is None:
         return []
-    out = ["", "Evidence slots for %s (krokai's category data, K376 - what the criterion needs; the law's words come "
-           "from your bank):" % crit_id]
+    out = ["Evidence slots for %s - %s (krokai's category data - what the criterion needs; the law's words come from "
+           "your bank). One fact = one short slice: the sentence its values stand in."
+           % (crit_id, (_crit(cat, crit_id) or {}).get("label") or crit_id)]
     for s in slots:
-        out.append("- %s (%s side): %s · who gathers it: %s · %s" % (s["id"], s["side"], s["fact"], s["gatherer"],
-                                                                s["pm"]))
-        if s["side"] == "item":
-            out.append('  bank each: krokai facts add --exhibit <id> --from "<its first words>" --to "<its last words>" '
-                       '--side item --criterion %s --source "<outlet>" --title "<as printed>" --date YYYY-MM-DD '
-                       '--author "<as printed>" [--language <code>] --apply' % crit_id)
-        else:
-            out.append('  bank each figure: krokai facts add --exhibit <id> --from "<...>" --to "<...>" --side context '
-                       '--source "<outlet>" --measure <%s> --period <2016|2016-09|2015-2017> --source-kind <%s> '
-                       '--relation <%s> --apply' % ("|".join(MEASURES), "|".join(SOURCE_KINDS), "|".join(RELATIONS)))
-        out.append("  decides: %s" % "; ".join("%s - %s" % (w, who) for w, who in s["decides"]))
-        out.append("  ask the client: %s" % s["question"].replace("{source}", "<outlet>").replace(
-            "{dates}", "<its items' dates>"))
-    out.append("- `krokai petition status %s` lists what holds each slot, what is empty and what is named; whether "
-               "the evidence carries the criterion is the attorney's decision." % crit_id)
+        out.append("- %s (%s): %s · %s" % (s["id"], _kind_words(s, anc), s["label"], s["pm"]))
+        out.append("  %s" % command(crit_id, s, anc, optional=False))
+        if optional_sets(s, anc):
+            out.append("  optional: %s" % " ".join(optional_sets(s, anc)))
+    out.append("What each slot holds, who gathers it, who decides:")
+    for s in slots:
+        out.append("- %s: %s · who gathers it: %s" % (s["id"], s["fact"], s["gatherer"]))
+        out.append("  decides: %s" % _decides(s))
+        out.append("  ask the client: %s" % _PLACE_RX.sub(lambda m: "<its %s's %s>" % (anc["id"], m.group(1)) if m.group(
+            1) != "dates" else "<its %ss' dates>" % anc["id"], s["question"]))
+    out.append("- `krokai petition status %s` lists what holds each slot, what is empty and what is named - %s."
+               % (crit_id, PRESENCE))
     return out

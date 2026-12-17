@@ -13,6 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **Evidence slots for EB-1A's awards, judging, original contributions and scholarly articles** (K377). A criterion's
+  slots are data: one anchor slot (the award, the judging done, the contribution, the article) and companion slots
+  bound by a name (a dossier about the grantor or the publication) or by a fact (`--for F-3`: the request to judge, a
+  letter about a contribution). `krokai facts add --slot awards/award --set "name=..." --set "date=2019-05-02"` banks
+  one, each value held to its slice (the dry-run shows where it was found); a matter's questionnaire and request list
+  ask about each anchor, and `petition status <criterion>` lists what holds each slot, what is empty (with the ready
+  command) and a near name «a misspelt name?» - presence, never adequacy. `agents --petition <c> --criterion <id>`
+  prints the slot commands first, inside the first 2 000 characters an agent's tool shows; `library --category`
+  checks every slot's Policy Manual address; `questionnaire check` names an old «No questions in krokai's data yet
+  for:» note. `--side item|context` writes the same lines as before.
 - **`krokai next` - what to do now in this matter** (K401, K416). Every step `krokai close` runs, in the order of
   work (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each
   with the command its own lines name and who does it - the client, the attorney, the team or an agent. A step that

@@ -105,7 +105,7 @@ def lines_for(kit, cat):
         if not isinstance(c, dict) or not c.get("id"):
             continue
         for s in slots_of(cat, c["id"]):
-            if not s.get("question") or s.get("per"):
+            if not s.get("question") or s["kind"] != "anchor":
                 continue
             qid = "crit-%s-%s" % (c["id"], s["id"])
             out.append({"id": qid, "label": "%s - %s: the documents the answer to %s names"

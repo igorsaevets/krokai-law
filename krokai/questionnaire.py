@@ -192,14 +192,14 @@ def document_problems(kit):
 
 
 def criterion_items(cat):
-    """(questions, labels): one question per evidence slot that carries a «question» and no «per» (a per-source slot
-    is asked once its sources are banked, K376), and the labels of the criteria with no such slot."""
+    """(questions, labels): one question per ANCHOR slot that carries a «question» (a companion is asked once its
+    anchor is banked - K376, K377), and the labels of the criteria with no such slot."""
     from .slots import slots_of
     out, none = [], []
     for c in (cat or {}).get("criteria") or ():
         if not isinstance(c, dict) or not c.get("id"):
             continue
-        qs = [s for s in slots_of(cat, c["id"]) if s.get("question") and not s.get("per")]
+        qs = [s for s in slots_of(cat, c["id"]) if s.get("question") and s["kind"] == "anchor"]
         if not qs:
             none.append(c.get("label") or c["id"])
         for s in qs:
@@ -599,6 +599,25 @@ def _category(cid, folder=None):
     return load(cid, folder)
 
 
+_NONE_NOTE = re.compile(r"(?m)^No questions in krokai's data yet for: (.+?) - the attorney asks about them\.\s*$")
+
+
+def stale_notes(text, cat):
+    """[(line, why)] - 🔴 K377 (C13): `make` writes «No questions in krokai's data yet for: ...» once, and `make
+    --update` adds the new criteria's questions but changes no line it holds, so the note goes on naming criteria that
+    have questions now. Named (🟡), never rewritten: the file is the client's."""
+    now = set(criterion_items(cat)[1])
+    out = []
+    for m in _NONE_NOTE.finditer(text or ""):
+        was = [x.strip() for x in m.group(1).split(",") if x.strip()]
+        asked = [x for x in was if x not in now]
+        if asked:
+            out.append((text.count("\n", 0, m.start()) + 1, "the note «No questions in krokai's data yet for: ...» was "
+                        "written by an older krokai - questions exist now for: %s (`krokai questionnaire make "
+                        "--update` adds them; the note stays as written - delete it by hand)" % ", ".join(asked)))
+    return out
+
+
 def make(cfg, category=None, path=None, update=False, folder=None, printer=print, today=None):
     """`krokai questionnaire make`: write the questionnaire of the matter's category; `update` appends the blocks
     the file lacks and leaves every byte it holds as it is. Exit 0 written, 1 refused, 2 a usage error."""
@@ -657,6 +676,8 @@ def make(cfg, category=None, path=None, update=False, folder=None, printer=print
             fh.write(lead + data.encode("utf-8"))
         printer("added %d question block(s) at the end of %s: %s - no line it held was changed"
                 % (len(lack), rel, ", ".join(lack)))
+        for n_, why in stale_notes(old.decode("utf-8-sig", errors="replace"), cat):
+            printer("🟡 line %d: %s" % (n_, why))
     printer("This file holds the client's personal data: it stays in the matter, and `krokai gate` reads any part "
             "of it before it goes to another tool or AI.")
     printer("next: fill the answers between their lines (the client's own words), one [session] line per "
@@ -706,6 +727,7 @@ def state(cfg, path=None, category=None, folder=None):
     except ValueError as exc:
         return 1, None, rel, ["🔴 %s - the file's header line names its category (or pass --category)" % exc]
     rep = validate(parsed, build(kit, cat))
+    rep["look"] += stale_notes(raw.decode("utf-8-sig", errors="replace"), cat)
     rep.update(file=rel, category=cid, revision=parsed["revision"], kit_revision=kit["revision"])
     if rep["defects"] or rep["missing"]:
         code = 1

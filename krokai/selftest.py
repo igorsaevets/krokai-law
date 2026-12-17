@@ -25488,9 +25488,11 @@ def suite_k376_published_material_slots(tmp):
     def _k376_data():
         from krokai import petitions as P
         from krokai import slots as S
-        sides = {c: [x["side"] for x in S.slots_of(P.load(c), "published-material")] for c in ("eb1a", "o1a")}
+        # K377: the slots say kind anchor / companion; K376's item / context still read through «legacy»
+        sides = {c: [(x["kind"], (x.get("legacy") or {}).get("side")) for x in S.slots_of(P.load(c), "published-material")]
+                 for c in ("eb1a", "o1a")}
         bad = S.data_problems({"criteria": [{"id": "x", "slots": [{"id": "a", "side": "item"}]}]})
-        return (all(v == ["item", "context"] for v in sides.values())
+        return (all(v == [("anchor", "item"), ("companion", "context")] for v in sides.values())
                 and not any(P.problems(P.load(c)) for c in sides) and bool(bad), (sides, bad))
 
     def slot_text(out):
@@ -25607,7 +25609,7 @@ def suite_k376_published_material_slots(tmp):
         "source kind on a salary side",
         lambda: (all(r[0] == 2 for r in refusals.values()), {k: v[1][-160:] for k, v in refusals.items() if v[0] != 2}))
     chk("k376: before anything is banked, the slot report names the empty item side and prints the client's question",
-        lambda: ("no item is banked for it" in pre[1] and "? For each article, book, broadcast" in pre[1]
+        lambda: ("nothing is banked in its anchor slot «article» yet" in pre[1] and "? For each article, book, broadcast" in pre[1]
                  and "6 USCIS-PM F.2(B)(1)" in pre[1], slot_text(pre[1])[:600]))
     chk("k376: check 1 - an article with no author banked is named; one with title, date and author is not",
         lambda: ("F-002 (A-2): no author banked" in sl1 and "F-001 (A-1): no" not in sl1, sl1[-1200:]))
@@ -25617,7 +25619,7 @@ def suite_k376_published_material_slots(tmp):
                  and add7[0] == 0 and "no figure's period covers 2010-03-04" not in sl2
                  and "covers 2012-06-01 (F-002)" in sl2, sl2[-900:]))
     chk("k376: check 3 - a figure with no measure is named (F-006); a figure with its measure is not",
-        lambda: ("F-006 (Lakeside Gazette): the measure is not named" in sl1 and "F-004 (Riverside Ledger): the "
+        lambda: ("F-006 (Lakeside Gazette): no measure banked" in sl1 and "F-004 (Riverside Ledger): no "
                  "measure" not in sl1, sl1[-900:]))
     chk("k376: check 4 - the outlet's own figure is named as its statement about itself; the period it lacks too; "
         "an independent one is not",
@@ -25638,14 +25640,16 @@ def suite_k376_published_material_slots(tmp):
     chk("k376: the overview lists the slot lines under «before filing» as 🟡 only - a slot never gates close --filing",
         lambda: (rc2 == 1 and "🟡 published-material: F-002 (A-2): no author banked" in ov
                  and not _re.search(r"🔴 published-material: (F-0|Riverside|Lakeside|no item)", ov), ov[-1500:]))
+    # K377: original contributions has slots now - F-002 (a K376 item naming it) is listed as banked before them
     chk("k376: one fact may serve several criteria - F-002 names original-contributions too, and that criterion's "
-        "status lists it", lambda: ("facts banked for it (their «Criterion» names it): F-002" in oc, oc[-500:]))
+        "status lists it", lambda: ("F-002 (A-2): banked for original-contributions before its slots existed" in oc,
+                                    oc[-900:]))
     chk("k376: O-1A's published material reads its own slots, with its own Policy Manual address",
-        lambda: (rco == 0 and "2 USCIS-PM M.4(C)(2)" in sto and "▸ outlet (context side" in sto, sto[-700:]))
+        lambda: (rco == 0 and "2 USCIS-PM M.4(C)(2)" in sto and "▸ outlet (companion" in sto, sto[-700:]))
     chk("k376: agents --petition prints the slots for published material (the two facts add lines, who decides, the "
         "client's question) and nothing of the kind for high salary",
-        lambda: (rcp == 0 and rch == 0 and "--side item --criterion published-material" in pm
-                 and "--side context" in pm and "the attorney" in pm and "Evidence slots" not in hs, pm[-800:]))
+        lambda: (rcp == 0 and rch == 0 and "--slot published-material/article" in pm
+                 and "--slot published-material/outlet" in pm and "the attorney" in pm and "Evidence slots" not in hs, pm[-800:]))
 
 
 def suite_k383c_filing_copy_seen(tmp):
@@ -31824,6 +31828,285 @@ def suite_k194_import_layers(tmp):
        only(q, harness=["b (line 1)"]), str(q))
 
 
+def suite_k377_slot_engine(tmp):
+    """K377 (2026-12-17): the slot engine as data - one anchor slot per criterion + companions bound by NAME (a dossier
+    per named body) or by FACT (`--for F-n`); attributes as data, their types / vocabularies / checks as code; `facts add
+    --slot c/s --set k=v`; the slot block first in `agents --petition`; presence, never adequacy. EB-1A's awards,
+    judging, original contributions and scholarly articles go in as data. Decision: K377 part 1c's record (eleven
+    architecture opinions); the trial-slot pin is Fable 5's (K397): a slot added in data shows on every surface with no
+    code change, and goes from every surface when it is removed."""
+    import argparse
+    import copy
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import facts as F
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+    from krokai.citations import available_packs, load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k377", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(*args, at=None):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", at or root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    cats = {c: P.load(c) for c in P.available()}
+
+    def _sweep():
+        packs = load_packs(available_packs())
+        bad = {c: S.data_problems(cat) + P.problems(cat, packs) for c, cat in cats.items()}
+        with_slots = sorted(c["id"] for c in cats["eb1a"]["criteria"] if c.get("slots"))
+        anchors = {(c, cr["id"]): [s["kind"] for s in S.slots_of(cat, cr["id"])].count("anchor")
+                   for c, cat in cats.items() for cr in cat["criteria"] if cr.get("slots")}
+        twin = [(a["id"], a["type"], a.get("vocab")) for s in S.slots_of(cats["eb1a"], "published-material")
+                for a in s["attrs"]] == [(a["id"], a["type"], a.get("vocab")) for s in S.slots_of(
+                    cats["o1a"], "published-material") for a in s["attrs"]]
+        return (not any(bad.values()) and with_slots == ["awards", "judging", "original-contributions",
+                                                         "published-material", "scholarly-articles"]
+                and set(anchors.values()) == {1} and twin
+                and not any(cr.get("slots") for cat in cats.values() for cr in cat["criteria"] if cr.get("compares")),
+                (bad, with_slots, twin))
+    chk("k377 sweep: every shipped category's slot data is clean and every slot's Policy Manual address parses; EB-1A "
+        "has slots for five criteria, each exactly one anchor; O-1A's published material is EB-1A's twin (the same "
+        "attribute ids, types, vocabularies); no slots on a criterion that compares", _sweep)
+
+    def _trial(cat):
+        """A deep copy of `cat` with a never-seen anchor + a by-fact companion on its first criterion without
+        slots or compares (or a companion on the first with slots)."""
+        t = copy.deepcopy(cat)
+        t["slot_schema"] = 2
+        cr = next((c for c in t["criteria"] if not c.get("slots") and not c.get("compares")), None)
+        new = [{"id": "zz-note", "kind": "companion", "label": "Trial note", "per": "anchor",
+                "attrs": [{"id": "zz-when", "type": "date"}], "pm": "6 USCIS-PM F.2(B)(1)", "gatherer": "the agent",
+                "fact": "a trial note", "decides": [["what the note shows", "the attorney"]],
+                "question": "For {zz-mark}: the trial note."}]
+        if cr is not None:
+            new.insert(0, {"id": "zz-trial", "kind": "anchor", "label": "Trial thing",
+                           "attrs": [{"id": "zz-mark", "type": "text", "need": True}], "pm": "6 USCIS-PM F.2(B)(1)",
+                           "gatherer": "the client", "fact": "a trial thing",
+                           "decides": [["what the thing is", "the attorney"]], "question": "Q-TRIAL-77: every trial thing."})
+            cr["slots"] = new
+            return t, cr["id"], "zz-trial"
+        cr = next(c for c in t["criteria"] if c.get("slots"))
+        anc = S.anchor_of(S.slots_of(t, cr["id"]))
+        new[0]["question"] = "Q-TRIAL-77: the trial note."
+        cr["slots"].append(new[0])
+        return t, cr["id"], anc["id"]
+
+    def _surfaces(cat, cid, anc_id, kit):
+        """What each surface shows of the trial slots: (questionnaire ids, request ids, protocol, status, bank lines)."""
+        qs = [q["id"] for q in Q.criterion_items(cat)[0]]
+        rq = [x["id"] for x in R.lines_for(kit, cat)]
+        proto = "\n".join(PR.protocol_text(cat, cid))
+        ns = argparse.Namespace(slot="%s/%s" % (cid, anc_id), set=["zz-mark=Widget"] if anc_id == "zz-trial" else [],
+                                for_=None)
+        pl, why = S.plan(ns, cat, {})
+        lines = S.plan_lines(pl) if pl else why
+        bank_p = os.path.join(tmp, "k377", "trial-%s.md" % cat["id"])
+        os.makedirs(os.path.dirname(bank_p), exist_ok=True)
+        with io.open(bank_p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(F.FACT_HEADER + "\n" + F.entry_block("F-001", "Z-1", "exhibits/Z-1.md", "0" * 64, "-", "typeset",
+                                                          "krokai facts add", "the Widget mark of the trial", lines))
+            fh.write(F.entry_block("F-002", "Z-2", "exhibits/Z-2.md", "1" * 64, "-", "typeset", "krokai facts add",
+                                   "noted on 2 January 2020", ["- Slot: %s/zz-note" % cid, "- Criterion: %s" % cid,
+                                                               "- For: F-001", "- Zz when: 2020-01-02"]))
+        st = "\n".join(S.section_lines(S.report(None, cat, cid, F.read_bank(bank_p), {})))
+        return qs, rq, proto, st, lines
+
+    def _trial_pin():
+        kit = Q.load_kit()
+        res = {}
+        for c, cat in cats.items():
+            t, cid, anc_id = _trial(cat)
+            qs, rq, proto, st, lines = _surfaces(t, cid, anc_id, kit)
+            q0, r0, p0, s0, _l0 = _surfaces(cat, cid, S.anchor_of(S.slots_of(cat, cid))["id"]
+                                            if S.slots_of(cat, cid) else "zz-trial", kit)
+            new_anchor = anc_id == "zz-trial"
+            shown = (not S.data_problems(t) and "--slot %s/zz-note --for" % cid in proto and "Trial note" in st
+                     and "F-001 ← F-002" in st and ((("crit-%s-zz-trial" % cid) in qs and ("crit-%s-zz-trial" % cid)
+                                                       in rq and "- Zz mark: Widget" in lines and "zz-mark=" in proto)
+                                                      if new_anchor else True))
+            gone = not any("zz-" in x for x in q0 + r0) and "zz-" not in p0 and "zz-" not in s0
+            res[c] = (shown, gone)
+        return all(a and b for a, b in res.values()), res
+    chk("k377 trial slot: a never-seen slot added to a copy of each shipped category's data shows in the questionnaire, "
+        "the request list, `agents --petition`, `petition status` and the bank lines `facts add` writes - no code "
+        "change; without it none of them shows it", _trial_pin)
+
+    def _no_branch():
+        ids = {s["id"] for cat in cats.values() for cr in cat["criteria"] for s in S.slots_of(cat, cr["id"])} | {
+            cr["id"] for cr in cats["eb1a"]["criteria"]}
+        rx = _re.compile(r"""==\s*["'](%s)["']""" % "|".join(_re.escape(i) for i in sorted(ids)))
+        hits = []
+        for m in ("slots", "questionnaire", "request_list", "criteria", "protocol", "facts"):
+            src = io.open(os.path.join(repo, "krokai", m + ".py"), encoding="utf-8").read()
+            hits += ["%s: %s" % (m, x.group(0)) for x in rx.finditer(src)]
+        return not hits, hits
+    chk("k377 grep: no consumer branches on a criterion or a slot id - the data decides, never an `== \"awards\"`",
+        _no_branch)
+
+    def _types():
+        t = lambda typ, **k: dict(id="x", type=typ, **k)                          # noqa: E731
+        cases = [(t("date"), "2019-05-02", "Presented on May 2, 2019.", True),
+                 (t("date"), "2019-05-02", "Presented on June 2, 2019; reviewed 2019.", False),
+                 (t("text"), "Spans That Sing", "A feature: **Spans  That Sing**", True),
+                 (t("text"), "Spans", "A feature: Spansion chips", False),
+                 (t("vocab", vocab="measures"), "visits", "Total Visits 21.2K", True),
+                 (t("vocab", vocab="measures"), "unique-visitors", "Total Visits 21.2K", False),
+                 (t("vocab", vocab="relations"), "outlet", "anything", None),
+                 (t("lang"), "ru", "Statya", None),
+                 (t("text", noun="grantor"), "IEEE", "no such name here", None),
+                 (t("period"), "2015-2017", "from 2015 to 2017", True),
+                 (t("period"), "2015-2017", "from 2015 on", False)]
+        bad = [(c[0]["type"], c[1], S.find(c[0], c[1], c[2])[0]) for c in cases if S.find(c[0], c[1], c[2])[0] is not c[3]]
+        return not bad, bad
+    chk("k377 types: each type's slice test - a date in another form is found, another date is not; a title inside "
+        "another word is not; a measure's words; a vocabulary with no words, a language and a joining name are never "
+        "tested (never «not in the slice»)", _types)
+
+    def _lint():
+        def with_(**kw):
+            c = copy.deepcopy(cats["eb1a"])
+            cr = next(x for x in c["criteria"] if x["id"] == "awards")
+            for k, v in kw.items():
+                if k == "crit":
+                    cr.update(v)
+                else:
+                    cr["slots"][0][k] = v
+            return S.data_problems(c)
+        got = {"stop word": with_(question="For each major award you received: its name."),
+               "tool decides": with_(decides=[["the copy prints it", "the tool"]]),
+               "anchor placeholder": with_(question="For {grantor}: the award."),
+               "compares": with_(crit={"compares": "salary"}),
+               "two anchors": with_(crit={"slots": [dict(s, kind="anchor") for s in next(
+                   x for x in cats["eb1a"]["criteria"] if x["id"] == "awards")["slots"]]}),
+               "reserved key": with_(attrs=[{"id": "slot", "type": "text"}]),
+               "unknown vocab": with_(attrs=[{"id": "x", "type": "vocab", "vocab": "colours"}])}
+        return all(got.values()), {k: v[:1] for k, v in got.items()}
+    chk("k377 lint: the data never characterizes (a stop word), never says the tool decides, asks no anchor question "
+        "with a {placeholder}; no slots on a compares criterion, exactly one anchor, no reserved key, no vocabulary "
+        "krokai lacks", _lint)
+
+    def _protocol_first():
+        far = {}
+        for c, cat in cats.items():
+            for cr in cat["criteria"]:
+                sl = S.slots_of(cat, cr["id"])
+                if not sl:
+                    continue
+                text = "\n".join(PR.protocol_text(cat, cr["id"]))
+                for s in sl:
+                    m = _re.search(r"krokai facts add [^\n]*--slot %s/%s [^\n]*--apply" % (cr["id"], s["id"]), text)
+                    if not m or m.end() > 2000:
+                        far["%s %s/%s" % (c, cr["id"], s["id"])] = m.end() if m else None
+        return not far, far
+    chk("k377 agents: every slot's ready command stands inside the first 2 000 characters of `agents --petition <c> "
+        "--criterion <id>` - an agent's tool shows no more of a long output (K376 printed them at character 5 468)",
+        _protocol_first)
+
+    chk("k377 library: every slot's Policy Manual address is one of the category's addresses - `library --category` "
+        "and the pack check read it", lambda: (("slots", "awards/award", "6 USCIS-PM F.2(B)(1)") in P.items(
+            cats["eb1a"]) and ("slots", "published-material/outlet", "2 USCIS-PM M.4(C)(2)") in P.items(cats["o1a"]),
+            [x for x in P.items(cats["eb1a"]) if x[0] == "slots"][:3]))
+
+    def _stale():
+        text = "x\n\nNo questions in krokai's data yet for: Prizes or awards, Membership - the attorney asks about them.\n"
+        got = Q.stale_notes(text, cats["eb1a"])
+        return (len(got) == 1 and got[0][0] == 3 and "questions exist now for: Prizes or awards" in got[0][1]
+                and "Membership" not in got[0][1] and not Q.stale_notes(text.replace("Prizes or awards, ", ""),
+                                                                         cats["eb1a"]), got)
+    chk("k377 questionnaire: a «No questions in krokai's data yet for:» note naming a criterion that has questions now "
+        "is named with its line - the file is never rewritten", _stale)
+
+    # -- through the CLI: one matter, awards and judging
+    os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    for f, t in (("A-1 Award.md", "Certificate of Award. Best Paper Award presented to Dana Example on May 2, 2019."),
+                 ("A-2 Rules.md", "The Best Paper Award is chosen by a jury of five; 3 of 412 papers received it."),
+                 ("B-1 Record.md", "Reviewer record: Dana Example completed the review on 2020-03-09 as referee."),
+                 ("B-2 Invite.md", "Would you review manuscript JS-114? Sent January 10, 2020."),
+                 ("B-3 Record two.md", "Reviewer record: Dana Example completed a second review on 2021-04-01.")):
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t + "\n")
+    no_cat = kro("facts", "add", "--exhibit", "A-1", "--from", "Best Paper", "--to", "2019.", "--slot", "awards/award",
+                 "--set", "name=Best Paper Award")
+    kro("petition", "init", "eb1a")
+    runs = [kro("facts", "add", "--exhibit", "A-1", "--from", "Best Paper", "--to", "2019.", "--slot", "awards/award",
+                "--set", "name=Best Paper Award", "--set", "grantor=IEEE Signal Society", "--set", "date=2019-05-02",
+                "--apply"),
+            kro("facts", "add", "--exhibit", "A-2", "--from", "The Best", "--to", "received it.", "--slot",
+                "awards/grantor", "--set", "grantor=IEEE Signal Societty", "--apply"),
+            kro("facts", "add", "--exhibit", "B-1", "--from", "Reviewer record", "--to", "as referee.", "--slot",
+                "judging/participation", "--set", "body=Journal of Spans", "--set", "date=2020-03-09", "--apply"),
+            kro("facts", "add", "--exhibit", "B-2", "--from", "Would you", "--to", "2020.", "--slot", "judging/request",
+                "--for", "F-3", "--set", "date=2020-01-10", "--apply"),
+            kro("facts", "add", "--exhibit", "B-3", "--from", "Reviewer record", "--to", "2021-04-01.", "--slot",
+                "judging/participation", "--set", "body=Journal of Spans", "--set", "date=2021-04-01", "--apply")]
+    refusals = {
+        "unknown key": kro("facts", "add", "--exhibit", "B-2", "--from", "Would you", "--to", "2020.", "--slot",
+                           "judging/request", "--for", "F-3", "--set", "colour=red"),
+        "for a non-anchor": kro("facts", "add", "--exhibit", "B-2", "--from", "Would you", "--to", "2020.", "--slot",
+                                "judging/request", "--for", "F-1"),
+        "compares": kro("facts", "add", "--exhibit", "B-2", "--from", "Would you", "--to", "2020.", "--slot",
+                        "high-salary/x"),
+        "with --side": kro("facts", "add", "--exhibit", "A-1", "--from", "Best Paper", "--to", "2019.", "--slot",
+                           "awards/award", "--side", "item"),
+        "bad date": kro("facts", "add", "--exhibit", "A-1", "--from", "Best Paper", "--to", "2019.", "--slot",
+                        "awards/award", "--set", "date=May 2019"),
+        "set without slot": kro("facts", "add", "--exhibit", "A-1", "--from", "Best Paper", "--to", "2019.", "--set",
+                                "name=X"),
+        "by-fact without --for": kro("facts", "add", "--exhibit", "B-2", "--from", "Would you", "--to", "2020.",
+                                     "--slot", "judging/request")}
+    bank = io.open(os.path.join(root, "facts", "FACT-BANK.md"), encoding="utf-8").read() if os.path.isfile(
+        os.path.join(root, "facts", "FACT-BANK.md")) else ""
+    rca, aw = kro("petition", "status", "awards")
+    rcj, ju = kro("petition", "status", "judging")
+    sec = lambda t: t[t.find("evidence slots ("):]                                 # noqa: E731
+
+    chk("k377 facts add --slot: refused with no category (exit 2, naming `petition init` and --category); written with "
+        "one Slot line, the derived Criterion, For, one line per value", lambda: (
+            no_cat[0] == 2 and "petition init" in no_cat[1] and "--category" in no_cat[1]
+            and all(r[0] == 0 for r in runs)
+            and "- Slot: awards/award\n- Criterion: awards\n- Name: Best Paper Award\n- Grantor: IEEE Signal Society\n"
+                "- Date: 2019-05-02\n" in bank
+            and "- Slot: judging/request\n- Criterion: judging\n- For: F-003\n- Date: 2020-01-10\n" in bank
+            and "found: «may 2, 2019»" in runs[0][1], [r[1][-300:] for r in runs if r[0]]))
+    chk("k377 facts add --slot refusals (exit 2, nothing written): an unknown key (with the slot's keys), --for a fact "
+        "that is not the criterion's anchor, a slot on a criterion that compares, --side beside --slot, a date it "
+        "cannot read, --set with no --slot, a by-fact companion with no --for",
+        lambda: (all(r[0] == 2 for r in refusals.values()) and "its keys:" in refusals["unknown key"][1],
+                 {k: v[1][-200:] for k, v in refusals.items() if v[0] != 2}))
+    chk("k377 status: a request bound by fact sits under its participation; a participation with none is named; a "
+        "near name of a grantor is named «a misspelt name?»; presence, never adequacy, first and last", lambda: (
+            rca == 0 and rcj == 0 and "F-003 ← F-004 B-2" in ju and "F-005 (B-3): nothing is banked in «The request "
+            "to judge» for it" in ju and "a misspelt name? the closest grantor name is «IEEE Signal Society»" in aw
+            and sec(aw).splitlines()[1].strip().startswith("presence, never adequacy")
+            and [ln for ln in sec(aw).splitlines() if ln.strip().startswith("presence, never adequacy")].__len__() == 2
+            and "--slot awards/grantor --set \"grantor=IEEE Signal Society\"" in aw
+            and not _re.search(r"\b(met|major|sufficient|qualif\w*)\b", sec(aw) + sec(ju), _re.I),
+            sec(ju)[:900]))
+
+
 def suite_k390b2_request_list(tmp):
     """K390b2 (2026-12-16): the document request list - one block per document the matter's category asks for (the
     intake kit's documents, lead ones first, then one line per criterion slot the questionnaire asks about), the paths
@@ -34459,6 +34742,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k383c_filing_copy_seen(tmp)
         suite_k383e_static_copy_tokenizer(tmp)
         suite_k376_published_material_slots(tmp)
+        suite_k377_slot_engine(tmp)
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
         suite_k398_first_walk(tmp)

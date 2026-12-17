@@ -773,8 +773,11 @@ def _one(cfg, sp, row, packs, printer):
     if slots.slots_of(sp.cat, i):
         for line in slots.section_lines(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg))):
             printer(line)
-    elif slots.banked_for(fbank, i):                       # one fact may serve several criteria (S3, K372b)
-        printer("   facts banked for it (their «Criterion» names it): %s" % ", ".join(slots.banked_for(fbank, i)))
+    else:
+        if not crit.get("compares"):                       # K377 (MM-U2): an empty view is not a clean one
+            printer("   evidence slots: krokai's data has no slots for it yet - nothing here was checked")
+        if slots.banked_for(fbank, i):                     # one fact may serve several criteria (S3, K372b)
+            printer("   facts banked for it (their «Criterion» names it): %s" % ", ".join(slots.banked_for(fbank, i)))
     try:
         from .dates import law_rows, _row_line
         rows_by_path = {os.path.normcase(os.path.abspath(r["path"])): r for r in law_rows(cfg)[0]}

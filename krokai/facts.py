@@ -443,9 +443,11 @@ def bank_body(bank_text, entries):
     return _REV_RE.sub(rev, body, count=1) if _REV_RE.search(body) else body
 
 
-def run_add(a, printer=print):
+def run_add(a, printer=print, cat=None):
     """`krokai facts add` - slice ONE fact from an exhibit. Dry-run unless --apply. The slicing, the anchor
-    normalisation and the atomic write are `bank add`'s own (`bank_add._slice`): the same refusals, the same reasons."""
+    normalisation and the atomic write are `bank add`'s own (`bank_add._slice`): the same refusals, the same reasons.
+    `cat`: the matter's loaded category for `--slot` (K377) - the command layer loads it (`slots` never imports
+    `petitions`, K194)."""
     from .bank_add import LONG_SLICE_WARN, _norm_anchor, _slice, _write_atomic
     from .config import load
     from .corpus import Corpus
@@ -465,8 +467,12 @@ def run_add(a, printer=print):
     from . import salary                                            # K271b: a side of a salary comparison
     from . import slots                                             # K376: an item / context side of a criterion slot
     slot_side = getattr(a, "side", None) in slots.SIDES
-    bad = slots.problems(a) if slot_side else salary.problems(a)
-    if not slot_side:
+    plan = None
+    if getattr(a, "slot", None):                                    # K377: --slot <criterion>/<slot> --set k=v
+        plan, bad = slots.plan(a, cat, read_bank(cfg.abs(cfg["fact_bank"])) or {})
+    else:
+        bad = slots.problems(a) if slot_side else salary.problems(a)
+    if not slot_side and plan is None and not getattr(a, "slot", None):
         given = [k for k in slots.ITEM_FLAGS + slots.CONTEXT_FLAGS if k not in ("period", "source_kind")
                  and getattr(a, k, None)]
         if given:
@@ -545,8 +551,11 @@ def run_add(a, printer=print):
     else:
         printer("holds   : %d month(s) or year(s) of a date, %d number value(s)"
                 % (len(held.ym) or len(held.years), len(held.values)))
-    side_lines = slots.entry_lines(a) if slot_side else salary.entry_lines(a)
-    if slot_side:
+    side_lines = slots.plan_lines(plan) if plan else slots.entry_lines(a) if slot_side else salary.entry_lines(a)
+    if plan:
+        for line in slots.plan_said(plan, cat, sl):
+            printer(line)
+    elif slot_side:
         for line in slots.add_lines(a, sl):
             printer(line)
     elif side_lines:
@@ -587,7 +596,7 @@ def run_add(a, printer=print):
                 % (new, bank_path))
         return 1
     printer("\nwritten : %s (re-read from disk: %s holds the slice as sliced)" % (bank_path, new))
-    if side_lines and not slot_side:    # K271c: a comparison sentence cites two sides - each right after its figure
+    if side_lines and not slot_side and not plan:    # K271c: a comparison sentence cites two sides - each right after its figure
         printer("cite it : put [%s] right after the figure it holds; `krokai check` holds the part of the sentence "
                 "the marker closes to this slice." % new)
     else:

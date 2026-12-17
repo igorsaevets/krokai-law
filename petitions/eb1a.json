@@ -1,6 +1,7 @@
 {
  "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
  "schema": 1,
+ "slot_schema": 2,
  "id": "eb1a",
  "title": "EB-1A - extraordinary ability",
  "form": "I-140",
@@ -46,7 +47,72 @@
   {
    "id": "awards",
    "label": "Prizes or awards",
-   "address": "8 C.F.R. § 204.5(h)(3)(i)"
+   "address": "8 C.F.R. § 204.5(h)(3)(i)",
+   "slots": [
+    {
+     "id": "award",
+     "kind": "anchor",
+     "label": "The prize or award",
+     "attrs": [
+      {
+       "id": "name",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "grantor",
+       "type": "text",
+       "need": true,
+       "noun": "grantor"
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent finds the document that names the person",
+     "fact": "the document that shows the person received the prize or award - a certificate, a letter or an announcement that names the person, with the award's name and date",
+     "decides": [
+      [
+       "the person received it for excellence in the field, and not the employer",
+       "the attorney"
+      ],
+      [
+       "how far the award is known in the field",
+       "the attorney"
+      ]
+     ],
+     "question": "For each prize or award you received: its name, who gave it, the date, what it was given for, and the certificate, letter or announcement that names you."
+    },
+    {
+     "id": "grantor",
+     "kind": "companion",
+     "label": "How the award is given",
+     "per": "grantor",
+     "attrs": [
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent, from the grantor's own pages and from other sources",
+     "fact": "what the grantor or another source says about the award - its rules, who may compete, how winners are chosen, how many receive it",
+     "decides": [
+      [
+       "what the award's rules, field of competitors and number of winners show",
+       "the attorney"
+      ]
+     ],
+     "question": "For {grantor}: the award's rules or call for entries, who could compete, how many received it, and where the results were announced (your awards from it are dated {dates})?"
+    }
+   ]
   },
   {
    "id": "membership",
@@ -60,21 +126,42 @@
    "slots": [
     {
      "id": "article",
+     "kind": "anchor",
      "label": "The published material",
-     "side": "item",
-     "needs": [
-      "title",
-      "date",
-      "author"
+     "legacy": {
+      "side": "item"
+     },
+     "attrs": [
+      {
+       "id": "source",
+       "type": "text",
+       "need": true,
+       "noun": "outlet"
+      },
+      {
+       "id": "title",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "author",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent captures each copy",
      "fact": "an article, a book, or a transcript of audio or video coverage about the person and the person's work",
      "decides": [
-      [
-       "the copy prints its title, date and author",
-       "the tool"
-      ],
       [
        "the material is about the person and the person's work in the field",
        "the attorney"
@@ -84,17 +171,44 @@
     },
     {
      "id": "outlet",
+     "kind": "companion",
      "label": "The outlet's audience",
-     "side": "context",
      "per": "source",
+     "legacy": {
+      "side": "context"
+     },
+     "attrs": [
+      {
+       "id": "measure",
+       "type": "vocab",
+       "vocab": "measures",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "source-kind",
+       "type": "vocab",
+       "vocab": "source-kinds"
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      }
+     ],
+     "checks": [
+      "covers",
+      "one-measure",
+      "independent"
+     ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from sources other than the outlet itself where they exist",
      "fact": "who the outlet is for, or how many read, watch or buy it - by a stated measure, for a stated period, from a named source",
      "decides": [
-      [
-       "a figure's measure, period and source stand on its copy",
-       "the tool"
-      ],
       [
        "what the outlet is under the regulation's words",
        "the attorney"
@@ -107,17 +221,249 @@
   {
    "id": "judging",
    "label": "Judging",
-   "address": "8 C.F.R. § 204.5(h)(3)(iv)"
+   "address": "8 C.F.R. § 204.5(h)(3)(iv)",
+   "slots": [
+    {
+     "id": "participation",
+     "kind": "anchor",
+     "label": "The judging done",
+     "attrs": [
+      {
+       "id": "body",
+       "type": "text",
+       "need": true,
+       "noun": "body"
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "role",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent finds the record that the judging was done",
+     "fact": "a record that the person judged the work of others - a completed review, a jury's or a committee's record, a confirmation from the journal, event or body",
+     "decides": [
+      [
+       "the work judged is in the same or an allied field",
+       "the attorney"
+      ],
+      [
+       "the record shows the judging was done, not only offered",
+       "the attorney"
+      ]
+     ],
+     "question": "For each time you judged the work of others (a peer review, a jury, a panel, a thesis committee): the journal, event or body, the date, your role, and the record that you did it."
+    },
+    {
+     "id": "request",
+     "kind": "companion",
+     "label": "The request to judge",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client forwards it; the agent banks it",
+     "fact": "the invitation or request the journal, event or body sent the person to judge that work",
+     "decides": [
+      [
+       "the request and the record are about the same judging",
+       "the attorney"
+      ]
+     ],
+     "question": "For your judging for {body} dated {date}: the invitation or request you received to do it."
+    }
+   ]
   },
   {
    "id": "original-contributions",
    "label": "Original contributions",
-   "address": "8 C.F.R. § 204.5(h)(3)(v)"
+   "address": "8 C.F.R. § 204.5(h)(3)(v)",
+   "slots": [
+    {
+     "id": "contribution",
+     "kind": "anchor",
+     "label": "The contribution",
+     "attrs": [
+      {
+       "id": "title",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client names them; the agent finds the document that shows each",
+     "fact": "the person's own work as a document shows it - a method, a paper, a patent, a product - its title and date as printed",
+     "decides": [
+      [
+       "the work is original and the person's own",
+       "the attorney"
+      ],
+      [
+       "what the work changed in the field",
+       "the attorney"
+      ]
+     ],
+     "question": "For each piece of your own work that others in your field use or build on (a method, a paper, a patent, a product): its title, its date, and the document that shows it is yours."
+    },
+    {
+     "id": "significance",
+     "kind": "companion",
+     "label": "What others say of it",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "doc-kind",
+       "type": "vocab",
+       "vocab": "significance-kinds",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent obtains each document",
+     "fact": "a document about the contribution's use or reception - a letter from an expert, a citation report, a license or adoption, press coverage, funding",
+     "decides": [
+      [
+       "what the documents show about the contribution's use in the field",
+       "the attorney"
+      ],
+      [
+       "each letter writer's basis of knowledge",
+       "the attorney"
+      ]
+     ],
+     "question": "For «{title}»: letters from experts, citation counts, licenses, adoptions, press or funding that speak of it - who wrote or issued each, and when."
+    }
+   ]
   },
   {
    "id": "scholarly-articles",
    "label": "Scholarly articles",
-   "address": "8 C.F.R. § 204.5(h)(3)(vi)"
+   "address": "8 C.F.R. § 204.5(h)(3)(vi)",
+   "slots": [
+    {
+     "id": "article",
+     "kind": "anchor",
+     "label": "The scholarly article",
+     "attrs": [
+      {
+       "id": "venue",
+       "type": "text",
+       "need": true,
+       "noun": "publication"
+      },
+      {
+       "id": "title",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "author",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent captures each copy",
+     "fact": "an article the person wrote or co-wrote, as the publication prints it - a journal article, a published conference paper",
+     "decides": [
+      [
+       "the article is scholarly and in the field",
+       "the attorney"
+      ],
+      [
+       "the name printed among its authors is the person's",
+       "the attorney"
+      ]
+     ],
+     "question": "For each article or published conference paper you wrote or co-wrote: the journal or conference, the title, the date, your name as printed among the authors, and a copy or its web address."
+    },
+    {
+     "id": "audience",
+     "kind": "companion",
+     "label": "The publication's audience",
+     "per": "venue",
+     "attrs": [
+      {
+       "id": "measure",
+       "type": "vocab",
+       "vocab": "measures",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "source-kind",
+       "type": "vocab",
+       "vocab": "source-kinds"
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      }
+     ],
+     "checks": [
+      "covers",
+      "one-measure",
+      "independent"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent, from sources other than the publication itself where they exist",
+     "fact": "who the publication is for, or how many read it - by a stated measure, for a stated period, from a named source",
+     "decides": [
+      [
+       "what the publication is under the regulation's words",
+       "the attorney"
+      ]
+     ],
+     "question": "For {venue}: whom it is written for, and any figure of its readers or circulation - who measured it, by which measure, and for which period (your articles in it are dated {dates})?"
+    }
+   ]
   },
   {
    "id": "exhibitions",

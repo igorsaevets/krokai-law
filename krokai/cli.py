@@ -719,7 +719,28 @@ def cmd_bank_add(a):
 
 def cmd_facts_add(a):
     from .facts import run_add
-    return run_add(a)
+    if not getattr(a, "slot", None):
+        if getattr(a, "set", None) or getattr(a, "for_", None) or getattr(a, "category", None):
+            print("🔴 --set, --for and --category go with --slot <criterion>/<slot> (`krokai agents --petition "
+                  "<category> --criterion <id>` prints each slot's command)")
+            return 2
+        return run_add(a)
+    # K377: the slot's attributes are the category's data - the command layer loads it (`slots` never imports
+    # `petitions`, K194), from --category or the petition workspace (`petition init`)
+    from . import petitions
+    from .config import load
+    from .questionnaire import _workspace_category
+    cid = a.category or _workspace_category(load(a.dir))
+    if not cid:
+        print("🔴 --slot needs the matter's category: `krokai petition init <category>` starts the petition workspace, "
+              "or name it with --category <id> (`krokai library --category` lists them)")
+        return 2
+    try:
+        cat = petitions.load(cid)
+    except ValueError as exc:
+        print("🔴 %s" % exc)
+        return 2
+    return run_add(a, cat=cat)
 
 
 def cmd_facts_import(a):
@@ -2396,6 +2417,17 @@ def build_parser():
                             "analytics", "panel", "ranking", "publisher"),
                    help="what kind of source the figure comes from (a salary side: government ... pay-record; an "
                         "outlet's figure: audit, analytics, panel, ranking, government, publisher, survey)")
+    # K377: a criterion's evidence slot, its attributes from the category's data
+    q.add_argument("--slot", metavar="CRIT/SLOT", help="the evidence slot(s) it holds, e.g. awards/award (a comma "
+                                                       "list when one passage serves several); `krokai agents "
+                                                       "--petition <category> --criterion <id>` prints each slot's "
+                                                       "command")
+    q.add_argument("--set", action="append", metavar="KEY=VALUE", help="--slot: one value of the slot, as the copy "
+                                                                       "prints it (repeat it: --set \"date=2019-05-02\")")
+    q.add_argument("--for", dest="for_", metavar="F-N", help="--slot of a companion bound by fact: the anchor fact(s) "
+                                                             "it serves (F-007, a comma list)")
+    q.add_argument("--category", metavar="ID", help="--slot: the petition category when the matter has no petition "
+                                                    "workspace (`krokai petition init <category>`)")
     q.add_argument("--apply", action="store_true", help="write; without it: a full dry-run")
     q.set_defaults(fn=cmd_facts_add)
     # K119b: an outside extractor's table (a notebook tool's report exported to a sheet, a chat model's table)
