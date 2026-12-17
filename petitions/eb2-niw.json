@@ -1,6 +1,7 @@
 {
  "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
  "schema": 1,
+ "slot_schema": 2,
  "id": "eb2-niw",
  "title": "EB-2 with a national interest waiver",
  "form": "I-140",
@@ -73,17 +74,157 @@
   {
    "id": "academic-record",
    "label": "Academic record",
-   "address": "8 C.F.R. § 204.5(k)(3)(ii)(A)"
+   "address": "8 C.F.R. § 204.5(k)(3)(ii)(A)",
+   "slots": [
+    {
+     "id": "credential",
+     "kind": "anchor",
+     "label": "The degree, diploma or certificate",
+     "attrs": [
+      {
+       "id": "institution",
+       "type": "text",
+       "need": true,
+       "noun": "institution"
+      },
+      {
+       "id": "name",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "field",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client lists them; the agent finds the official record of each",
+     "fact": "the official academic record that shows the award - the diploma, degree or certificate, or a transcript, that names the person, the institution, the award and its date",
+     "proof": [
+      "credential-record"
+     ],
+     "decides": [
+      [
+       "the award relates to the area of the person's ability",
+       "the attorney"
+      ],
+      [
+       "the institution is a college, university, school or other institution of learning",
+       "the attorney"
+      ]
+     ],
+     "question": "For each degree, diploma, certificate or similar award from a college, university, school or other place of learning that relates to your field: its name as the document gives it, the institution, the field, the date, and the diploma, certificate or transcript."
+    }
+   ]
   },
   {
    "id": "experience",
    "label": "Ten years of experience",
-   "address": "8 C.F.R. § 204.5(k)(3)(ii)(B)"
+   "address": "8 C.F.R. § 204.5(k)(3)(ii)(B)",
+   "slots": [
+    {
+     "id": "position",
+     "kind": "anchor",
+     "label": "The job and the employer's letter",
+     "attrs": [
+      {
+       "id": "employer",
+       "type": "text",
+       "need": true,
+       "noun": "employer"
+      },
+      {
+       "id": "title",
+       "type": "text"
+      },
+      {
+       "id": "period",
+       "type": "period",
+       "need": true
+      },
+      {
+       "id": "schedule",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client lists the jobs; the team asks each employer for its letter",
+     "fact": "the letter from a current or former employer that names the person, the job title, the dates of the work and whether it was full-time",
+     "proof": [
+      "experience-letter"
+     ],
+     "decides": [
+      [
+       "the job is in the occupation the petition names",
+       "the attorney"
+      ],
+      [
+       "the letters together cover ten years of full-time work",
+       "the attorney"
+      ]
+     ],
+     "question": "For each job in your field, the newest first: the employer as it names itself, your title, the dates, whether it was full-time, and whether the employer can give a letter that says so."
+    }
+   ]
   },
   {
    "id": "license",
    "label": "License or certification",
-   "address": "8 C.F.R. § 204.5(k)(3)(ii)(C)"
+   "address": "8 C.F.R. § 204.5(k)(3)(ii)(C)",
+   "slots": [
+    {
+     "id": "license",
+     "kind": "anchor",
+     "label": "The license or certification",
+     "attrs": [
+      {
+       "id": "issuer",
+       "type": "text",
+       "need": true,
+       "noun": "issuer"
+      },
+      {
+       "id": "name",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client lists them; the agent finds the license or the issuer's record of it",
+     "fact": "the license to practice the profession, or the certification for the profession or occupation, that names the person, the issuer and the date",
+     "proof": [
+      "license-record"
+     ],
+     "decides": [
+      [
+       "the license or certification is for the profession or occupation the petition names",
+       "the attorney"
+      ]
+     ],
+     "question": "For each license to practice your profession, or certification for your profession or occupation: its name as the document gives it, who issued it, the date, and the license or certificate."
+    }
+   ]
   },
   {
    "id": "salary",
@@ -94,12 +235,109 @@
   {
    "id": "membership",
    "label": "Professional associations",
-   "address": "8 C.F.R. § 204.5(k)(3)(ii)(E)"
+   "address": "8 C.F.R. § 204.5(k)(3)(ii)(E)",
+   "slots": [
+    {
+     "id": "membership",
+     "kind": "anchor",
+     "label": "The membership",
+     "attrs": [
+      {
+       "id": "association",
+       "type": "text",
+       "need": true,
+       "noun": "association"
+      },
+      {
+       "id": "level",
+       "type": "text"
+      },
+      {
+       "id": "since",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client lists them; the agent finds the document that names the person as a member",
+     "fact": "the document that shows the person is or was a member - a certificate, a card, a letter or a members' list that names the person and the association",
+     "proof": [
+      "membership-record"
+     ],
+     "decides": [
+      [
+       "the association is an association of the person's profession",
+       "the attorney"
+      ],
+      [
+       "what the membership adds when all the evidence is weighed together",
+       "the attorney"
+      ]
+     ],
+     "question": "For each professional association you are or were a member of: its name, your level of membership, when you joined, and the certificate, card or letter that names you."
+    }
+   ]
   },
   {
    "id": "recognition",
    "label": "Recognition for contributions",
-   "address": "8 C.F.R. § 204.5(k)(3)(ii)(F)"
+   "address": "8 C.F.R. § 204.5(k)(3)(ii)(F)",
+   "slots": [
+    {
+     "id": "recognition",
+     "kind": "anchor",
+     "label": "The recognition",
+     "attrs": [
+      {
+       "id": "source",
+       "type": "text",
+       "need": true,
+       "noun": "source"
+      },
+      {
+       "id": "name",
+       "type": "text"
+      },
+      {
+       "id": "achievement",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client lists them; the agent finds the certificate, letter or other record of each",
+     "fact": "the document that records the recognition - a certificate, a letter, an award or another record from the peers, the government body or the professional or business organization that gave it, naming the person, what it recognizes and its date",
+     "proof": [
+      "recognition-record"
+     ],
+     "decides": [
+      [
+       "the recognition is for achievements and contributions to the industry or field",
+       "the attorney"
+      ],
+      [
+       "who gave it - peers, a government body, or a professional or business organization",
+       "the attorney"
+      ],
+      [
+       "the record dates from the achievement, or was written for the petition",
+       "the attorney"
+      ]
+     ],
+     "question": "For each recognition of your achievements or contributions to your field - by colleagues, a government body, or a professional or business organization: what it was, who gave it, the date, what it was for, and the certificate, letter or other record of it."
+    }
+   ]
   }
  ],
  "comparable": [
@@ -119,10 +357,19 @@
     "address": "6 USCIS-PM F.5(D)(3)"
    }
   ],
-  "labels": [
-   "Merit and national importance",
-   "Well positioned to advance",
-   "Balance favors the waiver"
+  "items": [
+   {
+    "id": "prong-1",
+    "label": "Merit and national importance"
+   },
+   {
+    "id": "prong-2",
+    "label": "Well positioned to advance"
+   },
+   {
+    "id": "prong-3",
+    "label": "Balance favors the waiver"
+   }
   ]
  },
  "final_merits": [],

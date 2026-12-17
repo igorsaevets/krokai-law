@@ -32458,6 +32458,167 @@ def suite_k377b_o1a_slots(tmp):
         "2019-2023" in st and "no slots for it yet" not in st, ([rc for rc, _ in runs], st[-900:]))
 
 
+def suite_k377c_niw_slots(tmp):
+    """K377c (2026-12-17): EB-2 NIW on the slot engine. Exceptional ability's criteria (8 C.F.R. § 204.5(k)(3)(ii))
+    take slots - all but the salary, which compares two figures; NIW's membership is its own shape: the anchor EB-1A
+    declares (the twin rule) and no admission-rules companion - 6 USCIS-PM F.5(B)(2): membership in professional
+    associations «alone, regardless of the caliber» counts for the criterion. Matter of Dhanasar's prongs get ids in
+    the data (`prongs.items`, GB-U3) - the ids section blocks already argue (prong-1..3); a file written before keeps
+    loading by order. The prongs take no slots: a prong is weighed from several kinds of evidence, while a slot's anchor
+    is the one thing a criterion counts - they are the intake kit's questions and documents (6 USCIS-PM F.5(D)(3))."""
+    import copy
+    import subprocess as _sp
+
+    from krokai import criteria as C
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+    from krokai.citations import available_packs, load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k377c", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    niw = P.load("eb2-niw")
+    WITH = ["academic-record", "experience", "license", "membership", "recognition"]
+    PRONGS = [("prong-1", "Merit and national importance"), ("prong-2", "Well positioned to advance"),
+              ("prong-3", "Balance favors the waiver")]
+    NIW_Q = ["plans-endeavor", "plans-niw-impact", "plans-niw-record", "plans-niw-support", "plans-niw-waiver"]
+    NIW_D = ["niw-plan", "niw-impact", "niw-support", "niw-funding", "niw-letters"]
+
+    def _data():
+        packs = load_packs(available_packs())
+        with_slots = sorted(c["id"] for c in niw["criteria"] if c.get("slots"))
+        sl = [s for c in niw["criteria"] for s in c.get("slots") or ()]
+        kinds = sorted({s["kind"] for s in sl})
+        pms = sorted({s.get("pm") for s in sl})
+        proofs = all(s.get("proof") and all(kd.get(d, {}).get("criterion") for d in s["proof"]) for s in sl)
+        mem = [s["id"] for s in S.slots_of(niw, "membership")]
+        return (with_slots == WITH and kinds == ["anchor"] and pms == ["6 USCIS-PM F.5(B)(2)"] and proofs
+                and mem == ["membership"] and niw.get("slot_schema") == 2 and not P.problems(niw, packs)
+                and not S.data_problems(niw) and not S.slots_of(niw, "salary"),
+                (with_slots, kinds, pms, proofs, mem))
+    chk("k377c data: NIW has slots on every exceptional-ability criterion but the salary (it compares), one anchor "
+        "each and no companion - membership has no admission-rules slot; every slot cites 6 USCIS-PM F.5(B)(2) and "
+        "names criterion documents of the kit", _data)
+
+    def _twin():
+        eb = P.load("eb1a")
+        shape = [(a["id"], a["type"], a.get("vocab")) for a in S.slots_of(eb, "membership")[0]["attrs"]]
+        mine = S.slots_of(niw, "membership")[0]
+        t = copy.deepcopy(niw)
+        next(c for c in t["criteria"] if c["id"] == "membership")["slots"][0]["attrs"][2]["type"] = "text"
+        drift = [(a["id"], a["type"], a.get("vocab")) for a in S.slots_of(t, "membership")[0]["attrs"]]
+        return (shape == [(a["id"], a["type"], a.get("vocab")) for a in mine["attrs"]] and drift != shape
+                and mine["question"] != S.slots_of(eb, "membership")[0]["question"]
+                and "professional association" in mine["question"] and "outstanding" not in mine["question"]), (
+            shape, mine["question"][:80])
+    chk("k377c twin: NIW's membership anchor keeps EB-1A's attribute ids / types / vocabularies (a drifted copy "
+        "differs), its question is NIW's own - professional associations, no admission rules", _twin)
+
+    def _prongs():
+        got = [(i, lab) for i, g, lab, _a in C.ids(niw) if g == "prongs"]
+        old = copy.deepcopy(niw)
+        old["prongs"].pop("items")
+        old["prongs"]["labels"] = [lab for _i, lab in PRONGS]
+        rev = copy.deepcopy(niw)
+        rev["prongs"]["items"].reverse()
+        both = copy.deepcopy(old)
+        both["prongs"]["items"] = copy.deepcopy(niw["prongs"]["items"])
+        dup = copy.deepcopy(niw)
+        dup["prongs"]["items"][2]["id"] = "prong-1"
+        bad = copy.deepcopy(niw)
+        bad["prongs"]["items"][0]["id"] = "merit"
+        named = [any("prongs:" in x for x in P.problems(c)) for c in (both, dup, bad)]
+        return (got == PRONGS and [x["id"] for x in niw["prongs"]["items"]] == [i for i, _l in PRONGS]
+                and "labels" not in niw["prongs"]
+                and [(i, lab) for i, g, lab, _a in C.ids(old) if g == "prongs"] == PRONGS and not P.problems(old)
+                and [(i, lab) for i, g, lab, _a in C.ids(rev) if g == "prongs"] == PRONGS[::-1]
+                and named == [True, True, True]), (got, named)
+    chk("k377c prongs: ids in the data (prong-1..3, the ids section blocks argue); a file with the old bare labels "
+        "reads the same ids by order; reordered items keep their ids; labels beside items, a repeated id or one not "
+        "prong-N are named by the category check", _prongs)
+
+    def _stop():
+        t = copy.deepcopy(niw)
+        cr = next(c for c in t["criteria"] if c["id"] == "recognition")
+        cr["slots"][0]["question"] = cr["slots"][0]["question"].replace("your achievements", "your outstanding "
+                                                                       "achievements")
+        named = [x for x in S.data_problems(t) if "outstanding" in x]
+        return not S.data_problems(niw) and len(named) == 1 and "recognition/recognition" in named[0], named
+    chk("k377c stop-list: every NIW slot string passes; a characterizing word put into a copy's question is named",
+        _stop)
+
+    def _questionnaire():
+        secs = Q.build(kit, niw)
+        plans = [it.get("id") for s in secs if s["id"] == "plans" for it in s["items"] if "note" not in it]
+        crit = [it for s in secs if s["id"] == "criteria" for it in s["items"]]
+        qs = [it["id"] for it in crit if "note" not in it]
+        notes = [it["note"] for it in crit if "note" in it]
+        others = [it.get("id") for c in ("eb1a", "o1a") for s in Q.build(kit, P.load(c)) for it in s["items"]]
+        return (plans == NIW_Q and qs == ["crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH]
+                and all(it.get("proof") for it in crit if "note" not in it)
+                and any(n.endswith("for: Salary showing ability - the attorney asks about them.") for n in notes)
+                and not [x for x in others if x and x.startswith("plans-niw")]), (plans, qs, notes[-1:])
+    chk("k377c questionnaire: a fresh NIW matter asks one question per criterion slot (salary named as asked by the "
+        "attorney) and, after the endeavor, four questions on the prongs; no EB-1A or O-1A questionnaire holds them",
+        _questionnaire)
+
+    def _requests():
+        ln = R.lines_for(kit, niw)
+        ids = [x["id"] for x in ln]
+        exp = next(x for x in ln if x["id"] == "crit-experience-position")
+        eb = [x["id"] for c in ("eb1a", "o1a") for x in R.lines_for(kit, P.load(c))]
+        rules = {d: kd[d].get("rule") for d in NIW_D}
+        return (all(d in ids for d in NIW_D) and [i for i in ids if i.startswith("crit-")] == [
+                    "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH]
+                and any("8 C.F.R. § 204.5(g)(1)" in d and "full-time" in d for d in exp["docs"])
+                and set(rules.values()) == {"6 USCIS-PM F.5(D)(3)"} and not [i for i in eb if i.startswith("niw-")]
+                and kit["revision"] == 5), (ids, exp["docs"], rules)
+    chk("k377c request list: NIW's five prong documents and one line per criterion slot, the experience letters' "
+        "contents with their rule (204.5(g)(1)); none of them in an EB-1A or O-1A list; kit revision 5", _requests)
+
+    def _cli():
+        import json
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(os.path.join(root, "exhibits"))
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"},
+                      fh)
+        with io.open(os.path.join(root, "exhibits", "D-2 Letter.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("Quillmere Sensor Works employed Dana Example as Senior Engineer from 2012 to 2023, full-time.\n")
+        runs = [kro("petition", "init", "eb2-niw"),
+                kro("facts", "add", "--exhibit", "D-2", "--from", "Quillmere Sensor", "--to", "full-time.", "--slot",
+                    "experience/position", "--set", "employer=Quillmere Sensor Works", "--set",
+                    "period=2012-2023", "--set", "schedule=full-time", "--apply")]
+        st = kro("petition", "status", "experience")[1]
+        pr = kro("petition", "status", "prong-2")
+        return (all(rc == 0 for rc, _ in runs) and "Quillmere Sensor Works" in st and "2012-2023" in st
+                and "no slots for it yet" not in st and "Well positioned to advance" in pr[1]), (
+            [rc for rc, _ in runs], st[-700:], pr[1][-300:])
+    chk("k377c CLI: an NIW experience letter banked by --slot shows in `petition status experience` by its employer and "
+        "period; `petition status prong-2` reads the prong by its id", _cli)
+
+
 def suite_k390b2_request_list(tmp):
     """K390b2 (2026-12-16): the document request list - one block per document the matter's category asks for (the
     intake kit's documents, lead ones first, then one line per criterion slot the questionnaire asks about), the paths
@@ -34753,7 +34914,9 @@ def suite_k390_questionnaire(tmp):
         niw = Q.render(kit, P.load("eb2-niw"), Q.build(kit, P.load("eb2-niw")))
         return ("[answer plans-itinerary]" in o1 and "[answer crit-published-material-article]" in o1
                 and "[answer plans-continue]" not in o1 and "[answer plans-endeavor]" in niw
-                and "[answer crit-" not in niw and "yet for: Academic record" in niw), niw[-400:]
+                # K377c changed this on purpose: NIW's criteria have slot questions now, all but the salary (compares)
+                and "[answer crit-academic-record-credential]" in niw and "yet for: Salary showing ability" in niw
+                and "yet for: Academic record" not in niw), niw[-400:]
     chk("k390 make: O-1A gets the itinerary and its slot question, NIW the proposed endeavor and the list of criteria "
         "with no questions yet", _other_categories)
 
@@ -35098,6 +35261,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k377_slot_engine(tmp)
         suite_k377p2_rest_and_proof(tmp)
         suite_k377b_o1a_slots(tmp)
+        suite_k377c_niw_slots(tmp)
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
         suite_k398_first_walk(tmp)

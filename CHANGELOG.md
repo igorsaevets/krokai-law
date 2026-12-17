@@ -34,6 +34,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   asks for the contract or a summary of the oral agreement and for the itinerary, beside the written advisory opinion
   (intake kit revision 4). `close` names the documents to gather early - an O-1 matter's advisory opinion - while
   their line is open, and when the matter has no request list yet; before, it counted the open line without a name.
+- **EB-2 NIW: exceptional ability's criteria as evidence slots, the prongs with ids and questions** (K377c). The
+  academic record, ten years of experience, a license or certification, membership in professional associations and
+  recognition (8 C.F.R. § 204.5(k)(3)(ii)) are asked and banked like EB-1A's criteria, citing 6 USCIS-PM F.5(B)(2);
+  the salary compares two figures, as before. Membership is the EB-1A anchor without the admission rules. The
+  experience letters' line lists what 8 C.F.R. § 204.5(g)(1) asks them to show. Matter of Dhanasar's three prongs carry
+  ids in the category file (`prongs.items`; a file with the old `labels` reads the same prong-1..prong-3). An NIW
+  matter's questionnaire asks four questions on the prongs, and its request list asks for the plan, studies on the
+  work's effect, letters of interest, records of funding and experts' letters (6 USCIS-PM F.5(D)(3); kit revision 5).
 - **`krokai next` - what to do now in this matter** (K401, K416). Every step `krokai close` runs, in the order of
   work (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each
   with the command its own lines name and who does it - the client, the attorney, the team or an agent. A step that

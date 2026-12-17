@@ -32,7 +32,8 @@ import re
 
 from ._datadir import data_dir
 
-__all__ = ["directory", "available", "load", "items", "problems", "resolve", "sources", "shared", "cli_category"]
+__all__ = ["directory", "available", "load", "items", "prongs_of", "problems", "resolve", "sources", "shared",
+           "cli_category"]
 
 SCHEMA = 1
 LABEL_WORDS = 5               # a label names («Prizes or awards»); it never states the criterion
@@ -44,6 +45,17 @@ GROUPS = ("statute", "standard", "base", "criteria", "comparable", "final_merits
 STATES = ("exists", "shared", "absent", "on disk", "not downloaded", "not checked")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}$")
 _MARKS = re.compile(r"((?:\([^()\s]{1,8}\))*)\s*$")
+_PRONG_ID = re.compile(r"prong-\d{1,2}$")
+
+
+def prongs_of(cat):
+    """K377c: a category's prongs (Matter of Dhanasar) as [(id, label)] in the file's order. `prongs.items` holds
+    {id, label}; a file written before K377c names them in `prongs.labels` (bare strings, GB-U3) - read as
+    prong-1..prong-N in their order: the ids a section's «argues» and `aao find` already use stay what they were."""
+    pr = cat.get("prongs") if isinstance(cat, dict) and isinstance(cat.get("prongs"), dict) else {}
+    if isinstance(pr.get("items"), list):
+        return [(it.get("id"), it.get("label")) for it in pr["items"] if isinstance(it, dict)]
+    return [("prong-%d" % k, lab) for k, lab in enumerate(pr.get("labels") or (), 1)]
 
 
 def directory():
@@ -160,11 +172,19 @@ def problems(cat, packs=None):
     pr = cat.get("prongs")
     if bool(cat.get("base")) != bool(pr):
         out.append("base and prongs go together (the national interest waiver)")
-    if pr and (not isinstance(pr, dict) or not pr.get("decision") or not isinstance(pr.get("labels"), list)):
-        out.append("prongs: {decision, guide, labels}")
+    if pr and (not isinstance(pr, dict) or not pr.get("decision")
+               or isinstance(pr.get("items"), list) == isinstance(pr.get("labels"), list)):
+        out.append("prongs: {decision, guide, items} - items a list of {id, label} (labels, the bare names of a file "
+                   "written before K377c, never beside items)")
+    elif pr:
+        got = prongs_of(cat)
+        pids = [i for i, _l in got]
+        if not got or len(set(pids)) != len(pids) or any(not isinstance(i, str) or not _PRONG_ID.match(i)
+                                                         for i in pids):
+            out.append("prongs: each item {id, label} has its own id prong-N - the id a section's «argues» names")
     names = [lab for _g, lab, _a in items(cat)]
     if isinstance(pr, dict):
-        names += list(pr.get("labels") or [])
+        names += [lab for _i, lab in prongs_of(cat)]
     for lab in names:
         if not isinstance(lab, str) or len(lab.split()) > LABEL_WORDS:
             out.append("label %r is over %d words - a label names, it does not state" % (lab, LABEL_WORDS))
@@ -372,7 +392,8 @@ def _print_rows(cat, rows):
         if r["detail"]:
             print("    %-15s %s" % ("", r["detail"]))
     if cat.get("prongs"):
-        print("\n  the three prongs (%s): %s" % (cat["prongs"]["decision"]["label"], "; ".join(cat["prongs"]["labels"])))
+        print("\n  the three prongs (%s): %s" % (cat["prongs"]["decision"]["label"],
+                                                 "; ".join("%s %s" % (i, lab) for i, lab in prongs_of(cat))))
     if cat.get("no_comparable"):
         print("\n  no comparable evidence: %s" % cat["no_comparable"])
     n = {s: sum(1 for r in rows if r["state"] == s) for s in STATES}

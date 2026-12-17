@@ -89,8 +89,9 @@ def ids(cat):
         out.append(("comparable", "comparable", label(cat.get("comparable"), "Comparable evidence"),
                     addrs(cat.get("comparable"))))
     paddr = addrs([pr.get("decision")]) + addrs(pr.get("guide"))
-    for k, lab in enumerate(pr.get("labels") or (), 1):
-        out.append(("prong-%d" % k, "prongs", lab, paddr))
+    from .petitions import prongs_of               # K377c: the prongs' ids from the data (GB-U3), old files by order
+    for pid, lab in prongs_of(cat):
+        out.append((pid, "prongs", lab, paddr))
     if addrs(cat.get("final_merits")):
         out.append(("final-merits", "final_merits", label(cat.get("final_merits"), "Final merits"),
                     addrs(cat.get("final_merits"))))

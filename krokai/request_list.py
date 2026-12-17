@@ -134,6 +134,8 @@ def _named_docs(kit, anchor, slots):
         d = kd.get(did)
         what = ("%s - %s" % (d["label"], d["form"]) if d.get("form") else d["label"]) if d else (
             "%s (not a document of the intake kit)" % did)
+        if d and d.get("rule"):
+            what += " (rule: %s)" % d["rule"]     # K377c: an NIW experience letter's contents rest on 204.5(g)(1)
         return "for each %s: %s" % (per, what) if per else what
     out = [one(x) for x in anchor.get("proof") or ()]
     for o in slots:
