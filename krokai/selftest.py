@@ -32275,7 +32275,8 @@ def suite_k377p2_rest_and_proof(tmp):
             in rtext and "linked, not taken in" in state, (state, out_r[-200:])))
 
     def _agents():
-        t = io.open(os.path.join(repo, "AGENTS.md"), encoding="utf-8").read()
+        # the installed copy has no clone around it: AGENTS.md is the package's data file (CI's installed legs)
+        t = io.open(data_file("AGENTS.md"), encoding="utf-8").read()
         para = t[t.find("facts add --exhibit"):t.find("facts import <table>")]
         return all(w in para for w in ("--slot <criterion>/<slot>", "--set <key>=<value>", "[--for F-n]",
                                        "agents --petition <category> --criterion <id>")), para[-400:]
