@@ -13,6 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The client data card: `krokai card`** (K391c). Each field of the client's data - names, birth, a passport's
+  name / number / last day, a job's employer / start / end - with every occurrence the matter holds side by side: the
+  questionnaire's answers (the intake kit's «card» keys; revision 6 adds them to the passport and job blocks and spells
+  every id with hyphens) and the facts bound with `facts add --card <field> --card-from <words> [--card-to <words>]`,
+  a span INSIDE the fact's slice, never typed. Each pair's relation is named - same, same-after-case, compatible,
+  differs, leading-zeros, depends-on-reading, cross-script, not-compared - and krokai chooses no value: no
+  transliteration, no folding beyond case, no canonical key. A difference never moves the exit code or `close
+  --filing`; exit 1 is a binding krokai cannot trust (an unknown field, a span off its slice, a fact sliced from other
+  bytes than the evidence record's), 2 nothing to compare, 4 a bound file gone. A picture exhibit is coverage. `next`
+  and `close` gain step [15] (counts only); `--json` prints the card, nothing is stored. Filled forms come next.
 - **The request list sets the team's own day and number beside a line, and the client's language under it** (K411b).
   `casefile.json` «request_checks» - `{"passport": {"valid_through": "2027-06-30", "note": "<why>"}, "niw-letters":
   {"at_least": 5}}` - is the team's, never krokai's: `krokai requests` sets the day beside the questionnaire answers

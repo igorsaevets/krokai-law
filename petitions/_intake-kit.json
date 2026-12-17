@@ -1,7 +1,7 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 5,
+ "revision": 6,
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
  "documents": [
@@ -122,16 +122,16 @@
    "id": "identity",
    "title": "Name, birth, citizenship",
    "items": [
-    {"id": "name-latin", "type": "text", "required": true, "verbatim": true, "card": "name.latin", "proof": ["passport"],
+    {"id": "name-latin", "type": "text", "required": true, "verbatim": true, "card": "name-latin", "proof": ["passport"],
      "ask": "Your full name in Latin letters, exactly as your international passport prints it."},
-    {"id": "name-native", "type": "text", "required": true, "verbatim": true, "card": "name.native",
+    {"id": "name-native", "type": "text", "required": true, "verbatim": true, "card": "name-native",
      "proof": ["internal-passport", "birth-certificate"], "why": "8 C.F.R. § 103.2(a)(5)",
      "ask": "Your full name in your native script, exactly as your internal passport or birth certificate prints it - every part, the patronymic too."},
-    {"id": "name-other", "type": "text", "verbatim": true, "card": "name.other",
+    {"id": "name-other", "type": "text", "verbatim": true, "card": "name-other",
      "ask": "Every other name or spelling you have used or that a document prints: an earlier surname, another transliteration, the spelling in your diplomas or publications - and where each one appears."},
-    {"id": "birth-date", "type": "date", "past": true, "required": true, "card": "birth.date",
+    {"id": "birth-date", "type": "date", "past": true, "required": true, "card": "birth-date",
      "proof": ["passport", "birth-certificate"], "ask": "Your date of birth."},
-    {"id": "birth-place", "type": "text", "required": true, "verbatim": true, "card": "birth.place",
+    {"id": "birth-place", "type": "text", "required": true, "verbatim": true, "card": "birth-place",
      "proof": ["birth-certificate"], "ask": "The city and country of your birth, as your birth certificate names them."},
     {"id": "citizenship", "type": "text", "required": true, "card": "citizenship", "proof": ["passport"],
      "ask": "Every country whose citizen you are now, and any country whose citizen you were before."},
@@ -144,7 +144,7 @@
    "id": "contact",
    "title": "Addresses and contacts",
    "items": [
-    {"id": "address-now", "type": "text", "required": true, "card": "address.now",
+    {"id": "address-now", "type": "text", "required": true, "card": "address-now",
      "ask": "Your home address now: street, building, apartment, city, postal code, country."},
     {"id": "address-mail", "type": "text", "ask": "Your mailing address, if it is not your home address."},
     {"id": "phone", "type": "text", "required": true, "ask": "Your phone number, with the country code."},
@@ -185,10 +185,10 @@
     {"group": "passport", "entry": "Passport", "required": true, "ask": "Every passport you hold or held.",
      "fields": [
       {"id": "country", "type": "text", "required": true, "proof": ["passport"], "ask": "The country that issued it."},
-      {"id": "number", "type": "text", "required": true, "ask": "Its number."},
+      {"id": "number", "card": "passport-number", "type": "text", "required": true, "ask": "Its number."},
       {"id": "issued", "type": "date", "past": true, "required": true, "ask": "The day it was issued."},
-      {"id": "expires", "type": "date", "after": "issued", "required": true, "ask": "The day it expires."},
-      {"id": "name", "type": "text", "verbatim": true, "ask": "Your name exactly as this passport prints it, if it differs from the name above."}
+      {"id": "expires", "card": "passport-expires", "type": "date", "after": "issued", "required": true, "ask": "The day it expires."},
+      {"id": "name", "card": "passport-name", "type": "text", "verbatim": true, "ask": "Your name exactly as this passport prints it, if it differs from the name above."}
      ]}
    ]
   },
@@ -248,11 +248,11 @@
    "items": [
     {"group": "work", "entry": "Job", "required": true, "ask": "Every job, the newest first.",
      "fields": [
-      {"id": "employer", "type": "text", "verbatim": true, "required": true, "proof": ["employer-letter"], "ask": "The employer, as it names itself in its documents."},
+      {"id": "employer", "card": "work-employer", "type": "text", "verbatim": true, "required": true, "proof": ["employer-letter"], "ask": "The employer, as it names itself in its documents."},
       {"id": "place", "type": "text", "required": true, "ask": "The city and country."},
       {"id": "title", "type": "text", "verbatim": true, "required": true, "ask": "Your job title, as the employer's documents write it."},
-      {"id": "start", "type": "date", "past": true, "required": true, "proof": ["employer-letter", "cv"], "ask": "When you started."},
-      {"id": "end", "type": "date", "past": true, "ongoing": true, "after": "start", "required": true, "ask": "When you left (present if you work there now)."},
+      {"id": "start", "card": "work-start", "type": "date", "past": true, "required": true, "proof": ["employer-letter", "cv"], "ask": "When you started."},
+      {"id": "end", "card": "work-end", "type": "date", "past": true, "ongoing": true, "after": "start", "required": true, "ask": "When you left (present if you work there now)."},
       {"id": "duties", "type": "text", "verbatim": true, "ask": "What you did there, in your own words."}
      ]}
    ]

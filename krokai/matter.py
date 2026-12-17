@@ -72,6 +72,7 @@ STEPS = (
     (13, "intake.questionnaire", "intake", ("client", "attorney"), "questionnaire", "questionnaire.state"),
     (14, "intake.requests", "intake", ("team",), "request list", "request_list.state"),
     (12, "intake.evidence", "intake", ("team",), "evidence record", "evidence.scan"),
+    (15, "intake.card", "intake", ("team",), "client data card", "card.build"),
     (2, "law.index", "law", ("agent",), "library index", "library.orphans"),
     (3, "law.sidecars", "law", ("agent",), "PDF sidecars", "corpus.walk"),
     (10, "law.dates", "law", ("agent",), "law dates", "dates.close_line"),
@@ -93,6 +94,7 @@ COMMANDS = (
     ("init", "setup"), ("install-hooks", "setup"), ("doctor", "setup"), ("keys", "setup"), ("packs", "setup"),
     ("agents", "setup"), ("upgrade", "setup"), ("selftest", "setup"), ("mutate", "setup"),
     ("evidence", "intake"), ("questionnaire", "intake"), ("requests", "intake"), ("capture", "intake"),
+    ("card", "intake"),
     ("fetch", "law"), ("intake", "law"), ("fetch-precedent", "law"), ("fetch-aao", "law"), ("aao", "law"),
     ("library", "law"), ("sidecar", "law"), ("scan-pdfs", "law"), ("fix-pdf", "law"), ("fix-pdfs", "law"),
     ("dates", "law"), ("research", "law"), ("bank", "law"),
@@ -692,6 +694,49 @@ def close_steps(cfg, filing=False, pr=print):
         S("\n[14] request list: could not be read (%s)  %s" % (type(exc).__name__, "🔴" if filing else "🟡"))
         if filing:
             S.gate()
+
+    # [15] K391c: the client data card (`krokai card`) - counts and field ids only, never a value (K391b D11, D13). A
+    # difference is a line for a person (🟡), never a gate, under any profile (D10: a red there is what makes an agent
+    # «correct» a source or an answer until the line goes); a binding krokai cannot trust (`card` exit 1) is [12]'s
+    # rule - gated under the filing profile, named under the default. A matter with no card input reads «absent».
+    S.begin(15)
+    try:
+        from . import card as C
+        rep = C.build(cfg)
+        sm, code = rep["summary"], rep["exit"]
+        if not sm["occurrences"] and code in (0, 2):
+            S.absent()                              # K416: no card answer, no bound fact
+            S("\n[15] client data card: nothing to compare yet - no answer to a card question, no fact bound to a "
+              "card field  OK")
+        elif code == 1:
+            S.count(len(rep["defects"]))
+            S("\n[15] client data card: %d binding(s) krokai cannot trust  %s"
+              % (len(rep["defects"]), "🔴" if filing else "🟡"))
+            S("      `krokai card` names each - a field it does not know, a span off its slice, a fact sliced from "
+              "other bytes than the evidence record's%s" % ("" if filing else " - `close --filing` gates on it"))
+            S.who(["agent"])
+            if filing:
+                S.gate()
+        elif code in (3, 4):
+            n = len(rep["unread"]) + len(rep["missing"])
+            S.count(n)
+            S("\n[15] client data card: %d bound file(s) gone or unreadable - `krokai card` names each  🟡" % n)
+            S.who(["team"])
+        elif code == 2:
+            S("\n[15] client data card: compared 0 of %d field(s) - each holds one occurrence; `krokai facts add ... "
+              "--card <field> --card-from <words>` binds a document's words to a field  🟡" % sm["fields"])
+            S.who(["agent"])
+        elif sm["to_read"]:
+            S.count(sm["to_read"])
+            S("\n[15] client data card: compared %d of %d field(s), %d to read - `krokai card` sets each beside its "
+              "sources; a person decides, never by editing a source or an answer  🟡"
+              % (sm["compared"], sm["fields"], sm["to_read"]))
+            S.who(["team"])
+        else:
+            S("\n[15] client data card: compared %d of %d field(s), no difference among them  OK"
+              % (sm["compared"], sm["fields"]))
+    except Exception as exc:                                          # noqa: BLE001
+        S("\n[15] client data card: could not be read (%s)  🟡" % type(exc).__name__)
 
     info["category"] = cat_id
     return not any(s["gated"] for s in S.steps), clean, info, S.steps

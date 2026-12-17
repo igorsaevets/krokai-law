@@ -29447,7 +29447,8 @@ def suite_k185_operator_edge(tmp):
 # K359 (2026-12-14): EOIR's list as data (`eoir_index`: the index, the names, a decision's own number) moved out of
 # `eoir` into the primitives - `citations` binds a decision's file by the «Interim Decision #N» it prints through it.
 IMPORT_LAYERS = (
-    ("primitives", ("__init__", "_datadir", "agent_rules", "citations", "config", "display", "eoir_index", "held", "layout",
+    ("primitives", ("__init__", "_datadir", "agent_rules", "cardfields", "citations", "config", "display", "eoir_index",
+                    "held", "layout",
                     "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
@@ -29461,7 +29462,7 @@ IMPORT_LAYERS = (
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "aao_index", "cli", "criteria", "criteria_map", "matter", "protocol",
+    ("commands", ("__main__", "aao_index", "card", "cli", "criteria", "criteria_map", "matter", "protocol",
                   "questionnaire", "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
@@ -32591,9 +32592,9 @@ def suite_k377c_niw_slots(tmp):
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH]
                 and any("8 C.F.R. § 204.5(g)(1)" in d and "full-time" in d for d in exp["docs"])
                 and set(rules.values()) == {"6 USCIS-PM F.5(D)(3)"} and not [i for i in eb if i.startswith("niw-")]
-                and kit["revision"] == 5), (ids, exp["docs"], rules)
+                and kit["revision"] >= 5), (ids, exp["docs"], rules)       # K391c: revision 6 added card keys
     chk("k377c request list: NIW's five prong documents and one line per criterion slot, the experience letters' "
-        "contents with their rule (204.5(g)(1)); none of them in an EB-1A or O-1A list; kit revision 5", _requests)
+        "contents with their rule (204.5(g)(1)); none of them in an EB-1A or O-1A list; kit revision 5 or later", _requests)
 
     def _cli():
         import json
@@ -34359,6 +34360,255 @@ def suite_k403_exhibit_ids(tmp):
        [p for p, e in rec.items() if e == "A-1" and os.path.normcase(p) == os.path.normcase(moved)], repr(rec))
 
 
+def suite_k391c_client_card(tmp):
+    """K391c (2026-12-17): the client data card - each field of the client's data with every occurrence the matter
+    holds (the questionnaire's answers, the facts bound with `facts add --card`), side by side, each pair's relation
+    named; krokai chooses no value. A document value is a span INSIDE a fact's slice, never typed; a difference never
+    moves the exit code or `close --filing`; a binding krokai cannot trust (an unknown field, a span off its slice, a
+    fact sliced from other bytes than the evidence record's) is exit 1. Every name and number here is invented."""
+    import contextlib
+    import json
+    import subprocess as _sp
+    from krokai import bank_add as BA
+    from krokai import card as C
+    from krokai import cardfields as CF
+    from krokai import matter as MT
+    from krokai import questionnaire as Q
+    from krokai.config import load
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text, mode="w"):
+        p = os.path.join(m, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if isinstance(text, bytes):
+            with open(p, "wb") as fh:
+                fh.write(text)
+        else:
+            with io.open(p, mode, encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+        return p
+
+    def card(m, field=None):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = C.run(load(m), field=field)
+        return rc, buf.getvalue()
+
+    def matter(name, questionnaire=True):
+        m = os.path.join(tmp, "k391c", name)
+        w(m, "casefile.json", json.dumps({"sources": ["law"], "drafts": [{"tier": "A", "label": "filed",
+                                                                          "path": "case"}],
+                                          "citation_packs": ["us-federal"], "exhibits": ["exhibits"],
+                                          "fact_bank": "facts/FACT-BANK.md"}))
+        w(m, "exhibits/client-documents/A-1 passport.txt", "PASSPORT\nSurname\nZARVELOV\nGiven names\nTEMIR\n"
+          "Date of birth\n14 MAR 1985\nNo. X0042\n")
+        w(m, "exhibits/translations/B-1 diploma EN.txt", "DIPLOMA\nThis diploma is awarded to ZARVELOFF TEMIR, who "
+          "completed the program.\n")
+        w(m, "exhibits/letters/C-1 letter.txt", "Temir Zarvelov has worked at Quillmere Labs LLC since September 1, "
+          "2016. He leads a group.\n")
+        w(m, "exhibits/client-documents/C-2 cv.txt", "Experience\nSeptember 2015 - present: Engineer, Quillmere Labs "
+          "LLC.\n")
+        w(m, "exhibits/client-documents/A-2 passport scan.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 16)
+        if questionnaire:
+            w(m, "client/QUESTIONNAIRE.md", "# Client questionnaire\n\nkrokai client questionnaire · intake kit "
+              "revision 6 · category eb1a\n\n[session S1] spoke: client · typed: staff · channel: video · on: "
+              "2026-12-10 · language: ru\n\n"
+              + "".join("[answer %s]\n%s\n[end %s]\nby: S1\n\n" % (k, v, k) for k, v in (
+                  ("name-latin", "ZARVELOV TEMIR"), ("name-other", "ZARVELOFF TEMIR - the diploma"),
+                  ("birth-date", "1985-03-14"), ("passport-1-number", "X0042"), ("work-1-start", "2015-09"),
+                  ("phone", "not a card field"))))
+        rc, out = run("evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--received",
+                      "2026-12-10", "--apply", "--dir", m)
+        return m, rc, out
+
+    def bind(m, eid, a, b, *extra):
+        return run("facts", "add", "--exhibit", eid, "--from", a, "--to", b, *extra, "--apply", "--dir", m)
+
+    # -------------------------------------------------------------------------------- the registry and the kit
+    kit = Q.load_kit()
+    cards = [it["card"] for s in kit["sections"] for it in s["items"] if "card" in it]
+    gcards = [f["card"] for s in kit["sections"] for it in s["items"] for f in it.get("fields") or () if "card" in f]
+    ok("k391c kit revision 6: every card key is a field of the closed registry, hyphens only - 8 answers and the "
+       "passport and job blocks' name / number / expires / employer / start / end",
+       kit["revision"] >= 6 and len(cards) == 8 and len(gcards) == 6 and all(c in CF.KIND for c in cards + gcards)
+       and not [c for c in cards + gcards if "." in c] and not Q.kit_problems(kit), (cards, gcards))
+    bad = json.loads(json.dumps(kit))
+    bad["sections"][1]["items"][0]["card"] = "name.latin"
+    ok("k391c kit: a dotted (or unknown) card key is a kit problem", any("«card» «name.latin»" in x
+                                                                         for x in Q.kit_problems(bad)),
+       Q.kit_problems(bad))
+    ok("k391c registry: a group field names its entry - work-2-start reads, work-start alone does not",
+       CF.parse_id("work-2-start") == ("work-start", "work", 2) and CF.parse_id("work-start") is None
+       and CF.parse_id("name-family") == ("name-family", None, None) and CF.parse_id("name.family") is None)
+
+    # -------------------------------------------------------------------------------- the span inside a slice
+    span, why = CF.locate("Surname ZARVELOV Given TEMIR", "ZARVELOV")
+    span2, why2 = CF.locate("TEMIR and TEMIR", "TEMIR")
+    span3, why3 = CF.locate("since September 1, 2016 and 2016", "September", "2016", 1)
+    printed = []
+    got_ba = BA._slice("Surname ZARVELOV Given", "ZARVELOV", "ZARVELOV", None, printed.append)
+    ok("k391c span: one word is its own span when it stands once (bank add's slicer refuses the same word as both "
+       "anchors - why the card has its own locator); twice is refused; --card-to + --card-to-nth pick the end",
+       span == (8, 16) and span2 is None and "2 times" in why2 and span3 == (6, 23) and got_ba[0] is None,
+       (span, why2, span3, got_ba, printed[:1]))
+
+    # -------------------------------------------------------------------------------- facts add --card
+    m, rc0, out0 = matter("m")
+    rc1, out1 = bind(m, "A-1", "Surname", "ZARVELOV", "--card", "name-family", "--card-from", "ZARVELOV")
+    bank = os.path.join(m, "facts", "FACT-BANK.md")
+    with io.open(bank, encoding="utf-8") as fh:
+        btxt = fh.read()
+    ok("k391c facts add --card: the entry keeps the slice and adds «Card» and «Card span»; the recorded command "
+       "binds it again",
+       rc0 == 0 and rc1 == 0 and "- Card: name-family\n- Card span: 8-16\n" in btxt and "> Surname ZARVELOV" in btxt
+       and '--card name-family --card-from "ZARVELOV"' in btxt, out0[-300:] + out1[-500:])
+    rcs = [bind(m, "A-1", "Surname", "ZARVELOV", *x)[0] for x in (
+        ("--card", "name-famly", "--card-from", "ZARVELOV"), ("--card-from", "ZARVELOV"),
+        ("--card", "work-start", "--card-from", "ZARVELOV"), ("--card", "name-family"))]
+    rc_miss, out_miss = bind(m, "A-1", "Surname", "ZARVELOV", "--card", "name-family", "--card-from", "ZARVELOFF")
+    ok("k391c facts add --card refusals: an unknown field, a group field without its entry, --card-from without "
+       "--card, --card without --card-from (2); a value not in the slice (3) - nothing written",
+       rcs == [2, 2, 2, 2] and rc_miss == 3 and "is not in the slice" in out_miss
+       and btxt == io.open(bank, encoding="utf-8").read(), (rcs, rc_miss, out_miss[-300:]))
+    rc_p, out_p = bind(m, "C-1", "Temir Zarvelov", "2016.")
+    ok("k391c facts add without --card: no card line printed or written (byte-identical to before K391c)",
+       rc_p == 0 and "card" not in out_p.lower().replace("discard", "")
+       and "Card" not in io.open(bank, encoding="utf-8").read().split("### F-002")[1], out_p[-400:])
+
+    # -------------------------------------------------------------------------------- the card
+    for x in (("B-1", "awarded to", "TEMIR", "--card", "name-family", "--card-from", "ZARVELOFF"),
+              ("C-2", "September 2015", "LLC.", "--card", "work-1-start", "--card-from", "September 2015"),
+              ("C-1", "Temir Zarvelov", "2016.", "--card", "work-1-start", "--card-from", "September",
+               "--card-to", "2016"),
+              ("A-1", "Date of birth", "1985", "--card", "birth-date", "--card-from", "14 MAR 1985"),
+              ("A-1", "No.", "X0042", "--card", "passport-1-number", "--card-from", "X0042")):
+        bind(m, *x)
+    rc, out = card(m)
+    rep = C.build(load(m))
+    rows = {r["field"]: r for r in rep["fields"]}
+    rel = lambda f: [p["relation"] for p in rows[f]["pairs"]]                          # noqa: E731
+    ok("k391c card: the passport's ZARVELOV and the diploma translation's ZARVELOFF differ, the name-other answer "
+       "noted; the CV's start agrees with the answer, the letter's differs; the birth date agrees; exit 0",
+       rc == 0 and rel("name-family") == ["differs"] and rel("work-1-start") == ["same", "differs", "differs"]
+       and rel("birth-date") == ["same"] and "ZARVELOFF» also stands in the client's name-other answer" in out
+       and "typed by staff, session S1, language ru" in out and rows["name-family"]["state"] == "to-read",
+       out[:2500])
+    ok("k391c card head: «compared N of M» and «krokai chose no value» in the first 2 000 characters, the decision "
+       "line last; the picture exhibit is coverage, never a value; a non-card answer is not read",
+       out.index("compared 4 of") < 2000 and out.index("krokai chose no value") < 2000
+       and out.rstrip().splitlines()[-1].startswith("card: compared 4 of") and "A-2 exhibits/client-documents/A-2 "
+       "passport scan.png" in out and "phone" not in rows and "not a card field" not in out, out[-1500:])
+    ok("k391c privacy: a passport number reads as its last four characters on the console, whole in the JSON",
+       "«…0042»" in out and "«X0042»" not in out and any(o["raw"] == "X0042" for o in rep["occurrences"]),
+       out[-1200:])
+    js = json.dumps(rep, ensure_ascii=False)
+    ok("k391c --json: no canonical, preferred, correct, winner, best, primary or decision key anywhere",
+       not [k for k in json.loads(js) if k in ("decision", "canonical")]
+       and not re.findall(r'"(canonical|preferred|correct|winner|best|primary|decision)"\s*:', js), js[:300])
+    st = {s["n"]: s for s in MT.close_steps(load(m), filing=True, pr=lambda *a: None)[3]}
+    ok("k391c close --filing: a difference never gates step [15]; the line names the count only, never a value",
+       not st[15]["gated"] and any("2 to read" in ln for ln in st[15]["lines"])
+       and not [ln for ln in st[15]["lines"] if "ZARVEL" in ln], st[15])
+    rc_v, out_v = run("card", "--value", "ZARVELOV", "--dir", m)
+    ok("k391c no value route: `card --value` (or --set, --correct ...) is refused with the slicing route",
+       rc_v == 2 and "krokai takes no value here" in out_v, out_v[-300:])
+
+    # -------------------------------------------------------------------------------- bindings krokai cannot trust
+    def edited(old, new):
+        with io.open(bank, encoding="utf-8", newline="") as fh:
+            t = fh.read()
+        with io.open(bank, "w", encoding="utf-8", newline="") as fh:
+            fh.write(t.replace(old, new, 1))
+        return t
+    keep = edited("- Card span: 8-16", "- Card span: 8-999")
+    rc_s, out_s = card(m)
+    with io.open(bank, "w", encoding="utf-8", newline="") as fh:
+        fh.write(keep.replace("- Card: name-family\n- Card span: 8-16", "- Card: name-famly\n- Card span: 8-16", 1))
+    rc_u, out_u = card(m)
+    with io.open(bank, "w", encoding="utf-8", newline="") as fh:
+        fh.write(keep)
+    k = keep.index("- sha256: ", keep.index("### F-001")) + 10
+    with io.open(bank, "w", encoding="utf-8", newline="") as fh:
+        fh.write(keep[:k] + "0" * 64 + keep[k + 64:])
+    rc_t, out_t = card(m)
+    st_t = {s["n"]: s for s in MT.close_steps(load(m), filing=True, pr=lambda *a: None)[3]}
+    with io.open(bank, "w", encoding="utf-8", newline="") as fh:
+        fh.write(keep)
+    ok("k391c exit 1: a span off its slice, a field the card does not know (listed under its raw tag), a fact sliced "
+       "from other bytes than the evidence record's (stale) - and only that gates [15] under the filing profile",
+       rc_s == 1 and "is not inside its slice" in out_s and rc_u == 1 and "binds «name-famly»" in out_u
+       and rc_t == 1 and "other than the evidence record's" in out_t and st_t[15]["gated"],
+       (rc_s, rc_u, rc_t, out_t[-600:]))
+    os.rename(os.path.join(m, "exhibits", "letters", "C-1 letter.txt"), os.path.join(m, "C-1 letter.txt"))
+    rc_g, out_g = card(m)
+    os.rename(os.path.join(m, "C-1 letter.txt"), os.path.join(m, "exhibits", "letters", "C-1 letter.txt"))
+    ok("k391c exit 4: a bound exhibit file gone is named, not compared", rc_g == 4 and "BOUND FILE GONE" in out_g,
+       out_g[-500:])
+
+    # -------------------------------------------------------------------------------- nothing to compare
+    o, _rc, _out = matter("old", questionnaire=False)
+    rc_o, out_o = card(o)
+    nxt = MT.state(load(o))
+    item = [it for it in nxt["items"] if it["id"] == "intake.card"]
+    ok("k391c an old matter (no questionnaire, nothing bound): exit 2 with what it lacks; `next` reads the step "
+       "«absent»", rc_o == 2 and "NOTHING COMPARED: no answer to a card question" in out_o
+       and item and item[0]["state"] == "absent", (out_o[:900], item))
+
+    # -------------------------------------------------------------------------------- relations
+    A = lambda raw, kind="name": {"raw": raw, "kind": kind, "readings": (C.doc_readings(raw) if kind == "date"
+                                                                         else None)}  # noqa: E731
+    R = lambda kind, a, b: C.relation(kind, A(a, kind), A(b, kind))                     # noqa: E731
+    ok("k391c names: no fold beyond case (José is not Jose), a case-only difference is its own relation, another "
+       "script is never compared",
+       R("name", "José", "Jose") == "differs" and R("name", "ZARVELOV", "Zarvelov") == "same-after-case"
+       and R("name", "ZARVELOV", "ЗАРВЕЛОВ") == "cross-script" and C.namekey(" ÁB  c ") == "áb c")
+    mixed = C.scripts("ZARVELОV") == {"LATIN", "CYRILLIC"}
+    ok("k391c dates: «2015» and «September 2015» compatible, «2015-09» and it the same, 01.02.2016 read both ways, "
+       "13.02.2016 one way, a two-digit year no reading; numbers: leading zeros named; a mixed-script value seen",
+       R("date", "2015", "September 2015") == "compatible" and C.relation("date", {"readings": [(2015, 9)]},
+                                                                           A("September 2015", "date")) == "same"
+       and len(C.doc_readings("01.02.2016")) == 2 and C.doc_readings("13.02.2016") == [(2016, 2, 13)]
+       and C.doc_readings("1/2/16") == [] and R("date", "01.02.2016", "2016-02-01") == "depends-on-reading"
+       and R("number", "0042", "42") == "leading-zeros" and mixed,
+       (C.doc_readings("01.02.2016"), R("date", "01.02.2016", "2016-02-01")))
+    vals = {"name": ["ZARVELOV", "Zarvelov", "ЗАРВЕЛОВ", "", "José", "ZARVELОV", "  "],
+            "date": ["2015", "September 2015", "01.02.2016", "1/2/16", "present", "February 31, 2016", "may 2015",
+                     "2016-02-01", "", "14 MAR 1985"],
+            "number": ["0042", "42", "X0042", "", "--"], "text": ["Quillmere Labs LLC", "Quillmere Labs, Inc.", ""]}
+    got, boom = set(), []
+    for kind, vs in vals.items():
+        for a in vs:
+            for b in vs:
+                try:
+                    r = R(kind, a, b)
+                    got.add(r)
+                    if r not in C.RELATIONS:
+                        boom.append((kind, a, b, r))
+                except Exception as exc:                                             # noqa: BLE001
+                    boom.append((kind, a, b, type(exc).__name__))
+    ok("k391c property: every pair of every kind yields exactly one relation of the closed list and never raises",
+       not boom and got <= set(C.RELATIONS), boom[:5])
+    src = "".join(io.open(os.path.join(root, "krokai", f), encoding="utf-8").read() for f in ("card.py",
+                                                                                               "cardfields.py"))
+    ok("k391c no transliteration: not one Cyrillic letter in the card's modules (no map from one script to another)",
+       not re.search("[Ѐ-ӿ]", src))
+    from krokai import evidence as EV
+    live = {EV._key("exhibits/translations/x.txt", m): {"event": "derive", "kind": "translation",
+                                                        "of_path": "exhibits/client-documents/x ru.txt",
+                                                        "certificate": "exhibits/translations/cert.pdf"}}
+    ok("k391c translations: a derived translation names its original and certificate; a file under translations/ "
+       "with no derive line says no original is linked",
+       "derived from exhibits/client-documents/x ru.txt; certificate recorded" in C._via(
+           {"file": "exhibits/translations/x.txt"}, live, m)
+       and "no original linked" in C._via({"file": "exhibits/translations/y.txt"}, {}, m))
+
+
 def suite_k411b_team_checks(tmp):
     """K411b (2026-12-17): the team's own checks and the client's language, both in casefile.json. «request_checks»
     sets, per request line, a day (`valid_through`, compared with the questionnaire answers that give the document's own
@@ -34756,9 +35006,9 @@ def suite_k401_next(tmp):
     rc_a, pa = nxt(a)
     ia = pa.get("items") or []
     chk("k401 next --json: exit 0, «schema» 1, its reference `krokai agents --next-json`, judged as `close --filing` "
-        "(«profile» filing); one item per `close` step 1..14, each with every key and the function it reads («from»)",
+        "(«profile» filing); one item per `close` step 1..15, each with every key and the function it reads («from»)",
         lambda: (rc_a == 0 and pa.get("schema") == 1 and pa.get("reference") == "krokai agents --next-json"
-                 and pa.get("profile") == "filing" and sorted(it.get("step") for it in ia) == list(range(1, 15))
+                 and pa.get("profile") == "filing" and sorted(it.get("step") for it in ia) == list(range(1, 16))
                  and all(KEYS <= set(it) for it in ia)
                  and all(_re.match(r"^[a-z_]+\.[A-Za-z_]+$", it.get("from") or "") for it in ia),
                  "rc %s keys %s steps %s" % (rc_a, sorted(pa)[:12], [it.get("step") for it in ia])))
@@ -34770,9 +35020,9 @@ def suite_k401_next(tmp):
     chk("k401 next and close --filing agree on a fresh matter: `close --filing` exits 1 exactly when an item blocks "
         "filing, and each blocking step's lines in `close --filing` read 🔴 - no other step does", lambda: agree(a))
     rc_ca, out_ca, _e = kro(a, "close", "--filing")
-    chk("k401 close: its steps print once each, in its own order [1] .. [14] - the body moved out of cli.py unchanged, "
+    chk("k401 close: its steps print once each, in its own order [1] .. [15] - the body moved out of cli.py unchanged, "
         "[13] the questionnaire and [14] the request list added before the last line",
-        lambda: ([int(m) for m in _re.findall(r"^\[(\d+)\] ", out_ca, flags=_re.M)] == list(range(1, 15)),
+        lambda: ([int(m) for m in _re.findall(r"^\[(\d+)\] ", out_ca, flags=_re.M)] == list(range(1, 16)),     # K391c: [15] the card
                  str(_re.findall(r"^\[(\d+)\] ", out_ca, flags=_re.M))))
     rc_t, out_t, _e = kro(a, "next")
     nb = pa.get("blocks_filing")
@@ -35089,11 +35339,11 @@ def suite_k416_next_enums(tmp):
     kro0("init", a, "--no-claude-md")
     rc_a, pa = nxt(a)
     st = states(pa)
-    gone = {1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 14}
-    chk("k416 next --json: on a fresh matter the twelve steps with nothing in the matter read «absent», never «done»; "
+    gone = {1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15}           # K391c: [15] the card
+    chk("k416 next --json: on a fresh matter the thirteen steps with nothing in the matter read «absent», never «done»; "
         "the outbound gate (the installation) reads «done», `check` «open» - and the top counts add up",
         lambda: (rc_a == 0 and {n for n, s in st.items() if s == "absent"} == gone and st.get(4) == "done"
-                 and st.get(9) == "open" and pa.get("absent") == 12 and pa.get("done") == 1 and pa.get("open") == 1
+                 and st.get(9) == "open" and pa.get("absent") == 13 and pa.get("done") == 1 and pa.get("open") == 1
                  and pa.get("absent") + pa.get("done") + pa.get("open") == len(pa.get("items") or []), str(st)))
     rc_ta, out_ta, _e = kro(a, "next")
     lines_ta = out_ta.splitlines()
@@ -35101,7 +35351,7 @@ def suite_k416_next_enums(tmp):
     nothing = [ln for ln in lines_ta if ln.startswith("nothing open (")]
     chk("k416 next: the console lists the absent steps on their own line, «nothing there yet», with the command that "
         "starts one (`krokai petition init <category>`) - and «nothing open» keeps only the steps whose work is there",
-        lambda: (rc_ta == 0 and len(there) == 1 and there[0].startswith("nothing there yet (12)")
+        lambda: (rc_ta == 0 and len(there) == 1 and there[0].startswith("nothing there yet (13)")
                  and "krokai petition init <category>" in there[0] and len(nothing) == 1
                  and nothing[0].startswith("nothing open (1): setup: outbound gate") and len(out_ta) <= 2000,
                  out_ta[-700:]))
@@ -36420,6 +36670,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k392_text_twins(tmp)
         suite_k403_exhibit_ids(tmp)
         suite_k411b_team_checks(tmp)
+        suite_k391c_client_card(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

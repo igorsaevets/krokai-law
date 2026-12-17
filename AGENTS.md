@@ -202,6 +202,17 @@ requests make [--category <id>]
                            read, never a state; «client_language» («ru») prints the kit's
                            words for a missing line in that language, with the note on who
                            made them and whether a person who reads both checked them
+card [--json] [--field <id>]
+                           the client data card: each field of the client's data (names,
+                           birth, a passport's name / number / last day, a job's employer /
+                           start / end) with every occurrence side by side - the
+                           questionnaire's answers and the facts bound with `facts add ...
+                           --card <field> --card-from <words>` (a span inside the slice,
+                           never typed) - each pair's relation named (same, compatible,
+                           differs, cross-script ...). krokai chooses no value; never edit a
+                           source or an answer to make a line go - slice a document or ask
+                           the client. A difference never moves the exit; 1 = a binding to
+                           fix, 2 = nothing to compare
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

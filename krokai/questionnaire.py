@@ -115,6 +115,11 @@ def _q_problems(q, where, docs, sibling_dates=None):
         out.append("%s: «after» names %s, no date field of its group" % (w, q["after"]))
     if q.get("for") is not None and (not isinstance(q["for"], list) or not all(isinstance(c, str) for c in q["for"])):
         out.append("%s: «for» is a list of category ids" % w)
+    if "card" in q:                                    # K391c: a field of the client data card's closed registry
+        from .cardfields import KIND
+        if q["card"] not in KIND:
+            out.append("%s: «card» «%s» is no field of the client data card (krokai/cardfields.py; hyphens, never a "
+                       "dot)" % (w, q["card"]))
     return out
 
 

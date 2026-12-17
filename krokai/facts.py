@@ -443,7 +443,24 @@ def run_add(a, printer=print, cat=None):
     if not nfrom or not nto:
         printer("🔴 --from and --to must both carry words of the exhibit.")
         return 2
-    from . import salary                                            # K271b: a side of a salary comparison
+    card = (getattr(a, "card", None) or "").strip().lower()
+    if card or any(getattr(a, k, None) for k in ("card_from", "card_to", "card_to_nth", "card_zone")):
+        # K391c: the passage also gives a client data card field its value - a span INSIDE the slice, by its own
+        # anchors (cardfields.py says why the field list is closed and the value never typed)
+        from . import cardfields as CF
+        if not card:
+            printer("🔴 --card-from, --card-to, --card-to-nth and --card-zone go with --card <field>.")
+            return 2
+        if not CF.parse_id(card):
+            printer("🔴 --card «%s» is no field of the client data card. The fields:" % card)
+            for ln in CF.listing():
+                printer("     %s" % ln)
+            return 2
+        if not _norm_anchor(getattr(a, "card_from", None)):
+            printer("🔴 --card needs --card-from: the value's own words inside the slice - one word, or the first "
+                    "and (--card-to) the last.")
+            return 2
+    from . import salary                                           # K271b: a side of a salary comparison
     from . import slots                                             # K376: an item / context side of a criterion slot
     slot_side = getattr(a, "side", None) in slots.SIDES
     plan = None
@@ -556,6 +573,20 @@ def run_add(a, printer=print, cat=None):
             if d.get(k):
                 printer("   %-12s %s%s" % (k, d[k], "   🟡 the slice does not say it - the comparison rests on your "
                                                     "word there" if k in miss else ""))
+    card_lines, cspan, card_words = [], None, None
+    if card:
+        from . import cardfields as CF
+        cfrom, cto = _norm_anchor(a.card_from), _norm_anchor(getattr(a, "card_to", None))
+        cspan, why = CF.locate(sl, cfrom, cto, getattr(a, "card_to_nth", None))
+        if not cspan:
+            printer("🔴 %s" % why)
+            return 3
+        card_words = sl[cspan[0]:cspan[1]]
+        zone = getattr(a, "card_zone", None)
+        card_lines = ["- Card: %s" % card, "- Card span: %d-%d" % cspan] + (["- Card zone: %s" % zone] if zone else [])
+        printer("card    : %s = «%s» (characters %d-%d of the slice%s) - `krokai card` re-reads these words from the "
+                "slice and sets them beside the client's answer; krokai chose no value"
+                % (card, card_words, cspan[0], cspan[1], ", zone %s" % zone if zone else ""))
     bank_path = cfg.abs(cfg["fact_bank"])
     try:
         with io.open(bank_path, encoding="utf-8") as fh:
@@ -572,7 +603,16 @@ def run_add(a, printer=print, cat=None):
     else:
         new = "F-%03d" % (max([int(x[2:]) for x in taken] or [0]) + 1)
     cmd = add_command(eid, nfrom, nto, a.to_nth, rel if a.file else None)
-    body = bank_body(bank_text, [entry_block(new, eid, rel, _sha(path), page_label, layer, cmd, sl, side_lines)])
+    if card:                                                        # K391c: the command that binds it again
+        cmd += ' --card %s --card-from "%s"' % (card, cfrom[:60])
+        if cto and cto != cfrom:
+            cmd += ' --card-to "%s"' % cto[-60:]
+        if getattr(a, "card_to_nth", None):
+            cmd += " --card-to-nth %d" % a.card_to_nth
+        if getattr(a, "card_zone", None):
+            cmd += " --card-zone %s" % a.card_zone
+    body = bank_body(bank_text, [entry_block(new, eid, rel, _sha(path), page_label, layer, cmd, sl,
+                                             list(side_lines or ()) + card_lines)])
     printer("entry   : %s -> %s" % (new, _rel(bank_path, cfg.root)))
     if not a.apply:
         printer("\nDRY RUN - nothing was written. Re-run with --apply to write.")
@@ -583,6 +623,13 @@ def run_add(a, printer=print, cat=None):
         printer("🔴 post-write re-read FAILED: %s is not in %s as written - inspect the file before writing again."
                 % (new, bank_path))
         return 1
+    if card:
+        from . import cardfields as CF
+        got = back.get(new, {})
+        if got.get("card") != card or CF.span_of(got) != cspan or got["slice"][cspan[0]:cspan[1]] != card_words:
+            printer("🔴 post-write re-read FAILED: %s's card binding does not read back as written - inspect %s."
+                    % (new, bank_path))
+            return 1
     printer("\nwritten : %s (re-read from disk: %s holds the slice as sliced)" % (bank_path, new))
     if side_lines and not slot_side and not plan:    # K271c: a comparison sentence cites two sides - each right after its figure
         printer("cite it : put [%s] right after the figure it holds; `krokai check` holds the part of the sentence "

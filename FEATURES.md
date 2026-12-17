@@ -1446,6 +1446,22 @@ cannot read (an id the list lacks, a day without its day, a count of 0) is red. 
 each line still missing the kit's words for its documents in that language (`client_text` in the kit, with its note:
 who made the text and whether a person who reads both languages checked it); the list file stays English and unchanged.
 
+## card
+
+`krokai card [--json] [--field <id>] [--fields]` - the client data card (K391c): each field of the client's data with
+every occurrence the matter holds, side by side, and the relation of each pair named. It reads the questionnaire's
+answers to the questions the intake kit marks «card» (with the session that gave each) and the fact bank's entries
+bound to a field by `krokai facts add ... --card <field> --card-from <words> [--card-to <words>] [--card-to-nth N]
+[--card-zone viz|mrz]` - a span inside the fact's slice, stored as character offsets and re-read from the slice on
+every run. A repeated block is compared per entry: `work-1-start`, never the second job against the first. Relations:
+same, same-after-case, compatible (dates whose intervals overlap), differs, leading-zeros, depends-on-reading (a numeric
+day and month that could swap), cross-script (never compared - there is no transliteration table), not-compared. A
+name is compared as written (NFC, case and whitespace only - a diacritic, a hyphen or an apostrophe is the spelling).
+krokai chooses no value and keeps no copy: the card is computed on every run. Exit 0 compared (a difference never
+changes it), 1 a binding krokai cannot trust, 2 nothing to compare, 3 unreadable, 4 a bound file gone. A number is
+printed as its last four characters on the console, whole in `--json`. `next` / `close` step [15] counts; `close
+--filing` gates only on exit 1.
+
 ## capture
 
 `krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server

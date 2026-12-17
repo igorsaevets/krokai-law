@@ -813,6 +813,22 @@ def cmd_requests(a):
                    as_json=getattr(a, "json", False))
 
 
+def cmd_card(a):
+    """K391c: `krokai card` - the client data card (krokai/card.py)."""
+    from .config import load
+    from . import card as C
+    strays = [k[6:] for k, v in sorted(vars(a).items()) if k.startswith("stray_") and v is not None]
+    if strays:
+        print("🔴 --%s: krokai takes no value here - slice a document (`krokai facts add ... --card <field> "
+              "--card-from <words>`) or leave the client's answer as written." % strays[0])
+        return 2
+    if getattr(a, "fields", False):
+        from .cardfields import listing
+        print("\n".join(listing()))
+        return 0
+    return C.run(load(getattr(a, "dir", None)), as_json=getattr(a, "json", False), field=getattr(a, "field", None))
+
+
 def cmd_facts(a):
     """`krokai facts` with no subcommand: the bank's entries, one line each (id, exhibit, page, layer)."""
     from .config import load
@@ -2452,6 +2468,19 @@ def build_parser():
                                                              "it serves (F-007, a comma list)")
     q.add_argument("--category", metavar="ID", help="--slot: the petition category when the matter has no petition "
                                                     "workspace (`krokai petition init <category>`)")
+    # K391c: a client data card field's value - a span INSIDE the slice, located by its own anchors, never typed
+    q.add_argument("--card", metavar="FIELD", help="the client data card field this passage gives a value: "
+                                                   "name-family, birth-date, passport-1-number, work-1-start ... "
+                                                   "(`krokai card --fields`)")
+    q.add_argument("--card-from", dest="card_from", metavar="WORDS",
+                   help="--card: the value's words inside the slice (alone: the whole value, standing once in it)")
+    q.add_argument("--card-to", dest="card_to", metavar="WORDS",
+                   help="--card: the value's LAST words, searched after --card-from")
+    q.add_argument("--card-to-nth", dest="card_to_nth", type=int, metavar="N",
+                   help="--card: when --card-to repeats after --card-from: which occurrence (1-based)")
+    q.add_argument("--card-zone", dest="card_zone", choices=("viz", "mrz"),
+                   help="--card: the zone of a passport the words stand in - the visual zone or the machine-readable "
+                        "lines; one document either way")
     q.add_argument("--apply", action="store_true", help="write; without it: a full dry-run")
     q.set_defaults(fn=cmd_facts_add)
     # K119b: an outside extractor's table (a notebook tool's report exported to a sheet, a chat model's table)
@@ -2579,6 +2608,19 @@ def build_parser():
     q.add_argument("--category", metavar="ID", default=argparse.SUPPRESS, help="read it as this category's")
     q.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="the report as JSON")
     q.set_defaults(fn=cmd_requests)
+
+    # K391c: the client data card - computed on every run from the questionnaire and the fact bank, never stored
+    p = common(sub.add_parser(
+        "card", help="the client data card: each field of the client's data (names, birth, passports, jobs) with every "
+                     "occurrence the matter holds - the questionnaire's answers and the facts bound with `facts add "
+                     "--card` - side by side, their relations named; krokai chooses no value. Exit 0 compared, 1 a "
+                     "binding to fix, 2 nothing to compare, 3 unreadable, 4 a bound file gone"))
+    p.add_argument("--json", action="store_true", help="the card as JSON on stdout (nothing is stored)")
+    p.add_argument("--field", metavar="ID", help="one field: name-family, work-1-start (work-start: every job's)")
+    p.add_argument("--fields", action="store_true", help="list the card's fields and exit")
+    for stray in ("value", "set", "correct", "canonical", "spelling"):   # K391b D14: no route for a typed value
+        p.add_argument("--" + stray, dest="stray_" + stray, nargs="?", const="", default=None, help=argparse.SUPPRESS)
+    p.set_defaults(fn=cmd_card)
 
     # K375: a third-party web page kept as served, with its provenance
     p = common(sub.add_parser(
