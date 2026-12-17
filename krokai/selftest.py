@@ -29461,8 +29461,8 @@ IMPORT_LAYERS = (
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "aao_index", "cli", "criteria", "matter", "protocol", "questionnaire",
-                  "request_list", "run")),
+    ("commands", ("__main__", "aao_index", "cli", "criteria", "criteria_map", "matter", "protocol",
+                  "questionnaire", "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -32619,6 +32619,193 @@ def suite_k377c_niw_slots(tmp):
         "period; `petition status prong-2` reads the prong by its id", _cli)
 
 
+def suite_k393_criteria_map(tmp):
+    """K393 (2026-12-17): `krokai petition map` - every criterion and prong of the category in one view: the facts that
+    hold each slot, the companions still empty, the questionnaire's answer, the request list's line with a person's
+    none / unavailable / not-needed («by:», the reason). Presence only: no score, no «met», no count toward the
+    threshold, every word of it through the slot stop-list; a row with no slots says so (MM-U2); the prongs' kit blocks
+    once, under the rows citing their address. Another category's map reads the same facts and leaves the other
+    category's questionnaire, request list and sections unread."""
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import criteria as C
+    from krokai import criteria_map as M
+    from krokai import petitions as P
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k393")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def matter(name, files):
+        root = os.path.join(base, name)
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(os.path.join(root, "exhibits"))
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"},
+                      fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t + "\n")
+        return root
+
+    def fill(root, rel, bid, text, by):
+        p = os.path.join(root, rel)
+        t = io.open(p, encoding="utf-8").read()
+        a = "[answer %s]\n" % bid
+        i = t.index(a) + len(a)
+        j = t.index("[end %s]\n" % bid, i)
+        k = t.index("by:", j)
+        t = t[:i] + text + "\n" + t[j:k] + "by: " + by + t[t.index("\n", k):]
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+
+    eb = matter("eb1a", {"A-1 Award.md": "The Fernvale Society awards Dana Example the Lantern Prize, June 3, 2019.",
+                         "A-2 Rules.md": "The Fernvale Society awards the Lantern Prize each year to one engineer.",
+                         "B-1 Member.md": "The Quillmere Guild admits Dana Example as a member, since 2018."})
+    setup = [kro(eb, "petition", "init", "eb1a"),
+             kro(eb, "facts", "add", "--exhibit", "A-1", "--from", "The Fernvale", "--to", "2019.", "--slot",
+                 "awards/award", "--set", "name=Lantern Prize", "--set", "grantor=Fernvale Society", "--set",
+                 "date=2019-06-03", "--apply"),
+             kro(eb, "facts", "add", "--exhibit", "A-2", "--from", "The Fernvale", "--to", "engineer.", "--slot",
+                 "awards/grantor", "--set", "grantor=Fernvale Society", "--apply"),
+             kro(eb, "facts", "add", "--exhibit", "B-1", "--from", "The Quillmere", "--to", "2018.", "--slot",
+                 "membership/membership", "--set", "association=Quillmere Guild", "--set", "since=2018", "--apply"),
+             kro(eb, "questionnaire", "make", "--category", "eb1a"), kro(eb, "requests", "make", "--category", "eb1a")]
+    fill(eb, "client/QUESTIONNAIRE.md", "crit-awards-award", "Lantern Prize, Fernvale Society, 2019", "S1")
+    fill(eb, "client/REQUESTS.md", "crit-membership-membership", "none: the guild issues no certificate", "attorney")
+    fill(eb, "client/REQUESTS.md", "crit-judging-participation", "not-needed", "agent")
+    rc_eb, out_eb = kro(eb, "petition", "map")
+    lines_eb = out_eb.splitlines()
+
+    def after(lines, head):
+        k = next((n for n, ln in enumerate(lines) if ln.startswith(head)), None)
+        return lines[k + 1] if k is not None and k + 1 < len(lines) else ""
+
+    chk("k393 cells: an anchor's fact, a companion held for its grantor, a companion empty for its association, a "
+        "criterion with no slots and the salary's comparison - each named, none blank (MM-U2)", lambda: (
+            rc_eb == 0 and all(rc == 0 for rc, _o in setup)
+            and "     award (anchor): 1 held - F-001 (A-1, 2019-06-03)" in lines_eb
+            and "     grantor (companion, one dossier per grantor): held for Fernvale Society (F-002, A-2)" in lines_eb
+            and "     rules (companion, one dossier per association): empty for Quillmere Guild" in lines_eb
+            and after(lines_eb, "  commercial-success - ") == "     " + M.NO_SLOTS
+            and "it compares two figures" in after(lines_eb, "  high-salary - ")
+            and after(lines_eb, "  judging - ") == "     participation (anchor): empty"
+            and "named: 1 line(s) to read" not in after(lines_eb, "     participation (anchor): empty"),
+            ([rc for rc, _o in setup], rc_eb, out_eb[:1500])))
+    chk("k393 questionnaire cell: an answered block reads «answered», an empty one «not answered yet»", lambda: (
+        "     questionnaire: crit-awards-award answered" in lines_eb
+        and "     questionnaire: crit-judging-participation not answered yet" in lines_eb, out_eb[:1200]))
+    chk("k393 request cell: a person's «none» with «by:» and its reason; an agent's «not-needed» waits for a person",
+        lambda: ("     request list: crit-membership-membership none - by: attorney - reason: the guild issues no "
+                 "certificate" in lines_eb
+                 and "     request list: crit-judging-participation waiting for a person - an agent wrote «not-needed» "
+                     "- a person confirms it" in lines_eb, [ln for ln in lines_eb if "request list" in ln][:4]))
+
+    nw = matter("niw", {"P-1 Plan.md": "Dana Example plans to build open sensor networks for rural water systems."})
+    setup_n = [kro(nw, "petition", "init", "eb2-niw"), kro(nw, "questionnaire", "make", "--category", "eb2-niw"),
+               kro(nw, "requests", "make", "--category", "eb2-niw"),
+               kro(nw, "petition", "choose", "prong-1", "--evidence", "P-1")]
+    fill(nw, "client/QUESTIONNAIRE.md", "plans-niw-impact", "rural water monitoring for small towns", "S1")
+    fill(nw, "client/REQUESTS.md", "niw-funding", "unavailable: no grant yet", "staff")
+    rc_n, out_n = kro(nw, "petition", "map")
+    lines_n = out_n.splitlines()
+    chk("k393 NIW: base and the salary named, each prong's row says it takes no slots, prong-1 argued in its section, "
+        "and the prongs' kit blocks listed ONCE with their states - no prong per question", lambda: (
+            rc_n == 0 and all(rc == 0 for rc, _o in setup_n)
+            and after(lines_n, "  base - ") == "     " + M.NO_SLOTS
+            and "it compares two figures" in after(lines_n, "  salary - ")
+            and all(after(lines_n, "  prong-%d - " % k) == "     " + M.PRONG for k in (1, 2, 3))
+            and "  prong-1 - Merit and national importance · argued in 01-prong-1.md" in lines_n
+            and out_n.count(M.TOGETHER % "prong-1, prong-2, prong-3") == 1
+            and out_n.count("plans-niw-impact answered") == 1
+            and "niw-funding unavailable - by: staff - reason: no grant yet" in out_n
+            and "eta9089-appendix-a" not in out_n
+            and "     credential (anchor): empty" in lines_n, ([rc for rc, _o in setup_n], out_n[-2200:])))
+
+    def _json():
+        rc, o = kro(nw, "petition", "map", "--json")
+        m = json.loads(o)
+        rs, so = _sp.run([sys.executable, "-m", "krokai", "agents", "--map-json"], cwd=repo, env=env,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240), None
+        sch = json.loads(rs.stdout)
+        row_s = sch["properties"]["rows"]["items"]
+        want = [i for i, _g, _l, _a in C.ids(P.load("eb2-niw"))]
+        rows = m["rows"]
+        data = [r for r in rows if r["slots"] == "data"]
+        return (rc == 0 and rs.returncode == 0 and m["schema"] == M.SCHEMA == sch["properties"]["schema"]["const"]
+                and m["reference"] == "krokai agents --map-json" and all(k in m for k in sch["required"])
+                and [r["id"] for r in rows] == want and all(all(k in r for k in row_s["required"]) for r in rows)
+                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 5
+                and all(c["state"] in M.Q_STATES for r in rows for c in r["questions"])
+                and all(c["state"] in M.R_STATES for r in rows for c in r["requests"])
+                and next(r for r in rows if r["id"] == "prong-1")["argued_in"] == ["01-prong-1.md"]
+                and m["reads"]["workspace"]["read"] is True and "_argued" not in m["reads"]["workspace"]), (
+            rc, rs.returncode, sorted(m), sch.get("required"))
+    chk("k393 --json: every id of the category in `criteria.ids`'s order, each row and the top holding the keys "
+        "`agents --map-json` requires, every state from its enum, no private key leaked", _json)
+
+    def _clean():
+        labels = set()
+        for cid in ("eb1a", "eb2-niw", "o1a"):
+            cat = P.load(cid)
+            labels.add(cat.get("title") or "")
+            labels.update(lab for _i, _g, lab, _a in C.ids(cat))
+            labels.update(i for i, _g, _l, _a in C.ids(cat))       # the data's ids: «leading-role», «critical-role»
+        texts = [out_eb, out_n, kro(eb, "petition", "map", "--category", "o1a")[1]]
+        texts.append(json.dumps(json.loads(kro(eb, "petition", "map", "--json")[1]), ensure_ascii=False))
+        bad = []
+        for t in texts:
+            for lab in sorted(labels, key=len, reverse=True):
+                t = t.replace(lab, " ")
+            low = t.lower()
+            bad += [m.group(0) for m in S._STOP_RX.finditer(low)]
+            bad += [m.group(0) for m in _re.finditer(r"\bmet\b|\benough\b|\bscore|\bready to file|at least|\b\d+ of "
+                                                     r"\d+\b|\bstrong\b|\bweak\b", low)]
+        first_last = lines_eb[1] == S.PRESENCE and lines_eb[-2] == S.PRESENCE
+        return (not bad and first_last), (bad[:8], lines_eb[1][:80], lines_eb[-2][:80])
+    chk("k393 never a verdict: no stop-list word, no «met» / «enough» / score / «at least» / «N of M» in the map's "
+        "own words (the data's criterion labels aside); presence its first and last line", _clean)
+
+    def _other():
+        rc, o = kro(eb, "petition", "map", "--category", "o1a")
+        ls = o.splitlines()
+        return (rc == 0 and "the category from --category" in ls[0] and "is written for eb1a - not read for this map"
+                in ls[2] and "petition workspace: written for eb1a" in ls[2]
+                and "     award (anchor): 1 held - F-001 (A-1, 2019-06-03)" in ls
+                and not [ln for ln in ls if ln.startswith("     questionnaire:") or ln.startswith("     request list:")]
+                and not [ln for ln in ls if "argued in" in ln or "no section argues it" in ln]), o[:900]
+    chk("k393 --category: another category's map of the same matter reads its facts (the twin slot ids) and leaves "
+        "the eb1a questionnaire, request list and sections unread", _other)
+
+    def _none():
+        root = matter("none", {})
+        a = kro(root, "petition", "map")
+        b = kro(root, "petition", "map", "--category", "nope")
+        st = kro(eb, "petition", "status")[1]
+        return (a[0] == 2 and "which category?" in a[1] and b[0] == 2 and "nope" in b[1]
+                and "krokai petition map - every criterion and prong" in st), (a, b[1][:200], st[-300:])
+    chk("k393 no category: exit 2 with how to name one; an unknown one exit 2; `petition status` names the map", _none)
+
+
 def suite_k390b2_request_list(tmp):
     """K390b2 (2026-12-16): the document request list - one block per document the matter's category asks for (the
     intake kit's documents, lead ones first, then one line per criterion slot the questionnaire asks about), the paths
@@ -35262,6 +35449,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k377p2_rest_and_proof(tmp)
         suite_k377b_o1a_slots(tmp)
         suite_k377c_niw_slots(tmp)
+        suite_k393_criteria_map(tmp)
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
         suite_k398_first_walk(tmp)

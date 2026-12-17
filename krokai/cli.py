@@ -853,7 +853,8 @@ def cmd_petition(a):
           "  krokai petition choose <criterion> --evidence <ids> [--section <file>]   declare a section argues it\n"
           "  krokai petition confirm <section> [--from <section> ...]   its summary says what it argues now\n"
           "  krokai petition status [<criterion>]             what is argued, where, on what, and what is missing\n"
-          "  krokai petition assemble                        join the sections into the letter, after its gates\n"
+          "  krokai petition map [--category <id>] [--json]   every criterion and prong: what the matter holds for each\n"
+          "  krokai petition assemble                       join the sections into the letter, after its gates\n"
           "`krokai petition <command> -h` for each.")
     return 0
 
@@ -880,6 +881,13 @@ def cmd_petition_status(a):
     from .config import load
     from .criteria import status
     return status(load(a.dir), a.criterion)
+
+
+def cmd_petition_map(a):
+    # K393: every criterion and prong of the category in one view - presence, never a verdict (krokai/criteria_map.py)
+    from .config import load
+    from .criteria_map import run
+    return run(load(a.dir), category=a.category, as_json=a.json)
 
 
 def cmd_petition_split(a):
@@ -2033,6 +2041,11 @@ def cmd_agents(a):
         from .matter import json_schema as next_schema
         print(json.dumps(next_schema(), ensure_ascii=False, indent=1))
         return 0
+    if getattr(a, "map_json", False):
+        # K393: the reference of `krokai petition map --json`, generated from the tables in krokai/criteria_map.py
+        from .criteria_map import json_schema as map_schema
+        print(json.dumps(map_schema(), ensure_ascii=False, indent=1))
+        return 0
     if getattr(a, "result_json", False):
         # K400: the reference of result.json - what each key means, as a JSON Schema document generated from the one
         # table that describes them (`resultjson`); a selftest validates a check's result.json against it
@@ -2725,6 +2738,17 @@ def build_parser():
                        "with a criterion, the rule's words from the bank or how to bank them"))
     q.add_argument("criterion", nargs="?", metavar="CRITERION", help="one criterion id")
     q.set_defaults(fn=cmd_petition_status)
+    q = bank_common(psub.add_parser(
+        "map", help="every criterion and prong of the category in one view: the facts that hold each slot, the "
+                    "companions still empty, the questionnaire's answer, the request list's line (a person's none / "
+                    "unavailable / not-needed with «by:») - presence, never a verdict or a count toward the threshold; "
+                    "exit 0 once it ran"))
+    q.add_argument("--category", metavar="ID", help="the category to map (default: the petition workspace's, then the "
+                                                    "questionnaire's, then the request list's) - another category's "
+                                                    "map reads the same facts")
+    q.add_argument("--json", action="store_true",
+                   help="the whole map as JSON - its «schema» number and reference (`krokai agents --map-json`)")
+    q.set_defaults(fn=cmd_petition_map)
 
     p = common(sub.add_parser(
         "coverage",
@@ -2865,6 +2889,8 @@ def build_parser():
                         ".krokai/last_check.json «result»")
     p.add_argument("--next-json", action="store_true",
                    help="instead, what each key of `krokai next --json` means - a JSON Schema document")
+    p.add_argument("--map-json", action="store_true",
+                   help="instead, what each key of `krokai petition map --json` means - a JSON Schema document")
     p.set_defaults(fn=cmd_agents)
 
     p = sub.add_parser("scan-pdfs",

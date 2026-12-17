@@ -42,6 +42,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   ids in the category file (`prongs.items`; a file with the old `labels` reads the same prong-1..prong-3). An NIW
   matter's questionnaire asks four questions on the prongs, and its request list asks for the plan, studies on the
   work's effect, letters of interest, records of funding and experts' letters (6 USCIS-PM F.5(D)(3); kit revision 5).
+- **`krokai petition map` - every criterion and prong of the category in one view** (K393). Per row: the facts that
+  hold its anchor slot, each companion slot held or empty (for which award, association or role), the questionnaire's
+  answer, the request list's line - with a person's none / unavailable / not-needed, «by:» and the reason. A row with
+  no slots says «nothing here was checked»; an NIW matter's prong questions and documents are listed once, under the
+  prongs. Presence only: no score, no «met», no count toward the category's threshold (its first and last line say
+  so). `--category <id>` maps another category from the same facts; `--json` gives every cell (reference: `krokai
+  agents --map-json`). `requests --json` lines carry «by» and «reason».
 - **`krokai next` - what to do now in this matter** (K401, K416). Every step `krokai close` runs, in the order of
   work (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each
   with the command its own lines name and who does it - the client, the attorney, the team or an agent. A step that

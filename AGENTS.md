@@ -231,6 +231,13 @@ petition status [<criterion>]
                            criterion its rule's words FROM THE BANK, or a ready
                            `bank add` sliced from your copy. Never write the law's words
                            into a section - the bank is their one home
+petition map [--category <id>] [--json]
+                           every criterion and prong of the category in one view: the
+                           facts holding each slot, the slots still empty, the
+                           questionnaire's answer, the request list's line (a person's
+                           none / unavailable / not-needed with «by:») - presence only,
+                           never a score or a count toward the threshold; exit 0 once
+                           it ran. --category maps another category from the same facts
 petition confirm <section> a section's summary says what it argues now (--from: a
                            holistic section written from others; status names either
                            once it changes)

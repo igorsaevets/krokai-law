@@ -433,7 +433,9 @@ def report(cfg, parsed, kit, cat):
         items.append({"id": "request:%s" % ln["id"], "line_id": ln["id"], "stage": "intake", "state": state,
                       "blocks_filing": state not in RESOLVED, "who": who, "count": len(files), "what": ln["label"],
                       "do": do, "line": n, "lead": ln["lead"], "from": ln["from"], "files": files, "notes": notes,
-                      "shows": shows, "written": got})
+                      "shows": shows, "written": got,
+                      # K393: who wrote the line and a word's reason - `petition map` shows a «named empty» with both
+                      "by": who_wrote, "reason": reason if word else ""})
     for k, where in sorted(linked_at.items()):
         if len(set(where)) > 1:
             look.append("%s stands under %d lines: %s" % (E.rel(k, root), len(set(where)), ", ".join(sorted(set(where)))))

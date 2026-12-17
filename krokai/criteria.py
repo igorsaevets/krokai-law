@@ -726,7 +726,8 @@ def status(cfg, criterion=None, printer=print, findings=None):
     else:
         printer("before filing: nothing named here - the argument itself is the drafter's to judge")
     if not criterion:
-        printer("next: krokai petition status <criterion> - one criterion, with its rule's words from the bank")
+        printer("next: krokai petition status <criterion> - one criterion, with its rule's words from the bank; krokai "
+                "petition map - every criterion and prong, what the matter holds for each")   # K393
     # 🔴 K398 (2026-12-16, f52 section 3.2): this view exited 0 while it printed a red «before filing» item - the one
     # command of the walk whose code said «nothing for you» over a 🔴. 1 = read the list and fix, as `close` and `check`
     # say it; a 🟡 alone (a step to take, not a block) keeps 0.
