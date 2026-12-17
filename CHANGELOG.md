@@ -13,6 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The request list sets the team's own day and number beside a line, and the client's language under it** (K411b).
+  `casefile.json` «request_checks» - `{"passport": {"valid_through": "2027-06-30", "note": "<why>"}, "niw-letters":
+  {"at_least": 5}}` - is the team's, never krokai's: `krokai requests` sets the day beside the questionnaire answers
+  that give the document's own last day (the intake kit's new «ends»: every `passport-N-expires`, each before, on or
+  after it) and the number beside the received files under the line (files, not documents), each as a line under «to
+  look at» - never a state, the exit code or «required». A setting krokai cannot read is red (exit 1). «client_language»
+  (`"ru"`) prints under each line still missing the kit's words for its documents in that language - the kit's new
+  `client_text` block, a model's translation no person who reads both languages has checked yet, as its note says. Both
+  keys are in a new matter's `casefile.json`; a matter without them reads as before, and krokai 0.33.0 reads a matter
+  with them as without. The request list file itself does not change.
 - **The exhibit id as a recorded fact; `--origin` read as who handed the file in** (K403, K418): `krokai evidence add
   <file> --exhibit A-1` writes the id on the file's intake line, or - for a file recorded already - an `exhibit` line
   (`--exhibit none` takes it away; the last line counts). `check`, `check-exhibits`, `facts add --exhibit`, `petition

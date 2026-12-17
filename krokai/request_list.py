@@ -49,6 +49,23 @@ sent back (a cut page, a missing side) with its reason: it counts as nothing and
 rows - a send-back is a record with its reason, never a state (the K390b practice report B02: tools record it as a
 comment). Before K411 a path written under a word was read as the word's reason, and the file was never checked.
 
+THE TEAM'S OWN CHECKS (K411b, 2026-12-17). A team weighs what came in against numbers of its own - a passport still
+valid on a day the attorney names, five or six expert letters. Neither number is krokai's to set: 8 C.F.R. § 214.1(a)(3)
+asks a passport valid six months past the period of stay of an admission, and only a valid one for an extension of stay
+(eCFR /current/, read 2026-12-17) - which day a matter needs is the attorney's reading; the counts practices name differ
+(five, six: the K390b practice report). So the team writes its numbers in casefile.json «request_checks» - {"passport":
+{"valid_through": "2027-06-30", "note": "<why>"}, "niw-letters": {"at_least": 5}} - and krokai compares: a day with the
+questionnaire answers that give the document's own last day (the kit's «ends»: every passport the client listed, each
+before / on / after the team's day - answers, not the page: krokai reads no date off a passport), a number with the
+received files under the line (files, not documents: a letter and its writer's CV may be two). Each comparison is a line
+under «to look at» - never a state, never the exit code: a state from a count of files, or from an answer typed from
+memory, would open or close a line wrongly. A setting krokai cannot read is red: a typo would switch a check off unseen.
+
+THE CLIENT'S LANGUAGE (K411b). casefile.json «client_language» («ru») prints under each open line the kit's words for
+its documents in that language (the kit's «client_text» block) - what the team sends the client - with the block's
+note: who made the text, and whether a person who reads both languages has checked it. The file stays English and
+unchanged: a text written into an append-only list would keep a corrected translation from ever reaching it.
+
 THE DATA. The documents and their request data live in `petitions/_intake-kit.json` (revision 2): «form» (how the
 team wants it), «for» (categories), «when» (printed, never evaluated), «lead» (gathered early, listed first), «from»
 (client or team), «rule» (an address, only where the source was re-read). The criterion lines come from each
@@ -106,6 +123,14 @@ LADDER_ABSENT = ("8 C.F.R. § 103.2(b)(2)(ii): a record that does not exist is s
                  "Documents by Country» (krokai did not read it): " + STATE_PAGE)
 UNREAD_ROW = ("%s: the row «%s» under «%s» names a file on disk and is read as the word's reason - a file that stands "
               "in the document's place is written `instead: <path>`")
+# K411b: the team's own checks and the client's language, both in casefile.json (the docstring says why there)
+CHECKS = "request_checks"
+CLIENT_LANGUAGE = "client_language"
+CHECK_KEYS = ("valid_through", "at_least", "note")
+CHECKS_SHAPE = ('{"<line id>": {"valid_through": "YYYY-MM-DD", "at_least": <a whole number>, "note": "<why, in the '
+                'team\'s words>"}}')
+FILES_NOT_DOCS = ("krokai counts files, not documents (one document may be several files, one file several documents): "
+                  "a person counts")
 
 
 # ============================================================================================ the lines
@@ -152,8 +177,18 @@ def lines_for(kit, cat):
             out.append({"id": qid, "label": label if named else "%s: the documents the answer to %s names"
                                                                    % (label, qid),
                         "kind": "criterion", "form": None, "when": None, "lead": False, "from": "team",
-                        "rule": None, "shows": [qid], "gatherer": s.get("gatherer"), "docs": named})
+                        "rule": None, "shows": [qid], "gatherer": s.get("gatherer"), "docs": named,
+                        "doc_ids": _named_ids(s, sl)})          # K411b: their words in the client's language
     return out
+
+
+def _named_ids(anchor, slots):
+    """K411b: the kit document ids a criterion line names - `_named_docs`' order, each once."""
+    out = list(anchor.get("proof") or ())
+    for o in slots:
+        if o["kind"] == "companion":
+            out += list(o.get("proof") or ())
+    return list(dict.fromkeys(out))
 
 
 def _named_docs(kit, anchor, slots):
@@ -411,16 +446,151 @@ def _text_of(p, cache):
         return ""
 
 
+# ============================================================================================ the team's checks (K411b)
+def settings(cfg, lines):
+    """K411b: (the team's checks {line id: {valid_through, at_least, note}}, the client's language or None, problems)
+    from casefile.json. Nothing set reads as before: ({}, None, [])."""
+    probs, checks = [], {}
+    raw = cfg.get(CHECKS)
+    ids = {ln["id"] for ln in lines}
+    if raw not in (None, {}):
+        if not isinstance(raw, dict):
+            probs.append("casefile.json «%s» is an object: %s" % (CHECKS, CHECKS_SHAPE))
+            raw = {}
+        for lid, spec in raw.items():
+            if lid.startswith("_"):
+                continue
+            w = "casefile.json «%s» %s" % (CHECKS, lid)
+            if lid not in ids:
+                probs.append("%s: no line of this list has this id - the check would never run" % w)
+                continue
+            if not isinstance(spec, dict):
+                probs.append("%s: an object - %s" % (w, CHECKS_SHAPE))
+                continue
+            one = {}
+            for k, v in spec.items():
+                if k.startswith("_"):
+                    continue
+                if k not in CHECK_KEYS:
+                    probs.append("%s: «%s» is no key it reads - %s" % (w, k, ", ".join(CHECK_KEYS)))
+                elif k == "valid_through":
+                    t, why = Q._date(v.strip()) if isinstance(v, str) else (None, "not words")
+                    if why or len(t) < 3:
+                        probs.append("%s: «valid_through» takes a day, YYYY-MM-DD" % w)
+                    else:
+                        one[k] = v.strip()
+                elif k == "at_least":
+                    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+                        probs.append("%s: «at_least» is a whole number, 1 or more" % w)
+                    else:
+                        one[k] = v
+                elif not isinstance(v, str) or not v.strip() or len(v) > Q.ASK_CAP:
+                    probs.append("%s: «note» is words, at most %d characters" % (w, Q.ASK_CAP))
+                else:
+                    one[k] = v.strip()
+            if "valid_through" not in spec and "at_least" not in spec:
+                probs.append("%s: it sets neither valid_through nor at_least" % w)
+            elif "valid_through" in one or "at_least" in one:
+                checks[lid] = one
+    lang, code = cfg.get(CLIENT_LANGUAGE), None
+    if lang not in (None, ""):
+        if isinstance(lang, str) and Q.LANG.match(lang.strip().lower()):
+            code = lang.strip().lower()
+        else:
+            probs.append("casefile.json «%s» takes the code of the language the client reads - ru, uk, es"
+                         % CLIENT_LANGUAGE)
+    return checks, code, probs
+
+
+def _compare(v, day):
+    """One questionnaire date answer against the team's day (y, m, d): (word, words) - before / on / after it, the
+    same year or month (the answer gives no day), unknown, or no date krokai reads."""
+    s = (v or "").strip()
+    if s.lower() in Q.TOKENS:
+        return "unknown", s
+    t, why = Q._date(s)
+    if why:
+        return "unread", "«%s» (no date krokai reads)" % s
+    k = len(t)
+    if t != day[:k]:
+        return ("before", "%s (before it)" % s) if t < day[:k] else ("after", "%s (after it)" % s)
+    if k == 3:
+        return "on", "%s (the day itself)" % s
+    return "same", "%s (the same %s - a person reads the day)" % (s, "year" if k == 1 else "month")
+
+
+def _date_check(ln, spec, qa, kit):
+    """K411b: the team's day for a line against the questionnaire answers that give its document's own last day (the
+    kit's «ends», every entry of the group). (the item's record, the line «to look at» prints)."""
+    day_s = spec["valid_through"]
+    day = tuple(int(x) for x in day_s.split("-"))
+    doc = next((d for d in kit.get("documents") or () if isinstance(d, dict) and d.get("id") == ln["id"]), None)
+    ends = (doc or {}).get("ends") if ln["kind"] == "document" else None
+    found, src = [], "no-data"
+    if not ends:
+        tail = ("krokai's data names no questionnaire answer that gives this document's own last day: a person reads it "
+                "on the document")
+    elif qa is None:
+        src, tail = "no-questionnaire", "the matter has no questionnaire: a person reads the day on the document"
+    else:
+        g, f = Q.ENDS.match(ends).groups()
+        rx = re.compile(r"^%s-(\d+)-%s$" % (re.escape(g), re.escape(f)))
+        hits = sorted((int(m.group(1)), aid, (a.get("text") or "").strip()) for aid, a in qa.items()
+                      for m in (rx.match(aid),) if m and (a.get("text") or "").strip())
+        if not hits:
+            src, tail = "no-answer", ("the questionnaire holds no answer for %s: a person reads the day on the document"
+                                      % ends)
+        else:
+            src, bits = "questionnaire", []
+            for _n, aid, v in hits:
+                word, words = _compare(v, day)
+                found.append({"answer": aid, "value": v, "says": word})
+                bits.append("%s %s" % (aid, words))
+            tail = ("the questionnaire: %s. Answers, not the document's page: a person reads the day on each one "
+                    "received" % "; ".join(bits))
+    note = "; the team's note: %s" % spec["note"] if spec.get("note") else ""
+    return ({"kind": "date", "set": day_s, "note": spec.get("note") or "", "source": src, "found": found},
+            "%s: the team's day %s (casefile.json «%s»%s) - %s" % (ln["id"], day_s, CHECKS, note, tail))
+
+
+def _count_check(ln, spec, received, linked, word):
+    """K411b: the team's number for a line against the received files under it (path rows, not `instead:`).
+    (the item's record, the line «to look at» prints)."""
+    note = "; the team's note: %s" % spec["note"] if spec.get("note") else ""
+    return ({"kind": "count", "set": spec["at_least"], "note": spec.get("note") or "", "received": received,
+             "linked": linked, "word": word or None},
+            "%s: the team's number %d (casefile.json «%s»%s) - %d received file%s under the line%s%s; %s"
+            % (ln["id"], spec["at_least"], CHECKS, note, received, "" if received == 1 else "s",
+               " (%d linked)" % linked if linked != received else "",
+               " · the line is closed by «%s»" % word if word else "", FILES_NOT_DOCS))
+
+
+def _client_text(kit, ln, code):
+    """K411b: the kit's words in the client's language for a line - its own document, or each kit document a criterion
+    line names: [{doc, label, form}]; [] with no language set."""
+    words = (((kit.get("client_text") or {}).get(code) or {}).get("documents") or {}) if code else {}
+    ids = [ln["id"]] if ln["kind"] == "document" else (ln.get("doc_ids") or [])
+    return [{"doc": d, "label": words[d]["label"], "form": words[d].get("form") or ""} for d in ids if d in words]
+
+
 # ============================================================================================ the report
-def _written(cfg):
-    """The questionnaire's answered ids, a group field as «g-N-f» - None when the matter has no questionnaire."""
+def _answers(cfg):
+    """The questionnaire's answers {id: {"text", ...}} - None when the matter has no questionnaire."""
     p = Q._path(cfg, None)
     if not os.path.isfile(p):
         return None
     with open(p, "rb") as fh:
-        parsed = Q.parse(fh.read().decode("utf-8-sig", errors="replace"))
+        return Q.parse(fh.read().decode("utf-8-sig", errors="replace"))["answers"]
+
+
+def _written(cfg, qa=False):
+    """The questionnaire's answered ids, a group field as «g-N-f» - None when the matter has no questionnaire. `qa`:
+    its answers, when the caller has read them (K411b)."""
+    answers = _answers(cfg) if qa is False else qa
+    if answers is None:
+        return None
     out = set()
-    for aid, a in parsed["answers"].items():
+    for aid, a in answers.items():
         if not a.get("text"):
             continue
         out.add(aid)
@@ -445,6 +615,8 @@ def report(cfg, parsed, kit, cat):
     ids = {ln["id"] for ln in lines}
     ans = parsed["answers"]
     defects = list(parsed["problems"])
+    checks, code, set_probs = settings(cfg, lines)           # K411b: casefile.json - line 0, printed without a line
+    defects += [(0, p) for p in set_probs]
     for aid, a in sorted(ans.items(), key=lambda kv: kv[1]["line"]):
         if aid not in ids:
             defects.append((a["line"], "%s: no line of this list has this id" % aid))
@@ -457,7 +629,8 @@ def report(cfg, parsed, kit, cat):
     for e in live.values():
         if e["event"] == "derive" and e.get("kind") == "translation":
             translations.setdefault(e.get("of"), []).append(e)
-    written = _written(cfg)
+    qa = _answers(cfg)
+    written = _written(cfg, qa)
     linked_at, returned_at = {}, set()
     items, look, ladder = [], [], []
     ctx = {"root": root, "dirs": dirs, "live": live, "gone": gone, "translations": translations, "cache": cfg.cache,
@@ -471,6 +644,7 @@ def report(cfg, parsed, kit, cat):
         ent = _entries(a["text"])
         word, reason, paths = ent["word"], ent["reason"], ent["paths"]
         notes, dfx, files, open_paths, to_finish, instead, returned, mine = [], [], [], [], [], [], [], set()
+        kinds, path_kinds = [], []                      # K411b: each linked file's kind - the team's number counts
         state, who, do = "missing", ("client" if ln["from"] == "client" else "team"), None
         strange = [b for b in who_wrote if b not in LINKERS]
         if (word or paths or ent["instead"] or ent["returned"]) and not who_wrote:
@@ -482,6 +656,7 @@ def report(cfg, parsed, kit, cat):
             for raw in raws:
                 r, kind, msg = _check_link(raw, ln, ctx)
                 files.append(r)
+                kinds.append(kind)
                 mine.add(os.path.normcase(E.absp(raw.replace("\\", "/"), root)))
                 if kind == "defect":
                     dfx.append(msg)
@@ -520,7 +695,9 @@ def report(cfg, parsed, kit, cat):
                 dfx.append("`instead:` names a file that stands in a document's place - write unavailable or none on "
                            "the line's first row")
         if paths:
+            k0 = len(kinds)
             link(paths)
+            path_kinds = kinds[k0:]
         if paths or instead:
             notes += to_finish
             if dfx:
@@ -573,6 +750,17 @@ def report(cfg, parsed, kit, cat):
                   "defect": "fix what the line names, then `krokai requests`"}.get(state, "-")
         shows = ln["shows"]
         got = None if written is None else sum(1 for s in shows if s in written)
+        team = []                                       # K411b: the team's own day and number, read by a person
+        spec = checks.get(ln["id"]) or {}
+        if spec.get("valid_through"):
+            rec, words = _date_check(ln, spec, qa, kit)
+            team.append(rec)
+            look.append(words)
+        if spec.get("at_least"):
+            rec, words = _count_check(ln, spec, sum(1 for k in path_kinds if k in ("ok", "finish")), len(path_kinds),
+                                      word)
+            team.append(rec)
+            look.append(words)
         items.append({"id": "request:%s" % ln["id"], "line_id": ln["id"], "stage": "intake", "state": state,
                       "blocks_filing": state not in RESOLVED, "who": who, "count": len(files), "what": ln["label"],
                       "do": do, "line": n, "lead": ln["lead"], "from": ln["from"], "files": files, "notes": notes,
@@ -580,12 +768,21 @@ def report(cfg, parsed, kit, cat):
                       # K393: who wrote the line and a word's reason - `petition map` shows a «named empty» with both
                       "by": who_wrote, "reason": reason if word else "",
                       # K411: the files that stand in the document's place, and the files a person sent back
-                      "instead": instead, "returned": returned})
+                      "instead": instead, "returned": returned,
+                      # K411b: the team's checks and the kit's words in the client's language ([] when not set)
+                      "team_checks": team, "client_text": _client_text(kit, ln, code)})
     for k, where in sorted(linked_at.items()):
         if len(set(where)) > 1:
             look.append("%s stands under %d lines: %s" % (E.rel(k, root), len(set(where)), ", ".join(sorted(set(where)))))
     if ladder:
         look += [LADDER % ", ".join(ladder), LADDER_ABSENT]
+    lang = None
+    if code:                                            # K411b: the client's language and the kit's words in it
+        block = (kit.get("client_text") or {}).get(code)
+        lang = {"code": code, "note": (block or {}).get("note") or "", "text": bool(block)}
+        if not block:
+            look.append("casefile.json «%s» is %s: krokai's data holds no %s text - the lines stand in English"
+                        % (CLIENT_LANGUAGE, code, code))
     unlinked = sorted(e["path"] for k, e in live.items()
                       if e["event"] == "add" and e.get("origin") == "client" and k not in linked_at
                       and k not in returned_at)
@@ -593,7 +790,7 @@ def report(cfg, parsed, kit, cat):
               ("missing", "linked", "incomplete", "unconfirmed", "defect", "received") + WORDS}
     return {"category": cat["id"], "lines": items, "defects": sorted(set(defects)), "missing_blocks": missing_blocks,
             "look": look, "unlinked": unlinked, "record": events is not None, "record_problems": record_problems,
-            "counts": counts, "questionnaire": written is not None, "ladder": ladder}
+            "counts": counts, "questionnaire": written is not None, "ladder": ladder, "client_language": lang}
 
 
 # ============================================================================================ the commands
@@ -688,13 +885,18 @@ def report_lines(rep):
     fix = list(rep["defects"])
     if fix:
         out.append("🔴 %d to fix - a line krokai cannot read, or a link that points at no recorded bytes:" % len(fix))
-        out += ["   line %d: %s" % (n, why) for n, why in fix]
+        out += ["   line %d: %s" % (n, why) if n else "   %s" % why for n, why in fix]     # K411b: 0 = casefile.json
     if rep["missing_blocks"]:
         out.append("🔴 lines this file lacks (deleted, or added to krokai's kit later): %s - `krokai requests make "
                    "--update` adds them at the end" % ", ".join(rep["missing_blocks"]))
     opened = [it for it in rep["lines"] if it["state"] in ("missing", "linked", "incomplete", "unconfirmed")]
+    lang = rep.get("client_language") or {}
     if opened:
         out.append("❗ %d open:" % len(opened))
+        if lang.get("text") and any(it["state"] == "missing" and it.get("client_text") for it in opened):
+            out.append("   %s - krokai's words for a missing line's documents in the client's language (casefile.json "
+                       "«%s»): %s. The English line is the one the team works from."
+                       % (lang["code"], CLIENT_LANGUAGE, lang["note"]))
         for it in opened:
             w = ""
             if it["written"]:
@@ -703,6 +905,9 @@ def report_lines(rep):
             out.append("   %s (line %d) - %s%s%s" % (it["line_id"], it["line"], _SAY[it["state"]],
                                                    " · gather early" if it["lead"] else "", w))
             out += ["      %s" % x for x in it["notes"]]
+            if it["state"] == "missing":                # K411b: what the team sends the client, in the client's words
+                out += ["      %s: %s%s" % (lang.get("code"), t["label"], ": " + t["form"] if t["form"] else "")
+                        for t in it.get("client_text") or ()]
     look = list(rep["look"])
     if rep["unlinked"]:
         look.append("client files in the evidence record under no line (a person links each - krokai never does): %s%s"

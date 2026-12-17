@@ -194,7 +194,14 @@ requests make [--category <id>]
                            each line's state from the evidence record - missing, linked
                            but not taken in, received, something to finish (a non-Latin
                            text with no recorded translation), a link to fix. krokai never
-                           links a file itself; no line says what USCIS requires
+                           links a file itself; no line says what USCIS requires.
+                           casefile.json «request_checks» holds the TEAM's own day and
+                           number per line ({"passport": {"valid_through": "2027-06-30"},
+                           "niw-letters": {"at_least": 5}}): set beside the questionnaire's
+                           passport-N-expires answers and the received files - lines to
+                           read, never a state; «client_language» («ru») prints the kit's
+                           words for a missing line in that language, with the note on who
+                           made them and whether a person who reads both checked them
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

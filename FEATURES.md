@@ -1436,6 +1436,16 @@ Reciprocity and Civil Documents by Country» by its address - krokai does not re
 <reason>` keeps a file a person sent back (a cut page, a missing side): it counts as nothing, and the line stays open
 with the reason. A path written under a word is named: before K411 it was read as the word's reason and never checked.
 
+The team's own checks and the client's language (K411b), both in `casefile.json`. `request_checks` sets, per line, a
+day and a number that are the team's, never krokai's: `{"passport": {"valid_through": "2027-06-30", "note": "<why>"},
+"niw-letters": {"at_least": 5}}`. `krokai requests` sets the day beside the questionnaire answers that give the
+document's own last day (the kit's «ends»: `passport-N-expires`, every passport listed - before, on or after it; an
+answer with no day, «unknown» or an unread date said so), and the number beside the received files under the line
+(files, not documents). Each is a line under «to look at»: no state, no exit code, no «required». A setting krokai
+cannot read (an id the list lacks, a day without its day, a count of 0) is red. `client_language` («ru») prints under
+each line still missing the kit's words for its documents in that language (`client_text` in the kit, with its note:
+who made the text and whether a person who reads both languages checked it); the list file stays English and unchanged.
+
 ## capture
 
 `krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server

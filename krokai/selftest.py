@@ -34359,6 +34359,322 @@ def suite_k403_exhibit_ids(tmp):
        [p for p, e in rec.items() if e == "A-1" and os.path.normcase(p) == os.path.normcase(moved)], repr(rec))
 
 
+def suite_k411b_team_checks(tmp):
+    """K411b (2026-12-17): the team's own checks and the client's language, both in casefile.json. «request_checks»
+    sets, per request line, a day (`valid_through`, compared with the questionnaire answers that give the document's own
+    last day - the kit's «ends», every entry of the group) and a number (`at_least`, compared with the received files
+    under the line): lines under «to look at» a person reads - never a state, never the exit code, never «required».
+    A setting krokai cannot read is red. «client_language» prints, under each line still missing, the kit's words for
+    its documents in that language with the block's note (who made them, whether a person checked them); the file
+    itself never changes. Nothing set reads exactly as before."""
+    import json
+    import re as _re
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import evidence as E
+    from krokai.config import load as cfg_load
+
+    base = os.path.join(tmp, "k411b")
+    quiet = lambda *a, **k: None                                                     # noqa: E731
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def read(p):
+        with io.open(p, encoding="utf-8", newline="") as fh:
+            return fh.read()
+
+    def write(p, text):
+        with io.open(p, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def casefile(root, **kw):
+        d = {"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+             "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}
+        d.update(kw)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump(d, fh, ensure_ascii=False)
+
+    def matter(name, cat="eb1a", questionnaire=True):
+        root = os.path.join(base, name)
+        os.makedirs(os.path.join(root, "exhibits", "client-documents"), exist_ok=True)
+        casefile(root)
+        if questionnaire:
+            Q.make(cfg_load(root), category=cat, printer=quiet, today="2026-12-17")
+        R.make(cfg_load(root), category=cat, printer=quiet, today="2026-12-17")
+        return root
+
+    def block(p, aid, body, by):
+        t, n = _re.subn(r"(\[answer %s\]\n).*?(\[end %s\]\n)by:[^\n]*" % (_re.escape(aid), _re.escape(aid)),
+                        lambda m: m.group(1) + (body + "\n" if body else "") + m.group(2) + "by:" + (" " + by if by else ""),
+                        read(p), count=1, flags=_re.S)
+        assert n == 1, aid
+        write(p, t)
+
+    def answer(root, aid, value):
+        p = os.path.join(root, "client", "QUESTIONNAIRE.md")
+        if "[answer %s]" % aid not in read(p):                   # a group's later entry: a copied block, renumbered
+            write(p, read(p) + "\n[answer %s]\n%s\n[end %s]\nby: S1\n" % (aid, value, aid))
+        else:
+            block(p, aid, value, "S1")
+
+    def link(root, lid, body, by="staff"):
+        block(os.path.join(root, "client", "REQUESTS.md"), lid, body, by)
+
+    def put(root, name, data="A signed letter on the writer's letterhead about the work it names, dated. " * 2):
+        p = os.path.join(root, "exhibits", "client-documents", name)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(data)
+        return p
+
+    def take_in(root, *names):
+        return E.add(cfg_load(root), [os.path.join(root, "exhibits", "client-documents", n) for n in names],
+                     origin="client", received="2026-12-01", apply=True, printer=quiet)
+
+    def run(root):
+        out = []
+        rc = R.check(cfg_load(root), printer=out.append)
+        return rc, "\n".join(out)
+
+    def rep(root):
+        out = []
+        R.check(cfg_load(root), as_json=True, printer=out.append)
+        return json.loads(out[0])
+
+    def item(root, lid):
+        return next(it for it in rep(root)["lines"] if it["line_id"] == lid)
+
+    def looks(root, lid):
+        return [x for x in rep(root)["look"] if x.startswith(lid + ": the team's")]
+
+    cdoc = "exhibits/client-documents/"
+
+    # -- nothing set
+    m0 = matter("none")
+
+    def _nothing():
+        rc0, out0 = run(m0)
+        r0 = rep(m0)
+        casefile(m0, request_checks={}, client_language="")                 # the template's empty values
+        rc1, out1 = run(m0)
+        casefile(m0)
+        return (rc0 == rc1 == 4 and out0 == out1 and r0["client_language"] is None
+                and all(it["team_checks"] == [] and it["client_text"] == [] for it in r0["lines"])
+                and "the team's" not in out0 and "client_language" not in out0), (rc0, rc1, out1[-300:])
+    chk("k411b nothing set: the template's empty values read exactly as a casefile.json without the keys", _nothing)
+
+    # -- the team's day against the questionnaire's answers (every entry of the group)
+    m1 = matter("day")
+    answer(m1, "passport-1-expires", "2019-03-02")
+    answer(m1, "passport-2-expires", "2031-05-01")
+    put(m1, "passport.txt")
+    take_in(m1, "passport.txt")
+    link(m1, "passport", cdoc + "passport.txt")                 # received: a check beside it must leave it received
+    casefile(m1, request_checks={"passport": {"valid_through": "2027-06-30", "note": "the planned interview"}})
+
+    def _day():
+        lk = looks(m1, "passport")
+        tc = item(m1, "passport")["team_checks"]
+        return (len(lk) == 1 and "the team's day 2027-06-30 (casefile.json «request_checks»; the team's note: the "
+                "planned interview)" in lk[0]
+                and "passport-1-expires 2019-03-02 (before it); passport-2-expires 2031-05-01 (after it)" in lk[0]
+                and "Answers, not the document's page: a person reads the day on each one received" in lk[0]
+                and tc == [{"kind": "date", "set": "2027-06-30", "note": "the planned interview", "source":
+                            "questionnaire", "found": [{"answer": "passport-1-expires", "value": "2019-03-02", "says":
+                                                        "before"}, {"answer": "passport-2-expires", "value":
+                                                                    "2031-05-01", "says": "after"}]}]), (lk, tc)
+    chk("k411b day: each passport the questionnaire lists is set before or after the team's day, in entry order", _day)
+
+    def _day_edges():
+        for n, v in ((3, "2027-06-30"), (4, "2027-06"), (5, "2027"), (6, "unknown"), (7, "30.06.2027")):
+            answer(m1, "passport-%d-expires" % n, v)
+        says = [f["says"] for f in item(m1, "passport")["team_checks"][0]["found"]]
+        lk = looks(m1, "passport")[0]
+        return (says == ["before", "after", "on", "same", "same", "unknown", "unread"]
+                and "2027-06-30 (the day itself)" in lk and "2027-06 (the same month - a person reads the day)" in lk
+                and "passport-5-expires 2027 (the same year - a person reads the day)" in lk
+                and "passport-6-expires unknown;" in lk and "«30.06.2027» (no date krokai reads)" in lk), (says, lk)
+    chk("k411b day: the day itself, an answer with no day (the same month / year), «unknown» and an unread date are "
+        "named, never guessed", _day_edges)
+
+    def _no_state():
+        a = rep(m1)
+        casefile(m1)
+        b = rep(m1)
+        rc_b, _o = run(m1)
+        casefile(m1, request_checks={"passport": {"valid_through": "2027-06-30"}})
+        rc_a, _o2 = run(m1)
+        sa = [(it["line_id"], it["state"], it["blocks_filing"], it["who"], it["do"]) for it in a["lines"]]
+        sb = [(it["line_id"], it["state"], it["blocks_filing"], it["who"], it["do"]) for it in b["lines"]]
+        return sa == sb and rc_a == rc_b == 4 and a["counts"] == b["counts"], (rc_a, rc_b)
+    chk("k411b day: a passport answer before the team's day changes no line's state, who, do or the exit code",
+        _no_state)
+
+    def _sources():
+        mq = matter("noq", questionnaire=False)
+        casefile(mq, request_checks={"passport": {"valid_through": "2027-06-30"}, "i94": {"valid_through": "2027-01-01"}})
+        casefile(m0, request_checks={"passport": {"valid_through": "2027-06-30"}})
+        r_none, r_empty = item(mq, "passport")["team_checks"][0], item(m0, "passport")["team_checks"][0]
+        i94 = item(mq, "i94")["team_checks"][0]
+        l1, l2, l3 = looks(mq, "passport")[0], looks(m0, "passport")[0], looks(mq, "i94")[0]
+        casefile(m0)
+        return (r_none["source"] == "no-questionnaire" and "the matter has no questionnaire: a person reads the day on "
+                "the document" in l1 and r_empty["source"] == "no-answer"
+                and "the questionnaire holds no answer for passport-N-expires" in l2 and i94["source"] == "no-data"
+                and "krokai's data names no questionnaire answer that gives this document's own last day" in l3
+                and r_none["found"] == r_empty["found"] == i94["found"] == []), (l1, l2, l3)
+    chk("k411b day: no questionnaire, no answer, and a document krokai's data gives no day for are each said so - "
+        "a person reads the day on the document", _sources)
+
+    # -- the team's number against the received files under the line
+    m2 = matter("count")
+    for n in ("ref-1.txt", "ref-2.txt", "ref-3.txt"):
+        put(m2, n)
+    take_in(m2, "ref-1.txt", "ref-2.txt")
+    link(m2, "employer-letter", "%sref-1.txt\n%sref-2.txt\n%sref-3.txt" % (cdoc, cdoc, cdoc))
+    casefile(m2, request_checks={"employer-letter": {"at_least": 4, "note": "one per employer"}})
+
+    def _count():
+        it = item(m2, "employer-letter")
+        lk = looks(m2, "employer-letter")
+        casefile(m2)
+        st0 = item(m2, "employer-letter")["state"]
+        casefile(m2, request_checks={"employer-letter": {"at_least": 4, "note": "one per employer"}})
+        return (it["state"] == st0 == "linked" and it["team_checks"] == [
+                    {"kind": "count", "set": 4, "note": "one per employer", "received": 2, "linked": 3, "word": None}]
+                and len(lk) == 1 and "the team's number 4 (casefile.json «request_checks»; the team's note: one per "
+                "employer) - 2 received files under the line (3 linked); " + R.FILES_NOT_DOCS in lk[0]), (it, lk)
+    chk("k411b number: received files under the line are counted against the team's number - files, not documents; "
+        "the line's state stays its own", _count)
+
+    def _count_word():
+        casefile(m2, request_checks={"cv": {"at_least": 1}})
+        link(m2, "cv", "not-needed - the attorney's choice", "attorney")
+        it = item(m2, "cv")
+        lk = looks(m2, "cv")
+        return (it["state"] == "not-needed" and it["team_checks"][0]["word"] == "not-needed"
+                and it["team_checks"][0]["received"] == 0 and len(lk) == 1
+                and "0 received files under the line · the line is closed by «not-needed»" in lk[0]), (it, lk)
+    chk("k411b number: a line closed by a word keeps the team's number beside it, with the word", _count_word)
+
+    def _no_rule_words():
+        casefile(m2, request_checks={"employer-letter": {"at_least": 4}, "passport": {"valid_through": "2027-06-30"}})
+        r = rep(m2)
+        team = [x for x in r["look"] if ": the team's" in x]
+        bad = [x for x in team if _re.search(r"(?i)\b(required|requires|must|shall|insufficient|not enough|enough|"
+                                             r"eligib|valid until|invalid|fails?|passes)\b", x)]
+        return len(team) == 2 and not bad, bad or team
+    chk("k411b no rule words: a team's check line says no «required», «must», «enough» or «invalid»", _no_rule_words)
+
+    # -- a setting krokai cannot read is red
+    m3 = matter("bad")
+
+    def _bad():
+        out = {}
+        for name, kw in (("id", {"request_checks": {"pasport": {"valid_through": "2027-06-30"}}}),
+                         ("day", {"request_checks": {"passport": {"valid_through": "2027-06"}}}),
+                         ("zero", {"request_checks": {"cv": {"at_least": 0}}}),
+                         ("bool", {"request_checks": {"cv": {"at_least": True}}}),
+                         ("key", {"request_checks": {"cv": {"at_least": 2, "colour": "red"}}}),
+                         ("empty", {"request_checks": {"cv": {"note": "why"}}}),
+                         ("list", {"request_checks": ["passport"]}),
+                         ("lang", {"client_language": "Russian"})):
+            casefile(m3, **kw)
+            out[name] = run(m3)
+        casefile(m3)
+        want = {"id": "casefile.json «request_checks» pasport: no line of this list has this id - the check would "
+                      "never run",
+                "day": "«valid_through» takes a day, YYYY-MM-DD", "zero": "«at_least» is a whole number, 1 or more",
+                "bool": "«at_least» is a whole number, 1 or more", "key": "«colour» is no key it reads",
+                "empty": "it sets neither valid_through nor at_least",
+                "list": "casefile.json «request_checks» is an object", "lang": "casefile.json «client_language» takes "
+                                                                              "the code of the language"}
+        miss = [k for k, (rc, o) in out.items() if rc != 1 or want[k] not in o or "line 0" in o]
+        return not miss, {k: out[k][1][-200:] for k in miss}
+    chk("k411b settings: an unknown line id, a day without its day, a count of 0 or true, an unknown key, a check that "
+        "sets nothing, a list, a language name - each red (exit 1), named without a line number", _bad)
+
+    # -- the client's language
+    m4 = matter("lang")
+    put(m4, "passport.txt")
+    take_in(m4, "passport.txt")
+    link(m4, "passport", cdoc + "passport.txt")
+    put(m4, "cv.txt")
+    link(m4, "cv", cdoc + "cv.txt")                             # linked, not taken in: open, not missing - no ru line
+    casefile(m4, client_language="ru")
+    kit = Q.load_kit()
+    ru = kit["client_text"]["ru"]
+
+    def _ru():
+        rc, out = run(m4)
+        r = rep(m4)
+        bc = ru["documents"]["birth-certificate"]
+        crit = next(it for it in r["lines"] if it["line_id"].startswith("crit-") and it["client_text"])
+        crit_ids = [t["doc"] for t in crit["client_text"]]
+        lines = out.splitlines()
+        i = lines.index(next(x for x in lines if x.strip().startswith("birth-certificate (line")))
+        return (rc == 4 and r["client_language"] == {"code": "ru", "note": ru["note"], "text": True}
+                and lines[i + 1] == "      ru: %s: %s" % (bc["label"], bc["form"])
+                and "ru - krokai's words for a missing line's documents in the client's language (casefile.json "
+                "«client_language»): %s. The English line is the one the team works from." % ru["note"] in out
+                and "ru: " + ru["documents"]["passport"]["label"] not in out
+                and item(m4, "cv")["state"] == "linked" and "ru: " + ru["documents"]["cv"]["label"] not in out
+                and item(m4, "passport")["client_text"][0]["label"] == ru["documents"]["passport"]["label"]
+                and crit_ids and all(("      ru: %s" % ru["documents"][d]["label"]) in out for d in crit_ids)), (
+            out[:600], crit_ids)
+    chk("k411b language: each missing line shows the kit's words in the client's language with the block's note; a "
+        "received line shows none in the console (its JSON keeps them); a criterion line shows its documents'", _ru)
+
+    def _uk():
+        casefile(m4, client_language="uk")
+        rc, out = run(m4)
+        r = rep(m4)
+        casefile(m4, client_language="ru")
+        return (rc == 4 and r["client_language"] == {"code": "uk", "note": "", "text": False}
+                and "casefile.json «client_language» is uk: krokai's data holds no uk text - the lines stand in English"
+                in out and "      uk:" not in out and "      ru:" not in out), out[-400:]
+    chk("k411b language: a language krokai's data holds no text in is said once; the lines stand in English", _uk)
+
+    def _file_unchanged():
+        a, b = os.path.join(base, "fileA"), os.path.join(base, "fileB")
+        for d, kw in ((a, {}), (b, {"client_language": "ru", "request_checks": {"passport": {"valid_through":
+                                                                                             "2027-06-30"}}})):
+            os.makedirs(d, exist_ok=True)
+            casefile(d, **kw)
+            R.make(cfg_load(d), category="o1a", printer=quiet, today="2026-12-17")
+        pa, pb = (os.path.join(d, "client", "REQUESTS.md") for d in (a, b))
+        with open(pa, "rb") as fa, open(pb, "rb") as fb:
+            return fa.read() == fb.read()
+    chk("k411b file: `requests make` writes the same bytes with or without the settings - the list stays English",
+        _file_unchanged)
+
+    # -- the kit's data
+    def _kit():
+        ids = [d["id"] for d in kit["documents"]]
+        ends = {d["id"]: d.get("ends") for d in kit["documents"] if d.get("ends")}
+        good = Q.kit_problems(kit) == [] and sorted(ru["documents"]) == sorted(ids)
+        import copy
+        probs = {}
+        for name, edit in (("note", lambda k: k["client_text"]["ru"].pop("note")),
+                           ("doc", lambda k: k["client_text"]["ru"]["documents"].update(nosuch={"label": "x"})),
+                           ("long", lambda k: k["client_text"]["ru"]["documents"]["cv"].update(form="x" * 401)),
+                           ("code", lambda k: k["client_text"].update(Russian=k["client_text"]["ru"])),
+                           ("text-field", lambda k: k["documents"][0].update(ends="passport-N-number")),
+                           ("shape", lambda k: k["documents"][0].update(ends="passport-expires"))):
+            k2 = copy.deepcopy(kit)
+            edit(k2)
+            probs[name] = Q.kit_problems(k2)
+        return (good and ends == {"passport": "passport-N-expires", "us-visa": "visa-N-expires"}
+                and all(len(p) == 1 for p in probs.values())), (ends, probs)
+    chk("k411b kit: every document has its ru words, the two «ends» name date fields; a language with no note, an "
+        "unknown document, an overlong form, a bad code and an «ends» naming no date field are each refused", _kit)
+
+
 def suite_k401_next(tmp):
     """K401 (2026-12-16): `krokai next` - the matter's state computed on every call from the steps `close` runs, never
     stored (K397's two architecture reviews, reached independently: f5 0.1, f52 item 3 and 3.7 A). Each item is one
@@ -36103,6 +36419,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k411_request_rows(tmp)
         suite_k392_text_twins(tmp)
         suite_k403_exhibit_ids(tmp)
+        suite_k411b_team_checks(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

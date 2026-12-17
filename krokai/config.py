@@ -51,6 +51,8 @@ DEFAULTS = {
     "citation_packs": list(DEFAULT_PACKS),
     "surnames": [],
     "beneficiary": "",                                             # K297b: facts import's undated omission list
+    "client_language": "",                                         # K411b: request_list - the kit's words for the client
+    "request_checks": {},                                          # K411b: request_list - the team's own day and number
     "language": "en",
     "min_quote_length": 45,
     "drop_cyrillic_quotes": False,
@@ -125,6 +127,18 @@ TEMPLATE = {
                     "often. Empty: those sentences are counted, not listed. The outbound gate does not read it - "
                     "that is «surnames».",
     "beneficiary": "",
+
+    "_client_language": "The language the client reads (ru, uk, es). `krokai requests` then prints, under each document "
+                        "line still missing, krokai's words for it in that language - with who made them and whether a "
+                        "person who reads both languages has checked them. Empty: English only. Not «language» below, "
+                        "which is the language of krokai's own reports.",
+    "client_language": "",
+    "_request_checks": "The team's own checks of what came in, per line of the request list - the team's numbers, never "
+                       "krokai's and never a rule: {\"passport\": {\"valid_through\": \"2027-06-30\", \"note\": \"<why>\"}, "
+                       "\"niw-letters\": {\"at_least\": 5}}. `krokai requests` sets each beside its line for a person to "
+                       "read - a day against the questionnaire answers that give the document's own last day, a number "
+                       "against the received files under the line. Neither changes a line's state or the exit code.",
+    "request_checks": {},
 
     "language": "en",
     "min_quote_length": 45,

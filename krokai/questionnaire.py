@@ -195,6 +195,60 @@ def document_problems(kit):
         elif d.get("criterion") and ("for" in d or "lead" in d):
             out.append("%s: a criterion's document takes no «for» or «lead» - the slots that name it decide where it "
                        "stands" % w)
+        # K411b: «ends» - the questionnaire answer that gives the document's own last day, every entry of its group
+        if "ends" in d:
+            m = ENDS.match(d["ends"]) if isinstance(d["ends"], str) else None
+            if not m or m.group(2) not in _group_dates(kit).get(m.group(1), ()):
+                out.append("%s: «ends» names a date field of a questionnaire group, as «passport-N-expires»" % w)
+    return out + client_text_problems(kit, seen)
+
+
+ENDS = re.compile(r"^([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*)-N-([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*)$")
+LANG = re.compile(r"[a-z]{2,3}\Z")
+
+
+def _group_dates(kit):
+    """{group id: {its date field ids}} - a document's «ends» must name one (K411b)."""
+    out = {}
+    for s in kit.get("sections") or ():
+        for it in (s.get("items") or ()) if isinstance(s, dict) else ():
+            if isinstance(it, dict) and isinstance(it.get("group"), str) and isinstance(it.get("fields"), list):
+                out[it["group"]] = {f.get("id") for f in it["fields"] if isinstance(f, dict) and f.get("type") == "date"}
+    return out
+
+
+def client_text_problems(kit, docs):
+    """K411b: the kit's «client_text» - {"<language>": {"note": "...", "documents": {"<document id>": {"label": ...,
+    "form": ...}}}}: the documents' words in a language the client reads, printed beside the request list's open lines.
+    A language with no «note» is refused, so the text never reaches a client without saying who made it and whether a
+    person who reads both languages has checked it. [] when nothing is wrong (or there is no block)."""
+    ct = kit.get("client_text")
+    if ct is None:
+        return []
+    if not isinstance(ct, dict):
+        return ["client_text: an object - {\"<language>\": {\"note\": ..., \"documents\": {...}}}"]
+    out = []
+    for lang, v in ct.items():
+        if lang.startswith("_"):
+            continue
+        w = "client_text %s" % lang
+        if not LANG.match(lang):
+            out.append("%s: a language code of 2 or 3 lower-case letters (ru, uk, es)" % w)
+            continue
+        if not isinstance(v, dict) or not isinstance(v.get("note"), str) or not v["note"].strip():
+            out.append("%s: a «note» - who made the text, and whether a person who reads both languages checked it" % w)
+            continue
+        dd = v.get("documents")
+        if not isinstance(dd, dict) or not dd:
+            out.append("%s: «documents» - {\"<document id>\": {\"label\": ..., \"form\": ...}}" % w)
+            continue
+        for did, x in dd.items():
+            if did not in docs:
+                out.append("%s: %s is no document of the kit" % (w, did))
+            elif (not isinstance(x, dict) or not isinstance(x.get("label"), str) or not x["label"].strip()
+                  or any(k not in ("label", "form") for k in x)
+                  or any(not isinstance(x[k], str) or len(x[k]) > ASK_CAP for k in x)):
+                out.append("%s %s: «label» and «form» are words, at most %d characters" % (w, did, ASK_CAP))
     return out
 
 

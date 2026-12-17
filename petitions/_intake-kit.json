@@ -2,10 +2,10 @@
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
  "revision": 5,
- "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by».",
+ "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
  "documents": [
-  {"id": "passport", "label": "International passport",
+  {"id": "passport", "label": "International passport", "ends": "passport-N-expires",
    "form": "every page that holds anything - the photo page, visas, stamps, marks"},
   {"id": "internal-passport", "label": "Internal passport",
    "form": "the pages with the name, the birth and the registration"},
@@ -17,7 +17,7 @@
    "form": "the whole certificate, both sides"},
   {"id": "i94", "label": "I-94 record", "when": "for someone who is in the United States or was admitted before",
    "form": "the most recent record and the travel history, as the I-94 website prints them"},
-  {"id": "us-visa", "label": "U.S. visa page", "when": "for each U.S. visa ever issued",
+  {"id": "us-visa", "label": "U.S. visa page", "when": "for each U.S. visa ever issued", "ends": "visa-N-expires",
    "form": "the whole visa page"},
   {"id": "notices", "label": "Notices of earlier filings", "when": "for anything filed before",
    "form": "every notice - receipt, approval, denial, request for evidence - every page"},
@@ -283,5 +283,50 @@
      "ask": "Each event, engagement or job you will do in the United States: what, where, from when to when, and for whom."}
    ]
   }
- ]
+ ],
+ "client_text": {
+  "_what": "K411b: each document's «label» and «form» in a language the client reads - `krokai requests` prints them beside each open line when casefile.json «client_language» names the language. The English line is the one the team works from; «note» says who made the text and whether a person who reads both languages has checked it - change it when one has.",
+  "ru": {"note": "a model's translation (krokai K411b, 2026-12-17) - no person who reads both languages has checked it yet",
+   "documents": {
+    "passport": {"label": "Заграничный паспорт", "form": "каждая страница, на которой что-нибудь есть: страница с фотографией, визы, штампы, отметки"},
+    "internal-passport": {"label": "Внутренний паспорт", "form": "страницы с именем, сведениями о рождении и регистрацией"},
+    "birth-certificate": {"label": "Свидетельство о рождении", "form": "всё свидетельство, с обеих сторон, со всеми штампами и отметками на нём"},
+    "marriage-certificate": {"label": "Свидетельство о браке", "form": "всё свидетельство, с обеих сторон; для каждого прекращённого брака - свидетельство о его расторжении или о смерти"},
+    "child-birth-certificate": {"label": "Свидетельство о рождении каждого ребёнка", "form": "всё свидетельство, с обеих сторон"},
+    "i94": {"label": "Запись I-94", "form": "последняя запись и история поездок - так, как их печатает сайт I-94"},
+    "us-visa": {"label": "Страница с визой США", "form": "вся страница с визой"},
+    "notices": {"label": "Уведомления по прежним заявлениям и петициям", "form": "каждое уведомление - о получении, об одобрении, об отказе, запрос доказательств, - все страницы"},
+    "diploma": {"label": "Диплом и приложение к нему с оценками", "form": "диплом и приложение, каждая страница, с обеих сторон"},
+    "employer-letter": {"label": "Письмо от работодателя", "form": "на бланке работодателя, с подписью и датой, с должностью и периодом работы"},
+    "cv": {"label": "Резюме (CV)", "form": "текущее резюме"},
+    "plans-evidence": {"label": "Предложения о работе, договоры или письма о работе в США", "form": "каждый документ с подписью и датой, все страницы"},
+    "o1-advisory-opinion": {"label": "Письменное заключение (консультация) профессионального сообщества, профсоюза или организации работодателей", "form": "заключение в том виде, в каком его выдала организация, - с водяным знаком или другими отличительными отметками, если они есть (страница USCIS об O-1)"},
+    "o1-contract": {"label": "Договор между петиционером и самим человеком или изложение условий устной договорённости", "form": "каждая страница, с подписью и датой; если петиционер - агент в США, то договор агента с человеком и договор каждого работодателя с человеком"},
+    "o1-itinerary": {"label": "График мероприятий или работ с датами и местами", "form": "каждое мероприятие или работа - с датами, местом и тем, для кого она"},
+    "niw-plan": {"label": "Письменный план предлагаемой работы - бизнес-план, план исследований или проекта - с целями и сроками", "form": "весь план, с датой, с именем каждого из авторов"},
+    "niw-impact": {"label": "Исследования, данные, отчёты или статьи о том, какую задачу решает предлагаемая работа и какое влияние она может оказать", "form": "каждый - с автором, издателем и датой"},
+    "niw-support": {"label": "Письма или другие документы от потенциальных клиентов, пользователей, инвесторов или других организаций об их интересе к предлагаемой работе", "form": "каждое с подписью и датой, на бланке автора, если он есть"},
+    "niw-funding": {"label": "Документы о деньгах или другой поддержке предлагаемой работы - инвестиции, гранты, премии, контракты, соглашения или лицензии", "form": "все страницы, с суммами и датами так, как они в них указаны"},
+    "niw-letters": {"label": "Письма экспертов в этой области, которые знают работу человека непосредственно, - каждое с описанием достижений, которые оно называет", "form": "с подписью и датой, с должностью автора и тем, откуда автор знает эту работу"},
+    "eta9089-appendix-a": {"label": "Приложение A к форме ETA-9089 и окончательное решение по форме ETA-9089 (Final Determination)", "form": "с подписями петиционера, адвоката (если он есть) и бенефициара"},
+    "i693": {"label": "Форма I-693 - отчёт уполномоченного врача (civil surgeon) о медицинском осмотре", "form": "с подписью уполномоченного врача, в запечатанном конверте, который выдаёт врач; если I-485 подаётся онлайн, форму сканируют, а оригинал и конверт хранят до решения по делу"},
+    "award-record": {"label": "Сертификат, письмо или объявление о награде, где назван этот человек", "form": "весь документ - с названием награды, тем, кто её присудил, и датой"},
+    "award-rules": {"label": "Правила награды, объявление о приёме заявок или список победителей", "form": "в том виде, в каком их опубликовал учредитель, со страницей или веб-адресом, где они размещены"},
+    "membership-record": {"label": "Членский сертификат, письмо или список членов, где названы этот человек и уровень членства", "form": "весь документ, с датой принятия, если она указана"},
+    "association-rules": {"label": "Устав ассоциации или правила приёма на этот уровень членства и сведения о том, кто рассматривает кандидатов", "form": "правила в том виде, в каком их опубликовала ассоциация, со страницей или веб-адресом, где они размещены"},
+    "article-copy": {"label": "Копия статьи", "form": "вся статья, вместе со страницей, где видны заголовок, дата, автор и издание"},
+    "audience-record": {"label": "Данные о тираже, аудитории или читателях издания", "form": "с источником и периодом, за который они приведены"},
+    "judging-record": {"label": "Документ о том, что экспертиза (судейство) проведена", "form": "подтверждение завершённой экспертизы, протокол жюри или комиссии либо письмо организации - с именем человека и датой"},
+    "judging-request": {"label": "Приглашение или просьба выступить экспертом (членом жюри, рецензентом)", "form": "сообщение или письмо в том виде, в каком оно получено, с датой и отправителем"},
+    "contribution-record": {"label": "Сам вклад - статья, патент, продукт, метод или другой результат", "form": "с датой и именем человека на нём"},
+    "significance-record": {"label": "Письма, данные о цитировании, лицензии или документы о внедрении, публикации в прессе или документы о финансировании, касающиеся вклада", "form": "каждый - с датой и источником; письмо - с подписью, датой и должностью автора"},
+    "role-record": {"label": "Письмо или документ от организации, где названа роль человека", "form": "на бланке организации, с подписью и датой, с должностью, датами и обязанностями"},
+    "organization-record": {"label": "Рейтинги, публикации в прессе, документы о грантах или финансировании и данные о размере организации или её клиентах", "form": "каждый - с датой и источником"},
+    "exhibition-record": {"label": "Каталог, программа, приглашение, пресс-релиз или рецензия, где названа работа человека", "form": "весь документ - с названием выставки, местом и датами"},
+    "credential-record": {"label": "Диплом, учёная степень или сертификат и приложение к нему с оценками или списком курсов", "form": "все страницы, с обеих сторон; диплом, уже записанный в строке диплома, записывают и здесь"},
+    "experience-letter": {"label": "Письмо от каждого нынешнего или прежнего работодателя с должностью человека, периодом работы и тем, была ли занятость полной", "form": "на бланке работодателя, с подписью и датой, с именем, адресом и должностью автора и описанием обязанностей"},
+    "license-record": {"label": "Лицензия или сертификат и запись о них у выдавшей организации, если она такие записи ведёт", "form": "весь документ - с датой и номером так, как они в нём указаны"},
+    "recognition-record": {"label": "Сертификат, письмо, награда или другой документ о признании - от того, кто его выразил", "form": "весь документ, с датой; письмо, написанное для петиции, указывают отдельно от документов, созданных в то время"}
+   }}
+ }
 }
