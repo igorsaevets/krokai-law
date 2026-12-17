@@ -31946,7 +31946,11 @@ def suite_k377_slot_engine(tmp):
                      and "F-001 ← F-002" in st and ((("crit-%s-zz-trial" % cid) in qs and ("crit-%s-zz-trial" % cid)
                                                        in rq and "- Zz mark: Widget" in lines and "zz-mark=" in proto)
                                                       if new_anchor else True))
-            gone = not any("zz-" in x for x in q0 + r0) and "zz-" not in p0 and "zz-" not in s0
+            # K377b changed this on purpose: O-1A has no criterion without slots now (all but high salary, which
+            # compares), so its trial takes the companion fallback, whose bank names «awards/zz-note» for the original
+            # data too - `petition status` names that fact as «not in this category's data», the right answer
+            gone = (not any("zz-" in x for x in q0 + r0) and "zz-" not in p0
+                    and not [ln for ln in s0.splitlines() if "zz-" in ln and "is not in this category's data" not in ln])
             res[c] = (shown, gone)
         return all(a and b for a, b in res.values()), res
     chk("k377 trial slot: a never-seen slot added to a copy of each shipped category's data shows in the questionnaire, "
@@ -32282,6 +32286,176 @@ def suite_k377p2_rest_and_proof(tmp):
                                        "agents --petition <category> --criterion <id>")), para[-400:]
     chk("k377p2 AGENTS.md: the `facts add` paragraph teaches --slot, --set and --for, and names `agents --petition` "
         "for each slot's ready command", _agents)
+
+
+def suite_k377b_o1a_slots(tmp):
+    """K377b (2026-12-17): O-1A's criteria on the slot engine - every criterion but high salary (which compares) - and
+    the O-1 package (K381) in the intake kit: who files (8 C.F.R. § 214.2(o)(2)(i)), the contract or the summary of the
+    oral agreement ((o)(2)(ii)(B)), the itinerary ((o)(2)(ii)(C)) beside the written advisory opinion ((o)(5)); `close`
+    names the opinion while it is open or while no request list exists - it only counted the open lines before. A slot
+    EB-1A also declares keeps its attribute ids, types and vocabularies (the twin rule, decision §2.8); its words and
+    `pm` are O-1A's own - EB-1A's copied unread would put EB-1A's wording into an O-1 file."""
+    import copy
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+    from krokai.citations import available_packs, load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k377b", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    cats = {c: P.load(c) for c in P.available()}
+    o1, eb = cats["o1a"], cats["eb1a"]
+    O1_CRIT = ["awards", "critical-role", "judging", "membership", "original-contributions", "published-material",
+               "scholarly-articles"]
+
+    def _data():
+        packs = load_packs(available_packs())
+        with_slots = sorted(c["id"] for c in o1["criteria"] if c.get("slots"))
+        anchors = [[s["kind"] for s in S.slots_of(o1, c)].count("anchor") for c in with_slots]
+        sl = [s for c in o1["criteria"] for s in c.get("slots") or ()]
+        pms = sorted({s.get("pm") for s in sl})
+        proofs = all(s.get("proof") and all(kd.get(d, {}).get("criterion") for d in s["proof"]) for s in sl)
+        return (with_slots == O1_CRIT and set(anchors) == {1} and pms == ["2 USCIS-PM M.4(C)(2)"] and proofs
+                and not P.problems(o1, packs) and not S.data_problems(o1)
+                and not any(c["id"] == "critical-role" for c in eb["criteria"]),
+                (with_slots, anchors, pms, proofs))
+    chk("k377b data: O-1A has slots on every criterion but high salary, each exactly one anchor; every O-1A slot "
+        "cites 2 USCIS-PM M.4(C)(2) (never EB-1A's chapter) and names criterion documents of the kit; critical-role "
+        "is O-1A's own id", _data)
+
+    def twins(cs):
+        """Every <criterion>/<slot> declared in two categories: (kind, per, attribute ids / types / vocabularies)."""
+        seen, bad, n = {}, [], 0
+        for cid, cat in sorted(cs.items()):
+            for cr in cat["criteria"]:
+                for s in cr.get("slots") or ():
+                    shape = (s.get("kind"), s.get("per"), [(a["id"], a["type"], a.get("vocab")) for a in s["attrs"]])
+                    key = (cr["id"], s["id"])
+                    if key in seen:
+                        n += 1
+                        if seen[key][1] != shape:
+                            bad.append((key, seen[key][0], cid))
+                    else:
+                        seen[key] = (cid, shape)
+        return n, bad
+
+    def _twins():
+        n, bad = twins(cats)
+        drift = copy.deepcopy(cats)
+        next(cr for cr in drift["o1a"]["criteria"] if cr["id"] == "judging")["slots"][0]["attrs"][1]["type"] = "text"
+        n2, bad2 = twins(drift)
+        own = [c for c in ("awards", "membership", "judging", "original-contributions", "scholarly-articles")
+               if S.anchor_of(S.slots_of(o1, c))["question"] == S.anchor_of(S.slots_of(eb, c))["question"]]
+        return (n >= 12 and not bad and [k for k, _, _ in bad2] == [("judging", "participation")] and not own,
+                (n, bad, bad2, own))
+    chk("k377b twins: every slot two categories declare has the same kind, binding and attribute ids / types / "
+        "vocabularies (a type changed in a copy is named); O-1A's five shared criteria ask in O-1A's own words", _twins)
+
+    def _stop():
+        c = copy.deepcopy(o1)
+        role = next(cr for cr in c["criteria"] if cr["id"] == "critical-role")["slots"][0]
+        role["question"] += " Was it a critical role?"
+        return (any("«critical»" in p for p in S.data_problems(c)) and not S.data_problems(o1),
+                S.data_problems(c))
+    chk("k377b stop-list: the criterion's own word put into a copy of the critical-role question is refused", _stop)
+
+    def _asked():
+        qs, none = Q.criterion_items(o1)
+        ids = sorted(q["id"] for q in qs)
+        want = sorted("crit-%s-%s" % p for p in (
+            ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
+            ("judging", "participation"), ("original-contributions", "contribution"),
+            ("scholarly-articles", "article"), ("critical-role", "role")))
+        exp_o1 = list(Q.expected(Q.build(kit, o1))[0])
+        exp_eb = list(Q.expected(Q.build(kit, eb))[0])
+        return (ids == want and none == ["High salary"] and kit["revision"] >= 4
+                and "matter-o1-petitioner" in exp_o1 and "matter-o1-petitioner" not in exp_eb,
+                (ids, none, kit["revision"], exp_o1[:3]))
+    chk("k377b questionnaire: a fresh O-1A matter is asked one question per anchor of every criterion but high salary, "
+        "and who files the O-1 petition (an EB-1A matter is not)", _asked)
+
+    def _lines():
+        ls = R.lines_for(kit, o1)
+        crit = [x for x in ls if x["kind"] == "criterion"]
+        docs = [x["id"] for x in ls if x["kind"] == "document"]
+        role = next(x for x in crit if x["id"] == "crit-critical-role-role")
+        eb_docs = [x["id"] for x in R.lines_for(kit, eb) if x["kind"] == "document"]
+        return (len(crit) == 7 and all(x.get("docs") for x in crit) and docs[0] == "o1-advisory-opinion"
+                and {"o1-contract", "o1-itinerary"} <= set(docs)
+                and kd["o1-contract"]["rule"] == "8 C.F.R. § 214.2(o)(2)(ii)(B)"
+                and kd["o1-itinerary"]["rule"] == "8 C.F.R. § 214.2(o)(2)(ii)(C)"
+                and not {"o1-advisory-opinion", "o1-contract", "o1-itinerary"} & set(eb_docs)
+                and any(kd["organization-record"]["label"] in d for d in role["docs"]),
+                (len(crit), docs[:3], role.get("docs")))
+    chk("k377b request list: an O-1A matter's list asks first for the advisory opinion, then the contract and the "
+        "itinerary with the rules they rest on, and has a line per criterion naming its documents; an EB-1A list "
+        "asks none of the three", _lines)
+
+    # -- through the CLI: `close` names the consultation (no list / open / closed by a word), a critical role by name
+    os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    for f, t in (("C-1 Letter.md", "Dana Example led the sensor team at Quillmere Sensor Works from 2019 to 2023 as "
+                                   "principal engineer."),
+                 ("C-2 Press.md", "Quillmere Sensor Works serves 400 hospital customers, the Fernvale Courier "
+                                  "reported.")):
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t + "\n")
+    kro("petition", "init", "o1a")
+    opinion = kd["o1-advisory-opinion"]["label"]
+    rc0, c0 = kro("close")
+    kro("questionnaire", "make", "--category", "o1a")
+    kro("requests", "make", "--category", "o1a")
+    rc1, c1 = kro("close", "--filing")
+    rpath = os.path.join(root, "client", "REQUESTS.md")
+    rt = io.open(rpath, encoding="utf-8").read()
+    blk = "[answer o1-advisory-opinion]\n\n[end o1-advisory-opinion]\nby:"
+    with io.open(rpath, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(rt.replace(blk, "[answer o1-advisory-opinion]\nunavailable - no peer group exists, the attorney "
+                                 "writes it in the cover letter\n[end o1-advisory-opinion]\nby: attorney"))
+    rc2, c2 = kro("close", "--filing")
+    ok("k377b close: with no request list `close` names the advisory opinion it would ask first (and its rule); with "
+        "the list made and the line open, `close --filing` names it and does not pass; closed by a word, it is named "
+        "no more",
+        "it asks first, to gather early: %s (8 C.F.R. § 214.2(o)(5)(i))" % opinion in c0
+        and "open, to gather early: %s" % opinion in c1 and rc1 != 0 and blk in rt
+        and opinion not in c2.split("[14]", 1)[-1].split("\n[15]", 1)[0],
+        (rc0, rc1, rc2, [ln for ln in (c0 + c1 + c2).splitlines() if "gather early" in ln]))
+
+    runs = [kro("facts", "add", "--exhibit", "C-1", "--from", "Dana Example led", "--to", "principal engineer.",
+                "--slot", "critical-role/role", "--set", "organization=Quillmere Sensor Works", "--set",
+                "title=principal engineer", "--set", "period=2019-2023", "--apply"),
+            kro("facts", "add", "--exhibit", "C-2", "--from", "Quillmere Sensor", "--to", "reported.", "--slot",
+                "critical-role/reputation", "--set", "organization=Quillmere Sensor Works", "--apply")]
+    rcs, st = kro("petition", "status", "critical-role")
+    ok("k377b status: a critical role and what others say of its organization, joined by name and dated by the "
+        "role's period, through the CLI",
+        all(rc == 0 for rc, _ in runs) and "▸ role (anchor)" in st and "Quillmere Sensor Works - 1 role(s): F-001 "
+        "2019-2023" in st and "no slots for it yet" not in st, ([rc for rc, _ in runs], st[-900:]))
 
 
 def suite_k390b2_request_list(tmp):
@@ -34923,6 +35097,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k376_published_material_slots(tmp)
         suite_k377_slot_engine(tmp)
         suite_k377p2_rest_and_proof(tmp)
+        suite_k377b_o1a_slots(tmp)
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
         suite_k398_first_walk(tmp)

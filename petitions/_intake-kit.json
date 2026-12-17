@@ -1,7 +1,7 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 3,
+ "revision": 4,
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by».",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
  "documents": [
@@ -31,6 +31,12 @@
   {"id": "o1-advisory-opinion", "label": "Written advisory opinion (consultation) of a peer group, labor or management organization",
    "for": ["o1a", "o1b-arts", "o1b-mptv"], "from": "team", "lead": true, "rule": "8 C.F.R. § 214.2(o)(5)(i)",
    "form": "the opinion as the organization issued it - the version with its watermark or other distinctive marks, if it has them (USCIS O-1 page)"},
+  {"id": "o1-contract", "label": "Contract between the petitioner and the person, or a summary of the terms of the oral agreement",
+   "for": ["o1a", "o1b-arts", "o1b-mptv"], "rule": "8 C.F.R. § 214.2(o)(2)(ii)(B)",
+   "form": "every page, signed and dated; with a U.S. agent as petitioner, the agent's agreement with the person and each employer's contract with the person"},
+  {"id": "o1-itinerary", "label": "Itinerary of the events or engagements, with their dates and places",
+   "for": ["o1a", "o1b-arts", "o1b-mptv"], "when": "when the work is at more than one place, or for more than one employer", "rule": "8 C.F.R. § 214.2(o)(2)(ii)(C)",
+   "form": "each event or engagement with its dates, the place and who it is for"},
   {"id": "eta9089-appendix-a", "label": "Form ETA-9089 Appendix A and the Form ETA-9089 Final Determination",
    "for": ["eb2-niw"], "from": "team",
    "rule": "USCIS, Checklist of Required Initial Evidence for Form I-140 - national interest waiver",
@@ -82,6 +88,9 @@
      "ask": "Is the attorney's representation recorded on a Form G-28 for this filing?"},
     {"id": "matter-petitioner", "type": "text", "required": true,
      "ask": "Who files the petition: the person it is for, an employer, or an agent - the name as the form will give it."},
+    {"id": "matter-o1-petitioner", "for": ["o1a", "o1b-arts", "o1b-mptv"], "type": "choice", "choices": ["U.S. employer", "U.S. agent", "foreign employer through a U.S. agent"], "required": true,
+     "why": "8 C.F.R. § 214.2(o)(2)(i)",
+     "ask": "Who files the O-1 petition: a U.S. employer, a U.S. agent, or a foreign employer through a U.S. agent?"},
     {"note": "When a Form I-485 goes with the petition, its questions about immigration violations, arrests, crimes and the other grounds of inadmissibility are asked by the attorney from the form itself. Nothing about them is written in this file."}
    ]
   },
@@ -234,7 +243,7 @@
     {"id": "plans-endeavor", "for": ["eb2-niw"], "type": "text", "required": true, "verbatim": true, "proof": ["plans-evidence"],
      "why": "Matter of Dhanasar, 26 I&N Dec. 884 (AAO 2016)",
      "ask": "The work you propose to do in the United States: what it is, where and with whom, and how you will carry it out."},
-    {"id": "plans-itinerary", "for": ["o1a", "o1b-arts", "o1b-mptv"], "type": "text", "required": true, "verbatim": true, "proof": ["plans-evidence"],
+    {"id": "plans-itinerary", "for": ["o1a", "o1b-arts", "o1b-mptv"], "type": "text", "required": true, "verbatim": true, "proof": ["o1-itinerary", "o1-contract", "plans-evidence"],
      "ask": "Each event, engagement or job you will do in the United States: what, where, from when to when, and for whom."}
    ]
   }

@@ -227,6 +227,29 @@ def _request_who(word):
     return "agent"
 
 
+def _early_docs(cat_id, only=None):
+    """K377b: the intake kit's documents to gather early («lead») for a category, each named with the rule the kit
+    cites for it and the words of its «when». An O-1 petition goes WITH a written advisory opinion (8 C.F.R. §
+    214.2(o)(2)(ii)(D), (o)(5)(i)(C)) that takes weeks to obtain, and step [14] only counted the open lines - nothing in
+    `close` named it, and with no request list nothing named it at all (K381). `only`: the line ids still open (then
+    every category's line qualifies - the list was made for its own category). Names only: the gate stays the line's
+    own «blocks_filing»; a line closed by a word (none / unavailable / not-needed - 214.2(o)(5)(i)(G): no peer group
+    exists) is not open."""
+    from . import questionnaire as Q
+    out = []
+    for d in Q.load_kit().get("documents") or ():
+        if not d.get("lead") or d.get("criterion"):
+            continue
+        if only is not None:
+            if d["id"] not in only:
+                continue
+        elif d.get("for") is not None and cat_id not in d["for"]:
+            continue
+        extra = [x for x in (d.get("rule"), d.get("when")) if x]
+        out.append("%s%s" % (d["label"], " (%s)" % "; ".join(extra) if extra else ""))
+    return out
+
+
 def close_steps(cfg, filing=False, pr=print):
     """`krokai close`: the mechanical end-of-round checks, and whether a `check` stands behind the filed documents as
     they are now (K225: [9] reads the record every check leaves; it never runs one). Changes nothing; prints through
@@ -636,6 +659,9 @@ def close_steps(cfg, filing=False, pr=print):
                 S.who(["agent"])                    # K416: `requests make` is an agent's
                 S("\n[14] request list: none in this %s matter (%s) - `krokai requests make --category %s` writes "
                   "one  🟡" % (cat_id, rel, cat_id))
+                early = _early_docs(cat_id)             # K377b: what that list asks first, named (K381)
+                if early:
+                    S("      it asks first, to gather early: %s" % "; ".join(early))
             else:
                 S.absent()                          # K416
                 S("\n[14] request list: none in this matter (%s)  OK" % rel)
@@ -655,6 +681,9 @@ def close_steps(cfg, filing=False, pr=print):
                   % (rel, len(open_lines), n_fix, "🔴" if filing else "🟡"))
                 S("      `krokai requests` names each line, who it waits for and what to do%s"
                   % ("" if filing else " - `close --filing` gates on it"))
+                early = _early_docs(cat_id, only={it.get("line_id") for it in open_lines if it.get("lead")})
+                if early:                               # K377b: an open consultation is named, not only counted
+                    S("      open, to gather early: %s" % "; ".join(early))
                 S.who([_request_who(it.get("who")) for it in open_lines] + (["agent"] if n_fix else []))
                 if filing:
                     S.gate()

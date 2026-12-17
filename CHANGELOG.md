@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   prints the slot commands first, inside the first 2 000 characters an agent's tool shows; `library --category`
   checks every slot's Policy Manual address; `questionnaire check` names an old «No questions in krokai's data yet
   for:» note. `--side item|context` writes the same lines as before.
+- **O-1A's criteria as evidence slots, and the O-1 package in the intake kit** (K377b, K381). Every O-1A criterion
+  but high salary - awards, membership, published material, judging, original contributions, scholarly articles and a
+  critical or essential role - asked in O-1A's own words, citing 2 USCIS-PM M.4(C)(2); a slot EB-1A also has keeps the
+  same keys, so a fact banks the same way in both. An O-1 matter's questionnaire asks who files the petition (a U.S.
+  employer, a U.S. agent, or a foreign employer through a U.S. agent - 8 C.F.R. § 214.2(o)(2)(i)); its request list
+  asks for the contract or a summary of the oral agreement and for the itinerary, beside the written advisory opinion
+  (intake kit revision 4). `close` names the documents to gather early - an O-1 matter's advisory opinion - while
+  their line is open, and when the matter has no request list yet; before, it counted the open line without a name.
 - **`krokai next` - what to do now in this matter** (K401, K416). Every step `krokai close` runs, in the order of
   work (setup, intake, law, petition, check), judged as `close --filing` judges: the steps it gates on first, each
   with the command its own lines name and who does it - the client, the attorney, the team or an agent. A step that
