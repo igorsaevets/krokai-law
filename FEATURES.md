@@ -1400,6 +1400,18 @@ is still checked against the document itself. A copy whose document changed, or 
 1, `--build` writes it again); a copy whose document left is removed by `--build`. `--json` prints the report
 (schema `krokai-evidence-text/1`). The request list names a linked file whose page reads as look-alikes too.
 
+The client's own words (K379c). A `[F-nnn]` sentence part whose every cited slice stands in
+`exhibits/client-statements/` read 🟢 exactly like one held by a certificate others issued. `check` now names such
+parts: a console line under FACTS («CLIENT'S OWN WORDS, tiers A+B»), REPORT.md «Cited only to the client's own words»
+(file, line, ids; a translation's line names its original), and on every result.json `facts` row `layers` (the layer
+folder of each id's slice, null for none) and `client_words_only`. Whose words a slice is comes from the folder of the
+file its bank entry names - a recorded translation, OCR layer or labelled copy takes its original's - and never from
+`--origin`: an award certificate the client handed in stays an official document. A part is not named when it cites
+anything else too, when another marker of its sentence cites a document that holds its dates, amounts and numbers,
+when its marker only follows another one («2021 [F-001] [F-003]»), or when its verdict is red. A file in no layer
+folder (or a translation with no derive line) is neither named nor cleared; one «NO LAYER FOLDER» line counts those
+parts. A record of what the client said for the attorney to read - never a verdict, never the exit code.
+
 ## questionnaire
 
 `krokai questionnaire make --category <id>` writes the client questionnaire, `client/QUESTIONNAIRE.md` (K390): the

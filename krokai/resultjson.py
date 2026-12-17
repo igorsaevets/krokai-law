@@ -114,7 +114,10 @@ TOP = (
     ("copies", "object", True, "counts of quotations asked of other copies of their document"),
     ("pdf_library", "object", True, "counts of what the PDF libraries logged while reading (the messages are in "
                                     "pdf-library-messages.log beside REPORT.md)"),
-    ("facts", "array", True, "every [F-nnn] reference of the drafts, graded against the fact bank"),
+    ("facts", "array", True, "every [F-nnn] reference of the drafts, graded against the fact bank; each row's "
+                             "«layers» names the layer folder its ids' slices stand in (null: no layer folder) and "
+                             "«client_words_only» is true when the part it holds cites only the client's own words "
+                             "(K379c: a reading list, never a verdict or the exit code)"),
     ("seconds", "number", True, "how long the check took"),
 )
 

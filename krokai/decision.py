@@ -36,7 +36,10 @@ law file's own number, a word naming it, its URL), a recital (`verify.not_own_wo
 majority sentences, K018e), the meaning of a cited subsection (34 fires, 0 real, K198b), the exhibit figures, stages
 and shared letters (measured false fires, K180c / K222e / K268c), the network advisories (a publisher's list is not
 validity or applicability, and a filing check must not need the network), the reading aids (OCR layers, copies,
-pictures, left-out files: «a clean one may rest on a misread digit, a flagged one may BE the misread»).
+pictures, left-out files: «a clean one may rest on a misread digit, a flagged one may BE the misread»), the sentence
+parts cited only to the client's own words (K379c, `facts.client_words_lines`: a record of what the client said, and
+some claims are properly shown by it; a red would push agents to re-file the statement or drop the sentence, and under
+compat every matter with a client statement would turn red - 10 of 10 reviewers, design K379b D5).
 
 🔴 K332 - NOTHING CHECKED IS NEVER A PASS under filing (Codex's audit of 2026-12-11, F-01 / F-04 / F-05 / F13, each
 re-measured by K331 on `2ea0fc4` and again on `e333128`: `check --filing` 0 and `close --filing` «ALL CLEAR» on an empty

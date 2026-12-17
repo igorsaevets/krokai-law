@@ -878,6 +878,51 @@ def _layer_of(p, dirs):
     return None
 
 
+def fact_layers(cfg, files):
+    """K379c: {a fact bank entry's `File:` path: (the layer folder (`LAYERS`) whose words its slice is, or None; for a
+    derived file (its kind, its root original's path), else None)} - read ONCE per call from the folders and the
+    evidence record (K379b D1, D6, D8):
+    - the folder the path names, by `_layer_of`'s rule. A statement moved out of client-statements/ leaves the entry's
+      path behind, and the fact reads SLICE_GONE until it is sliced again (`facts._slice_state`) - a move cannot quietly
+      change what a fact rests on;
+    - a file the record holds as DERIVED (a translation, an OCR layer, a labelled copy, an excerpt) carries its
+      original's words: it takes the folder of its ROOT original - by the sha256 each derive line names (`of`), where
+      that original stands now; originals of one sha256 in different folders, or none left in the record -> None;
+    - translations/ is never a layer of its own: a translation with no derive line (or a matter with no record) -> None.
+    None says «not read from a folder» - never the client's own words, never cleared. Who HANDED a file in (`--origin`,
+    PROVENANCE) plays no part: an award certificate the client sent stays an official document (K418). Nothing is
+    re-hashed (a matter on a synced drive - K379b D6)."""
+    root = cfg.root
+    dirs = [cfg.abs(d) for d in cfg.get("exhibits") or ()]
+    events, _bad = read(root)
+    live = fold(events, root)[0] if events else {}
+    by_sha = {}
+    for e in live.values():
+        by_sha.setdefault(e.get("sha256"), []).append(e)
+
+    def folder(p):
+        got = _layer_of(absp(p, root), dirs)
+        return None if got == "translations" else got
+
+    def root_of(e, seen):                                     # (layer, path) of the original a file's words go back to
+        if e["event"] != "derive":
+            return folder(e["path"]), e["path"]
+        got = sorted({root_of(u, seen | {id(u)}) for u in by_sha.get(e.get("of"), ()) if id(u) not in seen},
+                     key=lambda x: (x[0] or "", x[1] or ""))
+        return got[0] if got and len({g[0] for g in got}) == 1 else (None, None)
+
+    out = {}
+    for f in files:
+        if f and f not in out:
+            e = live.get(_key(f, root))
+            if e is None or e["event"] != "derive":
+                out[f] = (folder(f if e is None else e["path"]), None)
+            else:
+                lay, orig = root_of(e, frozenset([id(e)]))
+                out[f] = (lay, (e.get("kind") or "other", orig) if lay else None)
+    return out
+
+
 def add(cfg, paths, origin=None, received=None, source=None, apply=False, printer=print, exhibit=None):
     """`krokai evidence add`: take files in - their sha256, size, origin, the day received, the source. A file whose
     bytes a recorded file had at a path that is gone is recorded as MOVED (origin and dates carry over). `exhibit`

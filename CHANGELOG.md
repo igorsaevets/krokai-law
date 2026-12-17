@@ -10,6 +10,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Added
+
+- **A petition sentence part cited only to the client's own words is named (K379c).** A `[F-nnn]` part whose every
+  cited slice stands in `exhibits/client-statements/` read 🟢 exactly like one held by a certificate others issued.
+  `check` now counts such parts of tiers A+B under the FACTS line («CLIENT'S OWN WORDS»), lists them in REPORT.md
+  «Cited only to the client's own words», and puts `layers` and `client_words_only` on every result.json `facts` row.
+  Whose words a slice is comes from the folder of the file its bank entry names (a recorded translation takes its
+  original's), never from `--origin`; a part another marker's document holds is not named, and a file in no layer
+  folder is neither named nor cleared («NO LAYER FOLDER» counts them). A reading list - never a verdict or an exit code.
+
 ## [0.34.0] - 2026-12-17
 
 Take this update if a team prepares petitions with krokai: 0.33.0 opened a matter with the questionnaire and the

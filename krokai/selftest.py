@@ -34610,6 +34610,198 @@ def suite_k391c_client_card(tmp):
        and "no original linked" in C._via({"file": "exhibits/translations/y.txt"}, {}, m))
 
 
+def suite_k379c_client_words(tmp):
+    """K379c (2026-12-17, design K379b): a sentence part whose every cited slice is the client's own words (a statement
+    in exhibits/client-statements/) is NAMED - `layers` and `client_words_only` on every result.json facts row, a console
+    line under FACTS, REPORT.md «Cited only to the client's own words» - and never moves an exit code. Whose words a
+    slice is = the folder of its bank entry's file (a derived file: its original's), never the --origin. Invented
+    organisations, no person."""
+    import contextlib
+    import json
+    import shutil
+    from krokai import decision as D
+    from krokai import evidence as E
+    from krokai import facts as F
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    root = os.path.join(tmp, "k379c")
+    ex = os.path.join(root, "exhibits")
+    for d in ("law", "case", "research", "facts"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "rule-1.md"), "w", encoding="utf-8").write(
+        "# Rule 1 (fixture)\n\nSection 1. The applicant shall submit evidence of the receipt of prizes or awards for "
+        "excellence in the field of endeavor.\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps(
+        {"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+         "drafts": [{"tier": "A", "label": "filed", "path": "case"},
+                    {"tier": "C", "label": "research", "path": "research"}],
+         "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    texts = {
+        "client-statements/C-1 Statement.md": "I received the Gold Medal of the Northfield Robotics Society in 2021. "
+        "I also received the Silver Prize of the Lakeview Engineering Forum in 2019. I designed a soft gripper for the "
+        "society's members.\n",
+        "client-statements/C-2 Second statement.md": "My Gold Medal of the Northfield Robotics Society came in 2021.\n",
+        "client-statements/C-3 Third statement.md": "I chaired the Northfield gripper panel in 2020.\n",
+        "client-statements/R-1 Statement.md": "Original statement: the Bronze Award came in 2020.\n",
+        "client-documents/B-1 Certificate.md": "The Gold Medal of the Northfield Robotics Society is awarded in 2021.\n",
+        "letters/G-1 Letter.md": "Our society gave its Gold Medal in 2021 to this designer.\n",
+        "third-party/T-1 Article.md": "The Silver Prize of the Lakeview Engineering Forum went to the designer in "
+        "2019.\n",
+        "translations/R-1 Statement EN.md": "I received the Bronze Award of the Harbor Design Guild in 2020.\n",
+        "translations/certificate-of-translation.md": "I certify that the translation is complete and accurate.\n",
+        "translations/U-1 Statement EN.md": "I received the Copper Medal of the Harbor Design Guild in 2022.\n",
+        "D-1 Note.md": "The holder has been a member of the Lakeview Engineering Forum since 2018.\n"}
+    for relp, text in texts.items():
+        p = os.path.join(ex, *relp.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+    cfg = load(root)
+    sink = []
+    for layer, origin in (("client-statements", "client"), ("client-documents", "client"),
+                          ("letters", "third-party"), ("third-party", "third-party")):
+        E.add(cfg, [os.path.join(ex, layer)], origin=origin, received="2026-12-01", apply=True, printer=sink.append)
+    E.derive(cfg, os.path.join(ex, "translations", "R-1 Statement EN.md"),
+             os.path.join(ex, "client-statements", "R-1 Statement.md"), "translation", language="ru",
+             certificate=os.path.join(ex, "translations", "certificate-of-translation.md"), apply=True,
+             printer=sink.append)
+    adds = (("C-1", "I received the Gold Medal", "in 2021.", ()), ("C-1", "I also received the Silver", "in 2019.", ()),
+            ("B-1", "The Gold Medal of", "in 2021.", ()), ("G-1", "Our society gave", "this designer.", ()),
+            ("C-2", "My Gold Medal", "in 2021.", ()), ("C-1", "I designed a soft gripper", "members.", ()),
+            ("T-1", "The Silver Prize of", "in 2019.", ()), ("D-1", "The holder has been", "since 2018.", ()),
+            ("R-1", "I received the Bronze Award", "in 2020.",
+             ("--file", os.path.join(ex, "translations", "R-1 Statement EN.md"))),
+            ("U-1", "I received the Copper Medal", "in 2022.", ()), ("C-3", "I chaired the Northfield", "in 2020.", ()))
+    for eid, a, b, extra in adds:
+        run(["facts", "add", "--exhibit", eid, "--from", a, "--to", b, "--apply", "--dir", root] + list(extra))
+    bank = F.read_bank(os.path.join(root, "facts", "FACT-BANK.md")) or {}
+    ok("k379c the fixture banks eleven facts, each from the exhibit meant",
+       [(i, bank[i].get("exhibit")) for i in sorted(bank)] == [("F-%03d" % (k + 1), x[0]) for k, x in enumerate(adds)],
+       [(i, bank[i].get("exhibit")) for i in sorted(bank)])
+    shutil.move(os.path.join(ex, "client-statements", "C-3 Third statement.md"), os.path.join(ex, "C-3 moved.md"))
+
+    def grade(*sentences, **kw):
+        body = "# Draft\n\n" + "\n\n".join(sentences) + "\n"
+        return F.check_docs(load(root), [(kw.get("tier", "A"), "case/d.md", body, 0)])
+
+    def rows(g):
+        return [(r["ids"], r["verdict"], r["client_words_only"]) for r in g["refs"]]
+
+    S, N = F.SUPPORTED, F.NOTHING
+    g = grade("The beneficiary received the Gold Medal of the Northfield Robotics Society in 2021 [F-001].")
+    ok("k379c a part sliced from a statement alone is the client's words: client_words_only, layers client-statements",
+       rows(g) == [(["F-001"], S, True)] and g["refs"][0]["layers"] == {"F-001": "client-statements"}, rows(g))
+    g = grade("The beneficiary received the Gold Medal in 2021 [F-001, F-003].")
+    ok("k379c a statement and a certificate in ONE marker - not the client's words only (every id must be L1)",
+       rows(g) == [(["F-001", "F-003"], S, False)], rows(g))
+    g = grade("The beneficiary received the Gold Medal in 2021 [F-001] and the Silver Prize of the Lakeview "
+              "Engineering Forum in 2019 [F-007].")
+    ok("k379c K271c parts: the statement's part is named, the article's part is not",
+       rows(g) == [(["F-001"], S, True), (["F-007"], S, False)], rows(g))
+    g = grade("The beneficiary received the Gold Medal in 2021 [F-001] [F-003].")
+    ok("k379c «2021 [F-001] [F-003].» - the certificate behind the statement's marker holds the year: neither named",
+       rows(g) == [(["F-001"], S, False), (["F-003"], N, False)], rows(g))
+    g = grade("The beneficiary received the Gold Medal in 2021 [F-003] [F-001].")
+    ok("k379c «2021 [F-003] [F-001].» - a marker right after another holds no part of its own: neither named",
+       rows(g) == [(["F-003"], S, False), (["F-001"], N, False)], rows(g))
+    g = grade("The beneficiary received the Gold Medal in 2021 [F-001], as the society's letter of 2021 says [F-004].")
+    ok("k379c a letter's marker in the same sentence holding the year - the statement's part is not named",
+       rows(g) == [(["F-001"], S, False), (["F-004"], S, False)], rows(g))
+    g = grade("The beneficiary received the Gold Medal in 2021 [F-001, F-005].")
+    ok("k379c two statements for one figure are still the client's words (one statement never backs another)",
+       rows(g) == [(["F-001", "F-005"], S, True)], rows(g))
+    g = grade("The beneficiary designed a soft gripper for the society's members [F-006].")
+    ok("k379c a statement's part with no date, amount or number (NOTHING) is named too",
+       rows(g) == [(["F-006"], N, True)], rows(g))
+    g = grade("The beneficiary received the Gold Medal in 2020 [F-001].")
+    ok("k379c a red part is never named (the year is not in the statement's slice)",
+       rows(g) == [(["F-001"], F.NOT_IN_SLICE, False)], rows(g))
+    g = grade("The beneficiary received the Bronze Award of the Harbor Design Guild in 2020 [F-009].")
+    md = "\n".join(F.client_words_md(g))
+    ok("k379c a recorded translation of a statement is the client's words, its REPORT line names the original",
+       rows(g) == [(["F-009"], S, True)] and g["refs"][0]["layers"] == {"F-009": "client-statements"}
+       and "F-009 via a translation of `exhibits/client-statements/R-1 Statement.md`" in md, (rows(g), md[-300:]))
+    g = grade("The beneficiary received the Copper Medal of the Harbor Design Guild in 2022 [F-010].")
+    ok("k379c a translation with no derive line reads no layer (None): never named, counted as not read",
+       rows(g) == [(["F-010"], S, False)] and g["refs"][0]["layers"] == {"F-010": None} and g["no_layer"] == 1,
+       (rows(g), g["refs"][0]["layers"], g.get("no_layer")))
+    g = grade("The beneficiary chaired the Northfield gripper panel in 2020 [F-011].")
+    ok("k379c a statement moved out of its folder reads SLICE_GONE as before - never named",
+       rows(g) == [(["F-011"], F.SLICE_GONE, False)] and g["no_layer"] == 0, (rows(g), g.get("no_layer")))
+    g = grade("The beneficiary has been a member of the Lakeview Engineering Forum since 2018 [F-008].")
+    ok("k379c a file in no layer folder: layers null, not named, one NO LAYER FOLDER line counts it",
+       rows(g) == [(["F-008"], S, False)] and g["refs"][0]["layers"] == {"F-008": None}
+       and any("NO LAYER FOLDER, tiers A+B: 1 sentence part(s)" in ln for ln in F.console_lines(g)),
+       (rows(g), F.console_lines(g)))
+    live = E.fold(E.read(root)[0], root)[0]
+    prov = {os.path.basename(e["path"]): v for e, v in ((live[k], v) for k, v in E.provenance_codes(live).items())}
+    g = grade("The certificate shows the Gold Medal in 2021 [F-003].")
+    ok("k379c an award certificate the CLIENT handed in (origin client) stays an official document, never L1",
+       prov.get("B-1 Certificate.md") == "client" and rows(g) == [(["F-003"], S, False)]
+       and g["refs"][0]["layers"] == {"F-003": "client-documents"}, (prov.get("B-1 Certificate.md"), rows(g)))
+    g = grade("The beneficiary received the Gold Medal in 2021 [F-001].", tier="C")
+    ok("k379c a tier C draft keeps the keys but is neither counted on the console nor listed in REPORT.md",
+       rows(g) == [(["F-001"], S, True)] and F.client_words_lines(g) == [] and F.client_words_md(g) == [], rows(g))
+    g = grade("In 2021 [F-001] the beneficiary won the medal.", "In 2019 [F-002] the beneficiary won the prize.")
+    full, one = "\n".join(F.report_md(g, cap=1)), "\n".join(F.client_words_md(g, cap=1))
+    ok("k379c the REPORT section has its own cap and «… and N more»: the facts section's cap does not cut it",
+       full.count("· tier A") == 2 and one.count("· tier A") == 1 and "… and 1 more" in one, (full[-400:], one))
+
+    # --- the command: console, result.json, REPORT.md, both exits ---------------------------------------------
+    io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(
+        "# Petition (synthetic)\n\nThe beneficiary received the Gold Medal of the Northfield Robotics Society in 2021 "
+        "[F-001].\n\nThe beneficiary received the Silver Prize of the Lakeview Engineering Forum in 2019 [F-007].\n\n"
+        "The beneficiary has been a member of the Lakeview Engineering Forum since 2018 [F-008].\n")
+    real = F._client_words
+    try:                                  # the same runs with the rule switched off first: what 0.34.0 decided
+        F._client_words = lambda *a: ({}, 0)
+        rc_c0, _o = run(["check", "--dir", root])
+        rc_f0, _o = run(["check", "--filing", "--dir", root])
+    finally:
+        F._client_words = real
+    rc_f, out_f = run(["check", "--filing", "--dir", root])
+    rc_c, out_c = run(["check", "--dir", root])       # the last run: .krokai/last_check.json names its result.json
+    ok("k379c both exits stay what they were without the rule (compat and filing) - the line is never a decision",
+       (rc_c, rc_f) == (rc_c0, rc_f0), (rc_c, rc_f, rc_c0, rc_f0))
+    lines = out_c.splitlines()
+    k = next((n for n, ln in enumerate(lines) if "FACTS:" in ln), -1)
+    ok("k379c the console counts the part right under the FACTS line, the file in no layer folder next",
+       k >= 0 and lines[k + 1].startswith("   ℹ️ CLIENT'S OWN WORDS, tiers A+B: 1 sentence part(s) cite only")
+       and lines[k + 2].startswith("   ℹ️ NO LAYER FOLDER, tiers A+B: 1 sentence part(s)"), lines[k:k + 3])
+    ok("k379c the advisory index at the head of the output names the line (the first 2 000 characters - E-1574)",
+       "CLIENT'S OWN WORDS" in out_c[:2000], out_c[:2000][-600:])
+    last = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+    rp = last["result"] if os.path.isabs(last["result"]) else os.path.join(root, last["result"])
+    res = json.load(io.open(rp, encoding="utf-8"))
+    ok("k379c result.json: «layers» and «client_words_only» on every facts row, true for the statement's row only",
+       [(r["ids"], r.get("client_words_only"), r.get("layers")) for r in res["facts"]]
+       == [(["F-001"], True, {"F-001": "client-statements"}), (["F-007"], False, {"F-007": "third-party"}),
+           (["F-008"], False, {"F-008": None})], [(r["ids"], r.get("client_words_only")) for r in res["facts"]])
+    rep = io.open(os.path.join(os.path.dirname(rp), "REPORT.md"), encoding="utf-8").read().replace(chr(92), "/")
+    sec = rep.split("## " + F.CLIENT_WORDS_HEAD, 1)
+    ok("k379c REPORT.md: the section stands right after «Facts held to their slices» and lists the statement's part",
+       len(sec) == 2 and sec[0].rstrip().rsplit("\n## ", 1)[-1].startswith("Facts held to their slices")
+       and "* `case/petition.md:3` · F-001 · tier A" in sec[1].split("\n## ", 1)[0], sec[1][:600] if len(sec) == 2
+       else rep[-300:])
+    words = (" ".join(F.client_words_lines(g)) + " " + " ".join(F.client_words_md(g)) + " "
+             + F._no_layer_text(1)).lower()
+    banned = [w for w in ("corroborat", "sufficient", "enough", " gap", "weak", "verified", "independent",
+                          "not evidence", "soffici", "rests on", "c.f.r", "204.5") if w in words]
+    ok("k379c the words name the source, never grade it: no corroborated / sufficient / gap / law address",
+       not banned, banned)
+    ok("k379c decision's KEPT OUT list names the line and its reason (never a decision, K379b D5)",
+       "cited only to the client's own words" in (D.__doc__ or ""), (D.__doc__ or "")[:200])
+
+
 def suite_k391d_card_forms(tmp):
     """K391d (2026-12-17): filled forms beside the client data card - `krokai card --forms <dir>`. A form's box joins
     its card field only through krokai's map of that form AND edition (page 1's edition line and the exact widget set);
@@ -36889,6 +37081,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)
+        suite_k379c_client_words(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

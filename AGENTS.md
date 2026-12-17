@@ -116,7 +116,10 @@ facts add --exhibit <id> --from <words> --to <words>
                            bank a fact: the passage of an exhibit a draft sentence asserts,
                            SLICED between your anchors; `check` holds a sentence citing
                            [F-001] to it (with several markers in one sentence, each
-                           marker holds the part it closes). --side own|benchmark (with
+                           marker holds the part it closes); a part whose every slice
+                           is the client's own statement (client-statements/) is named
+                           «CLIENT'S OWN WORDS» - a reading list for the attorney, never
+                           a sentence for the petition. --side own|benchmark (with
                            --soc, --unit, --pay, --period, --place, --currency,
                            --statistic, --source-kind) banks a side of a salary
                            comparison, each value held to the slice; `check` and

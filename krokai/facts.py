@@ -748,6 +748,7 @@ def check_docs(cfg, docs, packs=None):
     (tier, rel, body, mtime) list. Returns {"refs": [...], "bank": rel path, "entries": n}."""
     from .exhibit_check import FACT_MARKER_RE, ids_in_text
     refs = []
+    after = set()                       # K379c: id() of a ref whose marker stands right after another of its sentence
     for tier, rel, body, _mt in docs:
         marks = []
         for m in FACT_MARKER_RE.finditer(body or ""):
@@ -757,11 +758,13 @@ def check_docs(cfg, docs, packs=None):
                          "sentence": body[lo:hi].strip()})
             marks.append((lo, hi, m.start(), m.end(), refs[-1]))
         _segments(body, marks)
+        after.update(id(r2) for (lo, _h, _a, b, _r), (lo2, _h2, a2, _b2, r2) in zip(marks, marks[1:])
+                     if lo == lo2 and not re.search(r"[A-Za-z0-9]", body[b:a2]))
     bank_path = cfg.abs(cfg["fact_bank"])
     if not refs:
         return {"refs": [], "bank": _rel(bank_path, cfg.root), "entries": 0}
     bank = read_bank(bank_path)
-    state = {}
+    state, hard_of = {}, {}
     for r in refs:
         entries = [(i, (bank or {}).get(i)) for i in r["ids"]]
         r.update(missing=[], names=[], ocr=[], notes=[], detail="")
@@ -782,7 +785,7 @@ def check_docs(cfg, docs, packs=None):
         r["notes"] = ["%s: %s" % (i, state[i][1]) for i, _e in entries if state[i][1]]
         idx = SliceIndex([e["slice"] for _i, e in entries])
         toks = sentence_tokens(r.get("segment") or r["sentence"], packs)
-        hard = [t for t in toks if t["kind"] != NAME]
+        hard = hard_of[id(r)] = [t for t in toks if t["kind"] != NAME]
         r["missing"] = [_fmt(t, idx) for t in hard if not idx.holds(t)]
         elsewhere = []                                          # K271c: a figure another marker of the sentence holds
         for pid in r.get("peers") or ():
@@ -811,7 +814,71 @@ def check_docs(cfg, docs, packs=None):
         if r["missing"]:
             miss = "; ".join(["not in the slice: %s" % ", ".join(r["missing"])] + elsewhere)
             r["detail"] = "%s; %s" % (r["detail"], miss) if r["detail"] else miss
-    return {"refs": refs, "bank": _rel(bank_path, cfg.root), "entries": len(bank or {})}
+    via, no_layer = _client_words(cfg, refs, bank or {}, after, hard_of)
+    return {"refs": refs, "bank": _rel(bank_path, cfg.root), "entries": len(bank or {}), "via": via,
+            "no_layer": no_layer}
+
+
+# 🔴 K379c (2026-12-17, design `K379b`): a sentence part whose every cited slice is the CLIENT'S OWN WORDS (a statement
+# in exhibits/client-statements/, layer L1) read 🟢 SUPPORTED exactly like one held by a certificate others issued
+# (measured by K379 part 1 on REPORT.md), and the attorney could not see which claims rest on the client's word alone.
+# Some claims are properly shown by the client's words (a beneficiary's own statement of plans, 8 C.F.R. 204.5(h)(5) -
+# EB-1A only), so the part is NAMED, never graded: a reading list - never a verdict, a red or the exit code (10 of 10
+# reviewers), never the words corroborated / insufficient / independent (an agent drafting the petition acts on the
+# words krokai uses). Whose words a slice is = the layer FOLDER of the path the bank entry names (`evidence.fact_layers`;
+# a derived file its original's) - never the `--origin` (who handed the file in, K418): a certificate the client sent
+# stays an official document. A file in no layer folder reads None: never named, never cleared (one line counts them).
+L1 = "client-statements"
+CLIENT_WORDS_HEAD = "Cited only to the client's own words"
+_VIA = {"translation": "a translation", "ocr": "an OCR layer", "label": "a labelled copy", "redaction": "a redacted copy",
+        "excerpt": "an excerpt"}
+
+
+def _client_words(cfg, refs, bank, after, hard_of):
+    """K379c: set `layers` ({id: the layer folder of its bank entry's file, or None}) and `client_words_only` on EVERY
+    row; returns ({fact id: (derived kind, original path)} for the ids sliced from a derived file, the number of tiers
+    A+B rows a file in no layer folder kept from being named). A row is the client's words only when (a) its verdict
+    is SUPPORTED or NOTHING - never beside a red; (b) every id it cites is a slice of a file in client-statements/ (one statement never
+    backs another: two statements for one figure are still the client's words); (c) no OTHER marker of its sentence
+    cites a slice from anywhere else - a document others issued or wrote, or a file in no layer folder - that holds every
+    date, amount and number of its part (K271c's parts: «2021 [F-001] [F-003].» gives [F-003] only «[F-003].», so the
+    certificate behind it holds the year of [F-001]'s part); (d) its marker does not stand right after another marker
+    of the sentence: «2021 [F-003] [F-001].» - the second cites the part the first closes and holds none of its own."""
+    files = sorted({bank[i]["file"] for r in refs for i in r["ids"] if bank.get(i) and bank[i].get("file")})
+    if files:
+        from .evidence import fact_layers                       # the folders and the record, read once (D6)
+        lay = fact_layers(cfg, files)
+    else:
+        lay = {}
+
+    def layer(i):
+        f = bank[i].get("file") if bank.get(i) else None
+        return lay.get(f, (None, None))[0] if f else None
+
+    def only(r, none_is_l1=False):
+        if r.get("verdict") not in (SUPPORTED, NOTHING) or id(r) in after:
+            return False
+        if not all(x == L1 or (none_is_l1 and x is None) for x in r["layers"].values()):
+            return False
+        hard = hard_of.get(id(r)) or ()
+        others = [bank[i]["slice"] for pid in r.get("peers") or () for i in pid
+                  if bank.get(i) and bank[i].get("slice") and layer(i) != L1]
+        return not (hard and others and all(SliceIndex(others).holds(t) for t in hard))
+
+    no_layer = 0
+    for r in refs:
+        r["layers"] = {i: layer(i) for i in r["ids"]}
+        r["client_words_only"] = only(r)
+        if (not r["client_words_only"] and r["tier"] in ("A", "B") and None in r["layers"].values()
+                and only(r, none_is_l1=True)):
+            no_layer += 1
+    via = {}
+    for r in refs:
+        for i in r["ids"]:
+            f = bank[i].get("file") if bank.get(i) else None
+            if f and lay.get(f, (None, None))[1]:
+                via[i] = lay[f][1]
+    return via, no_layer
 
 
 def red_count(fres, tiers="AB"):
@@ -828,6 +895,7 @@ def console_lines(fres):
     out = ["%s FACTS: %d sentence(s) cite the fact bank (%s, %d entries) - %d held by their slice, %d 🔴 %s"
            % ("🔴" if red else "✅", len(refs), fres["bank"], fres["entries"], c[SUPPORTED], red,
               " · ".join("%s %d" % (v, c[v]) for v in RED if c[v]) or "none")]
+    out += client_words_lines(fres)                     # K379c: right under the FACTS line, never in its counts
     if c[NOTHING]:
         out.append("   ⚪ %d state no date, amount or number - nothing was held to their slice." % c[NOTHING])
     nn = sum(1 for r in refs if r["names"])
@@ -867,4 +935,53 @@ def report_md(fres, cap=200):
                                                     ", ".join(r["ids"]), (" - " + "; ".join(extra)) if extra else ""))
     if len(refs) > cap:
         md.append("* … and %d more (`result.json` `facts`)" % (len(refs) - cap))
+    return md + [""] + client_words_md(fres)
+
+
+def _client_rows(fres):
+    return [r for r in (fres or {}).get("refs") or () if r.get("client_words_only") and r["tier"] in ("A", "B")]
+
+
+def client_words_lines(fres):
+    """K379c: the console's count of tiers A+B sentence parts cited only to the client's own words, and of those a file
+    in no layer folder kept from being read - each line only when its count is not 0."""
+    n, k = len(_client_rows(fres)), int((fres or {}).get("no_layer") or 0)
+    out = []
+    if n:                       # the capitals name the line in the advisory index at the output's head (E-1574)
+        out.append("   ℹ️ CLIENT'S OWN WORDS, tiers A+B: %d sentence part(s) cite only the client's own words (every "
+                   "slice cited for them stands in client-statements/) - a record of what the client said, never a "
+                   "verdict or the exit code; REPORT.md «%s»." % (n, CLIENT_WORDS_HEAD))
+    if k:
+        out.append("   ℹ️ " + _no_layer_text(k))
+    return out
+
+
+def _no_layer_text(k):
+    return ("NO LAYER FOLDER, tiers A+B: %d sentence part(s) cite a file in no layer folder, or a translation with no "
+            "recorded original - whose words it holds is not read from a folder, so such parts are neither named as "
+            "the client's own words nor cleared (result.json «facts» «layers»: null)." % k)
+
+
+def client_words_md(fres, cap=200):
+    """K379c: REPORT.md's section after «Facts held to their slices» - every tiers A+B sentence part cited only to the
+    client's own words, by file and line; its own cap."""
+    rows, k = _client_rows(fres), int((fres or {}).get("no_layer") or 0)
+    if not rows and not k:
+        return []
+    md = ["## " + CLIENT_WORDS_HEAD, "",
+          "Each line is a sentence part (tiers A+B) whose every cited slice stands in exhibits/client-statements/ - "
+          "the client's own words, a record of what the client said - and no other marker of its sentence cites a "
+          "document others issued or wrote that holds its dates, amounts and numbers. krokai held the part to the "
+          "client's words, not to the facts behind them. What the client's words can show is the attorney's call: "
+          "this is a reading list - never a verdict, never the exit code, and not a sentence for the petition.", ""]
+    if k:
+        md += ["ℹ️ " + _no_layer_text(k), ""]
+    via = (fres or {}).get("via") or {}
+    for r in rows[:cap]:
+        notes = ["%s via %s of `%s`" % (i, _VIA.get(via[i][0], "a file made from"), via[i][1])
+                 for i in r["ids"] if via.get(i)]
+        md.append("* `%s:%d` · %s · tier %s%s" % (r["file"], r["line"], ", ".join(r["ids"]), r["tier"],
+                                                  (" - " + "; ".join(notes)) if notes else ""))
+    if len(rows) > cap:
+        md.append("* … and %d more (`result.json` `facts`, «client_words_only»)" % (len(rows) - cap))
     return md + [""]
