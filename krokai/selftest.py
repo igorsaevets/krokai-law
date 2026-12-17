@@ -4018,10 +4018,11 @@ def suite_r77b(tmp):
     # --- Minor: form_dump lazy sentinel imports; module load does not eagerly import SENTINEL
     st_txt = form_dump._stamp("txt")
     st_md = form_dump._stamp("md")
-    ok("r77b minor: form_dump._stamp('txt') carries the SENTINEL and 'form-dump' tag",
-       SENTINELS[0] in st_txt and "form-dump" in st_txt, st_txt[:60])
-    ok("r77b minor: form_dump._stamp('md') carries the SENTINEL and 'form-dump' tag",
-       SENTINELS[0] in st_md and "form-dump" in st_md, st_md[:60])
+    # K391d: the tag is the command's own name - `dump-forms` (the stamp said «form-dump», a command that never existed)
+    ok("r77b minor: form_dump._stamp('txt') carries the SENTINEL and 'dump-forms' tag",
+       SENTINELS[0] in st_txt and "dump-forms" in st_txt, st_txt[:60])
+    ok("r77b minor: form_dump._stamp('md') carries the SENTINEL and 'dump-forms' tag",
+       SENTINELS[0] in st_md and "dump-forms" in st_md, st_md[:60])
     import krokai.form_dump as _fd_mod
     ok("r77b minor: form_dump does NOT eagerly import SENTINEL at module load (lazy import "
        "invariant — guards against a future run→form_dump cycle appearing silently)",
@@ -29453,7 +29454,7 @@ IMPORT_LAYERS = (
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
                         "register", "suggest", "workspace")),
-    ("judgement", ("address", "appendix", "bank", "bank_add", "checkrecord", "coverage", "decision", "evidence",
+    ("judgement", ("address", "appendix", "bank", "bank_add", "cardforms", "checkrecord", "coverage", "decision", "evidence",
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
                    "mutations",
                    "reading", "salary", "slots",
@@ -34609,6 +34610,222 @@ def suite_k391c_client_card(tmp):
        and "no original linked" in C._via({"file": "exhibits/translations/y.txt"}, {}, m))
 
 
+def suite_k391d_card_forms(tmp):
+    """K391d (2026-12-17): filled forms beside the client data card - `krokai card --forms <dir>`. A form's box joins
+    its card field only through krokai's map of that form AND edition (page 1's edition line and the exact widget set);
+    other persons' boxes are counted, never read as the client's; a form with no map is «not compared» (exit 4); a
+    mapped box the two engines read differently is not read (exit 3); a date is read in the format the form prints
+    beside its box. No official USCIS PDF is in the repo: the PDFs here are generated, every name is invented."""
+    import contextlib
+    import copy
+    import json
+    import subprocess as _sp
+    from krokai import card as C
+    from krokai import cardforms as CFM
+    from krokai import form_dump as FD
+    from krokai.config import load
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    # -------------------------------------------------------------------------------- the map (data, no PDF engine)
+    maps, problems = CFM.load_maps()
+    i140 = [m for m in maps if m["form"] == "I-140" and m["edition"] == "06/07/24"]
+    ok("k391d the shipped forms maps load with no problem; the I-140 06/07/24 map is among them",
+       not problems and len(i140) == 1, problems)
+    mp = i140[0] if i140 else {"fields": [], "others": [], "widgets": [], "source": {}}
+    flds = {f["card"]: f for f in mp["fields"]}
+    S1 = "form1[0].#subform[1]."
+    ok("k391d the I-140 map reads Part 3's family / given / middle name and date of birth - the beneficiary's, by full "
+       "widget name", sorted(flds) == ["birth-date", "name-family", "name-given", "name-middle"]
+       and all(f["person"] == "beneficiary" and f["part"].startswith("Part 3.") for f in mp["fields"])
+       and flds.get("name-family", {}).get("widget") == S1 + "Pt3Line1a_FamilyName[0]", sorted(flds))
+    ok("k391d the date of birth (Part 3, item 3 - a box named Line5_) is read in the format the form prints beside it",
+       flds.get("birth-date", {}).get("format") == "mm/dd/yyyy"
+       and flds.get("birth-date", {}).get("widget") == S1 + "Line5_DateOfBirth[0]")
+    owner = {w_: o["person"] for o in mp["others"] for w_ in o["widgets"]}
+    ok("k391d the filer's name (Part 1) and a child's date of birth (Part 7) are another person's boxes, never mapped",
+       owner.get("form1[0].#subform[0].Pt1Line1a_FamilyName[0]") == "the filer"
+       and owner.get("form1[0].#subform[3].Line1d_Person1DateOfBirth[0]") == "the spouse and children"
+       and not set(owner) & {f["widget"] for f in mp["fields"]})
+    ok("k391d the map carries the edition's whole widget list and where and when it was read",
+       len(mp["widgets"]) == 254 and mp["source"].get("read") == "2026-12-17"
+       and mp["source"].get("form", "").startswith("https://www.uscis.gov/"))
+
+    def broken(fn):
+        b = copy.deepcopy(mp)
+        b.pop("_file", None)
+        fn(b)
+        return "; ".join(CFM.map_problems(b))
+    ok("k391d map_problems: the shipped map is clean; each broken rule is named",
+       broken(lambda b: None) == ""
+       and "not a widget of the edition" in broken(lambda b: b["fields"][0].update(widget="form1[0].X[0]"))
+       and "declares no format" in broken(lambda b: [f.pop("format", None) for f in b["fields"]])
+       and "no single field of the card" in broken(lambda b: b["fields"][0].update(card="work-start"))
+       and "is not «Form I-140 Edition 06/07/24»" in broken(lambda b: b.update(edition_text="Form I-140 Edition 06/07/23"))
+       and "stands twice" in broken(lambda b: b["others"][0]["widgets"].append(b["fields"][0]["widget"]))
+       and "states no «person»" in broken(lambda b: b["fields"][0].update(person="")),
+       broken(lambda b: None))
+    ed = "Form I-140 Edition 06/07/24"
+    got = CFM.recognize({"editions": [ed], "names": list(mp["widgets"])}, maps)
+    miss = CFM.recognize({"editions": [ed], "names": list(mp["widgets"])[1:]}, maps)
+    other = CFM.recognize({"editions": ["Form I-140 Edition 02/01/26"], "names": list(mp["widgets"])}, maps)
+    none_ = CFM.recognize({"editions": [""], "names": list(mp["widgets"])}, maps)
+    ok("k391d recognition is the edition line AND the exact widget set - else nothing is read, the reason named",
+       got[0] is mp and miss[0] is None and "(1 of the map's missing, 0 not in it" in miss[1]
+       and other[0] is None and "no map for «Form I-140 Edition 02/01/26»" in other[1]
+       and none_[0] is None and "prints no edition line" in none_[1], (miss[1], other[1], none_[1]))
+    ok("k391d a form date is read in its declared format only: 03/14/1986 one reading, a day-first or impossible date none",
+       CFM.form_readings("03/14/1986", "mm/dd/yyyy") == [(1986, 3, 14)]
+       and CFM.form_readings("3/4/1986", "mm/dd/yyyy") == [(1986, 3, 4)]
+       and CFM.form_readings("14/03/1986", "mm/dd/yyyy") == []
+       and CFM.form_readings("02/30/1986", "mm/dd/yyyy") == [])
+    ok("k391d the edition line is read across the spaces USCIS sets in it",
+       FD.EDITION.search(" ".join("Form I-140   Edition   06/07/24".split())).groups() == ("I-140", "06/07/24"))
+    ok("k391d the dump's stamp names the command that exists - `krokai dump-forms` (it said form-dump)",
+       "`krokai dump-forms`" in FD._stamp("txt") and "`krokai dump-forms`" in FD._stamp("md")
+       and "form-dump" not in FD._stamp("txt") + FD._stamp("md"))
+
+    # -------------------------------------------------------------------------------- generated forms (PyMuPDF)
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k391d generated-form pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+    P1, P3 = "form1[0].#subform[0].", "form1[0].#subform[3]."
+
+    def make_form(path, edition_line, values, drop=(), names=None):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        doc = fz.open()
+        pg = doc.new_page(width=800, height=900)
+        pg.insert_text((20, 890), edition_line, fontsize=7)
+        for i, n in enumerate(names if names is not None else mp["widgets"]):
+            if n in drop:
+                continue
+            wd = fz.Widget()
+            wd.field_name = n
+            wd.field_type = fz.PDF_WIDGET_TYPE_TEXT
+            col, row = divmod(i, 56)
+            wd.rect = fz.Rect(10 + col * 155, 10 + row * 15, 160 + col * 155, 22 + row * 15)
+            if n in values:
+                wd.field_value = values[n]
+            pg.add_widget(wd)
+        doc.save(path)
+        doc.close()
+
+    def matter(name):
+        m = os.path.join(tmp, "k391d", name)
+        os.makedirs(os.path.join(m, "client"), exist_ok=True)
+        with io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                                 "citation_packs": ["us-federal"], "exhibits": ["exhibits"],
+                                 "fact_bank": "facts/FACT-BANK.md"}))
+        with io.open(os.path.join(m, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("# Client questionnaire\n\nkrokai client questionnaire · intake kit revision 6 · category eb1a\n\n"
+                     "[session S1] spoke: client · typed: staff · channel: video · on: 2026-12-10 · language: ru\n\n"
+                     "[answer name-latin]\nZARVELOV TEMIR\n[end name-latin]\nby: S1\n\n"
+                     "[answer birth-date]\n1985-03-14\n[end birth-date]\nby: S1\n\n")
+        return m
+
+    good = {S1 + "Pt3Line1a_FamilyName[0]": "ZARVELOFF", S1 + "Line5_DateOfBirth[0]": "03/14/1986",
+            P1 + "Pt1Line1a_FamilyName[0]": "QUILLMERE", P3 + "Line1d_Person1DateOfBirth[0]": "01/02/2015",
+            "form1[0].#subform[2].Line3a_FamilyName2[0]": "ZARVELOV-NATIVE"}
+    m1 = matter("m1")
+    make_form(os.path.join(m1, "forms", "i-140.pdf"), "Form I-140   Edition   06/07/24", good)
+    rc, out = run("card", "--forms", "forms", "--dir", m1)
+    ok("k391d `card --forms`: the form's date of birth sits beside the client's answer and differs - named, exit 0",
+       rc == 0 and "2 value(s) of 1 filled form(s)" in out and "«03/14/1986»  form I-140 06/07/24 forms/i-140.pdf"
+       in out and "Part 3, 3. Date of Birth (mm/dd/yyyy)" in out and "[1]-[2] differs" in out, (rc, out[-1500:]))
+    ok("k391d another person's filled boxes are counted by the map's part, never read as the client's",
+       "QUILLMERE" not in out and "01/02/2015" not in out
+       and "never read as the client's: the filer (Part 1) 1, the spouse and children (Part 7) 1" in out, out[-900:])
+    ok("k391d a filled box of the beneficiary krokai has no map line for is counted, not read; empty mapped boxes named",
+       "ZARVELOV-NATIVE" not in out and "1 other filled box(es) not in krokai's map" in out
+       and "empty: 1.b. Given Name (First Name), 1.c. Middle Name" in out, out[-900:])
+    rc0, out0 = run("card", "--dir", m1)
+    ok("k391d without --forms the card is the one K391c built - no form is read and the head is unchanged",
+       "filled form" not in out0 and "ZARVELOFF" not in out0 and rc0 == 2, (rc0, out0[:300]))
+    rcj, js = run("card", "--forms", "forms", "--json", "--dir", m1)
+    try:
+        rep = json.loads(js)
+    except ValueError:
+        rep = {"occurrences": [], "inputs": {}}
+    fo = [o for o in rep["occurrences"] if o.get("how") == "form"]
+    ok("k391d --json: each form value names its form, edition, widget, person and part; no chosen value anywhere",
+       len(fo) == 2 and all(o["source"]["person"] == "beneficiary" and o["source"]["edition"] == "06/07/24"
+                            and o["source"]["widget"].startswith(S1) for o in fo)
+       and rep["inputs"].get("forms", {}).get("files") == ["forms/i-140.pdf"]
+       and not re.search(r'"(canonical|preferred|correct|winner|best|primary)"', js), js[:300])
+
+    m2 = matter("m2")
+    make_form(os.path.join(m2, "forms", "i-140.pdf"), "Form I-140   Edition   06/07/24",
+              dict(good, **{S1 + "Line5_DateOfBirth[0]": "14/03/1985"}))
+    rc, out = run("card", "--forms", "forms", "--dir", m2)
+    ok("k391d a date typed day-first is named against the form's own format - never read the other way (here the only "
+       "pair, so nothing was compared: exit 2)",
+       rc == 2 and "«14/03/1985» does not read as mm/dd/yyyy, the format the form prints beside its box" in out
+       and "[1]-[2] not-compared" in out, (rc, out[-900:]))
+
+    m3 = matter("m3")
+    make_form(os.path.join(m3, "forms", "a.pdf"), "Form I-140   Edition   01/01/99", good)
+    make_form(os.path.join(m3, "forms", "b.pdf"), "Form I-140   Edition   06/07/24", good,
+              drop=(S1 + "Pt3Line1c_MiddleName[0]",))
+    fdoc = fz.open()
+    fdoc.new_page().insert_text((72, 72), "Form I-140   Edition   06/07/24")
+    fdoc.save(os.path.join(m3, "forms", "c.pdf"))
+    fdoc.close()
+    rc, out = run("card", "--forms", "forms", "--dir", m3)
+    ok("k391d an edition krokai has no map for, a box missing, a flattened copy: each «not compared», exit 4",
+       rc == 4 and "forms/a.pdf: not compared - no map for «Form I-140 Edition 01/01/99»" in out
+       and "forms/b.pdf: not compared - page 1 prints «Form I-140 Edition 06/07/24», but its boxes" in out
+       and "forms/c.pdf: not compared - no form fields" in out and "ZARVELOFF" not in out, (rc, out[-1500:]))
+    rc, out = run("card", "--forms", "nowhere", "--dir", m1)
+    ok("k391d --forms naming no folder: exit 4, named", rc == 4 and "--forms nowhere: no such folder" in out,
+       (rc, out[-400:]))
+
+    real = FD.read_form
+
+    def split(path):
+        info = real(path)
+        info["pypdf"] = dict(info["fitz"] or {})
+        info["pypdf"][S1 + "Pt3Line1a_FamilyName[0]"] = "ZARVELOV"
+        return info
+    FD.read_form = split
+    try:
+        rep = C.build(load(m1), forms=os.path.join(m1, "forms"))
+    finally:
+        FD.read_form = real
+    ok("k391d the two PDF engines read a mapped box differently: not read, both readings named, exit 3",
+       rep["exit"] == 3 and any("read name-family" in u["line"] and "PyMuPDF «ZARVELOFF», pypdf «ZARVELOV»" in u["line"]
+                                for u in rep["unread"])
+       and not any(o["raw"] == "ZARVELOFF" for o in rep["occurrences"]), rep["unread"])
+    bad_dir = os.path.join(tmp, "k391d", "maps-bad")
+    os.makedirs(bad_dir, exist_ok=True)
+    with io.open(os.path.join(bad_dir, "x.json"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(dict({k: v for k, v in mp.items() if k != "_file"}, fields=[])))
+    keep = CFM.maps_dir
+    CFM.maps_dir = lambda folder=None: bad_dir
+    try:
+        rep = C.build(load(m1), forms=os.path.join(m1, "forms"))
+    finally:
+        CFM.maps_dir = keep
+    ok("k391d a map krokai cannot load is its own defect: exit 1, and no form is read through it",
+       rep["exit"] == 1 and any("forms map x.json" in d["line"] and "maps no widget" in d["line"]
+                                for d in rep["defects"]), rep["defects"])
+    out_dir = os.path.join(tmp, "k391d", "dump")
+    rc, out = run("dump-forms", "--dir", os.path.join(m1, "forms"), "--out", out_dir, "--nonempty")
+    with io.open(os.path.join(out_dir, "i-140.forms.txt"), encoding="utf-8") as fh:
+        head = fh.readline()
+    ok("k391d dump-forms writes the stamp with its own name", "`krokai dump-forms`" in head, head)
+
+
 def suite_k411b_team_checks(tmp):
     """K411b (2026-12-17): the team's own checks and the client's language, both in casefile.json. «request_checks»
     sets, per request line, a day (`valid_through`, compared with the questionnaire answers that give the document's own
@@ -36671,6 +36888,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k403_exhibit_ids(tmp)
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
+        suite_k391d_card_forms(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

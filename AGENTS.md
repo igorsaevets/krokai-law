@@ -202,7 +202,10 @@ requests make [--category <id>]
                            read, never a state; «client_language» («ru») prints the kit's
                            words for a missing line in that language, with the note on who
                            made them and whether a person who reads both checked them
-card [--json] [--field <id>]
+card [--json] [--field <id>] [--forms <dir>]
+                           --forms sets a filled form's boxes beside them through krokai's
+                           map of that form AND edition (I-140 06/07/24: Part 3's name and
+                           date of birth); no map -> «not compared», exit 4.
                            the client data card: each field of the client's data (names,
                            birth, a passport's name / number / last day, a job's employer /
                            start / end) with every occurrence side by side - the

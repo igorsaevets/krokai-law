@@ -13,6 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
+- **The client data card reads filled forms: `krokai card --forms <dir>`** (K391d). A form's box joins a card field
+  only through krokai's map of that form AND edition (`petitions/forms/`; the first: the I-140 06/07/24 - Part 3's
+  family, given and middle name and date of birth): page 1 must print the map's edition line and the PDF's boxes must
+  be the map's, exactly - an old edition is never read through a new map. A form date is read in the format the form
+  prints beside its box (mm/dd/yyyy), never the other way round; the boxes of other persons (the filer of Part 1, the
+  spouse and children of Part 7, the signatory, interpreter, preparer) are counted and never read as the client's;
+  checkboxes are not read. A form with no map, or with other boxes, is «not compared» (exit 4); a mapped box the two
+  PDF engines read differently is not read (exit 3); a map that does not load is exit 1. The PDF is read in memory,
+  never through the `.forms.txt` report. `dump-forms` now stamps its files with its own name (they said
+  `krokai form-dump`, a command that never existed).
 - **The client data card: `krokai card`** (K391c). Each field of the client's data - names, birth, a passport's
   name / number / last day, a job's employer / start / end - with every occurrence the matter holds side by side: the
   questionnaire's answers (the intake kit's «card» keys; revision 6 adds them to the passport and job blocks and spells
@@ -22,7 +32,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   transliteration, no folding beyond case, no canonical key. A difference never moves the exit code or `close
   --filing`; exit 1 is a binding krokai cannot trust (an unknown field, a span off its slice, a fact sliced from other
   bytes than the evidence record's), 2 nothing to compare, 4 a bound file gone. A picture exhibit is coverage. `next`
-  and `close` gain step [15] (counts only); `--json` prints the card, nothing is stored. Filled forms come next.
+  and `close` gain step [15] (counts only); `--json` prints the card, nothing is stored. Filled forms: the entry above.
 - **The request list sets the team's own day and number beside a line, and the client's language under it** (K411b).
   `casefile.json` «request_checks» - `{"passport": {"valid_through": "2027-06-30", "note": "<why>"}, "niw-letters":
   {"at_least": 5}}` - is the team's, never krokai's: `krokai requests` sets the day beside the questionnaire answers

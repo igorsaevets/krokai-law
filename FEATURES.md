@@ -1462,6 +1462,17 @@ changes it), 1 a binding krokai cannot trust, 2 nothing to compare, 3 unreadable
 printed as its last four characters on the console, whole in `--json`. `next` / `close` step [15] counts; `close
 --filing` gates only on exit 1.
 
+`krokai card --forms <dir>` (K391d) also sets the boxes of the filled PDF forms in `<dir>` beside them, through
+krokai's map of each form AND edition (`petitions/forms/*.json`: full widget names, the person each mapped box belongs
+to, the date format the form prints beside it, the other persons' boxes, the edition's whole widget list, the source
+and the day it was read). The I-140 06/07/24 map reads Part 3 - the person for whom the petition is filed: family,
+given and middle name, date of birth (mm/dd/yyyy). A form is compared only when page 1 prints the map's edition line
+AND its boxes are the map's, exactly; otherwise it is «not compared» (exit 4), as is a flattened copy with no fields. A
+mapped box the two PDF engines read differently is not read (exit 3). The filer's (Part 1), the spouse's and
+children's (Part 7), the signatory's, interpreter's and preparer's filled boxes are counted, never read as the
+client's - in a self-petition too, where the filer is the client. No checkbox is read; the PDF is read in memory,
+never through a `.forms.txt` report.
+
 ## capture
 
 `krokai/capture.py` — `krokai capture <URL> [<URL> ...] [--to <folder>]`: a third-party web page kept as the server

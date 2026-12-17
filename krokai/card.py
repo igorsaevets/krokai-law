@@ -25,8 +25,11 @@ WHAT IT NEVER DOES. Choose a value, name one canonical, transliterate, split a f
 exit code or `close --filing` (D10): a red there is what would make an agent «correct» a source or an answer until the
 line goes away. The exit codes are krokai's contract: 0 compared; 1 a binding krokai cannot trust - a field the card
 does not know, a span off its slice, a slice gone from its file, a fact sliced from bytes other than the evidence
-record's (stale); 2 nothing to compare; 3 a bound file could not be read; 4 a bound exhibit file is gone. Filled forms
-are K391d; the employer and address relations, dependents and an acknowledgement of a difference wait (K391 part 2)."""
+record's (stale); 2 nothing to compare; 3 a bound file could not be read; 4 a bound exhibit file is gone. FILLED FORMS
+(K391d, `--forms <dir>`, cardforms.py): a form's box joins its field only through krokai's map of that form and
+edition; a form with no map is «not compared» (4), a mapped box the two PDF engines read differently is not read (3), a
+map krokai cannot load is its own defect (1). The employer and address relations, dependents and an acknowledgement of
+a difference wait (K391 part 2)."""
 from __future__ import annotations
 
 import calendar
@@ -38,6 +41,7 @@ import re
 import unicodedata
 
 from . import cardfields as CF
+from . import cardforms as CFM
 from . import evidence as E
 from . import questionnaire as Q
 from .exhibit_check import name_id
@@ -359,8 +363,9 @@ def _order(fid):
     return (names.index(base) if base in names else len(names), n or 0, fid)
 
 
-def build(cfg):
-    """The card as a dict (`--json` prints it whole) - computed from the files on disk, never stored."""
+def build(cfg, forms=None):
+    """The card as a dict (`--json` prints it whole) - computed from the files on disk, never stored. `forms`: a folder
+    of filled PDF forms to set beside the answers and the slices (K391d) - read only when given."""
     defects, missing, unread = [], [], []
     try:
         kit = Q.load_kit()
@@ -371,7 +376,12 @@ def build(cfg):
     live = E.fold(events, cfg.root)[0] if events else {}
     answers, q_in, other = _answers(cfg, kit, defects, unread)
     facts, b_in = _facts(cfg, defects, missing, unread, live)
-    occ = answers + facts
+    fr = CFM.read(forms, lambda p: _rel(p, cfg.root)) if forms else None
+    if fr:
+        defects += fr["defects"]
+        unread += fr["unread"]
+        missing += fr["missing"]
+    occ = answers + facts + (fr["occurrences"] if fr else [])
     fields = {}
     for o in occ:
         fields.setdefault(o["field"], []).append(o)
@@ -402,7 +412,10 @@ def build(cfg):
             if kind in ("name", "text") and len(sc) > 1:
                 flags.append({"occurrence": o["id"], "line": "letters of %s in one value - a look-alike letter of "
                               "another script?" % " and ".join(sorted(sc))})
-            if kind == "date" and not o.get("readings"):
+            if kind == "date" and not o.get("readings") and o["how"] == "form":
+                flags.append({"occurrence": o["id"], "line": "«%s» does not read as %s, the format the form prints "
+                              "beside its box" % (o["raw"], o["source"]["format"])})
+            elif kind == "date" and not o.get("readings"):
                 flags.append({"occurrence": o["id"], "line": "«%s» is read as no date: a two-digit year, «present» or "
                               "«unknown», or words beside the date (bind the date's own words)" % o["raw"]})
         rels = {p["relation"] for p in pairs}
@@ -427,6 +440,11 @@ def build(cfg):
            "coverage": {"pictures": _pictures(cfg), "single": [r["field"] for r in rows if r["state"] == "single"],
                         "absent": absent},
            "summary": summary, "advice": list(HEAD)}
+    if fr:                                       # K391d: present only when --forms was given (the old card unchanged)
+        rep["inputs"]["forms"] = fr["input"]
+        rep["coverage"]["forms"] = fr["coverage"]
+        summary["forms"] = fr["compared"]
+        summary["form_values"] = len(fr["occurrences"])
     rep["exit"] = code_of(rep)
     return rep
 
@@ -453,6 +471,9 @@ def _where(o):
     s = o["source"]
     if o["how"] == "asserted":
         return "answer %s (questionnaire line %s; %s)" % (s["answer"], s["line"], s["said"])
+    if o["how"] == "form":
+        return "form %s %s %s, page %s - %s, %s" % (s["form"], s["edition"], s["file"], s["page"],
+                                                    s["part"].split(".")[0], s["item"])
     w = "%s %s %s" % (o["id"], s["exhibit"] or "-", s["file"])
     w += "" if s["page"] in ("-", "") else ", page %s" % s["page"]
     w += ", zone %s" % s["zone"] if s.get("zone") else ""
@@ -468,8 +489,9 @@ def _decision(rep):
 
 def render(rep, field=None):
     sm, out = rep["summary"], []
+    forms = ", %d value(s) of %d filled form(s)" % (sm["form_values"], sm["forms"]) if "forms" in sm else ""
     out.append("krokai card - the client's data as this matter holds it: %d field(s), %d occurrence(s) (%d answer(s), "
-               "%d slice(s) of documents)" % (sm["fields"], sm["occurrences"], sm["answers"], sm["slices"]))
+               "%d slice(s) of documents%s)" % (sm["fields"], sm["occurrences"], sm["answers"], sm["slices"], forms))
     out.append("compared %d of %d field(s): %d to read, %d in agreement, %d side by side only (another script, or no "
                "date krokai reads), %d with one occurrence" % (sm["compared"], sm["fields"], sm["to_read"],
                                                               sm["agreement"], sm["side_by_side"], sm["single"]))
@@ -514,20 +536,23 @@ def render(rep, field=None):
         lines.append("one occurrence, nothing to compare: %s" % ", ".join(single))
     if rep["exit"] != 2:
         lines += cov["absent"]
+    if cov.get("forms"):
+        lines.append("filled forms (a person fills them; krokai read the boxes its map names):")
+        lines += ["  " + x for x in cov["forms"]]
     if lines:
         out += ["", "COVERAGE - what the card did not compare:"] + ["  %s" % x for x in lines]
     out += ["", _decision(rep)]
     return "\n".join(out)
 
 
-def run(cfg, as_json=False, field=None, printer=print):
+def run(cfg, as_json=False, field=None, printer=print, forms=None):
     """`krokai card` - prints the card, returns its exit code (`code_of`)."""
     if field and not (field in CF.KIND or CF.parse_id(field)):
         printer("🔴 --field «%s» is no field of the card. The fields:" % field)
         for ln in CF.listing():
             printer("     %s" % ln)
         return 2
-    rep = build(cfg)
+    rep = build(cfg, forms=forms)
     if as_json:
         import json
         printer(json.dumps(rep, ensure_ascii=False, indent=1))

@@ -826,7 +826,10 @@ def cmd_card(a):
         from .cardfields import listing
         print("\n".join(listing()))
         return 0
-    return C.run(load(getattr(a, "dir", None)), as_json=getattr(a, "json", False), field=getattr(a, "field", None))
+    cfg = load(getattr(a, "dir", None))
+    forms = getattr(a, "forms", None)
+    return C.run(cfg, as_json=getattr(a, "json", False), field=getattr(a, "field", None),
+                 forms=cfg.abs(forms) if forms else None)
 
 
 def cmd_facts(a):
@@ -2618,6 +2621,9 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="the card as JSON on stdout (nothing is stored)")
     p.add_argument("--field", metavar="ID", help="one field: name-family, work-1-start (work-start: every job's)")
     p.add_argument("--fields", action="store_true", help="list the card's fields and exit")
+    p.add_argument("--forms", metavar="DIR", help="K391d: also set the boxes of the filled PDF forms in DIR beside "
+                   "them, through krokai's map of each form and edition (the I-140 06/07/24 so far: Part 3's name and "
+                   "date of birth); a form with no map is named «not compared» (exit 4)")
     for stray in ("value", "set", "correct", "canonical", "spelling"):   # K391b D14: no route for a typed value
         p.add_argument("--" + stray, dest="stray_" + stray, nargs="?", const="", default=None, help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_card)
