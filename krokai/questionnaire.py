@@ -188,6 +188,13 @@ def document_problems(kit):
             out.append("%s: «lead» is true or false" % w)
         if "from" in d and d["from"] not in FROM:
             out.append("%s: «from» is one of %s" % (w, ", ".join(FROM)))
+        # K377 part 2: a criterion's document is named by the slots whose «proof» lists it - never a line of its own,
+        # so «for» (which categories) and «lead» (listed first) would be dead words on it
+        if "criterion" in d and not isinstance(d["criterion"], bool):
+            out.append("%s: «criterion» is true or false" % w)
+        elif d.get("criterion") and ("for" in d or "lead" in d):
+            out.append("%s: a criterion's document takes no «for» or «lead» - the slots that name it decide where it "
+                       "stands" % w)
     return out
 
 
@@ -203,10 +210,13 @@ def criterion_items(cat):
         if not qs:
             none.append(c.get("label") or c["id"])
         for s in qs:
-            out.append({"id": "crit-%s-%s" % (c["id"], s["id"]), "type": "text", "ask": s["question"],
-                        "criterion": c["id"], "slot": s["id"], "title": "%s - %s" % (c.get("label") or c["id"],
-                                                                                    s.get("label") or s["id"]),
-                        "why": s.get("pm")})
+            q = {"id": "crit-%s-%s" % (c["id"], s["id"]), "type": "text", "ask": s["question"],
+                 "criterion": c["id"], "slot": s["id"], "title": "%s - %s" % (c.get("label") or c["id"],
+                                                                             s.get("label") or s["id"]),
+                 "why": s.get("pm")}
+            if s.get("proof"):
+                q["proof"] = list(s["proof"])          # K377 part 2: «shown by» - the kit's documents the slot names
+            out.append(q)
     return out, none
 
 

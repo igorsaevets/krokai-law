@@ -660,6 +660,12 @@ def _slot_problems(s, n, anc):
             out.append("attribute %s: need is true or false" % aid)
         if a.get("noun") and (a.get("type") != "text" or len(str(a["noun"])) > 60):
             out.append("attribute %s: a noun names a text attribute (60 characters at most)" % aid)
+    # K377 part 2 (P3): the intake kit's criterion documents that show the slot - ids only (the labels live in
+    # petitions/_intake-kit.json; `slots` never reads the kit - the questionnaire and the request list do)
+    pr = s.get("proof")
+    if pr is not None and (not isinstance(pr, list) or not pr or len(pr) > 4 or len(set(map(str, pr))) != len(pr)
+                           or not all(isinstance(d, str) and ID_RE.match(d) for d in pr)):
+        out.append("proof: a list of up to 4 different ids of the intake kit's documents")
     if isinstance(s.get("needs"), list) and "attrs" in s:
         if sorted(s["needs"]) != sorted(a["id"] for a in at if a.get("need")):
             out.append("needs and attrs disagree - attrs' need is the one home")
@@ -809,11 +815,20 @@ def report(cfg, cat, crit_id, bank, live=None):
     return rep
 
 
-def _ask(slot, its):
+def _dated(anc, values):
+    """K377 part 2: an anchor's date in a listing - the value of its first date or period attribute (a membership's
+    «since», a role's «period»; «date» on every slot before them), «undated» when it holds none - never a guess."""
+    for a in (anc or {}).get("attrs") or ({"id": "date", "type": "date"},):
+        if a.get("type") in ("date", "period") and values.get(a.get("id")):
+            return values[a["id"]]
+    return "undated"
+
+
+def _ask(slot, its, anc=None):
     def one(m):
         k = m.group(1)
         if k == "dates":
-            return ", ".join(i["values"].get("date") or "undated" for i in its)
+            return ", ".join(_dated(anc, i["values"]) for i in its)
         return next((i["values"].get(k) for i in its if i["values"].get(k)), "<%s>" % k)
     return _PLACE_RX.sub(one, slot["question"])
 
@@ -838,7 +853,7 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
         if not cs:
             named.append("%s: nothing is banked in «%s» for its %d %s(s) - the companion slot is empty"
                          % (label, s["label"], len(its), anc["id"]))
-            rep["questions"].append(_ask(s, its))
+            rep["questions"].append(_ask(s, its, anc))
             continue
         figs = [c for c in cs if c["values"].get("measure") not in NO_FIGURE]
         if "one-measure" in s["checks"]:
@@ -887,7 +902,7 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
         if not mine:
             named.append("%s (%s): nothing is banked in «%s» for it (--slot %s/%s --for %s)" % (
                 i["id"], i["exhibit"], s["label"], rep["criterion"], s["id"], i["id"]))
-            rep["questions"].append(_ask(s, [i]))
+            rep["questions"].append(_ask(s, [i], anc))
 
 
 def _says(rel, noun):
@@ -947,7 +962,7 @@ def section_lines(rep):
                 b = info["bind"]
                 for g in info["groups"]:
                     out.append("       %s - %d %s(s): %s" % (g["label"], len(g["anchors"]), anc["id"], ", ".join(
-                        "%s %s" % (i["id"], i["values"].get("date") or "undated") for i in g["anchors"])))
+                        "%s %s" % (i["id"], _dated(anc, i["values"])) for i in g["anchors"])))
                     for c in g["facts"]:
                         out.append("         %s %s · %s" % (c["id"], c["exhibit"], _shown(c, [a for a in attrs
                                                                                            if a is not b])))

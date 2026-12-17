@@ -41,7 +41,9 @@ THE DATA. The documents and their request data live in `petitions/_intake-kit.js
 team wants it), «for» (categories), «when» (printed, never evaluated), «lead» (gathered early, listed first), «from»
 (client or team), «rule» (an address, only where the source was re-read). The criterion lines come from each
 category's evidence slots by the questionnaire's own rule (a slot with a «question» and no «per»): a slot or a
-document added to the data becomes a line with no code change.
+document added to the data becomes a line with no code change. K377 part 2 (P3): a slot's «proof» names the kit's
+criterion documents («criterion»: true) - listed under its criterion line (the anchor's, then each companion's «for
+each <name>»), never lines of their own: one award's certificate per award, and the attorney decides the criteria.
 
 The module is `request_list`, never `requests`: `currency.py` and `refresh.py` import the HTTP library `requests`,
 and running the package folder as a script (the form AGENTS.md prescribes) puts that folder first on `sys.path` - a
@@ -68,7 +70,8 @@ DECIDERS = ("attorney", "staff")                  # `not-needed` is the attorney
 RESOLVED = ("received",) + WORDS
 LETTERS_MIN = 20                                  # fewer letters than this: no judgement on the script
 CAP = 20
-_WORD = re.compile(r"^(none|unavailable|not-needed)\b[\s:.,;-]*(.*)$", re.I)
+DOCS_HEAD = "Documents krokai's data names for it - which of them the filing uses is the attorney's decision:"
+_WORD =re.compile(r"^(none|unavailable|not-needed)\b[\s:.,;-]*(.*)$", re.I)
 _BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 
 
@@ -95,6 +98,8 @@ def lines_for(kit, cat):
     shows = _shows(kit, cat)
     docs = []
     for d in kit.get("documents") or ():
+        if d.get("criterion"):
+            continue                    # K377 part 2: named on the criterion line of each slot whose «proof» lists it
         if d.get("for") is not None and cid not in d["for"]:
             continue
         docs.append({"id": d["id"], "label": d["label"], "kind": "document", "form": d.get("form"),
@@ -104,14 +109,39 @@ def lines_for(kit, cat):
     for c in (cat or {}).get("criteria") or ():
         if not isinstance(c, dict) or not c.get("id"):
             continue
-        for s in slots_of(cat, c["id"]):
+        sl = slots_of(cat, c["id"])
+        for s in sl:
             if not s.get("question") or s["kind"] != "anchor":
                 continue
             qid = "crit-%s-%s" % (c["id"], s["id"])
-            out.append({"id": qid, "label": "%s - %s: the documents the answer to %s names"
-                                             % (c.get("label") or c["id"], s.get("label") or s["id"], qid),
+            named = _named_docs(kit, s, sl)
+            label = "%s - %s" % (c.get("label") or c["id"], s.get("label") or s["id"])
+            out.append({"id": qid, "label": label if named else "%s: the documents the answer to %s names"
+                                                                   % (label, qid),
                         "kind": "criterion", "form": None, "when": None, "lead": False, "from": "team",
-                        "rule": None, "shows": [qid], "gatherer": s.get("gatherer")})
+                        "rule": None, "shows": [qid], "gatherer": s.get("gatherer"), "docs": named})
+    return out
+
+
+def _named_docs(kit, anchor, slots):
+    """K377 part 2 (P3): the documents a criterion line names - its anchor's «proof», then each companion's, «for each
+    <the name it binds by>» or «for each <anchor>» - as «label - form» from the kit. An id the kit lacks is printed as
+    it stands, named, never dropped. One line per anchor: the documents are listed, not given lines of their own (an
+    award's certificate is one per award; the attorney decides which criteria the filing argues)."""
+    kd = {d.get("id"): d for d in kit.get("documents") or () if isinstance(d, dict)}
+
+    def one(did, per=None):
+        d = kd.get(did)
+        what = ("%s - %s" % (d["label"], d["form"]) if d.get("form") else d["label"]) if d else (
+            "%s (not a document of the intake kit)" % did)
+        return "for each %s: %s" % (per, what) if per else what
+    out = [one(x) for x in anchor.get("proof") or ()]
+    for o in slots:
+        if o["kind"] != "companion" or not o.get("proof"):
+            continue
+        b = next((a for a in anchor.get("attrs") or () if a.get("id") == o.get("per")), None)
+        per = (b.get("noun") or b["id"]) if b else anchor["id"]
+        out += [one(x, per) for x in o["proof"]]
     return out
 
 
@@ -131,8 +161,10 @@ def _meta(ln):
 
 
 def _block(ln):
-    return ["### %s · %s" % (ln["id"], ln["label"]), _meta(ln), "[answer %s]" % ln["id"], "", "[end %s]" % ln["id"],
-            "by:", ""]
+    head = ["### %s · %s" % (ln["id"], ln["label"]), _meta(ln)]
+    if ln.get("docs"):
+        head += [DOCS_HEAD] + ["- %s" % x for x in ln["docs"]]
+    return head + ["[answer %s]" % ln["id"], "", "[end %s]" % ln["id"], "by:", ""]
 
 
 def render(kit, cat, lines, today=None, only=None, heading=None):

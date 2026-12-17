@@ -121,13 +121,20 @@ facts add --exhibit <id> --from <words> --to <words>
                            --statistic, --source-kind) banks a side of a salary
                            comparison, each value held to the slice; `check` and
                            `petition status` set the two sides side by side - what differs
-                           or is not stated, never a verdict. --side item|context banks a
-                           criterion slot (published material): item = the article
-                           (--criterion --source --title --date --author [--language]),
-                           context = its outlet's audience (--source --measure --period
-                           --source-kind --relation); `petition status <criterion>`
-                           lists each slot, what is empty or unstated, the client's
-                           questions - presence only, never a verdict
+                           or is not stated, never a verdict. --slot <criterion>/<slot>
+                           --set <key>=<value> ... [--for F-n] banks a criterion's
+                           evidence slot (the category from `petition init`, or
+                           --category): the anchor - what the criterion counts (an
+                           award, an article, a membership, a role) - or a companion,
+                           about a named body (the grantor, the outlet, the association:
+                           --set its name) or about one anchor fact (--for F-n); each
+                           value is looked for in the slice or named as resting on your
+                           word. `agents --petition <category> --criterion <id>` prints
+                           each slot's ready command and keys; `petition status
+                           <criterion>` lists each slot, what is empty or unstated, the
+                           client's questions - presence only, never a verdict (--side
+                           item|context, the older form for published material, still
+                           writes its old lines)
 facts import <table>       an outside extractor's table of facts (a notebook tool's sheet,
                            a chat model's table; .csv / .tsv / .xlsx / .json / markdown):
                            each row located in its exhibit and SLICED by krokai - the

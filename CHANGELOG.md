@@ -13,10 +13,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 ## [Unreleased]
 
 ### Added
-- **Evidence slots for EB-1A's awards, judging, original contributions and scholarly articles** (K377). A criterion's
-  slots are data: one anchor slot (the award, the judging done, the contribution, the article) and companion slots
-  bound by a name (a dossier about the grantor or the publication) or by a fact (`--for F-3`: the request to judge, a
-  letter about a contribution). `krokai facts add --slot awards/award --set "name=..." --set "date=2019-05-02"` banks
+- **Evidence slots for eight of EB-1A's ten criteria** (K377): awards, membership, published material, judging,
+  original contributions, scholarly articles, exhibitions and a leading or critical role (high salary compares two
+  figures; commercial success waits). A criterion's slots are data: one anchor slot (the award, the membership, the
+  article, the role) and companion slots bound by a name (a dossier about the grantor, the association or the
+  organization) or by a fact (`--for F-3`: the request to judge, a letter about a contribution). Each slot names the
+  documents that show it: the questionnaire prints them beside its question («shown by»), the request list under the
+  criterion's line (intake kit revision 3). `krokai facts add --slot awards/award --set "name=..." --set "date=2019-05-02"` banks
   one, each value held to its slice (the dry-run shows where it was found); a matter's questionnaire and request list
   ask about each anchor, and `petition status <criterion>` lists what holds each slot, what is empty (with the ready
   command) and a near name «a misspelt name?» - presence, never adequacy. `agents --petition <c> --criterion <id>`

@@ -92,6 +92,9 @@
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent captures each copy",
      "fact": "an article, a book, or a transcript of audio or video coverage about the person and the person's work",
+     "proof": [
+      "article-copy"
+     ],
      "decides": [
       [
        "the material is about the person and the person's work in the field",
@@ -139,6 +142,9 @@
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the agent, from sources other than the outlet itself where they exist",
      "fact": "who the outlet is for, or how many read, watch or buy it - by a stated measure, for a stated period, from a named source",
+     "proof": [
+      "audience-record"
+     ],
      "decides": [
       [
        "what the outlet is under the regulation's words",

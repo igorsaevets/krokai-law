@@ -31878,13 +31878,16 @@ def suite_k377_slot_engine(tmp):
         twin = [(a["id"], a["type"], a.get("vocab")) for s in S.slots_of(cats["eb1a"], "published-material")
                 for a in s["attrs"]] == [(a["id"], a["type"], a.get("vocab")) for s in S.slots_of(
                     cats["o1a"], "published-material") for a in s["attrs"]]
-        return (not any(bad.values()) and with_slots == ["awards", "judging", "original-contributions",
+        # K377 part 2 changed this on purpose: membership, leading role and exhibitions joined (eight of ten; high
+        # salary compares, commercial success waits for a quantity type)
+        return (not any(bad.values()) and with_slots == ["awards", "exhibitions", "judging", "leading-role",
+                                                         "membership", "original-contributions",
                                                          "published-material", "scholarly-articles"]
                 and set(anchors.values()) == {1} and twin
                 and not any(cr.get("slots") for cat in cats.values() for cr in cat["criteria"] if cr.get("compares")),
                 (bad, with_slots, twin))
     chk("k377 sweep: every shipped category's slot data is clean and every slot's Policy Manual address parses; EB-1A "
-        "has slots for five criteria, each exactly one anchor; O-1A's published material is EB-1A's twin (the same "
+        "has slots for eight criteria, each exactly one anchor; O-1A's published material is EB-1A's twin (the same "
         "attribute ids, types, vocabularies); no slots on a criterion that compares", _sweep)
 
     def _trial(cat):
@@ -32027,11 +32030,13 @@ def suite_k377_slot_engine(tmp):
             [x for x in P.items(cats["eb1a"]) if x[0] == "slots"][:3]))
 
     def _stale():
-        text = "x\n\nNo questions in krokai's data yet for: Prizes or awards, Membership - the attorney asks about them.\n"
+        # K377 part 2 changed the fixture on purpose: Membership has questions now - Commercial success has none
+        text = ("x\n\nNo questions in krokai's data yet for: Prizes or awards, Commercial success - the attorney asks "
+                "about them.\n")
         got = Q.stale_notes(text, cats["eb1a"])
         return (len(got) == 1 and got[0][0] == 3 and "questions exist now for: Prizes or awards" in got[0][1]
-                and "Membership" not in got[0][1] and not Q.stale_notes(text.replace("Prizes or awards, ", ""),
-                                                                         cats["eb1a"]), got)
+                and "Commercial success" not in got[0][1] and not Q.stale_notes(text.replace("Prizes or awards, ", ""),
+                                                                                 cats["eb1a"]), got)
     chk("k377 questionnaire: a «No questions in krokai's data yet for:» note naming a criterion that has questions now "
         "is named with its line - the file is never rewritten", _stale)
 
@@ -32105,6 +32110,177 @@ def suite_k377_slot_engine(tmp):
             and "--slot awards/grantor --set \"grantor=IEEE Signal Society\"" in aw
             and not _re.search(r"\b(met|major|sufficient|qualif\w*)\b", sec(aw) + sec(ju), _re.I),
             sec(ju)[:900]))
+
+
+def suite_k377p2_rest_and_proof(tmp):
+    """K377 part 2 (2026-12-17): EB-1A's membership, leading role and exhibitions as slot data, and P3 - each slot names
+    the intake kit's criterion documents («proof»): the questionnaire prints them beside the anchor's question («shown
+    by»), the request list under the criterion's line (the anchor's, then each companion's «for each <name>»), never as
+    lines of their own (kit revision 3). A new criterion is data only: no code branches on it (the K377 grep pin)."""
+    import copy
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k377p2", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    cats = {c: P.load(c) for c in P.available()}
+    eb = cats["eb1a"]
+
+    def _asked():
+        qs, none = Q.criterion_items(eb)
+        ids = sorted(q["id"] for q in qs)
+        want = sorted("crit-%s-%s" % p for p in (
+            ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
+            ("judging", "participation"), ("original-contributions", "contribution"),
+            ("scholarly-articles", "article"), ("exhibitions", "exhibition"), ("leading-role", "role")))
+        shown = {q["id"]: q.get("proof") for q in qs}
+        return (ids == want and none == ["High salary", "Commercial success"]
+                and shown["crit-membership-membership"] == ["membership-record"], (ids, none))
+    chk("k377p2 questionnaire: a fresh EB-1A matter is asked one question per anchor of every criterion but high "
+        "salary and commercial success (the note names only those two); each question carries its slot's documents",
+        _asked)
+
+    def _lines():
+        ls = R.lines_for(kit, eb)
+        crit = [x for x in ls if x["kind"] == "criterion"]
+        own = {x["id"] for x in ls if x["kind"] == "document"} & {d for d, v in kd.items() if v.get("criterion")}
+        role = next(x for x in crit if x["id"] == "crit-leading-role-role")
+        ex = next(x for x in crit if x["id"] == "crit-exhibitions-exhibition")
+        aw = next(x for x in crit if x["id"] == "crit-awards-award")
+        return (len(crit) == 8 and all(x["docs"] for x in crit) and not own
+                and role["docs"][0].startswith(kd["role-record"]["label"] + " - ")
+                and role["docs"][1].startswith("for each organization: " + kd["organization-record"]["label"])
+                and aw["docs"][1].startswith("for each grantor: ") and len(ex["docs"]) == 1
+                and "the documents the answer" not in role["label"], [x["docs"] for x in crit][:3])
+    chk("k377p2 request list: one line per anchor of the eight criteria, each naming its anchor's documents, then each "
+        "companion's «for each <name>», from the kit; no criterion document stands as a line of its own", _lines)
+
+    def _kit():
+        def bad(**kw):
+            return Q.document_problems(dict(kit, documents=kit["documents"] + [dict({"id": "x-doc", "label": "X"},
+                                                                                   **kw)]))
+        return (not Q.kit_problems(kit) and kit["revision"] >= 3
+                and any("«criterion» is true or false" in p for p in bad(criterion="yes"))
+                and any("takes no «for» or «lead»" in p for p in bad(criterion=True, lead=True))
+                and any("takes no «for» or «lead»" in p for p in bad(criterion=True, **{"for": ["eb1a"]}))
+                and not bad(criterion=True), [bad(criterion="yes"), bad(criterion=True, lead=True)])
+    chk("k377p2 kit: «criterion» is true or false, a criterion document takes no «for» or «lead»; the shipped kit is "
+        "clean, at revision 3 or later", _kit)
+
+    def _proof():
+        miss = sorted({(c, cr["id"], s["id"], d) for c, cat in cats.items() for cr in cat["criteria"]
+                       for s in S.slots_of(cat, cr["id"]) for d in s.get("proof") or ()
+                       if not (kd.get(d) or {}).get("criterion")})
+        bare = sorted((cr["id"], s["id"]) for cr in eb["criteria"] for s in S.slots_of(eb, cr["id"])
+                      if not s.get("proof"))
+
+        def mut(v):
+            c = copy.deepcopy(eb)
+            next(cr for cr in c["criteria"] if cr["id"] == "membership")["slots"][0]["proof"] = v
+            return [p for p in S.data_problems(c) if "proof:" in p]
+        muts = [mut("membership-record"), mut(["a", "b", "c", "d", "e"]), mut(["award-record", "award-record"]),
+                mut(["Bad Id"]), mut([])]
+        return not miss and not bare and all(muts) and not mut(["membership-record"]), (miss, bare, muts)
+    chk("k377p2 proof: every slot of the shipped categories names criterion documents of the kit, every EB-1A slot "
+        "names some; a proof that is a string, holds five ids, repeats one, has a bad id or is empty is refused",
+        _proof)
+
+    def _words():
+        texts = []
+        for s in S.slots_of(eb, "leading-role"):
+            texts += [s.get(k) or "" for k in ("id", "label", "fact", "gatherer", "question")]
+            texts += [d[0] for d in s.get("decides") or ()] + [a.get("noun") or "" for a in s["attrs"]]
+        hit = [w for w in ("leading", "critical", "distinguished") for t in texts if w in t.lower()]
+        c = copy.deepcopy(eb)
+        next(cr for cr in c["criteria"] if cr["id"] == "leading-role")["slots"][0]["fact"] += " in a leading role"
+        return not hit and any("«leading»" in p for p in S.data_problems(c)), hit
+    chk("k377p2 leading role: the criterion's own words («leading», «critical», «distinguished») stand in no slot "
+        "string; one put into a copy's slot is refused by the stop-list", _words)
+
+    # -- through the CLI: a role and its organization bound by name, an exhibition anchor-only, the files it writes
+    os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    for f, t in (("R-1 Letter.md", "Acme Robotics appoints Dana Example as Head of Research, from 2019 to 2023."),
+                 ("R-2 Press.md", "Acme Robotics was ranked among the top ten makers in 2022, the Riverside Ledger reported."),
+                 ("X-1 Catalogue.md", "Catalogue: Spring Show at City Gallery, March 3, 2021. Works by Dana Example: "
+                                      "Blue Field.")):
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t + "\n")
+    kro("petition", "init", "eb1a")
+    runs = [kro("facts", "add", "--exhibit", "R-1", "--from", "Acme Robotics", "--to", "to 2023.", "--slot",
+                "leading-role/role", "--set", "organization=Acme Robotics", "--set", "title=Head of Research",
+                "--set", "period=2019-2023", "--apply"),
+            kro("facts", "add", "--exhibit", "R-2", "--from", "Acme Robotics", "--to", "reported.", "--slot",
+                "leading-role/reputation", "--set", "organization=Acme Robotic", "--apply"),
+            kro("facts", "add", "--exhibit", "X-1", "--from", "Catalogue:", "--to", "Blue Field.", "--slot",
+                "exhibitions/exhibition", "--set", "venue=City Gallery", "--set", "date=2021-03-03",
+                "--set", "work=Blue Field", "--apply")]
+    rcl, lr = kro("petition", "status", "leading-role")
+    rce, ex = kro("petition", "status", "exhibitions")
+    rcm, mb = kro("petition", "status", "membership")
+    chk("k377p2 status: a role and its organization's press joined by name (dated by the role's period, a near name "
+        "named «a misspelt name?»), an exhibition held with no companion, an empty membership named with its ready "
+        "command", lambda: (
+            all(r[0] == 0 for r in runs) and rcl == 0 and rce == 0 and rcm == 0
+            and "Acme Robotics - 1 role(s): F-001 2019-2023" in lr
+            and "a misspelt name? the closest organization name is «Acme Robotics»" in lr
+            and "For Acme Robotics: what shows its standing" in lr
+            and "F-003 X-1" in ex and "companion" not in ex[ex.find("evidence slots ("):]
+            and "nothing is banked in its anchor slot «membership» yet" in mb and "--slot membership/membership" in mb,
+            [r[1][-300:] for r in runs if r[0]] + [lr[lr.find("evidence slots ("):][:600]]))
+
+    kro("questionnaire", "make", "--category", "eb1a")
+    rc_r, out_r = kro("requests", "make", "--category", "eb1a")
+    qpath = os.path.join(root, "client", "QUESTIONNAIRE.md")
+    qtext = io.open(qpath, encoding="utf-8").read() if os.path.isfile(qpath) else ""
+    rpath = os.path.join(root, "client", "REQUESTS.md")
+    rtext = io.open(rpath, encoding="utf-8").read() if os.path.isfile(rpath) else ""
+    blk = "[answer crit-exhibitions-exhibition]\n\n[end crit-exhibitions-exhibition]\nby:"
+    if blk in rtext:
+        with io.open(rpath, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(rtext.replace(blk, "[answer crit-exhibitions-exhibition]\nexhibits/X-1 Catalogue.md\n"
+                                        "[end crit-exhibitions-exhibition]\nby: staff"))
+    rc_c, out_c = kro("requests")
+    state = next((ln for ln in out_c.splitlines() if "crit-exhibitions-exhibition" in ln), "")
+    chk("k377p2 files: the questionnaire names each criterion question's documents («shown by»); the request list "
+        "lists them under each criterion line and still reads a path written there", lambda: (
+            "shown by: %s" % kd["membership-record"]["label"] in qtext and rc_r == 0
+            and rtext.count(R.DOCS_HEAD) == 8 and "\n- for each association: %s" % kd["association-rules"]["label"]
+            in rtext and "linked, not taken in" in state, (state, out_r[-200:])))
+
+    def _agents():
+        t = io.open(os.path.join(repo, "AGENTS.md"), encoding="utf-8").read()
+        para = t[t.find("facts add --exhibit"):t.find("facts import <table>")]
+        return all(w in para for w in ("--slot <criterion>/<slot>", "--set <key>=<value>", "[--for F-n]",
+                                       "agents --petition <category> --criterion <id>")), para[-400:]
+    chk("k377p2 AGENTS.md: the `facts add` paragraph teaches --slot, --set and --for, and names `agents --petition` "
+        "for each slot's ready command", _agents)
 
 
 def suite_k390b2_request_list(tmp):
@@ -32254,14 +32430,16 @@ def suite_k390b2_request_list(tmp):
     rc_m, out_m = kro(m1, "requests", "make", "--category", "eb1a")
     text1 = read(rfile(m1)) if os.path.isfile(rfile(m1)) else ""
     chk("k390b2 make: `requests make --category eb1a` writes client/REQUESTS.md - header, lead line first, criteria",
-        lambda: (rc_m == 0 and R.HEAD in text1 and "intake kit revision 2" in text1 and "category eb1a" in text1
+        lambda: (rc_m == 0 and R.HEAD in text1 and "intake kit revision %d" % Q.load_kit()["revision"] in text1
+                 and "category eb1a" in text1
                  and text1.index("[answer i693]") < text1.index("[answer passport]")
                  and "[answer crit-published-material-" in text1 and "[answer o1-advisory-opinion]" not in text1
                  and text1.count("\r") == 0, (rc_m, out_m[-300:])))
 
     def _parse_head():
         a, b = Q.parse(text1, head=R.HEAD), Q.parse(text1)
-        return a["category"] == "eb1a" and a["revision"] == 2 and b["category"] is None, (a["category"], b["category"])
+        return (a["category"] == "eb1a" and a["revision"] == Q.load_kit()["revision"] and b["category"] is None,
+                (a["category"], b["category"], a["revision"]))      # K377 part 2: the kit's revision, read (was 2)
     chk("k390b2 parse: the request list's header is read with its own HEAD, never as a questionnaire's", _parse_head)
 
     def _again():
@@ -34743,6 +34921,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k383e_static_copy_tokenizer(tmp)
         suite_k376_published_material_slots(tmp)
         suite_k377_slot_engine(tmp)
+        suite_k377p2_rest_and_proof(tmp)
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
         suite_k398_first_walk(tmp)

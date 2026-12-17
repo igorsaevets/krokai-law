@@ -78,6 +78,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent finds the document that names the person",
      "fact": "the document that shows the person received the prize or award - a certificate, a letter or an announcement that names the person, with the award's name and date",
+     "proof": [
+      "award-record"
+     ],
      "decides": [
       [
        "the person received it for excellence in the field, and not the employer",
@@ -104,6 +107,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from the grantor's own pages and from other sources",
      "fact": "what the grantor or another source says about the award - its rules, who may compete, how winners are chosen, how many receive it",
+     "proof": [
+      "award-rules"
+     ],
      "decides": [
       [
        "what the award's rules, field of competitors and number of winners show",
@@ -117,7 +123,76 @@
   {
    "id": "membership",
    "label": "Membership",
-   "address": "8 C.F.R. § 204.5(h)(3)(ii)"
+   "address": "8 C.F.R. § 204.5(h)(3)(ii)",
+   "slots": [
+    {
+     "id": "membership",
+     "kind": "anchor",
+     "label": "The membership",
+     "attrs": [
+      {
+       "id": "association",
+       "type": "text",
+       "need": true,
+       "noun": "association"
+      },
+      {
+       "id": "level",
+       "type": "text"
+      },
+      {
+       "id": "since",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent finds the document that names the person as a member",
+     "fact": "the document that shows the person is or was a member - a certificate, a letter or a members' list that names the person, the association and the level of membership",
+     "proof": [
+      "membership-record"
+     ],
+     "decides": [
+      [
+       "what the association asks of a member at the person's level, and who judges the candidates",
+       "the attorney"
+      ],
+      [
+       "the membership rests on more than education, years of experience, a fee or a job's requirement",
+       "the attorney"
+      ]
+     ],
+     "question": "For each association you are or were a member of: its name, your level of membership (for example member, senior member or fellow), when you were admitted, and the certificate or letter that names you."
+    },
+    {
+     "id": "rules",
+     "kind": "companion",
+     "label": "How members are admitted",
+     "per": "association",
+     "attrs": [
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent, from the association's own pages and documents",
+     "fact": "what the association states about admitting members at the person's level - its bylaws, admission rules or nomination procedure, and who reviews the candidates",
+     "proof": [
+      "association-rules"
+     ],
+     "decides": [
+      [
+       "what the rules ask of a candidate at that level, and whether those who review the candidates are experts in the field",
+       "the attorney"
+      ]
+     ],
+     "question": "For {association}: its rules for admitting members at your level (bylaws, criteria, the nomination or application procedure), who reviews the candidates, and where these rules are published."
+    }
+   ]
   },
   {
    "id": "published-material",
@@ -161,6 +236,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent captures each copy",
      "fact": "an article, a book, or a transcript of audio or video coverage about the person and the person's work",
+     "proof": [
+      "article-copy"
+     ],
      "decides": [
       [
        "the material is about the person and the person's work in the field",
@@ -208,6 +286,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from sources other than the outlet itself where they exist",
      "fact": "who the outlet is for, or how many read, watch or buy it - by a stated measure, for a stated period, from a named source",
+     "proof": [
+      "audience-record"
+     ],
      "decides": [
       [
        "what the outlet is under the regulation's words",
@@ -251,6 +332,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent finds the record that the judging was done",
      "fact": "a record that the person judged the work of others - a completed review, a jury's or a committee's record, a confirmation from the journal, event or body",
+     "proof": [
+      "judging-record"
+     ],
      "decides": [
       [
        "the work judged is in the same or an allied field",
@@ -281,6 +365,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client forwards it; the agent banks it",
      "fact": "the invitation or request the journal, event or body sent the person to judge that work",
+     "proof": [
+      "judging-request"
+     ],
      "decides": [
       [
        "the request and the record are about the same judging",
@@ -318,6 +405,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client names them; the agent finds the document that shows each",
      "fact": "the person's own work as a document shows it - a method, a paper, a patent, a product - its title and date as printed",
+     "proof": [
+      "contribution-record"
+     ],
      "decides": [
       [
        "the work is original and the person's own",
@@ -354,6 +444,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent obtains each document",
      "fact": "a document about the contribution's use or reception - a letter from an expert, a citation report, a license or adoption, press coverage, funding",
+     "proof": [
+      "significance-record"
+     ],
      "decides": [
       [
        "what the documents show about the contribution's use in the field",
@@ -407,6 +500,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent captures each copy",
      "fact": "an article the person wrote or co-wrote, as the publication prints it - a journal article, a published conference paper",
+     "proof": [
+      "article-copy"
+     ],
      "decides": [
       [
        "the article is scholarly and in the field",
@@ -455,6 +551,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from sources other than the publication itself where they exist",
      "fact": "who the publication is for, or how many read it - by a stated measure, for a stated period, from a named source",
+     "proof": [
+      "audience-record"
+     ],
      "decides": [
       [
        "what the publication is under the regulation's words",
@@ -468,12 +567,125 @@
   {
    "id": "exhibitions",
    "label": "Artistic exhibitions",
-   "address": "8 C.F.R. § 204.5(h)(3)(vii)"
+   "address": "8 C.F.R. § 204.5(h)(3)(vii)",
+   "slots": [
+    {
+     "id": "exhibition",
+     "kind": "anchor",
+     "label": "The display of the work",
+     "attrs": [
+      {
+       "id": "venue",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "work",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent finds the catalogue, program or announcement that names the person's work",
+     "fact": "a record of the display that names the person and the work shown - a catalogue, a program, an invitation, a press release or a review of the exhibition or showcase",
+     "proof": [
+      "exhibition-record"
+     ],
+     "decides": [
+      [
+       "the work shown is the person's own work",
+       "the attorney"
+      ],
+      [
+       "the exhibition or showcase is an artistic one",
+       "the attorney"
+      ]
+     ],
+     "question": "For each exhibition or showcase where your work was shown: its name and place (or web address), the dates, the works shown, and the catalogue, program, invitation or review that names you and your work."
+    }
+   ]
   },
   {
    "id": "leading-role",
    "label": "Leading or critical role",
-   "address": "8 C.F.R. § 204.5(h)(3)(viii)"
+   "address": "8 C.F.R. § 204.5(h)(3)(viii)",
+   "slots": [
+    {
+     "id": "role",
+     "kind": "anchor",
+     "label": "The role",
+     "attrs": [
+      {
+       "id": "organization",
+       "type": "text",
+       "need": true,
+       "noun": "organization"
+      },
+      {
+       "id": "title",
+       "type": "text"
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent finds the letter or record from the organization that names the role",
+     "fact": "a letter or record from the organization that names the person's role - its title, dates and duties (an employer's letter, an appointment, a board record or an organization chart)",
+     "proof": [
+      "role-record"
+     ],
+     "decides": [
+      [
+       "what the person's title and duties were inside the organization, or inside its division or department",
+       "the attorney"
+      ],
+      [
+       "what the person's work in the role meant for the organization's results",
+       "the attorney"
+      ]
+     ],
+     "question": "For each organization (or a division or department of one) where you held a role you want considered: the organization, your title, the dates, your duties and what you achieved in the role, and the letter or record from the organization that names your role."
+    },
+    {
+     "id": "reputation",
+     "kind": "companion",
+     "label": "What others say about the organization",
+     "per": "organization",
+     "attrs": [
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent, from the organization's own pages and from other sources",
+     "fact": "what the organization or another source states about it - its size and history, its customers, rankings, research grants or funding received, and press coverage of it",
+     "proof": [
+      "organization-record"
+     ],
+     "decides": [
+      [
+       "what the sources show about the organization's standing, and which of them come from outside the organization",
+       "the attorney"
+      ]
+     ],
+     "question": "For {organization}: what shows its standing - its size and history, its customers, rankings, grants or funding it received, and press coverage of it."
+    }
+   ]
   },
   {
    "id": "high-salary",
