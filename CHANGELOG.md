@@ -10,7 +10,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.34.0] - 2026-12-17
+
+Take this update if a team prepares petitions with krokai: 0.33.0 opened a matter with the questionnaire and the
+request list; 0.34.0 sets the client's data side by side, gives each criterion its evidence slots, and lets the
+filing decision rest only on files the evidence record holds unchanged. What changes for you, in short:
+
+- 🔴 Under the filing profile an exhibit's words pass only from a file `evidence add` took in with these bytes, and a
+  law file with no krokai download or `intake` statement is NOT CHECKED (exit 4). 0.33.0 passed an invented
+  sentence in a file nobody had taken in - run `check` once in each matter after upgrading.
+- `krokai next` says what to do now in a matter, step by step; `--help`, `init` and the matter's assistant block
+  name it first.
+- `krokai card` sets the client's data (names, birth, passport, jobs) from the questionnaire and the documents side
+  by side and names each difference; `card --forms <dir>` adds a filled I-140 (edition 06/07/24) - a form krokai
+  has no map for is «not compared», never guessed.
+- Evidence slots for eight of EB-1A's ten criteria, every O-1A criterion but high salary and EB-2 NIW's exceptional
+  ability, `krokai petition map` with every criterion and prong in one view, and the questionnaire and the request
+  list asking for them (intake kit revision 6).
+- `evidence add <file> --exhibit A-1` records the exhibit id, so a camera's IMG_0001.pdf answers for A-1; `krokai
+  evidence text` lists picture pages, OCR that reads as Latin look-alikes, and documents still to translate.
+- The request list: what stands in a missing document's place, a file sent back with its reason, the team's own
+  dates and counts beside a line, and the missing lines in the client's language.
+- `check` prints its decision first and last; result.json is a versioned contract (`krokai agents --result-json`);
+  `krokai intake --existing` states how a law file krokai never downloaded got its text.
+
+How to take it: «Upgrading from 0.33.0» at the end of this section - then `check` once in each matter.
 
 ### Added
 - **The client data card reads filled forms: `krokai card --forms <dir>`** (K391d). A form's box joins a card field
@@ -22,7 +46,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   checkboxes are not read. A form with no map, or with other boxes, is «not compared» (exit 4); a mapped box the two
   PDF engines read differently is not read (exit 3); a map that does not load is exit 1. The PDF is read in memory,
   never through the `.forms.txt` report. `dump-forms` now stamps its files with its own name (they said
-  `krokai form-dump`, a command that never existed).
+  `krokai form-dump`, a command that never existed). USCIS's own PDFs are AES-encrypted: pypdf reads them only with
+  the `cryptography` package installed - without it the card says «read by PyMuPDF only» and the two engines are not
+  compared (measured on the blank I-140 at the release; with `pip install cryptography` both read it).
 - **The client data card: `krokai card`** (K391c). Each field of the client's data - names, birth, a passport's
   name / number / last day, a job's employer / start / end - with every occurrence the matter holds side by side: the
   questionnaire's answers (the intake kit's «card» keys; revision 6 adds them to the passport and job blocks and spells
@@ -200,6 +226,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   Paths are written with `/`; `.krokai/last_check.json` «result» names the last run's result.json; `krokai agents
   --result-json` prints what each key means as a JSON Schema document. Every key read before is still there - on
   Windows a path read from result.json now uses `/`.
+
+### Upgrading from 0.33.0
+
+Measured on Windows on throwaway installs of 0.33.0 from PyPI, each with a matter 0.33.0 made (the pip one with a
+questionnaire, a request list, an exhibit taken in and a check), with pipx 1.21.5 and uv 0.13.17:
+
+- Installed with pip: run `python -m krokai upgrade` (or `pip install -U krokai`) from inside the matter - run there,
+  it also refreshes the matter's assistant block. `krokai upgrade` run through the install's `krokai.exe` stops before
+  pip, changes nothing and prints that command.
+- Installed with pipx: `pipx upgrade krokai`, then `krokai init . --claude-md-only` in each matter (the block pipx
+  leaves differs from 0.34.0's). 0.33.0's own `krokai upgrade` ends in pipx's traceback (`PermissionError`, WinError
+  32), and the install reads 0.34.0 afterwards all the same.
+- Installed as a uv tool: `uv tool upgrade krokai`, then `krokai init . --claude-md-only` in each matter. 0.33.0's own
+  `krokai upgrade` takes 0.34.0 too and prints «Failed to install entrypoint». A uv install pinned to a version stays
+  on it; `uv tool install krokai@latest` takes the new release.
+- 🔴 Under the filing profile a law file nothing records - not downloaded through krokai, no statement - is NOT
+  CHECKED (exit 4; it was a pass). Say how its text got here once per folder and kind of file: `krokai intake
+  --existing law --how download|ocr|excerpt|typed --apply` (dry run without `--apply`); if nobody knows, state
+  nothing. Then run `check` once in each matter - `close` asks for one after an upgrade.
+- A questionnaire or a request list 0.33.0 made (intake kit revision 2) lacks the criterion questions and lines
+  revision 6 asks: `questionnaire` and `requests` exit 1 and name them. `krokai questionnaire make --update` and
+  `krokai requests make --update` add them at the file's end; every answer and link already written stays as it was.
+- 🔴 Update every machine that opens a matter before an exhibit id is given to a file taken in earlier (`evidence add
+  <file> --exhibit A-1`): 0.33.0 reads that line as DAMAGED (exit 1) and says to repair or remove it by hand -
+  removing it removes the id.
+- An installed 0.33.0 states this release by itself once it has been 24 hours on PyPI (one check a day at most; off
+  with `KROKAI_UPDATE_CHECK=0`).
 
 ## [0.33.0] - 2026-12-16
 
