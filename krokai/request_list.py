@@ -80,7 +80,6 @@ LINKERS = ("attorney", "staff", "client", "agent")
 WORDS = ("none", "unavailable", "not-needed")
 DECIDERS = ("attorney", "staff")                  # `not-needed` is the attorney's decision, written by the team
 RESOLVED = ("received",) + WORDS
-LETTERS_MIN = 20                                  # fewer letters than this: no judgement on the script
 CAP = 20
 DOCS_HEAD = "Documents krokai's data names for it - which of them the filing uses is the attorney's decision:"
 _WORD =re.compile(r"^(none|unavailable|not-needed)\b[\s:.,;-]*(.*)$", re.I)
@@ -348,11 +347,10 @@ def _check_link(raw, ln, ctx):
 
 
 def _non_latin(text):
-    """True when the text holds at least LETTERS_MIN letters and fewer than half are Latin."""
-    letters = [c for c in text if c.isalpha()]
-    if len(letters) < LETTERS_MIN:
-        return False
-    return sum(1 for c in letters if ord(c) < 0x250) * 2 < len(letters)
+    """True when the text holds at least `readers.NON_LATIN_MIN` letters and fewer than half are Latin - one home since
+    K392 (`readers.non_latin`, which `krokai evidence text` reads too)."""
+    from .readers import non_latin
+    return non_latin(text)
 
 
 def _bytes_changed(e, p):
@@ -370,7 +368,7 @@ def _bytes_changed(e, p):
 
 def _file_facts(p, cache):
     """Facts about a received file a person weighs - never a verdict, never the exit code."""
-    from .readers import IMAGE_EXT, pdf_text_verdict, picture_pages, picture_pages_cell
+    from .readers import IMAGE_EXT, pdf_text_verdict, picture_pages, picture_pages_cell, lookalike_pages
     out = []
     ext = os.path.splitext(p)[1].lower()
     if ext in IMAGE_EXT:
@@ -389,6 +387,14 @@ def _file_facts(p, cache):
             pics = None
         if pics and pics.get("flagged") and not dead:
             out.append("picture pages: %s - krokai reads no words there" % picture_pages_cell(pics))
+        try:
+            look = lookalike_pages(p, cache)
+        except Exception:                                                            # noqa: BLE001
+            look = None
+        if look and look.get("flagged") and not dead:                   # K392: a Cyrillic page OCRed in Latin shapes
+            out.append("Latin look-alikes on %s - its text layer reads as another script's letters in Latin shapes (%s): "
+                       "a person compares the page image with that text and has the OCR run again in the page's "
+                       "language" % (picture_pages_cell(look), look["flagged"][0][1]))
     return out
 
 

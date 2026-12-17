@@ -2380,6 +2380,121 @@ def picture_pages_cell(facts):
     return "page%s %s of %d" % ("s" if len(nums) > 1 else "", _ranges(nums), facts.get("pages") or 0)
 
 
+# 🔴 K392 (2026-12-17): A TEXT LAYER CAN READ AND STILL SAY SOMETHING ELSE. A Latin-only OCR engine (Tesseract `-l eng`,
+# or every voter of a quorum tool that reads no Cyrillic - K316d3) reads a Cyrillic page as LATIN LOOK-ALIKES: «MecTo»
+# for «Место», «4To» for «что», «OBPA3IIOBA» for a surname in capitals. The layer is there, `pdf_text_verdict` is
+# satisfied, a search reads it - and K316d3 measured three OCR voters CONFIRMING one such word (a 3 / 3 false quorum).
+# Two counts tell it, no language model: the share of words that mix capital and small letters, or letters and digits,
+# INSIDE the word, and the share that are common English words. Measured by K392: Tesseract 5 `-l eng` reads of
+# synthetic Russian pages (two fonts, a certificate in capitals and a letter) - 38-79 % mixed, 0-3 % English; 241 law PDFs
+# of the K101b shelf (85 with an OCR layer, old scans among them) - at most 5.3 % mixed (a statistics table's codes), at
+# least 12.9 % English; a Spanish page - at most 5.3 % mixed. The thresholds below stand far from both sides. A page, not
+# the file: one Cyrillic page OCRed inside an English letter vanishes in the whole file's counts.
+LOOKALIKE_VERSION = "1"
+LOOKALIKE_MIN_WORDS = 20        # fewer words on a page than this: no judgement
+LOOKALIKE_MIXED = 0.20          # at least this share of the words mix cases, or letters and digits, inside the word
+LOOKALIKE_ENGLISH = 0.05        # and at most this share are common English words
+_LA_WORD = re.compile(r"[A-Za-z0-9]+")
+_LA_ORDINAL = re.compile(r"\d+(?:st|nd|rd|th|s|d)", re.I)          # 21st, 1990s, 2nd: not a mix
+# the shapes a Latin-only engine gives Cyrillic letters: JI for Л, bI / bl for Ы, III / LLI for Ш, 3 4 6 for З Ч Б
+_LA_CYRILLIC = re.compile(r"JI|Jl|bI|bl(?![a-z])|III|LLI|(?<![0-9])[346](?=[A-Za-z])|(?<=[A-Za-z])[346](?![0-9])")
+_LA_ENGLISH = frozenset(
+    "the of and to in a is that for on with by as this be are or from at it an was which not have has were their his her "
+    "its been any such may shall will no all he she they we our you your these those than other upon into who would also "
+    "under".split())
+_LOOKALIKE_MEMO = {}
+NON_LATIN_MIN = 20              # fewer letters than this: no judgement on the script (K390b2's LETTERS_MIN)
+
+
+def non_latin(text):
+    """True when `text` holds at least NON_LATIN_MIN letters and fewer than half are Latin (K390b2 wrote it for the
+    request list; one home since K392)."""
+    letters = [c for c in text or "" if c.isalpha()]
+    if len(letters) < NON_LATIN_MIN:
+        return False
+    return sum(1 for c in letters if ord(c) < 0x250) * 2 < len(letters)
+
+
+def lookalike_stats(text):
+    """K392: the words of `text` - `words` (Latin letters and digits, two or more characters, not a bare number),
+    `mixed` (those that mix capital and small letters past the first, or letters and digits - an ordinal or a decade is
+    no mix), `english` (common English words), `cyrillic` (Cyrillic shapes, see `_LA_CYRILLIC`), `samples` (three mixed
+    words) and `flagged` (see LOOKALIKE_MIXED)."""
+    words = [w for w in _LA_WORD.findall(text or "") if len(w) >= 2 and not w.isdigit()]
+    mixed = [w for w in words if (w.isalpha() and not (w.islower() or w.isupper() or w.istitle()))
+             or (not w.isalpha() and not _LA_ORDINAL.fullmatch(w))]
+    n = len(words)
+    english = sum(1 for w in words if w.lower() in _LA_ENGLISH)
+    samples = []
+    for w in mixed:
+        if w not in samples:
+            samples.append(w)
+        if len(samples) == 3:
+            break
+    return {"words": n, "mixed": len(mixed), "english": english,
+            "cyrillic": sum(1 for w in words if _LA_CYRILLIC.search(w)), "samples": samples,
+            "flagged": n >= LOOKALIKE_MIN_WORDS and len(mixed) >= LOOKALIKE_MIXED * n and english <= LOOKALIKE_ENGLISH * n}
+
+
+def lookalike_why(st):
+    """What `lookalike_stats` saw, in one clause."""
+    why = "%d of %d words mix capital and small letters, or letters and digits, inside the word (%s); %d %s common " \
+          "English" % (st["mixed"], st["words"], ", ".join("«%s»" % s for s in st["samples"]), st["english"],
+                       "is" if st["english"] == 1 else "are")
+    if st["cyrillic"] >= 2:
+        why += ("; %d hold the shapes a Latin-only OCR engine gives Cyrillic letters (JI for Л, bI for Ы, 3 for З, 4 "
+                "for Ч)" % st["cyrillic"])
+    return why
+
+
+def lookalike_pages(path, cache_dir=None):
+    """K392: the pages of the PDF `path` whose text reads as Latin look-alikes (`lookalike_stats`), page by page. A dict -
+    `pages`, `flagged` ([[page, why], ...], page = the file's own index from 1), `engine` - or None for a non-PDF, an
+    unreadable file, or a machine without PyMuPDF (the pages are PyMuPDF's). Kept beside the text cache under the same
+    key, and in memory for the run, as `picture_pages` is."""
+    if not path.lower().endswith(".pdf"):
+        return None
+    try:
+        key = _layer_key(path)
+    except OSError:
+        return None
+    got = _LOOKALIKE_MEMO.get(key)
+    if got is not None:
+        return got
+    lp = _cache_path(path, cache_dir)[:-4] + ".lookalike.json" if cache_dir else None
+    if lp and os.path.exists(lp):
+        try:
+            with io.open(lp, encoding="utf-8") as fh:
+                got = json.load(fh)
+        except (OSError, ValueError):
+            got = None
+        if isinstance(got, dict) and got.get("v") == LOOKALIKE_VERSION:
+            _LOOKALIKE_MEMO[key] = got
+            return got
+    try:
+        fitz = _pdfengine.load()
+    except ImportError:
+        return None
+    flagged = []
+    try:
+        d = fitz.open(path)
+        try:
+            n = d.page_count
+            for pg in d:
+                st = lookalike_stats(pg.get_text())
+                if st["flagged"]:
+                    flagged.append([pg.number + 1, lookalike_why(st)])
+        finally:
+            d.close()
+    except Exception:                                       # noqa: BLE001 - advisory
+        return None
+    got = {"v": LOOKALIKE_VERSION, "engine": "PyMuPDF", "pages": n, "flagged": flagged}
+    _LOOKALIKE_MEMO[key] = got
+    if lp:
+        _write_layer(lp, got)
+    return got
+
+
 FACTS_VERSION = "1"         # K190b: bump when `_form_values` or `_page_count` change what they answer
 
 

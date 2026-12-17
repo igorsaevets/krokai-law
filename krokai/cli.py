@@ -782,6 +782,9 @@ def cmd_evidence(a):
                                apply=a.apply)
     if sub == "delete":
         return evidence.delete(cfg, a.path, a.why, apply=a.apply)
+    if sub == "text":                                       # K392: the three lists and the text copies
+        from . import twins
+        return twins.run(cfg, build_copies=a.build, as_json=getattr(a, "json", False))
     return evidence.status(cfg, as_json=getattr(a, "json", False))
 
 
@@ -2497,6 +2500,15 @@ def build_parser():
     q.add_argument("path", help="the recorded file, as it stood")
     q.add_argument("--why", required=True, help="why it left the evidence")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_evidence)
+    q = bank_common(esub.add_parser(
+        "text", help="the client's documents as krokai reads their text (K392): the picture pages and image files, a "
+                     "text layer that reads as Latin look-alikes of another script (a Cyrillic page OCRed in Latin "
+                     "shapes), the originals not in a Latin script with no translation in the record - each line says "
+                     "who looks next; and the text copies in .krokai/twins/ (krokai's own, never evidence or a source), "
+                     "red when the document changed or the copy was edited"))
+    q.add_argument("--build", action="store_true", help="write the missing and red text copies, remove the orphans")
+    q.add_argument("--json", action="store_true", help="print the report as JSON (schema krokai-evidence-text/1)")
     q.set_defaults(fn=cmd_evidence)
 
     # K390: the client questionnaire - fixed [answer] / [end] lines per question, who answered per session

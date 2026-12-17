@@ -159,6 +159,14 @@ evidence add <file|folder> --origin client|third-party|agent|unknown [--received
                            --kind translation --language ru --certificate <file>` names
                            the original's sha256; `evidence delete <file> --why ...` says
                            why a file left (krokai never deletes one). Dry-run; --apply
+evidence text [--build]    the client's documents as krokai reads their text: picture
+                           pages and image files; a page whose OCR layer reads as Latin
+                           look-alikes of another script (a Cyrillic page OCRed in Latin
+                           shapes); originals not in a Latin script with no translation
+                           recorded - each line says who looks next, never a verdict.
+                           --build writes text copies in .krokai/twins/ (krokai's own:
+                           never evidence, never a source - quote the document); a
+                           changed document or an edited copy reads red, exit 1
 questionnaire make --category <id>
                            the client questionnaire (client/QUESTIONNAIRE.md): base parts
                            + one question per evidence slot of the category; write each

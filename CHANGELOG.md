@@ -49,6 +49,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   prongs. Presence only: no score, no «met», no count toward the category's threshold (its first and last line say
   so). `--category <id>` maps another category from the same facts; `--json` gives every cell (reference: `krokai
   agents --map-json`). `requests --json` lines carry «by» and «reason».
+- **`krokai evidence text` - the client's documents as krokai reads their text** (K392). Three lists, each line
+  saying what krokai saw and who looks next: the picture pages and image files; a page whose text layer reads as
+  Latin look-alikes of another script (a Cyrillic page OCRed by a Latin-only engine - «MecTo» for «Место»), told by
+  two counts per page, no language model; the originals whose letters are mostly not Latin, or read as look-alikes,
+  with no translation in the evidence record (8 C.F.R. § 103.2(b)(3)). `--build` writes a text copy of each PDF and
+  Word document in `.krokai/twins/` - krokai's own, never evidence or a source, outside every exhibits folder - under
+  a header naming the original's sha256 and its own; a changed document or an edited copy reads red (exit 1). The
+  request list names a linked look-alike page too.
 - **The request list keeps what stands in a document's place, and a file sent back with its reason** (K411). Under
   `unavailable` (or `none`) a person writes each file that stands in the document's place as `instead: <path>`; each
   is checked like a path, and once all are received the word's state stands. Beside every `unavailable` line

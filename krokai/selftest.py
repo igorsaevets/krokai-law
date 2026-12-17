@@ -29456,7 +29456,7 @@ IMPORT_LAYERS = (
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
                    "mutations",
                    "reading", "salary", "slots",
-                   "subsections", "verify")),
+                   "subsections", "twins", "verify")),
     ("the world outside", ("aao", "capture", "consult", "courtlistener", "currency", "dates", "fetch", "filingcopy",
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
@@ -33982,6 +33982,202 @@ def suite_k411_request_rows(tmp):
     chk("k411 map: a criterion line shows the files in its place and the send-back's reason (console and --json)", _map)
 
 
+def suite_k392_text_twins(tmp):
+    """K392 (2026-12-17): `krokai evidence text` - the client's documents as krokai reads their text. Three lists, each
+    saying what it saw and who looks next (never that a document is bad): the picture pages and image files, a text
+    layer that reads as Latin look-alikes of another script (a Cyrillic page OCRed by a Latin-only engine - K316d3), the
+    originals in a non-Latin script with no translation in the record; and the text copies in .krokai/twins/ - krokai's
+    own, never evidence or a source (K389c2), red when the document changed or the copy was edited. The look-alike text
+    below is a real Tesseract 5 `-l eng` read of a SYNTHETIC Russian page (K392's probe), not case material."""
+    import json
+    import subprocess as _sp
+    from krokai import readers as R
+    from krokai import request_list as RL
+    from krokai import twins as TW
+    from krokai import evidence as EV
+    from krokai.config import load
+    from krokai.sentinel import SENTINEL
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    LOOK = ("HacTosmum noateep:xato, 4To paOOTHUK BBIMOJIHSI 00S3aHHOCTH BEYIIETO MHXKEHEpa B Hallel opranu3anuu c 2015 "
+            "o 2020 rog. 3a 3To BpeMsi OH PYKOBOJAWJI TPYIIIION U3 MATH YeJIOBEK M y4acTBOBaJ B pa3pabOTKe HOBBIX METOIOB "
+            "KOHTpoJIs KauecTBa. CripaBKa BblJjaHa JUIsl IIPEbSBICHAS 10 MeCTY TpeOOBaHUS.")
+    EN = ("This is to certify that the employee performed the duties of a lead engineer in our organization from 2015 "
+          "to 2020. During this time the employee led a team of five people and took part in developing new methods of "
+          "quality control. This letter is issued for presentation upon request and confirms the dates stated above.")
+    ES = ("Por la presente certifico que el empleado desempeñó las funciones de ingeniero principal en nuestra "
+          "organización desde 2015 hasta 2020. Durante este tiempo dirigió un equipo de cinco personas y participó en "
+          "el desarrollo de nuevos métodos de control de calidad, según consta en los archivos de la empresa.")
+    CODES = ("Table 2 shows FY2023 Q1 receipts for EB1A, EB1B and the I-140 by class: the 21st row lists the 1990s "
+             "cohort, the 2nd row the H1B holders. The data in this table are those of the agency for the fiscal year "
+             "and the totals are not final. They will be revised in the next report of the office.")
+    RU = ("Настоящим подтверждаю, что работник выполнял обязанности ведущего инженера в нашей организации с 2015 по "
+          "2020 год. За это время он руководил группой из пяти человек.")
+    DENSE = ("Q1 Q2 Q3 Q4 of FY2023 and FY2024 for EB1A EB1B EB2 EB3 H1B O1A L1A: the totals of the year are in the "
+             "table, and the codes of the class are those of the form for the office and the agency.")
+    st_look, st_en, st_es, st_codes, st_dense = (R.lookalike_stats(t) for t in (LOOK, EN, ES, CODES, DENSE))
+    ok("k392 look-alikes: the counts tell a Latin-only OCR of a Cyrillic page from English, Spanish and a table's codes",
+       st_look["flagged"] and st_look["cyrillic"] >= 2 and not (st_en["flagged"] or st_es["flagged"]
+                                                                  or st_codes["flagged"] or st_dense["flagged"])
+       and st_dense["mixed"] >= 0.2 * st_dense["words"],               # the English count, not the mix, keeps it off
+       repr((st_look, st_en["mixed"], st_es["mixed"], st_codes["mixed"], st_dense)))
+    ok("k392 one home: the request list's non-Latin test is `readers.non_latin`",
+       RL._non_latin(RU) and R.non_latin(RU) and not RL._non_latin(EN) and not hasattr(RL, "LETTERS_MIN"), "")
+    if fz is None:
+        print("note: k392 fixture pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+
+    def pdf(path, pages):
+        d = fz.open()
+        for spec in pages:
+            pg = d.new_page()
+            if spec.get("picture"):
+                pix = fz.Pixmap(fz.csGRAY, fz.IRect(0, 0, 40, 60), 0)
+                pix.clear_with(190)
+                pg.insert_image(fz.Rect(0, 0, 595, 842), pixmap=pix, keep_proportion=False)
+            words, line, lines = (spec.get("text") or "").split(), "", []
+            for w in words:
+                if len(line) + len(w) > 80:
+                    lines.append(line)
+                    line = ""
+                line = (line + " " + w).strip()
+            if line:
+                lines.append(line)
+            for i, ln in enumerate(lines):
+                pg.insert_text((60, 200 + 16 * i), ln, fontsize=10, fontname=spec.get("font", "helv"),
+                               render_mode=3 if spec.get("invisible") else 0)
+        d.save(path)
+        d.close()
+
+    m = os.path.join(tmp, "k392m")
+    cd, tr = os.path.join(m, "exhibits", "client-documents"), os.path.join(m, "exhibits", "translations")
+    os.makedirs(cd)
+    os.makedirs(tr)
+    io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps({"exhibits": ["exhibits"],
+                                                                                        "cache_dir": "cache"}))
+    pdf(os.path.join(cd, "letter-en.pdf"), [{"text": EN}])
+    pdf(os.path.join(cd, "scan.pdf"), [{"picture": True}])
+    pdf(os.path.join(cd, "two-pages.pdf"), [{"text": EN}, {"picture": True}])
+    pdf(os.path.join(cd, "cert-ocr.pdf"), [{"picture": True, "invisible": True, "text": LOOK}])
+    pdf(os.path.join(cd, "mixed-ocr.pdf"), [{"text": EN}, {"picture": True, "invisible": True, "text": LOOK}])
+    pdf(os.path.join(cd, "letter-ru.pdf"), [{"text": RU, "font": "china-s"}])
+    pdf(os.path.join(cd, "letter-ru2.pdf"), [{"text": RU + " Справка выдана по месту требования.", "font": "china-s"}])
+    pdf(os.path.join(cd, "carta-es.pdf"), [{"text": ES}])
+    io.open(os.path.join(cd, "photo.jpg"), "wb").write(b"\xff\xd8\xff\xe0" + b"\0" * 64)
+
+    def rep():
+        return TW.report(load(m))
+
+    def where(lst, name):
+        return [x for x in lst if x["path"].endswith("/" + name)]
+
+    r0 = rep()
+    ok("k392 pictures: an image file and a PDF with no text layer are listed, each with what krokai saw",
+       where(r0["pictures"], "photo.jpg") and "image file" in where(r0["pictures"], "photo.jpg")[0]["what"]
+       and where(r0["pictures"], "scan.pdf") and "no text layer" in where(r0["pictures"], "scan.pdf")[0]["what"],
+       repr(r0["pictures"])[:400])
+    ok("k392 pictures: the picture page of a typeset PDF is listed by its page",
+       where(r0["pictures"], "two-pages.pdf") and "page 2 of 2" in where(r0["pictures"], "two-pages.pdf")[0]["what"],
+       repr(r0["pictures"])[:400])
+    look = where(r0["lookalike"], "cert-ocr.pdf")
+    ok("k392 look-alikes: a Cyrillic page OCRed in Latin shapes is named - its page, what krokai counted, the Cyrillic "
+       "shapes", look and look[0]["pages"] == [1] and "«4To»" in look[0]["what"] and "Cyrillic letters" in look[0]["what"],
+       repr(r0["lookalike"])[:400])
+    ok("k392 look-alikes: one such page inside an English file is named by that page",
+       where(r0["lookalike"], "mixed-ocr.pdf") and where(r0["lookalike"], "mixed-ocr.pdf")[0]["pages"] == [2]
+       and "page 2 of 2" in where(r0["lookalike"], "mixed-ocr.pdf")[0]["what"], repr(r0["lookalike"])[:400])
+    ok("k392 look-alikes and translation: an English, a Spanish and a typeset Russian file are no look-alikes; English "
+       "and Spanish need no translation here",
+       not [x for x in r0["lookalike"] if x["path"].endswith(("letter-en.pdf", "carta-es.pdf", "letter-ru.pdf"))]
+       and not [x for x in r0["translation"] if x["path"].endswith(("letter-en.pdf", "carta-es.pdf"))],
+       repr((r0["lookalike"], r0["translation"]))[:500])
+    ru = where(r0["translation"], "letter-ru.pdf")
+    ok("k392 translation: a Russian text PDF not taken in is listed, with `evidence add` first",
+       ru and ru[0]["state"] == "not taken in" and where(r0["translation"], "cert-ocr.pdf"), repr(r0["translation"]))
+    out = []
+    EV.add(load(m), [os.path.join(m, "exhibits")], origin="client", apply=True, printer=out.append)
+    r1 = rep()
+    ok("k392 translation: taken in with no translation, it stays on the list with the derive command",
+       where(r1["translation"], "letter-ru.pdf") and where(r1["translation"], "letter-ru.pdf")[0]["state"]
+       == "no translation" and "--kind translation" in where(r1["translation"], "letter-ru.pdf")[0]["what"],
+       repr(r1["translation"])[:500])
+    pdf(os.path.join(tr, "letter-ru-en.pdf"), [{"text": EN}])
+    pdf(os.path.join(tr, "letter-ru2-en.pdf"), [{"text": EN}])
+    io.open(os.path.join(tr, "cert.txt"), "w", encoding="utf-8").write("I certify that I am competent to translate "
+                                                                         "from Russian into English.")
+    cfg = load(m)
+    EV.derive(cfg, os.path.join(tr, "letter-ru-en.pdf"), os.path.join(cd, "letter-ru.pdf"), "translation", language="ru",
+              certificate=os.path.join(tr, "cert.txt"), apply=True, printer=out.append)
+    EV.derive(load(m), os.path.join(tr, "letter-ru2-en.pdf"), os.path.join(cd, "letter-ru2.pdf"), "translation",
+              language="ru", apply=True, printer=out.append)
+    r2 = rep()
+    ok("k392 translation: its certified translation derive takes it off the list; one with no certificate keeps its "
+       "original there",
+       not where(r2["translation"], "letter-ru.pdf") and where(r2["translation"], "letter-ru2.pdf")
+       and where(r2["translation"], "letter-ru2.pdf")[0]["state"] == "no certificate"
+       and not [x for x in r2["translation"] if "/translations/" in x["path"]], repr(r2["translation"])[:500])
+    built = TW.build(load(m), printer=out.append)
+    r3 = rep()
+    twdir = os.path.join(m, ".krokai", "twins")
+    copies = sorted(os.path.relpath(os.path.join(dp, f), twdir).replace(os.sep, "/")
+                    for dp, _d, fs in os.walk(twdir) for f in fs)
+    ok("k392 copies: --build writes one per text document under .krokai/twins - none for a picture, none in an "
+       "exhibits folder",
+       built[0] == len(copies) and "exhibits/client-documents/letter-en.pdf.md" in copies
+       and not [c for c in copies if c.endswith(("scan.pdf.md", "photo.jpg.md"))]
+       and not [f for dp, _d, fs in os.walk(os.path.join(m, "exhibits")) for f in fs if f.endswith(".md")]
+       and not r3["twins"]["missing"] and not r3["twins"]["red"], repr((built, copies, r3["twins"]))[:500])
+    tp = TW.twin_path(m, "exhibits/client-documents/letter-en.pdf")
+    head = io.open(tp, encoding="utf-8").read()
+    ok("k392 copies: a copy names its original's sha256 and carries krokai's stamp - never a source",
+       ("source_sha256: %s" % EV.sha256_file(os.path.join(cd, "letter-en.pdf"))) in head and SENTINEL in head[:2000]
+       and "NOT a source" in head and "employee performed the duties" in head, head[:300])
+    lp = TW.twin_path(m, "exhibits/client-documents/cert-ocr.pdf")
+    ok("k392 copies: the copy of a look-alike page warns before its text",
+       "LATIN LOOK-ALIKES" in io.open(lp, encoding="utf-8").read()[:1500], "")
+    ok("k392 copies: the copies are no evidence - `evidence` lists none of them",
+       not [x for x in EV.scan(load(m))["unrecorded"] if ".krokai" in x], repr(EV.scan(load(m))["unrecorded"]))
+    pdf(os.path.join(cd, "letter-en.pdf"), [{"text": EN + " An added sentence changes the bytes."}])
+    ep = TW.twin_path(m, "exhibits/client-documents/carta-es.pdf")
+    was = io.open(ep, encoding="utf-8").read()                      # read before the write opens (and empties) it
+    io.open(ep, "w", encoding="utf-8", newline="\n").write(was.replace("ingeniero", "INGENIERO"))
+    os.remove(os.path.join(cd, "letter-ru2.pdf"))
+    lines = []
+    code = TW.run(load(m), printer=lines.append)
+    r4 = rep()
+    red = dict((x["path"].rsplit("/", 1)[-1], x["why"]) for x in r4["twins"]["red"])
+    ok("k392 copies: a changed original reads red and the run exits 1",
+       code == 1 and "other bytes" in red.get("letter-en.pdf", ""), repr((code, red)))
+    ok("k392 copies: an edited copy reads red", "edited" in red.get("carta-es.pdf", ""), repr(red))
+    ok("k392 copies: a copy whose document left is an orphan; --build removes it and writes the red ones again",
+       [o for o in r4["twins"]["orphans"] if o.endswith("letter-ru2.pdf.md")]
+       and TW.build(load(m), printer=out.append) == (2, 1) and not rep()["twins"]["red"]
+       and not rep()["twins"]["orphans"], repr(r4["twins"]))
+    text = "\n".join(lines).lower()
+    ok("k392 never a verdict: each list says who looks next, no document is called bad",
+       "who looks next" in text and "a person" in text and not any(w in text for w in (" bad ", "invalid", "fake",
+                                                                                        "forged", "not genuine")),
+       "\n".join(lines)[:600])
+    ok("k392 request list: a linked file whose page reads as Latin look-alikes is named in what a person weighs",
+       [f for f in RL._file_facts(os.path.join(cd, "cert-ocr.pdf"), os.path.join(m, "cache"))
+        if "Latin look-alikes on page 1 of 1" in f], repr(RL._file_facts(os.path.join(cd, "cert-ocr.pdf"),
+                                                                         os.path.join(m, "cache"))))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8",
+               PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(TW.__file__))))   # a clone or site-packages
+    p = _sp.run([sys.executable, "-m", "krokai", "evidence", "text", "--json", "--dir", m], capture_output=True,
+                env=env, cwd=m)
+    try:
+        js = json.loads(p.stdout.decode("utf-8"))
+    except ValueError:
+        js = {}
+    ok("k392 cli: `krokai evidence text --json` prints the report (schema krokai-evidence-text/1), exit 0 with lists "
+       "and no red copy", p.returncode == 0 and js.get("schema") == "krokai-evidence-text/1" and js.get("lookalike"),
+       (p.stdout + p.stderr).decode("utf-8", "replace")[-400:])
+
+
 def suite_k401_next(tmp):
     """K401 (2026-12-16): `krokai next` - the matter's state computed on every call from the steps `close` runs, never
     stored (K397's two architecture reviews, reached independently: f5 0.1, f52 item 3 and 3.7 A). Each item is one
@@ -35724,6 +35920,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k390_questionnaire(tmp)
         suite_k390b2_request_list(tmp)
         suite_k411_request_rows(tmp)
+        suite_k392_text_twins(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

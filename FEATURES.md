@@ -1373,6 +1373,25 @@ that misses an item's date, a figure with no measure, two measures of one outlet
 petitioner or the employer. Everything named is 🟡: a listing for the drafter and the attorney, never the exit code
 and never a gate. The salary sides (`own|benchmark`) are unchanged.
 
+**The text of the client's documents (K392).** `krokai evidence text` walks every file under the exhibits folders
+and prints three lists, each line saying what krokai saw and who looks next - never that a document is bad:
+- PICTURES: an image file, a PDF with no text layer, the picture pages of a PDF - words krokai cannot read;
+- LATIN LOOK-ALIKES: a page whose text layer reads as another script's letters in Latin shapes - what a Latin-only
+  OCR engine makes of a Cyrillic page («MecTo», «4To»). Two counts per page, no language model: the words that mix
+  capital and small letters, or letters and digits, inside the word, and the common English words. A person
+  compares the page image with that text and has the OCR run again in the page's language;
+- NEEDS A TRANSLATION: an original whose letters are mostly not Latin, or whose layer reads as look-alikes, with no
+  translation of it in the evidence record (8 C.F.R. § 103.2(b)(3)); a translation recorded with no certificate
+  file keeps its original there. krokai tells a non-Latin script only: a Spanish or French document is on no list.
+
+`--build` writes a TEXT COPY of each PDF and Word document: `.krokai/twins/<the file's path>.md`, the document's own
+text layer under a header that names the original's sha256 and the copy's own, stamped as krokai's output. The
+copy is krokai's, never evidence and never a source: it is made from the text layer only (OCR goes INTO the PDF, by
+an engine a person runs), it lives outside every exhibits folder and never beside a file, and a quotation or a fact
+is still checked against the document itself. A copy whose document changed, or that was edited, reads red (exit
+1, `--build` writes it again); a copy whose document left is removed by `--build`. `--json` prints the report
+(schema `krokai-evidence-text/1`). The request list names a linked file whose page reads as look-alikes too.
+
 ## questionnaire
 
 `krokai questionnaire make --category <id>` writes the client questionnaire, `client/QUESTIONNAIRE.md` (K390): the
