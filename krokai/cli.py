@@ -782,7 +782,7 @@ def cmd_evidence(a):
                             exhibit=getattr(a, "exhibit", None))
     if sub == "derive":
         return evidence.derive(cfg, a.path, a.original, a.kind, language=a.language, certificate=a.certificate,
-                               apply=a.apply)
+                               apply=a.apply, certificate_pages=a.certificate_pages)
     if sub == "delete":
         return evidence.delete(cfg, a.path, a.why, apply=a.apply)
     if sub == "text":                                       # K392: the three lists and the text copies
@@ -2538,6 +2538,8 @@ def build_parser():
     q.add_argument("--kind", required=True, choices=("translation", "ocr", "label", "redaction", "excerpt", "other"))
     q.add_argument("--language", help="translation: the ORIGINAL's language, e.g. ru")
     q.add_argument("--certificate", metavar="FILE", help="translation: the translator's certificate file")
+    q.add_argument("--certificate-pages", metavar="PAGES", help="translation: the certificate's pages when it stands "
+                   "inside the translation's PDF - N, N-M, N-last or last (required then)")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_evidence)
     q = bank_common(esub.add_parser(

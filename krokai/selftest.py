@@ -29453,7 +29453,7 @@ IMPORT_LAYERS = (
                     "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
-                        "register", "suggest", "workspace")),
+                        "register", "suggest", "translations", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "cardforms", "checkrecord", "coverage", "decision", "evidence",
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
                    "mutations",
@@ -34108,8 +34108,11 @@ def suite_k392_text_twins(tmp):
        repr(r1["translation"])[:500])
     pdf(os.path.join(tr, "letter-ru-en.pdf"), [{"text": EN}])
     pdf(os.path.join(tr, "letter-ru2-en.pdf"), [{"text": EN}])
+    # K378c: a certificate with both statements of 8 C.F.R. § 103.2(b)(3) - since K378c a certificate missing one keeps
+    # its original on the list («a statement not found»; suite_k378c_translations pins that)
     io.open(os.path.join(tr, "cert.txt"), "w", encoding="utf-8").write("I certify that I am competent to translate "
-                                                                         "from Russian into English.")
+                                                                         "from Russian into English, and that the "
+                                                                         "translation is complete and accurate.")
     cfg = load(m)
     EV.derive(cfg, os.path.join(tr, "letter-ru-en.pdf"), os.path.join(cd, "letter-ru.pdf"), "translation", language="ru",
               certificate=os.path.join(tr, "cert.txt"), apply=True, printer=out.append)
@@ -34608,6 +34611,204 @@ def suite_k391c_client_card(tmp):
        "derived from exhibits/client-documents/x ru.txt; certificate recorded" in C._via(
            {"file": "exhibits/translations/x.txt"}, live, m)
        and "no original linked" in C._via({"file": "exhibits/translations/y.txt"}, {}, m))
+
+
+def suite_k378c_translations(tmp):
+    """K378c (2026-12-18, design K378b D2-D9, D16): translations and the translator's certificate. The certificate's
+    record state comes from ONE function (`translations.certificate_state`) that `evidence` and `requests` read; the
+    two statements of 8 C.F.R. § 103.2(b)(3) are looked for in the certificate's own words (found / not found / not
+    read, flags never flip a state); machine-translation markers; the filing decision names the passes in translations
+    by what they show, its exit code unmoved; `close --filing` gates on record facts only. Invented organisations, no
+    person."""
+    import contextlib
+    import json
+    from krokai import translations as T
+    from krokai import evidence as E
+    from krokai import letters as L
+    from krokai import twins as TW
+    from krokai.agent_rules import RULES
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    full = ("Certificate of Translation\n\nI certify that I am competent to translate from Russian into English, and "
+            "that the attached English translation is complete and accurate.\n")
+    st = T.statements(full)
+    ok("k378c statements: a full certificate reads both found, no flag",
+       st["accuracy"]["state"] == T.FOUND and st["competence"]["state"] == T.FOUND
+       and not st["accuracy"]["flags"] and not st["competence"]["flags"], st)
+    st = T.statements("I certify that the attached English translation is complete and accurate.\nSignature: ____\n")
+    ok("k378c statements: the accuracy line only - competence not found",
+       st["accuracy"]["state"] == T.FOUND and st["competence"]["state"] == T.NOT_FOUND, st)
+    st = T.statements("I am fluent in Russian and English. The translation is true and correct to my knowledge.\n")
+    ok("k378c statements: «true and correct» and «fluent» are not the rule's words - not found, the near words named",
+       st["accuracy"]["state"] == T.NOT_FOUND and "true and correct" in st["accuracy"]["near"]
+       and st["competence"]["state"] == T.NOT_FOUND and "fluent" in st["competence"]["near"], st)
+    st = T.statements("I am not competent to translate legal terms. The translation is complete and accurate.\n")
+    ok("k378c statements: a negated sentence stays FOUND and carries the flag (never flipped)",
+       st["competence"]["state"] == T.FOUND and st["competence"]["flags"] == ["negation"], st)
+    st = T.statements("Under 8 C.F.R. § 103.2(b)(3) the translator must be competent to translate into English; the "
+                      "translation is complete and accurate.\n")
+    ok("k378c statements: a sentence naming the rule stays FOUND, flagged «rule»; «C.F.R.» does not cut the sentence",
+       st["competence"]["state"] == T.FOUND and "rule" in st["competence"]["flags"], st)
+    st = T.statements("Translator competency\nTranslation from Russian into English\n\nAccuracy\nComplete: yes\n")
+    ok("k378c statements: a form's two consecutive lines are one window",
+       st["competence"]["state"] == T.FOUND and st["accuracy"]["state"] == T.FOUND, st)
+    st = T.statements("", "an image file")
+    ok("k378c statements: no words read -> NOT READ with why, never «not found»",
+       st["accuracy"]["state"] == T.NOT_READ and st["competence"]["why"] == "an image file", st)
+    ok("k378c statements: «No. 12» is a document number, not a negation", not T._NEG.search("Certificate No. 12"))
+    body = "Soft Robotics Association. " + "The Association confirms membership. " * 60
+    ok("k378c markers: Google's default attribution anywhere; a generic phrase only at a translation's edges",
+       T.markers(body[:900] + " Machine Translated by Google " + body) == ["Machine Translated by Google"]
+       and T.markers(body + " machine translation is a topic. " + body) == []
+       and T.markers("Machine translation - not reviewed by a translator.\n" + body)
+       == ["Machine translation", "not reviewed by a translator"], T.markers(body[:900] + " machine translation "))
+    ok("k378c markers: «no machine translation was used» is not a marker; a certificate is read whole",
+       T.markers("I declare that no machine translation was used.", edges_only=False) == []
+       and T.markers(body + " This text was machine-translated. " + body, edges_only=False) == ["machine-translated"])
+    ok("k378c pages: N, N-M, N-last, last accepted, other shapes refused",
+       [T.parse_pages(s)[0] for s in ("3", "2-4", "2-last", "last", "LAST", "0", "4-2", "p3", "")]
+       == ["3", "2-4", "2-last", "last", "last", None, None, None, None]
+       and T.page_numbers("2-last", 5) == [2, 3, 4, 5] and T.page_numbers("6", 5) is None)
+    ok("k378c the rule is quoted verbatim, one home: twins.TRANSLATION_RULE reads it",
+       TW.TRANSLATION_RULE == T.TRANSLATION_RULE and "certified as complete and accurate" in T.RULE
+       and "competent to translate from the foreign language into English" in T.TRANSLATION_RULE)
+    ok("k378c the agent rule: a certificate is the translator's words", "never write, edit or complete one" in RULES)
+    ok("k378c letters' own certificate reading is untouched (K378b HY U5)",
+       hasattr(L, "_CERT") and hasattr(L, "_cert_marks"))
+
+    root = os.path.join(tmp, "k378c")
+    for d in ("law", "case", "research"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "rule-1.md"), "w", encoding="utf-8").write(
+        "# Rule 1 (fixture)\n\nSection 1. The applicant shall submit evidence of the receipt of prizes or awards for "
+        "excellence in the field of endeavor.\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps(
+        {"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+         "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+         "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}))
+    cd, tr = os.path.join(root, "exhibits", "client-documents"), os.path.join(root, "exhibits", "translations")
+    os.makedirs(cd)
+    os.makedirs(tr)
+    en = {"A-1": "The Gold Medal of the Northfield Society was awarded in 2021 for the design of a soft gripper.",
+          "A-2": "The engineer license was issued on May 12, 2018 and is valid until May 12, 2028 in the chamber.",
+          "A-3": "The Association confirms membership of the bearer since 2020 in its robotics section.",
+          "A-4": "Issued to confirm that the bearer worked as lead engineer from 2019 to 2023 in the center."}
+    cert_acc = "Certificate\n\nI certify that the attached English translation is complete and accurate.\n"
+    certs = {"A-2": cert_acc, "A-3": full, "A-4": full}
+    cfg = load(root)
+    sink = []
+    for eid, words in en.items():
+        op = os.path.join(cd, "%s-ru.txt" % eid)
+        io.open(op, "w", encoding="utf-8", newline="\n").write(
+            "Северное общество робототехники вручило золотую медаль за мягкий захват. %s\n" % eid)
+        E.add(cfg, [op], origin="client", received="2026-12-01", apply=True, printer=sink.append, exhibit=eid)
+        tp = os.path.join(tr, "%s-EN.txt" % eid)
+        io.open(tp, "w", encoding="utf-8", newline="\n").write(
+            ("Machine Translated by Google\n\n" if eid == "A-3" else "") + words + "\n")
+        cp = None
+        if eid in certs:
+            cp = os.path.join(tr, "%s-EN-certificate.txt" % eid)
+            io.open(cp, "w", encoding="utf-8", newline="\n").write(certs[eid])
+        E.derive(cfg, tp, op, "translation", language="ru", certificate=cp, apply=True, printer=sink.append)
+    io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(
+        "# Petition (fixture)\n\n" + "".join("The exhibit reads \"%s\" (Exhibit %s).\n\n" % (w[:-1], eid)
+                                            for eid, w in en.items()))
+    rc, out = run(["check", "--filing", "--dir", root])
+    want = ("4 in translations (of them: 1 with no certificate file recorded, 1 whose certificate's words krokai did "
+            "not find - «competent to translate from the foreign language into English», 1 with a machine-translation "
+            "marker in its own words; 8 C.F.R. § 103.2(b)(3); a person reads each)")
+    ok("k378c check --filing: the exit code does not move, the decision names the passes in translations by what they "
+       "show - inside the first 2 000 characters", rc == 0 and want in out[:2000], (rc, out[:2400]))
+    rcl, outc = run(["close", "--filing", "--dir", root])
+    ok("k378c close --filing gates [9] on the record fact only - 1 with no certificate file recorded",
+       "pass in a translation the record holds no intact certificate for (1 with no certificate file recorded)"
+       in outc and "evidence delete <translation>" in outc and rcl != 0, (rcl, outc[-1500:]))
+    last = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+    rp = last["result"] if os.path.isabs(last["result"]) else os.path.join(root, last["result"])
+    rj = json.load(io.open(rp, encoding="utf-8"))
+    trj = rj.get("translations") or {}
+    facts = sorted(tuple(r["decides"]["filing"].get("translation", {}).get("facts") or ())
+                   for r in rj["rows"] if r["decides"]["filing"].get("rests_on") == "translation")
+    ok("k378c result.json «translations»: its schema, one row per translation, counts, and each pass's facts",
+       trj.get("schema") == "krokai-translations/1" and len(trj.get("translations") or []) == 4
+       and trj["counts"].get("no_certificate") == 1 and trj["counts"].get("competence_not_found") == 1
+       and facts == [(), ("competence_not_found",), ("marker",), ("no_certificate",)], (trj.get("counts"), facts))
+    rep = io.open(os.path.join(os.path.dirname(rp), "REPORT.md"), encoding="utf-8").read()
+    ok("k378c REPORT.md «## Translations» quotes the rule", "## Translations" in rep and T.RULE in rep)
+    rep = TW.report(load(root))
+    st = {x["path"].rsplit("/", 1)[-1]: x["state"] for x in rep["translation"]}
+    ok("k378c evidence text: an original stays on NEEDS A TRANSLATION while its translation's certificate lacks a "
+       "statement or the translation is marked machine-made; a full pair leaves it",
+       st.get("A-2-ru.txt") == "a statement not found" and st.get("A-3-ru.txt") == "a machine-translation marker"
+       and st.get("A-1-ru.txt") == "no certificate" and "A-4-ru.txt" not in st, st)
+    rc, oute = run(["evidence", "--dir", root])
+    ok("k378c evidence: «bytes ok» and the statements on the certificate cell",
+       "A-2-EN-certificate.txt, bytes ok; statements: complete-and-accurate found, competent-to-translate not found"
+       in oute and "«Machine Translated by Google» (translation)" in oute, oute[-1500:])
+    run(["requests", "make", "--category", "eb1a", "--dir", root])
+    rq = os.path.join(root, "client", "REQUESTS.md")
+    txt = io.open(rq, encoding="utf-8").read()
+    bid = re.findall(r"(?m)^\[answer ([^\]]+)\]$", txt)[0]
+    body = "exhibits/translations/A-4-EN.txt\nexhibits/translations/A-4-EN-certificate.txt"
+    txt = re.sub(r"(?ms)^(\[answer %s\]\n).*?(^\[end %s\]\n)" % (re.escape(bid), re.escape(bid)),
+                 lambda m: m.group(1) + body + "\n" + m.group(2) + "by: staff\n", txt, count=1)
+    io.open(rq, "w", encoding="utf-8", newline="\n").write(txt)
+    rc, outr = run(["requests", "--dir", root])
+    ok("k378c requests: a recorded certificate is its translation's, never «linked, not taken in» (finding (f))",
+       "the translator's certificate of exhibits/translations/A-4-EN.txt" in outr
+       and "A-4-EN-certificate.txt - linked, not taken in" not in outr, outr[-1500:])
+    io.open(os.path.join(tr, "A-4-EN-certificate.txt"), "a", encoding="utf-8").write("Edited later.\n")
+    rc, outr = run(["requests", "--dir", root])
+    rc2, oute = run(["evidence", "--dir", root])
+    ok("k378c a certificate changed after its record: «defect» in requests as in evidence (K378b V2)",
+       "its translator's certificate exhibits/translations/A-4-EN-certificate.txt CHANGED" in outr
+       and "A-4-EN-certificate.txt, CHANGED since recorded" in oute, (outr[-1200:], oute[-800:]))
+    run(["check", "--filing", "--dir", root])
+    rcl, outc = run(["close", "--filing", "--dir", root])
+    ok("k378c close --filing gates on a certificate changed since recorded",
+       "no intact certificate for (1 with no certificate file recorded, 1 whose certificate file changed since it was "
+       "recorded)" in outc and rcl != 0, outc[-1200:])
+    try:
+        from krokai import _pdfengine
+        fitz = _pdfengine.load()
+    except ImportError:
+        fitz = None
+    if fitz is not None:                                  # a bare install has no PDF engine: these pins need one
+        pdf = os.path.join(tr, "A-1-EN.pdf")
+        d = fitz.open()
+        for words in (en["A-1"], full.replace("\n", " ")):
+            d.new_page().insert_text((72, 72), words[:80], fontsize=9)
+            d[-1].insert_text((72, 90), words[80:160], fontsize=9)
+        d.save(pdf)
+        d.close()
+        op = os.path.join(cd, "A-1-ru.txt")
+        rc, o1 = run(["evidence", "derive", pdf, "--from", op, "--kind", "translation", "--language", "ru",
+                      "--certificate", pdf, "--dir", root])
+        rc2, o2 = run(["evidence", "derive", pdf, "--from", op, "--kind", "translation", "--language", "ru",
+                       "--certificate", pdf, "--certificate-pages", "5", "--dir", root])
+        rc3, o3 = run(["evidence", "derive", pdf, "--from", op, "--kind", "translation", "--language", "ru",
+                       "--certificate", pdf, "--certificate-pages", "last", "--apply", "--dir", root])
+        ok("k378c --certificate-pages: required when the certificate is the translation's own PDF, checked against "
+           "its pages, recorded on the derive line", rc == 2 and "name its pages" in o1 and rc2 == 2
+           and "has 2 page(s)" in o2 and rc3 == 0, (o1[-300:], o2[-300:], o3[-300:]))
+        cfg = load(root)
+        row = [t for t in E.scan(cfg)["translations"] if t["path"].endswith("A-1-EN.pdf")]
+        ok("k378c a certificate inside the translation is read from its pages only",
+           row and row[0]["certificate_pages"] == "last" and row[0]["statements"]["competence"]["state"] == T.FOUND,
+           row)
+    rc, o4 = run(["evidence", "derive", os.path.join(tr, "A-2-EN.txt"), "--from", os.path.join(cd, "A-2-ru.txt"),
+                  "--kind", "translation", "--language", "ru", "--certificate-pages", "1", "--dir", root])
+    ok("k378c --certificate-pages without --certificate is refused", rc == 2 and "give the certificate" in o4, o4)
 
 
 def suite_k379c_client_words(tmp):
@@ -37082,6 +37283,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)
         suite_k379c_client_words(tmp)
+        suite_k378c_translations(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

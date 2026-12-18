@@ -21,6 +21,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   Whose words a slice is comes from the folder of the file its bank entry names (a recorded translation takes its
   original's), never from `--origin`; a part another marker's document holds is not named, and a file in no layer
   folder is neither named nor cleared («NO LAYER FOLDER» counts them). A reading list - never a verdict or an exit code.
+- **Translations and the translator's certificate (K378c).** `check --filing` passed quotations held by a translation
+  with no certificate, a half certificate or a machine translation, and named none. Its decision line now says, after
+  «N in translations», how many have no certificate file recorded, whose certificate's words krokai did not find - 8
+  C.F.R. § 103.2(b)(3)'s «complete and accurate» / «competent to translate ...» - and which carry a machine-translation
+  marker; the exit code does not move. `close --filing` and `next` gate [9] only on a RECORD fact: a filed quotation
+  passing in a translation whose certificate is not recorded, changed or gone. result.json gains `translations`
+  (krokai-translations/1), REPORT.md «## Translations». `evidence derive --certificate-pages` records a certificate
+  inside the translation's PDF (required then). Fixed: `requests` asked to take in a certificate the record held, and
+  called a translation «ok» when its certificate had changed or gone. The words are a reading list - krokai never
+  says a translation is right or certified. New agent rule 8.
 
 ## [0.34.0] - 2026-12-17
 

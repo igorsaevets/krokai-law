@@ -350,12 +350,27 @@ def judge(cfg, printer=print, filing=False, info=None):
         n_fix, n_not, n_unread = (int(fd.get(k) or 0) for k in ("to_fix", "not_checked", "unread"))
         from .decision import passed_words
         n_pass = int(fd.get("passed") or 0)
-        passed = "; " + passed_words(n_pass, fd.get("passed_by")) if n_pass else ""          # K414: what they rest on
+        passed = ("; " + passed_words(n_pass, fd.get("passed_by"), fd.get("translations"))   # K414: what they rest on
+                  if n_pass else "")
         if n_fix or n_not or n_unread:
             printer(head + ": read every one as it stands (%s); profile filing (%s): %d to fix, %d not checked, %d "
                     "document(s) not read  🔴" % (_at(rec), why, n_fix, n_not, n_unread))
             printer("      Gated under the filing profile - its report's «Decision» says which%s%s."
                     % ((": " + where) if where else "", passed))
+            return False, False
+        from .translations import gate_line, GATE_DO
+        tg = gate_line(fd.get("translations"))
+        if tg:
+            # 🔴 K378c (D8): a filed quotation passes in a translation whose certificate the record does not hold intact
+            # - a RECORD fact, so it gates here (the check's exit code does not move: D7); the certificate's words and a
+            # machine-translation marker never gate (a scanned certificate is common; a gate on words rewards writing
+            # them)
+            # the reason first: `next` shows a step's line cut after ~150 characters
+            printer(head + ": %s; the check read every one as it stands (%s), profile filing (%s): nothing to fix, "
+                           "nothing unchecked  🔴" % (tg, _at(rec), why))
+            if passed:
+                printer("      %s." % passed[2:])
+            printer("      To do: %s - then run `krokai check` again." % GATE_DO)
             return False, False
         printer(head + ": read every one as it stands (%s); profile filing (%s): nothing to fix, nothing "
                        "unchecked%s  OK" % (_at(rec), why, passed))

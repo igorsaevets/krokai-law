@@ -316,6 +316,8 @@ def decide(res, profile="compat"):
     origin_of = _origin_of(res) if profile == "filing" else None   # K414: None for a scan written before it
     named = {"unrecorded": [], "changed": []}
     by, look, look_files, law_rec = {}, {}, {k: [] for k in LOOK + ("law_unrecorded",)}, {}
+    tr_of = _tr_flags(res) if origin_of else None                  # K378c (D7): what a pass in a translation shows
+    trc = {}
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
             continue
@@ -351,6 +353,9 @@ def decide(res, profile="compat"):
                     if k:
                         look[k] = look.get(k, 0) + 1
                         look_files[k] += [f for f in files if f not in look_files[k]]
+                if code == "translation" and tr_of:                  # K378c: counted, never gated here (D7)
+                    for f in _row_tr(files, tr_of):
+                        trc[f] = trc.get(f, 0) + 1
     fix["fact"] = _facts_red(res)
     if profile == "filing":
         fix["eoir"], fix["placeholder"], fix["marker"] = _eoir_differs(res), _placeholders(res), _markers(res)
@@ -373,6 +378,8 @@ def decide(res, profile="compat"):
         out["exhibits_no_file"] = missing[:SHOWN]
         out["evidence_files"] = {k: sorted(v)[:SHOWN] for k, v in named.items() if v}       # K388
         out["passed_by"] = by                                                                # K414
+        if trc:
+            out["translations"] = trc                                                        # K378c (D7, D8)
         out["look"] = {k: look[k] for k in LOOK if look.get(k)}
         out["look_files"] = {k: sorted(v)[:SHOWN] for k, v in look_files.items() if v}
         out["law_records"] = law_rec
@@ -446,6 +453,7 @@ def row_decides(res):
     from .verify import not_own_words
     held = _held(res)
     origin_of = _origin_of(res)
+    tr_of = _tr_flags(res) if origin_of else None
     out = []
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
@@ -453,7 +461,10 @@ def row_decides(res):
             continue
         dd = {p: _decided(*_judge(r, p, held if p == "filing" else None, not_own_words)) for p in PROFILES}
         if origin_of and dd["filing"]["counts"] == "passed":                     # K414: what the pass rests on
-            dd["filing"]["rests_on"] = rests_on(r, held, origin_of)[0]
+            code, files = rests_on(r, held, origin_of)
+            dd["filing"]["rests_on"] = code
+            if code == "translation" and tr_of:                                    # K378c (D7): what it shows
+                dd["filing"]["translation"] = {"files": files, "facts": _row_tr(files, tr_of)}
         out.append(dd)
     return out
 
@@ -622,15 +633,42 @@ PASSED_IN = {"client": ("a client original", "client originals"),
              "unknown": ("a file of unknown origin", "files of unknown origin")}
 
 
-def passed_words(n, by=None):
+def passed_words(n, by=None, tr=None):
     """One wording for every surface (`check`, `close` [9]): the evidence quotations the filing profile let pass - and
-    (K414) what they rest on, best first, when the decision counted it (`passed_by`)."""
+    (K414) what they rest on, best first, when the decision counted it (`passed_by`); (K378c, D7) after «N in
+    translations», what the record and the certificates' words show of those passes (`translations`)."""
     from .evidence import PROVENANCE
+    from .translations import filing_words
     s = "%d evidence quotation(s) passed - their own exhibit holds them" % n
     by = {k: v for k, v in (by or {}).items() if isinstance(v, int) and v > 0}
     if n and by:
-        s += ": " + ", ".join("%d in %s" % (by[c], PASSED_IN.get(c, (c, c))[by[c] != 1]) for c in PROVENANCE if c in by)
+        s += ": " + ", ".join("%d in %s%s" % (by[c], PASSED_IN.get(c, (c, c))[by[c] != 1],
+                                              filing_words(tr) if c == "translation" else "")
+                              for c in PROVENANCE if c in by)
     return s
+
+
+def _tr_flags(res):
+    """K378c: translation file -> the facts `translations.flags` reads on its row of the evidence scan; None when the
+    scan holds no translation (a result.json written before K378c claims nothing)."""
+    from .translations import flags
+    ev = res.get("evidence")
+    rows = ev.get("translations") if isinstance(ev, dict) else None
+    if not rows:
+        return None
+    m = {_pkey(t.get("path")): flags(t) for t in rows if isinstance(t, dict) and t.get("path")}
+    return lambda f: m.get(_pkey(f))
+
+
+def _row_tr(files, tr_of):
+    """The facts of a pass resting on translations `files`: a fact counts only when every one of them shows it."""
+    sets = [set(x) for x in (tr_of(f) for f in files) if x is not None]
+    if not sets:
+        return []
+    common = set.intersection(*sets)
+    order = ["no_certificate", "certificate_changed", "certificate_gone", "accuracy_not_found", "competence_not_found",
+             "not_read", "marker"]
+    return [k for k in order if k in common]
 
 
 def _parts(d, which):
@@ -650,12 +688,12 @@ def console_lines(dec):
         lines.append("filing profile (`check --filing` makes it the exit code): %d to fix, %d not checked, %s not "
                      "read; %s - REPORT.md «Decision»"
                      % (f["to_fix"], f["not_checked"], _pl(f["unread"], "document"),
-                        passed_words(f["passed"], f.get("passed_by"))))
+                        passed_words(f["passed"], f.get("passed_by"), f.get("translations"))))
         return lines + strict_lines(dec.get("strict_address"))
     mark = "✅" if not f["code"] else "🔴"
     lines = ["\n%s decision - profile filing (the exit code): %d to fix, %d not checked, %s not read; %s"
              % (mark, f["to_fix"], f["not_checked"], _pl(f["unread"], "document"),
-                passed_words(f["passed"], f.get("passed_by")))]
+                passed_words(f["passed"], f.get("passed_by"), f.get("translations")))]
     if f["to_fix"]:
         lines.append("   to fix: " + _parts(f, "fix"))
     if f["not_checked"]:
@@ -749,7 +787,7 @@ def report_md(dec):
           "| evidence quotations their own exhibit holds clean - pass | %d | - |" % f["passed"],
           "| exit code where the profile gates | %d | %d |" % (f["code"], c["code"]), ""]
     if f.get("passed") and f.get("passed_by"):                                  # K414: what the passes rest on
-        md += ["Under filing, %s." % passed_words(f["passed"], f["passed_by"]), ""]
+        md += ["Under filing, %s." % passed_words(f["passed"], f["passed_by"], f.get("translations")), ""]
     if f.get("look"):
         md.append("Under filing, to read - never in the exit code:")
         md += ["* %s: %d - listed in %s - what to do: %s" % (LABEL[k], f["look"][k], WHERE[k], DO[k])

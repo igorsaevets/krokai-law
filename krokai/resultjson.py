@@ -74,6 +74,11 @@ TOP = (
     ("advice", "array", True, "the console's advisory lines word for word, in its order: {key, level, text}"),
     ("decision", "object", True, "the decision of both profiles («compat», «filing»): counts per reason, what to do for "
                                  "each, the krokai version and build that decided"),
+    ("translations", "object", True, "K378c: each recorded translation (schema krokai-translations/1) - its "
+                                     "certificate's file state and pages, whether 8 C.F.R. § 103.2(b)(3)'s two "
+                                     "statements stand in the certificate's words krokai read, machine-translation "
+                                     "markers, and the rows whose filing pass rests on it; a reading list - only a "
+                                     "certificate not recorded, changed or gone gates (`close --filing`, `next`)"),
     ("drafts", "array", True, "each draft read: {tier, file, sha256 of the bytes read}"),
     ("rows", "array", True, "one entry per distinct quotation found in the drafts (see the row keys)"),
     ("grid", "object", True, "counts per tier (A filed, B guides, C research, D tool output) and verdict"),

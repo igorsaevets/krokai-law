@@ -327,6 +327,19 @@ def _as_json(x):
     return x or {}
 
 
+def _translations_json(res, decides):
+    """K378c (D7): result.json «translations» (schema krokai-translations/1) - the evidence scan's translation rows and,
+    for each, the result rows whose filing pass rests on it."""
+    from . import translations as tr_mod
+    ev = res.get("evidence") if isinstance(res.get("evidence"), dict) else {}
+    on = {}
+    for i, dd in enumerate(decides or ()):
+        t = ((dd or {}).get("filing") or {}).get("translation") or {}
+        for f in t.get("files") or ():
+            on.setdefault(f, []).append(i)
+    return tr_mod.summary(ev.get("translations") or [], on)
+
+
 ADVISORY_TABLE = (
     Advisory("exhibit_quotes", "EXHIBIT QUOTES",                                                            # K183
              lambda i: exq_mod.compare(i.rows, i.cfg, printer=i.printer, quiet=i.quiet, docs=i.docs),       # docs: K341
@@ -2059,6 +2072,9 @@ def write_report(res, cfg, out_dir, lang="en"):
                # K226b: the decision of both profiles, the krokai version and the BUILD that made it, and the drafts'
                # sha256 as read - a result.json names what it decided and on which bytes
                "decision": decision_mod.record(dec),
+               # K378c (D7): each recorded translation - its certificate's file state and pages, what krokai read in
+               # the certificate's words and the translation's, and the rows whose filing pass rests on it
+               "translations": _translations_json(res, decides),
                "drafts": [{"tier": t, "file": rel, "sha256": shas[rel]} for t, rel, _n in res.get("per_file") or []
                           if rel in shas],
                # K400: each row's class and what each profile decided for it - the decision's own per-row rule

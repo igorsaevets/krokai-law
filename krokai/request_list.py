@@ -352,6 +352,19 @@ def _check_link(raw, ln, ctx):
         return r, "defect", "%s - no such file%s" % (r, (" (the record says it was removed: %s)" % g.get("why"))
                                                        if g else "")
     e = ctx["live"].get(k)
+    named = (ctx.get("certs") or {}).get(k) if e is None else None
+    if named:
+        # 🔴 K378c (finding (f)): a certificate is an attribute of its translation's derive line, never a file of its
+        # own - before, this line asked to take in a certificate the record already held («linked, not taken in»)
+        from .translations import certificate_state
+        t = named[0]
+        if certificate_state(t, root) != "ok":
+            return r, "defect", ("%s - the translator's certificate of %s CHANGED since its derive line (line %d) "
+                                 "recorded it: restore its bytes, or record the translation again with this "
+                                 "certificate" % (r, t["path"], t["_first"]))
+        ctx["look"].append("%s: %s - the translator's certificate of %s (recorded on its derive line, line %d)"
+                           % (ln["id"], r, ", ".join(x["path"] for x in named), t["_first"]))
+        return r, "ok", ""
     if e is None:
         where = "" if E._inside(p, ctx["dirs"]) else (" - it stands outside every exhibits folder; evidence is "
                                                       "recorded only there")
@@ -369,6 +382,17 @@ def _check_link(raw, ln, ctx):
         if not e.get("certificate"):
             return r, "finish", ("%s - a translation recorded with no certificate file (8 C.F.R. § 103.2(b)(3) asks "
                                  "for the translator's certification)" % r)
+        # 🔴 K378c (K378b V2): the certificate's file state from the one function `evidence` reads - a certificate
+        # changed or gone read «ok» here while `evidence` named it
+        from .translations import reading, look_lines
+        got = reading(e, root, ctx.get("cache"))
+        if got["certificate_state"] != "ok":
+            return r, "defect", ("%s - its translator's certificate %s %s since its derive line (line %d) recorded it: "
+                                 "restore its bytes, or record the translation again with the certificate" % (
+                                     r, e["certificate"], "is GONE" if got["certificate_state"] == "missing"
+                                     else "CHANGED", e["_first"]))
+        for x in look_lines(got):
+            ctx["look"].append("%s: %s - %s" % (ln["id"], r, x))
         return r, "ok", ""
     if e["event"] == "derive":
         return r, "ok", ""
@@ -635,6 +659,8 @@ def report(cfg, parsed, kit, cat):
     items, look, ladder = [], [], []
     ctx = {"root": root, "dirs": dirs, "live": live, "gone": gone, "translations": translations, "cache": cfg.cache,
            "linked_at": linked_at, "look": look, "ids": E.exhibit_ids(live)}
+    from .translations import certificates
+    ctx["certs"] = certificates(live, root)              # K378c (D6): the record's certificates, one function
     for ln in lines:
         a = ans.get(ln["id"])
         if a is None:

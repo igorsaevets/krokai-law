@@ -9,6 +9,7 @@
 5. Pictures: a picture page or an image file holds no text krokai checked - decide what it shows or lacks (a year, a seal, a handwritten date) on the image, by eye. OCR goes into the PDF as its text layer, never into a loose .txt or .md beside an exhibit.
 6. Counts: a count is a reading list, not a score - never drop quotation marks or a citation to move it, never publish it as a badge. What to do stands beside each count: in result.json ("advice", the decision's "do"), first and last in `check`'s output, in REPORT.md.
 7. Version: run an install that does not change while you work (pip, or your own clone), never a folder someone develops krokai in; write `--version` (from a clone, also the commit) into your log.
+8. Translations: a translator's certificate is the translator's words - never write, edit or complete one.
 
 **Exit codes, one contract:** `0` - nothing for you to act on (a bare `check` exits 0 once it RAN; its decision line says whether anything passed) · `1` - read the output and fix · `2` - nothing was graded, the command could not run (a usage error, an empty corpus) · `3` / `4` - not everything was checked: a file could not be read, or an input is missing (a source, an exhibit, an answer) · `5` - `check --strict-address` only. Never read a nonzero code as «it ran fine».
 

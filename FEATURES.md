@@ -1337,7 +1337,14 @@ the matter and «/» between folders (the convention of the BagIt payload manife
 - `add` records the sha256, the size, the origin (client, third-party, agent, unknown), the day received when a person
   states it, and the source. `capture` is reserved for `krokai capture`.
 - `derive` records a file made from a recorded one (OCR layer, labelled copy, translation, redaction, excerpt). It names
-  its original's sha256. A translation also records the original's language and the certificate file with its hash.
+  its original's sha256. A translation also records the original's language and the certificate file with its hash;
+  a certificate inside the translation's PDF is recorded with its pages (`--certificate-pages`, required then).
+- Translations (K378c): every reader asks ONE function whether a translation's certificate is recorded and holds its
+  bytes. krokai looks for 8 C.F.R. § 103.2(b)(3)'s two statements in the certificate's own words - found, not found in
+  the words krokai read, or not read (a scan) - and for machine-translation markers (Google's default attribution, a
+  DeepL line, a text describing itself as machine-made). `check`'s filing decision counts the passes in translations
+  by what they show; `close --filing` / `next` gate only on a certificate not recorded, changed or gone. Never a
+  verdict on the translation.
 - `move` records the same bytes at a new path. `evidence add` writes it when a recorded file was renamed, so an id
   added to a file name costs nothing.
 - `delete` records that a file left, and why.

@@ -445,10 +445,9 @@ def scan(cfg, full=False):
             out["changed"].append(dict(row, how=how))
         else:
             out["missing"].append(row)
-    covered = set(live)
-    for e in live.values():
-        if e.get("certificate"):
-            covered.add(_key(e["certificate"], root))
+    from . import translations as T                 # K378c: one home for the certificates the record names (D6)
+    certs = T.certificates(live, root)
+    covered = set(live) | set(certs)
     unrec = [p for p in files if os.path.normcase(os.path.abspath(p)) not in covered]
     # a missing file whose bytes stand at a path the record does not hold: moved or renamed (an id added to its name)
     if out["missing"] and unrec:
@@ -491,13 +490,19 @@ def scan(cfg, full=False):
         if why:
             out["derived_stale"].append({"path": e["path"], "kind": e.get("kind"), "why": why})
         if e.get("kind") == "translation":
+            # 🔴 K378c: the certificate's state from ONE function (`requests` reads it too - K378b V2), and what krokai
+            # read in its words and in the translation's (D3, D4) - a reading list, never the exit code
             cert = e.get("certificate")
-            cst = None
+            got = T.reading(e, root, getattr(cfg, "cache", None), sha=sha)
+            row = {"path": e["path"], "original": live[ks[0]]["path"] if ks else e.get("of_path"),
+                   "language": e.get("language") or "", "certificate": cert or "", "line": e["_first"]}
+            row.update(got)
             if cert:
-                cst, _how = state({"path": cert, "sha256": e.get("certificate_sha256") or "", "size": None})
-            out["translations"].append({"path": e["path"], "original": live[ks[0]]["path"] if ks else e.get("of_path"),
-                                        "language": e.get("language") or "", "certificate": cert or "",
-                                        "certificate_state": cst or ""})
+                ck = _key(cert, root)
+                row["shared"] = len(certs.get(ck) or ())
+                if row["shared"] > 1 and got["certificate_state"] == "ok":
+                    row["first_line"] = T.first_line(absp(cert, root), getattr(cfg, "cache", None))
+            out["translations"].append(row)
     out["deleted"] = [{"path": e["path"], "kind": e.get("kind") if e["event"] == "derive" else "original",
                        "why": e.get("why") or "", "at": e.get("deleted_at") or ""} for e in deleted]
     # K375: the pages `krokai capture` kept - where each was read and when; the dates its own markup states. K375d
@@ -637,8 +642,10 @@ def console_lines(s):
 def report_md(s):
     """REPORT.md's section - empty when the manifest has nothing to say."""
     lines = console_lines(s)
-    if not lines:
-        return []
+    from .translations import report_md as tr_md
+    tmd = tr_md(s.get("translations"))                              # K378c (D7): «## Translations», even when
+    if not lines:                                                   # the manifest itself has nothing to say
+        return tmd
     md = ["## Evidence manifest", "", "%s, %d file(s) recorded, %d under the exhibits folders; sizes and times compared "
           "(`krokai evidence` re-hashes every file)." % (s["manifest"], s["recorded"], s["files_on_disk"]), ""]
     md += ["* %s" % ln for ln in lines]
@@ -647,7 +654,7 @@ def report_md(s):
             md += ["", "%s:" % title] + ["* `%s` (%s, line %d)%s" % (r["path"], r["kind"], r["line"],
                                                                      " - %s" % r["how"] if r.get("how") else "")
                                          for r in rows]
-    return md + [""]
+    return md + [""] + tmd
 
 
 def status(cfg, as_json=False, printer=print):
@@ -717,10 +724,10 @@ def status(cfg, as_json=False, printer=print):
         say("   what to do: %s" % do)
     if s["translations"]:
         say("TRANSLATIONS - %d:" % len(s["translations"]))
+        from .translations import cert_cell
         for t in s["translations"][:CAP]:
-            say("   %s -> %s (language %s; certificate: %s)"
-                % (t["original"], t["path"], t["language"] or "not stated",
-                   "%s, %s" % (t["certificate"], t["certificate_state"]) if t["certificate"] else "none recorded"))
+            say("   %s -> %s (language %s; %s)" % (t["original"], t["path"], t["language"] or "not stated",
+                                                   cert_cell(t)))
         for ln in _more(s["translations"]):
             say(ln)
     if s.get("captures"):
@@ -755,7 +762,8 @@ def status(cfg, as_json=False, printer=print):
     red = red_count(s)
     amber = (s["moved"] or s["unrecorded"] or s["derived_stale"] or s["facts_other_bytes"]
              or (s.get("exhibit_ids") or {}).get("conflicts")
-             or any(r["kind"] != "original" for r in s["changed"] + s["missing"]))
+             or any(r["kind"] != "original" for r in s["changed"] + s["missing"])
+             or any(t.get("certificate_state") in ("changed", "missing") for t in s["translations"]))   # K378c
     say("%s %d of %d recorded file(s) as recorded at intake. A sha256 proves the bytes are the ones recorded - never that "
         "a document is genuine." % ("🔴" if red else "🟡" if amber else "✅", s["ok"], s["recorded"]))
     return 1 if red else 0
@@ -1044,10 +1052,13 @@ def _live_at(cfg, path):
     return live, live.get(os.path.normcase(os.path.abspath(path))), bad
 
 
-def derive(cfg, path, original, kind, language=None, certificate=None, apply=False, printer=print):
+def derive(cfg, path, original, kind, language=None, certificate=None, apply=False, printer=print,
+           certificate_pages=None):
     """`krokai evidence derive`: record a file made from a recorded one - it names the original's sha256 as the record
     holds it. A translation records the original's language and the translator's certificate file (K378 reads them).
-    Dry-run unless `apply`."""
+    🔴 K378c (D5): a certificate that stands INSIDE the translation (the same PDF) is recorded with its pages,
+    `certificate_pages` - a new optional field on the known `derive` event, never a new event (an older krokai reads a
+    new event as a damaged record - K378b V3); krokai reads the certificate's words there only. Dry-run unless `apply`."""
     root = cfg.root
     dirs = [cfg.abs(d) for d in cfg["exhibits"]]
     if kind not in KINDS:
@@ -1056,9 +1067,19 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     if kind == "translation" and not (language or "").strip():
         printer("🔴 a translation records the original's language: --language (e.g. ru, es, zh)")
         return 2
-    if kind != "translation" and (language or certificate):
+    if kind != "translation" and (language or certificate or certificate_pages):
         printer("🔴 --language and --certificate belong to --kind translation")
         return 2
+    pages = None
+    if certificate_pages is not None:
+        from .translations import parse_pages
+        pages, why = parse_pages(certificate_pages)
+        if not certificate:
+            printer("🔴 --certificate-pages names the pages of --certificate: give the certificate file too")
+            return 2
+        if pages is None:
+            printer("🔴 " + why)
+            return 2
     live, mine, bad = _live_at(cfg, path)
     if bad:
         printer("🔴 the manifest has %d damaged line(s) (`krokai evidence` names them) - repair them first" % len(bad))
@@ -1088,6 +1109,24 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     if os.path.normcase(op) == os.path.normcase(p):
         printer("🔴 a file is not derived from itself")
         return 2
+    if certificate:
+        cp = os.path.abspath(certificate)
+        is_pdf = cp.lower().endswith(".pdf")
+        inside = os.path.normcase(cp) == os.path.normcase(p)
+        if pages and not is_pdf:
+            printer("🔴 --certificate-pages: pages are read in a PDF only - %s is not one" % rel(cp, root))
+            return 2
+        if inside and is_pdf and not pages:
+            # 🔴 K378c (D5): read whole, the file would give the translation's words as the certificate's
+            printer("🔴 the certificate is the translation itself: name its pages - --certificate-pages N, N-M, N-last "
+                    "or last (krokai reads the certificate's words there only)")
+            return 2
+        if pages:
+            from .translations import page_numbers, pdf_page_count
+            n = pdf_page_count(cp)
+            if n and page_numbers(pages, n) is None:
+                printer("🔴 --certificate-pages %s: %s has %d page(s)" % (pages, rel(cp, root), n))
+                return 2
     st = os.stat(p)
     ev = {"event": "derive", "path": rel(p, root), "sha256": sha256_file(p), "size": st.st_size,
           "mtime_ns": st.st_mtime_ns, "kind": kind, "of": orig["sha256"], "of_path": orig["path"],
@@ -1095,9 +1134,12 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     if certificate:
         ev["certificate"] = rel(certificate, root)
         ev["certificate_sha256"] = sha256_file(os.path.abspath(certificate))
+        if pages:
+            ev["certificate_pages"] = pages
     printer("   %s - %s of %s (sha256 %s…)%s" % (ev["path"], kind, orig["path"], _short(orig["sha256"]),
-                                                 " · language %s · certificate %s" % (ev["language"], ev.get(
-                                                     "certificate") or "none recorded") if kind == "translation" else ""))
+                                                 " · language %s · certificate %s%s" % (ev["language"], ev.get(
+                                                     "certificate") or "none recorded", " pages %s" % pages if pages
+                                                     else "") if kind == "translation" else ""))
     return _finish(root, [ev], 0, apply, printer)
 
 

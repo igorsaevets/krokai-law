@@ -46,9 +46,30 @@ __all__ = ["TWINS", "SCHEMA", "report", "build", "run", "twin_path"]
 TWINS = os.path.join(".krokai", "twins")
 SCHEMA = "krokai-evidence-text/1"
 SUFFIX = ".md"
-TRANSLATION_RULE = ("8 C.F.R. § 103.2(b)(3): a document containing a foreign language goes with a full English "
-                    "translation the translator certified as complete and accurate, and the translator's certification "
-                    "of competence")
+from .translations import TRANSLATION_RULE   # noqa: E402 - K378c (K378b V4): the rule's own words, one home
+
+
+def _certified_state(how, tr, root, cfg):
+    """🔴 K378c (D9): an original whose translations all carry a certificate - (state, what) when none of them reads
+    clean (the certificate's bytes as recorded, both statements found in its words, no machine-translation marker), else
+    (None, None). One list with the others, never a new block."""
+    from . import translations as T
+    bits = []
+    for t in tr:
+        got = T.reading(t, root, getattr(cfg, "cache", None))
+        fl = T.flags(dict(got, certificate=t.get("certificate")))
+        if not fl:
+            return None, None
+        words = {"certificate_changed": "its certificate %s CHANGED since recorded" % t["certificate"],
+                 "certificate_gone": "its certificate %s is GONE" % t["certificate"],
+                 "accuracy_not_found": "a statement not found - «%s»" % T.ACCURACY,
+                 "competence_not_found": "a statement not found - «%s»" % T.COMPETENCE,
+                 "not_read": "certificate not read", "marker": "a machine-translation marker"}
+        bits.append("its translation %s: %s" % (t["path"], ", ".join(words.get(f, f) for f in fl)))
+    state = ("certificate not as recorded" if any("CHANGED" in b or "GONE" in b for b in bits) else
+             "a statement not found" if any("statement not found" in b for b in bits) else
+             "certificate not read" if any("not read" in b for b in bits) else "a machine-translation marker")
+    return state, "%s; %s - a person reads the certificate (`krokai evidence` names it)" % (how, "; ".join(bits))
 WHO_PICTURE = ("a person reads these words on the image; if they matter, OCR goes INTO the PDF, by an OCR engine a "
                "person runs in every language the page shows - never a language model")
 WHO_LOOKALIKE = ("a person compares the page image with its text; if the page is in another script, the OCR is run again "
@@ -166,7 +187,7 @@ def report(cfg):
                     state, what = "no certificate", "%s; its translation %s is recorded with no certificate file" % (
                         how, ", ".join(t["path"] for t in tr))
                 else:
-                    state = None
+                    state, what = _certified_state(how, [t for t in tr if t.get("certificate")], root, cfg)
             if state:
                 out["translation"].append({"path": r, "state": state, "what": what})
         if dead or not p.lower().endswith(_TEXT_EXT) or not text.strip():

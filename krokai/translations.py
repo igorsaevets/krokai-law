@@ -1,0 +1,499 @@
+# -*- coding: utf-8 -*-
+"""Translations and the translator's certificate - what krokai reads about them, in one place (K378c, 2026-12-18).
+
+🔴 K378 part 1 (2026-12-17, a synthetic probe matter): `check --filing` passed, with ✅ and exit
+0, quotations held by a translation with NO certificate, by one whose certificate lacks the competence statement and by
+one whose own first line says it is a machine translation - and no line of `check`, REPORT.md or `next` named a
+translation or a certificate. A certificate's bytes were hashed and its words never read, so a complete certificate and a
+half one read alike; `requests` asked to take in a certificate the record already held (finding (f)) and called a
+translation «ok» when its certificate file had changed or gone (K378b's V2). Ten design opinions were read (K378b).
+
+What krokai may say here, and only this (8 C.F.R. § 103.2(b)(3) names exactly two statements):
+- whether the certificate is recorded and its file holds the bytes it was recorded with - a RECORD fact, the one thing
+  `close --filing` / `next` gate on (`gate_line`);
+- whether the rule's two statements stand in the certificate's OWN words krokai read (`statements`) - never whether a
+  translation is right, never «certified»: an agent preparing the petition acts on these words and can write a
+  certificate's text to make a line go (ten design voices; the agent rule in `agent_rules.py`). A word reading never
+  gates, never moves an exit code: a scanned certificate is common, and a gate on words rewards writing the words;
+- whether the translation or its certificate describes itself as machine-made (`markers`) - a line to read, never
+  «invalid»; no marker never means a person translated it.
+
+A leaf: the standard library, `readers` and `_pdfengine` only - never `evidence` (the caller passes the record's lines;
+K194's ratchet, the `slots.translation_maps` pattern; the K378b voices whose leaf imported `evidence` made a cycle).
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+
+__all__ = ["RULE", "RULE_CITE", "RULE_URL", "RULE_READ", "ACCURACY", "COMPETENCE", "IFR", "IFR_CITE", "IFR_URL",
+           "IFR_READ", "MARKERS", "FOUND", "NOT_FOUND", "NOT_READ", "parse_pages", "page_numbers", "certificates",
+           "certificate_state", "certificate_text", "statements", "markers", "reading", "flags", "cert_cell",
+           "filing_words", "gate_count", "gate_line", "GATE_DO", "look_lines", "report_md", "summary",
+           "TRANSLATION_RULE"]
+
+# ------------------------------------------------------------------------------------------------ the rule, verbatim
+# Read at eCFR /current/ 2026-12-17T19:12:36Z (K378 part 1, Python requests, robots.txt allowed); a
+# re-read 2026-12-18 with Python requests was sent to unblock.federalregister.gov (eCFR's anti-bot page) - the words
+# stand as read the day before.
+RULE_CITE = "8 C.F.R. § 103.2(b)(3)"
+RULE = ("(3) Translations. Any document containing foreign language submitted to USCIS shall be accompanied by a full "
+        "English language translation which the translator has certified as complete and accurate, and by the "
+        "translator's certification that he or she is competent to translate from the foreign language into English.")
+RULE_URL = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-103/subpart-A/section-103.2"
+RULE_READ = "2026-12-17"
+ACCURACY = "complete and accurate"
+COMPETENCE = "competent to translate from the foreign language into English"
+# K378b V4: `twins.TRANSLATION_RULE` was krokai's own paraphrase after the citation and a colon - it reads from here now
+TRANSLATION_RULE = "%s: «%s»" % (RULE_CITE, RULE[len("(3) Translations. "):])
+# The IFR's preamble, re-read 2026-12-18T01:51:54Z (govinfo HTML, Python requests)
+IFR = ("DHS has explored the acceptance of document translations provided by automated translation tools but has "
+       "determined they do not currently ensure sufficient accuracy and reliability in the translation to meet DHS "
+       "requirements.")
+IFR_CITE = "FR Doc. 2026-16313 (August 11, 2026), preamble"
+IFR_URL = "https://www.govinfo.gov/content/pkg/FR-2026-08-11/html/2026-16313.htm"
+IFR_READ = "2026-12-18"
+
+FOUND = "found"
+NOT_FOUND = "not found in the words krokai read"
+NOT_READ = "not read"
+
+# ------------------------------------------------------------------------------------------ D3: the statement reader
+_STEMS = {"accuracy": (re.compile(r"(?i)\bcomplet"), re.compile(r"(?i)\baccura")),
+          "competence": (re.compile(r"(?i)\bcompeten"), re.compile(r"(?i)\btranslat"))}
+# Words a certificate uses in their place - NOT the rule's words: «true and correct», «fluent» read «not found», and the
+# line names what the certificate does say (K378b D3: LG4, O6-3, MI3; O7-3's acceptance of «true and correct» refused).
+_NEAR = {"accuracy": re.compile(r"(?i)\btrue and (?:correct|accurate)\b|\bfaithful\w*|\baccura\w*|\bcomplet\w*|"
+                                r"\bcorrect\b"),
+         "competence": re.compile(r"(?i)\bfluen\w*|\bproficien\w*|\bnative speaker\b|\bqualified\b|\bcompeten\w*|"
+                                  r"\b(?:certified|sworn|professional) translator\b")}
+# K378c's real measurement (D15, a copy of a real matter, 2 distinct certificates): both read «true, accurate and
+# complete» (accuracy found) and said «certified translator», «degree in Translation», «fluent in both Russian and
+# English» - never «competent»: competence «not found» was TRUE on both (0 false); one PDF's layer broke «f luent».
+# A found sentence that also says «not» or names the rule stays FOUND and carries a flag: flipping it to «not found»
+# would send an agent to rewrite the certificate (K378b D3: HY3, GL8, MI3; EM8, LG4, DS7, CX3 refused). «No.» before a
+# number is a document number, not a negation.
+_NEG = re.compile(r"(?i)\b(?:not|never|cannot|unable)\b|n't\b|\bno\b(?!\.?\s*\d)")
+_RULE_NAMED = re.compile(r"(?i)\b8\s*C\.?\s*F\.?\s*R\b|\b103\.2\b")
+# A sentence ends at . ! ? before a capital or a quotation mark - «8 C.F.R. § 103.2» stays one sentence.
+_SENT = re.compile("(?<=[.!?])\\s+(?=[A-Z\"\u201c\u00ab(])")
+SENTENCE_MAX = 500          # a «sentence» longer than this is a table or a form run together: left to the line windows
+CUT = 160                   # the matched sentence is printed cut here
+LETTERS_MIN = 20            # fewer letters than this: krokai read no words (a scan, a picture page, an empty layer)
+FLAG_WORDS = {"negation": "the sentence also says not / no / never",
+              "rule": "the sentence names the rule (8 C.F.R. / 103.2) - it may quote it"}
+NAMES = {"accuracy": "complete-and-accurate", "competence": "competent-to-translate"}
+
+
+def _letters(text):
+    return sum(1 for c in text or "" if c.isalpha())
+
+
+def _units(text):
+    """The certificate's sentences (a paragraph's lines joined), then each two consecutive non-empty lines - a table's
+    or a form's cells (K378b D3: one sentence or a two-line window)."""
+    out = []
+    for para in re.split(r"\n\s*\n", text):
+        flat = re.sub(r"\s+", " ", para).strip()
+        out += [s.strip() for s in _SENT.split(flat) if s.strip() and len(s.strip()) <= SENTENCE_MAX]
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    out += [a + " " + b for a, b in zip(lines, lines[1:])]
+    return out
+
+
+def _cut(s):
+    s = re.sub(r"\s+", " ", s).strip()
+    return s if len(s) <= CUT else s[:CUT - 1].rstrip() + "…"
+
+
+def statements(text, why=""):
+    """D3: {"accuracy": {...}, "competence": {...}} over the certificate's OWN words `text` - never a translation body,
+    never a petition. Each: «state» FOUND (+ «sentence», cut at CUT, and «flags»), NOT_FOUND (+ «near»: the words the
+    certificate uses instead, at most three, as they stand) or NOT_READ (+ «why»). The stems: accuracy = complet* AND
+    accura*, competence = competen* AND translat*, in one sentence or a two-line window; no certifying verb is asked (a
+    verb in the sentence before gave a false «not found» - K378b D3, EM8 / GK3 / DS7 refused)."""
+    text = text or ""
+    out = {}
+    if _letters(text) < LETTERS_MIN:
+        why = why or "krokai read no words in it (a scan, a picture page or an empty text layer) - a person reads it"
+        return {k: {"state": NOT_READ, "why": why} for k in _STEMS}
+    units = _units(text)
+    for k, (a, b) in _STEMS.items():
+        hit = next((u for u in units if a.search(u) and b.search(u)), None)
+        if hit:
+            out[k] = {"state": FOUND, "sentence": _cut(hit),
+                      "flags": [f for f, rx in (("negation", _NEG), ("rule", _RULE_NAMED)) if rx.search(hit)]}
+            continue
+        near = []
+        for m in _NEAR[k].finditer(text):
+            w = re.sub(r"\s+", " ", m.group(0))
+            if w.lower() not in [x.lower() for x in near]:
+                near.append(w)
+        out[k] = {"state": NOT_FOUND, "near": near[:3]}
+    return out
+
+
+# ------------------------------------------------------------------------------------------ D4: machine-made markers
+EDGE = 1000                 # a generic self-description counts only this close to a translation's start or end
+# (the words, where they count, the source and its read day). A vendor line counts anywhere in the translation or its
+# certificate; a generic self-description only at a translation's edges (a translated article may be ABOUT machine
+# translation) and anywhere in a certificate (K378b D4: GL9, O6-4). Each source was re-opened with a raw reader before
+# its entry shipped (K378b HY U3: a model's fetch had invented requirements); «Translated by DeepL», named by six design
+# voices, was dropped - no page read holds it.
+MARKERS = (
+    (r"Machine Translated by Google", "anywhere",
+     "https://cloud.google.com/translate/docs/reference/rest/v3/projects.locations/translateDocument - "
+     "customizedAttribution: «If not provided, the default is `Machine Translated by Google`»", "2026-12-18"),
+    (r"Translated with (?:www\.)?DeepL", "anywhere",
+     "a line naming DeepL in published text, e.g. https://www.amub-ulb.be/media/153/display («Translated with "
+     "DeepL.com (free version)»); no page of DeepL's own was found", "2026-12-18"),
+    (r"machine[- ]translat\w*", "edges", "krokai's list: the text describing itself", "2026-12-18"),
+    (r"translated automatically|automatically translated|automated translation", "edges",
+     "krokai's list: the text describing itself", "2026-12-18"),
+    (r"not reviewed by a (?:human )?translator", "edges", "krokai's list: the text describing itself", "2026-12-18"),
+)
+_MARKERS = [(re.compile(r"(?i)\b" + rx), where) for rx, where, _src, _day in MARKERS]
+# «no machine translation was used», «this is not a machine translation» (K378b D4: DS8)
+_MARK_NEG = re.compile(r"(?i)\b(?:no|not|never|without)\b|n't\b")
+
+
+def markers(text, edges_only=True):
+    """D4: the machine-made markers in `text`, each once, as the text spells them. `edges_only` (a translation): a
+    generic self-description counts only in the first and last EDGE characters; False (a certificate): anywhere."""
+    text = text or ""
+    found, spans = [], []
+    for rx, where in _MARKERS:
+        for m in rx.finditer(text):
+            if where == "edges" and edges_only and EDGE <= m.start() and m.end() <= len(text) - EDGE:
+                continue
+            if any(a <= m.start() < b for a, b in spans):     # inside a vendor line already named («Machine
+                continue                                       # Translated by Google» is not two markers)
+            before = re.split(r"[.!?\n]", text[max(0, m.start() - 80):m.start()])[-1]
+            if _MARK_NEG.search(before):
+                continue
+            w = re.sub(r"\s+", " ", m.group(0))
+            if w.lower() not in [x.lower() for x in found]:
+                found.append(w)
+                spans.append((m.start(), m.end()))
+            break
+    return found
+
+
+# ------------------------------------------------------------------------------- D5: a certificate inside its translation
+_PAGES = re.compile(r"(?i)^\s*(?:(\d+)\s*(?:-\s*(\d+|last))?|(last))\s*$")
+
+
+def parse_pages(spec):
+    """(the spec in one spelling, "") - «N», «N-M», «N-last» or «last» - or (None, why)."""
+    m = _PAGES.match(spec or "")
+    if not m:
+        return None, "--certificate-pages takes N, N-M, N-last or last (the certificate's pages in the PDF), not %r" % (
+            spec,)
+    if m.group(3):
+        return "last", ""
+    a, b = int(m.group(1)), (m.group(2) or "").lower()
+    if a < 1 or (b and b != "last" and int(b) < a):
+        return None, "--certificate-pages %r: pages count from 1, and a range runs forward" % (spec,)
+    return ("%d-%s" % (a, b) if b else "%d" % a), ""
+
+
+def page_numbers(spec, n):
+    """The 1-based page numbers `spec` names in a document of `n` pages, or None when it names a page past the end."""
+    s, _why = parse_pages(spec)
+    if not s or n < 1:
+        return None
+    if s == "last":
+        return [n]
+    a, _, b = s.partition("-")
+    lo, hi = int(a), (n if b == "last" else int(b) if b else int(a))
+    return list(range(lo, hi + 1)) if hi <= n else None
+
+
+def pdf_page_count(path):
+    from .readers import _page_count
+    return _page_count(path)
+
+
+def _pdf_pages(path, spec):
+    from . import _pdfengine
+    try:
+        fitz = _pdfengine.load()
+    except ImportError:
+        return "", "no PDF engine (PyMuPDF) to read its pages"
+    try:
+        d = fitz.open(path)
+        try:
+            nums = page_numbers(spec, d.page_count)
+            if nums is None:
+                return "", "its pages %s are not in the file (%d page(s))" % (spec, d.page_count)
+            return "\n\n".join(d[i - 1].get_text() for i in nums), ""
+        finally:
+            d.close()
+    except Exception as exc:                                                          # noqa: BLE001 - advisory
+        return "", "its pages could not be read (%s)" % type(exc).__name__
+
+
+def certificate_text(path, pages=None, cache_dir=None, inside=False):
+    """(text, why) - the certificate's own words: the file `path`, or its pages `pages` when the certificate stands
+    inside the translation (`inside`). `why` is not empty when krokai read none (K378b D5: the pages are REQUIRED then -
+    the whole file would read the translation's words as the certificate's)."""
+    from .readers import IMAGE_EXT, read_any
+    ext = os.path.splitext(path)[1].lower()
+    if ext in IMAGE_EXT:
+        return "", "an image file - krokai reads no words in it; a person reads it"
+    if inside and not pages:
+        return "", ("the certificate stands inside the translation and its pages are not recorded - krokai cannot tell "
+                    "its words from the translation's")
+    if pages:
+        if ext != ".pdf":
+            return "", "pages are read in a PDF only"
+        return _pdf_pages(path, pages)
+    try:
+        return read_any(path, cache_dir) or "", ""
+    except Exception as exc:                                                          # noqa: BLE001 - advisory
+        return "", "it could not be read (%s)" % type(exc).__name__
+
+
+# --------------------------------------------------------------------- D6: one home for «is this certificate recorded»
+def _abs(p, root):
+    return os.path.normpath(p if os.path.isabs(p) else os.path.join(root, p))
+
+
+def certificates(live, root):
+    """{the certificate file's key (normcase, absolute): [the derive lines naming it, in record order]} - one function
+    for every reader of the record (K378b D6: `evidence.scan`'s covered set and TRANSLATIONS rows, `requests`' links)."""
+    out = {}
+    for e in live.values():
+        if e.get("event") == "derive" and e.get("certificate"):
+            out.setdefault(os.path.normcase(_abs(e["certificate"], root)), []).append(e)
+    return out
+
+
+def _sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def certificate_state(e, root, sha=None):
+    """«» (no certificate on the derive line `e`), «ok», «changed» or «missing» - the certificate file now against the
+    sha256 its line took. `sha`: the caller's memoized hash (`evidence.scan`'s)."""
+    cert = e.get("certificate")
+    if not cert:
+        return ""
+    p = _abs(cert, root)
+    if not os.path.isfile(p):
+        return "missing"
+    return "ok" if (sha or _sha256)(p) == (e.get("certificate_sha256") or "") else "changed"
+
+
+_MEMO = {}
+
+
+def reading(e, root, cache_dir=None, state=None, sha=None):
+    """What krokai read about the translation on derive line `e`: {certificate_state, certificate_pages, statements,
+    markers}. Statements only for a certificate whose bytes are the recorded ones; memoized per (sha256, pages) for the
+    run (K378b D3: like `lookalike_pages`)."""
+    st = certificate_state(e, root, sha) if state is None else state
+    pages = e.get("certificate_pages") or ""
+    out = {"certificate_state": st, "certificate_pages": pages, "statements": {}, "markers": []}
+    tp = _abs(e["path"], root)
+    key = ("t", e.get("sha256"), os.path.normcase(tp))
+    if key not in _MEMO:
+        text, _why = certificate_text(tp, None, cache_dir) if os.path.isfile(tp) else ("", "")
+        _MEMO[key] = [{"words": w, "in": "translation"} for w in markers(text, edges_only=True)]
+    out["markers"] = list(_MEMO[key])
+    if st == "ok":
+        cp = _abs(e["certificate"], root)
+        inside = os.path.normcase(cp) == os.path.normcase(tp)
+        key = ("c", e.get("certificate_sha256"), pages, inside)
+        if key not in _MEMO:
+            text, why = certificate_text(cp, pages, cache_dir, inside=inside)
+            _MEMO[key] = (statements(text, why), markers(text, edges_only=False))
+        out["statements"] = _MEMO[key][0]
+        out["markers"] += [{"words": w, "in": "certificate"} for w in _MEMO[key][1]
+                           if w.lower() not in [x["words"].lower() for x in out["markers"]]]
+    return out
+
+
+def flags(t):
+    """The facts of one translation row (`evidence.scan`'s «translations») the filing decision counts: record facts
+    first (no_certificate, certificate_changed, certificate_gone - the ones that gate), then the readings."""
+    st = t.get("certificate_state") or ""
+    out = []
+    if not t.get("certificate"):
+        out.append("no_certificate")
+    elif st == "changed":
+        out.append("certificate_changed")
+    elif st == "missing":
+        out.append("certificate_gone")
+    sts = t.get("statements") or {}
+    for k in ("accuracy", "competence"):
+        s = (sts.get(k) or {}).get("state")
+        if s == NOT_FOUND:
+            out.append(k + "_not_found")
+        elif s == NOT_READ and "not_read" not in out:
+            out.append("not_read")
+    if t.get("markers"):
+        out.append("marker")
+    return out
+
+
+GATE = ("no_certificate", "certificate_changed", "certificate_gone")
+
+# --------------------------------------------------------------------------------------------- the words, one home
+GATE_DO = ("record the translator's certificate on the translation's derive line - a file is recorded once, so: move "
+           "the translation out of the exhibits folders, `krokai evidence delete <translation> --why \"<why>\" --apply`, "
+           "put it back, then `krokai evidence derive <translation> --from <original> --kind translation --language "
+           "<xx> --certificate <its certificate> --apply`; a certificate file that changed or is gone: restore its "
+           "bytes, or record the translation again the same way")
+
+
+def _state_words(t):
+    st = t.get("certificate_state") or ""
+    return {"ok": "bytes ok", "changed": "CHANGED since recorded", "missing": "GONE"}.get(st, st)
+
+
+def _statement_words(t):
+    sts = t.get("statements") or {}
+    if not sts:
+        return ""
+    bits = []
+    for k in ("accuracy", "competence"):
+        s = sts.get(k) or {}
+        w = "%s %s" % (NAMES[k], s.get("state") or "?")
+        if s.get("flags"):
+            w += " (%s)" % "; ".join(FLAG_WORDS.get(f, f) for f in s["flags"])
+        if s.get("near"):
+            w += " (it says «%s»)" % "», «".join(s["near"])
+        bits.append(w)
+    nr = [s.get("why") for s in sts.values() if s.get("state") == NOT_READ and s.get("why")]
+    return "; statements: " + ", ".join(bits) + (" - %s" % nr[0] if nr else "")
+
+
+def cert_cell(t):
+    """`evidence` TRANSLATIONS: the certificate cell (K378b D9 - «ok» was the bytes' word only, now «bytes ok»), the
+    statements, a shared certificate's count and the markers."""
+    if not t.get("certificate"):
+        s = "certificate: none recorded"
+    else:
+        s = "certificate: %s%s, %s" % (t["certificate"], " pages %s" % t["certificate_pages"]
+                                       if t.get("certificate_pages") else "", _state_words(t))
+        if (t.get("shared") or 1) > 1:
+            s += "; one certificate file named by %d translations%s" % (
+                t["shared"], (" - its first line «%s»" % t["first_line"]) if t.get("first_line") else "")
+        s += _statement_words(t)
+    if t.get("markers"):
+        s += "; machine-translation marker: %s" % ", ".join("«%s» (%s)" % (m["words"], m["in"]) for m in t["markers"])
+    return s
+
+
+def first_line(path, cache_dir=None, limit=100):
+    """A shared certificate's first non-empty line, cut - never a document name matched from the record (K378b D5)."""
+    text, _why = certificate_text(path, None, cache_dir)
+    for ln in text.splitlines():
+        if ln.strip():
+            return _cut(ln.strip())[:limit]
+    return ""
+
+
+def filing_words(c):
+    """The decision line's words after «N in translations» (K378b D7) - counts of the passes in translations by what the
+    record and the certificate's words show; «» when nothing is to name. Never «no certified translation» (a legal
+    characterization - HY5)."""
+    c = c or {}
+    parts = []
+    for k, w in (("no_certificate", "%d with no certificate file recorded"),
+                 ("certificate_changed", "%d whose certificate file changed since it was recorded"),
+                 ("certificate_gone", "%d whose certificate file is gone"),
+                 ("accuracy_not_found", "%%d whose certificate's words krokai did not find - «%s»" % ACCURACY),
+                 ("competence_not_found", "%%d whose certificate's words krokai did not find - «%s»" % COMPETENCE),
+                 ("not_read", "%d whose certificate krokai could not read - a person reads it"),
+                 ("marker", "%d with a machine-translation marker in its own words")):
+        if c.get(k):
+            parts.append(w % c[k])
+    if not parts:
+        return ""
+    return " (of them: %s; %s; a person reads each)" % (", ".join(parts), RULE_CITE)
+
+
+def gate_count(c):
+    return sum(int((c or {}).get(k) or 0) for k in GATE)
+
+
+def gate_line(c):
+    """`close --filing` / `next` [9]: the record facts that gate (K378b D8), or «»."""
+    n = gate_count(c)
+    if not n:
+        return ""
+    parts = [w % c[k] for k, w in (("no_certificate", "%d with no certificate file recorded"),
+                                   ("certificate_changed", "%d whose certificate file changed since it was recorded"),
+                                   ("certificate_gone", "%d whose certificate file is gone")) if c.get(k)]
+    return ("%d filed evidence quotation(s) pass in a translation the record holds no intact certificate for (%s) - "
+            "%s asks for the translator's certification" % (n, ", ".join(parts), RULE_CITE))
+
+
+def look_lines(t):
+    """`requests` «🟡 to look at»: the statements and markers of a translation whose certificate bytes are ok."""
+    out = []
+    sts = t.get("statements") or {}
+    for k in ("accuracy", "competence"):
+        s = sts.get(k) or {}
+        if s.get("state") == NOT_FOUND:
+            out.append("its certificate's words: «%s» %s%s" % (ACCURACY if k == "accuracy" else COMPETENCE, NOT_FOUND,
+                                                              (" (it says «%s»)" % "», «".join(s["near"]))
+                                                              if s.get("near") else ""))
+        elif s.get("state") == FOUND and s.get("flags"):
+            out.append("its certificate's %s sentence: %s - a person reads it" % (NAMES[k], "; ".join(
+                FLAG_WORDS.get(f, f) for f in s["flags"])))
+    if any((s or {}).get("state") == NOT_READ for s in sts.values()):
+        out.append("its certificate: %s - %s" % (NOT_READ, next(s.get("why") for s in sts.values()
+                                                                if s.get("state") == NOT_READ)))
+    if t.get("markers"):
+        out.append("a machine-translation marker in its own words: %s - %s: «%s» (%s); whether this translation meets %s "
+                   "is the attorney's reading of what the translator certified" % (
+                       ", ".join("«%s» (%s)" % (m["words"], m["in"]) for m in t["markers"]), IFR_CITE, IFR, IFR_URL,
+                       RULE_CITE))
+    return out
+
+
+def summary(rows, quotations=None):
+    """result.json «translations» (schema krokai-translations/1, K378b D7): counts + one row per recorded translation -
+    translation, original, language, certificate, its file state and pages, statements, markers, flags, and the result
+    rows (indexes) whose filing pass rests on it."""
+    quotations = quotations or {}
+    out = {"schema": "krokai-translations/1", "rule": {"cite": RULE_CITE, "text": RULE, "url": RULE_URL,
+                                                      "read": RULE_READ},
+           "translations": [], "counts": {}}
+    for t in rows or ():
+        fl = flags(t)
+        for f in fl:
+            out["counts"][f] = out["counts"].get(f, 0) + 1
+        out["translations"].append({"translation": t.get("path"), "original": t.get("original"),
+                                    "language": t.get("language") or "", "certificate": t.get("certificate") or "",
+                                    "certificate_state": t.get("certificate_state") or "",
+                                    "certificate_pages": t.get("certificate_pages") or "",
+                                    "statements": t.get("statements") or {}, "markers": t.get("markers") or [],
+                                    "flags": fl, "quotations": sorted(quotations.get(t.get("path"), ()))})
+    out["counts"]["recorded"] = len(out["translations"])
+    return out
+
+
+def report_md(rows, passed=None):
+    """REPORT.md «## Translations» (K378b D7): the rule's words, then each recorded translation's certificate line."""
+    if not rows:
+        return []
+    md = ["## Translations", "", "%s (%s, read %s): «%s»" % (RULE_CITE, RULE_URL, RULE_READ, RULE), "",
+          "krokai reads whether the certificate is recorded with its bytes and whether the rule's two statements stand "
+          "in its own words - never whether a translation is right.", ""]
+    if passed:
+        md += ["Under filing, the passes in translations%s." % (filing_words(passed) or ": nothing to name"), ""]
+    for t in rows:
+        md.append("- %s -> %s (language %s; %s)" % (t.get("original"), t.get("path"), t.get("language") or "not stated",
+                                                    cert_cell(t)))
+    if any(set(flags(t)) & set(GATE) for t in rows):
+        md += ["", "What to do: " + GATE_DO + "."]
+    return md + [""]
