@@ -1339,6 +1339,9 @@ the matter and «/» between folders (the convention of the BagIt payload manife
 - `derive` records a file made from a recorded one (OCR layer, labelled copy, translation, redaction, excerpt). It names
   its original's sha256. A translation also records the original's language and the certificate file with its hash;
   a certificate inside the translation's PDF is recorded with its pages (`--certificate-pages`, required then).
+- A document's language (K378d): a person states it at intake (`evidence add --language es`; `ru,en`; `zxx` for no words);
+  any code but `en` asks for a translation on `evidence text` and `requests`; `en` on mostly non-Latin letters is
+  named, never closes it; the unstated originals are counted per folder (`evidence`, `close` / `next` 🟡).
 - Translations (K378c): every reader asks ONE function whether a translation's certificate is recorded and holds its
   bytes. krokai looks for 8 C.F.R. § 103.2(b)(3)'s two statements in the certificate's own words - found, not found in
   the words krokai read, or not read (a scan) - and for machine-translation markers (Google's default attribution, a

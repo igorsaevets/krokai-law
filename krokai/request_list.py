@@ -396,12 +396,21 @@ def _check_link(raw, ln, ctx):
         return r, "ok", ""
     if e["event"] == "derive":
         return r, "ok", ""
-    if _non_latin(_text_of(p, ctx["cache"])):
+    # 🔴 K378d (D10): a person's statement of the original's language and its letters - the one rule `krokai evidence
+    # text` reads (`translations.need`); a statement its letters contradict is named and closes nothing
+    from .translations import stated, need
+    codes, sline, _sat = stated(e)
+    needs, _how, doubt = need(codes, _text_of(p, ctx["cache"]))
+    if doubt:
+        ctx["look"].append("%s: %s - %s (line %s)" % (ln["id"], r, doubt, sline))
+    if needs:
         tr = ctx["translations"].get(e["sha256"]) or []
         if not tr:
-            return r, "finish", ("%s - a text of mostly non-Latin letters, and no translation of it is in the record: "
-                                 "`krokai evidence derive <the translation> --from %s --kind translation --language "
-                                 "<xx> --certificate <its certificate> --apply`" % (r, r))
+            return r, "finish", ("%s - %s, and no translation of it is in the record: `krokai evidence derive <the "
+                                 "translation> --from %s --kind translation --language <xx> --certificate <its "
+                                 "certificate> --apply`" % (r, "a text of mostly non-Latin letters" if not codes or doubt
+                                                            else "its language is stated as %s (line %d)"
+                                                            % (",".join(codes), sline), r))
         if not [t for t in tr if t.get("certificate")]:
             return r, "finish", "%s - its translation %s is recorded with no certificate file" % (
                 r, ", ".join(t["path"] for t in tr))

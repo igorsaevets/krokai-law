@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A person states a document's language at intake (K378d).** krokai told a document's need for a translation from
+  its letters alone: a Cyrillic text was named, a Spanish or French one, or a scan, never. `krokai evidence add <file
+  or folder> --language es` records a person's statement (ISO 639-1 codes; `ru,en` for two languages; `zxx` for a
+  file with no words; `eng` / `english` / `ua` refused with what to write) - on the intake line, or as a `language`
+  line for a file recorded already. Any code but `en` puts the original on `evidence text`'s NEEDS A TRANSLATION and
+  `requests`' «to finish» until a translation is recorded; `en` on mostly non-Latin letters is named and closes
+  nothing. `evidence` counts the unstated originals per folder and groups the statements by the command that wrote
+  them; `evidence text` lists them (and its JSON); `close` / `next` step [12] names the count 🟡, never a gate.
+  `derive --language` comes from the original's statement when one language is stated; another is named; `en`
+  refused. 🔴 The `language` line is a NEW kind of evidence-record line: a krokai older than this one reads such a
+  record as written by a newer krokai («update krokai») - update every copy on the team before anyone states a
+  language.
 - **A petition sentence part cited only to the client's own words is named (K379c).** A `[F-nnn]` part whose every
   cited slice stands in `exhibits/client-statements/` read 🟢 exactly like one held by a certificate others issued.
   `check` now counts such parts of tiers A+B under the FACTS line («CLIENT'S OWN WORDS»), lists them in REPORT.md

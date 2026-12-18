@@ -44,7 +44,7 @@ RULES = """## krokai: rules for an AI assistant - read them before you rely on a
 5. Pictures: a picture page or an image file holds no text krokai checked - decide what it shows or lacks (a year, a seal, a handwritten date) on the image, by eye. OCR goes into the PDF as its text layer, never into a loose .txt or .md beside an exhibit.
 6. Counts: a count is a reading list, not a score - never drop quotation marks or a citation to move it, never publish it as a badge. What to do stands beside each count: in result.json ("advice", the decision's "do"), first and last in `check`'s output, in REPORT.md.
 7. Version: run an install that does not change while you work (pip, or your own clone), never a folder someone develops krokai in; write `--version` (from a clone, also the commit) into your log.
-8. Translations: a translator's certificate is the translator's words - never write, edit or complete one.
+8. Translations: never write, edit or complete a translator's certificate; never state a language you did not read.
 """
 
 # Printed by `init` only, right after RULES: the one surface a session re-reads after a compaction is its own folder's

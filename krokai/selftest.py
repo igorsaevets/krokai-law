@@ -34613,6 +34613,230 @@ def suite_k391c_client_card(tmp):
        and "no original linked" in C._via({"file": "exhibits/translations/y.txt"}, {}, m))
 
 
+def suite_k378d_language(tmp):
+    """K378d (2026-12-18, design K378b D10): a person states the language of an original at intake (`evidence add
+    --language`, on the intake line or as a `language` line - the one new event type, so an older krokai reads the record
+    as written by a newer one). The codes are checked against the Library of Congress's ISO 639-2 list; any code but
+    «en» asks for a translation; «en» on mostly non-Latin letters, «zxx» on a text with words are named and close
+    nothing; `evidence`, `evidence text`, `requests`, `close` / `next` and `derive` read the statement. Invented
+    organisations, no person."""
+    import contextlib
+    import json
+    from krokai import translations as T
+    from krokai import evidence as E
+    from krokai import twins as TW
+    from krokai import request_list as RL
+    from krokai.agent_rules import RULES
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    got = {s: T.parse_codes(s) for s in ("ru", "ru,EN", " es ; fr ", "hmn", "zxx", "eng", "english", "ua", "pt-BR",
+                                         "und", "mul", "zxx,en", "fre", "")}
+    ok("k378d codes: two letters, several, a three-letter code with no two-letter one, zxx - accepted, lower case",
+       got["ru"] == (["ru"], None) and got["ru,EN"] == (["ru", "en"], None) and got[" es ; fr "] == (["es", "fr"], None)
+       and got["hmn"] == (["hmn"], None) and got["zxx"] == (["zxx"], None), got)
+    ok("k378d codes: «eng» / «fre» -> use en / fr; «english» -> its code en; «ua» no ISO 639-1 code; «pt-BR» -> pt",
+       "use en" in str(got["eng"][1]) and "use fr" in str(got["fre"][1]) and "its code: en" in str(got["english"][1])
+       and "no ISO 639-1" in str(got["ua"][1]) and "the language alone - pt" in str(got["pt-BR"][1])
+       and all(got[s][0] is None for s in ("eng", "english", "ua", "pt-BR", "und", "mul", "zxx,en", "")), got)
+    ok("k378d codes: the table is the LoC list - 183 two-letter codes, und / mul refused with what to write",
+       len(T._TWO) == 183 and "unstated" in str(got["und"][1]) and "ru,en" in str(got["mul"][1])
+       and T.ISO639_URL.startswith("https://www.loc.gov/"), (len(T._TWO), got["und"], got["mul"]))
+    cyr = "Северное общество робототехники вручило золотую медаль за мягкий захват в двадцать первом году."
+    ok("k378d need: a statement other than en asks; en on mostly non-Latin letters is named and closes nothing; en on "
+       "Latin text and zxx on an image close; zxx on words is named",
+       T.need(["es"], "hola")[0] is True and T.need(["en"], cyr)[0] is True and "stated «en», but" in T.need(["en"], cyr)[2]
+       and T.need(["en"], "The award was given in 2021.") == (False, "", "") and T.need(["zxx"], "") == (False, "", "")
+       and "stated «zxx» (no words)" in T.need(["zxx"], "The award was given in 2021 for a design.")[2]
+       and T.need([], cyr)[:2] == (True, "its letters are mostly not Latin") and T.need([], "hola") == (False, "", ""),
+       [T.need(["en"], cyr), T.need(["zxx"], "The award was given in 2021 for a design.")])
+
+    root = os.path.join(tmp, "k378d")
+    for d in ("law", "case", "research"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "rule-1.md"), "w", encoding="utf-8").write(
+        "# Rule 1 (fixture)\n\nSection 1. The applicant shall submit evidence of the receipt of prizes or awards.\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps(
+        {"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+         "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+         "exhibits": ["exhibits"]}))
+    cd, trd = os.path.join(root, "exhibits", "client-documents"), os.path.join(root, "exhibits", "translations")
+    os.makedirs(cd)
+    os.makedirs(trd)
+    texts = {"A-1-ru.txt": cyr, "A-2-es.txt": "La Sociedad Norte de Robotica otorgo la medalla de oro en el ano 2021.",
+             "A-3-en.txt": "The Northfield Society awarded its gold medal in 2021 for a soft gripper design.",
+             "A-5-fr.txt": "La Societe du Nord a decerne la medaille d'or en 2021 pour une pince souple.",
+             "A-7-en.txt": "The Northfield Society confirms the membership of the bearer since the year 2020."}
+    paths = {}
+    for name, words in texts.items():
+        paths[name] = os.path.join(cd, name)
+        io.open(paths[name], "w", encoding="utf-8", newline="\n").write(words + "\n")
+    for name in ("A-4.jpg", "A-6.png"):
+        paths[name] = os.path.join(cd, name)
+        with open(paths[name], "wb") as fh:
+            fh.write(b"\x89PNG fixture bytes, not a picture krokai reads " + name.encode())
+    cfg = load(root)
+    man = E.manifest_path(root)
+
+    def lines():
+        return [json.loads(x) for x in io.open(man, encoding="utf-8").read().splitlines()[1:] if x.strip()]
+
+    @contextlib.contextmanager
+    def stamp(sec):                     # each statement's command its own second: the groups are by that moment
+        real = E._now
+        E._now = lambda: "2026-12-18T01:00:%02dZ" % sec
+        try:
+            yield
+        finally:
+            E._now = real
+    sink = []
+    with stamp(1):
+        rc = E.add(cfg, [paths["A-2-es.txt"]], origin="client", apply=True, printer=sink.append, language="es")
+    ok("k378d add --language: a new file's intake line carries the statement",
+       rc == 0 and lines()[-1].get("language") == "es" and lines()[-1]["event"] == "add", (rc, sink, lines()[-1:]))
+    sink = []
+    with stamp(2):
+        E.add(cfg, [cd], origin="client", apply=True, printer=sink.append)
+    n0 = len(lines())
+    sink = []
+    with stamp(3):
+        rc = E.add(cfg, [paths["A-5-fr.txt"]], apply=True, printer=sink.append, language="fr")
+    ok("k378d add --language on a file recorded already: a `language` line of its own, no origin asked",
+       rc == 0 and len(lines()) == n0 + 1 and lines()[-1]["event"] == "language" and lines()[-1]["language"] == "fr"
+       and "stating language fr" in "\n".join(sink), (rc, sink, lines()[-1:]))
+    sink = []
+    rc = E.add(cfg, [paths["A-5-fr.txt"]], apply=True, printer=sink.append, language="FR")
+    ok("k378d add --language: the same statement again writes nothing", rc == 0 and len(lines()) == n0 + 1
+       and "language fr already" in "\n".join(sink), sink)
+    sink = []
+    rc = E.add(cfg, [paths["A-5-fr.txt"]], apply=True, printer=sink.append, language="eng")
+    ok("k378d add --language eng: refused with «use en», nothing written (exit 2)",
+       rc == 2 and len(lines()) == n0 + 1 and "use en" in "\n".join(sink), (rc, sink))
+    with stamp(4):
+        E.add(cfg, [paths["A-1-ru.txt"], paths["A-3-en.txt"]], apply=True, printer=sink.append, language="en")
+    with stamp(5):
+        E.add(cfg, [paths["A-6.png"]], apply=True, printer=sink.append, language="zxx")
+    with stamp(6):
+        E.add(cfg, [paths["A-7-en.txt"]], apply=True, printer=sink.append, language="zxx")
+    tp = os.path.join(trd, "A-1-EN.txt")
+    io.open(tp, "w", encoding="utf-8", newline="\n").write("The Northfield Society awarded the gold medal.\n")
+    E.derive(cfg, tp, paths["A-1-ru.txt"], "translation", language="ru", apply=True, printer=sink.append)
+    n1 = len(lines())
+    sink = []
+    rc = E.add(cfg, [trd], apply=True, printer=sink.append, language="en")
+    ok("k378d add --language over a folder: a derived file is passed over, never refused, nothing written for it",
+       rc == 0 and len(lines()) == n1 and "a derived file (translation), passed over" in "\n".join(sink), (rc, sink))
+    live = E.fold(E.read(root)[0], root)[0]
+    k5 = os.path.normcase(os.path.abspath(paths["A-5-fr.txt"]))
+    ok("k378d fold: the last `language` line is the statement, with its line and time",
+       T.stated(live[k5])[0] == ["fr"] and T.stated(live[k5])[1] == n0 + 1 + 1 and T.stated(live[k5])[2],
+       T.stated(live[k5]))
+    s = E.scan(cfg)
+    lang = s["languages"]
+    ok("k378d scan: originals, stated, the unstated per folder, the statements grouped by their command's moment",
+       lang["originals"] == 7 and lang["stated"] == 6 and lang["not_stated"] == ["exhibits/client-documents/A-4.jpg"]
+       and lang["by_folder"] == {"client-documents": 1} and sum(g["files"] for g in lang["groups"]) == 6
+       and any(g["codes"] == {"en": 2} for g in lang["groups"]), lang)
+    rc, out = run(["evidence", "--dir", root])
+    ok("k378d evidence: the count per folder and the statements by command on the console",
+       "language stated for 6 of 7 original(s) · not stated: client-documents 1" in out
+       and "the statements, by the command that wrote them: " in out and "2 file(s): en 2" in out, out[-1800:])
+    rep = TW.report(cfg)
+    tr = {x["path"].rsplit("/", 1)[-1]: x for x in rep["translation"]}
+    ok("k378d evidence text: a Latin-script original stated es / fr with no translation joins NEEDS A TRANSLATION",
+       "its language is stated: es (stated on line" in tr.get("A-2-es.txt", {}).get("what", "")
+       and tr.get("A-5-fr.txt", {}).get("state") == "no translation", sorted(tr))
+    ok("k378d evidence text: en on mostly non-Latin letters stays listed, named as a contradiction",
+       "stated «en», but its letters are mostly not Latin" in tr.get("A-1-ru.txt", {}).get("what", "")
+       and any(x["path"].endswith("A-1-ru.txt") for x in rep["language_doubt"]), (tr.get("A-1-ru.txt"), rep["language_doubt"]))
+    ok("k378d evidence text: en on English text and zxx on an image close the question; zxx on words is named",
+       "A-3-en.txt" not in tr and "A-6.png" not in tr and "A-7-en.txt" not in tr
+       and any(x["path"].endswith("A-7-en.txt") and "stated «zxx» (no words)" in x["what"] for x in rep["language_doubt"])
+       and not any(x["path"].endswith(("A-3-en.txt", "A-6.png")) for x in rep["language_doubt"]), rep["language_doubt"])
+    ok("k378d evidence text: an image no person stated is listed «language not stated», with what it is",
+       rep["language_not_stated"] == [{"path": "exhibits/client-documents/A-4.jpg",
+                                      "hint": "an image file - a person looks at it"}], rep["language_not_stated"])
+    rc, out = run(["evidence", "text", "--dir", root])
+    ok("k378d evidence text: the two blocks, the head count, the Latin note naming the statement",
+       "language not stated 1 (K378d)" in out and "LANGUAGE NOT STATED - 1 recorded original(s)" in out
+       and "STATED, AND THE LETTERS DISAGREE" in out and "--language es --apply (K378d)" in out, out[-2500:])
+    sink = []
+    E.add(cfg, [paths["A-4.jpg"]], apply=True, printer=sink.append, language="ru")
+    rep = TW.report(cfg)
+    ok("k378d evidence text: a picture stated ru needs a translation - the statement alone names a scan",
+       any(x["path"].endswith("A-4.jpg") and x["state"] == "no translation" for x in rep["translation"])
+       and not rep["language_not_stated"], (rep["translation"], rep["language_not_stated"]))
+    live = E.fold(E.read(root)[0], root)[0]
+    ctx = {"root": root, "live": live, "gone": {}, "linked_at": {}, "certs": {}, "dirs": [os.path.join(root, "exhibits")],
+           "cache": None, "look": [], "ids": {}, "translations": {}}
+    for e in live.values():
+        if e["event"] == "derive" and e.get("kind") == "translation":
+            ctx["translations"].setdefault(e["of"], []).append(e)
+    got2 = RL._check_link(paths["A-2-es.txt"], {"id": "diploma"}, ctx)
+    got1 = RL._check_link(paths["A-1-ru.txt"], {"id": "medal"}, ctx)
+    ok("k378d requests: the same rule - a stated es with no translation is to finish; en on Cyrillic is named in look",
+       got2[1] == "finish" and "its language is stated as es (line" in got2[2]
+       and got1[1] == "finish" and "no certificate file" in got1[2]
+       and any("stated «en», but" in x for x in ctx["look"]), (got2, got1, ctx["look"]))
+    p8 = os.path.join(cd, "A-8.txt")
+    io.open(p8, "w", encoding="utf-8", newline="\n").write("The Northfield Society letter of support for the engineer.\n")
+    E.add(cfg, [p8], origin="client", apply=True, printer=sink.append)
+    rc, out = run(["close", "--dir", root])
+    ok("k378d close: step [12] names the unstated originals 🟡, never a gate",
+       "language not stated: 1 of 8 original(s) - `krokai evidence text` lists them" in out, out[-3000:])
+    rc, out = run(["next", "--json", "--dir", root])
+    item = [it for it in json.loads(out)["items"] if it["step"] == 12]
+    ok("k378d next: the evidence step is open, not blocking, while a language is unstated",
+       item and item[0]["state"] == "open" and not item[0]["blocks_filing"]
+       and any("language not stated: 1 of 8" in ln for ln in item[0]["lines"]), item)
+    tp2 = os.path.join(trd, "A-2-EN.txt")
+    io.open(tp2, "w", encoding="utf-8", newline="\n").write("The North Robotics Society awarded the gold medal.\n")
+    sink = []
+    rc = E.derive(cfg, tp2, paths["A-2-es.txt"], "translation", apply=True, printer=sink.append)
+    ok("k378d derive: --language taken from the original's statement when one language is stated",
+       rc == 0 and lines()[-1]["language"] == "es" and "as a person stated it for the original" in "\n".join(sink),
+       (rc, sink))
+    tp5 = os.path.join(trd, "A-5-EN.txt")
+    io.open(tp5, "w", encoding="utf-8", newline="\n").write("The North Society awarded the gold medal in 2021.\n")
+    res = []
+    for lng in ("en", "eng"):
+        sink = []
+        res.append((E.derive(cfg, tp5, paths["A-5-fr.txt"], "translation", language=lng, printer=sink.append),
+                    "\n".join(sink)))
+    ok("k378d derive: «en» is the translation's own language, «eng» no code - both refused (exit 2)",
+       res[0][0] == 2 and "the ORIGINAL's language" in res[0][1] and res[1][0] == 2 and "use en" in res[1][1], res)
+    sink = []
+    rc = E.derive(cfg, tp5, paths["A-5-fr.txt"], "translation", language="it", apply=True, printer=sink.append)
+    rc2, out = run(["evidence", "--dir", root])
+    ok("k378d derive: a language other than the stated one is written as given and named - there and in `evidence`",
+       rc == 0 and "the original's language is stated as fr (line" in "\n".join(sink)
+       and "(language it - the original's language is stated as fr;" in out, (sink, out[-1500:]))
+    old = E.EVENTS
+    try:
+        E.EVENTS = ("add", "derive", "move", "delete", "exhibit")          # 0.34.0's events
+        _ev, bad = E.read(root)
+    finally:
+        E.EVENTS = old
+    ok("k378d an older krokai reads a `language` line as written by a newer one - «update krokai», never «repair»",
+       bad and all("event «language» is not one this krokai reads" in w and "update krokai" in w for _n, w in bad), bad)
+    ok("k378d the agent rule: never state a language not read on the page", "language you did not read" in RULES)
+    sha_t = E.sha256_file(tp)
+    E.append(root, [{"event": "language", "path": E.rel(tp, root), "sha256": sha_t, "language": "en",
+                     "at": "2026-12-18T00:00:00Z", "by": "hand"}])
+    _live, _d, probs = E.fold(E.read(root)[0], root)
+    ok("k378d fold: a `language` line on a derived file is a problem line - a statement is about an original",
+       any("language exhibits/translations/A-1-EN.txt: no recorded original" in w for _n, w in probs), probs)
+
+
 def suite_k378c_translations(tmp):
     """K378c (2026-12-18, design K378b D2-D9, D16): translations and the translator's certificate. The certificate's
     record state comes from ONE function (`translations.certificate_state`) that `evidence` and `requests` read; the
@@ -34682,7 +34906,7 @@ def suite_k378c_translations(tmp):
     ok("k378c the rule is quoted verbatim, one home: twins.TRANSLATION_RULE reads it",
        TW.TRANSLATION_RULE == T.TRANSLATION_RULE and "certified as complete and accurate" in T.RULE
        and "competent to translate from the foreign language into English" in T.TRANSLATION_RULE)
-    ok("k378c the agent rule: a certificate is the translator's words", "never write, edit or complete one" in RULES)
+    ok("k378c the agent rule: a certificate is the translator's words", "never write, edit or complete a translator's certificate" in RULES)
     ok("k378c letters' own certificate reading is untouched (K378b HY U5)",
        hasattr(L, "_CERT") and hasattr(L, "_cert_marks"))
 
@@ -37284,6 +37508,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k391d_card_forms(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
+        suite_k378d_language(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

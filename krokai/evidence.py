@@ -82,7 +82,7 @@ KINDS = ("translation", "ocr", "label", "redaction", "excerpt", "other")
 # of an agent's or an unknown original reads as that origin: its words go back to that file (`provenance_codes`).
 PROVENANCE = ("client", "third-party", CAPTURE, "label", FILING, "redaction", "translation", "excerpt", "ocr", "other",
               "agent", "unknown")
-EVENTS = ("add", "derive", "move", "delete", "exhibit")
+EVENTS = ("add", "derive", "move", "delete", "exhibit", "language")   # K378d: `language` - a person's statement
 # K418: one line per origin word - the `--origin` help, `evidence add`'s refusal and the docs say the same thing
 ORIGIN_WORDS = (("client", "the client gave or sent you the file - whoever wrote the document (an article, a letter, a "
                            "certificate)"),
@@ -285,7 +285,14 @@ def fold(events, root):
                 problems.append((ev["_line"], "exhibit %s: no recorded file of these bytes there" % ev["path"]))
                 continue
             live[k] = dict(e, exhibit=ev["exhibit"], exhibit_line=ev["_line"])
-        else:                                                            # an event `read` let through: none today
+        elif kind == "language":                                         # K378d (D10): an original's language stated
+            e = live.get(k)
+            if (e is None or e["sha256"] != ev["sha256"] or e["event"] != "add" or not isinstance(ev.get("language"), str)
+                    or not ev["language"].strip()):
+                problems.append((ev["_line"], "language %s: no recorded original of these bytes there" % ev["path"]))
+                continue
+            live[k] = dict(e, language=ev["language"], language_line=ev["_line"], language_at=ev.get("at") or "")
+        else:                                                           # an event `read` let through: none today
             problems.append((ev["_line"], "%s %s: not an event of this record" % (kind, ev["path"])))
     return live, deleted, problems
 
@@ -396,7 +403,8 @@ def scan(cfg, full=False):
            "files_on_disk": len(files), "recorded": 0, "ok": 0, "hashed": 0, "changed": [], "missing": [], "moved": [],
            "unrecorded": [], "derived_stale": [], "translations": [], "deleted": [], "facts_other_bytes": [],
            "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}, "intact": [],
-           "provenance": {}, "exhibit_ids": {"recorded": 0, "conflicts": []}}
+           "provenance": {}, "exhibit_ids": {"recorded": 0, "conflicts": []},
+           "languages": {"originals": 0, "stated": 0, "not_stated": [], "by_folder": {}, "groups": []}}
     if events is None:
         out["unrecorded"] = [rel(p, root) for p in files]
         return out
@@ -495,7 +503,9 @@ def scan(cfg, full=False):
             cert = e.get("certificate")
             got = T.reading(e, root, getattr(cfg, "cache", None), sha=sha)
             row = {"path": e["path"], "original": live[ks[0]]["path"] if ks else e.get("of_path"),
-                   "language": e.get("language") or "", "certificate": cert or "", "line": e["_first"]}
+                   "language": e.get("language") or "", "certificate": cert or "", "line": e["_first"],
+                   # K378d (D10): what a person stated of the original - a derive line of another language is named
+                   "original_language": ",".join(T.stated(live[ks[0]])[0]) if ks else ""}
             row.update(got)
             if cert:
                 ck = _key(cert, root)
@@ -532,6 +542,24 @@ def scan(cfg, full=False):
                        if e["event"] == "add" and e.get("origin") == CAPTURE]
     out["facts_other_bytes"] = _facts_agree(cfg, live)
     out["exhibit_ids"] = _id_state(cfg)
+    # 🔴 K378d (D10): the originals whose language no person stated - counted per folder - and the statements grouped
+    # by the moment their command wrote them, so a bulk «en» over forty files reads as ONE command (an agent's loop)
+    lang, groups = out["languages"], {}
+    for e in sorted(live.values(), key=lambda x: x["_first"]):
+        if e["event"] != "add":
+            continue
+        lang["originals"] += 1
+        codes, _line, at = T.stated(e)
+        if not codes:
+            lang["not_stated"].append(e["path"])
+            f = _folder(e["path"], out["exhibit_dirs"])
+            lang["by_folder"][f] = lang["by_folder"].get(f, 0) + 1
+            continue
+        lang["stated"] += 1
+        g = groups.setdefault(at, {"at": at, "files": 0, "codes": {}})
+        g["files"] += 1
+        g["codes"][",".join(codes)] = g["codes"].get(",".join(codes), 0) + 1
+    lang["groups"] = sorted(groups.values(), key=lambda x: x["at"])
     return out
 
 
@@ -691,6 +719,17 @@ def status(cfg, as_json=False, printer=print):
     if (s.get("exhibit_ids") or {}).get("recorded"):
         say("   exhibit ids the record gives: %d file(s) - each answers for its id whatever its name"
             % s["exhibit_ids"]["recorded"])
+    lang = s.get("languages") or {}
+    if lang.get("originals"):                     # K378d (D10): a person states each original's language
+        say("   language stated for %d of %d original(s)%s" % (
+            lang["stated"], lang["originals"], " · not stated: %s - `krokai evidence text` lists them; a person "
+            "who read the page states it: krokai evidence add <file or folder> --language <code> --apply" % " · ".join(
+                "%s %d" % kv for kv in sorted(lang["by_folder"].items())) if lang["not_stated"] else ""))
+        if lang["groups"]:
+            say("   the statements, by the command that wrote them: %s%s" % (" · ".join(
+                "%s %d file(s): %s" % (g["at"] or "?", g["files"], ", ".join("%s %d" % kv for kv in sorted(
+                    g["codes"].items()))) for g in lang["groups"][:CAP]), " · … and %d more" % (
+                len(lang["groups"]) - CAP) if len(lang["groups"]) > CAP else ""))
     for n_why in s["problems"]:
         say("🔴 DAMAGED manifest %s - nothing else was changed; repair or remove that line by hand" % n_why)
     sections = (
@@ -726,8 +765,11 @@ def status(cfg, as_json=False, printer=print):
         say("TRANSLATIONS - %d:" % len(s["translations"]))
         from .translations import cert_cell
         for t in s["translations"][:CAP]:
-            say("   %s -> %s (language %s; %s)" % (t["original"], t["path"], t["language"] or "not stated",
-                                                   cert_cell(t)))
+            ol = t.get("original_language") or ""              # K378d (D10): the original's stated language
+            other = (set(t["language"].lower().split(",")) - set(ol.split(","))) if ol and t["language"] else ()
+            say("   %s -> %s (language %s%s; %s)" % (t["original"], t["path"], t["language"] or "not stated",
+                                                     " - the original's language is stated as %s" % ol if other else "",
+                                                     cert_cell(t)))
         for ln in _more(s["translations"]):
             say(ln)
     if s.get("captures"):
@@ -931,12 +973,14 @@ def fact_layers(cfg, files):
     return out
 
 
-def add(cfg, paths, origin=None, received=None, source=None, apply=False, printer=print, exhibit=None):
+def add(cfg, paths, origin=None, received=None, source=None, apply=False, printer=print, exhibit=None, language=None):
     """`krokai evidence add`: take files in - their sha256, size, origin, the day received, the source. A file whose
     bytes a recorded file had at a path that is gone is recorded as MOVED (origin and dates carry over). `exhibit`
     (K403) gives ONE file its exhibit id: on its `add` line when the file is new to the record, as an `exhibit` line
-    when it is recorded already («none» takes a recorded id away). Dry-run unless `apply`. Exit 1 when any file was
-    refused."""
+    when it is recorded already («none» takes a recorded id away). `language` (K378d, D10) is a person's statement of
+    the language of each ORIGINAL named - a folder too: on its `add` line, or a `language` line for a file recorded
+    already (the last one counts; `translations.parse_codes` checks the codes). Dry-run unless `apply`. Exit 1 when any
+    file was refused."""
     root = cfg.root
     if origin == CAPTURE:
         printer("🔴 --origin capture is written by `krokai capture` alone, with the page's address and time - a file "
@@ -950,6 +994,14 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
         eid = _exhibit_arg(exhibit, printer)
         if eid is None:
             return 2
+    spoken = None
+    if language is not None:
+        from .translations import parse_codes
+        codes, why = parse_codes(language)
+        if codes is None:
+            printer("🔴 --language: %s" % why)
+            return 2
+        spoken = ",".join(codes)
     dirs = [cfg.abs(d) for d in cfg["exhibits"]]
     if not dirs:
         printer("🔴 casefile.json «exhibits» names no folder - evidence is recorded only under an exhibits folder")
@@ -987,6 +1039,22 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
                                              " (was %s)" % was if was else "") if eid else
                 "   %s - %s exhibit id %s: its file name is read again" % (r, "taking away" if apply
                                                                          else "would take away", was))
+
+    def say(r, e, h, at_path):
+        """K378d (D10): a `language` line when the statement differs from the one the record holds now; False when the
+        file is a derived one - passed over, never refused: a folder holds translations beside their originals."""
+        if e["event"] != "add":
+            printer("   %s - a derived file (%s), passed over: the language it was made FROM stands on its derive line"
+                    % (r, e.get("kind") or "derived"))
+            return False
+        was = e.get("language") or ""
+        if was == spoken:
+            printer("   %s - language %s already (line %d)" % (r, spoken, e.get("language_line") or e["_first"]))
+            return True
+        new.append({"event": "language", "path": at_path, "sha256": h, "language": spoken, "at": now, "by": _by()})
+        printer("   %s - %s language %s%s" % (r, "stating" if apply else "would state", spoken,
+                                              " (was %s)" % was if was else ""))
+        return True
     third = 0
     for p, why in targets:
         r = rel(p, root)
@@ -1002,6 +1070,8 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
                 printer("   %s - recorded already (line %d, sha256 %s…)" % (r, e["_first"], _short(h)))
                 if eid is not None:
                     give(r, k, h, e["path"])
+                if spoken is not None:
+                    say(r, e, h, e["path"])
             else:
                 printer("🔴 %s - CHANGED since its line %d (sha256 %s… recorded, %s… now): restore the bytes you "
                         "received, or record its removal (`krokai evidence delete`) and take the new file in as a new one"
@@ -1019,6 +1089,8 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
             if eid is not None:
                 ids_now[k] = ids_now.get(_key(x["path"], root), "")
                 give(r, k, h, r)
+            if spoken is not None:
+                say(r, x, h, r)
             continue
         if origin is None:
             printer("🔴 %s - new to the record: --origin is required - who handed you the file:" % r)
@@ -1028,14 +1100,15 @@ def add(cfg, paths, origin=None, received=None, source=None, apply=False, printe
             continue
         twins = [x["path"] for x in by_sha.get(h, ())]
         ev = {"event": "add", "path": r, "sha256": h, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "origin": origin,
-              "received": received, "source": source or None, "exhibit": eid or None, "at": now, "by": _by()}
+              "received": received, "source": source or None, "exhibit": eid or None, "language": spoken,
+              "at": now, "by": _by()}
         if origin == "third-party" and _layer_of(p, dirs) == "third-party":
             third += 1
         new.append(ev)
         by_sha.setdefault(h, []).append(dict(ev, path=r))
-        printer("   %s - %s: sha256 %s…, origin %s, received %s%s%s"
+        printer("   %s - %s: sha256 %s…, origin %s, received %s%s%s%s"
                 % (r, "taking in" if apply else "would take in", _short(h), origin, received or "not stated",
-                   " · exhibit %s" % eid if eid else "",
+                   " · exhibit %s" % eid if eid else "", " · language %s" % spoken if spoken else "",
                    " · the same bytes as %s" % ", ".join(twins) if twins else ""))
     if third:
         # 🔴 K418: the folder says who WROTE the document; the origin says who HANDED the file in - the same word
@@ -1064,9 +1137,19 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     if kind not in KINDS:
         printer("🔴 --kind is one of %s" % ", ".join(KINDS))
         return 2
-    if kind == "translation" and not (language or "").strip():
-        printer("🔴 a translation records the original's language: --language (e.g. ru, es, zh)")
-        return 2
+    codes = None
+    if kind == "translation" and (language or "").strip():
+        # K378d (D10): the codes `evidence add --language` takes; «en» is a translation's OWN language - an agent
+        # passed it as the original's (K378b, MI U4)
+        from .translations import parse_codes, ENGLISH, NO_WORDS
+        codes, why = parse_codes(language)
+        if codes is None:
+            printer("🔴 --language: %s" % why)
+            return 2
+        if codes in ([ENGLISH], [NO_WORDS]):
+            printer("🔴 --language is the ORIGINAL's language - the one the translation is FROM; «%s» is not one a "
+                    "translation into English is made from" % codes[0])
+            return 2
     if kind != "translation" and (language or certificate or certificate_pages):
         printer("🔴 --language and --certificate belong to --kind translation")
         return 2
@@ -1109,6 +1192,24 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     if os.path.normcase(op) == os.path.normcase(p):
         printer("🔴 a file is not derived from itself")
         return 2
+    if kind == "translation":
+        # 🔴 K378d (D10): a person's statement of the original's language gives the line its language (HY1); a line
+        # of another language is written as given and named (EM2, MI1) - krokai names, it never chooses
+        from .translations import stated, ENGLISH, NO_WORDS
+        ocodes, oline, _oat = stated(orig)
+        foreign = [c for c in ocodes if c not in (ENGLISH, NO_WORDS)]
+        if not codes:
+            if len(foreign) != 1:
+                printer("🔴 a translation records the original's language: --language (e.g. ru, es, zh)%s" % (
+                    " - the original is stated in %s (line %d): name the one this translation is from"
+                    % (",".join(ocodes), oline) if len(foreign) > 1 else ""))
+                return 2
+            codes = foreign
+            printer("   language %s - as a person stated it for the original (line %d)" % (codes[0], oline))
+        elif ocodes and set(codes) - set(ocodes):
+            printer("🟡 the original's language is stated as %s (line %d), this translation says %s - a person reads "
+                    "which is right; both stay as written" % (",".join(ocodes), oline, ",".join(codes)))
+        language = ",".join(codes)
     if certificate:
         cp = os.path.abspath(certificate)
         is_pdf = cp.lower().endswith(".pdf")

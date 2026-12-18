@@ -5,8 +5,10 @@
 - PICTURES - an image file, a PDF with no text layer, the picture pages of a PDF (K096): words krokai cannot read;
 - LATIN LOOK-ALIKES - a page whose text layer reads as another script's letters in Latin shapes
   (`readers.lookalike_pages`): what a Latin-only OCR engine makes of a Cyrillic page (K316d3);
-- NEEDS A TRANSLATION - an original in a non-Latin script, or read as look-alikes, with no translation of it in the
-  evidence record (8 C.F.R. § 103.2(b)(3));
+- NEEDS A TRANSLATION - an original in a non-Latin script, or read as look-alikes, or whose language a person stated
+  as another than English (K378d), with no translation of it in the evidence record (8 C.F.R. § 103.2(b)(3));
+- LANGUAGE NOT STATED - the recorded originals whose language no person stated, and the statements their letters
+  contradict («en» on mostly non-Latin letters) - K378d;
 and the state of the TEXT COPIES, which `--build` writes: `.krokai/twins/<the file's path>.md`, the document's own text
 layer under a header that names the original's sha256 and the copy's. Each list says what it saw and who looks next -
 never that a document is bad. Exit: 0 once it ran, 1 when a copy reads red, 3 when a file could not be read.
@@ -23,8 +25,8 @@ quotation is checked against the exhibit, a fact [F-xxx] is sliced from the exhi
 text cache (casefile «cache_dir», TEMP by default) is emptied by the system - so the copies live in `.krokai/twins/`,
 beside the evidence record, inside the matter, each one stamped as krokai's output (`sentinel.SENTINEL`).
 
-A language krokai does not tell: a document in Spanish, French or another Latin-script language is on no list - its
-words are Latin. A person reads its language (the list's last line says so).
+A language krokai does not tell: a document in Spanish, French or another Latin-script language is on no list until
+a person states its language (`krokai evidence add <file> --language es`, K378d) - its letters are Latin.
 """
 from __future__ import annotations
 
@@ -74,8 +76,11 @@ WHO_PICTURE = ("a person reads these words on the image; if they matter, OCR goe
                "person runs in every language the page shows - never a language model")
 WHO_LOOKALIKE = ("a person compares the page image with its text; if the page is in another script, the OCR is run again "
                  "in the page's language (Tesseract `-l rus+eng`, ABBYY FineReader) - never a language model")
-LATIN_NOTE = ("krokai tells a non-Latin script only: a document in Spanish, French or another Latin-script language is "
-              "on no list here - a person reads its language")
+LATIN_NOTE = ("krokai's letters tell a non-Latin script only: a document in Spanish, French or another Latin-script "
+              "language joins this list once a person states its language - krokai evidence add <file> --language es "
+              "--apply (K378d)")
+WHO_LANGUAGE = ("krokai reads letters, never a language: a person who read the page states it - krokai evidence add "
+                "<file or folder> --language <code> --apply (en, es, ru; ru,en for two; zxx for a file with no words)")
 HEAD = ("---\nderived: true\ntool: krokai evidence text\nsource: {src}\nsource_sha256: {sha}\ntext_sha256: {tsha}\n"
         "made: {when}\nextractor: {extractor}\n---\n\n"
         "<!-- " + SENTINEL + " : the text layer of {name}, copied by `krokai evidence text --build`. NOT evidence and "
@@ -135,6 +140,7 @@ def report(cfg):
             trans.setdefault(e.get("of"), []).append(e)
     out = {"schema": SCHEMA, "files": len(files), "exhibit_dirs": [E.rel(d, root) for d in dirs],
            "twins_dir": TWINS.replace(os.sep, "/"), "pictures": [], "lookalike": [], "translation": [], "unread": [],
+           "language_not_stated": [], "language_doubt": [],
            "twins": {"current": [], "missing": [], "red": [], "orphans": [], "none": []}}
     expected = set()
     for p in files:
@@ -144,13 +150,16 @@ def report(cfg):
         kind, why = R.text_kind(p)
         if kind == R.IMAGE:
             out["pictures"].append({"path": r, "what": "an image file - all of it is a picture"})
+            _language(out, r, e, "", None, "an image file - a person looks at it", trans, root, cfg)
             continue
         if kind:
             out["unread"].append({"path": r, "why": why})
+            _language(out, r, e, "", None, why, trans, root, cfg)
             continue
         text, why = _text(p, cfg.cache)
         if text is None:
             out["unread"].append({"path": r, "why": why})
+            _language(out, r, e, "", None, why, trans, root, cfg)
             continue
         dead, look = False, None
         if p.lower().endswith(".pdf"):
@@ -171,25 +180,7 @@ def report(cfg):
             if st["flagged"]:
                 look = {"flagged": [[0, R.lookalike_why(st)]]}
                 out["lookalike"].append({"path": r, "pages": [], "what": "its text - %s" % R.lookalike_why(st)})
-        derived = e is not None and e["event"] == "derive"
-        if not derived and (R.non_latin(text) or (look and look.get("flagged"))):
-            how = ("its letters are mostly not Latin" if R.non_latin(text) else
-                   "its text layer reads as look-alikes - the page is probably in another script")
-            if e is None:
-                state, what = "not taken in", "%s; not in the evidence record - `krokai evidence add` first" % how
-            else:
-                tr = trans.get(e["sha256"]) or []
-                if not tr:
-                    state, what = "no translation", (
-                        "%s; no translation of it in the record: `krokai evidence derive <the translation> --from %s "
-                        "--kind translation --language <xx> --certificate <its certificate> --apply`" % (how, r))
-                elif not [t for t in tr if t.get("certificate")]:
-                    state, what = "no certificate", "%s; its translation %s is recorded with no certificate file" % (
-                        how, ", ".join(t["path"] for t in tr))
-                else:
-                    state, what = _certified_state(how, [t for t in tr if t.get("certificate")], root, cfg)
-            if state:
-                out["translation"].append({"path": r, "state": state, "what": what})
+        _language(out, r, e, text, look, "no text layer" if dead else "", trans, root, cfg)
         if dead or not p.lower().endswith(_TEXT_EXT) or not text.strip():
             out["twins"]["none"].append(r)
             continue
@@ -226,6 +217,43 @@ def report(cfg):
                 if os.path.normcase(os.path.abspath(tp)) not in expected:
                     out["twins"]["orphans"].append(E.rel(tp, root))
     return out
+
+
+def _language(out, r, e, text, look, unread, trans, root, cfg):
+    """🔴 K378d (K378b D10): whether one file needs a translation - a person's statement of its language and its letters
+    (`translations.need`, the rule `krokai requests` reads too) - and the recorded originals whose language no person
+    stated. A picture, a scan, a file with no text: the statement alone can name it (before K378d nothing did).
+    `unread`: why krokai read no words in it. A derived file is passed over: its words are its original's."""
+    from . import translations as T
+    if e is not None and e["event"] != "add":
+        return
+    codes, line, at = T.stated(e)
+    needs, how, doubt = T.need(codes, text, bool(look and look.get("flagged")))
+    if e is not None and not codes:
+        out["language_not_stated"].append({"path": r, "hint": how or unread})
+    if doubt:
+        out["language_doubt"].append({"path": r, "line": line, "at": at, "what": doubt})
+    if not needs:
+        return
+    if doubt:
+        how = doubt
+    elif codes:
+        how = "%s (stated on line %d, %s)" % (how, line, at or "?")
+    if e is None:
+        state, what = "not taken in", "%s; not in the evidence record - `krokai evidence add` first" % how
+    else:
+        tr = trans.get(e["sha256"]) or []
+        if not tr:
+            state, what = "no translation", (
+                "%s; no translation of it in the record: `krokai evidence derive <the translation> --from %s "
+                "--kind translation --language <xx> --certificate <its certificate> --apply`" % (how, r))
+        elif not [t for t in tr if t.get("certificate")]:
+            state, what = "no certificate", "%s; its translation %s is recorded with no certificate file" % (
+                how, ", ".join(t["path"] for t in tr))
+        else:
+            state, what = _certified_state(how, [t for t in tr if t.get("certificate")], root, cfg)
+    if state:
+        out["translation"].append({"path": r, "state": state, "what": what})
 
 
 def _write_twin(root, r, p, sha, text, look):
@@ -278,10 +306,10 @@ def _lines(rep):
     tw = rep["twins"]
     red = len(tw["red"])
     out.append("krokai evidence text - %d file(s) under %s: %d picture, %d look-alike, %d to translate, %d not read; "
-               "text copies %d current, %d missing, %d RED (K392)" % (
+               "text copies %d current, %d missing, %d RED (K392); language not stated %d (K378d)" % (
                    n, ", ".join(rep["exhibit_dirs"]) or "no exhibits folder", len(rep["pictures"]),
                    len(rep["lookalike"]), len(rep["translation"]), len(rep["unread"]), len(tw["current"]),
-                   len(tw["missing"]), red))
+                   len(tw["missing"]), red, len(rep.get("language_not_stated") or [])))
     if rep["pictures"]:
         out.append("")
         out.append("PICTURES - words krokai cannot read; %s:" % WHO_PICTURE)
@@ -296,6 +324,18 @@ def _lines(rep):
         out.append("NEEDS A TRANSLATION - %s; who translates and certifies is the team's call:" % TRANSLATION_RULE)
         out += ["  %s - %s" % (x["path"], x["what"]) for x in rep["translation"]]
     out.append("  (%s)" % LATIN_NOTE)
+    ns, doubt = rep.get("language_not_stated") or [], rep.get("language_doubt") or []
+    if ns:                                                   # K378d (D10)
+        out.append("")
+        out.append("LANGUAGE NOT STATED - %d recorded original(s); %s:" % (len(ns), WHO_LANGUAGE))
+        out += ["  %s%s" % (x["path"], " - %s" % x["hint"] if x.get("hint") else "") for x in ns[:E.CAP]]
+        out += [ln.replace("   …", "  …") for ln in E._more(ns)]
+    if doubt:
+        out.append("")
+        out.append("STATED, AND THE LETTERS DISAGREE - a statement never closes the question alone; a person reads "
+                   "the page:")
+        out += ["  %s - %s (line %s, %s)" % (x["path"], x["what"], x.get("line") or "?", x.get("at") or "?")
+                for x in doubt]
     if rep["unread"]:
         out.append("")
         out.append("NOT READ - krokai read no text in these, so they are on no list above; a person looks at them:")
@@ -311,9 +351,10 @@ def _lines(rep):
                    len(tw["orphans"]))
     if not (tw["red"] or tw["missing"] or tw["orphans"]):
         out.append("  %d current" % len(tw["current"]))
-    if rep["pictures"] or rep["lookalike"] or rep["translation"] or red:
+    lists = rep["pictures"] or rep["lookalike"] or rep["translation"] or ns or doubt
+    if lists or red:
         out.append("")
-    if rep["pictures"] or rep["lookalike"] or rep["translation"]:
+    if lists:
         out.append("To do: the lists above are for a person - each line says who looks next; krokai judged no document.")
     if red:
         out.append("To do: %d text copy(ies) read red - `krokai evidence text --build` writes them again from the "

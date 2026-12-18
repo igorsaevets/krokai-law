@@ -600,6 +600,12 @@ def close_steps(cfg, filing=False, pr=print):
             S("\n[12] evidence record: %d file(s) recorded, every original as taken in%s  OK"
               % (s.get("recorded") or 0, "; %d file(s) with no line (`krokai evidence`)" % len(s["unrecorded"])
                  if s.get("unrecorded") else ""))
+        lang = s.get("languages") or {}
+        if s.get("present") and lang.get("not_stated"):
+            # 🔴 K378d (D10): named, never gated - krokai reads letters, never a language; a person states each one
+            S("      language not stated: %d of %d original(s) - `krokai evidence text` lists them; a person who read "
+              "the page states it (`krokai evidence add <file or folder> --language <code> --apply`)  🟡"
+              % (len(lang["not_stated"]), lang["originals"]))
     except Exception as exc:                                          # noqa: BLE001
         S("\n[12] evidence record: could not be read (%s)  %s" % (type(exc).__name__, "🔴" if filing else "🟡"))
         if filing:

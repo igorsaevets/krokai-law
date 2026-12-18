@@ -31,7 +31,8 @@ __all__ = ["RULE", "RULE_CITE", "RULE_URL", "RULE_READ", "ACCURACY", "COMPETENCE
            "IFR_READ", "MARKERS", "FOUND", "NOT_FOUND", "NOT_READ", "parse_pages", "page_numbers", "certificates",
            "certificate_state", "certificate_text", "statements", "markers", "reading", "flags", "cert_cell",
            "filing_words", "gate_count", "gate_line", "GATE_DO", "look_lines", "report_md", "summary",
-           "TRANSLATION_RULE"]
+           "TRANSLATION_RULE", "ISO639_URL", "ENGLISH", "NO_WORDS",
+           "CODES_HELP", "parse_codes", "stated", "need"]
 
 # ------------------------------------------------------------------------------------------------ the rule, verbatim
 # Read at eCFR /current/ 2026-12-17T19:12:36Z (K378 part 1, Python requests, robots.txt allowed); a
@@ -497,3 +498,149 @@ def report_md(rows, passed=None):
     if any(set(flags(t)) & set(GATE) for t in rows):
         md += ["", "What to do: " + GATE_DO + "."]
     return md + [""]
+
+
+# ------------------------------------------------------------------------------------ D10: the language of a document
+# 🔴 K378d (K378b D10, 2026-12-18). krokai told a document's need for a translation from its letters alone: a Cyrillic
+# text was named, a Spanish or French one never (`twins.LATIN_NOTE`), a scan never - measured on the K378 probe matter
+# (A-2 Spanish, A-9 French: on no list). A person now STATES the language of an original - `krokai evidence add <file>
+# --language es` (on its intake line, or a `language` line for a file recorded already) - and krokai records the
+# statement with its line and time. The letters stay a hint: they open the question and never close it, and a statement
+# never closes it alone either - «en» on a text whose letters are mostly not Latin (or a page of LATIN LOOK-ALIKES), or
+# «zxx» on a text that holds words, is named as a contradiction a person reads (an agent can state «en» on every file to
+# make a list go - ten design voices). krokai names; it never chooses. Several codes for a document in several
+# languages (`ru,en`): any code but «en» asks for a translation - 8 C.F.R. § 103.2(b)(3) asks one of «any document
+# containing foreign language». The codes: ISO 639-1 (two letters), or a three-letter ISO 639-2 / 639-3 code for a
+# language with no two-letter one; «zxx» (ISO 639-2: no linguistic content) for a file with no words - a photo, a chart.
+# The table below is the Library of Congress's ISO 639-2 list (the registration authority's file, `ISO639_URL`, read
+# 2026-12-18, 487 rows, sha256 42b71885e4dc8855…), turned into this string by a script - never typed: each entry is the
+# two-letter code, its three-letter code(s) (bibliographic/terminologic) and its first English name, lower case.
+ISO639_URL = "https://www.loc.gov/standards/iso639-2/ISO-639-2_utf-8.txt"
+ISO639_READ = "2026-12-18"
+ENGLISH = "en"
+NO_WORDS = "zxx"
+_ISO639 = ("aa aar afar|ab abk abkhazian|ae ave avestan|af afr afrikaans|ak aka akan|am amh amharic|"
+            "an arg aragonese|ar ara arabic|as asm assamese|av ava avaric|ay aym aymara|az aze azerbaijani|"
+            "ba bak bashkir|be bel belarusian|bg bul bulgarian|bi bis bislama|bm bam bambara|bn ben bengali|"
+            "bo tib/bod tibetan|br bre breton|bs bos bosnian|ca cat catalan|ce che chechen|ch cha chamorro|"
+            "co cos corsican|cr cre cree|cs cze/ces czech|cu chu church slavic|cv chv chuvash|cy wel/cym welsh|"
+            "da dan danish|de ger/deu german|dv div divehi|dz dzo dzongkha|ee ewe ewe|"
+            "el gre/ell modern greek (1453-)|en eng english|eo epo esperanto|es spa spanish|et est estonian|"
+            "eu baq/eus basque|fa per/fas persian|ff ful fulah|fi fin finnish|fj fij fijian|fo fao faroese|"
+            "fr fre/fra french|fy fry western frisian|ga gle irish|gd gla gaelic|gl glg galician|gn grn guarani|"
+            "gu guj gujarati|gv glv manx|ha hau hausa|he heb hebrew|hi hin hindi|ho hmo hiri motu|hr hrv croatian|"
+            "ht hat haitian|hu hun hungarian|hy arm/hye armenian|hz her herero|"
+            "ia ina interlingua (international auxiliary language association)|id ind indonesian|"
+            "ie ile interlingue|ig ibo igbo|ii iii sichuan yi|ik ipk inupiaq|io ido ido|is ice/isl icelandic|"
+            "it ita italian|iu iku inuktitut|ja jpn japanese|jv jav javanese|ka geo/kat georgian|kg kon kongo|"
+            "ki kik kikuyu|kj kua kuanyama|kk kaz kazakh|kl kal kalaallisut|km khm central khmer|kn kan kannada|"
+            "ko kor korean|kr kau kanuri|ks kas kashmiri|ku kur kurdish|kv kom komi|kw cor cornish|ky kir kirghiz|"
+            "la lat latin|lb ltz luxembourgish|lg lug ganda|li lim limburgan|ln lin lingala|lo lao lao|"
+            "lt lit lithuanian|lu lub luba-katanga|lv lav latvian|mg mlg malagasy|mh mah marshallese|"
+            "mi mao/mri maori|mk mac/mkd macedonian|ml mal malayalam|mn mon mongolian|mr mar marathi|"
+            "ms may/msa malay|mt mlt maltese|my bur/mya burmese|na nau nauru|nb nob norwegian bokmål|"
+            "nd nde north ndebele|ne nep nepali|ng ndo ndonga|nl dut/nld dutch|nn nno norwegian nynorsk|"
+            "no nor norwegian|nr nbl south ndebele|nv nav navajo|ny nya chichewa|oc oci occitan (post 1500)|"
+            "oj oji ojibwa|om orm oromo|or ori oriya|os oss ossetian|pa pan panjabi|pi pli pali|pl pol polish|"
+            "ps pus pushto|pt por portuguese|qu que quechua|rm roh romansh|rn run rundi|ro rum/ron romanian|"
+            "ru rus russian|rw kin kinyarwanda|sa san sanskrit|sc srd sardinian|sd snd sindhi|"
+            "se sme northern sami|sg sag sango|si sin sinhala|sk slo/slk slovak|sl slv slovenian|sm smo samoan|"
+            "sn sna shona|so som somali|sq alb/sqi albanian|sr srp serbian|ss ssw swati|st sot sotho, southern|"
+            "su sun sundanese|sv swe swedish|sw swa swahili|ta tam tamil|te tel telugu|tg tgk tajik|th tha thai|"
+            "ti tir tigrinya|tk tuk turkmen|tl tgl tagalog|tn tsn tswana|to ton tonga (tonga islands)|"
+            "tr tur turkish|ts tso tsonga|tt tat tatar|tw twi twi|ty tah tahitian|ug uig uighur|uk ukr ukrainian|"
+            "ur urd urdu|uz uzb uzbek|ve ven venda|vi vie vietnamese|vo vol volapük|wa wln walloon|wo wol wolof|"
+            "xh xho xhosa|yi yid yiddish|yo yor yoruba|za zha zhuang|zh chi/zho chinese|zu zul zulu")
+_CODE = re.compile(r"[a-z]{2,3}")
+_SUBTAG = re.compile(r"([a-z]{2,3})[-_][a-z0-9_-]+")
+
+
+def _iso_tables():
+    two, three, names = {}, {}, {}
+    for ent in _ISO639.split("|"):
+        a2, a3, name = ent.split(" ", 2)
+        two[a2] = name
+        for c in a3.split("/"):
+            three[c] = a2
+        names.setdefault(name, a2)
+    return two, three, names
+
+
+_TWO, _THREE, _NAMES = _iso_tables()
+CODES_HELP = ("a language code - two letters (ISO 639-1: en, ru, es, uk, zh), three for a language with no two-letter "
+              "code (hmn); several for a document in several languages (ru,en); zxx for a file with no words")
+
+
+def _code_why(c):
+    """Why `c` is not a language code krokai records, or None."""
+    if c in _NAMES:
+        return "«%s» is a language's name - its code: %s" % (c, _NAMES[c])
+    m = _SUBTAG.fullmatch(c)
+    if m:
+        return ("«%s»: the language alone - %s (krokai records a language, never a region or a script)"
+                % (c, _THREE.get(m.group(1), m.group(1))))
+    if not _CODE.fullmatch(c):
+        return "«%s» is no language code: %s" % (c, CODES_HELP)
+    if len(c) == 2:
+        return None if c in _TWO else ("«%s» is no ISO 639-1 language code - a country's code is not its language's "
+                                       "(the list: %s)" % (c, ISO639_URL))
+    if c in _THREE:
+        return "«%s» has a two-letter code: use %s" % (c, _THREE[c])
+    if c == "und":
+        return ("«und» (undetermined) states nothing - leave the language unstated: krokai keeps the file on its list "
+                "until a person reads it")
+    if c == "mul":
+        return "«mul» (several languages) - name each one: ru,en"
+    return None
+
+
+def parse_codes(spec):
+    """(codes, None) or (None, why) for `--language`: «ru», «ru,en» for a document in two languages - lower case, in
+    the order given, each once. A language's name, a region or script subtag, a three-letter code of a language that
+    has a two-letter one («eng»), a two-letter word that is no ISO 639-1 code («ua») are refused with what to write."""
+    raw = [c.strip().lower() for c in str(spec or "").replace(";", ",").split(",")]
+    raw = [c for c in raw if c]
+    if not raw:
+        return None, "--language takes %s" % CODES_HELP
+    out = []
+    for c in raw:
+        why = _code_why(c)
+        if why:
+            return None, why
+        if c not in out:
+            out.append(c)
+    if NO_WORDS in out and len(out) > 1:
+        return None, "«zxx» says the file holds no words - it stands alone, never beside a language"
+    return out, None
+
+
+def stated(e):
+    """(codes, line, at) - a person's statement of an ORIGINAL's language on its record entry (`evidence.fold`'s live
+    entry): its intake line's `language`, or the last `language` line; ([], None, "") when none. A derived file's
+    `language` is its original's (the derive line says what it was translated from) - never a statement about it."""
+    if not e or e.get("event") != "add" or not e.get("language"):
+        return [], None, ""
+    return ([c for c in str(e["language"]).split(",") if c], e.get("language_line") or e.get("_first"),
+            e.get("language_at") or e.get("at") or "")
+
+
+def need(codes, text, look=False):
+    """(needs, how, doubt) for an original: `needs` puts it on NEEDS A TRANSLATION (`krokai evidence text`) and «to
+    finish» (`krokai requests`) until a translation is recorded - a code other than «en» / «zxx» stated, or (stated or
+    not) letters mostly not Latin, or a page of LATIN LOOK-ALIKES (`look`); `how` says which; `doubt` names a statement
+    the letters contradict - it closes nothing."""
+    from .readers import non_latin
+    hint = ("its letters are mostly not Latin" if non_latin(text) else
+            "its text layer reads as look-alikes - the page is probably in another script" if look else "")
+    if [c for c in codes if c not in (ENGLISH, NO_WORDS)]:
+        return True, "its language is stated: %s" % ",".join(codes), ""
+    if not codes:
+        return bool(hint), hint, ""
+    if hint:
+        return True, hint, ("stated «%s», but %s - a statement does not close it; a person reads the page"
+                            % (",".join(codes), hint))
+    n = _letters(text)
+    if NO_WORDS in codes and n >= LETTERS_MIN:
+        return False, "", ("stated «zxx» (no words), but krokai reads %d letters in it - a person states its language"
+                           % n)
+    return False, "", ""

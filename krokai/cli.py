@@ -779,7 +779,7 @@ def cmd_evidence(a):
     sub = getattr(a, "evidence_cmd", None)
     if sub == "add":
         return evidence.add(cfg, a.paths, origin=a.origin, received=a.received, source=a.source, apply=a.apply,
-                            exhibit=getattr(a, "exhibit", None))
+                            exhibit=getattr(a, "exhibit", None), language=getattr(a, "language", None))
     if sub == "derive":
         return evidence.derive(cfg, a.path, a.original, a.kind, language=a.language, certificate=a.certificate,
                                apply=a.apply, certificate_pages=a.certificate_pages)
@@ -2527,6 +2527,12 @@ def build_parser():
                         "line, or given to a recorded file later; «none» takes a recorded id away. Every command that "
                         "reads exhibit ids then finds the file whatever its name (K403)")
     q.add_argument("--received", metavar="YYYY-MM-DD", help="the day it came in, when you know it - never guessed")
+    q.add_argument("--language", metavar="CODE",
+                   help="the language of each ORIGINAL named (a folder too), as a person READ it on the page - en, es, "
+                        "ru; ru,en for a document in two languages; zxx for a file with no words. Recorded on its "
+                        "intake line, or as a line of its own for a file recorded already (K378d). Any code but en asks "
+                        "for a translation (8 C.F.R. § 103.2(b)(3)); en on a text whose letters are mostly not Latin is "
+                        "named, never closes it")
     q.add_argument("--source", metavar="TEXT", help="how it came, e.g. «client e-mail of 2026-12-01»")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_evidence)
@@ -2536,7 +2542,8 @@ def build_parser():
     q.add_argument("path", help="the derived file")
     q.add_argument("--from", dest="original", required=True, metavar="ORIGINAL", help="the recorded original")
     q.add_argument("--kind", required=True, choices=("translation", "ocr", "label", "redaction", "excerpt", "other"))
-    q.add_argument("--language", help="translation: the ORIGINAL's language, e.g. ru")
+    q.add_argument("--language", help="translation: the ORIGINAL's language - the one it is translated FROM, e.g. ru; "
+                                      "taken from the original's stated language when one was stated (K378d)")
     q.add_argument("--certificate", metavar="FILE", help="translation: the translator's certificate file")
     q.add_argument("--certificate-pages", metavar="PAGES", help="translation: the certificate's pages when it stands "
                    "inside the translation's PDF - N, N-M, N-last or last (required then)")
