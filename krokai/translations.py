@@ -32,7 +32,8 @@ __all__ = ["RULE", "RULE_CITE", "RULE_URL", "RULE_READ", "ACCURACY", "COMPETENCE
            "certificate_state", "certificate_text", "statements", "markers", "reading", "flags", "cert_cell",
            "filing_words", "gate_count", "gate_line", "GATE_DO", "look_lines", "report_md", "summary",
            "TRANSLATION_RULE", "ISO639_URL", "ENGLISH", "NO_WORDS",
-           "CODES_HELP", "parse_codes", "stated", "need"]
+           "CODES_HELP", "parse_codes", "stated", "need",
+           "UNLINKED_TITLE", "UNLINKED_NOTE", "unlinked_command", "unlinked_text", "unlinked_words"]
 
 # ------------------------------------------------------------------------------------------------ the rule, verbatim
 # Read at eCFR /current/ 2026-12-17T19:12:36Z (K378 part 1, Python requests, robots.txt allowed); a
@@ -346,11 +347,12 @@ def flags(t):
 GATE = ("no_certificate", "certificate_changed", "certificate_gone")
 
 # --------------------------------------------------------------------------------------------- the words, one home
-GATE_DO = ("record the translator's certificate on the translation's derive line - a file is recorded once, so: move "
-           "the translation out of the exhibits folders, `krokai evidence delete <translation> --why \"<why>\" --apply`, "
-           "put it back, then `krokai evidence derive <translation> --from <original> --kind translation --language "
-           "<xx> --certificate <its certificate> --apply`; a certificate file that changed or is gone: restore its "
-           "bytes, or record the translation again the same way")
+# K378e: one command - `--re-record` takes the translation's own line back (a `delete` line) and writes the new derive
+# line; before it the route was «move the file out, delete, put it back, derive» (K378c)
+GATE_DO = ("record the translator's certificate on the translation's derive line: `krokai evidence derive <translation> "
+           "--from <original> --kind translation --certificate <its certificate> --re-record --apply` (--re-record takes "
+           "the translation's own line back first; the file stays where it is); a certificate file that changed or is "
+           "gone: restore its bytes, or record the translation again the same way")
 
 
 def _state_words(t):
@@ -644,3 +646,47 @@ def need(codes, text, look=False):
         return False, "", ("stated «zxx» (no words), but krokai reads %d letters in it - a person states its language"
                            % n)
     return False, "", ""
+
+
+# ------------------------------------------------------------------------------ K378e (D11): taken in as originals
+# 🔴 K378e (K378b D11): a translation taken in with `krokai evidence add` is, to the record, an ORIGINAL - its passes
+# count as the client's own document in the filing decision, no certificate is asked of it, and nothing told the team
+# (the K378 probe's A-8). `evidence.unlinked` finds such files from the record and the names alone; these are the words
+# every surface prints for them (`evidence`, `evidence text`, `requests`, the filing decision, `next` [12]). krokai
+# never writes the link: the command is a person's. `--re-record` takes the file's own line back with a `delete` line
+# and writes the `derive` line - two events an older krokai reads as they are (measured on 0.34.0 by K378e); a new
+# event type would read as a damaged record there (K378b V3, K378d for `language`).
+UNLINKED_TITLE = "RECORDED AS ORIGINALS, READ AS TRANSLATIONS"
+UNLINKED_NOTE = ("krokai counts each as an original - its passes as the client's own document, no certificate asked of "
+                 "it - until it is recorded as derived; the file stays where it is")
+
+
+def _arg(p):
+    return '"%s"' % p if " " in p and not p.startswith("<") else p      # a placeholder stays as the other routes print it
+
+
+def unlinked_command(row):
+    """The command that records one `evidence.unlinked` row as derived. The original is filled only when the row's
+    exhibit id names exactly one recorded original (K378b DS11, GL12); `--language` is left out when a person stated
+    the original's one language (`derive` takes it); a placeholder stands only for what a person supplies."""
+    orig = row.get("original") or "<its original>"
+    if row.get("kind") == "certificate":
+        return ("krokai evidence derive <its translation> --from %s --kind translation --certificate %s --re-record "
+                "--apply" % (_arg(orig), _arg(row["path"])))
+    return ("krokai evidence derive %s --from %s --kind translation%s --certificate <its certificate> --re-record "
+            "--apply" % (_arg(row["path"]), _arg(orig), "" if row.get("language_stated") else " --language <xx>"))
+
+
+def unlinked_text(row):
+    """One row's words, the same on every surface: why krokai reads it as derived, and the command."""
+    return "recorded as an original (line %s) - %s: `%s`" % (row.get("line") or "?", "; ".join(row.get("why") or ()),
+                                                           unlinked_command(row))
+
+
+def unlinked_words(n):
+    """After «N in client originals» on the filing decision line: the count stays (K378b D11, HY7, GK7 - EM12's relabel
+    refused), the reason beside it."""
+    if not n:
+        return ""
+    return (" (of them %d in a file that reads as a translation, taken in as an original - `krokai evidence` prints the "
+            "command that records it as one)" % n)

@@ -142,6 +142,14 @@ def report(cfg):
            "twins_dir": TWINS.replace(os.sep, "/"), "pictures": [], "lookalike": [], "translation": [], "unread": [],
            "language_not_stated": [], "language_doubt": [],
            "twins": {"current": [], "missing": [], "red": [], "orphans": [], "none": []}}
+    # 🔴 K378e (D11): originals that read as translations - the rows `krokai evidence` and `krokai requests` name, from
+    # ONE function and in the same words; `_language` reads them (popped before the report leaves)
+    out["unlinked"] = E.unlinked(live, root, dirs)
+    out["_unl"] = {E._key(u["path"], root): u for u in out["unlinked"]}
+    out["_unl_of"] = {}
+    for u in out["unlinked"]:
+        if u.get("original"):
+            out["_unl_of"].setdefault(E._key(u["original"], root), []).append(u)
     expected = set()
     for p in files:
         r = E.rel(p, root)
@@ -216,6 +224,8 @@ def report(cfg):
                 tp = os.path.join(dp, fn)
                 if os.path.normcase(os.path.abspath(tp)) not in expected:
                     out["twins"]["orphans"].append(E.rel(tp, root))
+    out.pop("_unl", None)
+    out.pop("_unl_of", None)
     return out
 
 
@@ -227,6 +237,8 @@ def _language(out, r, e, text, look, unread, trans, root, cfg):
     from . import translations as T
     if e is not None and e["event"] != "add":
         return
+    if e is not None and E._key(e["path"], root) in out["_unl"]:
+        return                  # K378e (D11): read as a translation - asked to be recorded as one, never its language
     codes, line, at = T.stated(e)
     needs, how, doubt = T.need(codes, text, bool(look and look.get("flagged")))
     if e is not None and not codes:
@@ -243,7 +255,12 @@ def _language(out, r, e, text, look, unread, trans, root, cfg):
         state, what = "not taken in", "%s; not in the evidence record - `krokai evidence add` first" % how
     else:
         tr = trans.get(e["sha256"]) or []
-        if not tr:
+        us = out["_unl_of"].get(E._key(e["path"], root)) or []
+        if not tr and us:
+            # K378e (D11): its translation is in the record - taken in as an original; the command records it as one
+            state, what = "no translation", "%s; no translation of it in the record - %s reads as one, %s" % (
+                how, us[0]["path"], T.unlinked_text(us[0]))
+        elif not tr:
             state, what = "no translation", (
                 "%s; no translation of it in the record: `krokai evidence derive <the translation> --from %s "
                 "--kind translation --language <xx> --certificate <its certificate> --apply`" % (how, r))
@@ -324,6 +341,13 @@ def _lines(rep):
         out.append("NEEDS A TRANSLATION - %s; who translates and certifies is the team's call:" % TRANSLATION_RULE)
         out += ["  %s - %s" % (x["path"], x["what"]) for x in rep["translation"]]
     out.append("  (%s)" % LATIN_NOTE)
+    un = rep.get("unlinked") or []
+    if un:                                                   # K378e (D11): the words `krokai evidence` prints
+        from .translations import UNLINKED_TITLE, UNLINKED_NOTE, unlinked_text
+        out.append("")
+        out.append("%s - %d (%s):" % (UNLINKED_TITLE, len(un), UNLINKED_NOTE))
+        out += ["  %s - %s" % (x["path"], unlinked_text(x)) for x in un[:E.CAP]]
+        out += [ln.replace("   …", "  …") for ln in E._more(un)]
     ns, doubt = rep.get("language_not_stated") or [], rep.get("language_doubt") or []
     if ns:                                                   # K378d (D10)
         out.append("")

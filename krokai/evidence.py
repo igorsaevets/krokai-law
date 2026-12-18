@@ -388,6 +388,56 @@ def provenance_codes(live):
     return out
 
 
+# K378e: a translator's certificate by its file name - the name's LAST word («A-6-letter-EN-certificate», «cert»), or a
+# certificate of translation named so; never a bare «certificate» inside a name: «birth-certificate-EN» is a translation
+CERT_NAME_RE = re.compile(r"(?i)(?:(?:^|[\s_.(-])(?:certificate|certification|cert)\s*$|certif\w*[\s_.-]+of[\s_.-]+"
+                          r"translation|translation[\s_.-]+certif|translator)")
+
+
+def unlinked(live, root, dirs):
+    """🔴 K378e (K378b D11): the files the record holds as ORIGINALS (an `add` line) that read as translations - (1) a
+    file under translations/, or (2) a file whose name reads a translation marker (`exhibit_ids.TRANSLATION_RE`) after
+    an exhibit id another recorded original carries, by its line or its name («A-8-payslip-EN.txt» beside the original
+    taken in with `--exhibit A-8`). Rows in line order: path, line, kind («translation», or «certificate» by
+    `CERT_NAME_RE`), why, id, original - filled only when the id names exactly ONE recorded original outside
+    translations/ (DS11, GL12) - and language_stated (the original's one language a person stated). Named, never
+    linked: the command is a person's (`translations.unlinked_command`). D11's advisory case - a non-Latin and a
+    mostly-Latin text under one id - is not read here: `evidence` reads the record and the names only (K378d)."""
+    from .exhibit_check import name_id
+    from .exhibit_ids import TRANSLATION_RE
+    from .translations import stated, ENGLISH, NO_WORDS
+    adds = sorted(((k, e) for k, e in live.items() if e["event"] == "add"), key=lambda kv: kv[1]["_first"])
+    info = {}
+    for k, e in adds:
+        stem = os.path.splitext(os.path.basename(e["path"]))[0]
+        got = name_id(stem)
+        eid = (e["exhibit"] or "") if "exhibit" in e else (got[0] if got else "")   # an id taken away: no id (K403)
+        info[k] = (eid, bool(TRANSLATION_RE.search(stem[got[2].end():] if got else stem)),
+                   bool(CERT_NAME_RE.search(stem)), _layer_of(absp(e["path"], root), dirs) == "translations")
+    by_id = {}
+    for k, (eid, _m, _c, _u) in info.items():
+        if eid:
+            by_id.setdefault(eid, []).append(k)
+    out = []
+    for k, e in adds:
+        eid, marked, cert, under = info[k]
+        plain = [o for o in by_id.get(eid, ()) if o != k and not any(info[o][1:])]
+        why = ["it stands under translations/"] if under else []
+        if marked and plain:
+            why.append("its name reads %s beside exhibit %s, whose original is recorded" % (
+                "a translator's certificate" if cert else "a translation", eid))
+        elif cert and under:
+            why.append("its name reads a translator's certificate")
+        if not why:
+            continue
+        orig = live[plain[0]] if len(plain) == 1 else None
+        foreign = [c for c in stated(orig)[0] if c not in (ENGLISH, NO_WORDS)] if orig else []
+        out.append({"path": e["path"], "line": e["_first"], "kind": "certificate" if cert else "translation",
+                    "why": why, "id": eid, "original": orig["path"] if orig else "",
+                    "language_stated": len(foreign) == 1})
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------- the status
 def scan(cfg, full=False):
     """The manifest against the disk - a dict that `check` keeps in result.json «evidence» and prints from. `full`
@@ -403,7 +453,7 @@ def scan(cfg, full=False):
            "files_on_disk": len(files), "recorded": 0, "ok": 0, "hashed": 0, "changed": [], "missing": [], "moved": [],
            "unrecorded": [], "derived_stale": [], "translations": [], "deleted": [], "facts_other_bytes": [],
            "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}, "intact": [],
-           "provenance": {}, "exhibit_ids": {"recorded": 0, "conflicts": []},
+           "provenance": {}, "exhibit_ids": {"recorded": 0, "conflicts": []}, "unlinked": [],
            "languages": {"originals": 0, "stated": 0, "not_stated": [], "by_folder": {}, "groups": []}}
     if events is None:
         out["unrecorded"] = [rel(p, root) for p in files]
@@ -542,11 +592,15 @@ def scan(cfg, full=False):
                        if e["event"] == "add" and e.get("origin") == CAPTURE]
     out["facts_other_bytes"] = _facts_agree(cfg, live)
     out["exhibit_ids"] = _id_state(cfg)
+    # 🔴 K378e (D11): originals that read as translations - named with the command, never linked by krokai
+    out["unlinked"] = unlinked(live, root, dirs)
+    unl = {_key(r["path"], root) for r in out["unlinked"]}
     # 🔴 K378d (D10): the originals whose language no person stated - counted per folder - and the statements grouped
-    # by the moment their command wrote them, so a bulk «en» over forty files reads as ONE command (an agent's loop)
+    # by the moment their command wrote them, so a bulk «en» over forty files reads as ONE command (an agent's loop).
+    # K378e: a file read as a translation is asked to be recorded as one, never its language
     lang, groups = out["languages"], {}
     for e in sorted(live.values(), key=lambda x: x["_first"]):
-        if e["event"] != "add":
+        if e["event"] != "add" or _key(e["path"], root) in unl:
             continue
         lang["originals"] += 1
         codes, _line, at = T.stated(e)
@@ -742,7 +796,8 @@ def status(cfg, as_json=False, printer=print):
          "record the new place: krokai evidence add \"<new path>\" --apply (origin and dates carry over)"),
         ("🟡", "DERIVED files not as recorded",
          [r for r in s["changed"] + s["missing"] if r["kind"] != "original"] + s["derived_stale"],
-         "record the new derived file again (`krokai evidence derive`), or its removal"),
+         "record the new derived file again (`krokai evidence derive <file> --from <original> --kind <kind> "
+         "--re-record --apply` takes its line back; the file stays), or its removal"),
         ("🟡", "FACTS sliced from bytes other than the intake's", s["facts_other_bytes"],
          "the fact bank's sha256 and the manifest's differ for the same file - read which copy the fact came from"),
         ("🟡", "NOT RECORDED - files with no intake line", [{"path": p} for p in s["unrecorded"]],
@@ -761,6 +816,13 @@ def status(cfg, as_json=False, printer=print):
         for ln in _more(rows):
             say(ln)
         say("   what to do: %s" % do)
+    if s.get("unlinked"):                                # K378e (D11): named with the command, never linked by krokai
+        from .translations import UNLINKED_TITLE, UNLINKED_NOTE, unlinked_text
+        say("🟡 %s - %d (%s):" % (UNLINKED_TITLE, len(s["unlinked"]), UNLINKED_NOTE))
+        for r in s["unlinked"][:CAP]:
+            say("   %s - %s" % (r["path"], unlinked_text(r)))
+        for ln in _more(s["unlinked"]):
+            say(ln)
     if s["translations"]:
         say("TRANSLATIONS - %d:" % len(s["translations"]))
         from .translations import cert_cell
@@ -1126,12 +1188,18 @@ def _live_at(cfg, path):
 
 
 def derive(cfg, path, original, kind, language=None, certificate=None, apply=False, printer=print,
-           certificate_pages=None):
+           certificate_pages=None, re_record=False):
     """`krokai evidence derive`: record a file made from a recorded one - it names the original's sha256 as the record
     holds it. A translation records the original's language and the translator's certificate file (K378 reads them).
     🔴 K378c (D5): a certificate that stands INSIDE the translation (the same PDF) is recorded with its pages,
     `certificate_pages` - a new optional field on the known `derive` event, never a new event (an older krokai reads a
-    new event as a damaged record - K378b V3); krokai reads the certificate's words there only. Dry-run unless `apply`."""
+    new event as a damaged record - K378b V3); krokai reads the certificate's words there only. Dry-run unless `apply`.
+    🔴 K378e (D11, K378b V1): a file the record holds already is refused - unless `re_record`: then its line is taken
+    back by a `delete` line (the bytes it recorded) and this derive line follows - two known events, so an older krokai
+    reads the record as it is (a new event type would read as damaged there); the file stays where it is. Before K378e
+    the route was «move the file out, `delete`, put it back, `derive`», since `delete` refuses a file still on disk. An
+    ORIGINAL whose bytes changed is never re-recorded (that would hide the change); a certificate taken in as an
+    original is taken back the same way, never left counted as one."""
     root = cfg.root
     dirs = [cfg.abs(d) for d in cfg["exhibits"]]
     if kind not in KINDS:
@@ -1176,10 +1244,22 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
         if not _inside(f, dirs):
             printer("🔴 %s - %s stands outside every exhibits folder (casefile.json «exhibits»)" % (rel(f, root), what))
             return 1
+    dels = []                                                   # K378e: (entry, why) - lines `re_record` takes back
     if mine is not None:
-        printer("🔴 %s - recorded already (line %d): a file is recorded once; record its removal first if it is "
-                "another file now" % (rel(p, root), mine["_first"]))
-        return 1
+        if not re_record:
+            printer("🔴 %s - recorded already (line %d): a file is recorded once. If it was taken in as an original (a "
+                    "translation added with `evidence add`) or recorded from another file, add --re-record: krokai "
+                    "writes the removal of its line and this derive line; the file stays where it is"
+                    % (rel(p, root), mine["_first"]))
+            return 1
+        if mine["event"] == "add" and sha256_file(p) != mine["sha256"]:
+            printer("🔴 %s - CHANGED since its line (line %d) took it in as an original: an original's other bytes are "
+                    "never re-recorded as a derived file - restore them, or record its removal (`krokai evidence "
+                    "delete`) and take the new file in" % (rel(p, root), mine["_first"]))
+            return 1
+        dels.append((mine, None))                               # its words once the original is known
+    elif re_record:
+        printer("   --re-record: %s is not in the record - nothing to take back" % rel(p, root))
     orig = live.get(os.path.normcase(os.path.abspath(original)))
     if orig is None:
         printer("🔴 %s - the original is not in the record: take it in first (`krokai evidence add`)" % original)
@@ -1198,6 +1278,12 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
         from .translations import stated, ENGLISH, NO_WORDS
         ocodes, oline, _oat = stated(orig)
         foreign = [c for c in ocodes if c not in (ENGLISH, NO_WORDS)]
+        old = mine.get("language") if (re_record and mine and mine["event"] == "derive"
+                                       and mine.get("of") == orig["sha256"]) else None
+        if not codes and len(foreign) != 1 and old:
+            # K378e: a translation recorded again from the same original keeps the language its line recorded
+            codes = [c for c in str(old).split(",") if c]
+            printer("   language %s - as its line (line %d) recorded it" % (",".join(codes), mine["_first"]))
         if not codes:
             if len(foreign) != 1:
                 printer("🔴 a translation records the original's language: --language (e.g. ru, es, zh)%s" % (
@@ -1228,6 +1314,21 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
             if n and page_numbers(pages, n) is None:
                 printer("🔴 --certificate-pages %s: %s has %d page(s)" % (pages, rel(cp, root), n))
                 return 2
+        ce = None if inside else live.get(os.path.normcase(cp))
+        if ce is not None and ce["event"] == "add":
+            # 🔴 K378e (D11): a certificate is an attribute of its translation's derive line (K378b D5) - one taken in
+            # as an original would stay counted as the client's own document
+            if not re_record:
+                printer("🔴 %s - the certificate is recorded as an original (line %d): a certificate belongs on its "
+                        "translation's derive line, never as a file of its own - add --re-record to take its line back "
+                        "(the file stays where it is)" % (rel(cp, root), ce["_first"]))
+                return 1
+            if sha256_file(cp) != ce["sha256"]:
+                printer("🔴 %s - CHANGED since its line (line %d) took it in: restore its bytes first"
+                        % (rel(cp, root), ce["_first"]))
+                return 1
+            dels.append((ce, "re-recorded as the translator's certificate of %s (the derive line after this one); "
+                             "the file stays" % rel(p, root)))
     st = os.stat(p)
     ev = {"event": "derive", "path": rel(p, root), "sha256": sha256_file(p), "size": st.st_size,
           "mtime_ns": st.st_mtime_ns, "kind": kind, "of": orig["sha256"], "of_path": orig["path"],
@@ -1237,11 +1338,19 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
         ev["certificate_sha256"] = sha256_file(os.path.abspath(certificate))
         if pages:
             ev["certificate_pages"] = pages
+    new = []
+    for e, why in dels:                                         # K378e: the lines `re_record` takes back, first
+        why = why or "re-recorded as a %s of %s (the derive line after this one); the file stays" % (kind, orig["path"])
+        new.append({"event": "delete", "path": e["path"], "sha256": e["sha256"], "why": why, "at": _now(),
+                    "by": _by()})
+        printer("   %s - its line (line %d, %s) %s back: %s" % (e["path"], e["_first"], "an original" if e["event"] ==
+                                                               "add" else e.get("kind") or "derived",
+                                                               "taken" if apply else "would be taken", why))
     printer("   %s - %s of %s (sha256 %s…)%s" % (ev["path"], kind, orig["path"], _short(orig["sha256"]),
                                                  " · language %s · certificate %s%s" % (ev["language"], ev.get(
                                                      "certificate") or "none recorded", " pages %s" % pages if pages
                                                      else "") if kind == "translation" else ""))
-    return _finish(root, [ev], 0, apply, printer)
+    return _finish(root, new + [ev], 0, apply, printer)
 
 
 def record_labelled(cfg, entries, printer=print):

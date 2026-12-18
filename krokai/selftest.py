@@ -34837,6 +34837,180 @@ def suite_k378d_language(tmp):
        any("language exhibits/translations/A-1-EN.txt: no recorded original" in w for _n, w in probs), probs)
 
 
+def suite_k378e_unlinked(tmp):
+    """K378e (2026-12-18, design K378b D11): a translation taken in with `evidence add` - under translations/, or named
+    as one beside an exhibit id another recorded original carries - is named with the command that records it as
+    derived, in the same words by `evidence`, `evidence text` and `requests`; `derive --re-record` takes its line back
+    (a `delete` line) and writes the derive line - two known events; the filing decision keeps counting it as an
+    original and says so beside the count. Invented organisations, no person."""
+    import json
+    from krokai import translations as T
+    from krokai import evidence as E
+    from krokai import twins as TW
+    from krokai import request_list as RL
+    from krokai import decision as D
+    from krokai.config import load
+
+    root = os.path.join(tmp, "k378e")
+    for d in ("law", "case", "research"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "rule-1.md"), "w", encoding="utf-8").write(
+        "# Rule 1 (fixture)\n\nSection 1. The applicant shall submit evidence of the receipt of prizes or awards.\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps(
+        {"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+         "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+         "exhibits": ["exhibits"]}))
+    cd, trd = os.path.join(root, "exhibits", "client-documents"), os.path.join(root, "exhibits", "translations")
+    cyr = "Испытательный центр Риверсайд начислил оклад инженера испытательной лаборатории за март."
+    cert = "I certify that I am competent to translate from %s into English and that the translation is complete and " \
+           "accurate."
+    files = {cd: {"payslip-ru.txt": cyr, "A-3-ru.txt": cyr + " Награда.", "A-5-fr.txt": "La Societe du Nord a "
+                  "decerne la medaille d'or en 2021.", "B-2-article-EN.txt": "The Northfield weekly reported the test."},
+             trd: {"A-8-payslip-EN.txt": "Riverside Testing Center accrued the salary of an engineer for March.",
+                   "birth-certificate-EN.txt": "Certificate of birth: the registry office of Northfield records it.",
+                   "A-8-payslip-EN-certificate.txt": cert % "Russian", "A-3-EN.txt": "The Northfield Society award.",
+                   "A-5-EN.txt": "The Northern Society awarded its gold medal in 2021.",
+                   "A-5-EN-certificate.txt": cert % "French", "A-3-EN-cert.txt": cert % "Russian"}}
+    P = {}
+    for d, names in files.items():
+        os.makedirs(d)
+        for n, words in names.items():
+            P[n] = os.path.join(d, n)
+            io.open(P[n], "w", encoding="utf-8", newline="\n").write(words + "\n")
+
+    def rp(n):
+        return E.rel(P[n], root)
+    cfg = load(root)
+    man = E.manifest_path(root)
+
+    def lines():
+        return [json.loads(x) for x in io.open(man, encoding="utf-8").read().splitlines()[1:] if x.strip()]
+    sink = []
+    for n, ex in (("payslip-ru.txt", "A-8"), ("A-3-ru.txt", "A-3"), ("A-5-fr.txt", "A-5"), ("B-2-article-EN.txt", None),
+                  ("A-8-payslip-EN.txt", None), ("birth-certificate-EN.txt", None),
+                  ("A-8-payslip-EN-certificate.txt", None), ("A-5-EN-certificate.txt", None)):
+        E.add(cfg, [P[n]], origin="client", apply=True, printer=sink.append, exhibit=ex)
+    E.derive(cfg, P["A-3-EN.txt"], P["A-3-ru.txt"], "translation", language="ru", apply=True, printer=sink.append)
+    live = E.fold(E.read(root)[0], root)[0]
+    rows = {u["path"]: u for u in E.unlinked(live, root, [os.path.join(root, "exhibits")])}
+    a8, bc, c8 = rows.get(rp("A-8-payslip-EN.txt")), rows.get(rp("birth-certificate-EN.txt")), \
+        rows.get(rp("A-8-payslip-EN-certificate.txt"))
+    ok("k378e unlinked: a translation under translations/ named beside exhibit A-8 - both reasons, its one original",
+       a8 is not None and a8["kind"] == "translation" and a8["original"] == rp("payslip-ru.txt") and len(a8["why"]) == 2
+       and "beside exhibit A-8" in a8["why"][1] and a8["language_stated"] is False, rows)
+    ok("k378e unlinked: «birth-certificate-EN» is a translation (the name's last word decides), its certificate a "
+       "certificate; an English original named «-EN» with no other file of its id, a derived file - no row",
+       bc is not None and bc["kind"] == "translation" and bc["original"] == "" and c8 is not None
+       and c8["kind"] == "certificate" and rp("B-2-article-EN.txt") not in rows and rp("A-3-EN.txt") not in rows, rows)
+    cmd = T.unlinked_command(a8 or {})
+    ok("k378e command: the original filled, --language asked (not stated), --re-record; a certificate's command names "
+       "it as --certificate; no original known -> a placeholder",
+       cmd.startswith("krokai evidence derive %s --from %s --kind translation --language <xx>" % (
+           rp("A-8-payslip-EN.txt"), rp("payslip-ru.txt"))) and cmd.endswith("--re-record --apply")
+       and "--certificate %s --re-record" % rp("A-8-payslip-EN-certificate.txt") in T.unlinked_command(c8 or {})
+       and "--from <its original>" in T.unlinked_command(bc or {}), [cmd, T.unlinked_command(c8 or {})])
+    s = E.scan(cfg)
+    out = []
+    E.status(cfg, printer=out.append)
+    con = "\n".join(out)
+    ok("k378e evidence: the block with each row's words; their language is not asked (not in «not stated»)",
+       len(s["unlinked"]) == 4 and T.UNLINKED_TITLE in con and T.unlinked_text(a8 or {}) in con
+       and rp("A-8-payslip-EN.txt") not in s["languages"]["not_stated"]
+       and rp("payslip-ru.txt") in s["languages"]["not_stated"], (s["unlinked"], s["languages"], con[-1500:]))
+    rep = TW.report(cfg)
+    tl = "\n".join(TW._lines(rep))
+    tr = {x["path"]: x for x in rep["translation"]}
+    ok("k378e evidence text: the same rows and words; the original's «no translation» names its translation in the "
+       "record; nothing private left in the report",
+       rep["unlinked"] == s["unlinked"] and T.unlinked_text(a8 or {}) in tl
+       and rp("A-8-payslip-EN.txt") not in [x["path"] for x in rep["language_not_stated"]]
+       and "%s reads as one" % rp("A-8-payslip-EN.txt") in tr.get(rp("payslip-ru.txt"), {}).get("what", "")
+       and "_unl" not in rep and "_unl_of" not in rep, (rep.get("unlinked"), tr, sorted(rep)))
+    ctx = {"root": root, "dirs": [os.path.join(root, "exhibits")], "live": live, "gone": {}, "cache": cfg.cache,
+           "translations": {}, "linked_at": {}, "look": [], "ids": E.exhibit_ids(live), "certs": {},
+           "unlinked": {E._key(u["path"], root): u for u in s["unlinked"]},
+           "unlinked_of": {E._key(rp("payslip-ru.txt"), root): [a8]}}
+    got_t = RL._check_link(rp("A-8-payslip-EN.txt"), {"id": "pay"}, ctx)
+    got_o = RL._check_link(rp("payslip-ru.txt"), {"id": "pay"}, ctx)
+    ok("k378e requests: the translation reads «finish» in the same words; its original names it and the command",
+       got_t[1] == "finish" and T.unlinked_text(a8 or {}) in got_t[2] and got_o[1] == "finish"
+       and "%s reads as one" % rp("A-8-payslip-EN.txt") in got_o[2] and T.unlinked_command(a8 or {}) in got_o[2],
+       (got_t, got_o))
+    n0, sink = len(lines()), []
+    rc = E.derive(cfg, P["A-8-payslip-EN.txt"], P["payslip-ru.txt"], "translation", language="ru", apply=True,
+                  printer=sink.append)
+    ok("k378e derive without --re-record: still refused (K378b V1), the refusal names --re-record, nothing written",
+       rc == 1 and "add --re-record" in "\n".join(sink) and len(lines()) == n0, (rc, sink))
+    sink = []
+    rc = E.derive(cfg, P["A-8-payslip-EN.txt"], P["payslip-ru.txt"], "translation", language="ru", printer=sink.append,
+                  re_record=True)
+    ok("k378e derive --re-record dry-run: says which line would be taken back, writes nothing",
+       rc == 0 and "would be taken back" in "\n".join(sink) and len(lines()) == n0, (rc, sink))
+    sink = []
+    rc = E.derive(cfg, P["A-8-payslip-EN.txt"], P["payslip-ru.txt"], "translation", language="ru", apply=True,
+                  printer=sink.append, re_record=True)
+    new = lines()[n0:]
+    live2, deleted2, probs2 = E.fold(E.read(root)[0], root)
+    ok("k378e derive --re-record: a delete line (the bytes it recorded, why) then the derive line - the record folds "
+       "clean, the file is derived now, its original line in the deleted list",
+       rc == 0 and [x["event"] for x in new] == ["delete", "derive"] and new[0]["path"] == rp("A-8-payslip-EN.txt")
+       and "re-recorded as a translation of %s" % rp("payslip-ru.txt") in new[0]["why"] and not probs2
+       and live2[E._key(rp("A-8-payslip-EN.txt"), root)]["event"] == "derive"
+       and [d["path"] for d in deleted2] == [rp("A-8-payslip-EN.txt")]
+       and rp("A-8-payslip-EN.txt") not in [u["path"] for u in E.scan(cfg)["unlinked"]], (rc, sink, new, probs2))
+    n0, sink = len(lines()), []
+    rc = E.derive(cfg, P["A-5-EN.txt"], P["A-5-fr.txt"], "translation", language="fr", certificate=P["A-5-EN-certificate.txt"],
+                  apply=True, printer=sink.append)
+    ok("k378e derive: a certificate recorded as an original is refused without --re-record (it would stay counted as "
+       "the client's own document)", rc == 1 and "the certificate is recorded as an original" in "\n".join(sink)
+       and len(lines()) == n0, (rc, sink))
+    sink = []
+    rc = E.derive(cfg, P["A-5-EN.txt"], P["A-5-fr.txt"], "translation", language="fr", certificate=P["A-5-EN-certificate.txt"],
+                  apply=True, printer=sink.append, re_record=True)
+    new = lines()[n0:]
+    s2 = E.scan(cfg)
+    row5 = [t for t in s2["translations"] if t["path"] == rp("A-5-EN.txt")]
+    ok("k378e derive --re-record: the certificate's own line taken back, the translation (new) recorded with it; the "
+       "certificate is no file of its own and no unlinked row",
+       rc == 0 and [x["event"] for x in new] == ["delete", "derive"] and new[0]["path"] == rp("A-5-EN-certificate.txt")
+       and row5 and row5[0]["certificate_state"] == "ok" and rp("A-5-EN-certificate.txt") not in s2["unrecorded"]
+       and rp("A-5-EN-certificate.txt") not in [u["path"] for u in s2["unlinked"]], (rc, sink, new, row5))
+    with open(P["birth-certificate-EN.txt"], "a", encoding="utf-8") as fh:
+        fh.write("an edit\n")
+    n0, sink = len(lines()), []
+    rc = E.derive(cfg, P["birth-certificate-EN.txt"], P["A-3-ru.txt"], "translation", language="ru", apply=True,
+                  printer=sink.append, re_record=True)
+    ok("k378e derive --re-record: an ORIGINAL whose bytes changed is never re-recorded as derived (it would hide the "
+       "change)", rc == 1 and "CHANGED since its line" in "\n".join(sink) and len(lines()) == n0, (rc, sink))
+    sink = []
+    rc = E.derive(cfg, P["A-3-EN.txt"], P["A-3-ru.txt"], "translation", certificate=P["A-3-EN-cert.txt"], apply=True,
+                  printer=sink.append, re_record=True)
+    row3 = [t for t in E.scan(cfg)["translations"] if t["path"] == rp("A-3-EN.txt")]
+    ok("k378e derive --re-record of a derived translation (the close gate's route, GATE_DO): one command, the "
+       "language its line recorded, the certificate on the new line",
+       rc == 0 and "as its line (line" in "\n".join(sink) and row3 and row3[0]["language"] == "ru"
+       and row3[0]["certificate"] == rp("A-3-EN-cert.txt") and "--re-record" in T.GATE_DO
+       and "put it back" not in T.GATE_DO, (rc, sink, row3))
+    ev_kind = D.EVIDENCE + "attached to an exhibit"
+    f = "exhibits/translations/A-8-payslip-EN.txt"
+    res = {"rows": [{"verdict": "NOT_FOUND", "kind": ev_kind, "sites": [{"tier": "A", "file": "case/l.md"}],
+                     "detail": "", "quote": "q", "exhibit": [{"id": "A-8", "state": "compared", "verdict": "VERIFIED",
+                                                              "file": f, "held_by": [f]}]}],
+           "unread": [], "facts": {"refs": []}, "decisions": {"cites": []}, "placeholders": {"found": []},
+           "markers": {"open": [], "gone": []}, "per_file": [["A", "case/l.md", 1]],
+           "evidence": {"present": True, "intact": [f], "changed": [], "unrecorded": [], "provenance": {f: "client"},
+                        "unlinked": [{"path": f}]}}
+    d1 = D.decide(res, "filing")
+    res["evidence"]["unlinked"] = []
+    d0 = D.decide(res, "filing")
+    ok("k378e decision: the pass still counts as a client original (the exit code unchanged), the reason beside the "
+       "count; a scan with no row (or written before K378e) - no key, the K414 words",
+       d1["passed_by"] == {"client": 1} and d1.get("unlinked") == {"client": 1} and d1["code"] == d0["code"] == 0
+       and "unlinked" not in d0 and "(of them 1 in a file that reads as a translation" in D.passed_words(
+           1, d1["passed_by"], None, d1.get("unlinked"))
+       and D.passed_words(1, d0["passed_by"], None, d0.get("unlinked")) == D.passed_words(1, {"client": 1}), (d1, d0))
+
+
 def suite_k378c_translations(tmp):
     """K378c (2026-12-18, design K378b D2-D9, D16): translations and the translator's certificate. The certificate's
     record state comes from ONE function (`translations.certificate_state`) that `evidence` and `requests` read; the
@@ -34956,7 +35130,7 @@ def suite_k378c_translations(tmp):
     rcl, outc = run(["close", "--filing", "--dir", root])
     ok("k378c close --filing gates [9] on the record fact only - 1 with no certificate file recorded",
        "pass in a translation the record holds no intact certificate for (1 with no certificate file recorded)"
-       in outc and "evidence delete <translation>" in outc and rcl != 0, (rcl, outc[-1500:]))
+       in outc and "--re-record --apply" in outc and rcl != 0, (rcl, outc[-1500:]))   # K378e: GATE_DO's one command
     last = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
     rp = last["result"] if os.path.isabs(last["result"]) else os.path.join(root, last["result"])
     rj = json.load(io.open(rp, encoding="utf-8"))
@@ -37509,6 +37683,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
+        suite_k378e_unlinked(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

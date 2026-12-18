@@ -236,6 +236,8 @@ PROFILE = (
                                     "by name (the first ones)"),
     ("law_records", "object", False, "K414: the clean law verdicts by their law file's record - fetched, index, stated "
                                      "(K417: `intake --existing`), none (filing)"),
+    ("unlinked", "object", False, "K378e: of the passes by what they rest on, those resting only on a file the evidence "
+                                  "record holds as an original that reads as a translation (filing)"),
 )
 DRAFT = (
     ("tier", "string", True, "the draft's tier"),

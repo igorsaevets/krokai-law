@@ -396,15 +396,25 @@ def _check_link(raw, ln, ctx):
         return r, "ok", ""
     if e["event"] == "derive":
         return r, "ok", ""
+    from .translations import stated, need, unlinked_text
+    u = (ctx.get("unlinked") or {}).get(k)
+    if u is not None:
+        # 🔴 K378e (D11): a translation taken in as an original - its passes count as the client's own document and no
+        # certificate is asked of it until a person records it as derived (the words `krokai evidence` prints)
+        return r, "finish", "%s - %s" % (r, unlinked_text(u))
     # 🔴 K378d (D10): a person's statement of the original's language and its letters - the one rule `krokai evidence
     # text` reads (`translations.need`); a statement its letters contradict is named and closes nothing
-    from .translations import stated, need
     codes, sline, _sat = stated(e)
     needs, _how, doubt = need(codes, _text_of(p, ctx["cache"]))
     if doubt:
         ctx["look"].append("%s: %s - %s (line %s)" % (ln["id"], r, doubt, sline))
     if needs:
         tr = ctx["translations"].get(e["sha256"]) or []
+        us = (ctx.get("unlinked_of") or {}).get(k) or []
+        if not tr and us:
+            return r, "finish", "%s - %s, and no translation of it is in the record - %s reads as one, %s" % (
+                r, "a text of mostly non-Latin letters" if not codes or doubt else "its language is stated as %s (line "
+                "%d)" % (",".join(codes), sline), us[0]["path"], unlinked_text(us[0]))
         if not tr:
             return r, "finish", ("%s - %s, and no translation of it is in the record: `krokai evidence derive <the "
                                  "translation> --from %s --kind translation --language <xx> --certificate <its "
@@ -670,6 +680,13 @@ def report(cfg, parsed, kit, cat):
            "linked_at": linked_at, "look": look, "ids": E.exhibit_ids(live)}
     from .translations import certificates
     ctx["certs"] = certificates(live, root)              # K378c (D6): the record's certificates, one function
+    # 🔴 K378e (D11): originals that read as translations - the rows and words `krokai evidence` / `evidence text` print
+    unl = E.unlinked(live, root, dirs)
+    ctx["unlinked"] = {E._key(u["path"], root): u for u in unl}
+    ctx["unlinked_of"] = {}
+    for u in unl:
+        if u.get("original"):
+            ctx["unlinked_of"].setdefault(E._key(u["original"], root), []).append(u)
     for ln in lines:
         a = ans.get(ln["id"])
         if a is None:

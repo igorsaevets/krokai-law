@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A translation taken in as an original is named, and one command records it as one (K378e).** A translation added
+  with `krokai evidence add` (under translations/, or named «…-EN» beside an exhibit id another original carries) was,
+  to the record, the client's ORIGINAL: its passes counted as the client's own document, no certificate was asked of
+  it, and nothing said so. `evidence`, `evidence text` and `requests` now name each one in the same words with the
+  command that records it as derived - its original filled when the exhibit id names exactly one; krokai never links
+  a file itself. The filing decision keeps counting such a pass as an original and says why beside the count
+  (result.json: the decision's `unlinked`); `close` / `next` [12] 🟡. `evidence derive --re-record` takes a recorded
+  file's line back with a `delete` line and writes the derive line - a translation taken in as an original, a
+  translation recorded again with its certificate, a certificate taken in as a file of its own; the file stays where
+  it is (before: move it out, `delete`, put it back, `derive`). Both lines are kinds every krokai reads - 0.34.0 reads
+  such a record as it is (measured). An original whose bytes changed is never re-recorded; a certificate recorded as
+  an original is refused on a derive line without `--re-record`.
 - **A person states a document's language at intake (K378d).** krokai told a document's need for a translation from
   its letters alone: a Cyrillic text was named, a Spanish or French one, or a scan, never. `krokai evidence add <file
   or folder> --language es` records a person's statement (ISO 639-1 codes; `ru,en` for two languages; `zxx` for a

@@ -606,6 +606,11 @@ def close_steps(cfg, filing=False, pr=print):
             S("      language not stated: %d of %d original(s) - `krokai evidence text` lists them; a person who read "
               "the page states it (`krokai evidence add <file or folder> --language <code> --apply`)  🟡"
               % (len(lang["not_stated"]), lang["originals"]))
+        if s.get("present") and s.get("unlinked"):
+            # 🔴 K378e (D11): named, never gated - the passes still count as originals in the decision, the reason beside
+            from .translations import UNLINKED_TITLE
+            S("      %s: %d - `krokai evidence` prints the command that records each as derived  🟡"
+              % (UNLINKED_TITLE.lower(), len(s["unlinked"])))
     except Exception as exc:                                          # noqa: BLE001
         S("\n[12] evidence record: could not be read (%s)  %s" % (type(exc).__name__, "🔴" if filing else "🟡"))
         if filing:

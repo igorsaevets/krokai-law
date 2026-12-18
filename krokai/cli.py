@@ -782,7 +782,7 @@ def cmd_evidence(a):
                             exhibit=getattr(a, "exhibit", None), language=getattr(a, "language", None))
     if sub == "derive":
         return evidence.derive(cfg, a.path, a.original, a.kind, language=a.language, certificate=a.certificate,
-                               apply=a.apply, certificate_pages=a.certificate_pages)
+                               apply=a.apply, certificate_pages=a.certificate_pages, re_record=a.re_record)
     if sub == "delete":
         return evidence.delete(cfg, a.path, a.why, apply=a.apply)
     if sub == "text":                                       # K392: the three lists and the text copies
@@ -2547,6 +2547,9 @@ def build_parser():
     q.add_argument("--certificate", metavar="FILE", help="translation: the translator's certificate file")
     q.add_argument("--certificate-pages", metavar="PAGES", help="translation: the certificate's pages when it stands "
                    "inside the translation's PDF - N, N-M, N-last or last (required then)")
+    q.add_argument("--re-record", action="store_true", help="the file (or its certificate) is recorded already - a "
+                   "translation taken in with `evidence add`, or a derive line to write again: record the removal of "
+                   "its line and then this derive line; the file stays where it is (K378e)")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_evidence)
     q = bank_common(esub.add_parser(

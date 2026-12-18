@@ -318,6 +318,7 @@ def decide(res, profile="compat"):
     by, look, look_files, law_rec = {}, {}, {k: [] for k in LOOK + ("law_unrecorded",)}, {}
     tr_of = _tr_flags(res) if origin_of else None                  # K378c (D7): what a pass in a translation shows
     trc = {}
+    unl_set, unl = (_unlinked(res) if origin_of else set()), {}    # K378e (D11): counted as originals, named
     for r in res.get("rows") or ():
         if tier_of(r) not in ("A", "B"):
             continue
@@ -356,6 +357,8 @@ def decide(res, profile="compat"):
                 if code == "translation" and tr_of:                  # K378c: counted, never gated here (D7)
                     for f in _row_tr(files, tr_of):
                         trc[f] = trc.get(f, 0) + 1
+                if code and unl_set and files and all(_pkey(f) in unl_set for f in files):
+                    unl[code] = unl.get(code, 0) + 1                 # K378e: the count stays, the reason beside it
     fix["fact"] = _facts_red(res)
     if profile == "filing":
         fix["eoir"], fix["placeholder"], fix["marker"] = _eoir_differs(res), _placeholders(res), _markers(res)
@@ -380,6 +383,8 @@ def decide(res, profile="compat"):
         out["passed_by"] = by                                                                # K414
         if trc:
             out["translations"] = trc                                                        # K378c (D7, D8)
+        if unl:
+            out["unlinked"] = unl                                                            # K378e (D11)
         out["look"] = {k: look[k] for k in LOOK if look.get(k)}
         out["look_files"] = {k: sorted(v)[:SHOWN] for k, v in look_files.items() if v}
         out["law_records"] = law_rec
@@ -633,19 +638,30 @@ PASSED_IN = {"client": ("a client original", "client originals"),
              "unknown": ("a file of unknown origin", "files of unknown origin")}
 
 
-def passed_words(n, by=None, tr=None):
+def passed_words(n, by=None, tr=None, unl=None):
     """One wording for every surface (`check`, `close` [9]): the evidence quotations the filing profile let pass - and
     (K414) what they rest on, best first, when the decision counted it (`passed_by`); (K378c, D7) after «N in
-    translations», what the record and the certificates' words show of those passes (`translations`)."""
+    translations», what the record and the certificates' words show of those passes (`translations`); (K378e, D11)
+    after an original's count, how many of them rest on a file that reads as a translation (`unlinked`)."""
     from .evidence import PROVENANCE
-    from .translations import filing_words
+    from .translations import filing_words, unlinked_words
     s = "%d evidence quotation(s) passed - their own exhibit holds them" % n
     by = {k: v for k, v in (by or {}).items() if isinstance(v, int) and v > 0}
+    unl = unl if isinstance(unl, dict) else {}
     if n and by:
-        s += ": " + ", ".join("%d in %s%s" % (by[c], PASSED_IN.get(c, (c, c))[by[c] != 1],
-                                              filing_words(tr) if c == "translation" else "")
+        s += ": " + ", ".join("%d in %s%s%s" % (by[c], PASSED_IN.get(c, (c, c))[by[c] != 1],
+                                                filing_words(tr) if c == "translation" else "",
+                                                unlinked_words(unl.get(c)) if isinstance(unl.get(c), int) else "")
                               for c in PROVENANCE if c in by)
     return s
+
+
+def _unlinked(res):
+    """K378e: the files of the evidence scan's «unlinked» rows (`evidence.unlinked`), as `_pkey` keys; an empty set
+    for a scan written before K378e."""
+    ev = res.get("evidence")
+    rows = ev.get("unlinked") if isinstance(ev, dict) else None
+    return {_pkey(u.get("path")) for u in rows or () if isinstance(u, dict) and u.get("path")}
 
 
 def _tr_flags(res):
@@ -688,12 +704,12 @@ def console_lines(dec):
         lines.append("filing profile (`check --filing` makes it the exit code): %d to fix, %d not checked, %s not "
                      "read; %s - REPORT.md «Decision»"
                      % (f["to_fix"], f["not_checked"], _pl(f["unread"], "document"),
-                        passed_words(f["passed"], f.get("passed_by"), f.get("translations"))))
+                        passed_words(f["passed"], f.get("passed_by"), f.get("translations"), f.get("unlinked"))))
         return lines + strict_lines(dec.get("strict_address"))
     mark = "✅" if not f["code"] else "🔴"
     lines = ["\n%s decision - profile filing (the exit code): %d to fix, %d not checked, %s not read; %s"
              % (mark, f["to_fix"], f["not_checked"], _pl(f["unread"], "document"),
-                passed_words(f["passed"], f.get("passed_by"), f.get("translations")))]
+                passed_words(f["passed"], f.get("passed_by"), f.get("translations"), f.get("unlinked")))]
     if f["to_fix"]:
         lines.append("   to fix: " + _parts(f, "fix"))
     if f["not_checked"]:
@@ -787,7 +803,7 @@ def report_md(dec):
           "| evidence quotations their own exhibit holds clean - pass | %d | - |" % f["passed"],
           "| exit code where the profile gates | %d | %d |" % (f["code"], c["code"]), ""]
     if f.get("passed") and f.get("passed_by"):                                  # K414: what the passes rest on
-        md += ["Under filing, %s." % passed_words(f["passed"], f["passed_by"], f.get("translations")), ""]
+        md += ["Under filing, %s." % passed_words(f["passed"], f["passed_by"], f.get("translations"), f.get("unlinked")), ""]
     if f.get("look"):
         md.append("Under filing, to read - never in the exit code:")
         md += ["* %s: %d - listed in %s - what to do: %s" % (LABEL[k], f["look"][k], WHERE[k], DO[k])
