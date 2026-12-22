@@ -32,6 +32,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   krokai's default - «min_quote_length 200 (the last check: 45; krokai's default: 45)» - in its decision block,
   REPORT.md, result.json `decision_register` «seen» «settings» (every value, kept for the next check) and `close` [9].
   `close` [9]'s «the settings changed» now says which one moved. A list to read; no exit code moves.
+- `krokai decide`: the decision register `.krokai/decisions.jsonl` - what a person tells krokai, kept and never
+  verified. `krokai decide criteria awards judging [--not membership] --by "J. Doe" --typed-by team [--on <day>]
+  [--why ...] --apply` records which criteria the petition letter argues (per criterion the last line holds); `--by`
+  takes a name or initials, never a role word; `--withdraw <line> --why ...` takes a line back; `--history` numbers
+  every line (holds / superseded / withdrawn), the only place a reason is printed. `petition status` sets each
+  criterion's decision beside what the sections argue and names the criteria argued with no decision recorded, those
+  recorded not to argue that a section argues, and those recorded with no section yet; `petition choose`, `close` /
+  `next` [11], `check --filing`'s decision block, REPORT.md «Decision register» and result.json `decision_register`
+  «told» carry the same. No exit code of `check`, `close`, `next` or `petition status` reads the register; `krokai
+  decide` exits 1 while a line cannot be read.
 - The client questionnaire asks about the people who may write letters (intake kit revision 7, the «letter-writer»
   block): the name as their own papers write it, position, organization, how the client knows them, how they know
   the work, and whether they worked, published or were funded together - facts, never a judgement of the writer.

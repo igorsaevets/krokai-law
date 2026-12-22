@@ -26,6 +26,7 @@ last result.json)."""
 from __future__ import annotations
 
 from . import vanished as V
+from . import decision_register as DR
 from .config import CHECK_SETTINGS, DEFAULTS, check_values, setting_text
 
 __all__ = ["settings", "empty", "category_named", "category_line", "setting_line", "console_lines", "report_md"]
@@ -127,8 +128,12 @@ def report_md(reg):
     changed = [x for x in st.get("changed") or () if isinstance(x, dict)]
     cl = category_line(s.get("category"))
     body = V.report_body(s)
+    told = DR.report_body(reg)               # K405d (D14): what krokai was TOLD, after what it saw
     if not (changed or cl or body):
-        return []
+        if not told:
+            return []
+        return ["## %s" % V.HEAD, "", "What a person told krokai, set beside what the matter holds - krokai keeps each "
+                "statement and verifies none. No line here changes the decision or the exit code above.", ""] + told
     md = ["## %s" % V.HEAD, "",
           "What krokai saw comparing this check with the one before it%s%s. No line here changes the decision or the "
           "exit code above." % (" (`%s`)" % s["compared_with"] if s.get("compared_with") else "",
@@ -143,4 +148,4 @@ def report_md(reg):
         md.append("")
     if cl:
         md += ["### The category, where the matter names it", "", cl.replace("🟡 category: ", "🟡 ", 1), ""]
-    return md + body
+    return md + body + told

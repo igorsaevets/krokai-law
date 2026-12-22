@@ -47,6 +47,7 @@ from . import salary as sal_mod
 from . import letters as let_mod
 from . import letter_register as lreg_mod                         # K380c2: the support-letters register
 from . import seen as seen_mod                                     # K405c / K405c2: what krokai SAW beside the decision
+from . import decision_register as DR                              # K405d: what a person TOLD krokai, beside it
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
 from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
@@ -1578,7 +1579,9 @@ def decision_block(dec, res, where):
     the reading lines and again at the end (`where`: «below» at the head, «above» at the end)."""
     # K405c: right after the decision's own lines - a quotation the last check counted red that this one no longer
     # quotes while its words still stand (both profiles, never the exit code); `do_lines` can run long on a petition
+    # K405d (D8): under the filing profile, one line - the criteria argued and how many a person's statement covers
     return [ln for ln in decision_mod.console_lines(dec) + seen_mod.console_lines(res.get("decision_register"))
+            + DR.check_lines(res.get("decision_register"), (dec or {}).get("profile"))
             + decision_mod.do_lines(dec) + letters_filing_lines(dec, res)
             + [advice_line(res.get("advice"), where=where)] if ln]
 

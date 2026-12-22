@@ -29454,7 +29454,8 @@ IMPORT_LAYERS = (
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
                         "register", "suggest", "translations", "workspace")),
-    ("judgement", ("address", "appendix", "bank", "bank_add", "cardforms", "checkrecord", "coverage", "decision", "evidence",
+    ("judgement", ("address", "appendix", "bank", "bank_add", "cardforms", "checkrecord", "coverage", "decision",
+                   "decision_register", "evidence",
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters",
                    "letter_register", "library",
                    "mutations",
@@ -39318,6 +39319,207 @@ def suite_k405c2_category_and_settings(tmp):
        (r4, got, o4[:600]))
 
 
+def suite_k405d_decision_register(tmp):
+    """K405d (design K405b D1-D3, D5-D8, D16, D19, D20): the decision register `.krokai/decisions.jsonl` - what a PERSON
+    told krokai (in v1: which criteria the letter argues), kept and set beside what the sections argue, never verified,
+    never read by an exit code. Measured on main 3265aad (K405 probe C1): an agent ran `petition choose` for three
+    EB-1A criteria and every output read as if the attorney had chosen them. Synthetic rule text and exhibits."""
+    import contextlib
+    import json
+    import re as _re
+    from krokai import decision_register as DR
+    from krokai.cli import main as cli_main
+    from krokai.matter import WHO_IDS
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. "
+            "Evidence of the person's receipt of lesser nationally or internationally recognized prizes or awards for "
+            "excellence in the field of endeavor counts.\n")
+    why = "the strongest two criteria on this record"
+    banned = _re.compile(r"(?i)\b(approved|cleared|accepted|the attorney decided|met|ready to file)\b")
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(m, rel_, text, mode="w"):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, mode, encoding="utf-8", newline="\n").write(text)
+
+    def rd(m, rel_):
+        return io.open(os.path.join(m, rel_), encoding="utf-8").read()
+
+    def reg(m):
+        p = os.path.join(m, ".krokai", "decisions.jsonl")
+        return [json.loads(x) for x in rd(m, ".krokai/decisions.jsonl").splitlines() if x.strip()] \
+            if os.path.isfile(p) else None
+
+    def matter(name, ws=True):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/probe-rule.txt", rule)
+        run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                "https://example.org/probe-rule", "--apply"])
+        for eid in ("A-1", "B-1", "C-1"):
+            w(m, "exhibits/third-party/%s probe exhibit.txt" % eid, "Synthetic exhibit %s for a test.\n" % eid)
+        w(m, "case/letter.md", "# Letter\n\nThe rule asks for \"receipt of lesser nationally or internationally "
+                               "recognized prizes or awards for excellence\" (Probe Rule, Section 1).\n")
+        outs = []
+        if ws:
+            run(m, ["petition", "init", "eb1a"])
+            for crit, ev in (("awards", "A-1"), ("judging", "B-1"), ("published-material", "C-1")):
+                outs.append(run(m, ["petition", "choose", crit, "--evidence", ev])[1])
+            sd = os.path.join(m, "case", "petition", "sections")
+            for f in sorted(os.listdir(sd)):
+                w(m, "case/petition/sections/" + f, "\nThe argument of %s.\n" % f, mode="a")
+            run(m, ["petition", "assemble"])            # status reads no red of its own: an exit a record moved shows
+        return m, outs
+
+    def item(m, n):
+        return {it["step"]: it for it in json.loads(run(m, ["next", "--json"])[1])["items"]}[n]
+
+    def exits(m):                           # check first: close reads the record it writes
+        rk_ = run(m, ["check", "--filing"])[0]
+        return (rk_, run(m, ["close", "--filing"])[0], run(m, ["petition", "status"])[0], run(m, ["next", "--json"])[0])
+
+    def decide(m, *a):
+        return run(m, ["decide"] + list(a))
+
+    # C1: an agent chose three criteria; nothing recorded who
+    c1, chose = matter("k405d-c1")
+    e0, it0 = exits(c1), item(c1, 11)
+    rs, os_ = run(c1, ["petition", "status"])
+    rc, oc = run(c1, ["close", "--filing"])
+    nd = "🟡 argued with no decision recorded: awards, published-material, judging"
+    ok("k405d: C1 - with no register, `petition choose` says none is recorded for the criterion; `petition status`, "
+       "`close` [11] (under its first line) and `next --json` [11] name every criterion argued with no decision, add "
+       "the attorney, and keep the step's «what»",
+       all("none is recorded for %s" % c in o for c, o in zip(("awards", "judging", "published-material"), chose))
+       and nd in os_ and _re.search(r"\[11\][^\n]*\n      " + _re.escape(nd), oc) is not None
+       and any(ln.strip().startswith(nd) for ln in it0["lines"]) and "attorney" in it0["who"]
+       and not any("decide criteria" in c for c in it0["do"])          # HY48: never a «do» an agent runs
+       and it0["what"].startswith("petition letter:") and set(it0["who"]) <= set(WHO_IDS), (rs, rc, it0, os_[:400]))
+    # arm C (D17): every argued criterion recorded - no decision line, every exit equal to C1's (none recorded)
+    full, _o = matter("k405d-full")
+    rfa = decide(full, "criteria", "awards", "judging", "published-material", "--by", "J. Doe", "--typed-by", "team",
+                 "--apply")[0]
+    ef = exits(full)
+    rsf, osf = run(full, ["petition", "status"])
+    ocf = run(full, ["close", "--filing"])[1]
+    ok("k405d: arm C - with every argued criterion recorded no 🟡 decision line stands in `petition status` or `close`, "
+       "and every exit (check, close, status, next) equals the matter where none is recorded",
+       rfa == 0 and ef == e0 and "decisions recorded (krokai decide): argue 3, not 0" in osf
+       and not any(("🟡" in x and ("decision" in x or "recorded" in x)) for x in (osf + ocf).splitlines()),
+       (rfa, ef, e0, rsf))
+    # refusals - nothing written
+    fresh, _o = matter("k405d-nows", ws=False)
+    refused = [decide(c1, "criteria", "awards", "--by", b, "--typed-by", "team")[0]
+               for b in ("attorney", "The Attorney", "the agent", "Team", "  ", "42")]
+    refused += [decide(c1, "criteria", "awards", "--typed-by", "team")[0],
+                decide(c1, "criteria", "awards", "--by", "J. Doe")[0],
+                decide(c1, "criteria", "nonsense", "--by", "J. Doe", "--typed-by", "team")[0],
+                decide(c1, "criteria", "awards", "--not", "awards", "--by", "J. Doe", "--typed-by", "team")[0],
+                decide(c1, "criteria", "awards", "--on", "2999-01-01", "--by", "J. Doe", "--typed-by", "team")[0],
+                decide(c1, "criteria", "awards", "--on", "2026-13-40", "--by", "J. Doe", "--typed-by", "team")[0],
+                decide(fresh, "criteria", "awards", "--by", "J. Doe", "--typed-by", "team")[0]]
+    ok("k405d: a role word in --by (attorney, The Attorney, the agent, Team), no name, no --by, no --typed-by, an id of "
+       "no criterion, one id both ways, a day after today or no day, no workspace - each exit 2, nothing written",
+       refused == [2] * len(refused) and reg(c1) is None and reg(fresh) is None, refused)
+    rd0, od0 = decide(c1, "criteria", "awards", "judging", "--by", "J. Doe", "--typed-by", "team", "--on", "2026-12-20")
+    ra, oa = decide(c1, "criteria", "awards", "judging", "--not", "membership", "--by", "J. Doe", "--typed-by", "team",
+                    "--on", "2026-12-20", "--why", why, "--apply")
+    lines = reg(c1) or [{}]
+    ln = lines[-1]
+    ok("k405d: the dry run writes nothing; --apply appends the header and ONE line - category, argue, not, by, typed by, "
+       "day, krokai's clock and version, «after» for the criteria a section argues, the reason",
+       rd0 == 0 and "Dry run - nothing written" in od0 and ra == 0 and "line 2 written" in oa and len(lines) == 2
+       and "_doc" in lines[0] and ln.get("event") == "criteria" and ln.get("category") == "eb1a"
+       and ln.get("argue") == ["awards", "judging"] and ln.get("not") == ["membership"] and ln.get("by") == "J. Doe"
+       and ln.get("typed_by") == "team" and ln.get("on") == "2026-12-20" and _re.fullmatch(r"\d{4}-.*Z", ln.get("at", ""))
+       and ln.get("krokai") and sorted(ln.get("after") or {}) == ["awards", "judging"] and ln.get("why") == why,
+       (rd0, ra, lines))
+    rs2, os2 = run(c1, ["petition", "status"])
+    ok("k405d: `petition status` - per criterion «decision: argue, line 2, stated by J. Doe (typed: team) on <day>» or "
+       "«no decision recorded», the count beside the threshold line; every exit (status, close, check, next) as with no "
+       "register",
+       "decision: argue, line 2, stated by J. Doe (typed: team) on 2026-12-20" in os2
+       and _re.search(r"published-material[^\n]*no decision recorded", os2) is not None
+       and "decisions recorded (krokai decide): argue 2, not 1" in os2
+       and "🟡 argued with no decision recorded: published-material" in os2 and exits(c1) == e0, (exits(c1), e0, os2[:900]))
+    r3, _o3 = decide(c1, "criteria", "judging", "--not", "published-material", "--by", "Claude", "--typed-by", "agent",
+                     "--apply")
+    rs3, os3 = run(c1, ["petition", "status"])
+    rh, oh = decide(c1, "--history")
+    ok("k405d: a later line holds per criterion - stated «not», a section argues it, named; --history numbers every "
+       "line, says which part of line 2 still holds and keeps the reason there",
+       r3 == 0 and "🟡 recorded not to argue, a section argues it: published-material (line 3" in os3 and rh == 0
+       and "line 2 · criteria eb1a · argue awards, judging · not membership" in oh
+       and "holds awards, membership; judging superseded by line 3" in oh and "why: «%s»" % why in oh
+       and "line 3 · criteria eb1a · argue judging · not published-material · stated by Claude (typed: agent)" in oh,
+       (r3, oh[-1500:]))
+    wd = ["--by", "J. Doe", "--typed-by", "attorney"]
+    rw1 = decide(c1, "--withdraw", "3", "--why", "short", *wd)[0]
+    rw9 = decide(c1, "--withdraw", "9", "--why", "the agent typed it without a word", *wd)[0]
+    rw, ow = decide(c1, "--withdraw", "3", "--why", "the agent typed it without a word", *wd, "--apply")
+    rw2 = decide(c1, "--withdraw", "3", "--why", "the agent typed it without a word", *wd, "--apply")[0]
+    rh2, oh2 = decide(c1, "--history")
+    rl, ol = decide(c1)
+    ok("k405d: --withdraw - a reason under 20 characters or no such line exit 2; a standing line withdrawn (exit 0) "
+       "counts nowhere and line 2 holds judging again; withdrawn twice exit 3; --history says «withdrawn by line 4»",
+       (rw1, rw9, rw, rw2) == (2, 2, 0, 3) and _re.search(r"judging +argue, line 3 -> argue, line 2 holds again", ow) is not None
+       and "withdrawn by line 4" in oh2 and rh2 == 0 and rl == 0
+       and "published-material (its line 3 was withdrawn by line 4)" in ol, (rw1, rw9, rw, rw2, ow, oh2[-800:]))
+    # check --filing: one line in the decision block, result.json «told», REPORT.md - never the reason
+    rk, ok_ = run(c1, ["check", "--filing"])
+    lc = json.loads(rd(c1, ".krokai/last_check.json"))
+    d = os.path.dirname(lc.get("result") or "x/x")
+    rj, rep = json.loads(rd(c1, d + "/result.json")), rd(c1, d + "/REPORT.md")
+    t = ((rj.get("decision_register") or {}).get("told") or {}).get("criteria") or {}
+    i = ok_.find("   criteria: 3 argued, 2 with a recorded decision")
+    ok("k405d: `check --filing` prints one line in its decision block (inside the first 2 000 characters), result.json "
+       "«decision_register».«told».«criteria» and REPORT.md «Decision register» name the decisions; the reason stands "
+       "in none of them",
+       0 <= i < 2000 and t.get("category") == "eb1a" and t.get("argued_no_decision") == ["published-material"]
+       and [x["criterion"] for x in t.get("decisions") or []] == ["awards", "judging", "membership"]
+       and "### What krokai was told: the criteria" in rep
+       and "Which criteria the letter argues is the attorney's decision. Each line below" in rep
+       and why not in rep + json.dumps(rj, ensure_ascii=False) + ok_ + os3 + run(c1, ["close", "--filing"])[1],
+       (rk, i, t, ok_[:800]))
+    # a damaged line: `decide` exits 1, nothing else moves
+    e1 = exits(c1)
+    w(c1, ".krokai/decisions.jsonl", "{not json\n", mode="a")
+    rb, ob = decide(c1)
+    rbh, obh = decide(c1, "--history")
+    rs5, os5 = run(c1, ["petition", "status"])
+    ok("k405d: a line krokai cannot read - `krokai decide` and --history exit 1 and name it; `petition status`, `close`, "
+       "`check` and `next` exit as before and name the register in one 🟡 line",
+       rb == 1 and rbh == 1 and "🔴 line 5 cannot be read" in ob and "line 5 · 🔴 cannot be read" in obh
+       and exits(c1) == e1 and "🟡 the decision register holds 1 line(s) krokai cannot read" in os5, (rb, rbh, exits(c1), e1))
+    # a line for another category - listed, never applied
+    oc_, _x = matter("k405d-other")
+    w(oc_, ".krokai/decisions.jsonl", json.dumps(DR.HEADER) + "\n" + json.dumps(
+        {"event": "criteria", "category": "o1a", "argue": ["awards"], "by": "J. Doe", "typed_by": "team",
+         "at": "2026-12-22T10:00:00Z", "krokai": "0.0.0"}) + "\n")
+    ro, oo = run(oc_, ["petition", "status"])
+    ok("k405d: a standing line for another category than the workspace's is listed, never applied",
+       "🟡 line 2 records criteria for o1a; the workspace is eb1a - never applied" in oo
+       and "🟡 argued with no decision recorded: awards, published-material, judging" in oo, oo[-1500:])
+    told = [oa, od0, oh, oh2, ol, ow, ob] + [x for o in (os2, os3, oc, ok_) for x in o.splitlines()
+                                             if "decision" in x or "decide" in x]
+    edges = _import_edges(os.path.dirname(os.path.abspath(DR.__file__)))     # the imports, read with ast (K194)
+    ok("k405d: no line about a record says «approved», «cleared», «accepted», «the attorney decided», «met» or «ready "
+       "to file»; --typed-by takes `matter.WHO_IDS` exactly; decision.py and checkrecord.py never import the register",
+       not any(banned.search(x) for x in told) and DR.TYPED_BY == WHO_IDS
+       and all("decision_register" not in edges[f] for f in ("decision", "checkrecord")),
+       [x for x in told if banned.search(x)][:3])
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -40024,6 +40226,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380f_letters_intake(tmp)
         suite_k405c_vanished_reds(tmp)
         suite_k405c2_category_and_settings(tmp)
+        suite_k405d_decision_register(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

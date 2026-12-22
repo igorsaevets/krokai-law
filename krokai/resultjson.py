@@ -76,8 +76,10 @@ TOP = (
     ("decision", "object", True, "the decision of both profiles («compat», «filing»): counts per reason, what to do for "
                                  "each, the krokai version and build that decided"),
     ("decision_register", "object", True, "K405c (design K405b D13): «seen» - what krokai SAW comparing this check "
-                                          "with the last one (see its keys); a list to read, never a verdict or the "
-                                          "exit code. Not «decisions» (K043b's I&N Dec. citations)"),
+                                          "with the last one (see its keys); K405d: «told» - what a PERSON stated in "
+                                          ".krokai/decisions.jsonl, set beside what the matter holds and never "
+                                          "verified; a list to read, never a verdict or the exit code. Not "
+                                          "«decisions» (K043b's I&N Dec. citations)"),
     ("translations", "object", True, "K378c: each recorded translation (schema krokai-translations/1) - its "
                                      "certificate's file state and pages, whether 8 C.F.R. § 103.2(b)(3)'s two "
                                      "statements stand in the certificate's words krokai read, machine-translation "
@@ -317,6 +319,22 @@ VANISHED = (
                                   "marks; «floor»: quoted under min_quote_length; «cyrillic»: left out as Cyrillic"),
     ("places", "integer", False, "how many places in all («stands_in» keeps the first five)"),
 )
+TOLD_CRITERIA = (
+    ("register", "string", False, "the register's file, relative to the matter"),
+    ("exists", "boolean", False, "whether the matter has the register"),
+    ("problems", "array", False, "{line, reason} for each line krokai cannot read or take - `krokai decide --history` "
+                                 "names each"),
+    ("category", ["string", "null"], False, "the petition workspace's category; null: no readable workspace"),
+    ("argued", "array", False, "the criteria a section argues (the base, the prongs and the final merits left out: "
+                               "every petition of the category argues them)"),
+    ("decisions", "array", False, "per criterion the line that holds: {criterion, argue, line, by, typed_by, on} - "
+                                  "no reason (it is the attorney's work product)"),
+    ("argued_no_decision", "array", False, "criteria a section argues that no standing line names"),
+    ("recorded_not_argued", "array", False, "criteria a line states to argue that no section argues yet"),
+    ("recorded_not_but_argued", "array", False, "criteria a line states NOT to argue that a section argues"),
+    ("other_category", "array", False, "{line, category}: standing lines for another category - never applied"),
+    ("problem", "string", False, "why the register or the workspace could not be read"),
+)
 DRAFT = (
     ("tier", "string", True, "the draft's tier"),
     ("file", "string", True, "the draft, relative to the matter"),
@@ -353,7 +371,12 @@ def json_schema():
                   "category": dict(_obj(CATEGORY_SEEN, None, {"homes": {"items": _obj(HOME)}}),
                                    type=["object", "null"])})
     top = _obj(TOP, None, {
-        "decision_register": {"properties": {"seen": seen_}, "required": ["seen"]},
+        "decision_register": {"properties": {
+            "seen": seen_,
+            "told": {"type": "object", "description": "K405d: what a person told krokai (`krokai decide`); absent with "
+                                                      "neither a petition workspace nor a register",
+                     "properties": {"criteria": _obj(TOLD_CRITERIA, "which criteria the letter argues, as stated")}}},
+            "required": ["seen"]},
         "schema": {"const": SCHEMA},
         "to_do": dict(_obj(TO_DO), **{}),
         "decision": dict(_obj(DECISION), **{}),

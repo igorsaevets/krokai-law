@@ -230,6 +230,52 @@ class _Space(object):
     def save(self):
         W._write(self.mp, W._manifest_bytes(self.m))
 
+    def view(self):
+        """K405d: what `decision_register` compares a person's statements with (its docstring names the keys) - the
+        base, the prongs and the final merits are argued in every petition of the category, so only the rest is a
+        choice."""
+        known = ids(self.cat)
+        argued = self.argued()
+        written = {}
+        for c, files in argued.items():
+            ts = [os.path.getmtime(s["path"]) for s in self.secs if s["file"] in files and os.path.isfile(s["path"])]
+            if ts:
+                written[c] = max(ts)
+        return {"category": self.cat["id"], "known": [i for i, *_r in known],
+                "choosable": [i for i, g, _l, _a in known if g in ("criteria", "threshold", "comparable")],
+                "argued": argued, "written": written}
+
+
+def workspace_view(cfg):
+    """K405d: the petition workspace as the decision register compares it, or None - no workspace, or one that cannot be
+    read or names no category (`petition status` says why)."""
+    ws = W.workspace_dir(cfg)
+    if not ws or not os.path.isfile(os.path.join(ws, W.MANIFEST)):
+        return None
+    sp = _Space(cfg)
+    if sp.load(lambda *_a: None):
+        return None
+    return sp.view()
+
+
+def decisions_told(cfg):
+    """K405d (design K405b D13): result.json «decision_register».«told».«criteria» - None with neither a workspace nor
+    a register."""
+    from . import decision_register as DR
+    state, problems, exists = DR.load(cfg.root)
+    return DR.told(workspace_view(cfg), state, problems, exists)
+
+
+def _decisions(cfg, sp):
+    """K405d (design K405b D8): (comparison, problems) for a loaded workspace - (None, []) when the register cannot be
+    read at all; the lines are printed beside the step, never into `status`'s findings (D7: no exit reads them)."""
+    from . import decision_register as DR
+    try:
+        state, problems, _exists = DR.load(cfg.root)
+        return DR.compare(state, sp.view()), problems
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, []
+
 
 # ------------------------------------------------------------------------------------------------ evidence
 class Evidence(object):
@@ -519,6 +565,17 @@ def choose(cfg, criterion, evidence, section=None, rules=(), printer=print):
     if not section:
         printer("A new section, last in the manifest's «order» (move it there by hand). Write the argument below its "
                 "block; the block is never letter text.")
+    # K405d (design K405b D8): the section records what is argued, never who chose it - say so when no person's
+    # statement covers the criterion, and when one says NOT to argue it; never a refusal (D7)
+    cmp, _probs = _decisions(cfg, sp)
+    if cmp is not None and criterion in set(sp.view()["choosable"]):
+        d = cmp["per"].get(criterion)
+        if d is None:
+            printer("%s; none is recorded for %s - `krokai decide criteria` records what the attorney states (krokai "
+                    "verifies no one)." % ("Which criteria the letter argues is the attorney's decision", criterion))
+        elif not d["argue"]:
+            printer("🟡 line %d of the decision register records NOT to argue %s (stated by %s, typed: %s) - this "
+                    "section now argues it." % (d["line"], criterion, d["by"], d["typed_by"]))
     printer("Next: krokai petition status %s - its rule's words from the bank, and what is missing." % criterion)
     return 0
 
@@ -709,6 +766,10 @@ def status(cfg, criterion=None, printer=print, findings=None):
         elif g == "final_merits":
             miss.append(("🟡", "%s (%s): argued in no section" % (i, lab)))
     printer("")
+    # K405d (design K405b D8): beside each criterion, what a person stated about arguing it - printed, never in `miss`
+    # (D7: no exit code and no `findings` read the register)
+    cmp, dprobs = _decisions(cfg, sp)
+    choosable = set(sp.view()["choosable"]) if cmp is not None else set()
     for i, g, lab, addrs, where, evs, ents, gone, pro, con in rows:
         if where:
             found = len([1 for e in evs if e[1]])
@@ -716,6 +777,11 @@ def status(cfg, criterion=None, printer=print, findings=None):
                     "bank %s" % (", ".join(e["id"] for e, _w in ents) or "-")]
         else:
             bits = ["candidate"]
+        if cmp is not None and i in cmp["per"]:
+            from .decision_register import decision_bit
+            bits.append(decision_bit(cmp["per"][i]))
+        elif cmp is not None and where and i in choosable:
+            bits.append("no decision recorded")
         printer("  %-22s %-34s %s" % (i, lab[:34], " · ".join(bits)))
     if not criterion:
         sev, line = _threshold(sp, argued)
@@ -723,6 +789,11 @@ def status(cfg, criterion=None, printer=print, findings=None):
             printer(line)
             if sev:
                 miss.append((sev, line))
+        if cmp is not None and (cmp["argued"] or cmp["per"] or dprobs or cmp["other"]):
+            from .decision_register import count_line, gap_lines
+            printer(count_line(cmp))
+            for ln in gap_lines(cmp, dprobs, argued_in=argued):
+                printer("  " + ln)
         silent = [s["file"] for s in sp.secs if s["data"] is not None and not s["fields"].get("argues")]
         if silent:
             printer("sections that argue no criterion: %s" % ", ".join(silent))
@@ -960,6 +1031,10 @@ def close_lines(cfg, filing=False, who=None):
             who.extend(["attorney", "agent"])
         cl = _category_homes(cfg, lambda *_a: None)          # K405c2 (D9): under the first line, never a gate
         more = ["      " + cl] if cl else []
+        cmp, dprobs = _decisions(cfg, sp) if sp.cat else (None, [])
+        if cmp is not None:                                  # K405d (D8): a decision recorded ahead of the drafter
+            from .decision_register import gap_lines
+            more += ["      " + ln for ln in gap_lines(cmp, dprobs)]
         if filing:
             return ["[11] petition workspace: no section yet - which criteria it argues is the attorney's decision; "
                     "under the filing profile nothing of the letter is written  🔴"] + more + [how], False
@@ -997,8 +1072,13 @@ def close_lines(cfg, filing=False, who=None):
             lines.append("     before filing (krokai petition status): %d red - advisory here; `krokai close --filing` "
                          "gates on them  🟡" % len(red))
     cl = _category_homes(cfg, lambda *_a: None)              # K405c2 (D9): under the step's first line, never a gate
-    if cl:
-        lines.insert(1 if lines else 0, "      " + cl)
-        if who is not None:
-            who.extend(["attorney", "agent"])
+    # 🔴 K405d (design K405b D8): what the sections argue beside what a person stated - under the step's first line
+    # (`next` keeps its «what»), 🟡 in both profiles, never in `ok` (D7: no exit code reads the register)
+    cmp, dprobs = _decisions(cfg, sp) if sp.cat else (None, [])
+    from .decision_register import gap_lines
+    under = ([cl] if cl else []) + (gap_lines(cmp, dprobs, argued_in=sp.argued()) if cmp is not None else [])
+    for k, ln in enumerate(under):
+        lines.insert((1 if lines else 0) + k, "      " + ln)
+    if under and who is not None:
+        who.extend(["attorney", "agent"])
     return lines, ok

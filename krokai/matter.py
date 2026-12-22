@@ -99,7 +99,8 @@ COMMANDS = (
     ("fetch", "law"), ("intake", "law"), ("fetch-precedent", "law"), ("fetch-aao", "law"), ("aao", "law"),
     ("library", "law"), ("sidecar", "law"), ("scan-pdfs", "law"), ("fix-pdf", "law"), ("fix-pdfs", "law"),
     ("dates", "law"), ("research", "law"), ("bank", "law"),
-    ("petition", "petition"), ("facts", "petition"), ("coverage", "petition"), ("appendix", "petition"),
+    ("petition", "petition"), ("decide", "petition"), ("facts", "petition"), ("coverage", "petition"),
+    ("appendix", "petition"),
     ("check", "check"), ("quote", "check"), ("check-exhibits", "check"), ("dump-forms", "check"), ("labels", "check"),
     ("gate", "check"), ("brief", "check"), ("review", "check"), ("close", "check"),
 )

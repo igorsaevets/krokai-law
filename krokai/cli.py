@@ -431,6 +431,15 @@ def cmd_check(a):
         res["decision_register"]["seen"]["category"] = category_homes(cfg)
     except Exception as exc:                                          # noqa: BLE001 - a view never costs the check
         res["decision_register"]["seen"]["category"] = {"problem": "%s: %s" % (type(exc).__name__, exc)}
+    # 🔴 K405d (design K405b D8, D13): what a person TOLD krokai - the criteria stated beside what the sections argue;
+    # never in the decision or the exit code (D7)
+    try:
+        from .criteria import decisions_told
+        told = decisions_told(cfg)
+    except Exception as exc:                                          # noqa: BLE001 - a view never costs the check
+        told = {"problem": "%s: %s" % (type(exc).__name__, exc)}
+    if told is not None:
+        res["decision_register"]["told"] = {"criteria": told}
     # 🔴 K351: the decision, what to do about each count and the advisory index FIRST - inside the first ~2 000
     # characters, the one part of a long output every harness shows - then the details, then the same block LAST, where
     # an agent reading the output through `tail` meets it (K346: the field study's agent read it through `tail`). The
@@ -813,6 +822,29 @@ def cmd_letters(a):
     if hist:
         return LR.history(cfg)
     return LR.listing(cfg, draft_docs(cfg), client=letter_writers(cfg))
+
+
+def cmd_decide(a):
+    """K405d (design K405b D16): `krokai decide` - the decision register (.krokai/decisions.jsonl): what a person told
+    krokai; `criteria` and `--withdraw` write its lines (dry run unless --apply), `--history` lists every line."""
+    from .config import load
+    from . import decision_register as DR
+    from .criteria import workspace_view
+    cfg = load(getattr(a, "dir", None))
+    sub = getattr(a, "decide_cmd", None)
+    hist, wd = bool(getattr(a, "history", False)), getattr(a, "withdraw", None)
+    if (sub and (hist or wd is not None)) or (hist and wd is not None) or (getattr(a, "event", None) and not hist):
+        print("🔴 one at a time: `krokai decide criteria ...`, `krokai decide --withdraw <line> ...` or `krokai decide "
+              "--history [--event criteria|withdraw]`")
+        return 2
+    view = workspace_view(cfg)
+    if sub == "criteria":
+        return DR.decide_criteria(cfg.root, view, a)
+    if wd is not None:
+        return DR.withdraw(cfg.root, view, a)
+    if hist:
+        return DR.history(cfg.root, view, event=getattr(a, "event", None))
+    return DR.listing(cfg.root, view)
 
 
 def _letters_id_form(argv):
@@ -2738,6 +2770,44 @@ def build_parser():
     q.add_argument("--by", metavar="WHO", help="who states this (required)")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_letters)
+
+    # K405d (design K405b D16): the decision register - what a person TOLD krokai; no exit code of check / close / next
+    # reads it
+    from .decision_register import TYPED_BY
+    p = common(sub.add_parser(
+        "decide", help="the decision register (.krokai/decisions.jsonl): what a PERSON stated - which criteria the "
+                       "petition letter argues (`criteria`), each line with who stated it and who typed it; krokai was "
+                       "told and verifies no one, and no exit code of check, close or next reads it. Alone: what "
+                       "stands beside what the sections argue; --history: every line; --withdraw <line>: a line no "
+                       "longer stands. Dry-run unless --apply"))
+    p.add_argument("--history", action="store_true", help="every line, numbered: who stated it, who typed it, when, "
+                                                          "its reason, whether it holds now")
+    p.add_argument("--event", choices=("criteria", "withdraw"), help="with --history: only these lines")
+    p.add_argument("--withdraw", type=int, metavar="LINE", help="a standing criteria line no longer stands (needs --why, "
+                                                               "--by, --typed-by)")
+    p.add_argument("--why", metavar="WORDS", help="with --withdraw: why (20 characters or more); printed by --history "
+                                                  "only")
+    p.add_argument("--by", metavar="NAME", help="the name or initials of the person who decided - never a role word")
+    p.add_argument("--typed-by", dest="typed_by", choices=TYPED_BY, help="who typed this command")
+    p.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    p.set_defaults(fn=cmd_decide)
+    dsub = p.add_subparsers(dest="decide_cmd")
+    q = bank_common(dsub.add_parser(
+        "criteria", help="which criteria the letter argues, as a person stated it: the ids to argue, --not the ids "
+                         "stated not to argue (never inferred from the ids left out); per criterion the last line "
+                         "holds. Dry-run unless --apply"))
+    q.add_argument("ids", nargs="*", metavar="ID", help="the criteria to argue (`krokai petition status` lists the ids)")
+    q.add_argument("--not", dest="not_ids", action="append", nargs="+", metavar="ID", default=[],
+                   help="criteria stated NOT to argue")
+    q.add_argument("--by", metavar="NAME", default=argparse.SUPPRESS,
+                   help="the name or initials of the person who decided (required) - never a role word")
+    q.add_argument("--typed-by", dest="typed_by", choices=TYPED_BY, default=argparse.SUPPRESS,
+                   help="who typed this command (required)")
+    q.add_argument("--on", metavar="YYYY-MM-DD", help="the day it was decided, as stated (never after today)")
+    q.add_argument("--why", metavar="WORDS", default=argparse.SUPPRESS,
+                   help="why - kept, printed by `krokai decide --history` only")
+    q.add_argument("--apply", action="store_true", default=argparse.SUPPRESS, help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_decide)
 
     # K390: the client questionnaire - fixed [answer] / [end] lines per question, who answered per session
     p = common(sub.add_parser(
