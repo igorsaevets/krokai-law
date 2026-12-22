@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **One letter alone, its history, and what changed since it was stated: `krokai letters <id>` (K380d2 - part 2 of
+  K380).** The register is append-only and each statement keeps the file it was sliced from (path + sha256) or, for a
+  tie, the fact's words at the time - but nothing compared them with the disk, so a letter replaced by a corrected scan
+  or a re-banked fact kept reading as current. `krokai letters` now names each CURRENT statement whose file changed
+  since: «the file changed since this statement (line N) - re-check the slice», with whether its words still stand in
+  the file now, and each tie whose fact's words or exhibit changed: «F-002 changed since this tie (line N) - re-check
+  the tie», with the command that restates it; a superseded statement is never compared, and a changed file is still
+  held - never the exit code. `krokai letters <id>` (or `show <id>`) prints one entry - its signers, ties, leads and
+  changed files, no candidate list; `--history` prints every line of the register, or of one entry, numbered, with who
+  stated it, when, and whether it holds or which line superseded it - a line krokai cannot read is named with its
+  reason. `check`, `check --filing` and `close --filing` print and exit as before.
+
 - **Ties and name leads in the support-letters register: `krokai letters tie` (K380d - part 2 of K380).** The register
   recorded what a letter says about its writer, and nothing beside it showed what the matter's own files say about the
   same person: a letter calling its signer «an independent expert» while a banked fact shows the signer co-authored an

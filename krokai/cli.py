@@ -777,6 +777,11 @@ def cmd_letters(a):
     from . import letter_register as LR
     cfg = load(getattr(a, "dir", None))
     sub = getattr(a, "letters_cmd", None)
+    hist = bool(getattr(a, "history", False))
+    if hist and sub in ("add", "exclude", "include", "tie"):
+        print("🔴 --history goes with `krokai letters` (the whole register) or `krokai letters <id>` (one entry) - "
+              "never with a command that writes.")
+        return 2
     if sub == "add":
         return LR.add(cfg, a)
     if sub in ("exclude", "include"):
@@ -784,7 +789,28 @@ def cmd_letters(a):
     if sub == "tie":
         return LR.tie(cfg, a)
     from .run import draft_docs
+    if sub == "show":
+        return LR.show(cfg, draft_docs(cfg), a.exhibit, with_history=hist)
+    if hist:
+        return LR.history(cfg)
     return LR.listing(cfg, draft_docs(cfg))
+
+
+def _letters_id_form(argv):
+    """K380d2 (design K380b D2, D9): `krokai letters A-2 [--history]` is the one-entry view - argparse reads the token
+    after `letters` as a subcommand and refuses an exhibit id there, so the id form becomes `letters show A-2`. Only the
+    first word after `letters` and its own options (--dir takes a value) is looked at; a word that is no exhibit id is
+    left for argparse to refuse with its list of subcommands."""
+    if not argv or argv[0] != "letters":
+        return argv
+    i = 1
+    while i < len(argv) and argv[i].startswith("-"):
+        i += 2 if argv[i] == "--dir" else 1
+    if i < len(argv):
+        from .exhibit_check import id_of
+        if id_of(argv[i]):
+            return argv[:i] + ["show"] + argv[i:]
+    return argv
 
 
 def cmd_evidence(a):
@@ -2603,9 +2629,20 @@ def build_parser():
                         "writer's relation, a CV, the date it prints - sliced from the letter's file, never typed; alone "
                         "it lists each entry, the letters named elsewhere but not registered, and the exclusions; `tie` "
                         "records how a signer is tied to the client on a banked fact, set beside the name leads krokai "
-                        "finds. Presence, never adequacy"))
+                        "finds; `krokai letters <id>` shows one entry; a statement whose file changed since is named. "
+                        "Presence, never adequacy"))
+    p.add_argument("--history", action="store_true",
+                   help="every line of the register, numbered, with who stated it, when, and whether it still holds")
     p.set_defaults(fn=cmd_letters)
     lrsub = p.add_subparsers(dest="letters_cmd")
+    # K380d2: one entry - `krokai letters A-2` is read as `krokai letters show A-2` (`_letters_id_form`)
+    q = bank_common(lrsub.add_parser(
+        "show", help="one entry - its signers, ties, leads and changed files, no candidate list (`krokai letters <id>` "
+                     "says the same); --history adds every line about it"))
+    q.add_argument("exhibit", metavar="ID", help="the letter's exhibit id (A-2)")
+    q.add_argument("--history", action="store_true", default=argparse.SUPPRESS,
+                   help="every line about the entry, numbered, with who stated it, when, and whether it still holds")
+    q.set_defaults(fn=cmd_letters)
     q = bank_common(lrsub.add_parser(
         "add", help="register a support letter, or add statements about it: each slice taken from the file between "
                     "your anchors (a single --X-from alone: words that stand once). Dry-run unless --apply"))
@@ -3153,7 +3190,7 @@ def build_parser():
 
 def main(argv=None):
     ap = build_parser()
-    a = ap.parse_args(argv)
+    a = ap.parse_args(_letters_id_form(list(sys.argv[1:] if argv is None else argv)))
     if not getattr(a, "fn", None):
         ap.print_help()
         return 0

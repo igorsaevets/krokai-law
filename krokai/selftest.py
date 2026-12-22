@@ -35580,6 +35580,215 @@ def suite_k380d_letters_ties(tmp):
        not bad and not [ln for ln in gen.splitlines() if ln.startswith("      ") and "tie" in ln.lower()], bad)
 
 
+def suite_k380d2_letters_staleness(tmp):
+    """K380d2 (design K380b D2, D9): staleness, the one-entry view, the history. Each CURRENT statement is compared with
+    the disk: a slice whose file's bytes changed reads «the file changed since this statement (line N) - re-check the
+    slice» with whether its words still stand in the file; a tie whose fact's words changed reads «F-001 changed since
+    this tie (line N)»; a superseded statement is never compared; neither moves the exit code, nor `check`. `krokai
+    letters A-2` (= `show A-2`) prints one entry and no candidate list; `--history` numbers every line with who stated
+    it, when, and whether it holds or which line superseded it; a line krokai cannot read is named. Invented signers."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR
+    from krokai.cli import main as cli_main
+    from krokai.config import load as cfg_load
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    m = os.path.join(tmp, "k380d2")
+    os.makedirs(m)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli_main(["init", m, "--no-claude-md"])
+
+    def w(rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    D = ["--dir", m]
+
+    def must(argv):                            # a fixture command's exit code is asserted, never dropped (K380c)
+        rc, out = run(argv + D)
+        if rc != 0:
+            raise RuntimeError("k380d2 fixture: %s exited %s: %s" % (" ".join(argv[:3]), rc, out[-400:]))
+        return out
+
+    w("law/sample-rule.txt", "SOURCE: synthetic test text, not a law\n\nSection 1. A sample rule: evidence of original "
+      "contributions of major significance in the field.\n")
+    a2_rel = "exhibits/letters/support-east.txt"
+    a2_text = ("Letter of Support\n\nNovember 20, 2026\n\nI know the Beneficiary from a 2021 conference.\n\n"
+               "/s/ Signer Two\nHead of the East Fixture Laboratory\n")
+    files = {
+        "A-1": ("exhibits/letters/expert-north.txt", "Letter of Recommendation\n\nDecember 1, 2026\n\nI have never "
+                "worked with the Beneficiary.\n\n/s/ Signer One\nProfessor of Robotics, North Fixture Institute\n"),
+        "A-2": (a2_rel, a2_text),
+        "B-2": ("exhibits/letters/cv-two.txt", "Curriculum Vitae\n\nSigner Two\nHead of the East Fixture Laboratory\n"),
+        "C-1": ("exhibits/third-party/article-2021.txt", "Journal of Fixture Robotics, 2021\n\nA Fixture Gripper\n\n"
+                "Authors: Ada Testperson and Signer Two\n\nAbstract. A gripper that grasps thin sheets.\n"),
+    }
+    for eid, (rel_, text) in files.items():
+        w(rel_, text)
+        must(["evidence", "add", os.path.join(m, rel_), "--origin", "client", "--exhibit", eid, "--apply"])
+    w("case/petition.md", "# Petition\n\nThe gripper is used widely (Exhibit A-1).\n\nExhibit list\n\n"
+      "Exhibit A-1: Letter of recommendation from Signer One\nExhibit A-2: Letter of support from Signer Two\n"
+      "Exhibit A-5: Letter of support from the East Fixture Laboratory\n")
+    must(["facts", "add", "--exhibit", "C-1", "--from", "Authors: Ada Testperson", "--to", "Signer Two", "--apply"])
+    must(["letters", "add", "A-1", "--kind", "letter", "--name-from", "Signer One", "--by", "IS", "--apply"])
+    must(["letters", "add", "A-2", "--kind", "letter", "--name-from", "Signer Two", "--position-from", "Head of the East",
+          "--position-to", "Fixture Laboratory", "--relation-from", "I know the Beneficiary", "--date-from",
+          "November 20, 2026", "--cv", "B-2", "--by", "IS", "--apply"])
+    must(["letters", "tie", "A-2", "--fact", "F-001", "--kind", "co-author", "--by", "IS", "--apply"])
+    reg = os.path.join(m, LR.REGISTER)
+    outs = []
+    STALE_WORDS = ("the file changed since this statement", "changed since this tie", "changed since stated")
+
+    def go(*argv):
+        rc, out = run(["letters"] + list(argv) + D)
+        outs.append(out)
+        return rc, out
+
+    def block(out, eid):
+        return next((b for b in out.split("\n\n") if b.startswith(eid + " · ")), "")
+
+    def lines_of(event, eid):
+        return [n for n, ln in enumerate(io.open(reg, encoding="utf-8"), 1)
+                if ln.strip() and json.loads(ln).get("event") == event and json.loads(ln).get("exhibit") == eid]
+
+    def rows(out):
+        return {int(re.match(r"  line (\d+) ", ln).group(1)): ln for ln in out.splitlines()
+                if re.match(r"  line \d+ · ", ln)}
+
+    seq = [0]
+
+    def check():
+        seq[0] += 1
+        out_dir = os.path.join(m, "reports", "k380d2-%d" % seq[0])
+        rc, out = run(["check", "--out", out_dir] + D)
+        res = json.load(io.open(os.path.join(out_dir, "result.json"), encoding="utf-8"))
+        # the register's own line - the advisory index line names the wording comparison too, which reads the words
+        return rc, [ln for ln in out.splitlines() if "LETTERS REGISTER:" in ln], res.get("letters_register")
+
+    rc0, o0 = go()
+    rc1, o1 = go("A-2")
+    rc1s, o1s = go("show", "A-2")
+    ok("k380d2 nothing changed since stated: no changed-file or changed-fact line anywhere; `krokai letters A-2` prints "
+       "A-2's block exactly as the list does, no candidate list (A-5 is one) and no other entry - `show A-2` says the "
+       "same; all exit 0",
+       rc0 == 0 and rc1 == 0 and rc1s == 0 and not any(x in o0 + o1 for x in STALE_WORDS) and block(o1, "A-2")
+       and block(o1, "A-2") == block(o0, "A-2") and "Candidates not registered" in o0 and "A-5" in o0
+       and "Candidates not registered" not in o1 and "A-5" not in o1 and not block(o1, "A-1") and o1 == o1s, (o0, o1))
+    rch, oh = go("A-2", "--history")
+    rch2, oh2 = go("--history", "A-2")
+    rch3, oh3 = go("show", "A-2", "--history")
+    ok("k380d2 `krokai letters A-2 --history`, `krokai letters --history A-2` and `krokai letters show A-2 --history` "
+       "print the same view and its history (exit 0)",
+       rch == rch2 == rch3 == 0 and oh == oh2 == oh3 and "History - every line about A-2" in oh, (oh, oh2, oh3))
+    rcu, ou = go("A-77")
+    rcz, oz = go("show", "zzz")
+    rc5, o5 = go("A-5")
+    rcw, ow = go("--history", "add", "A-2", "--kind", "letter", "--by", "IS")
+    ok("k380d2 an id nothing names exits 2 («no entry»), a word that is no id exits 2, a candidate nobody registered says "
+       "so with where it is named and how to register it (exit 0, no candidate list), and --history beside a command "
+       "that writes is refused (exit 2)",
+       rcu == 2 and "no entry A-77" in ou and rcz == 2 and "is not an exhibit id" in oz and rc5 == 0
+       and "A-5 · not registered - captioned as a letter in" in o5 and "petition.md" in o5
+       and "krokai letters add A-5 --kind <kind>" in o5 and "Candidates not registered" not in o5
+       and rcw == 2 and "--history goes with" in ow, (ou, oz, o5, ow))
+    must(["letters", "add", "A-2", "--relation-from", "I know the Beneficiary", "--relation-to", "conference.", "--by",
+          "KT", "--apply"])
+    rel1, rel2 = lines_of("relation", "A-2")
+    rc3, o3 = go("A-2", "--history")
+    h3 = rows(o3)
+    mine = {n for n, ln in enumerate(io.open(reg, encoding="utf-8"), 1)
+            if ln.strip() and json.loads(ln).get("exhibit") == "A-2"}
+    ok("k380d2 a correction keeps its history: `--history` numbers every line about A-2 and no other - the first "
+       "relation «superseded by line N» (the correction), the correction «holds», each with who stated it - and the "
+       "entry shows the corrected words",
+       rc3 == 0 and set(h3) == mine and h3.get(rel1, "").endswith("superseded by line %d" % rel2)
+       and h3.get(rel2, "").endswith("holds") and "by IS at " in h3.get(rel1, "") and "by KT at " in h3.get(rel2, "")
+       and "«I know the Beneficiary from a 2021 conference.»" in block(o3, "A-2"), (rel1, rel2, o3))
+    before = check()
+    w(a2_rel, a2_text.replace("I know the Beneficiary from a 2021 conference.",
+                              "I met the Beneficiary at a 2021 conference."))
+    rc4, o4 = go()
+    s_line, d_line = lines_of("signer", "A-2")[0], lines_of("date", "A-2")[0]
+    st = [ln for ln in block(o4, "A-2").splitlines() if "the file changed since this statement" in ln]
+    ok("k380d2 a letter's file rewritten after its statements: each CURRENT statement is named with its own line - the "
+       "name and the position (their words still stand), the corrected relation (its words no longer stand), the date - "
+       "never the superseded relation line; A-1 reads nothing; the exit code stays 0",
+       rc4 == 0 and len(st) == 3
+       and any(LR.STALE % s_line in ln and "the name and the position" in ln and "their words still stand in it" in ln
+               for ln in st)
+       and any(LR.STALE % rel2 in ln and "its words no longer stand in it" in ln for ln in st)
+       and any(LR.STALE % d_line in ln and "its words still stand in it" in ln for ln in st)
+       and not any(LR.STALE % rel1 in ln for ln in o4.splitlines())
+       and not any("the file changed since" in ln for ln in block(o4, "A-1").splitlines())
+       and "changed since stated: 3 statement(s) whose file changed, 0 tie(s) whose fact changed" in o4, o4)
+    after = check()
+    ok("k380d2 a changed file leaves `check` as it was: the LETTERS REGISTER line, result.json «letters_register» and the "
+       "exit code are the same before and after (the wording comparison reads the file's new words - its own business)",
+       before == after and len(before[1]) == 1, (before, after))
+    cfg = cfg_load(m)
+    bank_p = cfg.abs(cfg["fact_bank"])
+    t = io.open(bank_p, encoding="utf-8").read()
+    t2 = "\n".join(ln.replace("Ada Testperson", "A. Testperson") if ln.startswith(">") else ln for ln in t.split("\n"))
+    io.open(bank_p, "w", encoding="utf-8", newline="\n").write(t2)
+    tie1 = lines_of("tie", "A-2")[0]
+    rc6, o6 = go("A-2")
+    ok("k380d2 a tie whose fact's words changed in the bank is named with the tie's line and its words then, with the "
+       "command that restates it; the exit code stays 0",
+       t2 != t and rc6 == 0 and LR.STALE_TIE % ("F-001", tie1) in o6
+       and "its words then «Authors: Ada Testperson and Signer Two»" in o6
+       and "krokai letters tie A-2 --signer 1 --fact F-001 --kind co-author --by <who> --apply" in o6
+       and "1 tie(s) whose fact changed" in o6, o6)
+    rc6b, o6b = go("tie", "A-2", "--fact", "F-001", "--kind", "co-author", "--by", "KT", "--apply")
+    tie2 = lines_of("tie", "A-2")[-1]
+    rc6c, o6c = go("A-2", "--history")
+    h6 = rows(o6c)
+    ok("k380d2 restating the tie on the fact as it is now clears its line; the history keeps the first tie, superseded "
+       "by the restatement",
+       rc6b == 0 and tie2 != tie1 and rc6c == 0 and "changed since this tie" not in o6c
+       and h6.get(tie1, "").endswith("superseded by line %d" % tie2) and h6.get(tie2, "").endswith("holds"),
+       (o6b, o6c))
+    must(["letters", "exclude", "A-1", "--why", "a recommendation the team drafted", "--by", "IS", "--apply"])
+    rce, oe = go("A-1")
+    ok("k380d2 an excluded entry read alone shows its block, the exclusion with who stated it and why, and the caption "
+       "that still names it (exit 0)",
+       rce == 0 and block(oe, "A-1") and "excluded - not a support statement, as stated by IS" in oe
+       and "«a recommendation the team drafted»" in oe and "still named: captioned as a letter in" in oe, oe)
+    with io.open(reg, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write("{not json\n")
+        fh.write(json.dumps({"event": "cv", "exhibit": "A-9", "signer": 1, "cv": "none-expected", "by": "IS",
+                             "at": "2026-12-22T00:00:00Z"}) + "\n")
+    nlines = sum(1 for ln in io.open(reg, encoding="utf-8") if ln.strip())
+    rcd, od = go("--history")
+    hd = rows(od)
+    rc9, o9 = go("A-9")
+    rc0b, _o0b = go()
+    ok("k380d2 `krokai letters --history` numbers every line of the register - the header, a line it cannot read with "
+       "its reason, a statement no `letter` line registers («not taken») - and exits 1; `krokai letters A-9` names that "
+       "line and counts the other; the list exits 1 too",
+       rcd == 1 and sorted(hd) == list(range(1, nlines + 1)) and hd[1] == "  line 1 · the register's header"
+       and hd[nlines - 1].startswith("  line %d · 🔴 cannot be read: not a JSON line" % (nlines - 1))
+       and hd[nlines].startswith("  line %d · A-9 · signer 1: CV none-expected" % nlines)
+       and "not taken: cv A-9: no `letter` line registers A-9 before it" in hd[nlines]
+       and rc9 == 1 and "A-9 · not registered" in o9 and "  line %d: cv A-9" % nlines in o9
+       and "1 other line(s) of the register cannot be read" in o9 and rc0b == 1, (od, o9))
+    gen = "\n".join(outs) + LR.STALE + LR.STALE_TIE
+    bare = re.sub(r"«[^«»]*»", "«»", gen).lower()
+    bad = [x for x in ("independent", "biased", "conflict", "credible", "genuine", "authentic", "faked") if x in bare]
+    ok("k380d2 krokai's own words in the view, the history and the changed-file lines never say what a statement is "
+       "worth: none of independent, biased, conflict, credible, genuine, authentic, faked outside the quoted words",
+       not bad, bad)
+
+
 def suite_k378g_fact_suffix(tmp):
     """K378g (2026-12-22, design K378b D13): a fact sliced from a translation names - in `check`'s REPORT.md and
     result.json, `petition status` / `petition map` and `card` - its original, its certificate's RECORD state and what a
@@ -38647,6 +38856,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380c_letters_register(tmp)
         suite_k380c2_letters_check(tmp)
         suite_k380d_letters_ties(tmp)
+        suite_k380d2_letters_staleness(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

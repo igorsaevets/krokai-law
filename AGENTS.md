@@ -225,7 +225,7 @@ card [--json] [--field <id>] [--forms <dir>]
                            source or an answer to make a line go - slice a document or ask
                            the client. A difference never moves the exit; 1 = a binding to
                            fix, 2 = nothing to compare
-letters [add|exclude|include|tie] <id>
+letters [add|exclude|include|tie|show] <id>
                            the support-letters register (.krokai/letters.jsonl): what a
                            PERSON states about each letter - `add <id> --kind <kind>`
                            registers it; --name-from/--to, --position-from/--to,
@@ -253,7 +253,16 @@ letters [add|exclude|include|tie] <id>
                            another registered letter's signer, the casefile «beneficiary»
                            in that signer's CV - each naming what it searched, each ending
                            «a name match - read both»; a lead is never a tie, «no tie
-                           stated» is no verdict; a tie whose fact left the bank -> exit 1
+                           stated» is no verdict; a tie whose fact left the bank -> exit 1.
+                           `letters <id>` (= `show <id>`): one entry alone - its signers,
+                           ties and leads, no candidate list; --history: every line of
+                           the register (or of one entry), numbered, who stated it and
+                           when, «holds» or «superseded by line N», a damaged line named.
+                           A CURRENT statement whose file changed since reads «the file
+                           changed since this statement (line N) - re-check the slice»
+                           (whether its words still stand in the file), a tie whose fact
+                           changed «F-002 changed since this tie (line N)» - slice it
+                           again or restate it; a changed file is never the exit code
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

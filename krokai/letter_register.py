@@ -32,6 +32,15 @@ in a banked fact's slice, in another registered letter's name, and the casefile 
 for that signer - each lead names what was searched, so «none» reads against its search, and ends «a name match - read
 both». A signer with no tie stated reads «no tie stated» - never a word about what that means.
 
+Staleness and history (K380d2, design D2, D9): each CURRENT statement - the folded one, never the history - is compared
+with the disk: a slice whose file's bytes differ from the sha256 it stored reads «the file changed since this statement
+(line N) - re-check the slice», with whether its words still stand in the file's text now; a tie whose fact's words (or
+exhibit) in the bank differ from those it stored reads «F-002 changed since this tie (line N) - re-check the tie». A
+changed file is still held, so neither moves the exit code (D9: 1 only for a broken register). `krokai letters <id>`
+(`show <id>`) prints one entry - its block, ties, leads and changed files, no candidate list; `--history` prints every
+line of the register (or of one entry) with its number, who stated it and when, and whether it still holds or which line
+superseded it - a line krokai cannot read is named with its reason.
+
 The register is the team's work-product record: nothing in it is filed, and nothing in it decides anything. It holds
 third parties' names as the letters print them - local, like the evidence record. It cannot see: what a letter's words
 are worth, whether a tie or a lead matters (krokai sets them side by side; a person decides what they mean), a name
@@ -70,6 +79,10 @@ PRESENCE = ("presence, never adequacy - krokai lists what a person recorded; wha
             "decision")
 STANDING = ("Each line is a person's statement or the letter's own words, sliced from its file; krokai never contacts a "
             "signer and never decides who wrote a letter or what it shows.")
+# K380d2 (design D2): a current statement whose file - or a tie whose fact - changed after it was made, named on its own
+# line; never the exit code (D9: a changed file is still held)
+STALE = "the file changed since this statement (line %d) - re-check the slice"
+STALE_TIE = "%s changed since this tie (line %d) - re-check the tie"
 SLICE_WARN = {"name": 80, "position": 240, "relation": 600, "date": 40}
 _SHA = re.compile(r"[0-9a-f]{64}")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -718,7 +731,7 @@ def _lead_ctx(cfg, entries, regs, files_of):
             if isinstance(sig.get("name"), dict):
                 names[(eid, n)] = sig["name"]["text"]
     return {"bank": bank, "ftoks": {f: _tokens(e.get("slice")) for f, e in bank.items()},
-            "bene": beneficiary_names(cfg), "names": names, "files_of": files_of, "texts": {}}
+            "bene": beneficiary_names(cfg), "names": names, "files_of": files_of, "texts": {}, "now": {}}
 
 
 def _cv_texts(cfg, ctx, cvid):
@@ -736,9 +749,26 @@ def _signer_name(s):
     return sig["name"]["text"] if isinstance(sig.get("name"), dict) else ""
 
 
+def _ws(s):
+    return " ".join((s or "").split())
+
+
+def _fact_changed(ev, f):
+    """What of a tie's fact differs from what the tie stored when it was stated (K380d2) - "" when nothing does, or when
+    the line stored nothing to compare (a line written by hand)."""
+    what = []
+    if "fact_words" in ev and _ws(ev["fact_words"]) != _ws(f.get("slice")):
+        what.append("its words then %s, now as above" % _say_slice(_short(ev["fact_words"])))
+    then = (ev.get("fact_exhibit") or "").strip()
+    if then and then != (f.get("exhibit") or "").strip():
+        what.append("its exhibit then %s, now %s" % (then, (f.get("exhibit") or "?").strip()))
+    return "; ".join(what)
+
+
 def _tie_lines(v, n, ctx):
-    """The ties a person stated for signer n - each with its fact as the bank holds it now; withdrawn ones named."""
-    out, broken = [], 0
+    """(lines, broken, stale): the ties a person stated for signer n - each with its fact as the bank holds it now;
+    withdrawn ones named; a tie whose fact changed since it was stated named with its line (K380d2)."""
+    out, broken, stale = [], 0, 0
     for (sn, fid, kind), ev in sorted(v["ties"].items(), key=lambda kv: kv[1]["_line"]):
         if sn != n:
             continue
@@ -754,9 +784,16 @@ def _tie_lines(v, n, ctx):
         out.append("    tie stated by the team: %s%s · %s (%s) %s - stated by %s" % (
             kind, _tie_note(ev), fid, (f.get("exhibit") or "?").strip(), _say_slice(_short(f.get("slice"))),
             _stated(ev)))
+        what = _fact_changed(ev, f)
+        if what:
+            stale += 1
+            out.append("    🟡 %s: %s; restate it (`krokai letters tie %s --signer %d --fact %s --kind %s%s --by <who> "
+                       "--apply`) or withdraw it (--withdraw --why)" % (
+                           STALE_TIE % (fid, ev["_line"]), what, v["exhibit"], sn, fid, kind,
+                           "".join(' --%s "%s"' % (k, ev[k]) for k in ("words", "when") if (ev.get(k) or "").strip())))
     if not any(not ln.startswith("    tie withdrawn") for ln in out):
         out.insert(0, "    ties: %s" % NO_TIE)
-    return out, broken
+    return out, broken, stale
 
 
 def _lead_lines(cfg, eid, n, s, ctx, cap=10):
@@ -859,11 +896,139 @@ def _cv_line(cfg, s, ctx):
                                          _stated(ev), own)
 
 
+def _file_now(cfg, ctx, rel):
+    """{sha, path, text, why} of a sliced file as it is now - read once per run; None when the file is gone."""
+    cache = ctx["now"]
+    if rel not in cache:
+        p = cfg.abs(rel)
+        if os.path.isfile(p):
+            from .facts import _sha
+            cache[rel] = {"sha": _sha(p), "path": p, "text": None, "why": ""}
+        else:
+            cache[rel] = None
+    return cache[rel]
+
+
+def _stale_lines(cfg, ctx, held):
+    """held: [(label, statement, slice)] of CURRENT statements - one 🟡 line per statement whose file's bytes differ
+    from the sha256 it stored (K380d2): its line, the file, the two hashes, and whether the words sliced still stand in
+    the file's text now (mechanical: the same text krokai slices from). A file that is gone is the block's own 🔴 line."""
+    groups = {}
+    for label, ev, sl in held:
+        if ev and isinstance(sl, dict) and isinstance(sl.get("file"), str):
+            groups.setdefault((ev["_line"], sl["file"], sl.get("sha256") or ""), []).append((label, sl))
+    out = []
+    for (line, rel, sha), items in sorted(groups.items()):
+        now = _file_now(cfg, ctx, rel)
+        if now is None or now["sha"] == sha:
+            continue
+        if now["text"] is None:
+            text, why = _text_of(cfg, now["path"])
+            now["text"], now["why"] = _ws(text), why or "no text"
+        if not now["text"]:
+            words = "it holds no text krokai reads now (%s)" % now["why"]
+        else:
+            stand = [lb for lb, sl in items if _ws(sl.get("text")) in now["text"]]
+            if len(items) == 1:
+                words = "its words %s in it" % ("still stand" if stand else "no longer stand")
+            elif len(stand) == len(items):
+                words = "their words still stand in it"
+            elif not stand:
+                words = "their words no longer stand in it"
+            else:
+                words = "%s still stand in it, %s no longer" % (
+                    " and ".join("the %s's words" % lb for lb in stand),
+                    " and ".join("the %s's" % lb for lb, _sl in items if lb not in stand))
+        out.append("    🟡 %s: %s, from %s (sha256 %s then, %s now) - %s" % (
+            STALE % line, " and ".join("the %s" % lb for lb, _sl in items), rel, sha[:12], now["sha"][:12], words))
+    return out
+
+
+def _view_ctx(cfg, entries, regs, also=()):
+    """(files of each exhibit, the leads' context) - what an entry's block reads, once per run."""
+    from .exhibit_quote import exhibit_files
+    ids = sorted(set(regs) | set(also) | {s["cv"]["cv"] for v in entries.values() for s in v["signers"].values()
+                                          if s.get("cv") and s["cv"]["cv"] not in CV_WORDS}, key=_idkey)
+    files_of = exhibit_files(cfg, ids) if ids else {}
+    return files_of, _lead_ctx(cfg, entries, regs, files_of)
+
+
+def _entry_block(cfg, eid, v, ctx, files_of, printer):
+    """One entry's block - the list's and the one-entry view's (K380d2): {gone, broken, stale, stale_ties}."""
+    res = {"gone": [], "broken": 0, "stale": 0, "stale_ties": 0}
+
+    def stale(held):
+        for ln in _stale_lines(cfg, ctx, held):
+            res["stale"] += 1
+            printer(ln)
+
+    printer("")
+    printer("%s · %s · registered by %s" % (eid, v["kind"]["kind"], _stated(v["kind"])))
+    nums = sorted(set(v["signers"]) | {k[0] for k in v["ties"]})
+    if not nums:
+        printer("  signer: not recorded")
+    for n in nums:
+        s = v["signers"].get(n) or {}
+        sig = s.get("signature")
+        if sig is None:
+            name = "name not recorded"
+        elif sig.get("no_signature"):
+            name = "no signature block found, as stated by %s" % _stated(sig)
+        else:
+            name = "name %s" % _say_slice(sig["name"]["text"])
+        pos = " · position %s" % _say_slice(s["position"]["position"]["text"]) if s.get("position") else ""
+        printer("  signer %d · %s%s" % (n, name, pos))
+        stale([("name", sig, (sig or {}).get("name")),
+               ("position", s.get("position"), (s.get("position") or {}).get("position"))])
+        if s.get("relation"):
+            printer("    the letter's words on its writer's relation: %s" % _say_slice(s["relation"]["words"]["text"]))
+        else:
+            printer("    the letter's words on its writer's relation: not recorded")
+        stale([("relation", s.get("relation"), (s.get("relation") or {}).get("words"))])
+        printer("    " + _cv_line(cfg, s, ctx))
+        tl, nb, ns = _tie_lines(v, n, ctx)
+        res["broken"] += nb
+        res["stale_ties"] += ns
+        for ln in tl + _lead_lines(cfg, eid, n, s, ctx):
+            printer(ln)
+    d = v["date"]
+    if d is None:
+        printer("  date: not recorded")
+    elif "date" in d:
+        printer("  date: %s - the date the letter prints" % _say_slice(d["date"]["text"]))
+        stale([("date", d, d["date"])])
+    elif d.get("no_date"):
+        printer("  date: no date found, as stated by %s" % _stated(d))
+    else:
+        printer("  date: %s - typed by %s, resting on that person's word (no slice)" % (d["day"], _stated(d)))
+    if res["stale"]:
+        printer("  🟡 a person re-reads each changed file and slices the statement again (`krokai letters add %s --signer "
+                "N --name-from <words> ... --by <who> --apply`); the earlier line stays as its history (`krokai letters "
+                "%s --history`)" % (eid, eid))
+    sliced = sorted({sl["file"] for sl in _slices(v)})
+    for f in sliced:
+        if not os.path.isfile(cfg.abs(f)):
+            res["gone"].append((eid, f))
+            printer("  🔴 sliced from %s - the file is gone" % f)
+    if sliced:
+        printer("  sliced from %s" % ", ".join(sliced))
+    for ln in placeholder_lines(cfg, files_of.get(eid) or []):
+        printer(ln)
+    return res
+
+
+def _stale_summary(stale, ties):
+    """One line after the entries when anything changed since it was stated (K380d2) - never the exit code."""
+    return ("🟡 changed since stated: %d statement(s) whose file changed, %d tie(s) whose fact changed - each named in its "
+            "entry; re-check them (a changed file is still held: never the exit code)" % (stale, ties))
+
+
 def listing(cfg, docs, printer=print):
     """`krokai letters` - the register: the presence banner, the counts, one block per entry, the candidates no person
     registered, the exclusions (and a caption that still names one), the lines krokai could not read; per signer the
-    ties a person stated and the name leads krokai found (K380d). Exit 0 once it ran, 1 when the register holds a line it
-    cannot read, a slice whose file is gone or a tie whose fact the bank no longer holds."""
+    ties a person stated and the name leads krokai found (K380d); a statement whose file - or a tie whose fact - changed
+    since it was stated (K380d2). Exit 0 once it ran, 1 when the register holds a line it cannot read, a slice whose
+    file is gone or a tie whose fact the bank no longer holds - a changed file is no such line."""
     entries, problems, exists = load(cfg.root)
     cands = candidates(cfg, docs)
     regs = registered(entries)
@@ -873,57 +1038,14 @@ def listing(cfg, docs, printer=print):
     printer(PRESENCE)
     printer("registered %d · candidates not registered %d · excluded %d%s" % (
         len(regs), len(open_), len(excl), "" if exists else " - no register yet"))
-    from .exhibit_quote import exhibit_files
-    ids = sorted(set(regs) | {s["cv"]["cv"] for v in entries.values() for s in v["signers"].values()
-                              if s.get("cv") and s["cv"]["cv"] not in CV_WORDS}, key=_idkey)
-    files_of = exhibit_files(cfg, ids) if ids else {}
-    ctx = _lead_ctx(cfg, entries, regs, files_of)
-    gone, broken = [], 0
+    files_of, ctx = _view_ctx(cfg, entries, regs)
+    gone, broken, stale, stale_ties = [], 0, 0, 0
     for eid in regs[:CAP]:
-        v = entries[eid]
-        printer("")
-        printer("%s · %s · registered by %s" % (eid, v["kind"]["kind"], _stated(v["kind"])))
-        nums = sorted(set(v["signers"]) | {k[0] for k in v["ties"]})
-        if not nums:
-            printer("  signer: not recorded")
-        for n in nums:
-            s = v["signers"].get(n) or {}
-            sig = s.get("signature")
-            if sig is None:
-                name = "name not recorded"
-            elif sig.get("no_signature"):
-                name = "no signature block found, as stated by %s" % _stated(sig)
-            else:
-                name = "name %s" % _say_slice(sig["name"]["text"])
-            pos = " · position %s" % _say_slice(s["position"]["position"]["text"]) if s.get("position") else ""
-            printer("  signer %d · %s%s" % (n, name, pos))
-            if s.get("relation"):
-                printer("    the letter's words on its writer's relation: %s" % _say_slice(s["relation"]["words"]["text"]))
-            else:
-                printer("    the letter's words on its writer's relation: not recorded")
-            printer("    " + _cv_line(cfg, s, ctx))
-            tl, nb = _tie_lines(v, n, ctx)
-            broken += nb
-            for ln in tl + _lead_lines(cfg, eid, n, s, ctx):
-                printer(ln)
-        d = v["date"]
-        if d is None:
-            printer("  date: not recorded")
-        elif "date" in d:
-            printer("  date: %s - the date the letter prints" % _say_slice(d["date"]["text"]))
-        elif d.get("no_date"):
-            printer("  date: no date found, as stated by %s" % _stated(d))
-        else:
-            printer("  date: %s - typed by %s, resting on that person's word (no slice)" % (d["day"], _stated(d)))
-        sliced = sorted({sl["file"] for sl in _slices(v)})
-        for f in sliced:
-            if not os.path.isfile(cfg.abs(f)):
-                gone.append((eid, f))
-                printer("  🔴 sliced from %s - the file is gone" % f)
-        if sliced:
-            printer("  sliced from %s" % ", ".join(sliced))
-        for ln in placeholder_lines(cfg, files_of.get(eid) or []):
-            printer(ln)
+        res = _entry_block(cfg, eid, entries[eid], ctx, files_of, printer)
+        gone += res["gone"]
+        broken += res["broken"]
+        stale += res["stale"]
+        stale_ties += res["stale_ties"]
     if len(regs) > CAP:
         printer("… and %d more registered (the register holds all)" % (len(regs) - CAP))
     if open_:
@@ -946,11 +1068,275 @@ def listing(cfg, docs, printer=print):
         printer("🔴 Lines krokai cannot read - repair each (the statements around them stay readable):")
         for n, why in problems[:CAP]:
             printer("  line %d: %s" % (n, why))
+    if stale or stale_ties:
+        printer("")
+        printer(_stale_summary(stale, stale_ties))
     printer("")
     printer(STANDING)
     if regs:
         printer(SIDE_BY_SIDE)
     return 1 if problems or gone or broken else 0
+
+
+# ---------------------------------------------------------------------------------------------- one entry, the history
+# 🔴 K380d2 (design K380b D2, D9, 2026-12-22): the list showed every letter and the register kept every statement, but
+# one letter could not be read alone (D9 «without tier A prose» - LX-U5: a signer may ask to see what was recorded about
+# the letter they sign), and who stated what, when and in which order existed only as raw JSON lines.
+def _raw_lines(root):
+    """[(line number, text)] of the register file, blank lines left out - numbered as `read` numbers them."""
+    with io.open(register_path(root), encoding="utf-8-sig", errors="replace") as fh:
+        return [(n, ln.rstrip("\r\n")) for n, ln in enumerate(fh, 1) if ln.strip()]
+
+
+def _raw_exhibit(raw):
+    """The exhibit a raw line names, read as JSON when it can be - "" otherwise."""
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return ""
+    return d["exhibit"] if isinstance(d, dict) and isinstance(d.get("exhibit"), str) else ""
+
+
+def _keys(ev):
+    """What a statement states, in `fold`'s own keys - --history's «holds» / «superseded by line N»."""
+    k, n = ev["event"], ev.get("signer")
+    if k == "letter":
+        return [("kind",)]
+    if k == "signer":
+        return ([("signature", n)] if ev.get("no_signature") is True or "name" in ev else []) + \
+            ([("position", n)] if "position" in ev else [])
+    if k in ("relation", "cv"):
+        return [(k, n)]
+    if k == "date":
+        return [("date",)]
+    if k in ("exclude", "include"):
+        return [("excluded",)]
+    if k == "tie":
+        return [("tie", n, ev["fact"], ev["kind"])]
+    return []
+
+
+KEY_WORDS = {"kind": "the kind", "signature": "the name", "position": "the position", "relation": "the relation",
+             "cv": "the CV", "date": "the date", "excluded": "the exclusion", "tie": "the tie"}
+
+
+def _holders(v, by_line):
+    """{(exhibit, key): the line that holds it now} - read off the folded entry, so --history says what `fold` holds."""
+    eid, out = v["exhibit"], {}
+
+    def put(key, ev):
+        if ev:
+            out[(eid,) + key] = ev["_line"]
+
+    put(("kind",), v["kind"])
+    for n, s in v["signers"].items():
+        for f in ("signature", "position", "relation", "cv"):
+            put((f, n), s.get(f))
+    put(("date",), v["date"])
+    if v["excluded"]:
+        put(("excluded",), v["excluded"])
+    else:
+        inc = [ln for ln in v["lines"] if by_line[ln]["event"] == "include"]
+        if inc:
+            out[(eid, "excluded")] = max(inc)
+    for (n, f, k), ev in v["ties"].items():
+        put(("tie", n, f, k), ev)
+    return out
+
+
+def _from(ev, fields):
+    seen = []
+    for f in fields:
+        sl = ev.get(f)
+        if isinstance(sl, dict) and (sl.get("file"), (sl.get("sha256") or "")[:12]) not in seen:
+            seen.append((sl.get("file"), (sl.get("sha256") or "")[:12]))
+    return "".join(" · from %s (sha256 %s)" % fs for fs in seen)
+
+
+def _summary(ev):
+    """One statement in words - the history's line body."""
+    k, n = ev["event"], ev.get("signer")
+
+    def sl(x):
+        return _say_slice(_short((x or {}).get("text"), 80))
+
+    if k == "letter":
+        return "registered as %s" % ev["kind"]
+    if k == "signer":
+        parts = (["no signature block found"] if ev.get("no_signature") is True else []) + \
+            ["%s %s" % (f, sl(ev[f])) for f in ("name", "position") if isinstance(ev.get(f), dict)]
+        return "signer %d: %s%s" % (n, " · ".join(parts), _from(ev, ("name", "position")))
+    if k == "relation":
+        return "signer %d: the letter's words on its writer's relation %s%s" % (n, sl(ev["words"]), _from(ev, ("words",)))
+    if k == "cv":
+        return "signer %d: CV %s" % (n, ev["cv"])
+    if k == "date":
+        if "date" in ev:
+            return "date: %s - the date the letter prints%s" % (sl(ev["date"]), _from(ev, ("date",)))
+        if ev.get("no_date") is True:
+            return "date: no date found"
+        return "date: %s typed (no slice)" % ev["day"]
+    if k == "exclude":
+        return "excluded - not a support statement: «%s»" % ev["why"]
+    if k == "include":
+        return "the exclusion taken back"
+    if ev.get("withdrawn") is True:
+        return "signer %d: tie %s on %s withdrawn: «%s»" % (n, ev["kind"], ev["fact"], ev["why"])
+    fw = ev.get("fact_words")
+    return "signer %d: tie %s%s on %s (%s)%s" % (n, ev["kind"], _tie_note(ev), ev["fact"], ev.get("fact_exhibit") or "?",
+                                                " " + _say_slice(_short(fw)) if fw else "")
+
+
+def _status(ev, holders):
+    """«holds», «superseded by line N», or - a signer line that stated two things - which part holds."""
+    keys = _keys(ev)
+    held = [k for k in keys if holders.get((ev["exhibit"],) + k) == ev["_line"]]
+    later = sorted({holders[(ev["exhibit"],) + k] for k in keys if k not in held and (ev["exhibit"],) + k in holders})
+    by = ("superseded by line %s" % ", ".join(str(x) for x in later)) if later else "superseded"
+    if len(held) == len(keys):
+        return "holds"
+    if not held:
+        return by
+    return "%s holds; %s is %s" % (" and ".join(KEY_WORDS[k[0]] for k in held),
+                                " and ".join(KEY_WORDS[k[0]] for k in keys if k not in held), by)
+
+
+def _history_lines(root, events, rproblems, fproblems, entries, eid=None):
+    """(lines, unread lines left out): every line of the register - or of exhibit `eid` - in file order: its number,
+    the exhibit, what it states, who stated it and when, and whether it holds now or which line superseded it; a line
+    krokai cannot read with its reason and its first characters."""
+    from .exhibit_check import id_of
+    by_line = {ev["_line"]: ev for ev in events or ()}
+    bad, untaken = dict(rproblems), dict(fproblems)
+    holders = {}
+    for v in entries.values():
+        holders.update(_holders(v, by_line))
+    out, left = [], 0
+    for n, raw in _raw_lines(root):
+        ev = by_line.get(n)
+        if eid is not None:
+            ex = ev["exhibit"] if ev else _raw_exhibit(raw)
+            if not ex or id_of(ex) != eid:
+                left += 1 if n in bad else 0
+                continue
+        if n in bad:
+            out.append("  line %d · 🔴 cannot be read: %s - %s" % (n, bad[n], _say_slice(_short(raw, 100))))
+        elif ev is None:
+            out.append("  line %d · the register's header" % n)
+        else:
+            out.append("  line %d · %s · %s · by %s at %s · %s" % (
+                n, ev["exhibit"], _summary(ev), ev["by"], ev.get("at") or "?",
+                ("not taken: %s" % untaken[n]) if n in untaken else _status(ev, holders)))
+    return out, left
+
+
+def _broken(cfg, entries):
+    """(files gone, ties on a fact the bank lost) over the registered entries - `history`'s exit, as `listing`'s."""
+    from .factbank import read_bank
+    bank = (read_bank(cfg.abs(cfg["fact_bank"])) if cfg["fact_bank"] else None) or {}
+    regs = registered(entries)
+    gone = {sl["file"] for e in regs for sl in _slices(entries[e]) if not os.path.isfile(cfg.abs(sl["file"]))}
+    ties = sum(1 for e in regs for (_n, f, _k), ev in entries[e]["ties"].items()
+               if ev.get("withdrawn") is not True and f not in bank)
+    return len(gone), ties
+
+
+def history(cfg, printer=print):
+    """`krokai letters --history` (K380d2) - every line of the register in the order written, numbered, with who stated
+    it, when, and whether it holds now. Exit 1 when a line cannot be read, a sliced file is gone or a tie's fact left the
+    bank (`krokai letters` names each), else 0."""
+    events, rproblems = read(cfg.root)
+    printer("krokai letters --history - every line of the support-letters register (%s)" % REGISTER.replace(os.sep, "/"))
+    printer(PRESENCE)
+    if events is None:
+        printer("no register yet - nothing to show.")
+        return 0
+    entries, fproblems = fold(events)
+    printer("")
+    printer("History - every line in the order written; the last statement per letter, signer and field holds:")
+    lines, _left = _history_lines(cfg.root, events, rproblems, fproblems, entries)
+    for ln in lines:
+        printer(ln)
+    gone, ties = _broken(cfg, entries)
+    if gone or ties:
+        printer("")
+        printer("🔴 %d sliced file(s) gone, %d tie(s) on a fact the bank no longer holds - `krokai letters` names each"
+                % (gone, ties))
+    printer("")
+    printer(STANDING)
+    return 1 if rproblems or fproblems or gone or ties else 0
+
+
+def show(cfg, docs, exhibit, with_history=False, printer=print):
+    """`krokai letters <id>` / `krokai letters show <id>` (K380d2) - one entry: its block with its ties, leads and
+    changed files, never the candidate list; --history adds every line about it. Exit 0 once it ran; 1 when the register
+    holds a line krokai cannot read, or this entry a slice whose file is gone or a tie whose fact the bank lost; 2 for an
+    id krokai cannot read, or one the register does not hold and nothing names as a letter."""
+    from .exhibit_check import id_of
+    eid = id_of(exhibit or "")
+    if not eid:
+        printer("🔴 «%s» is not an exhibit id krokai reads (a series letter and a number: A-4, B-12)." % exhibit)
+        return 2
+    events, rproblems = read(cfg.root)
+    entries, fproblems = fold(events)
+    problems = rproblems + fproblems
+    v = entries.get(eid)
+    cands = candidates(cfg, docs)
+    if not v and eid not in cands:
+        printer("🔴 no entry %s: the register does not hold it%s and no draft or fact names it as a letter - `krokai "
+                "letters` lists the entries." % (eid, "" if events is not None else " (no register yet)"))
+        return 2
+    printer("krokai letters %s - one entry of the support-letters register (%s)" % (eid, REGISTER.replace(os.sep, "/")))
+    printer(PRESENCE)
+    rc = 1 if problems else 0
+    registered_ = bool(v and v["kind"])
+    if registered_:
+        files_of, ctx = _view_ctx(cfg, entries, registered(entries), (eid,))
+        res = _entry_block(cfg, eid, v, ctx, files_of, printer)
+        if res["gone"] or res["broken"]:
+            rc = 1
+        if v["excluded"]:
+            printer("  excluded - not a support statement, as stated by %s: «%s»" % (
+                _stated(v["excluded"]), v["excluded"]["why"]))
+            if eid in cands:
+                printer("    🟡 still named: %s - the exclusion stands; read both" % "; ".join(cands[eid][:3]))
+        if res["stale"] or res["stale_ties"]:
+            printer("")
+            printer(_stale_summary(res["stale"], res["stale_ties"]))
+    elif v:
+        printer("")
+        printer("%s · not registered - the register holds line(s) about it that no `letter` line registers (named "
+                "below)" % eid)
+    else:
+        printer("")
+        printer("%s · not registered - %s; a person registers it (`krokai letters add %s --kind <kind> --by <who>`) or "
+                "excludes it (`krokai letters exclude %s --why \"...\" --by <who>`)" % (
+                    eid, "; ".join(cands[eid][:3]), eid, eid))
+    if problems:
+        raw = dict(_raw_lines(cfg.root))
+        mine = [(n, why) for n, why in problems if id_of(_raw_exhibit(raw.get(n, "")) or "") == eid]
+        if mine:
+            printer("")
+            printer("🔴 Lines about %s krokai cannot read - repair each (the statements around them stay readable):"
+                    % eid)
+            for n, why in mine[:CAP]:
+                printer("  line %d: %s" % (n, why))
+        if len(problems) > len(mine):
+            printer("")
+            printer("🔴 %d other line(s) of the register cannot be read - `krokai letters --history` names each"
+                    % (len(problems) - len(mine)))
+    if with_history and events is not None:
+        printer("")
+        printer("History - every line about %s in the order written; the last statement per signer and field holds:"
+                % eid)
+        lines, _left = _history_lines(cfg.root, events, rproblems, fproblems, entries, eid)
+        for ln in lines:
+            printer(ln)
+    printer("")
+    printer(STANDING)
+    if registered_:
+        printer(SIDE_BY_SIDE)
+    return rc
 
 
 def _slices(v):
