@@ -509,6 +509,56 @@ def close_reading_line(root):
             % (len(p2) - len(done), len(p2), len(done), tail, SHORT, bad))
 
 
+def after_check_line(root):
+    """`close` / `next` [9] (K405f, design K405b D15): the statements appended to the register after the last check
+    read it - its REPORT.md and (under filing) its SIGNER.md do not hold them. Counted by BYTES, never by the clock: the
+    check record keeps the register's size and sha256 as the check read it («register», `signer.seen_of`), and a line
+    past that prefix is «after» - an agent that records a read and runs a quick check in the same second would read
+    «after» by its time stamp. The register is never an input the record's own check compares (`checkrecord._stale`):
+    that would ask for a new check after every statement, and the new check would read it again (CX42). A plain line,
+    as `close_reading_line` (no 🟡, no backticks: never the gate, ALL CLEAR, the step's state or `who`); None when
+    nothing was appended, or the record keeps no figures (a check by an older krokai, or one that stopped)."""
+    from .checkrecord import load as last_check
+    rec, problem = last_check(root)
+    if problem or rec.get("state") != "done" or "register" not in rec:
+        return None
+    then = rec.get("register")
+    if isinstance(then, dict) and then.get("error"):
+        return None
+    p = register_path(root)
+    data = b""
+    if os.path.isfile(p):
+        with io.open(p, "rb") as fh:
+            data = fh.read()
+    page = (rec.get("decision") or {}).get("profile") == "filing"
+    held = "its REPORT.md%s %s not hold them" % (" and SIGNER.md" if page else "", "do" if page else "does")
+    again = "run krokai check for a %s that holds them" % ("page" if page else "report")
+    if isinstance(then, dict):
+        size = then.get("bytes")
+        if (not isinstance(size, int) or len(data) < size
+                or hashlib.sha256(data[:size]).hexdigest() != then.get("sha256")):
+            return ("decision register: its lines are not the %s the last check read (%s) - lines were changed or "
+                    "removed, not only added; %s; krokai decide --history reads every line"
+                    % (then.get("lines"), rec.get("at"), again))
+        data = data[size:]
+    late = 0
+    for raw in data.decode("utf-8", "replace").splitlines():
+        s = raw.strip().lstrip("﻿")
+        if not s:
+            continue
+        try:
+            ev = json.loads(s)
+        except ValueError:
+            ev = None
+        if isinstance(ev, dict) and "_doc" in ev and "event" not in ev:
+            continue                                                 # the header a first statement writes
+        late += 1
+    if not late:
+        return None
+    return ("decision register: %d line(s) recorded after the last check (%s) - %s; %s"
+            % (late, rec.get("at"), held, again))
+
+
 # --------------------------------------------------------------------------------------------------------- commands
 def _who(a, printer, did="decided"):
     """2 after naming what is wrong with --by / --typed-by, else 0."""

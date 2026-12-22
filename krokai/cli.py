@@ -440,6 +440,11 @@ def cmd_check(a):
         told = {"problem": "%s: %s" % (type(exc).__name__, exc)}
     if told is not None:
         res["decision_register"]["told"] = {"criteria": told}
+    # 🔴 K405f (design K405b D15): under the filing profile the signer's page stands beside REPORT.md - its path in the
+    # first block (written after the judge pass below, so a doubted read counts there too; `krokai/signer.py`)
+    from . import signer as signer_mod
+    if profile == "filing":
+        res["signer_page"] = vanished.rel_of(os.path.join(out, signer_mod.FILE), cfg.root)
     # 🔴 K351: the decision, what to do about each count and the advisory index FIRST - inside the first ~2 000
     # characters, the one part of a long output every harness shows - then the details, then the same block LAST, where
     # an agent reading the output through `tail` meets it (K346: the field study's agent read it through `tail`). The
@@ -459,6 +464,17 @@ def cmd_check(a):
         from .reading import summary
         print("reading list -> %s\n   %s" % (res["reading"]["file"], summary(res["reading"])))
     _judge_pass(a, cfg, res, out)               # K061b: opt-in, order only - never reaches the exit code below
+    # K405f (D15): the decision register as this check read it - its bytes, lines and sha256 go into the record, so
+    # `close` names the statements appended after it; then the signer's page (never the exit code; under compat an old
+    # page in `out` goes)
+    try:
+        res["register_seen"] = signer_mod.seen_of(cfg.root)
+    except Exception as exc:                                          # noqa: BLE001 - a view never costs the check
+        res["register_seen"] = {"error": "%s: %s" % (type(exc).__name__, exc)}
+    try:
+        signer_mod.write(res, cfg.root, out, inputs, res.get("reading_judged"))
+    except Exception as exc:                                          # noqa: BLE001 - a page never costs the check
+        print("⚠️ the signer's page could not be written (%s: %s)" % (type(exc).__name__, exc))
     _keep_markers(cfg, res)
     problem = checkrecord.write(cfg.root, res, only=a.only, tiers=a.tiers, report=path,       # K225: for `close`
                                 inputs=inputs)                                              # K388
@@ -526,6 +542,10 @@ def _judge_pass(a, cfg, res, out):
             R.write(J.reorder(entries, info["doubted"]), out, cfg["language"], SENTINEL, judge=info,
                     unread=[u for u in res.get("unread") or [] if u["tier"] == "A"],       # K109: kept on rewrite
                     reads=res.get("reading_reads"))                 # K405e: a doubted read entry is listed again
+            rr = res.get("reading_reads") or {}                     # K405f: the signer's page counts them
+            res["reading_judged"] = {"channel": a.judge, "doubted": len(info["doubted"]),
+                                     "relisted": sum(1 for e in entries if id(e) in info["doubted"]
+                                                     and not e["flagged"] and e.get("key") in rr)}
     except (SystemExit, Exception) as exc:                          # noqa: BLE001 - E-1011: SystemExit too
         from .redact import scrub
         print("judge: not run - %s: %s. The reading list keeps its plain order."

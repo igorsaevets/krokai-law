@@ -173,7 +173,8 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
                    "counts the quotations an earlier check counted red that this one found unquoted while their words "
                    "stand, «settings_changed» (K405c2) the settings it named as changed since the check before it, "
                    "«result_before» (a run that stopped) the last result.json with verdicts, «reading» (K405e) the "
-                   "reading keys of its READING-LIST.md entries, part 1 and part 2. `krokai close` "
+                   "reading keys of its READING-LIST.md entries, part 1 and part 2, «register» (K405f) the decision "
+                   "register's bytes, lines and sha256 as it read them. `krokai close` "
                    "compares them with the disk. File names, hashes and counts only; delete it and `close` asks for a "
                    "check.",
            "version": 3, "krokai": __version__, "build": build(), "inputs": inputs,
@@ -219,6 +220,12 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
         # recorded. Hashes only; the decision register is never read here (D7)
         rk = res.get("reading_keys") if isinstance(res.get("reading_keys"), dict) else {}
         rec["reading"] = {p: [k for k in rk.get(p) or () if isinstance(k, str)] for p in ("part1", "part2")}
+        # K405f (design K405b D15): the decision register's bytes, lines and sha256 as this check read it (None: the
+        # matter had none) - `close` names the statements appended after it. Never compared by `_stale`: a new
+        # statement must never ask for a new check (CX42); `check` reads the file and passes the figures in
+        rg = res.get("register_seen")
+        rec["register"] = ({k: rg.get(k) for k in ("bytes", "lines", "sha256", "error") if k in rg}
+                           if isinstance(rg, dict) else None)
     p = os.path.join(root, STATE)
     tmp = p + ".tmp"
     try:

@@ -535,10 +535,13 @@ def close_steps(cfg, filing=False, pr=print):
     # line after the record's own: it never gates, never withholds ALL CLEAR and never moves the step's state or `who`
     # (decision_register.close_reading_line says why); a register krokai cannot read costs the step nothing
     try:
-        from .decision_register import close_reading_line
+        from .decision_register import close_reading_line, after_check_line
         rl = close_reading_line(cfg.root)
         if rl:
             S("      " + rl)
+        al = after_check_line(cfg.root)            # K405f (D15): statements the last check's pages do not hold
+        if al:
+            S("      " + al)
     except Exception:                                                 # noqa: BLE001 - a view never costs the step
         pass
 

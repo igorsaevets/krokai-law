@@ -29459,7 +29459,7 @@ IMPORT_LAYERS = (
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters",
                    "letter_register", "library",
                    "mutations",
-                   "reading", "salary", "seen", "slots",
+                   "reading", "salary", "seen", "signer", "slots",
                    "subsections", "twins", "vanished", "verify")),
     ("the world outside", ("aao", "capture", "consult", "courtlistener", "currency", "dates", "fetch", "filingcopy",
                            "install", "judge", "keys",
@@ -39786,6 +39786,213 @@ def suite_k405e_reading_key(tmp):
        "%s | %s" % (DR.EVENTS, sorted(tp)))
 
 
+def suite_k405f_signer_page(tmp):
+    """K405f (design K405b D15, D19; K197): the signer's page. Measured in K405 part 1: what a person told krokai stood in
+    three files and a `--history` command, and nothing set it beside what krokai itself could not check. `check
+    --filing` writes SIGNER.md beside REPORT.md - at most 60 lines, the tool-output sentinel at its head, a fixed last
+    sentence; no reason a person gave, no verdict word about a record, and no exit code reads it (D7). Synthetic rule
+    text."""
+    import contextlib
+    import hashlib
+    import inspect
+    import json
+    from krokai import checkrecord as _cr
+    from krokai import cli as _cli
+    from krokai import signer as SG
+    from krokai.cli import main as cli_main
+    from krokai.sentinel import SENTINEL
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. "
+            "Evidence of the person's receipt of lesser nationally or internationally recognized prizes or awards for "
+            "excellence in the field of endeavor counts toward the first part of the test.\n\nSection 2. Evidence of "
+            "the person's participation, either individually or on a panel, as a judge of the work of others in the "
+            "same or an allied field counts as well.\n\nSection 4. A letter of support from an expert in the field "
+            "counts as evidence of the work, unless the writer has a financial interest in the petition.\n")
+    q1 = "receipt of lesser nationally or internationally recognized prizes or awards for excellence"
+    q2 = "participation, either individually or on a panel, as a judge of the work of others in the same or an allied field"
+    tc = "A letter of support from an expert in the field counts as evidence of the work"   # stops before «unless»
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def matter(name, red=True):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        os.makedirs(os.path.join(m, "law"), exist_ok=True)
+        io.open(os.path.join(m, "law", "probe-rule.txt"), "w", encoding="utf-8", newline="\n").write(rule)
+        run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                "https://example.org/probe-rule", "--apply"])
+        s = "# Letter\n\n" + ("The letters count, as the rule says: \"%s\" (Probe Rule, Section 4).\n\n" % tc if red else "")
+        s += ("The Beneficiary received the Probe Prize. The rule asks for \"%s\" (Probe Rule, Section 1).\n\nThe "
+              "Beneficiary also judged; the rule counts \"%s\" (Probe Rule, Section 2).\n" % (q1, q2))
+        io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(s)
+        return m
+
+    def last(m):
+        lc = json.load(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8"))
+        d = os.path.join(m, os.path.dirname(lc.get("result") or "x/x"))
+        p = os.path.join(d, "SIGNER.md")
+        pg = io.open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+        try:
+            rj = json.load(io.open(os.path.join(d, "result.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            rj = {}
+        return lc, d, pg, rj
+
+    def key(rj, q):
+        return next((r.get("key") for r in rj.get("rows") or () if r.get("quote") == q), "") or ""
+
+    def add(m, ev):
+        io.open(os.path.join(m, ".krokai", "decisions.jsonl"), "a", encoding="utf-8", newline="\n").write(
+            json.dumps(ev) + "\n")
+
+    def crit(argue, by="J. Doe", typed="agent", why=None):
+        ev = {"event": "criteria", "category": "eb1a", "argue": argue, "by": by, "typed_by": typed,
+              "at": "2026-12-22T10:00:00Z", "krokai": "0.0.0"}
+        if why:
+            ev["why"] = why
+        return ev
+
+    def after_lines(m):
+        return [ln.strip() for ln in run(m, ["close", "--filing"])[1].splitlines() if "decision register:" in ln]
+
+    def item9(m):
+        return {i["step"]: i for i in json.loads(run(m, ["next", "--json"])[1])["items"]}[9]
+
+    m = matter("k405f-m")
+    rc1, out1 = run(m, ["check", "--filing"])
+    lc, d, pg, rj = last(m)
+    lines = pg.splitlines()
+    rel = os.path.relpath(os.path.join(d, SG.FILE), m).replace(os.sep, "/")
+    ok("k405f: `check --filing` writes SIGNER.md beside REPORT.md - the tool-output sentinel on line 1, at most 60 "
+       "lines, the five sections in order, the fixed sentence last; its path stands in the first 2 000 characters of "
+       "the output and again in the last block",
+       bool(lines) and SENTINEL in lines[0] and len(lines) <= SG.MAX_LINES and lines[-1] == SG.LAST
+       and [x for x in lines if x.startswith("## ")] == list(SG.HEADS)
+       and ("signer's page -> %s" % rel) in out1[:2000] and out1.count("signer's page -> %s" % rel) == 2,
+       (len(lines), out1[:700]))
+    fd = (rj.get("decision") or {}).get("filing") or {}
+    ok("k405f: the page's decision line carries the filing decision result.json keeps (exit code, to fix, not checked)"
+       " - and a first check with no register says both: nothing to compare with, nobody recorded a decision",
+       "exit code %d: %d to fix, %d not checked" % (fd.get("code"), fd.get("to_fix"), fd.get("not_checked")) in pg
+       and fd.get("code") == rc1 == 1 and "* no earlier check of this matter recorded" in pg
+       and "* no decision register - nobody recorded which criteria" in pg, pg[:1500])
+    # a read through the command, a criteria line by hand (with a reason), then the next check
+    k2 = key(rj, q2)
+    run(m, ["decide", "read", "r-" + k2[:8], "--by", "J. Doe", "--typed-by", "team", "--apply"])
+    add(m, crit(["awards", "judging"], why="SECRET-REASON-K405F"))
+    run(m, ["check", "--filing"])
+    lc, d, pg, rj = last(m)
+    regp = os.path.join(m, ".krokai", "decisions.jsonl")
+    sha = hashlib.sha256(open(regp, "rb").read()).hexdigest()
+    ok("k405f: what a person told - each standing criteria line with its number, by and typed by; the reads counted by "
+       "who; who typed what, by day; the register's line count and sha256 as on disk; the part-2 entry read left out - "
+       "and never the reason a person gave",
+       "* line 3 · criteria eb1a · argue awards, judging · stated by J. Doe (typed: agent) · at 2026-12-22T10:00:00Z" in pg
+       and "* reads: 1 entry of this check's part 2 recorded as read - by J. Doe (typed: team) 1" in pg
+       and "  - J. Doe · typed by agent · 2026-12-22: 1 line(s)" in pg
+       and "* the register: .krokai/decisions.jsonl - 3 lines, sha256 %s" % sha in pg
+       and "1 recorded as read before and left out of the list (by J. Doe (typed: team) 1)" in pg
+       and "SECRET-REASON-K405F" not in pg and lc.get("register", {}).get("sha256") == sha, pg[-1600:])
+    import re as _re
+    banned = _re.compile(r"(?i)\b(approved|cleared|accepted|the attorney decided|met|ready to file)\b")
+    ok("k405f: no line of the page but the fixed last sentence says «approved», «cleared», «accepted», «the attorney "
+       "decided», «met» or «ready to file»; the page names no signer role",
+       not any(banned.search(x) for x in pg.splitlines()[:-1]) and not _re.search(r"(?i)\battorney\b", pg),
+       [x for x in pg.splitlines()[:-1] if banned.search(x)][:2])
+    # after the last check: counted by bytes, never by the clock
+    a0 = after_lines(m)
+    k1 = key(rj, q1)
+    run(m, ["decide", "read", "r-" + k1[:8], "--by", "J. Doe", "--typed-by", "team", "--apply"])
+    a1 = after_lines(m)
+    it = item9(m)
+    ok("k405f: `close` names the statements appended after the last check read the register (none right after it, one "
+       "after a later read) - a plain line in close and next --json [9]: no 🟡, no backtick",
+       a0 == [] and len(a1) == 1 and a1[0].startswith("decision register: 1 line(s) recorded after the last check")
+       and "SIGNER.md do not hold them; run krokai check for a page that holds them" in a1[0]
+       and "🟡" not in a1[0] and "`" not in a1[0] and any(a1[0] in x for x in it.get("lines") or ()), (a0, a1))
+    raw = open(regp, "rb").read()
+    open(regp, "wb").write(raw.replace(b'"J. Doe", "typed_by": "agent"', b'"J. Roe", "typed_by": "agent"', 1))
+    a2 = after_lines(m)
+    ok("k405f: a register whose earlier lines changed since the last check read it is named as changed, not counted",
+       len(a2) == 1 and "its lines are not the 3 the last check read" in a2[0], a2)
+    open(regp, "wb").write(raw)
+    # D7: no exit and no step state reads the register - a clean matter with one, against its twin with none
+    mc, tw = matter("k405f-clean", red=False), matter("k405f-twin", red=False)
+    ec = [run(x, ["check", "--filing"])[0] for x in (mc, tw)]
+    add(mc, crit(["awards"], by="A. Bee", typed="attorney"))
+    ex = [(run(x, ["close", "--filing"])[0], run(x, ["next", "--json"])[0]) for x in (mc, tw)]
+    i_m, i_t = item9(mc), item9(tw)
+    ok("k405f (D7): a register and a statement after the check move no exit code of check, close or next and neither "
+       "the state nor `who` of step 9 - only the plain line",
+       ec[0] == ec[1] == 0 and ex[0] == ex[1] and i_m.get("state") == i_t.get("state")
+       and i_m.get("who") == i_t.get("who") and any("decision register: 1 line(s)" in x for x in i_m.get("lines") or ())
+       and not any("decision register:" in x for x in i_t.get("lines") or ()), (ec, ex, i_m.get("state"), i_t.get("state")))
+    # compat: no page, and an old one in a reused folder goes
+    lc, d, pg, rj = last(m)
+    rcc, outc = run(m, ["check", "--out", d])
+    ok("k405f: a compat check writes no page and prints no page line; a page an earlier filing run left in the same "
+       "--out folder is removed (beside this run's REPORT.md it would read as this run's)",
+       "signer's page ->" not in outc and not os.path.isfile(os.path.join(d, SG.FILE)), outc[:400])
+    # the cap: forty standing criteria lines
+    for i in range(40):
+        add(m, crit(["c%02d" % i], by="Agent %d" % (i % 9), typed="agent"))
+    run(m, ["check", "--filing"])
+    lc, d, pg, rj = last(m)
+    pl = pg.splitlines()
+    ok("k405f: forty standing criteria lines - still at most 60 lines, five named and the rest counted, the register's "
+       "line and the fixed sentence last",
+       len(pl) <= SG.MAX_LINES and pl[-1] == SG.LAST and pl[-3].startswith("* the register: ")
+       and "more standing criteria line(s)" in pg, (len(pl), pl[-4:]))
+    big = SG.build({"decision": {"filing": {"code": 1, "to_fix": 1, "not_checked": 0, "unread": 0, "passed": 0,
+                                            "fix": {"law": 1}, "not": {}}},
+                    "reading": {"flagged": 1, "rest": 1},
+                    "decision_register": {"seen": {"compared_with": "x", "vanished": [], "settings": {"changed": [
+                        {"setting": "s%d" % i, "value": 1, "last": 2, "default": 2, "what": "w"} for i in range(3)]}}}},
+                   m)
+    old = SG.SHOWN
+    try:
+        SG.SHOWN = 60
+        cut = SG.build({"decision": {"filing": {"code": 0, "to_fix": 0, "not_checked": 0, "unread": 0, "passed": 0,
+                                                "fix": {}, "not": {}}}, "reading": {"flagged": 0, "rest": 0}}, m)
+    finally:
+        SG.SHOWN = old
+    ok("k405f: a page that would run past 60 lines is cut before the register's line - the cut says how many lines "
+       "and where they stand; the register's line and the fixed sentence stay last",
+       len(cut) == SG.MAX_LINES and cut[-1] == SG.LAST and cut[-3].startswith("* the register: ")
+       and any("line(s) left out to keep this page to 60 lines" in x for x in cut) and len(big) <= SG.MAX_LINES,
+       (len(cut), cut[-5:]))
+    # the sentinel: a copy of the page in the filed folder is tool output, never the matter's writing
+    shutil.copy(os.path.join(d, SG.FILE), os.path.join(m, "case", "signer-copy.md"))
+    run(m, ["check", "--filing"])
+    lc, d, pg, rj = last(m)
+    ok("k405f: a copy of the page in case/ is read as tier D (the sentinel) - none of its words is a filed quotation",
+       ["D", "case/signer-copy.md", 0] in [list(x) for x in rj.get("per_file") or ()], rj.get("per_file"))
+    judged = SG._must_read({"reading": {"flagged": 0, "rest": 3, "read": 2},
+                            "decision_register": {"told": {"reads": {"by": [{"by": "J. Doe", "typed_by": "team",
+                                                                              "entries": 2}]}}}},
+                           {"filing": {}}, {"channel": "x", "doubted": 2, "relisted": 1})
+    ok("k405f: a judge's doubt on a read entry - the page counts it listed again (the list was rewritten after the "
+       "count); `_judge_pass` records it for the page",
+       "* READING-LIST.md part 2: 1 entry with no read recorded; 1 recorded as read before and left out of the list "
+       "(by J. Doe (typed: team) 2); 1 recorded as read are listed again" in judged[1]
+       and "reading_judged" in inspect.getsource(_cli._judge_pass), judged)
+    edges = _import_edges(os.path.dirname(os.path.abspath(SG.__file__)))
+    ok("k405f: the register stays out of the record's inputs check (`_stale` never reads «register») and out of "
+       "decision.py and checkrecord.py; nothing below the commands imports the page",
+       "register" not in inspect.getsource(_cr._stale)
+       and all("decision_register" not in edges[f] and "signer" not in edges[f] for f in ("decision", "checkrecord"))
+       and all("signer" not in edges[f] for f in ("decision_register", "seen", "reading")),
+       [f for f in edges if "signer" in edges[f]])
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -40494,6 +40701,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k405c2_category_and_settings(tmp)
         suite_k405d_decision_register(tmp)
         suite_k405e_reading_key(tmp)
+        suite_k405f_signer_page(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
