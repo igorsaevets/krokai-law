@@ -285,6 +285,21 @@ def candidate_sources(cfg, docs):
     return named, facts
 
 
+def file_letters(cfg, docs):
+    """K380f (design D11): {normcase absolute path: (id, "registered" | "candidate")} - the files of the letters a
+    person registered and of the candidates nobody registered or excluded, found as every other reader finds an
+    exhibit's files (`exhibit_files`). The request list counts them under its lines; {} when there is none."""
+    entries, _problems, _exists = load(cfg.root)
+    regs = registered(entries)
+    excl = {e for e, v in entries.items() if v["excluded"]}
+    ids = sorted(set(regs) | {e for e in candidates(cfg, docs) if e not in excl}, key=_idkey)
+    if not ids:
+        return {}
+    from .exhibit_quote import exhibit_files
+    return {os.path.normcase(os.path.abspath(p)): (eid, "registered" if eid in regs else "candidate")
+            for eid, paths in exhibit_files(cfg, ids).items() for p in paths}
+
+
 def _where(files, fids):
     return ["captioned as a letter in %s" % f for f in files] + ["fact %s says doc-kind letter" % f for f in fids]
 
@@ -786,8 +801,15 @@ def _name_words(name):
     return out
 
 
+_NOT_INITIAL = re.compile(r"/s/|['’]s\b", re.I)
+
+
 def _tokens(text):
-    return [(m.group(0).casefold(), m.start(), m.end()) for m in re.finditer(r"[^\W\d_]+", text or "")]
+    # 🔴 K380f: «/s/» (an electronic signature's mark) and a possessive «'s» read as the initial S - the client's «Signer
+    # Six» became a lead in a letter signed «/s/ Signer Four» (the suite's fixture). Blanked to the same length, so a
+    # match keeps its place in the text.
+    t = _NOT_INITIAL.sub(lambda m: " " * len(m.group(0)), text or "")
+    return [(m.group(0).casefold(), m.start(), m.end()) for m in re.finditer(r"[^\W\d_]+", t)]
 
 
 def _name_hit(words, toks):
@@ -958,6 +980,78 @@ def _lead_lines(cfg, eid, n, s, ctx, cap=10):
     if len(leads) > cap:
         out.append("      … and %d more name match(es)" % (len(leads) - cap))
     return out
+
+
+# ------------------------------------------------------------------------------------------------------- client leads
+# 🔴 K380f (design K380b D11, 2026-12-22): the questionnaire's «letter-writer» block - who the client says may write,
+# their position and organization, how the client knows them and how they know the work - reached nothing: a person
+# registered a signer with no lead beside it. The answers are LEADS: the client's words, set beside the registered
+# signer whose sliced name matches the name both ways, else beside each letter (registered or a candidate) whose file's
+# text holds it - never written into the register, never a register statement, never beside an excluded letter (D11,
+# 9 of 9). `cli` reads them (`questionnaire.letter_writers` - a layer above this module) and passes them in as data.
+CLIENT_NOTE = ("Client leads are the client's words from the questionnaire - never a register statement and never "
+               "written into the register; a person registers a letter from the letter's own words (`krokai letters "
+               "add`)")
+CLIENT_LABELS = (("knows-you", "how the client knows them"), ("knows-work", "how they know the work"),
+                 ("together", "worked, published or funded together"))
+NO_LETTER = "no letter registered yet"
+
+
+def _client_lines(client, w, ind, tail):
+    """One lead: the name, position and organization the client gave, then each answer on how they know each other."""
+    f = w["fields"]
+    bits = ["«%s»" % _short(f["name"], 80) if f.get("name") else "name not given"]
+    bits += ["%s «%s»" % (k, _short(f[k], 120)) for k in ("position", "organization") if f.get(k)]
+    out = ["%sclient lead %s-%d (%s line %d): %s - %s" % (ind, client.get("group") or "letter-writer", w["n"],
+                                                          client["file"], w["line"], " · ".join(bits), tail)]
+    return out + ["%s  %s: «%s»" % (ind, lab, _short(f[k], 240)) for k, lab in CLIENT_LABELS if f.get(k)]
+
+
+def _client_homes(cfg, client, entries, regs, letters, files_of, ctx):
+    """({id: {signer n or None: [lines]}}, [writers no letter matches], (signer names searched, letter files
+    searched)) - the leads of `client` placed beside the letters (`letters`: registered ids and candidates)."""
+    sig = [(eid, n, _signer_name(s)) for eid in regs for n, s in sorted(entries[eid]["signers"].items())
+           if _signer_name(s)]
+    homes, loose = {}, []
+    for w in (client or {}).get("writers") or ():
+        name = w["fields"].get("name") or ""
+        words = _name_words(name)
+        own = [(eid, n, nm) for eid, n, nm in sig if words
+               and _name_hit(words, _tokens(nm)) and _name_hit(_name_words(nm), _tokens(name))]
+        for eid, n, nm in own:
+            homes.setdefault(eid, {}).setdefault(n, []).extend(_client_lines(
+                client, w, "    ", "beside signer %d's name %s: %s" % (n, _say_slice(nm), LEAD_END)))
+        found = bool(own)
+        for eid in (letters if words and not own else ()):
+            for p in files_of.get(eid) or ():
+                if p not in ctx["texts"]:
+                    ctx["texts"][p] = _text_of(cfg, p)[0] or ""
+                hit = _name_hit(words, _tokens(ctx["texts"][p]))
+                if hit:
+                    found = True
+                    homes.setdefault(eid, {}).setdefault(None, []).extend(_client_lines(
+                        client, w, "    ", "the name stands in %s: %s - %s%s" % (
+                            _rel(p, cfg.root), _around(ctx["texts"][p], *hit), LEAD_END,
+                            "" if eid in regs else "; " + NO_LETTER)))
+                    break
+        if not found:
+            loose.append(w)
+    return homes, loose, (len(sig), sum(len(files_of.get(e) or ()) for e in letters))
+
+
+def _client_state(client, any_letter):
+    """The one line about the questionnaire when it gives no lead - printed only where a letter exists, so a matter
+    with no letter and no register prints as before (design D13)."""
+    if not client or not any_letter or client.get("writers"):
+        return []
+    if client.get("problem"):
+        return ["🟡 client leads: the questionnaire (%s) could not be read (%s)" % (client["file"], client["problem"])]
+    if not client.get("block"):
+        return ["client leads: the questionnaire (%s) holds no %s block - it was made before krokai asked about letter "
+                "writers; `krokai questionnaire make --update` adds it" % (client["file"], client["group"])]
+    if client.get("none"):
+        return ["client leads: none - the questionnaire (%s) says none in %s-1-name" % (client["file"], client["group"])]
+    return ["client leads: the questionnaire's %s block (%s) holds no answer yet" % (client["group"], client["file"])]
 
 
 # ------------------------------------------------------------------------------------------------------------- listing
@@ -1194,9 +1288,11 @@ def _view_ctx(cfg, entries, regs, also=()):
     return files_of, _lead_ctx(cfg, entries, regs, files_of)
 
 
-def _entry_block(cfg, eid, v, ctx, files_of, printer):
+def _entry_block(cfg, eid, v, ctx, files_of, printer, client_of=None):
     """One entry's block - the list's and the one-entry view's (K380d2) and the counts `check_scan` takes from it
-    (K380e2): {gone, broken, stale, stale_ties, stale_links, agent}."""
+    (K380e2): {gone, broken, stale, stale_ties, stale_links, agent}. `client_of`: the client leads placed beside it
+    ({signer n or None: [lines]}, K380f) - `krokai letters` only."""
+    client_of = client_of or {}
     res = {"gone": [], "broken": 0, "stale": 0, "stale_ties": 0, "stale_links": 0, "agent": []}
 
     def stale(held):
@@ -1231,8 +1327,10 @@ def _entry_block(cfg, eid, v, ctx, files_of, printer):
         tl, nb, ns = _tie_lines(v, n, ctx)
         res["broken"] += nb
         res["stale_ties"] += ns
-        for ln in tl + _lead_lines(cfg, eid, n, s, ctx):
+        for ln in tl + _lead_lines(cfg, eid, n, s, ctx) + client_of.get(n, []):
             printer(ln)
+    for ln in client_of.get(None, []):                     # K380f: a lead whose name stands in the letter's file
+        printer(ln)
     d = v["date"]
     if d is None:
         printer("  date: not recorded")
@@ -1278,12 +1376,13 @@ def _stale_summary(stale, ties, links=0):
                 stale, ties, ", %d link(s) whose file changed" % links if links else ""))
 
 
-def listing(cfg, docs, printer=print):
+def listing(cfg, docs, printer=print, client=None):
     """`krokai letters` - the register: the presence banner, the counts, one block per entry, the candidates no person
     registered, the exclusions (and a caption that still names one), the lines krokai could not read; per signer the
     ties a person stated and the name leads krokai found (K380d); a statement whose file - or a tie whose fact - changed
-    since it was stated (K380d2). Exit 0 once it ran, 1 when the register holds a line it cannot read, a slice whose
-    file is gone or a tie whose fact the bank no longer holds - a changed file is no such line."""
+    since it was stated (K380d2); the client's leads from the questionnaire (`client`, K380f). Exit 0 once it ran, 1
+    when the register holds a line it cannot read, a slice whose file is gone or a tie whose fact the bank no longer
+    holds - a changed file is no such line, and a lead never moves it."""
     entries, problems, exists = load(cfg.root)
     cands = candidates(cfg, docs)
     regs = registered(entries)
@@ -1293,10 +1392,13 @@ def listing(cfg, docs, printer=print):
     printer(PRESENCE)
     printer("registered %d · candidates not registered %d · excluded %d%s" % (
         len(regs), len(open_), len(excl), "" if exists else " - no register yet"))
-    files_of, ctx = _view_ctx(cfg, entries, regs)
+    leads = bool((client or {}).get("writers"))
+    files_of, ctx = _view_ctx(cfg, entries, regs, open_ if leads else ())
+    homes, loose, searched = (_client_homes(cfg, client, entries, regs, list(regs) + list(open_), files_of, ctx)
+                              if leads else ({}, [], (0, 0)))
     gone, broken, stale, stale_ties, stale_links = [], 0, 0, 0, 0
     for eid in regs[:CAP]:
-        res = _entry_block(cfg, eid, entries[eid], ctx, files_of, printer)
+        res = _entry_block(cfg, eid, entries[eid], ctx, files_of, printer, client_of=homes.get(eid))
         gone += res["gone"]
         broken += res["broken"]
         stale += res["stale"]
@@ -1311,6 +1413,21 @@ def listing(cfg, docs, printer=print):
                 "--why \"...\" --by <who>`):")
         for eid in open_[:CAP]:
             printer("  %s - %s" % (eid, "; ".join(cands[eid][:3])))
+            for ln in (homes.get(eid) or {}).get(None, []):
+                printer(ln)
+    if loose:                                               # K380f: the client named them; no letter holds the name
+        printer("")
+        printer("Client leads no letter matches - the client named them in the questionnaire (%s); krokai found the "
+                "name in no registered signer's name (%d searched) and in no letter file it read (%d searched):"
+                % (client["file"], searched[0], searched[1]))
+        for w in loose[:CAP]:
+            for ln in _client_lines(client, w, "  ", NO_LETTER):
+                printer(ln)
+        if len(loose) > CAP:
+            printer("… and %d more client lead(s) (the questionnaire holds all)" % (len(loose) - CAP))
+    for ln in _client_state(client, bool(regs or open_)):
+        printer("")
+        printer(ln)
     if excl:
         printer("")
         printer("Excluded - not a support statement, as stated:")
@@ -1331,6 +1448,8 @@ def listing(cfg, docs, printer=print):
     printer(STANDING)
     if regs:
         printer(SIDE_BY_SIDE)
+    if homes or loose:
+        printer(CLIENT_NOTE)
     return 1 if problems or gone or broken else 0
 
 
@@ -1542,7 +1661,7 @@ def history(cfg, printer=print):
     return 1 if rproblems or fproblems or gone or ties else 0
 
 
-def show(cfg, docs, exhibit, with_history=False, printer=print):
+def show(cfg, docs, exhibit, with_history=False, printer=print, client=None):
     """`krokai letters <id>` / `krokai letters show <id>` (K380d2) - one entry: its block with its ties, leads and
     changed files, never the candidate list; --history adds every line about it. Exit 0 once it ran; 1 when the register
     holds a line krokai cannot read, or this entry a slice whose file is gone or a tie whose fact the bank lost; 2 for an
@@ -1565,9 +1684,13 @@ def show(cfg, docs, exhibit, with_history=False, printer=print):
     printer(PRESENCE)
     rc = 1 if problems else 0
     registered_ = bool(v and v["kind"])
+    homes = {}
+    if (client or {}).get("writers") and not (v and v["excluded"]):   # K380f: the client's leads beside this letter
+        files_of, ctx = _view_ctx(cfg, entries, registered(entries), (eid,))
+        homes = _client_homes(cfg, client, entries, registered(entries), [eid], files_of, ctx)[0]
     if registered_:
         files_of, ctx = _view_ctx(cfg, entries, registered(entries), (eid,))
-        res = _entry_block(cfg, eid, v, ctx, files_of, printer)
+        res = _entry_block(cfg, eid, v, ctx, files_of, printer, client_of=homes.get(eid))
         if res["gone"] or res["broken"]:
             rc = 1
         if v["excluded"]:
@@ -1587,6 +1710,8 @@ def show(cfg, docs, exhibit, with_history=False, printer=print):
         printer("%s · not registered - %s; a person registers it (`krokai letters add %s --kind <kind> --by <who>`) or "
                 "excludes it (`krokai letters exclude %s --why \"...\" --by <who>`)" % (
                     eid, "; ".join(cands[eid][:3]), eid, eid))
+        for ln in (homes.get(eid) or {}).get(None, []):
+            printer(ln)
     if problems:
         raw = dict(_raw_lines(cfg.root))
         mine = [(n, why) for n, why in problems if id_of(_raw_exhibit(raw.get(n, "")) or "") == eid]
@@ -1611,6 +1736,8 @@ def show(cfg, docs, exhibit, with_history=False, printer=print):
     printer(STANDING)
     if registered_:
         printer(SIDE_BY_SIDE)
+    if homes.get(eid):
+        printer(CLIENT_NOTE)
     return rc
 
 

@@ -191,6 +191,12 @@ questionnaire make --category <id>
                            day, language). `questionnaire` alone checks it: broken lines,
                            dates it cannot read, answers no session gave, required ones
                            empty. krokai writes no answer; --update adds missing blocks
+                           (a block krokai's kit added after the file was made is a 🟡
+                           line, never one the file lacks). The «letter-writer» block asks
+                           who may write letters - name, position, organization, how the
+                           client knows them and how they know the work, worked, published
+                           or funded together: `krokai letters` sets the answers beside the
+                           letters as client leads, never written into the register
 requests make [--category <id>]
                            the document request list (client/REQUESTS.md): one block per
                            document the category asks for, then one per criterion slot;
@@ -211,6 +217,9 @@ requests make [--category <id>]
                            read, never a state; «client_language» («ru») prints the kit's
                            words for a missing line in that language, with the note on who
                            made them and whether a person who reads both checked them
+                           Under a line whose files belong to support letters: «of these
+                           N files, n are registered support statements (krokai letters)»,
+                           and how many belong to letters nobody registered - never a state
 card [--json] [--field <id>] [--forms <dir>]
                            --forms sets a filled form's boxes beside them through krokai's
                            map of that form AND edition (I-140 06/07/24: Part 3's name and
@@ -254,6 +263,11 @@ letters [add|exclude|include|tie|show|link] <id>
                            in that signer's CV - each naming what it searched, each ending
                            «a name match - read both»; a lead is never a tie, «no tie
                            stated» is no verdict; a tie whose fact left the bank -> exit 1.
+                           The questionnaire's letter writers stand there as client leads -
+                           beside the signer whose name matches, else the letter whose file
+                           holds the name («no letter registered yet» for one nobody
+                           registered), else in a list of their own: the client's words,
+                           never a register statement and never the exit code.
                            `letters <id>` (= `show <id>`): one entry alone - its signers,
                            ties and leads, no candidate list; --history: every line of
                            the register (or of one entry), numbered, who stated it and

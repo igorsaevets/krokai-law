@@ -36367,6 +36367,237 @@ def suite_k380e3_letters_slots(tmp):
        and not SL._STOP_RX.search(said.lower()) and said.count("register") >= 10, said[-1500:])
 
 
+def suite_k380f_letters_intake(tmp):
+    """K380f (design K380b D11, D13, D14): the questionnaire asks the client about the people who may write letters
+    (the kit's «letter-writer» block, revision 7); `krokai letters` sets the answers beside the letters as LEADS - the
+    client's words, never written into the register; the request list says how many of a line's letter files anyone
+    registered. Measured on main 641be92: «crit-original-contributions-contribution (5 files)», nothing about the
+    register, and no question about letter writers. A questionnaire made before revision 7 lacks the block because
+    krokai asked it later: a 🟡 line, never a block the file lacks (exit 1 and `close --filing`'s [13] gate on every
+    older matter). No exit code moves; a matter with no letter prints as before. Invented signers and companies."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR, questionnaire as Q, request_list as RL
+    from krokai.cli import main as cli_main
+    from krokai.config import load as cload
+    BAD = ("independen", "biased", "conflict", "credible", "genuine", "authentic", "faked")
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(m, rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    def rd(m, rel_):
+        return io.open(os.path.join(m, rel_), encoding="utf-8").read()
+
+    def must(m, argv):
+        rc, out = run(argv + ["--dir", m])
+        if rc != 0:
+            raise RuntimeError("k380f fixture: %s exited %s: %s" % (" ".join(argv[:3]), rc, out[-400:]))
+        return out
+
+    def matter(name, ex, caption):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/sample-rule.txt", "SOURCE: synthetic test text, not a law\n\nSection 1. A sample rule.\n")
+        for eid, rel_, text in ex:
+            w(m, rel_, text)
+            must(m, ["evidence", "add", os.path.join(m, rel_), "--origin", "client", "--exhibit", eid, "--apply"])
+        w(m, "case/petition.md", "# Petition\n\nText.\n\nExhibit list\n\n" + caption)
+        must(m, ["petition", "init", "eb1a"])
+        must(m, ["questionnaire", "make", "--category", "eb1a"])
+        must(m, ["requests", "make", "--category", "eb1a"])
+        return m
+
+    def fill(m, answers, blocks=1):
+        t = rd(m, "client/QUESTIONNAIRE.md")
+        block = t[t.index("#### Letter writer 1"):t.index("## Achievements by criterion")]
+        more = "".join(block.replace("letter-writer-1-", "letter-writer-%d-" % k).replace(
+            "Letter writer 1", "Letter writer %d" % k) for k in range(2, blocks + 1))
+        t = t.replace("## Achievements by criterion", more + "## Achievements by criterion", 1)
+        t = t.replace("## Sessions\n\n", "## Sessions\n\n[session S1] spoke: client · typed: staff · channel: video · "
+                      "on: 2026-12-20 · language: en\n\n", 1)
+        for aid, txt in answers.items():
+            t = t.replace("[answer %s]\n\n[end %s]\nby:" % (aid, aid), "[answer %s]\n%s\n[end %s]\nby: S1"
+                          % (aid, txt, aid))
+        w(m, "client/QUESTIONNAIRE.md", t)
+
+    def link(m, paths):
+        t = rd(m, "client/REQUESTS.md")
+        lid = "crit-original-contributions-contribution"
+        w(m, "client/REQUESTS.md", t.replace("[answer %s]\n\n[end %s]\nby:" % (lid, lid), "[answer %s]\n%s\n[end %s]\n"
+                                             "by: staff" % (lid, "\n".join(paths), lid)))
+
+    EX = (("A-1", "exhibits/client-documents/method-paper.txt",
+           "Paper\n\nThe Folding Method for sorting parcels was published in 2021 by the beneficiary.\n"),
+          ("B-2", "exhibits/letters/support-east.txt",
+           "Letter\n\nThe Folding Method changed how our depot sorts parcels.\n\nSincerely,\nSigner Two\nDirector\n"),
+          ("B-3", "exhibits/letters/support-west.txt", "Letter\n\nWe adopted the Folding Method in 2022.\n\n/s/ Signer "
+                                                       "Three\n"),
+          ("B-4", "exhibits/letters/support-north.txt", "Letter\n\nThe Folding Method is cited in our manual.\n\n/s/ "
+                                                        "Signer Four\n"),
+          ("B-6", "exhibits/letters/note-south.txt", "Note\n\nSigner Six presented the Folding Method in 2023.\n"))
+    CAP = ("Exhibit A-1: The Folding Method paper\nExhibit B-2: Letter of support from East\nExhibit B-3: Letter of "
+           "support from West\nExhibit B-4: Letter of support from North\nExhibit B-6: Letter from South\n")
+    m = matter("m", EX, CAP)
+    must(m, ["letters", "add", "B-2", "--kind", "letter", "--name-from", "Signer Two", "--by", "IS", "--apply"])
+    must(m, ["letters", "exclude", "B-6", "--why", "a meeting note", "--by", "IS", "--apply"])
+    link(m, ["exhibits/client-documents/method-paper.txt"] + [p for e, p, _t in EX[1:]])
+    cfg = cload(m)
+
+    # kit - the block is data: six fields, optional, «since» 7; the kit's own checks refuse «since» where it misleads
+    kit = Q.load_kit()
+    grp = [it for s in kit["sections"] for it in s["items"] if it.get("group") == "letter-writer"]
+    g = grp[0] if grp else {}
+    bad_req = json.loads(json.dumps(kit))
+    for s in bad_req["sections"]:
+        for it in s["items"]:
+            if it.get("group") == "letter-writer":
+                it["required"] = True
+    bad_rev = json.loads(json.dumps(kit))
+    for s in bad_rev["sections"]:
+        for it in s["items"]:
+            if it.get("group") == "letter-writer":
+                it["since"] = kit["revision"] + 1
+    ok("k380f kit: the letter-writer block - six fields, optional, since 7; «since» on a required block or past the "
+       "kit's revision refused",
+       kit["revision"] >= 7 and g.get("since") == 7 and not g.get("required") and Q.kit_problems(kit) == []
+       and [f["id"] for f in g.get("fields") or ()] == ["name", "position", "organization", "knows-you", "knows-work",
+                                                         "together"]
+       and any("optional block only" in p for p in Q.kit_problems(bad_req))
+       and any("up to the kit's revision" in p for p in Q.kit_problems(bad_rev)),
+       (kit["revision"], g.get("since"), Q.kit_problems(kit)[:2]))
+
+    # an older file: made before revision 7 it lacks the block - 🟡, never a block the file lacks; deleted later: red
+    t0 = rd(m, "client/QUESTIONNAIRE.md")
+    a, b = t0.index("## People who may write letters about your work"), t0.index("## Achievements by criterion")
+    cut = t0[:a] + t0[b:]
+    old = os.path.join(tmp, "old.md")
+    io.open(old, "w", encoding="utf-8", newline="\n").write(cut.replace("intake kit revision %d" % kit["revision"],
+                                                                        "intake kit revision 6", 1))
+    code6, rep6, _r, lines6 = Q.state(cfg, path=old)
+    io.open(old, "w", encoding="utf-8", newline="\n").write(cut)
+    code7, rep7, _r, _l = Q.state(cfg, path=old)
+    code_new, rep_new, _r, _l = Q.state(cfg)
+    ok("k380f older: a file of revision 6 without the block - «later», the 🟡 line, exit as a fresh file's; the same "
+       "file naming revision 7 - the block it lacks (deleted), exit 1",
+       rep6["later"] == ["letter-writer"] and "letter-writer" not in rep6["missing"] and code6 == code_new == 4
+       and any(ln.startswith("🟡 question blocks krokai's kit added after this file was made (intake kit revision 6): "
+                             "letter-writer") for ln in lines6)
+       and rep7["missing"] == ["letter-writer"] and rep7["later"] == [] and code7 == 1 and rep_new["later"] == [],
+       (code6, rep6.get("later"), rep6.get("missing"), code7, rep7.get("missing")))
+    io.open(old, "w", encoding="utf-8", newline="\n").write(cut.replace("intake kit revision %d" % kit["revision"],
+                                                                        "intake kit revision 6", 1))
+    rcu, outu = run(["questionnaire", "make", "--update", "--file", old, "--dir", m])
+    codeu, repu, _r, _l = Q.state(cfg, path=old)
+    ok("k380f update: `questionnaire make --update` appends the letter-writer block to the older file",
+       rcu == 0 and "letter-writer" in outu and "[answer letter-writer-1-name]" in io.open(old, encoding="utf-8").read()
+       and repu["later"] == [] and repu["missing"] == [], (rcu, outu[-300:], repu.get("later"), repu.get("missing")))
+
+    # leads: beside B-2's signer (names match both ways), beside the candidate B-4 (its text), nowhere for the rest -
+    # never beside the excluded B-6; the register's bytes stay as they were
+    reg_before = io.open(os.path.join(m, ".krokai", "letters.jsonl"), "rb").read()
+    rc_plain, out_plain = run(["letters", "--dir", m])
+    fill(m, {"letter-writer-1-name": "Signer Two", "letter-writer-1-knows-you": "We met at a conference in 2020.",
+             "letter-writer-2-name": "Signer Four", "letter-writer-3-name": "Pat Nobody",
+             "letter-writer-4-name": "Signer Six"}, blocks=4)
+    rc_l, out_l = run(["letters", "--dir", m])
+
+    def between(text, a, b=None):                     # a missing section reads empty - a pin goes red, never raises
+        i = text.find(a)
+        j = text.find(b, i) if (b and i >= 0) else -1
+        return "" if i < 0 else (text[i:j] if j >= 0 else text[i:])
+
+    b2 = between(out_l, "B-2 · letter", "Candidates not registered")
+    cand = between(out_l, "Candidates not registered", "Client leads no letter matches")
+    loose = between(out_l, "Client leads no letter matches")
+    ok("k380f leads: letter-writer-1 beside B-2's signer 1, letter-writer-2 beside the candidate B-4 «no letter "
+       "registered yet», 3 and 4 (only the excluded B-6 holds «Signer Six») in the section no letter matches",
+       "client lead letter-writer-1 (client/QUESTIONNAIRE.md line" in b2 and "beside signer 1's name «Signer Two»" in b2
+       and "how the client knows them: «We met at a conference in 2020.»" in b2
+       and "client lead letter-writer-2" in cand and "support-north.txt" in cand and LR.NO_LETTER in cand
+       and "letter-writer-3" in loose and "letter-writer-4" in loose and "letter-writer-4" not in b2 + cand
+       and "«Pat Nobody» - no letter registered yet" in loose and LR.CLIENT_NOTE in out_l
+       and [t for t, _a, _b in LR._tokens("/s/ Signer Four, Roe's lab")] == ["signer", "four", "roe", "lab"],
+       out_l[-1500:])
+    ok("k380f register: leads are never written into the register, and `krokai letters` keeps its exit code",
+       io.open(os.path.join(m, ".krokai", "letters.jsonl"), "rb").read() == reg_before and rc_l == rc_plain == 0
+       and "client lead letter-writer" not in out_plain
+       and "client leads: the questionnaire's letter-writer block (client/QUESTIONNAIRE.md) holds no answer yet"
+       in out_plain, (rc_l, rc_plain, out_plain[-400:]))
+    _r4, o4 = run(["letters", "B-4", "--dir", m])
+    _r2, o2 = run(["letters", "B-2", "--dir", m])
+    _r3, o3 = run(["letters", "B-3", "--dir", m])
+    ok("k380f show: one entry carries its own lead - B-4 letter-writer-2, B-2 letter-writer-1, B-3 none",
+       "client lead letter-writer-2" in o4 and "client lead letter-writer-1" not in o4
+       and "client lead letter-writer-1" in o2 and "client lead" not in o3, (o4[-600:], o3[-300:]))
+
+    # the request list's count line: of the line's five files, one registered, two named as letters (B-6 excluded)
+    rcq, outq = run(["requests", "--dir", m])
+    _c, rep, _r, _l = RL.state(cfg)
+    items = {it["line_id"]: it for it in rep["lines"]}
+    ok("k380f count: «of these 5 files, 1 is a registered support statement; 2 belong to letters named as letters, "
+       "not registered (krokai letters)» under the line - and its JSON",
+       "   crit-original-contributions-contribution - of these 5 files, 1 is a registered support statement; 2 belong "
+       "to letters named as letters, not registered (krokai letters)" in outq
+       and items["crit-original-contributions-contribution"].get("letters") == {"files": 5, "registered": 1,
+                                                                               "not_registered": 2}
+       and sum(1 for it in rep["lines"] if "letters" in it) == 1, outq[-700:])
+    os.remove(os.path.join(m, ".krokai", "letters.jsonl"))
+    rcq0, outq0 = run(["requests", "--dir", m])
+    w(m, ".krokai/letters.jsonl", reg_before.decode("utf-8"))
+    ok("k380f exit: the count never moves the request list's exit code (with the register and without it)",
+       rcq == rcq0 == 4 and "4 belong to letters named as letters" in outq0, (rcq, rcq0, outq0[-400:]))
+
+    # «none», and a matter with no letter: nothing new where there is nothing to say
+    n = matter("n", EX[:3], CAP.split("\n")[0] + "\n" + CAP.split("\n")[1] + "\n")
+    fill(n, {"letter-writer-1-name": "none"})
+    _rn, on = run(["letters", "--dir", n])
+    z = matter("z", EX[:1], CAP.split("\n")[0] + "\n")
+    fill(z, {"letter-writer-1-name": "Signer Two"})
+    rcz, oz = run(["letters", "--dir", z])
+    zbuf = io.StringIO()
+    with contextlib.redirect_stdout(zbuf):
+        LR.listing(cload(z), [], client=None)
+    _rz, ozr = run(["requests", "--dir", z])
+    ok("k380f none: «client leads: none» where letters exist; with no letter, no register and a lead only the section "
+       "no letter matches, and the request list prints no count",
+       "client leads: none - the questionnaire (client/QUESTIONNAIRE.md) says none in letter-writer-1-name" in on
+       and "client lead letter-writer" not in on and "client leads:" not in oz
+       and "Client leads no letter matches" in oz and "of these" not in ozr and rcz == 0, (on[-500:], oz[-500:]))
+    io.open(os.path.join(z, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n").write(
+        rd(z, "client/QUESTIONNAIRE.md").replace("Signer Two\n[end letter-writer-1-name]",
+                                                  "\n[end letter-writer-1-name]"))
+    _rz2, oz2 = run(["letters", "--dir", z])
+    ok("k380f silent: a matter with no letter and an empty letter-writer block - `krokai letters` prints exactly what "
+       "it printed without the questionnaire", oz2 == zbuf.getvalue(), (oz2[-400:], zbuf.getvalue()[-400:]))
+
+    # the data, and the words
+    lw = Q.letter_writers(cfg)
+    ok("k380f data: `questionnaire.letter_writers` - the client's answers per block, None without a questionnaire",
+       [x["n"] for x in lw["writers"]] == [1, 2, 3, 4] and lw["writers"][0]["fields"]["name"] == "Signer Two"
+       and lw["block"] and not lw["none"] and Q.letter_writers(cfg, path=os.path.join(tmp, "nothing.md")) is None,
+       lw)
+    said = [LR.CLIENT_NOTE, LR.NO_LETTER] + [lab for _k, lab in LR.CLIENT_LABELS] + [
+        RL._letters_words({"files": 3, "registered": 1, "not_registered": 1})] + LR._client_state(
+        {"file": "q.md", "group": "letter-writer", "block": False, "writers": []}, True) + [
+        f["ask"] for f in g.get("fields") or ()] + [g.get("ask") or ""] + lines6
+    ok("k380f words: none of krokai's new words says independent, biased, conflict, credible, genuine, authentic or "
+       "faked", not [x for x in said if any(bw in x.lower() for bw in BAD)],
+       [x for x in said if any(bw in x.lower() for bw in BAD)])
+
+
 def suite_k378g_fact_suffix(tmp):
     """K378g (2026-12-22, design K378b D13): a fact sliced from a translation names - in `check`'s REPORT.md and
     result.json, `petition status` / `petition map` and `card` - its original, its certificate's RECORD state and what a
@@ -39438,6 +39669,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380e_letters_provenance(tmp)
         suite_k380e2_letters_filing(tmp)
         suite_k380e3_letters_slots(tmp)
+        suite_k380f_letters_intake(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

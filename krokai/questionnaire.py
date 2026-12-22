@@ -50,7 +50,7 @@ import re
 from . import __version__
 
 __all__ = ["KIT", "DEFAULT_FILE", "load_kit", "kit_problems", "build", "render", "parse", "validate", "make",
-           "check", "criterion_items"]
+           "check", "criterion_items", "letter_writers"]
 
 KIT = "_intake-kit.json"
 SCHEMA = 1
@@ -145,6 +145,15 @@ def kit_problems(kit):
         for it in s["items"]:
             if isinstance(it, dict) and "note" in it:
                 continue
+            if isinstance(it, dict) and "since" in it:          # K380f: the revision that added an optional block
+                sv, rv = it["since"], kit.get("revision")
+                what = "%s %s" % (s["id"], it.get("group") or it.get("id"))
+                if not (isinstance(sv, int) and not isinstance(sv, bool) and isinstance(rv, int) and 1 <= sv <= rv):
+                    out.append("%s: «since» is the kit revision that added it - a whole number up to the kit's "
+                               "revision" % what)
+                elif it.get("required"):
+                    out.append("%s: «since» goes on an optional block only - a required answer is missing from an "
+                               "older file whatever the reason" % what)
             if isinstance(it, dict) and "group" in it:
                 g = it["group"]
                 if not isinstance(g, str) or not _ID.match(g) or not it.get("entry") or not isinstance(it.get("fields"), list):
@@ -538,7 +547,16 @@ def validate(parsed, secs):
     singles, groups = expected(secs)
     ans, sessions = parsed["answers"], parsed["sessions"]
     defects = list(parsed["problems"]) + _session_problems(sessions)
-    empty, unknown, look, attorney_open, missing = [], [], [], [], []
+    empty, unknown, look, attorney_open, missing, later = [], [], [], [], [], []
+    rev = parsed.get("revision")
+
+    def lacks(qid, q):
+        # 🔴 K380f: an optional block krokai's kit added after this file was made («since» newer than the revision the
+        # file names) was never asked here - a 🟡 line, never a block the file lacks (exit 1, and `close --filing`'s
+        # [13] gate on every matter made before the kit grew). A file naming no revision keeps today's reading.
+        sv = q.get("since")
+        (later if isinstance(sv, int) and not q.get("required") and isinstance(rev, int) and rev < sv
+         else missing).append(qid)
     entries = {}
     for aid in ans:
         if aid in singles:
@@ -551,12 +569,12 @@ def validate(parsed, secs):
     checks = []                                            # (id, question, answer or None, group entry)
     for qid, q in singles.items():
         if qid not in ans:
-            missing.append(qid)
+            lacks(qid, q)
         checks.append((qid, q, ans.get(qid), None))
     for g, (gq, fields) in groups.items():
         got = entries.get(g) or {}
         if not got:
-            missing.append(g)
+            lacks(g, gq)
             continue
         for n in sorted(got):
             for fid, f in fields.items():
@@ -633,7 +651,7 @@ def validate(parsed, secs):
     answered = sum(1 for _i, _q, a, _e in checks if a and a.get("text"))
     return {"questions": nq, "required": req, "answered": answered, "defects": sorted(set(defects)),
             "empty_required": sorted(set(empty), key=lambda x: x[1]), "attorney_open": attorney_open,
-            "unknown": unknown, "look": look, "missing": sorted(missing),
+            "unknown": unknown, "look": look, "missing": sorted(missing), "later": sorted(later),
             "sessions": {k: {x: v for x, v in s.items()} for k, s in sorted(sessions.items())},
             "answers": {k: {"text": v["text"], "by": v["by"], "line": v["line"]} for k, v in ans.items()}}
 
@@ -764,6 +782,10 @@ def report_lines(rep, rel):
     if rep["missing"]:
         out.append("🔴 question blocks this file lacks (deleted, or added to krokai's kit later): %s - `krokai "
                    "questionnaire make --update` adds them at the end" % ", ".join(rep["missing"]))
+    if rep.get("later"):                                   # K380f: asked by krokai's kit after this file was made
+        out.append("🟡 question blocks krokai's kit added after this file was made (intake kit revision %s): %s - `krokai "
+                   "questionnaire make --update` adds them at the end; never the exit code"
+                   % (rep.get("revision") or "?", ", ".join(rep["later"])))
     if rep["empty_required"]:
         out.append("❗ %d required, still empty:" % len(rep["empty_required"]))
         out += ["   %s (line %d)" % (i, n) for i, n in rep["empty_required"]]
@@ -817,3 +839,44 @@ def check(cfg, path=None, category=None, as_json=False, folder=None, printer=pri
         for ln in lines:
             printer(ln)
     return code
+
+
+# ============================================================================================ the letter writers
+# 🔴 K380f (design K380b D11, 2026-12-22): the support-letters register (K380c-K380e3) showed what a person recorded about
+# each letter wherever the team reads - and nothing at intake fed it: the questionnaire asked the client nothing about
+# the people who would write the letters. The AAO decision behind the register (FEB042026_01B2203) turned on a letter
+# whose writer disowned it; what the client said about that writer at intake is the first record of who the writer is.
+# The kit's «letter-writer» block asks it; its answers are the client's words - `krokai letters` sets them beside the
+# letters as LEADS a person reads and never writes them into the register (the layer rule: `letter_register` sits
+# below this module and takes them as data from `cli`).
+LETTER_GROUP = "letter-writer"
+
+
+def letter_writers(cfg, path=None):
+    """The letter writers the client named: {"file", "group", "revision", "block", "none", "writers": [{"n", "line",
+    "fields": {field id: text}}], "problem"} - None when the matter has no questionnaire. «block»: the file holds the
+    group; «none»: block 1's name says none. Never raises: a file krokai cannot read gives «problem»."""
+    p = _path(cfg, path)
+    if not os.path.isfile(p):
+        return None
+    rel = _rel(p, cfg.root)
+    try:
+        with open(p, "rb") as fh:
+            parsed = parse(fh.read().decode("utf-8-sig", errors="replace"))
+    except OSError as exc:
+        return {"file": rel, "group": LETTER_GROUP, "problem": type(exc).__name__, "writers": []}
+    by_n = {}
+    for aid, a in parsed["answers"].items():
+        m = _ENTRY.match(aid)
+        if m and m.group(1) == LETTER_GROUP:
+            by_n.setdefault(int(m.group(2)), {})[m.group(3)] = a
+    writers, none = [], False
+    for n in sorted(by_n):
+        f = {k: " ".join((a.get("text") or "").split()) for k, a in by_n[n].items()}
+        if n == 1 and f.get("name", "").lower() == "none":
+            none = True
+            continue
+        if any(f.values()):
+            writers.append({"n": n, "line": min(a["line"] for a in by_n[n].values()), "fields": f})
+    return {"file": rel, "group": LETTER_GROUP, "revision": parsed["revision"], "block": bool(by_n), "none": none,
+            "writers": writers, "problem": None}

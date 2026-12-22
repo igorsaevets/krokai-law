@@ -791,11 +791,12 @@ def cmd_letters(a):
     if sub == "link":
         return LR.link(cfg, a)
     from .run import draft_docs
+    from .questionnaire import letter_writers           # K380f: the client's leads - read here, a layer above LR
     if sub == "show":
-        return LR.show(cfg, draft_docs(cfg), a.exhibit, with_history=hist)
+        return LR.show(cfg, draft_docs(cfg), a.exhibit, with_history=hist, client=letter_writers(cfg))
     if hist:
         return LR.history(cfg)
-    return LR.listing(cfg, draft_docs(cfg))
+    return LR.listing(cfg, draft_docs(cfg), client=letter_writers(cfg))
 
 
 def _letters_id_form(argv):

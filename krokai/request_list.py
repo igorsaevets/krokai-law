@@ -648,6 +648,31 @@ def _evidence_add(rel_path, ln):
     return "`krokai evidence add %s --origin %s --received <YYYY-MM-DD> --apply`" % (rel_path, origin)
 
 
+# 🔴 K380f (design K380b D11, 2026-12-22): a line's count said how many letter files came in - never how many of them
+# anyone registered in the support-letters register (`krokai letters`), the record of who signed each and how it came.
+# One count beside the line's own, where its files belong to letters the register knows (registered, or named as a
+# letter and not registered) - silent elsewhere; never a state, never the exit code, never a block per letter.
+def _letter_files(cfg):
+    """({normcase path: (id, "registered" | "candidate")}, None), or ({}, why) when the register cannot be read."""
+    try:
+        from .run import draft_docs
+        from .letter_register import file_letters
+        return file_letters(cfg, draft_docs(cfg, unread=[])), None
+    except Exception as exc:                                  # noqa: BLE001 - a reading list never stops the list
+        return {}, type(exc).__name__
+
+
+def _letters_words(d):
+    """«of these N files, n are registered support statements (krokai letters)» - and the ones named as letters that
+    nobody registered."""
+    n, m, f = d["registered"], d["not_registered"], d["files"]
+    s = "of these %d file%s, %d %s registered support statement%s" % (f, "" if f == 1 else "s", n,
+                                                                       "is a" if n == 1 else "are", "" if n == 1 else "s")
+    if m:
+        s += "; %d belong%s to letters named as letters, not registered" % (m, "s" if m == 1 else "")
+    return s + " (krokai letters)"
+
+
 def report(cfg, parsed, kit, cat):
     """The request list against the evidence record and the disk: a dict (`check` prints it; `--json` gives it whole).
     Each line is an item in the shape `krokai next` will gather (K401): id, stage, state, blocks_filing, who, count,
@@ -687,6 +712,10 @@ def report(cfg, parsed, kit, cat):
     for u in unl:
         if u.get("original"):
             ctx["unlinked_of"].setdefault(E._key(u["original"], root), []).append(u)
+    letter_files, letter_why = _letter_files(cfg)                       # K380f (D11)
+    if letter_why:
+        look.append("the letters register could not be read (%s) - no line counts its letters; `krokai letters` "
+                    "names what it holds" % letter_why)
     for ln in lines:
         a = ans.get(ln["id"])
         if a is None:
@@ -823,6 +852,12 @@ def report(cfg, parsed, kit, cat):
                       "instead": instead, "returned": returned,
                       # K411b: the team's checks and the kit's words in the client's language ([] when not set)
                       "team_checks": team, "client_text": _client_text(kit, ln, code)})
+        lt = [letter_files[k] for k in sorted(mine) if k in letter_files]
+        if lt:                                          # K380f (D11): how many of the line's files anyone registered
+            items[-1]["letters"] = {"files": len(files), "registered": sum(1 for _e, k in lt if k == "registered"),
+                                    "not_registered": sum(1 for _e, k in lt if k == "candidate")}
+            if state not in RESOLVED:
+                notes.append(_letters_words(items[-1]["letters"]))
     for k, where in sorted(linked_at.items()):
         if len(set(where)) > 1:
             look.append("%s stands under %d lines: %s" % (E.rel(k, root), len(set(where)), ", ".join(sorted(set(where)))))
@@ -982,6 +1017,7 @@ def report_lines(rep):
     done = [it for it in rep["lines"] if it["state"] in RESOLVED]
     if done:
         out.append("✅ %s" % " · ".join(closed(it) for it in done))
+        out += ["   %s - %s" % (it["line_id"], _letters_words(it["letters"])) for it in done if it.get("letters")]
     if not (fix or rep["missing_blocks"] or opened):
         out.append("every line is closed - a received file or a person's word. Whether each document says what the "
                    "matter needs is for the team and the attorney to read.")

@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- The client questionnaire asks about the people who may write letters (intake kit revision 7, the «letter-writer»
+  block): the name as their own papers write it, position, organization, how the client knows them, how they know
+  the work, and whether they worked, published or were funded together - facts, never a judgement of the writer.
+  `krokai letters` sets the answers beside the letters as client leads - beside the registered signer whose sliced
+  name matches, else beside the letter whose file holds the name («no letter registered yet» for a candidate),
+  else in a list of their own - the client's words, never written into the register, never the exit code.
+- `krokai requests`: under a line whose files belong to support letters, «of these N files, n are registered
+  support statements (krokai letters)» and how many belong to letters nobody registered.
+- `krokai questionnaire`: an optional block krokai's kit added after the file was made («since» in the kit) is a
+  🟡 line naming `make --update`, never a block the file lacks - before, every older questionnaire would have read
+  exit 1 and turned `close --filing`'s questionnaire step red after an update. A deleted block stays red.
+- Name leads no longer read «/s/» or a possessive «'s» as the initial S.
+
 - `petition status <criterion>` and `petition map` set beside each fact sliced from a support letter what the
   letters register holds about it: «register: signer recorded · CV B-5 · 1 tie» (and, when they apply, «🟡 changed
   since stated», a gone file, a tie on a fact the bank no longer holds, «via the signer» on a file an agent saved,

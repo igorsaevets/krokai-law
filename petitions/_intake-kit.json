@@ -1,7 +1,8 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 6,
+ "revision": 7,
+ "_since": "K380f: «since» on an OPTIONAL question or group - the kit revision that added it. A questionnaire made before that revision lacks the block because krokai asked it later, not because a person deleted it: `krokai questionnaire` names it (🟡, `make --update` adds it) and never counts it as a block the file lacks. A required question takes no «since»: its answer is missing from an older file whatever the reason.",
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
  "documents": [
@@ -281,6 +282,22 @@
      "ask": "How you will do the work - for yourself, through your own company or for an employer; the jobs it may create in the United States (how many, where, when); and anything that makes its timing matter, such as a public health or safety need."},
     {"id": "plans-itinerary", "for": ["o1a", "o1b-arts", "o1b-mptv"], "type": "text", "required": true, "verbatim": true, "proof": ["o1-itinerary", "o1-contract", "plans-evidence"],
      "ask": "Each event, engagement or job you will do in the United States: what, where, from when to when, and for whom."}
+   ]
+  },
+  {
+   "id": "letters",
+   "title": "People who may write letters about your work",
+   "items": [
+    {"group": "letter-writer", "entry": "Letter writer", "since": 7,
+     "ask": "Each person who may write a letter about you or your work for this petition - a recommendation, an expert's opinion, a letter from an employer, a client or a partner. Which letters the petition uses is the attorney's decision.",
+     "fields": [
+      {"id": "name", "type": "text", "required": true, "ask": "The person's name, written as their own letters, papers or profile write it."},
+      {"id": "position", "type": "text", "ask": "Their position, as they write it."},
+      {"id": "organization", "type": "text", "ask": "The organization they work for, as it names itself."},
+      {"id": "knows-you", "type": "text", "verbatim": true, "ask": "How you know this person: since when, and who each of you was then (for example: my doctoral supervisor, 2015-2019; a client of my company since 2021; we have not met)."},
+      {"id": "knows-work", "type": "text", "verbatim": true, "ask": "How this person knows your work: which work, and how they came to know it (for example: reviewed my paper for a journal; uses my software in their lab)."},
+      {"id": "together", "type": "text", "verbatim": true, "ask": "Whether you and this person ever worked together, published together (as co-authors) or were funded together (the same grant, investor or contract) - each with its dates; or no."}
+     ]}
    ]
   }
  ],
