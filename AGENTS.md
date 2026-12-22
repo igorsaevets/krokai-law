@@ -353,7 +353,9 @@ petition choose <criterion> --evidence <ids> [--section <file>]
                            bank); nothing is written when any id is unknown
 petition status [<criterion>]
                            per criterion: argued where, on what evidence, under which
-                           banked rule, and what is missing before filing; for one
+                           banked rule, and what is missing before filing (a section
+                           holding only its block: «declared in ... - no text yet»,
+                           counted toward no criterion); for one
                            criterion its rule's words FROM THE BANK, or a ready
                            `bank add` sliced from your copy. Never write the law's words
                            into a section - the bank is their one home. A fact sliced
@@ -372,7 +374,7 @@ petition map [--category <id>] [--json]
                            cell (`--json`: «register»)
 petition confirm <section> a section's summary says what it argues now (--from: a
                            holistic section written from others; status names either
-                           once it changes)
+                           once it changes; a --from that closes a cycle is refused)
 petition assemble          join the sections into the letter, byte for byte; `close`
                            names a section the letter does not hold yet
 agents --petition <category> --criterion <id>

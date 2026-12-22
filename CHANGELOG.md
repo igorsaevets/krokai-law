@@ -84,6 +84,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   behind the register (FEB042026_01B2203) gave a letter no weight once its named writer disowned it - the moment
   to see that nobody recorded a letter's signer is when the criterion is chosen, not only at filing.
 
+### Changed
+
+- `petition status`, `petition map` and `close` [11] no longer call a section that holds only its krokai block
+  «argued»: its row reads «declared in 02-judging.md - no text yet», and «criteria argued: N of M» counts the
+  sections holding letter text, with the criteria declared in a section with none named beside it («· 2 more
+  declared in a section with no text yet (membership, judging)»); `petition map --json` lists those sections as
+  «no_text_yet». Three declared, empty EB-1A sections had read «criteria argued: 3 of 10 - at least 3». No exit
+  code moves: such a section already carries its own red «declared, not written» line.
+- `petition confirm --from` refuses a link that closes a cycle (01 from 02, 02 from 03, 03 from 01 had each
+  confirmed with exit 0, and the letter assembled); `petition status` names, 🟡, a cycle written by hand or by
+  an older krokai.
+
 ## [0.35.0] - 2026-12-22
 
 Take this update if a team prepares petitions with krokai: 0.34.0 set the client's documents and data side by side;

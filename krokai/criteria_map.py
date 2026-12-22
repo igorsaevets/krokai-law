@@ -118,6 +118,7 @@ def _workspace(cfg, cid):
         out["read"] = out["category"] == cid
         out["sections"] = len(sp.secs)
         out["_argued"] = sp.argued() if out["read"] else {}
+        out["_empty"] = sp.unwritten() if out["read"] else set()      # K335: declared, no letter text yet
     return out
 
 
@@ -230,7 +231,8 @@ def build(cfg, cid=None, folder=None):
         crit = S._crit(cat, i) if g == "criteria" else None
         sl = S.slots_of(cat, i) if crit else []
         row = {"id": i, "group": g, "label": lab, "addresses": list(addrs),
-               "argued_in": list(ws["_argued"].get(i, [])) if ws["read"] else None}
+               "argued_in": list(ws["_argued"].get(i, [])) if ws["read"] else None,
+               "no_text_yet": [n for n in ws["_argued"].get(i, []) if n in ws["_empty"]] if ws["read"] else None}
         qids = []
         if sl and S.anchor_of(sl):
             rep = reps[i]
@@ -339,7 +341,9 @@ def _r_line(cell):
 def _row_lines(row, m):
     head = "  %s - %s" % (row["id"], row["label"])
     if row["argued_in"] is not None:
-        head += " · %s" % ("argued in %s" % ", ".join(row["argued_in"]) if row["argued_in"] else "no section argues it")
+        from .criteria import _where                  # K335: «declared in ... - no text yet» for an empty section
+        head += " · %s" % (_where(row["argued_in"], row.get("no_text_yet") or ()) if row["argued_in"]
+                           else "no section argues it")
     out = [head]
     if row["slots"] == "data":
         a = row["anchor"]
@@ -477,6 +481,9 @@ ROW = (
     ("addresses", "array", True, "the law addresses the category data names for it"),
     ("argued_in", ["array", "null"], True, "the sections that declare they argue it; null when no petition workspace "
                                           "of this category was read"),
+    ("no_text_yet", ["array", "null"], True, "of those sections, the ones that hold no letter text yet - declared, "
+                                            "not argued (K335); null when no petition workspace of this category was "
+                                            "read"),
     ("slots", "string", True, "«data» - the row has evidence slots; «none» - krokai's data has no slots for it, "
                               "nothing was checked; «compares» - it compares two figures (`petition status <id>`)"),
     ("note", "string", False, "the sentence printed for a row without slots"),

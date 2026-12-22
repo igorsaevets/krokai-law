@@ -29817,8 +29817,9 @@ def suite_k332_close_scope(tmp):
     ok("k332: three EB-1A sections declared on one exhibit and never written - status names each red (declared, not "
        "written), close --filing gates on status's reds; the default close lists them as advisory",
        rs == 1 and outs.count("and holds no text yet - declared, not written") == 3 and rc2 == 1
-       and "[11] before filing (krokai petition status): 3 red - gated under the filing profile  🔴" in out2
-       and "ALL CLEAR" not in out2 and "3 red - advisory here; `krokai close --filing` gates on them  🟡" in out3,
+       # K335: 4 red - the count «criteria argued: 0 of 10» (nothing written) joins the three «declared, not written»
+       and "[11] before filing (krokai petition status): 4 red - gated under the filing profile  🔴" in out2
+       and "ALL CLEAR" not in out2 and "4 red - advisory here; `krokai close --filing` gates on them  🟡" in out3,
        "%s %s | %s || %s" % (rs, rc2, out2[-500:], out3[-300:]))
 
     m = mk("tierc")
@@ -32738,7 +32739,8 @@ def suite_k393_criteria_map(tmp):
             and after(lines_n, "  base - ") == "     " + M.NO_SLOTS
             and "it compares two figures" in after(lines_n, "  salary - ")
             and all(after(lines_n, "  prong-%d - " % k) == "     " + M.PRONG for k in (1, 2, 3))
-            and "  prong-1 - Merit and national importance · argued in 01-prong-1.md" in lines_n
+            # K335: the section holds only its block - declared, not argued yet
+            and "  prong-1 - Merit and national importance · declared in 01-prong-1.md - no text yet" in lines_n
             and out_n.count(M.TOGETHER % "prong-1, prong-2, prong-3") == 1
             and out_n.count("plans-niw-impact answered") == 1
             and "niw-funding unavailable - by: staff - reason: no grant yet" in out_n
@@ -40080,6 +40082,129 @@ def suite_k405f2_reads_after_check(tmp):
        "the clock", "recorded as read" in ln4 and tail not in ln4, ln4)
 
 
+def suite_k335_workspace_bookkeeping(tmp):
+    """K335 (Codex 2026-12-11 F-03 / F14 / F18; K331 and K405 part 1 measured it; re-measured on main 7b011d6 by the K335
+    probe): (1) a section declared and not written argues nothing yet - `petition status`, `petition map` and `close`
+    [11] read «criteria argued: 3 of 10» and «argued in 02-judging.md» over two sections holding only their block;
+    (3) `petition confirm --from` closed a cycle (01 from 02, 02 from 03, 03 from 01), each exit 0. Synthetic exhibit
+    and sections; no law."""
+    import contextlib
+    import json
+    from krokai import criteria as C
+    from krokai.cli import main as cli_main
+    more = "· 2 more declared in a section with no text yet (membership, judging)"
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def sec(m, name):
+        return os.path.join(m, "case", "petition", "sections", name)
+
+    def sections(m):
+        with io.open(os.path.join(m, "case", "petition", "petition.json"), encoding="utf-8") as fh:
+            return [e["file"] for e in json.load(fh)["order"]]
+
+    def put(m, name, text=None, summary=None):
+        p = sec(m, name)
+        data = io.open(p, encoding="utf-8").read()
+        j = data.index("-->")
+        blk, rest = data[:j], data[j + 3:]
+        if summary is not None:
+            blk += "summary: %s\n" % summary
+        if text is not None:
+            rest = "\n" + text
+        io.open(p, "w", encoding="utf-8", newline="\n").write(blk + "-->" + rest)
+
+    def matter(name, written):
+        m = os.path.join(tmp, "k335", name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        d = os.path.join(m, "exhibits", "client-documents")
+        os.makedirs(d, exist_ok=True)
+        io.open(os.path.join(d, "award.txt"), "w", encoding="utf-8", newline="\n").write(
+            "Certificate. The fixture applicant received the invented fixture prize for the suite.\n")
+        run(m, ["evidence", "add", os.path.join(d, "award.txt"), "--origin", "client", "--exhibit", "A-1",
+                "--received", "2026-12-20", "--apply"])
+        run(m, ["petition", "init", "eb1a"])
+        for c in ("awards", "judging", "membership"):
+            run(m, ["petition", "choose", c, "--evidence", "A-1"])
+        for k, n in enumerate(sections(m)):
+            put(m, n, text=("Section %d text, invented for the suite (Exhibit A-1).\n" % (k + 1)) if k < written else None,
+                summary="summary %d" % (k + 1))
+        run(m, ["petition", "assemble"])
+        return m
+
+    m1 = matter("one-written", 1)
+    rs, os1 = run(m1, ["petition", "status"])
+    ok("k335 (1) status: «criteria argued» counts the ONE section holding text and names the two declared, empty ones "
+       "beside the count; their rows read «declared in ... - no text yet», never «argued in»; K332's two red lines "
+       "stay, the exit stays 1",
+       rs == 1 and "criteria argued: 1 of 10 - at least 3" in os1 and more in os1
+       and "argued in 01-awards.md · evidence 1" in os1 and "declared in 02-judging.md - no text yet · evidence 1" in os1
+       and "declared in 03-membership.md - no text yet · evidence 1" in os1 and "argued in 02-judging.md" not in os1
+       and os1.count("and holds no text yet - declared, not written") == 2 and "criteria argued: 3 of 10" not in os1,
+       (rs, os1[-1800:]))
+    rm, om = run(m1, ["petition", "map"])
+    rj, oj = run(m1, ["petition", "map", "--json"])
+    try:
+        rows = {r["id"]: r for r in json.loads(oj)["rows"]}
+    except (ValueError, KeyError) as exc:
+        rows = {"error": repr(exc)}
+    ok("k335 (1) map: the empty sections read «declared in ... - no text yet»; --json «no_text_yet» lists them, an "
+       "argued row's list is empty; «argued_in» still lists every declaring section",
+       rm == 0 and "judging - Judging · declared in 02-judging.md - no text yet" in om
+       and "awards - Prizes or awards · argued in 01-awards.md" in om
+       and rows.get("judging", {}).get("no_text_yet") == ["02-judging.md"]
+       and rows.get("judging", {}).get("argued_in") == ["02-judging.md"]
+       and rows.get("awards", {}).get("no_text_yet") == [] and rows.get("one-time", {}).get("no_text_yet") == [],
+       (rm, om[:900], oj[:600]))
+    rc1, oc1 = run(m1, ["close"])
+    ok("k335 (1) close [11]: the same count and the same names beside it",
+       "criteria argued: 1 of 10 - at least 3" in oc1 and more in oc1 and "criteria argued: 3 of 10" not in oc1,
+       (rc1, oc1[-1500:]))
+    m3 = matter("all-written", 3)
+    r3, o3 = run(m3, ["petition", "status"])
+    ok("k335 (1) green path: three sections holding text - «criteria argued: 3 of 10», every row «argued in», no "
+       "«declared» word anywhere",
+       "criteria argued: 3 of 10 - at least 3" in o3 and "argued in 02-judging.md · evidence 1" in o3
+       and "declared in" not in o3 and "more declared" not in o3 and "declared, not written" not in o3, (r3, o3[-1500:]))
+    mc = matter("cycle", 3)
+    s = sections(mc)
+    a = run(mc, ["petition", "confirm", s[0], "--from", s[1]])
+    b = run(mc, ["petition", "confirm", s[1], "--from", s[2]])
+    before = io.open(sec(mc, s[2]), "rb").read()
+    c = run(mc, ["petition", "confirm", s[2], "--from", s[0]])
+    ok("k335 (3) confirm --from: the third link of a cycle is refused and nothing is written; the first two stand",
+       a[0] == 0 and b[0] == 0 and c[0] == 1 and "🔴 Nothing written:" in c[1]
+       and "a cycle: 03-membership.md <- 01-awards.md <- 02-judging.md <- 03-membership.md (each written from the next)"
+       in c[1] and io.open(sec(mc, s[2]), "rb").read() == before, (a, b, c))
+    mch = matter("chain", 3)
+    s = sections(mch)
+    ch = [run(mch, ["petition", "confirm", s[0]]), run(mch, ["petition", "confirm", s[1], "--from", s[0]]),
+          run(mch, ["petition", "confirm", s[2], "--from", s[1], s[0]])]
+    rch, och = run(mch, ["petition", "status"])
+    ok("k335 (3) green path: a chain with no cycle (02 from 01, 03 from 02 and 01) confirms, and status names no cycle",
+       [x[0] for x in ch] == [0, 0, 0] and "a cycle" not in och and "cycle" not in "".join(x[1] for x in ch),
+       ([x[0] for x in ch], och[-900:]))
+    rb4, ob4 = run(mc, ["petition", "status"])
+    raw = io.open(sec(mc, s[2]), "rb").read()
+    f, x, _p = C.read_block(raw)
+    f["written_from"] = ["01-awards.md=" + C._h(b"summary 1")]
+    io.open(sec(mc, s[2]), "wb").write(C.with_block(raw, f, x))
+    ra4, oa4 = run(mc, ["petition", "status"])
+    ok("k335 (3) status names a cycle written by hand (or by a krokai older than K335) - once, 🟡, the exit unchanged",
+       rb4 == ra4 and "a cycle" not in ob4 and oa4.count("a cycle of «written from»:") == 1
+       and "🟡 a cycle of «written from»: 01-awards.md <- 02-judging.md <- 03-membership.md <- 01-awards.md" in oa4,
+       (rb4, ra4, oa4[-1200:]))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -40790,6 +40915,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k405e_reading_key(tmp)
         suite_k405f_signer_page(tmp)
         suite_k405f2_reads_after_check(tmp)
+        suite_k335_workspace_bookkeeping(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

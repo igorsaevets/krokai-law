@@ -219,10 +219,21 @@ class _Space(object):
                 return s
         return None
 
-    def argued(self):
-        """{criterion id: [section names]}."""
-        out = {}
+    def unwritten(self):
+        """K335: the section files that declare criteria and hold no letter text yet - the predicate of `status`'s
+        «declared, not written» line (K332), in one home."""
+        return {s["file"] for s in self.secs if s["data"] is not None and s["fields"].get("argues")
+                and not (s.get("text") or b"").strip()}
+
+    def argued(self, written=False):
+        """{criterion id: [section names]} - the sections that DECLARE it («argues:»). With `written`, only the
+        sections that hold letter text (K335: a section declared and not written argues nothing yet). K405d's
+        register compares a person's statements with the declarations (its case C1 IS three declared, empty
+        sections) - it reads the default."""
+        out, skip = {}, (self.unwritten() if written else ())
         for s in self.secs:
+            if s["file"] in skip:
+                continue
             for c in s["fields"].get("argues") or ():
                 out.setdefault(c, []).append(s["file"])
         return out
@@ -605,6 +616,11 @@ def confirm(cfg, section, frm=(), printer=print):
             bad.append("%s - %s" % (n, "the section itself" if o is s else "not a section of the order"))
         elif not o["fields"].get("summary"):
             bad.append("%s - it has no «summary:» line" % o["file"])
+        elif _from_path(sp, o["file"], s["file"]):
+            # 🔴 K335 (Codex 2026-12-11, re-measured by K335 on main 7b011d6): 01 from 02, 02 from 03, 03 from 01 - each
+            # confirm exited 0 and the letter assembled; a summary written from summaries that rest on it rests on none.
+            bad.append("%s - a cycle: %s (each written from the next) - confirm it from sections outside the cycle"
+                       % (o["file"], " <- ".join([s["file"]] + _from_path(sp, o["file"], s["file"]))))
         else:
             pairs.append("%s=%s" % (o["file"], _h(o["fields"]["summary"].encode("utf-8"))))
     if bad:
@@ -620,6 +636,37 @@ def confirm(cfg, section, frm=(), printer=print):
     printer("%s: its summary is confirmed for its text as it stands now%s." % (
         W._rel(s["path"], cfg.root), " - written from %s" % ", ".join(p.split("=")[0] for p in pairs) if pairs else ""))
     return 0
+
+
+def _from_path(sp, start, goal):
+    """K335: [start, ..., goal] along «written_from» (a section written from another's summary, `confirm --from`), or
+    None - the chain by which `start` rests on `goal`. Names compared as the order compares them (case folded)."""
+    deps = {s["file"].lower(): [p.partition("=")[0] for p in s["fields"].get("written_from") or ()] for s in sp.secs}
+    seen, stack = set(), [[start]]
+    while stack:
+        path = stack.pop()
+        here = path[-1].lower()
+        if here == goal.lower():
+            return path
+        if here in seen:
+            continue
+        seen.add(here)
+        stack += [path + [n] for n in deps.get(here, ())]
+    return None
+
+
+def _cycles(sp):
+    """K335: each cycle of «written_from» once, as [a, b, ..., a] - a block written by hand or by a krokai older than
+    K335, which refuses one in `confirm`."""
+    out, done = [], set()
+    for s in sp.secs:
+        for pair in s["fields"].get("written_from") or ():
+            path = _from_path(sp, pair.partition("=")[0], s["file"])
+            key = frozenset(n.lower() for n in path or ())
+            if path and key not in done:
+                done.add(key)
+                out.append([s["file"]] + path)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ status
@@ -651,11 +698,31 @@ def _summary_notes(sp):
             elif _h((o["fields"].get("summary") or "").encode("utf-8")) != was:
                 out.append(("🟡", "%s is written from %s, whose summary changed since - re-read %s, then krokai petition "
                                   "confirm %s --from ..." % (s["file"], name, s["file"], s["file"])))
+    for cyc in _cycles(sp):                                # K335: `confirm` refuses one; a block written otherwise
+        out.append(("🟡", "a cycle of «written from»: %s (each written from the next) - none of them rests on a section "
+                          "outside it; confirm one of them again from sections outside the cycle" % " <- ".join(cyc)))
     return out
 
 
-def _threshold(sp, argued):
-    """(severity or None, line) for the criteria count against the category's `threshold.at_least`."""
+def _where(where, empty):
+    """K335: a criterion's sections as `status` and `petition map` name them - «argued in» the ones that hold letter
+    text, «declared in ... - no text yet» the ones that do not. K331 measured an attorney's view reading «argued in
+    01-awards.md» for a section holding only its block."""
+    full = [n for n in where if n not in empty]
+    none = [n for n in where if n in empty]
+    out = ["argued in %s" % ", ".join(full)] if full else []
+    if none:
+        out.append("declared in %s - no text yet" % ", ".join(none))
+    return "; ".join(out)
+
+
+def _threshold(sp, argued, declared=None):
+    """(severity or None, line) for the criteria count against the category's `threshold.at_least`. `argued` is the
+    WRITTEN sections' criteria (`_Space.argued(written=True)`); `declared` (all declarations) names beside the count
+    the criteria a section declares and does not argue yet.
+    🔴 K335 (K331 measured, K405 part 1 re-measured): «criteria argued: 3 of 10 - at least 3» stood over two sections
+    holding only their block - the count read three where one was written. Declared is not argued: such a section
+    already carries its own red «declared, not written» line, so no exit code moves with the count."""
     th = sp.cat.get("threshold") or {}
     need = th.get("at_least")
     crit = [i for i, g, _l, _a in ids(sp.cat) if g == "criteria"]
@@ -663,11 +730,13 @@ def _threshold(sp, argued):
         return None, ""
     n = len([c for c in crit if c in argued])
     line = "criteria argued: %d of %d - at least %d (%s)" % (n, len(crit), need, th.get("address") or "")
+    only = [c for c in crit + ["one-time"] if c in (declared or {}) and c not in argued]
+    tail = (" · %d more declared in a section with no text yet (%s)" % (len(only), ", ".join(only))) if only else ""
     if sp.cat.get("base"):
-        return ("🟡" if 0 < n < need else None), line + " - only for the exceptional-ability base route"
+        return ("🟡" if 0 < n < need else None), line + " - only for the exceptional-ability base route" + tail
     if "one-time" in argued:
-        return None, line + " - or the one-time achievement, which a section argues"
-    return ("🔴" if n < need else None), line + (", or the one-time achievement" if th.get("one_time") else "")
+        return None, line + " - or the one-time achievement, which a section argues" + tail
+    return ("🔴" if n < need else None), line + (", or the one-time achievement" if th.get("one_time") else "") + tail
 
 
 def status(cfg, criterion=None, printer=print, findings=None):
@@ -691,6 +760,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
         return 2
     packs = load_packs(cfg["citation_packs"])
     bank, ev, argued = _bank(cfg), Evidence(cfg), sp.argued()
+    empty = sp.unwritten()                                 # K335: declared sections with no letter text yet
     pet = _letter_state(cfg)
     letter = W._rel(sp.m["_letter"], cfg.root) if sp.m.get("_letter") else "?"
     _category_homes(cfg, printer)                           # K405c2 (D9): first, when the category's homes disagree
@@ -713,7 +783,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
         miss.append(("🔴", line))
     for s in sp.secs:
         rel = W._rel(s["path"], cfg.root)
-        if s["data"] is not None and s["fields"].get("argues") and not (s.get("text") or "").strip():
+        if s["file"] in empty:                             # K335: `_Space.unwritten`, the one home of the predicate
             # 🔴 K332 (Codex F-03, K331 row 3): three criteria «argued» by sections holding only their block - the
             # letter assembled to 0 bytes and the filing closed ALL CLEAR. Declared is not written.
             miss.append(("🔴", "%s argues %s and holds no text yet - declared, not written"
@@ -773,7 +843,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
     for i, g, lab, addrs, where, evs, ents, gone, pro, con in rows:
         if where:
             found = len([1 for e in evs if e[1]])
-            bits = ["argued in %s" % ", ".join(where), "evidence %d (%d held)" % (len(evs), found),
+            bits = [_where(where, empty), "evidence %d (%d held)" % (len(evs), found),
                     "bank %s" % (", ".join(e["id"] for e, _w in ents) or "-")]
         else:
             bits = ["candidate"]
@@ -784,7 +854,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
             bits.append("no decision recorded")
         printer("  %-22s %-34s %s" % (i, lab[:34], " · ".join(bits)))
     if not criterion:
-        sev, line = _threshold(sp, argued)
+        sev, line = _threshold(sp, sp.argued(written=True), argued)
         if line:
             printer(line)
             if sev:
@@ -1055,7 +1125,7 @@ def close_lines(cfg, filing=False, who=None):
     elif ok:
         lines.append("[11] petition letter: it holds every section as it stands now  ✅")
     if sp.cat:
-        sev, line = _threshold(sp, sp.argued())
+        sev, line = _threshold(sp, sp.argued(written=True), sp.argued())
         if line:
             lines.append("     %s (%s)%s" % (line, "see below" if filing and sev == "🔴" else "advisory",
                                               "  🟡" if sev else ""))
