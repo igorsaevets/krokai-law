@@ -225,7 +225,7 @@ card [--json] [--field <id>] [--forms <dir>]
                            source or an answer to make a line go - slice a document or ask
                            the client. A difference never moves the exit; 1 = a binding to
                            fix, 2 = nothing to compare
-letters [add|exclude|include] <id>
+letters [add|exclude|include|tie] <id>
                            the support-letters register (.krokai/letters.jsonl): what a
                            PERSON states about each letter - `add <id> --kind <kind>`
                            registers it; --name-from/--to, --position-from/--to,
@@ -243,7 +243,17 @@ letters [add|exclude|include] <id>
                            line from the register - candidates nobody registered, an
                            exclusion a caption still names, damaged lines, placeholders
                            (REPORT.md «Letters register», result.json «letters_register»);
-                           never the exit code, silent with no letter and no register
+                           never the exit code, silent with no letter and no register.
+                           `tie <id> --fact F-002 --kind co-author|supervisor|employer|...`
+                           ([--signer n] [--words ...] [--when ...]; --withdraw --why takes
+                           one back): how a signer is tied to the client, stated by a
+                           person on a BANKED fact - the fact carries the slice. The list
+                           sets each signer's ties beside name LEADS krokai found - the
+                           signer's name in a fact slice (an author list's initials too),
+                           another registered letter's signer, the casefile «beneficiary»
+                           in that signer's CV - each naming what it searched, each ending
+                           «a name match - read both»; a lead is never a tie, «no tie
+                           stated» is no verdict; a tie whose fact left the bank -> exit 1
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

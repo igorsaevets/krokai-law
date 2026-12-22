@@ -25,10 +25,18 @@ the excluded ones, the two id lists handed over by `compare_sets`; one advisory 
 result.json «letters_register» (`check_scan`) name the candidates nobody registered, the exclusions a caption still
 names, the lines krokai cannot read and the registered letters still holding a placeholder - never the exit code.
 
+Ties and leads (K380d, design D5): a TIE is what a person states about how a signer is tied to the client
+(`krokai letters tie <id> --fact F-002 --kind co-author`), each anchored to a fact of the fact bank - the fact carries the
+slice, so a tie is never typed prose. A LEAD is what krokai finds and never calls a tie: the signer's sliced name standing
+in a banked fact's slice, in another registered letter's name, and the casefile «beneficiary» standing in the CV recorded
+for that signer - each lead names what was searched, so «none» reads against its search, and ends «a name match - read
+both». A signer with no tie stated reads «no tie stated» - never a word about what that means.
+
 The register is the team's work-product record: nothing in it is filed, and nothing in it decides anything. It holds
 third parties' names as the letters print them - local, like the evidence record. It cannot see: what a letter's words
-are worth, whether its writer has ties to the beneficiary (a later part sets the team's stated ties beside it), who
-drafted a letter or how it came (a later part records what a person states), a picture page (no slice possible)."""
+are worth, whether a tie or a lead matters (krokai sets them side by side; a person decides what they mean), a name
+spelled another way (another script, a transliteration), who drafted a letter or how it came (a later part records what
+a person states), a picture page (no slice possible)."""
 from __future__ import annotations
 
 import datetime
@@ -46,8 +54,18 @@ HEADER = {"_doc": "krokai letters register (K380c): one line per statement a per
                   "include`. Nothing in it is filed and nothing in it decides anything.",
           "version": 1}
 KINDS = ("letter", "expert-opinion", "declaration", "affidavit", "employer-letter", "other")
-EVENTS = ("letter", "signer", "relation", "cv", "date", "exclude", "include")
+EVENTS = ("letter", "signer", "relation", "cv", "date", "exclude", "include", "tie")
 CV_WORDS = ("none-expected", "in-letter")
+# K380d (design D5): what a person may state a tie to be - a kind of connection, never a characterization of the signer
+TIE_KINDS = ("co-author", "collaborator", "supervisor", "supervisee", "colleague", "employer", "same-employer", "client",
+             "customer", "funder", "co-inventor", "family", "other")
+# typed tie words refused beside `slots.STOP_WORDS`: an agent typing «independent reviewer» into --words would put the
+# word into krokai's own output (the K316 study measured agents writing text to clear a line)
+TIE_REFUSED = re.compile(r"(?<![a-z])(independen[a-z]*|impartial[a-z]*|unbiased|disinterested)")
+NO_TIE = "no tie stated"
+LEAD_END = "a name match - read both"
+SIDE_BY_SIDE = ("Ties are what a person stated, each on a banked fact; leads are name matches krokai found - krokai sets "
+                "them side by side, and a person decides what they mean.")
 PRESENCE = ("presence, never adequacy - krokai lists what a person recorded; what a letter shows is the attorney's "
             "decision")
 STANDING = ("Each line is a person's statement or the letter's own words, sliced from its file; krokai never contacts a "
@@ -84,7 +102,7 @@ def _invalid(ev):
         return "%s: no exhibit id" % kind
     if not isinstance(ev.get("by"), str) or not ev["by"].strip():
         return "%s %s: no «by» - who stated it" % (kind, ev["exhibit"])
-    if kind in ("signer", "relation", "cv") and not (isinstance(ev.get("signer"), int) and ev["signer"] >= 1):
+    if kind in ("signer", "relation", "cv", "tie") and not (isinstance(ev.get("signer"), int) and ev["signer"] >= 1):
         return "%s %s: no signer number (1, 2 ...)" % (kind, ev["exhibit"])
     if kind == "letter" and ev.get("kind") not in KINDS:
         return "letter %s: kind «%s» is none of %s" % (ev["exhibit"], ev.get("kind"), ", ".join(KINDS))
@@ -105,6 +123,18 @@ def _invalid(ev):
             return "date %s: not one of a slice, «no date found» or a day YYYY-MM-DD" % ev["exhibit"]
     if kind == "exclude" and (not isinstance(ev.get("why"), str) or not ev["why"].strip()):
         return "exclude %s: no «why»" % ev["exhibit"]
+    if kind == "tie":
+        if not re.fullmatch(r"F-\d{3,}", str(ev.get("fact") or "")):
+            return "tie %s: no fact id (F-001)" % ev["exhibit"]
+        if ev.get("kind") not in TIE_KINDS:
+            return "tie %s: kind «%s» is none of %s" % (ev["exhibit"], ev.get("kind"), ", ".join(TIE_KINDS))
+        for f in ("words", "when", "why", "fact_exhibit", "fact_words"):
+            if f in ev and not isinstance(ev[f], str):
+                return "tie %s: its %s is no text" % (ev["exhibit"], f)
+        if ev["kind"] == "other" and not (ev.get("words") or "").strip() and ev.get("withdrawn") is not True:
+            return "tie %s: kind other with no words" % ev["exhibit"]
+        if "withdrawn" in ev and (ev["withdrawn"] is not True or not (ev.get("why") or "").strip()):
+            return "tie %s: a withdrawal with no «why»" % ev["exhibit"]
     return ""
 
 
@@ -146,8 +176,8 @@ def fold(events):
     for ev in events or ():
         eid, kind = ev["exhibit"], ev["event"]
         e = out.setdefault(eid, {"exhibit": eid, "kind": None, "signers": {}, "date": None, "excluded": None,
-                                 "lines": []})
-        if kind in ("signer", "relation", "cv", "date") and e["kind"] is None:
+                                 "lines": [], "ties": {}})
+        if kind in ("signer", "relation", "cv", "date", "tie") and e["kind"] is None:
             problems.append((ev["_line"], "%s %s: no `letter` line registers %s before it" % (kind, eid, eid)))
             continue
         e["lines"].append(ev["_line"])
@@ -171,6 +201,10 @@ def fold(events):
             e["excluded"] = ev
         elif kind == "include":
             e["excluded"] = None
+        elif kind == "tie":
+            # K380d: kept beside the signers, never inside them - `check`'s count of signers recorded stays what the
+            # signer statements made it; the last statement per (signer, fact, kind) holds, a withdrawal included
+            e["ties"][(ev["signer"], ev["fact"], ev["kind"])] = ev
     return out, problems
 
 
@@ -494,6 +528,289 @@ def exclude(cfg, exhibit, why, by, apply, printer=print, include=False):
     return 0
 
 
+# --------------------------------------------------------------------------------------------------------------- ties
+# 🔴 K380d (design K380b D5, 2026-12-22): the register recorded what a letter says about its writer, and nothing beside it
+# showed what the matter's own files say about the same person - on the probe matter A-2 calls its signer «an independent
+# expert» while the signer co-authored the article C-1 with the beneficiary (a banked fact; the signer's own CV lists
+# it). PM 6 F.2: «The relationship or affiliation between the beneficiary and the witness is also a factor the officer
+# should consider». A tie is a person's statement anchored to a banked fact - the fact carries the slice, so no tie rests
+# on typed prose; `facts add --tie` was rejected (a tie found after its fact was banked would need an amend the bank does
+# not have). Its typed words (--words, --when, --why) are refused on `slots.STOP_WORDS` and on «independent» and its
+# kin: krokai prints them, and the word would stand in krokai's own output.
+def _refused(text):
+    """The word `text` may not carry - `slots.STOP_WORDS`, «independent» and its kin - or ""."""
+    from .slots import _STOP_RX
+    t = (text or "").lower()
+    m = TIE_REFUSED.search(t) or _STOP_RX.search(t)
+    return m.group(1) if m else ""
+
+
+def _fact_id(s):
+    m = re.fullmatch(r"\s*[Ff]-0*(\d{1,6})\s*", s or "")
+    return "F-%03d" % int(m.group(1)) if m else ""
+
+
+def _short(s, n=120):
+    s = " ".join((s or "").split())
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def _tie_note(ev):
+    return "".join(" - %s «%s»" % (k, ev[f]) for f, k in (("words", "in the team's words"), ("when", "when"))
+                   if (ev.get(f) or "").strip())
+
+
+def tie(cfg, a, printer=print):
+    """`krokai letters tie <id> --fact F-nnn --kind <kind>` - a person states how a signer is tied to the client, the tie
+    anchored to a banked fact; `--withdraw --why` takes a standing tie back. Dry-run unless --apply."""
+    from .exhibit_check import id_of
+    from .factbank import read_bank
+    eid = id_of(a.exhibit or "")
+    if not eid:
+        printer("🔴 «%s» is not an exhibit id krokai reads (a series letter and a number: A-4, B-12)." % a.exhibit)
+        return 2
+    by = (getattr(a, "by", None) or "").strip()
+    if not by:
+        printer("🔴 --by is required: who states this tie (a name or initials).")
+        return 2
+    sn = getattr(a, "signer", None) or 1
+    if sn < 1:
+        printer("🔴 --signer counts from 1.")
+        return 2
+    fid = _fact_id(getattr(a, "fact", None))
+    if not fid:
+        printer("🔴 --fact «%s» is not a fact id (F-002): a tie stands on a passage the fact bank holds."
+                % getattr(a, "fact", None))
+        return 2
+    kind = getattr(a, "kind", None)
+    words, when = (getattr(a, "words", None) or "").strip(), (getattr(a, "when", None) or "").strip()
+    withdraw, why = bool(getattr(a, "withdraw", False)), (getattr(a, "why", None) or "").strip()
+    if withdraw and (not why or words or when):
+        printer("🔴 --withdraw takes a tie back: give --why (why it no longer stands, in your words) and no --words or "
+                "--when.")
+        return 2
+    if kind == "other" and not words and not withdraw:
+        printer("🔴 --kind other needs --words: what the tie is, in your words (served on the thesis committee).")
+        return 2
+    for opt, t in (("--words", words), ("--when", when), ("--why", why)):
+        bad = _refused(t)
+        if bad:
+            printer("🔴 %s carries «%s» - a tie states what happened (co-authored the 2021 article, supervised the "
+                    "thesis), never what it means for the signer: that is the attorney's decision." % (opt, bad))
+            return 2
+    entries, problems, _exists = load(cfg.root)
+    for n, w in problems[:5]:
+        printer("🟡 the register's line %d cannot be read (%s) - `krokai letters` names every such line." % (n, w))
+    e = entries.get(eid)
+    if not (e and e["kind"]):
+        printer("🔴 %s is not registered - register it first: `krokai letters add %s --kind <kind> --by <who>`."
+                % (eid, eid))
+        return 2
+    if e["excluded"]:
+        printer("🔴 %s is excluded (line %d) - a tie belongs to a registered letter; `krokai letters include %s` first."
+                % (eid, e["excluded"]["_line"], eid))
+        return 2
+    cur = e["ties"].get((sn, fid, kind))
+    standing = cur is not None and cur.get("withdrawn") is not True
+    base = {"event": "tie", "exhibit": eid, "signer": sn, "fact": fid, "kind": kind, "by": by, "at": _now(),
+            "krokai": __version__}
+    if withdraw:
+        if not standing:
+            printer("🔴 no standing tie «%s» on %s for signer %d of %s - nothing to withdraw." % (kind, fid, sn, eid))
+            return 2
+        ev = dict(base, withdrawn=True, why=why)
+        printer("tie     : %s signer %d - %s on %s, stated on line %d, withdrawn: «%s»"
+                % (eid, sn, kind, fid, cur["_line"], why))
+    else:
+        bank = (read_bank(cfg.abs(cfg["fact_bank"])) if cfg["fact_bank"] else None) or {}
+        f = bank.get(fid)
+        if not f:
+            printer("🔴 %s is not in the fact bank - bank the passage that shows the tie first (`krokai facts add "
+                    "--exhibit <id> --from <words> --to <words> --apply`), then name its id here." % fid)
+            return 3
+        ev = dict(base, words=words or None, when=when or None, fact_exhibit=(f.get("exhibit") or "").strip(),
+                  fact_words=f.get("slice") or "")
+        if standing and all((cur.get(k) or "") == (ev.get(k) or "") for k in ("words", "when", "fact_words")):
+            printer("nothing new: the register already holds this tie (line %d)." % cur["_line"])
+            return 0
+        printer("tie     : %s signer %d - %s%s · %s (%s) %s · as stated by %s%s" % (
+            eid, sn, kind, _tie_note(ev), fid, ev["fact_exhibit"] or "?", _say_slice(_short(ev["fact_words"])), by,
+            " (restates line %d)" % cur["_line"] if standing else ""))
+    if not getattr(a, "apply", False):
+        printer("dry-run - nothing written; add --apply to write 1 line to %s." % REGISTER.replace(os.sep, "/"))
+        return 0
+    append(cfg.root, [ev])
+    printer("written: 1 line to %s." % REGISTER.replace(os.sep, "/"))
+    return 0
+
+
+# -------------------------------------------------------------------------------------------------------------- leads
+# K380d (design D5): what krokai finds and never calls a tie. A NAME MATCH: every word of the signer's sliced name
+# (two letters or more, never a title, a degree or a suffix - `facts_import._NOT_A_NAME`) stands within a few words of a
+# whole word of it, each other word whole or as its initial («Two, S.» and «S. Two» for «Signer Two» - an author list
+# prints initials); a one-letter token is never a whole word, so «two samples» is no match. Each lead names what was
+# searched, so «none» reads against the search (ledger E-49), and ends «a name match - read both»: a common surname or
+# a namesake matches as well, and a name spelled another way (another script, a transliteration) does not.
+def _name_words(name):
+    from .facts_import import _NOT_A_NAME
+    out = []
+    for w in re.findall(r"[^\W\d_]+", name or ""):
+        f = w.casefold()
+        if len(f) >= 2 and f not in _NOT_A_NAME and f not in out:
+            out.append(f)
+    return out
+
+
+def _tokens(text):
+    return [(m.group(0).casefold(), m.start(), m.end()) for m in re.finditer(r"[^\W\d_]+", text or "")]
+
+
+def _name_hit(words, toks):
+    """(start, end) of the first place every word of the name stands - one whole, the others whole or as an initial,
+    within len(words) words of it; None when they do not."""
+    if not words:
+        return None
+    win = max(2, len(words))
+    for i, (t, a, b) in enumerate(toks):
+        if t not in words:
+            continue
+        near = [j for j in range(max(0, i - win), min(len(toks), i + win + 1)) if j != i]
+        used, spans = {i}, [(a, b)]
+        rest = [w for w in words if w != t]
+        for w in list(rest):
+            j = next((j for j in near if j not in used and toks[j][0] == w), None)
+            if j is not None:
+                used.add(j)
+                spans.append(toks[j][1:])
+                rest.remove(w)
+        for w in rest:
+            j = next((j for j in near if j not in used and len(toks[j][0]) == 1 and toks[j][0] == w[0]), None)
+            if j is None:
+                break
+            used.add(j)
+            spans.append(toks[j][1:])
+        else:
+            return min(s[0] for s in spans), max(s[1] for s in spans)
+    return None
+
+
+def _around(text, a, b, n=40):
+    """The match with up to n characters each side, cut at a space - never inside a word."""
+    lo, hi = max(0, a - n), min(len(text), b + n)
+    if lo:
+        sp = text.find(" ", lo, a)
+        lo = sp + 1 if sp != -1 else lo
+    if hi < len(text):
+        sp = text.rfind(" ", b, hi)
+        hi = sp if sp != -1 else hi
+    return "«%s%s%s»" % ("…" if lo else "", " ".join(text[lo:hi].split()), "…" if hi < len(text) else "")
+
+
+def _lead_ctx(cfg, entries, regs, files_of):
+    """What every signer's leads are searched in - read once per listing."""
+    from .factbank import read_bank
+    from .facts_import import beneficiary_names
+    bank = (read_bank(cfg.abs(cfg["fact_bank"])) if cfg["fact_bank"] else None) or {}
+    names = {}
+    for eid in regs:
+        for n, s in entries[eid]["signers"].items():
+            sig = s.get("signature") or {}
+            if isinstance(sig.get("name"), dict):
+                names[(eid, n)] = sig["name"]["text"]
+    return {"bank": bank, "ftoks": {f: _tokens(e.get("slice")) for f, e in bank.items()},
+            "bene": beneficiary_names(cfg), "names": names, "files_of": files_of, "texts": {}}
+
+
+def _cv_texts(cfg, ctx, cvid):
+    out = []
+    for p in ctx["files_of"].get(cvid) or ():
+        if p not in ctx["texts"]:
+            ctx["texts"][p] = _text_of(cfg, p)[0] or ""
+        if ctx["texts"][p].strip():
+            out.append((_rel(p, cfg.root), ctx["texts"][p]))
+    return out
+
+
+def _signer_name(s):
+    sig = s.get("signature") or {}
+    return sig["name"]["text"] if isinstance(sig.get("name"), dict) else ""
+
+
+def _tie_lines(v, n, ctx):
+    """The ties a person stated for signer n - each with its fact as the bank holds it now; withdrawn ones named."""
+    out, broken = [], 0
+    for (sn, fid, kind), ev in sorted(v["ties"].items(), key=lambda kv: kv[1]["_line"]):
+        if sn != n:
+            continue
+        if ev.get("withdrawn") is True:
+            out.append("    tie withdrawn: %s on %s, by %s: «%s»" % (kind, fid, _stated(ev), ev["why"]))
+            continue
+        f = ctx["bank"].get(fid)
+        if not f:
+            broken += 1
+            out.append("    🔴 tie stated: %s on %s - %s is no longer in the fact bank; restate the tie on a fact the "
+                       "bank holds or withdraw it (stated by %s)" % (kind, fid, fid, _stated(ev)))
+            continue
+        out.append("    tie stated by the team: %s%s · %s (%s) %s - stated by %s" % (
+            kind, _tie_note(ev), fid, (f.get("exhibit") or "?").strip(), _say_slice(_short(f.get("slice"))),
+            _stated(ev)))
+    if not any(not ln.startswith("    tie withdrawn") for ln in out):
+        out.insert(0, "    ties: %s" % NO_TIE)
+    return out, broken
+
+
+def _lead_lines(cfg, eid, n, s, ctx, cap=10):
+    """The name matches for signer n, after one line saying what was searched."""
+    name = _signer_name(s)
+    words = _name_words(name)
+    if not words:
+        return ["    leads: not searched - %s for signer %d" % (
+            "no name recorded" if not name else "the name «%s» has no word of two letters or more" % name, n)]
+    cv = (s.get("cv") or {}).get("cv") or ""
+    own = {eid} | ({cv} if cv and cv not in CV_WORDS else set())
+    leads, nfacts = [], 0
+    for fid in sorted(ctx["bank"]):
+        f = ctx["bank"][fid]
+        if (f.get("exhibit") or "").strip() in own or not (f.get("slice") or "").strip():
+            continue
+        nfacts += 1
+        hit = _name_hit(words, ctx["ftoks"][fid])
+        if hit:
+            leads.append("the name stands in %s (%s): %s" % (fid, (f.get("exhibit") or "?").strip(),
+                                                            _around(f["slice"], *hit)))
+    others = sorted(((e, m), nm) for (e, m), nm in ctx["names"].items() if e != eid)
+    for (e2, m2), nm in others:
+        if _name_hit(words, _tokens(nm)) and _name_hit(_name_words(nm), _tokens(name)):
+            leads.append("the same name signs %s (signer %d): %s" % (e2, m2, _say_slice(nm)))
+    searched = ["%d banked fact slice(s) outside %s%s" % (nfacts, eid, " and its CV" if len(own) > 1 else ""),
+                "%d other registered letter name(s)" % len(others)]
+    if cv and cv not in CV_WORDS:
+        texts = _cv_texts(cfg, ctx, cv)
+        if not texts:
+            searched.append("the CV %s: no file with text to search" % cv)
+        elif not ctx["bene"]:
+            searched.append("the CV %s not searched for the beneficiary: casefile.json «beneficiary» is empty" % cv)
+        else:
+            searched.append("the CV %s for the beneficiary (%s)" % (cv, ", ".join("«%s»" % b for b in ctx["bene"])))
+            for b in ctx["bene"]:
+                bw = _name_words(b)
+                for rel_, text in texts:
+                    hit = _name_hit(bw, _tokens(text))
+                    if hit:
+                        leads.append("the beneficiary's name stands in %s, the CV recorded for signer %d (%s): %s"
+                                     % (cv, n, rel_, _around(text, *hit)))
+                        break
+    else:
+        searched.append("no CV file recorded to search for the beneficiary")
+    head = "    leads (searched %s)" % "; ".join(searched)
+    if not leads:
+        return [head + ": none"]
+    out = [head + ":"] + ["      %s - %s" % (ld, LEAD_END) for ld in leads[:cap]]
+    if len(leads) > cap:
+        out.append("      … and %d more name match(es)" % (len(leads) - cap))
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------------- listing
 def _placeholder_hits(cfg, paths):
     """[(file, [texts])] - each file holding text a person was to fill (K052's detector: «[Name, title]», a blank line
@@ -522,7 +839,7 @@ def _stated(ev):
     return "%s, %s (line %d)" % (ev.get("by"), (ev.get("at") or "")[:10], ev["_line"])
 
 
-def _cv_line(cfg, s, files_of):
+def _cv_line(cfg, s, ctx):
     ev = s.get("cv")
     if not ev:
         return "CV: no CV recorded"
@@ -531,19 +848,22 @@ def _cv_line(cfg, s, files_of):
         return "CV: none expected, as stated by %s" % _stated(ev)
     if v == "in-letter":
         return "CV: bound into the letter's own exhibit, as stated by %s" % _stated(ev)
-    first = ""
-    for p in files_of.get(v) or ():
-        text, _w = _text_of(cfg, p)
-        first = next((ln.strip() for ln in (text or "").splitlines() if ln.strip()), "")
-        if first:
-            break
-    return "CV: %s%s - stated by %s" % (v, " «%s»" % first[:80] if first else " (no file with text found)", _stated(ev))
+    texts = _cv_texts(cfg, ctx, v)
+    first = next((ln.strip() for _r, t in texts for ln in t.splitlines() if ln.strip()), "")
+    # K380d: the signer's sliced name in the CV recorded for that signer - a CV recorded for another person shows here
+    words, own = _name_words(_signer_name(s)), ""
+    if words and texts:
+        own = " · the signer's name %s" % ("stands in it" if any(_name_hit(words, _tokens(t)) for _r, t in texts)
+                                           else "does not stand in it - read both")
+    return "CV: %s%s - stated by %s%s" % (v, " «%s»" % first[:80] if first else " (no file with text found)",
+                                         _stated(ev), own)
 
 
 def listing(cfg, docs, printer=print):
     """`krokai letters` - the register: the presence banner, the counts, one block per entry, the candidates no person
-    registered, the exclusions (and a caption that still names one), the lines krokai could not read. Exit 0 once it
-    ran, 1 when the register holds a line it cannot read or a slice whose file is gone."""
+    registered, the exclusions (and a caption that still names one), the lines krokai could not read; per signer the
+    ties a person stated and the name leads krokai found (K380d). Exit 0 once it ran, 1 when the register holds a line it
+    cannot read, a slice whose file is gone or a tie whose fact the bank no longer holds."""
     entries, problems, exists = load(cfg.root)
     cands = candidates(cfg, docs)
     regs = registered(entries)
@@ -557,15 +877,17 @@ def listing(cfg, docs, printer=print):
     ids = sorted(set(regs) | {s["cv"]["cv"] for v in entries.values() for s in v["signers"].values()
                               if s.get("cv") and s["cv"]["cv"] not in CV_WORDS}, key=_idkey)
     files_of = exhibit_files(cfg, ids) if ids else {}
-    gone = []
+    ctx = _lead_ctx(cfg, entries, regs, files_of)
+    gone, broken = [], 0
     for eid in regs[:CAP]:
         v = entries[eid]
         printer("")
         printer("%s · %s · registered by %s" % (eid, v["kind"]["kind"], _stated(v["kind"])))
-        if not v["signers"]:
+        nums = sorted(set(v["signers"]) | {k[0] for k in v["ties"]})
+        if not nums:
             printer("  signer: not recorded")
-        for n in sorted(v["signers"]):
-            s = v["signers"][n]
+        for n in nums:
+            s = v["signers"].get(n) or {}
             sig = s.get("signature")
             if sig is None:
                 name = "name not recorded"
@@ -579,7 +901,11 @@ def listing(cfg, docs, printer=print):
                 printer("    the letter's words on its writer's relation: %s" % _say_slice(s["relation"]["words"]["text"]))
             else:
                 printer("    the letter's words on its writer's relation: not recorded")
-            printer("    " + _cv_line(cfg, s, files_of))
+            printer("    " + _cv_line(cfg, s, ctx))
+            tl, nb = _tie_lines(v, n, ctx)
+            broken += nb
+            for ln in tl + _lead_lines(cfg, eid, n, s, ctx):
+                printer(ln)
         d = v["date"]
         if d is None:
             printer("  date: not recorded")
@@ -622,7 +948,9 @@ def listing(cfg, docs, printer=print):
             printer("  line %d: %s" % (n, why))
     printer("")
     printer(STANDING)
-    return 1 if problems or gone else 0
+    if regs:
+        printer(SIDE_BY_SIDE)
+    return 1 if problems or gone or broken else 0
 
 
 def _slices(v):

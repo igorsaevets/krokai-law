@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **Ties and name leads in the support-letters register: `krokai letters tie` (K380d - part 2 of K380).** The register
+  recorded what a letter says about its writer, and nothing beside it showed what the matter's own files say about the
+  same person: a letter calling its signer «an independent expert» while a banked fact shows the signer co-authored an
+  article with the client (USCIS Policy Manual Vol. 6, Pt. F, Ch. 2 names the relationship as a factor). `krokai letters
+  tie <id> --fact F-002 --kind co-author|supervisor|employer|...` records how a signer is tied to the client, stated by a
+  person on a banked fact - the fact carries the slice (dry-run unless --apply; `other` needs --words; typed words
+  carrying «independent» or a slot stop word are refused; --withdraw --why takes one back). `krokai letters` now sets
+  each signer's ties beside name LEADS krokai found and never calls a tie: the signer's name in a banked fact's slice
+  (an author list's initials too), another registered letter's signer, the casefile «beneficiary» in the CV recorded
+  for that signer (when it is empty the line says the CV was not searched for it), and whether that CV prints the
+  signer's name. Each lead says what was searched and ends «a name match - read both»; «no tie stated» is no verdict.
+  A tie whose fact left the bank -> exit 1. `check`, `check --filing` and `close --filing` print and exit as before.
+
 - **The support-letters register: `krokai letters` (K380c, K380c2 - part 1 of K380).** A matter's support letters
   carried nothing beyond their text - no signer, no relation the letter states, no CV, no signed date. Now a person
   registers each letter (`krokai letters add <id> --kind letter|expert-opinion|declaration|affidavit|employer-letter|

@@ -781,6 +781,8 @@ def cmd_letters(a):
         return LR.add(cfg, a)
     if sub in ("exclude", "include"):
         return LR.exclude(cfg, a.exhibit, getattr(a, "why", None), a.by, a.apply, include=sub == "include")
+    if sub == "tie":
+        return LR.tie(cfg, a)
     from .run import draft_docs
     return LR.listing(cfg, draft_docs(cfg))
 
@@ -2599,8 +2601,9 @@ def build_parser():
         "letters", help="the support-letters register (.krokai/letters.jsonl): what a PERSON states about each support "
                         "letter - its kind, each signer's printed name and position, the letter's own words on its "
                         "writer's relation, a CV, the date it prints - sliced from the letter's file, never typed; alone "
-                        "it lists each entry, the letters named elsewhere but not registered, and the exclusions. "
-                        "Presence, never adequacy"))
+                        "it lists each entry, the letters named elsewhere but not registered, and the exclusions; `tie` "
+                        "records how a signer is tied to the client on a banked fact, set beside the name leads krokai "
+                        "finds. Presence, never adequacy"))
     p.set_defaults(fn=cmd_letters)
     lrsub = p.add_subparsers(dest="letters_cmd")
     q = bank_common(lrsub.add_parser(
@@ -2636,6 +2639,24 @@ def build_parser():
     q.set_defaults(fn=cmd_letters)
     q = bank_common(lrsub.add_parser("include", help="take an exclusion back. Dry-run unless --apply"))
     q.add_argument("exhibit", metavar="ID")
+    q.add_argument("--by", metavar="WHO", help="who states this (required)")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_letters)
+    # K380d: a tie - how a signer is tied to the client, stated by a person on a banked fact (design K380b D5)
+    from .letter_register import TIE_KINDS
+    q = bank_common(lrsub.add_parser(
+        "tie", help="state how a letter's signer is tied to the client (co-author, supervisor, employer ...), anchored "
+                    "to a fact of the fact bank - the fact carries the slice. `krokai letters` sets the ties beside the "
+                    "name leads krokai finds; a person decides what they mean. Dry-run unless --apply"))
+    q.add_argument("exhibit", metavar="ID", help="the registered letter's exhibit id (A-2)")
+    q.add_argument("--signer", type=int, default=1, metavar="N", help="which signer (1, 2 ...)")
+    q.add_argument("--fact", metavar="F-NNN", required=True, help="the banked fact that shows the tie (F-002)")
+    q.add_argument("--kind", choices=TIE_KINDS, required=True, help="what the tie is")
+    q.add_argument("--words", metavar="WORDS", help="the tie in your words (required with --kind other) - what "
+                                                   "happened, never what it means")
+    q.add_argument("--when", metavar="WORDS", help="when, as the record shows it (2019-2021)")
+    q.add_argument("--withdraw", action="store_true", help="take a standing tie (this fact and kind) back; needs --why")
+    q.add_argument("--why", metavar="WORDS", help="with --withdraw: why it no longer stands")
     q.add_argument("--by", metavar="WHO", help="who states this (required)")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_letters)

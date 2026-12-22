@@ -35153,12 +35153,13 @@ def suite_k380c_letters_register(tmp):
        rc10 == 0 and "excluded 0" in o10 and "holds «[Name, title]» - text a person was to fill" in o10
        and "no signature block found, as stated by IS" in o10, o10)
     with io.open(reg, "a", encoding="utf-8", newline="\n") as fh:
-        fh.write('{"event": "tie", "exhibit": "A-1", "by": "a newer krokai"}\n{broken\n')
+        # K380d: «tie» became an event this krokai reads - a newer version's event is named by another word now
+        fh.write('{"event": "future_event", "exhibit": "A-1", "by": "a newer krokai"}\n{broken\n')
     rc11, o11 = go()
     nlines = sum(1 for ln in io.open(reg, encoding="utf-8") if ln.strip())
     ok("k380c a line krokai cannot read is named with its number - a newer version's event says to update krokai - "
        "the other statements stay listed, and `krokai letters` exits 1",
-       rc11 == 1 and "line %d: event «tie» is not one this krokai reads" % (nlines - 1) in o11
+       rc11 == 1 and "line %d: event «future_event» is not one this krokai reads" % (nlines - 1) in o11
        and "line %d: not a JSON line" % nlines in o11 and "A-1 · expert-opinion" in o11, o11)
     gen = "\n".join(outs) + LR.HEADER["_doc"] + LR.PRESENCE + LR.STANDING
     bare = re.sub(r"«[^«»]*»", "«»", gen)
@@ -35373,6 +35374,210 @@ def suite_k380c2_letters_check(tmp):
        "meets a relation or a provenance statement (design D10)",
        not re.search(r"^\s*(?:from\s+\.\s*import\s+[^\n]*\bletter_register\b|from\s+\.letter_register\b|"
                      r"import\s+[^\n]*\bletter_register\b)", src, re.M), "an import of letter_register in letters.py")
+
+
+def suite_k380d_letters_ties(tmp):
+    """K380d (design K380b D5): ties and leads. A person states how a signer is tied to the client - each tie on a banked
+    fact (the fact carries the slice); krokai finds name LEADS and never calls one a tie: the signer's sliced name in a
+    banked fact's slice (an author list's initials too, never «two samples»), in another registered letter's name, and
+    the casefile «beneficiary» in the CV recorded for that signer - each lead names what was searched and ends «a name
+    match - read both»; «no tie stated» says nothing about what that means; a tie whose fact left the bank is named and
+    `krokai letters` exits 1; `check`'s line, result.json and exit code stay as they were. Invented signers."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR
+    from krokai.cli import main as cli_main
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    m = os.path.join(tmp, "k380d")
+    os.makedirs(m)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli_main(["init", m, "--no-claude-md"])
+
+    def w(rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    D = ["--dir", m]
+
+    def must(argv):                            # a fixture command's exit code is asserted, never dropped (K380c)
+        rc, out = run(argv + D)
+        if rc != 0:
+            raise RuntimeError("k380d fixture: %s exited %s: %s" % (" ".join(argv[:3]), rc, out[-400:]))
+        return out
+
+    w("law/sample-rule.txt", "SOURCE: synthetic test text, not a law\n\nSection 1. A sample rule: evidence of original "
+      "contributions of major significance in the field.\n")
+    files = {
+        "A-1": ("exhibits/letters/expert-north.txt", "Letter of Recommendation\n\nDecember 1, 2026\n\nI have never "
+                "worked with the Beneficiary.\n\n/s/ Signer One\nProfessor of Robotics, North Fixture Institute\n"),
+        "A-2": ("exhibits/letters/support-east.txt", "Letter of Support\n\nNovember 20, 2026\n\nI am an independent "
+                "expert in soft materials and have no ties to the Beneficiary.\n\n/s/ Signer Two\nHead of the East "
+                "Fixture Laboratory\n"),
+        "A-5": ("exhibits/letters/support-east-2.txt", "Letter of Support\n\nThe gripper is used in our laboratory "
+                "every day.\n\n/s/ Signer Two\nEast Fixture Laboratory\n"),
+        "B-2": ("exhibits/letters/cv-two.txt", "Curriculum Vitae\n\nSigner Two\nHead of the East Fixture Laboratory\n\n"
+                "Publications: A Fixture Gripper, Journal of Fixture Robotics, 2021 (with Ada Testperson).\n"),
+        "B-3": ("exhibits/letters/cv-other.txt", "Curriculum Vitae\n\nOther Person\nResearcher, West Fixture Center\n"),
+        "C-1": ("exhibits/third-party/article-2021.txt", "Journal of Fixture Robotics, 2021\n\nA Fixture Gripper\n\n"
+                "Authors: Ada Testperson (Harbor Fixture Ltd.) and Signer Two (East Fixture Laboratory)\n\nAbstract. A "
+                "gripper that grasps objects as thin as a sheet of paper.\n"),
+        "C-2": ("exhibits/third-party/proceedings-2020.txt", "Proceedings of Fixture Materials, 2020\n\nAuthors: Two, "
+                "S.; Testperson, A.\n\nSummary. A study of two samples of silicone under load in a fixture "
+                "laboratory.\n"),
+    }
+    for eid, (rel_, text) in files.items():
+        w(rel_, text)
+        must(["evidence", "add", os.path.join(m, rel_), "--origin", "client", "--exhibit", eid, "--apply"])
+    w("case/petition.md", "# Petition\n\nThe gripper is used widely (Exhibit A-1).\n\nExhibit list\n\n"
+      "Exhibit A-1: Letter of recommendation from Signer One\nExhibit A-2: Letter of support from Signer Two\n"
+      "Exhibit A-5: Letter of support from the East Fixture Laboratory\n")
+    for ex, a_, b_ in (("C-1", "Authors: Ada Testperson", "East Fixture Laboratory)"),           # F-001
+                       ("C-2", "Authors: Two, S.;", "Testperson, A."),                             # F-002: initials
+                       ("C-2", "A study of two samples", "under load"),                            # F-003: «two»
+                       ("A-2", "Signer Two", "Head of the East Fixture Laboratory"),               # F-004: the letter
+                       ("B-2", "Publications:", "(with Ada Testperson).")):                        # F-005: its CV
+        must(["facts", "add", "--exhibit", ex, "--from", a_, "--to", b_, "--apply"])
+    must(["letters", "add", "A-1", "--kind", "letter", "--name-from", "Signer One", "--cv", "B-3", "--by", "IS",
+          "--apply"])
+    must(["letters", "add", "A-2", "--kind", "letter", "--name-from", "Signer Two", "--position-from", "Head of the East",
+          "--position-to", "Fixture Laboratory", "--relation-from", "I am an independent expert", "--relation-to",
+          "ties to the Beneficiary.", "--cv", "B-2", "--by", "IS", "--apply"])
+    must(["letters", "add", "A-5", "--kind", "letter", "--name-from", "Signer Two", "--by", "KT", "--apply"])
+    reg = os.path.join(m, LR.REGISTER)
+    outs = []
+
+    def go(*argv):
+        rc, out = run(["letters"] + list(argv) + D)
+        outs.append(out)
+        return rc, out
+
+    def block(out, eid):
+        return next((b for b in out.split("\n\n") if b.startswith(eid + " · ")), "")
+
+    def nreg():
+        return sum(1 for ln in io.open(reg, encoding="utf-8") if ln.strip())
+
+    seq = [0]
+
+    def check():
+        seq[0] += 1
+        out_dir = os.path.join(m, "reports", "k380d-%d" % seq[0])
+        rc, out = run(["check", "--out", out_dir] + D)
+        res = json.load(io.open(os.path.join(out_dir, "result.json"), encoding="utf-8"))
+        return rc, [ln for ln in out.splitlines() if "LETTERS REGISTER" in ln], res.get("letters_register")
+
+    before = check()
+    rc0, o0 = go()
+    a2 = block(o0, "A-2")
+    ok("k380d with casefile «beneficiary» empty the leads of A-2's signer say the CV was NOT searched for the beneficiary "
+       "- and A-2 reads «no tie stated» while nobody stated one",
+       rc0 == 0 and "the CV B-2 not searched for the beneficiary: casefile.json «beneficiary» is empty" in a2
+       and "    ties: %s" % LR.NO_TIE in a2 and "the beneficiary's name stands" not in a2, a2)
+    n1 = nreg()
+    rc1, o1 = go("tie", "A-2", "--fact", "F-1", "--kind", "co-author", "--by", "IS")
+    rc2, o2 = go("tie", "A-2", "--fact", "F-001", "--kind", "co-author", "--by", "IS", "--apply")
+    last = json.loads([ln for ln in io.open(reg, encoding="utf-8") if ln.strip()][-1])
+    ok("k380d `letters tie` is a dry-run unless --apply - it shows the banked fact's own words; --apply writes ONE tie "
+       "line naming the fact, its exhibit and its words, the signer and who stated it",
+       rc1 == 0 and "dry-run - nothing written" in o1 and "co-author · F-001 (C-1) «Authors: Ada Testperson" in o1
+       and rc2 == 0 and nreg() == n1 + 1 and last.get("event") == "tie" and last.get("fact") == "F-001"
+       and last.get("kind") == "co-author" and last.get("signer") == 1 and last.get("fact_exhibit") == "C-1"
+       and "Signer Two" in last.get("fact_words", "") and last.get("by") == "IS", (o1, o2, last))
+    refusals = [go("tie", "A-2", "--fact", "F-009", "--kind", "colleague", "--by", "IS", "--apply"),
+                go("tie", "A-9", "--fact", "F-001", "--kind", "colleague", "--by", "IS", "--apply"),
+                go("tie", "A-2", "--fact", "F-001", "--kind", "other", "--by", "IS", "--apply"),
+                go("tie", "A-2", "--fact", "F-001", "--kind", "other", "--words", "an independent reviewer", "--by", "IS",
+                   "--apply"),
+                go("tie", "A-2", "--fact", "F-001", "--kind", "colleague", "--when", "nationally since 2019", "--by",
+                   "IS", "--apply"),
+                go("tie", "A-2", "--fact", "F-001", "--kind", "colleague", "--apply"),
+                go("tie", "A-2", "--fact", "the article", "--kind", "colleague", "--by", "IS", "--apply")]
+    ok("k380d refusals write nothing: a fact the bank does not hold (exit 3), a letter nobody registered, kind other "
+       "with no words, «independent» in the typed words, a stop word in --when, no --by, a fact id that is none (exit 2)",
+       [r for r, _o in refusals] == [3, 2, 2, 2, 2, 2, 2] and nreg() == n1 + 1
+       and "F-009 is not in the fact bank" in refusals[0][1] and "is not registered - register it first" in refusals[1][1]
+       and "--kind other needs --words" in refusals[2][1] and "--words carries «independent»" in refusals[3][1]
+       and "--when carries «nationally»" in refusals[4][1], [o for _r, o in refusals])
+    cf = json.load(io.open(os.path.join(m, "casefile.json"), encoding="utf-8"))      # read BEFORE the write opens it
+    io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8").write(json.dumps(dict(cf, beneficiary="Dr. Ada "
+                                                                                                         "Testperson")))
+    rc3, o3 = go()
+    a2 = block(o3, "A-2")
+    leads = [ln.strip() for ln in a2.splitlines() if ln.startswith("      ")]
+    ok("k380d A-2's block sets side by side the letter's own words, the tie the team stated (co-author on F-001, C-1, "
+       "with the fact's words) and the name leads krokai found - in F-001, in F-002 by its initials «Two, S.», the same "
+       "name signing A-5, the beneficiary in the CV B-2 - each ending «a name match - read both»",
+       rc3 == 0 and "the letter's words on its writer's relation: «I am an independent expert" in a2
+       and "    tie stated by the team: co-author · F-001 (C-1) «Authors: Ada Testperson" in a2
+       and "    ties: " not in a2 and len(leads) == 4 and all(ld.endswith(" - " + LR.LEAD_END) for ld in leads)
+       and leads[0].startswith("the name stands in F-001 (C-1): «") and leads[1].startswith("the name stands in F-002 "
+                                                                                             "(C-2): «Authors: Two, S.;")
+       and leads[2].startswith("the same name signs A-5 (signer 1): «Signer Two»")
+       and leads[3].startswith("the beneficiary's name stands in B-2, the CV recorded for signer 1 "
+                               "(exhibits/letters/cv-two.txt): «") and "(with Ada Testperson)" in leads[3]
+       and LR.SIDE_BY_SIDE in o3, a2)
+    ok("k380d each lead line names what was searched: the fact slices OUTSIDE the letter and its CV (the letter's own "
+       "fact F-004 and the CV's F-005 are not leads), the other registered letters' names, the CV for the beneficiary - "
+       "and F-003's «two samples» is no name match",
+       "leads (searched 3 banked fact slice(s) outside A-2 and its CV; 2 other registered letter name(s); the CV B-2 "
+       "for the beneficiary («Dr. Ada Testperson»)):" in a2 and "F-003" not in a2 and "F-004" not in a2
+       and "F-005" not in a2, a2)
+    a1 = block(o3, "A-1")
+    ok("k380d A-1 (no tie, no match): «ties: no tie stated», «leads (searched ...): none», and a CV recorded for that "
+       "signer that does not print the signer's name is said so - read both",
+       "    ties: %s" % LR.NO_TIE in a1 and "; no CV file recorded" not in a1 and a1.rstrip().count(": none") == 1
+       and "leads (searched 5 banked fact slice(s) outside A-1 and its CV; 2 other registered letter name(s); the CV "
+           "B-3 for the beneficiary" in a1
+       and "CV: B-3 «Curriculum Vitae" in a1 and "the signer's name does not stand in it - read both" in a1
+       and "the signer's name stands in it" in a2, a1)
+    go("tie", "A-2", "--fact", "F-002", "--kind", "collaborator", "--when", "2020", "--by", "KT", "--apply")
+    rc4, o4 = go("tie", "A-2", "--fact", "F-002", "--kind", "collaborator", "--withdraw", "--by", "KT", "--apply")
+    rc5, o5 = go("tie", "A-2", "--fact", "F-002", "--kind", "collaborator", "--withdraw", "--why", "another Two",
+                 "--by", "KT", "--apply")
+    rc6, o6 = go("tie", "A-2", "--fact", "F-002", "--kind", "collaborator", "--withdraw", "--why", "again", "--by",
+                 "KT", "--apply")
+    rc7, o7 = go()
+    a2 = block(o7, "A-2")
+    ok("k380d a standing tie is withdrawn only with --why (exit 2 without it); the withdrawal is listed with its reason "
+       "and the tie no longer stands; withdrawing it again is refused (exit 2)",
+       rc4 == 2 and rc5 == 0 and rc6 == 2 and "no standing tie «collaborator» on F-002" in o6
+       and "    tie withdrawn: collaborator on F-002, by KT, " in a2 and "«another Two»" in a2
+       and "tie stated by the team: collaborator" not in a2 and "tie stated by the team: co-author" in a2, a2)
+    go("tie", "A-2", "--signer", "2", "--fact", "F-001", "--kind", "colleague", "--by", "KT", "--apply")
+    after = check()
+    ok("k380d ties and leads leave `check` as it was: the LETTERS REGISTER line, result.json «letters_register» (its "
+       "count of signers recorded too - a tie on a second signer is no signer statement) and the exit code are the "
+       "same before and after them",
+       before == after and before[1], (before, after))
+    with io.open(reg, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write('{"event": "tie", "exhibit": "A-2", "signer": 1, "fact": "F-077", "kind": "colleague", "by": "KT", '
+                 '"at": "2026-12-22T00:00:00Z"}\n')
+    rc8, o8 = go()
+    ok("k380d a tie whose fact the bank no longer holds is named 🔴 with its fact id, and `krokai letters` exits 1",
+       rc8 == 1 and "🔴 tie stated: colleague on F-077 - F-077 is no longer in the fact bank" in o8, o8)
+    hit = LR._name_hit
+    nw = LR._name_words("Dr. Signer Two, PhD")
+    ok("k380d the name match: «Dr. Signer Two, PhD» matches «Two, S.», «S. Two», «Signer A. Two» and «SIGNER TWO» - a "
+       "title and a degree are no word of it - and not «two samples» or «Signer One»",
+       nw == ["signer", "two"] and all(hit(nw, LR._tokens(t)) for t in ("Two, S.", "S. Two", "Signer A. Two",
+                                                                        "SIGNER TWO"))
+       and not any(hit(nw, LR._tokens(t)) for t in ("a study of two samples", "Signer One and Other Two")), nw)
+    gen = "\n".join(outs) + LR.SIDE_BY_SIDE + LR.NO_TIE + LR.LEAD_END
+    bare = re.sub(r"«[^«»]*»", "«»", gen).lower()
+    bad = [x for x in ("independent", "biased", "conflict", "credible", "genuine", "authentic", "faked") if x in bare]
+    ok("k380d krokai's own words never say what a tie, a lead or its absence means: none of independent, biased, "
+       "conflict, credible, genuine, authentic, faked outside the quoted words - and no lead line calls itself a tie",
+       not bad and not [ln for ln in gen.splitlines() if ln.startswith("      ") and "tie" in ln.lower()], bad)
 
 
 def suite_k378g_fact_suffix(tmp):
@@ -38441,6 +38646,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k378g_fact_suffix(tmp)
         suite_k380c_letters_register(tmp)
         suite_k380c2_letters_check(tmp)
+        suite_k380d_letters_ties(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
