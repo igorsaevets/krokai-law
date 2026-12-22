@@ -43,18 +43,18 @@ STAT_RE = re.compile(r"^(?:mean|median|range|top|single|percentile-\d{1,2})$")
 SOC_RE = re.compile(r"^\d{2}-\d{4}(?:\.\d{2})?$")
 PERIOD_RE = re.compile(r"^((?:19|20)\d{2})(?:\s*[-–]\s*((?:19|20)\d{2}))?$")
 CUR_RE = re.compile(r"^[A-Za-z]{3}$")
-ATTRS = ("occupation", "soc", "unit", "pay", "period", "prospective", "place", "currency", "statistic", "source kind",
-         "bound")
+ATTRS = ("occupation", "soc", "occ code", "unit", "pay", "basis", "period", "prospective", "place", "currency",
+         "statistic", "source kind", "bound")
 CLAIM = "salary comparison - %s"
 SAME, DIFFER, UNSTATED, NAMED, SHOWN = "same", "differ", "not stated", "named", "shown"
 # K382c (C1, measured on 93f9648): own 2022-2025 against a benchmark for 2025 read «same» - one shared year was
 # enough. Equal year sets read «same», a partial overlap reads «overlap» (named), disjoint ones «differ».
 OVERLAP = "overlap"
 FLAGGED = (DIFFER, UNSTATED, NAMED, OVERLAP)
-ROWS = ("occupation", "unit", "pay", "period", "place", "currency", "statistic", "source", "bound")
-LABEL = {"occupation": "occupation", "unit": "measure: unit", "pay": "measure: pay", "period": "period",
-         "place": "place", "currency": "currency", "statistic": "statistic", "source": "source kind",
-         "bound": "bound"}
+ROWS = ("occupation", "unit", "pay", "basis", "period", "place", "currency", "statistic", "source", "bound")
+LABEL = {"occupation": "occupation", "unit": "measure: unit", "pay": "measure: pay", "basis": "measure: basis",
+         "period": "period", "place": "place", "currency": "currency", "statistic": "statistic",
+         "source": "source kind", "bound": "bound"}
 # K382c (design K382b D5): the AAO's complaint - a lower bound presented as the figure - had no place in krokai. A
 # figure the publisher prints as «equal to or greater than» is declared `--bound at-least` (absent = exact); it is
 # held to the publisher's WORDS in the note or the row, never to a mark such as «#» alone or a dollar amount.
@@ -63,7 +63,23 @@ BOUNDS = ("at-least",)
 # has - never to another role's slice (a footnote's «hourly mean wage» must not hold a 90th percentile's statistic, a
 # title's «mean and percentiles» no statistic at all). The occupation and its code stand in the row only.
 ROLE_OF = {"statistic": ("header",), "unit": ("header",), "currency": ("header", "title", "note"),
-           "period": ("title",), "place": ("title",), "pay": ("note",), "bound": ("note",)}
+           "period": ("title",), "place": ("title",), "pay": ("note",), "bound": ("note",), "basis": ("header", "note")}
+# K382d (design K382b D7; K382a: a Russian or Indian benchmark prints ITS system's code, which `--soc` refused): a
+# code per side in its own system, `--occ-code <SYSTEM>:<code>`. `same` only within one system - krokai never converts
+# one system's code into another's, never takes a group for its member, ships no code table. The shapes, read
+# 2026-12-22: the ОКЗ's own text (OK 010-2014) prints a control digit after a dot - «2512.1 Разработчики программного
+# обеспечения», «Подгруппа 25.1» - which is no part of the code; NCO-2015 writes an occupation as its 4-digit family,
+# a dot and 4 digits («2512.0204»); ISCO-08 codes are 1-4 digits.
+OCC_SYSTEMS = collections.OrderedDict((("ISCO-08", r"\d{1,4}"), ("OKZ", r"\d{1,4}(?:\.\d)?"),
+                                       ("NCO-2015", r"\d{4}\.\d{4}|\d{1,4}")))
+# K382d (D8): a net figure (a Russian job site's «на руки») or an Indian cost to company read as gross pay; the basis
+# is declared and held to the publisher's words in the row, the column header or the note - never computed.
+BASES = ("gross", "net", "ctc")
+_BASIS = {"gross": r"\bgross\b|\bpre-?tax\b|\bbefore (?:income )?tax(?:es)?\b|\bbefore (?:any )?deductions?\b|"
+                   r"\bbefore (?:the )?(?:deduction|withholding) of\b",
+          "net": r"\bnet\b|\bafter (?:income )?tax(?:es)?\b|\bafter (?:all )?deductions?\b|\btake-?home\b|"
+                 r"\bin-?hand\b",
+          "ctc": r"\bctc\b|\bcost to (?:the )?company\b"}
 PM = "6 USCIS-PM F.2"
 # The opening / closing words of the Policy Manual's own sentence on a kind (6 USCIS-PM F.2, «Current as of December
 # 09, 2026»; each pair sliced VERIFIED by `bank add` from that copy, K271b). SEARCH words only: `bank add` slices the
@@ -83,7 +99,10 @@ _SAYS = {
     ("unit", "day"): r"\bdaily\b|\bper day\b|\ba day\b|/\s?day\b",
     ("unit", "week"): r"\bweekly\b|\bper week\b|\ba week\b|/\s?(?:wk|week)\b",
     ("unit", "month"): r"\bmonthly\b|\bper month\b|\ba month\b|/\s?(?:mo|month)\b",
-    ("unit", "year"): r"\bannual(?:ly)?\b|\bper (?:year|annum)\b|\ba year\b|\byearly\b|/\s?(?:yr|year)\b",
+    # K382d (K382a's probe: «CTC 24 LPA» read «not said»): India's «LPA» (lakh per annum) and «p.a.» are per year -
+    # the lakh is never multiplied out, the figure stays as the slice prints it
+    ("unit", "year"): r"\bannual(?:ly)?\b|\bper (?:year|annum)\b|\ba year\b|\byearly\b|/\s?(?:yr|year)\b|\blpa\b|"
+                      r"\bp\.\s?a\.",
     ("unit", "project"): r"\bprojects?\b",
     # K382c (C2): «wage(s)» no longer holds base - «Annual mean wage $132,270» held it while the publisher's own
     # definition counts commissions and production bonuses in the wage; the definition (the note) says what is in it
@@ -103,7 +122,8 @@ _SAYS = {
 }
 _CUR = {"USD": r"\$|\busd\b|\bdollars?\b", "EUR": r"€|\beur\b|\beuros?\b", "GBP": r"£|\bgbp\b|\bpounds? sterling\b",
         "CAD": r"\bcad\b|c\$|\bcanadian dollars?\b", "AUD": r"\baud\b|a\$|\baustralian dollars?\b",
-        "INR": r"₹|\binr\b|\brupees?\b", "RUB": r"₽|\brub\b|\b(?:ruble|rouble)s?\b",
+        # K382d (K382a's probe: PLFS prints «(Rs.)» - read «not said»)
+        "INR": r"₹|\binr\b|\brupees?\b|\brs\b\.?", "RUB": r"₽|\brub\b|\b(?:ruble|rouble)s?\b",
         "CNY": r"\bcny\b|\brmb\b|\byuan\b",
         "JPY": r"\bjpy\b|\byen\b"}
 # K382c (C3, measured on 93f9648): bonus and benefits were held on the publisher's definition whose clause EXCLUDES
@@ -164,20 +184,121 @@ def _fold(s):
     return re.sub(r"\s+", " ", normalise(strip_markdown(s or ""))).strip().casefold()
 
 
+# K382d (design K382b D6; K382a: Rosstat surveys «October 2023», India's financial year is «2023-24», PLFS reports
+# «July 2023 - June 2024»): the period is the publisher's own label. A fiscal year spans two calendar years and its
+# months are the publisher's (India: April-March; PLFS: July-June) - krokai never assumes them.
+_MON_RX = (r"(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|"
+           r"jun|jul|aug|sept?|oct|nov|dec)\.?")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_FISCAL_RE = re.compile(r"^((?:19|20)\d{2})\s*[-–]\s*(\d{2})$")
+_MONTH_RE = re.compile(r"^%s\s+((?:19|20)\d{2})$" % _MON_RX, re.I)
+_SPAN_OF_MONTHS_RE = re.compile(r"^%s\s+((?:19|20)\d{2})\s*(?:[-–]|to)\s*%s\s+((?:19|20)\d{2})$" % (_MON_RX, _MON_RX),
+                                re.I)
+# Under India's Income-tax Act, 1961 the income of a financial year is charged in the NEXT year, its «assessment
+# year» (incometaxindia.gov.in, read 2026-12-22: «Income of the previous year 2025-26 will be charged to tax in the
+# next year, i.e., in the assessment year 2026-27»); a Form 16 prints both labels - the AAO quoted one «for the
+# 2013-14 assessment year» (JUL152021_02B2203). A label standing as an assessment year holds no pay period.
+_ASSESSED = re.compile(r"(?:\bassessment\s+year|\ba\.?\s?y\.?)\s*[:(-]?\s*$")
+
+
+def _month(word):
+    w = word.casefold().rstrip(".")
+    return _MONTHS.index(w[:3]) + 1
+
+
+def _months_between(s, e):
+    out, (y, mo) = set(), s
+    while (y, mo) <= e:
+        out.add((y, mo))
+        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+    return out
+
+
+def period_of(period):
+    """(kind, years, months) of a --period value, None when it is no period krokai reads. kind: year, span (calendar
+    years), fiscal (2023-24 - its months unknown: None), month (October 2023), months (July 2023 - June 2024)."""
+    v = " ".join((period or "").split())
+    m = PERIOD_RE.match(v)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+        ys = set(range(min(a, b), max(a, b) + 1))
+        return ("year" if a == b else "span"), ys, {(y, mo) for y in ys for mo in range(1, 13)}
+    m = _FISCAL_RE.match(v)
+    if m:
+        a = int(m.group(1))
+        return ("fiscal", {a, a + 1}, None) if int(m.group(2)) == (a + 1) % 100 else None
+    m = _SPAN_OF_MONTHS_RE.match(v)
+    if m:
+        s, e = (int(m.group(2)), _month(m.group(1))), (int(m.group(4)), _month(m.group(3)))
+        if e < s:
+            return None
+        ms = _months_between(s, e)
+        return ("month" if s == e else "months"), {y for y, _mo in ms}, ms
+    m = _MONTH_RE.match(v)
+    if m:
+        y = int(m.group(2))
+        return "month", {y}, {(y, _month(m.group(1)))}
+    return None
+
+
 def years(period):
-    m = PERIOD_RE.match((period or "").strip())
-    if not m:
-        return set()
-    a = int(m.group(1))
-    b = int(m.group(2) or a)
-    return set(range(min(a, b), max(a, b) + 1))
+    p = period_of(period)
+    return set(p[1]) if p else set()
+
+
+def _month_label(ym):
+    return "%s %d" % (("January", "February", "March", "April", "May", "June", "July", "August", "September",
+                       "October", "November", "December")[ym[1] - 1], ym[0])
+
+
+def occ_code_of(value):
+    """(system, code) of an --occ-code value («OKZ:2512.1» -> ("OKZ", "2512"): the ОКЗ control digit is no part of
+    the code), None when it is not one."""
+    m = re.match(r"^\s*([A-Za-z0-9-]+)\s*:\s*([\d.]+)\s*$", value or "")
+    sysname = {s.casefold(): s for s in OCC_SYSTEMS}.get(m.group(1).casefold()) if m else None
+    if not sysname or not re.match(r"^(?:%s)$" % OCC_SYSTEMS[sysname], m.group(2)):
+        return None
+    return sysname, m.group(2).split(".")[0] if sysname == "OKZ" else m.group(2)
+
+
+def occ_canon(value):
+    """An --occ-code value as the bank keeps it: the system's own spelling, the code as typed."""
+    oc = occ_code_of(value)
+    return "%s:%s" % (oc[0], value.split(":", 1)[1].strip()) if oc else value
+
+
+def codes_in_row(oc, sl):
+    """The codes of the declared code's own shape a row slice holds (ОКЗ's control digit dropped); [] for a code of
+    1-3 digits - a group code's shape is a figure's too (K382d, beside K382c's row rule)."""
+    sysname, code = oc
+    if sysname == "NCO-2015" and "." in code:
+        rx = r"(?<![\d.,])\d{4}\.\d{4}(?!\d|[.,]\d)"
+    elif len(code) == 4:                 # a year (1900-2099) is no code: ISCO-08 has no sub-major group 19 or 20
+        rx = r"(?<![\d.,])(?!19\d\d|20\d\d)\d{4}%s(?!\d|[.,]\d)" % (r"(?:\.\d)?" if sysname == "OKZ" else "")
+    else:
+        return []
+    return sorted({m.group(0).split(".")[0] if sysname == "OKZ" else m.group(0) for m in re.finditer(rx, _fold(sl))})
+
+
+def assessed_only(value, sl):
+    """True when a fiscal --period label stands in the slice, but only as an assessment year («AY 2024-25»)."""
+    p = period_of(value)
+    if not p or p[0] != "fiscal":
+        return False
+    hits = list(re.finditer(_fiscal_rx(min(p[1])), _fold(sl)))
+    return bool(hits) and all(_ASSESSED.search(_fold(sl)[max(0, h.start() - 24):h.start()]) for h in hits)
+
+
+def _fiscal_rx(a):
+    return r"(?<!\d)%d\s*[-–/]\s*(?:%02d|%d)(?!\d)" % (a, (a + 1) % 100, a + 1)
 
 
 def problems(a):
     """What is wrong with `facts add`'s comparison flags (a list of lines; empty = fine)."""
     out = []
-    given = [k for k in ("occupation", "soc", "unit", "pay", "period", "place", "currency", "statistic", "source_kind")
-             if getattr(a, k, None)] + (["prospective"] if getattr(a, "prospective", False) else [])
+    given = [k for k in ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency",
+                         "statistic", "source_kind") if getattr(a, k, None)] + (
+        ["prospective"] if getattr(a, "prospective", False) else [])
     given += role_flags(a)
     if given and not getattr(a, "side", None):
         out.append("--%s describes a side of a salary comparison: give --side own or --side benchmark"
@@ -188,12 +309,21 @@ def problems(a):
             out.append("--%s-from and --%s-to go together: the opening and the closing words of the %s, in the same "
                        "file as the row" % (r, r, r))
     if getattr(a, "soc", None) and not SOC_RE.match(a.soc.strip()):
-        out.append("--soc «%s»: a SOC code is NN-NNNN (15-1252), optionally with O*NET's .NN" % a.soc)
+        out.append("--soc «%s»: a SOC code is NN-NNNN (15-1252), optionally with O*NET's .NN%s" % (
+            a.soc, "; a code of another system goes to --occ-code (ISCO-08:2512, OKZ:2512, NCO-2015:2512.0204)"
+            if re.match(r"^\s*[\d.]+\s*$", a.soc) else ""))
+    oc = getattr(a, "occ_code", None)
+    if oc and not occ_code_of(oc):
+        out.append("--occ-code «%s»: %s" % (oc, "a SOC code goes to --soc" if oc.strip().casefold().startswith("soc")
+                                            else "<SYSTEM>:<code> as the row prints it - ISCO-08:2512, OKZ:2512 (the "
+                                            "ОКЗ; its control digit may follow: OKZ:2512.1), NCO-2015:2512 or "
+                                            "NCO-2015:2512.0204"))
     for p in _parts(getattr(a, "pay", None)):
         if p not in PAY:
             out.append("--pay «%s»: the parts are %s" % (p, ", ".join(PAY)))
-    if getattr(a, "period", None) and not PERIOD_RE.match(a.period.strip()):
-        out.append("--period «%s»: a year (2024) or a span (2022-2024)" % a.period)
+    if getattr(a, "period", None) and not period_of(a.period):
+        out.append("--period «%s»: a year (2024), a span (2022-2024), a fiscal year (2023-24), a month (October 2023) "
+                   "or months (July 2023 - June 2024) - the publisher's own label" % a.period)
     if getattr(a, "source_kind", None) and a.source_kind not in SOURCE_KINDS:   # K376: the flag serves slots too
         out.append("--source-kind «%s»: for a salary side one of %s" % (a.source_kind, ", ".join(SOURCE_KINDS)))
     if getattr(a, "currency", None) and not CUR_RE.match(a.currency.strip()):
@@ -222,8 +352,9 @@ def entry_lines(a):
         return []
     g = lambda k: getattr(a, k, None)                                          # noqa: E731
     out = ["- Side: %s" % a.side]
-    vals = {"occupation": g("occupation"), "soc": g("soc"), "unit": g("unit"),
-            "pay": ", ".join(_parts(g("pay"))) if g("pay") else None, "period": g("period"),
+    vals = {"occupation": g("occupation"), "soc": g("soc"), "occ code": occ_canon(g("occ_code")) if g("occ_code")
+            else None, "unit": g("unit"), "pay": ", ".join(_parts(g("pay"))) if g("pay") else None,
+            "basis": g("basis"), "period": g("period"),
             "prospective": "yes" if g("prospective") else None, "place": g("place"),
             "currency": g("currency").strip().upper() if g("currency") else None,
             "statistic": g("statistic").strip().lower() if g("statistic") else None, "source kind": g("source_kind"),
@@ -244,6 +375,7 @@ def side_of(e):
     d["pay"] = ", ".join(sorted(set(_parts(d["pay"])), key=lambda p: PAY.index(p) if p in PAY else 99))
     d["currency"] = d["currency"].upper()
     d["statistic"] = d["statistic"].lower()
+    d["basis"] = d["basis"].lower()
     return d
 
 
@@ -256,9 +388,29 @@ def said(attr, value, sl):
         return re.search(r"(?<!\w)%s(?!\w)" % re.escape(_fold(value)), t) is not None
     if attr == "soc":
         return re.search(r"(?<![\d-])%s(?![\d])" % re.escape(value.split(".")[0]), t) is not None
+    if attr == "occ code":
+        oc = occ_code_of(value)
+        if not oc:
+            return False
+        return re.search(r"(?<![\d.,])%s%s(?!\d|[.,]\d)" % (re.escape(oc[1]), r"(?:\.\d)?" if oc[0] == "OKZ" else ""),
+                         t) is not None
+    if attr == "basis":
+        rx = _BASIS.get(value)
+        return None if rx is None else re.search(rx, t) is not None
     if attr == "period":
-        ys = sorted(years(value))
-        return bool(ys) and all(re.search(r"(?<!\d)%d(?!\d)" % y, t) for y in (ys[0], ys[-1]))
+        p = period_of(value)
+        if not p:
+            return False
+        if p[0] in ("year", "span"):            # as before K382d: the first and the last year, each standing alone
+            ys = sorted(p[1])
+            return all(re.search(r"(?<!\d)%d(?!\d)" % y, t) for y in (ys[0], ys[-1]))
+        if p[0] == "fiscal":                    # «2023-24» or «2023-2024», never as an assessment year
+            return any(not _ASSESSED.search(t[max(0, h.start() - 24):h.start()])
+                       for h in re.finditer(_fiscal_rx(min(p[1])), t))
+        ms = sorted(p[2])                       # a month or months: each end month named with its year
+        named = {(int(w.group(2)), _month(w.group(1)))
+                 for w in re.finditer(r"\b%s,?\s+((?:19|20)\d{2})(?!\d)" % _MON_RX, t)}
+        return ms[0] in named and ms[-1] in named
     if attr == "currency":
         return re.search(_CUR.get(value.upper(), r"\b%s\b" % re.escape(value.lower())), t) is not None
     if attr == "pay":
@@ -292,7 +444,8 @@ def held_in(attr, e):
 def unsaid(e, d):
     """[(attribute, value)] the side declares and none of its slices for that attribute says (`held_in`)."""
     out = []
-    for k in ("occupation", "soc", "unit", "pay", "period", "place", "currency", "statistic", "bound"):
+    for k in ("occupation", "soc", "occ code", "unit", "pay", "basis", "period", "place", "currency", "statistic",
+              "bound"):
         if not d.get(k):
             continue
         texts = held_in(k, e)
@@ -306,14 +459,50 @@ def unsaid(e, d):
     return out
 
 
+def _codes(d):
+    """{system: code} a side declares - its SOC code (O*NET's .NN dropped), then its --occ-code (K382d)."""
+    out = collections.OrderedDict()
+    if d.get("soc"):
+        out["SOC"] = d["soc"].split(".")[0]
+    oc = occ_code_of(d.get("occ code"))
+    if oc:
+        out[oc[0]] = oc[1]
+    return out
+
+
+def _occ_row(o, b):
+    """(state, why) of the occupation row: a code settles it within one system; codes of two systems never read
+    «same» (K382d); titles are never judged by their words."""
+    co, cb = _codes(o), _codes(b)
+    shared = [s for s in co if s in cb]
+    if shared:
+        s = shared[0]
+        if co[s] == cb[s]:
+            return SAME, ""
+        lo, hi = sorted((co[s], cb[s]), key=len)
+        if s != "SOC" and hi.startswith(lo):
+            return DIFFER, ("%s %s opens %s %s - a group and a code inside it; krokai never takes the group for the "
+                            "occupation" % (s, lo, s, hi))
+        return DIFFER, ""
+    if co and cb:
+        return UNSTATED, ("codes of different systems (%s | %s) - krokai never converts one system's code into "
+                          "another's" % (" · ".join("%s %s" % kv for kv in co.items()),
+                                         " · ".join("%s %s" % kv for kv in cb.items())))
+    has = lambda d: d.get("occupation") or d.get("soc") or d.get("occ code")       # noqa: E731
+    if has(o) and has(b) and o.get("occupation") and b.get("occupation") and \
+            _fold(o["occupation"]) == _fold(b["occupation"]):
+        return SAME, ""
+    if o.get("occupation") and b.get("occupation") and has(o) and has(b):
+        return UNSTATED, ("the titles differ and %s - krokai never judges titles by words"
+                          % ("no code of one system is declared on both sides" if (o.get("occ code") or
+                                                                                    b.get("occ code"))
+                             else "the SOC code is not declared on both sides"))
+    return UNSTATED, "an occupation is not declared on %s" % ("both sides" if not has(o) and not has(b) else
+                                                               "one side")
+
+
 def _occupation(o, b):
-    if o["soc"] and b["soc"]:
-        return SAME if o["soc"].split(".")[0] == b["soc"].split(".")[0] else DIFFER
-    if not (o["occupation"] or o["soc"]) or not (b["occupation"] or b["soc"]):
-        return UNSTATED
-    if o["occupation"] and b["occupation"] and _fold(o["occupation"]) == _fold(b["occupation"]):
-        return SAME
-    return UNSTATED                       # titles differ and a SOC code is missing: never judged by the words
+    return _occ_row(o, b)[0]
 
 
 def _pair(x, y, eq=None):
@@ -322,27 +511,48 @@ def _pair(x, y, eq=None):
     return SAME if (eq or (lambda p, q: _fold(p) == _fold(q)))(x, y) else DIFFER
 
 
+def _period_row(vo, vb):
+    """(state, why) of the period row. K382c: one shared year no longer reads «same». K382d: two calendar-exact
+    periods (a year, a span, a month, months) compare by their months - October 2023 inside 2023 overlaps, October and
+    November 2023 differ; a fiscal year's months are the publisher's, so it is «same» only as the same label and
+    otherwise compares by its two calendar years."""
+    po, pb = period_of(vo), period_of(vb)
+    if not (po and pb):
+        return UNSTATED, ""
+    if po[2] is not None and pb[2] is not None:
+        both = po[2] & pb[2]
+        st = SAME if po[2] == pb[2] else OVERLAP if both else DIFFER
+        if st != OVERLAP:
+            return st, ""
+        if po[0] in ("year", "span") and pb[0] in ("year", "span"):          # the words K382c printed
+            return st, "the years overlap, they are not the same (both: %s)" % ", ".join(
+                str(y) for y in sorted(po[1] & pb[1]))
+        lo, hi = min(both), max(both)
+        return st, "the periods overlap, they are not the same (both: %s)" % (
+            _month_label(lo) if lo == hi else "%s - %s" % (_month_label(lo), _month_label(hi)))
+    if po[0] == pb[0] == "fiscal" and po[1] == pb[1]:
+        return SAME, ""
+    both = po[1] & pb[1]
+    if not both:
+        return DIFFER, ""
+    return OVERLAP, "the years overlap, they are not the same (both: %s)" % ", ".join(str(y) for y in sorted(both))
+
+
 def rows(o, b):
     """[(row, own value, benchmark value, state, why)] - one per attribute, in ROWS order."""
     # the SOC code first: it settles the occupation, and a narrow console column cut it off behind a long title (K271c)
-    occ = lambda d: " · ".join(x for x in ("SOC %s" % d["soc"] if d["soc"] else "", d["occupation"]) if x) or "-"
+    occ = lambda d: " · ".join(x for x in ("SOC %s" % d["soc"] if d["soc"] else "",           # noqa: E731
+                                           (d.get("occ code") or "").replace(":", " ", 1), d["occupation"]) if x) or "-"
     per = lambda d: (d["period"] + (" (prospective)" if d["prospective"] else "")) if d["period"] else "-"
     out = []
-    st = _occupation(o, b)
-    why = ""
-    if st == UNSTATED and o["occupation"] and b["occupation"] and not (o["soc"] and b["soc"]):
-        why = "the titles differ and the SOC code is not declared on both sides - krokai never judges titles by words"
-    elif st == UNSTATED:
-        why = "an occupation is not declared on %s" % ("both sides" if not (o["occupation"] or o["soc"]) and not (
-            b["occupation"] or b["soc"]) else "one side")
+    st, why = _occ_row(o, b)
     out.append(("occupation", occ(o), occ(b), st, why))
     for k in ("unit", "pay"):
         st = _pair(o[k], b[k], (lambda p, q: set(_parts(p)) == set(_parts(q))) if k == "pay" else None)
         out.append((k, o[k] or "-", b[k] or "-", st, ""))
-    yo, yb = years(o["period"]), years(b["period"])
-    st = UNSTATED if not (yo and yb) else SAME if yo == yb else OVERLAP if yo & yb else DIFFER
-    out.append(("period", per(o), per(b), st, "the years overlap, they are not the same (both: %s)"
-                % ", ".join(str(y) for y in sorted(yo & yb)) if st == OVERLAP else ""))
+    if o.get("basis") or b.get("basis"):            # K382d: only a declared basis - a pair without one reads as before
+        out.append(("basis", o.get("basis") or "-", b.get("basis") or "-", _pair(o.get("basis"), b.get("basis")), ""))
+    out.append(("period", per(o), per(b)) + _period_row(o["period"], b["period"]))
     out.append(("place", o["place"] or "-", b["place"] or "-", _pair(o["place"], b["place"]), ""))
     out.append(("currency", o["currency"] or "-", b["currency"] or "-", _pair(o["currency"], b["currency"]), ""))
     s = b["statistic"]

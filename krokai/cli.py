@@ -2562,11 +2562,19 @@ def build_parser():
                         "the petitioner, the employer")
     q.add_argument("--occupation", metavar="TITLE", help="the occupation as the exhibit names it")
     q.add_argument("--soc", metavar="CODE", help="the SOC code (15-1252) - it, not the title, settles the occupation")
+    q.add_argument("--occ-code", dest="occ_code", metavar="SYSTEM:CODE",
+                   help="a salary side: a code of another system, as the row prints it - ISCO-08:2512, OKZ:2512 (the "
+                        "ОКЗ; its control digit may follow: OKZ:2512.1), NCO-2015:2512.0204; «same» only within one "
+                        "system, never converted")
     q.add_argument("--unit", choices=("hour", "day", "week", "month", "year", "project"), help="the rate measured")
     q.add_argument("--pay", metavar="PARTS", help="the pay parts: base, bonus, commission, stock, benefits, total, "
                                                   "profit, rent, royalty (a comma list)")
-    q.add_argument("--period", metavar="YEARS", help="the year or span the figure is for: 2024, 2022-2024 (--side "
-                                                     "context also 2016-09, 2016-01..2016-06)")
+    q.add_argument("--basis", choices=("gross", "net", "ctc"),
+                   help="a salary side: the pay before tax (gross), after it (net) or an Indian cost to company (ctc), "
+                        "as the row, the column header or the note says it")
+    q.add_argument("--period", metavar="YEARS", help="the period the figure is for, as the publisher labels it: 2024, "
+                                                     "2022-2024, a fiscal year 2023-24, October 2023, July 2023 - June "
+                                                     "2024 (--side context: 2016-09, 2016-01..2016-06)")
     q.add_argument("--prospective", action="store_true", help="a salary offered (a contract, a job offer)")
     q.add_argument("--place", metavar="WORDS", help="where: a country, a state, an area, «national»")
     q.add_argument("--currency", metavar="CODE", help="ISO code: USD, EUR, INR (any other code: its three letters)")

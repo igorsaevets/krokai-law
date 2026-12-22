@@ -137,6 +137,13 @@ facts add --exhibit <id> --from <words> --to <words>
                            and the bound on the note, each on the row too; --bound at-least
                            marks a figure printed «equal to or greater than» - «≥» in every
                            view, a sentence part citing it without «at least» is named.
+                           A foreign benchmark keeps its own notation: --period also takes a
+                           fiscal year «2023-24», «October 2023», «July 2023 - June 2024» (held
+                           by the label, never by an assessment year); --occ-code ISCO-08|OKZ|
+                           NCO-2015:<code> - «same» only within one system, never converted, a
+                           group never its member; --basis gross|net|ctc, held to the row, header
+                           or note. A figure grouped «12,00,000» or «98 765» holds the same digits
+                           written «1,200,000» / «98,765» - never multiplied out («12 lakh» = 12).
                            --slot <criterion>/<slot>
                            --set <key>=<value> ... [--for F-n] banks a criterion's
                            evidence slot (the category from `petition init`, or

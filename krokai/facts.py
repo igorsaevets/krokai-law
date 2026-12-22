@@ -72,22 +72,33 @@ def _date_of(m):
 
 
 # --------------------------------------------------------------------------------------------- amounts
-_NUM = r"(?P<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+# 🔴 K382d (the figure probe, measured through `check` on main bf125b6): a figure grouped the Indian way («12,00,000»,
+# lakh and crore) gave the sentence NO token - «Rs. 13,00,000 [F-001]» passed against a slice printing «12,00,000»,
+# and «Rs. 1,200,000» read red there; a slice grouping thousands with a space («98 765», a Russian table - a no-break
+# or narrow space folds to one) held «98» and «765», never «98,765». The same digits in another grouping are one
+# value - never computed: no lakh or crore multiplier, «12 lakh» stays 12. A sentence reads a space-grouped figure
+# only beside a currency (an amount below); a bare «12 345» stays two numbers, as before.
+_INDIAN = r"\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?"
+_SPACED = r"\d{1,3}(?: \d{3})+(?:[.,]\d+)?"          # a comma after space groups is the decimal mark: 98 765,4
+_NUM = r"(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|%s|\d+(?:\.\d+)?)" % (_INDIAN, _SPACED)
 # Case-blind words: «$45 Million» read as 45 dollars before K046's probe found it in a filed exhibit.
 _MULT = r"(?:\s*(?P<mult>(?i:million|billion|thousand|mln|bn)\b|[KkMm](?![A-Za-z])))?"
 _AMOUNT_RES = (
     re.compile(r"(?:US\s?)?\$\s?%s%s" % (_NUM, _MULT)),
-    re.compile(r"\b(?:USD|EUR|GBP|RUB)\s?%s%s" % (_NUM, _MULT)),
-    re.compile("[€£₽]\\s?%s%s" % (_NUM, _MULT)),
-    re.compile(r"(?<![\w.,])%s%s\s*(?:USD|EUR|GBP|RUB|dollars?|euros?|rubles?|roubles?)\b" % (_NUM, _MULT), re.I),
+    re.compile(r"\b(?:USD|EUR|GBP|RUB|INR|Rs\.?)\s?%s%s" % (_NUM, _MULT)),     # K382d: India's «Rs.» and INR
+    re.compile("[€£₽₹]\\s?%s%s" % (_NUM, _MULT)),
+    re.compile(r"(?<![\w.,])%s%s\s*(?:USD|EUR|GBP|RUB|INR|dollars?|euros?|rubles?|roubles?|rupees?)\b" % (_NUM, _MULT),
+               re.I),
 )
 _MULTS = {"thousand": 10 ** 3, "k": 10 ** 3, "million": 10 ** 6, "mln": 10 ** 6, "m": 10 ** 6,
           "billion": 10 ** 9, "bn": 10 ** 9}
 
 
 def _value(n, mult=None):
+    # K382d: a space-grouped figure takes a comma as its decimal mark («98 765,4»); every other comma groups digits
+    s = n.replace(" ", "").replace(",", ".") if " " in n else n.replace(",", "")
     try:
-        v = Decimal(n.replace(",", ""))
+        v = Decimal(s)
     except InvalidOperation:
         return None
     if mult:
@@ -96,17 +107,22 @@ def _value(n, mult=None):
 
 
 # --------------------------------------------------------------------------------------------- numbers
-_NUMBER_RE = re.compile(r"(?<![\w.,/-])(?P<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\w/]|[.,]\d)")
+_NUMBER_RE = re.compile(r"(?<![\w.,/-])(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\w/]|[.,]\d)"
+                        % _INDIAN)
 # Every digit run of a SLICE, whatever stands around it: the slice side is forgiving on purpose - a value the slice
 # holds in any shape counts as held (a false alarm costs more trust than the rare coincidental hit costs recall).
 _ANY_NUM_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+# K382d: a slice's Indian- or space-grouped figure is ALSO held whole («12,00,000» -> 1200000 beside 12 and 0)
+_GROUPED_RE = re.compile(r"(?<![\d.,])(?:%s|%s)(?!\d)" % (_INDIAN, _SPACED))
 
 # ----------------------------------------------------------------------------------------------- names
 _NAME_RE = re.compile("(?<![\\w'’-])([A-Z][A-Za-z'’-]*[A-Za-z]|[A-Z]{2,})(?![\\w])")
 _WORD_RE = re.compile("[A-Za-z][A-Za-z'’-]*")
 # Capitalised words that are not names: function words a sentence opens with, the roles and documents of a petition,
-# titles. A word missing here costs a false alarm the drafter sees and the measurement counts (K046 probe).
+# titles. A word missing here costs a false alarm the drafter sees and the measurement counts (K046 probe). K382d:
+# India's pay words «Rs», «INR», «LPA», «CTC» (the figure probe read «Rs» and «CTC» as names).
 STOP = frozenset("""
+rs inr lpa ctc
 a an the this that these those there here it its he she his her hers him they them their we our us you your i my me
 and or but nor so yet for as at by in into of on onto to from with within without upon over under about after before
 during since until while when where which who whom whose what why how if then than though although because once
@@ -133,8 +149,10 @@ def _mask(s, a, b):
 
 
 # A period after one of these is not a stop: «Dr. Elena Varga» keeps «Elena» (K046 smoke test: it was dropped).
+# K382d: India's «Rs.» - `check` cut «Her CTC was Rs. 13,00,000 per annum [F-001].» at it (the figure probe), so a
+# comparison «Rs. X [F-001] ... Rs. Y [F-002]» fell into three sentences and no salary comparison formed.
 _ABBR = frozenset("dr mr mrs ms mx prof st jr sr inc co corp ltd no nos vs v ex exh dept univ assoc inst gen gov "
-                  "sen rep hon rev capt col lt sgt mt ft ave blvd rd".split())
+                  "sen rep hon rev capt col lt sgt mt ft ave blvd rd rs".split())
 _PREV_WORD_RE = re.compile(r"([A-Za-z][A-Za-z.]*)\.\s*$")
 
 
@@ -291,6 +309,10 @@ class SliceIndex(object):
                     self.values.add(v)
                     if v == v.to_integral_value() and 1900 <= v <= 2099:
                         self.years.add(int(v))
+            for m in _GROUPED_RE.finditer(t):
+                v = _value(m.group(0))
+                if v is not None:
+                    self.values.add(v)
             for m in _WORD_RE.finditer(t):
                 w = re.sub("['’]s$", "", m.group(0)).lower()
                 self.words.add(w)
@@ -623,6 +645,20 @@ def run_add(a, printer=print, cat=None):
                     "with --header-from / --header-to, the title with --title-..., the footnote with --note-..."
                     % (len(codes), ", ".join(codes)))
             return 3
+        # K382d: the same rule for a code of another system, counted in the declared code's own shape. NCO-2015's
+        # «2512.0204» is a code's shape alone - refused as SOC's is; four digits are a figure's shape too - named
+        # (yellow), never refused; a 1-3 digit group code has no shape krokai can tell from a figure - not counted.
+        oc = salary.occ_code_of(getattr(a, "occ_code", None))
+        many = salary.codes_in_row(oc, sl) if oc and a.side == "benchmark" else []
+        if len(many) > 1 and "." in oc[1]:
+            printer("🔴 the row slice holds %d %s occupation codes (%s): it runs across table rows, so another row's "
+                    "code and figures would hold the sentence. End it before the next row's code." % (
+                        len(many), oc[0], ", ".join(many)))
+            return 3
+        if len(many) > 1:
+            printer("   🟡 the row slice holds %d four-digit numbers of a %s code's shape (%s): if one is another row's "
+                    "code, the slice runs across rows and that row's figures would hold the sentence - end it before "
+                    "the next row's code" % (len(many), oc[0], ", ".join(many)))
         for r in salary.ROLES:
             rf = _norm_anchor(getattr(a, "%s_from" % r, None) or "")
             rt = _norm_anchor(getattr(a, "%s_to" % r, None) or "")
@@ -668,13 +704,17 @@ def run_add(a, printer=print, cat=None):
     elif side_lines:
         d = salary.side_of({"side": a.side, **{ln[2:].split(": ", 1)[0].lower(): ln.split(": ", 1)[1]
                                                for ln in side_lines[1:]}})
-        miss = dict(salary.unsaid(dict({"slice": sl}, **{"%s slice" % r: v for r, v in roles.items()}), d))
+        ent = dict({"slice": sl}, **{"%s slice" % r: v for r, v in roles.items()})
+        miss = dict(salary.unsaid(ent, d))
         printer("side    : %s of a salary comparison - `check` sets it beside the other side when one sentence "
                 "cites both, each marker right after its figure: «$X [F-001] ... $Y [F-002]»" % a.side)
         for k in salary.ATTRS:
             if d.get(k):
                 printer("   %-12s %s%s" % (k, d[k], "   🟡 the slice does not say it - the comparison rests on your "
                                                     "word there" if k in miss else ""))
+        if "period" in miss and any(salary.assessed_only(d["period"], s) for s in salary.held_in("period", ent)):
+            printer("   🟡 «%s» stands in the slice only as an assessment year: krokai does not hold the pay's period "
+                    "by an assessment year's label" % d["period"])
     card_lines, cspan, card_words = [], None, None
     if card:
         from . import cardfields as CF

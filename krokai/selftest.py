@@ -40618,10 +40618,341 @@ def suite_k382c_role_slices(tmp):
                          {"F-1": dict(o, slice="2031"), "F-2": dict(b, slice="2031")}, [])
         c = res_["comparisons"][0]
         lines = S.console_lines(res_) + S.detail_lines(c, md=True) + S.report_md(res_)
-        return ([r[0] for r in rs] == list(S.ROWS[:-1]) and "bound" not in c
+        # K382d: «basis» is a row only a declared basis prints, as «bound» is (changed on purpose: ROWS[:-1] before)
+        return ([r[0] for r in rs] == [r for r in S.ROWS if r not in ("basis", "bound")] and "bound" not in c
                 and not any("≥" in ln or "bound" in ln for ln in lines), (rs, lines))
     chk("k382c: an exact pair (no side declares a bound) prints no bound row, no «≥» and no `bound` key - as before",
         exact_pair)
+
+
+def suite_k382d_foreign_notation(tmp):
+    """K382d (2026-12-22, design K382b D6 D7 D8 D15): most talent petitioners earn their pay outside the United States
+    (Igor: Russia, then India), so the benchmark is a foreign official table - a certified English translation of a
+    Rosstat table, a PLFS report. Measured on main bf125b6 (the K382d probes): «October 2023» and «2023-24» could not
+    be declared, an ОКЗ or NCO-2015 code had nowhere to go, «(Rs.)» and «LPA» read «not said», and a figure grouped the
+    Indian way gave the sentence no token - «Rs. 13,00,000 [F-001]» passed against «12,00,000»; «98,765» read red
+    against «98 765». The period is the publisher's label, a code is compared only within its own system, the pay basis
+    (gross, net, CTC) is declared and held; the same digits in another grouping are one value, never computed.
+    Synthetic tables («synthetic - not publisher data»), invented figures (E-1186)."""
+    import json
+    import subprocess as _sp
+    from decimal import Decimal as _D
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    S, F = _Lazy("salary"), _Lazy("facts")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k382d", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    class _A(object):
+        def __init__(self, **kw):
+            self.__dict__.update(kw)
+
+        def __getattr__(self, k):
+            return None
+
+    def side(**kw):
+        d = {k: "" for k in S.ATTRS}
+        d["side"] = "benchmark"
+        d.update(kw)
+        return d
+
+    def period_state(o, b):
+        return [r[3:] for r in S.rows(side(side="own", period=o), side(period=b)) if r[0] == "period"][0]
+
+    def grammar():
+        kinds = {v: (S.period_of(v) or (None,))[0] for v in ("2024", "2022-2024", "2023-24", "1999-00", "October 2023",
+                                                             "Sept 2023", "July 2023 - June 2024", "2023-25",
+                                                             "FY 2023-24", "June 2024 - July 2023")}
+        good = all(S.problems(_A(side="benchmark", period=v)) == [] for v in ("2023-24", "October 2023",
+                                                                              "July 2023 - June 2024", "2024"))
+        bad = all("a fiscal year (2023-24)" in " ".join(S.problems(_A(side="benchmark", period=v)))
+                  for v in ("2023-25", "FY 2023-24", "2023/24"))
+        return (kinds == {"2024": "year", "2022-2024": "span", "2023-24": "fiscal", "1999-00": "fiscal",
+                          "October 2023": "month", "Sept 2023": "month", "July 2023 - June 2024": "months",
+                          "2023-25": None, "FY 2023-24": None, "June 2024 - July 2023": None}
+                and sorted(S.years("2023-24")) == [2023, 2024] and sorted(S.years("1999-00")) == [1999, 2000]
+                and len(S.period_of("July 2023 - June 2024")[2]) == 12 and good and bad, kinds)
+    chk("k382d: --period takes the publisher's label - a year, a span, a fiscal year «2023-24» (its next year's two "
+        "digits only), a month «October 2023», months «July 2023 - June 2024»; anything else is refused naming the "
+        "forms", grammar)
+
+    def said_period():
+        sp = lambda v, s: S.said("period", v, s)                                                     # noqa: E731
+        on = (sp("2023-24", "Form 16, Financial Year 2023-24"), sp("2023-24", "Financial Year 2023-2024"),
+              sp("October 2023", "Average accrued wages for October 2023, rubles"),
+              sp("July 2023 - June 2024", "PLFS Annual Report July 2023 - June 2024"),
+              sp("2024-25", "Financial Year 2024-25, Assessment Year 2025-26"), sp("2023", "Financial Year 2023-24"))
+        off = (sp("2023-24", "PLFS Annual Report July 2023 - June 2024"),
+               sp("2024-25", "Form 16, Financial Year 2023-24, Assessment Year 2024-25"),
+               sp("2024-25", "Form 16 for AY 2024-25"), sp("October 2023", "October 2024 and the year 2023"),
+               sp("July 2023 - June 2024", "July 2023 to May 2024"))
+        hint = (S.assessed_only("2024-25", "Financial Year 2023-24, Assessment Year 2024-25"),
+                S.assessed_only("2023-24", "Financial Year 2023-24, Assessment Year 2024-25"))
+        return all(on) and not any(off) and hint == (True, False), (on, off, hint)
+    chk("k382d: a period label is held by its own words - a fiscal year by «2023-24» or «2023-2024», a month with its "
+        "year; never by a label standing as an assessment year («Assessment Year 2024-25», «AY 2024-25» - the year "
+        "after the income); a year as before", said_period)
+
+    def period_rows():
+        got = [period_state(o, b) for o, b in (
+            ("2023-24", "2023-2024"), ("2023-24", "2023-24"), ("October 2023", "2023"), ("October 2023", "Oct 2023"),
+            ("October 2023", "November 2023"), ("2023", "January 2023 - December 2023"), ("2022-2025", "2025"),
+            ("2023-24", "July 2023 - June 2024"))]
+        want = [("overlap", "the years overlap, they are not the same (both: 2023, 2024)"), ("same", ""),
+                ("overlap", "the periods overlap, they are not the same (both: October 2023)"), ("same", ""),
+                ("differ", ""), ("same", ""), ("overlap", "the years overlap, they are not the same (both: 2025)"),
+                ("overlap", "the years overlap, they are not the same (both: 2023, 2024)")]
+        return got == want, got
+    chk("k382d: periods compare by their months where both are calendar-exact (October 2023 inside 2023 overlaps, "
+        "October and November differ, 2023 equals January-December 2023); a fiscal year is «same» only as the same "
+        "label - against a calendar span or PLFS's months it overlaps; K382c's year words unchanged", period_rows)
+
+    def occ_grammar():
+        okv = ("OKZ:2512", "OKZ:2512.1", "okz:25.1", "ISCO-08:2512", "NCO-2015:2512.0204", "nco-2015:2512")
+        badv = ("OKZ:25120", "ISCO-08:2512.1", "NCO-2015:2512.02", "XYZ:2512", "2512", "OKZ:")
+        ok_ = [S.problems(_A(side="benchmark", occ_code=v)) for v in okv]
+        bad = [" ".join(S.problems(_A(side="benchmark", occ_code=v))) for v in badv]
+        soc = " ".join(S.problems(_A(side="benchmark", occ_code="SOC:15-1252")))
+        hint = " ".join(S.problems(_A(side="benchmark", soc="2512")))
+        keys = [S.occ_code_of(v) for v in ("OKZ:2512.1", "okz:25.1", "NCO-2015:2512.0204")]
+        return (all(x == [] for x in ok_) and all("<SYSTEM>:<code>" in x for x in bad) and "goes to --soc" in soc
+                and "goes to --occ-code" in hint and keys == [("OKZ", "2512"), ("OKZ", "25"),
+                                                              ("NCO-2015", "2512.0204")]
+                and S.problems(_A(occ_code="OKZ:2512"))[0].startswith("--occ-code describes a side"), (ok_, bad, keys))
+    chk("k382d: --occ-code takes <SYSTEM>:<code> of a closed list - ISCO-08, OKZ (its control digit after a dot is no "
+        "part of the code), NCO-2015 (a family or a family.occupation); a SOC code goes to --soc, a bare --soc 2512 "
+        "points to --occ-code", occ_grammar)
+
+    def occ_rows():
+        st = lambda o, b: [r[3:] for r in S.rows(side(side="own", **o), side(**b)) if r[0] == "occupation"][0]  # noqa
+        same = st({"occ code": "OKZ:2512"}, {"occ code": "OKZ:2512.1"})
+        cross = st({"occ code": "ISCO-08:2512", "occupation": "Software developers"},
+                   {"occ code": "OKZ:2512", "occupation": "Software developers"})
+        soc = st({"soc": "15-1252", "occupation": "Software developers"},
+                 {"occ code": "NCO-2015:2512.0204", "occupation": "Software developers"})
+        group = st({"occ code": "OKZ:2512"}, {"occ code": "OKZ:25"})
+        nco = st({"occ code": "NCO-2015:2512"}, {"occ code": "NCO-2015:2512.0204"})
+        other = st({"occ code": "OKZ:2512"}, {"occ code": "OKZ:2513"})
+        old = st({"soc": "15-1252", "occupation": "A"}, {"occupation": "B"})
+        shown = [r[1:3] for r in S.rows(side(side="own", **{"occ code": "OKZ:2512.1", "occupation": "Dev"}),
+                                        side(soc="15-1252")) if r[0] == "occupation"][0]
+        return (same == ("same", "") and cross[0] == "not stated" and "codes of different systems" in cross[1]
+                and soc[0] == "not stated" and "never converts" in soc[1] and group[0] == "differ"
+                and "OKZ 25 opens OKZ 2512" in group[1] and nco[0] == "differ" and "a group and a code inside it" in
+                nco[1] and other == ("differ", "") and old == ("not stated", "the titles differ and the SOC code is "
+                                                                             "not declared on both sides - krokai "
+                                                                             "never judges titles by words")
+                and shown == ("OKZ 2512.1 · Dev", "SOC 15-1252"), (same, cross, soc, group, nco, other, old, shown))
+    chk("k382d: codes compare only within one system - OKZ 2512 and OKZ 2512.1 are the same code; ISCO-08 2512 and OKZ "
+        "2512 (or SOC and NCO-2015) never read «same», whatever the titles; a group and a code inside it differ, "
+        "named; a SOC-only pair reads as before", occ_rows)
+
+    def said_occ():
+        so = lambda v, s: S.said("occ code", v, s)                                                   # noqa: E731
+        on = (so("OKZ:2512", "2512.1 Software developers 98 765"), so("OKZ:2512.1", "2512 Software developers"),
+              so("ISCO-08:2512", "2512 Software developers"), so("NCO-2015:2512.0204", "2512.0204 Software developer"))
+        off = (so("NCO-2015:2512", "2512.0204 Software developer"), so("OKZ:2512", "Wage 2512,5 rubles"),
+               so("ISCO-08:2512", "25121 Other"), so("OKZ:2512", "2513.5 Web developers"))
+        rowc = (S.codes_in_row(("OKZ", "2512"), "2512.1 Software developers, October 2023: 98 765"),
+                S.codes_in_row(("OKZ", "25"), "25.1 ICT professionals 21 98 765"))
+        return all(on) and not any(off) and rowc == (["2512"], []), (on, off, rowc)
+    chk("k382d: a code is held where the row prints it, ОКЗ's control digit or not; a family code is not held by an "
+        "occupation code inside it, a figure «2512,5» is no code", said_occ)
+
+    def basis():
+        sb = lambda v, s: S.said("basis", v, s)                                                      # noqa: E731
+        on = (sb("gross", "Gross monthly salary"), sb("gross", "wages before deduction of personal income tax"),
+              sb("net", "amounts net of all taxes"), sb("net", "take-home pay"), sb("net", "in-hand salary"),
+              sb("ctc", "Total CTC"), sb("ctc", "cost to company"))
+        off = (sb("net", "Internet engineers"), sb("gross", "net of taxes"), sb("ctc", "gross salary"))
+        d = side(basis="net")
+        roles = ([a for a, _v in S.unsaid({"slice": "98 765", "header slice": "Net pay"}, d)],
+                 [a for a, _v in S.unsaid({"slice": "98 765", "title slice": "Net pay"}, d)])
+        rw = lambda o, b: [r for r in S.rows(side(side="own", **o), side(**b)) if r[0] == "basis"]     # noqa: E731
+        none, diff, one = rw({}, {}), rw({"basis": "gross"}, {"basis": "net"}), rw({"basis": "ctc"}, {})
+        words = S.words("basis", [])
+        return (all(on) and not any(off) and roles == ([], ["basis"]) and none == [] and diff[0][3] == "differ"
+                and one[0][3] == "not stated" and "the Policy Manual lists no basis consideration" in words[1],
+                (on, off, roles, diff, one))
+    chk("k382d: --basis gross|net|ctc is held to the row, the column header or the note by its words («net of all "
+        "taxes», «take-home», «Total CTC»; «Internet» is no net); a «basis» row only when a side declares one - gross "
+        "against net differs, an undeclared side is «not stated»", basis)
+
+    def inr():
+        return (S.said("currency", "INR", "Average monthly earnings (Rs.) of regular employees: 21,103")
+                and S.said("currency", "INR", "Earnings Rs 21,103") and S.said("unit", "year", "CTC 24 LPA")
+                and S.said("unit", "year", "Rs. 24 lakh p.a.") and not S.said("currency", "INR", "Mrs Rao, 21,103")
+                and not S.said("unit", "year", "Help desk, 24 hrs"))
+    chk("k382d: India's notation is read - «Rs.» / «Rs» say INR, «LPA» and «p.a.» say per year (the lakh is never "
+        "multiplied out)", inr)
+
+    def figures():
+        def unheld(sent, sl):
+            idx = F.SliceIndex([sl])
+            return [t["raw"] for t in F.sentence_tokens(sent) if t["kind"] != F.NAME and not idx.holds(t)]
+        res = {
+            "lakh->west": unheld("The CTC was Rs. 1,200,000 per annum.", "Total CTC: Rs. 12,00,000 per annum"),
+            "west->lakh": unheld("The CTC was Rs. 12,00,000 per annum.", "Total CTC: Rs. 1,200,000 per annum"),
+            "wrong lakh": unheld("The CTC was Rs. 13,00,000 per annum.", "Total CTC: Rs. 12,00,000 per annum"),
+            "crore": unheld("The total was 1,23,45,679.", "The total was 1,23,45,678."),
+            "nnbsp": unheld("The wage was 98,765 rubles.", "Average accrued wages, rubles: 98 765"),
+            "space": unheld("The wage was 98 765 rubles.", "Average accrued wages, rubles: 98,765"),
+            "wrong space": unheld("The wage was 98 766 rubles.", "Average accrued wages, rubles: 98 765"),
+            "decimal comma": unheld("The wage was 98,765.4 rubles.", "Average accrued wages, rubles: 98 765,4"),
+        }
+        bare = [(t["kind"], str(t["key"])) for t in F.sentence_tokens("Chapters 12 345 apply.")]
+        lakh = [t["key"] for t in F.sentence_tokens("The CTC was Rs. 12 lakh.") if t["kind"] != F.NAME]
+        year = [(t["kind"], str(t["key"])) for t in F.sentence_tokens("In 2023 765 workers were surveyed.")]
+        return (res == {"lakh->west": [], "west->lakh": [], "wrong lakh": ["Rs. 13,00,000"],
+                        "crore": ["1,23,45,679"], "nnbsp": [], "space": [], "wrong space": ["98 766 rubles"],
+                        "decimal comma": []}
+                and bare == [("number", "12"), ("number", "345")] and lakh == [_D(12)]
+                and year == [("date", "(2023, None, None)"), ("number", "765")], (res, bare, lakh, year))
+    chk("k382d: the same digits in another grouping are one value - the Indian «12,00,000» / «1,23,45,678» and a "
+        "space-grouped «98 765» (a narrow no-break space too) hold the Western figure and back; a wrong figure in "
+        "either grouping is a token and named; «12 lakh» stays 12; a bare «12 345» stays two numbers", figures)
+
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    touch(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability "
+          "must show sustained acclaim in the field of endeavor.\n")
+    touch(os.path.join("exhibits", "C-1 Offer.md"), "Offer of employment (synthetic - not publisher data). Total "
+          "CTC: Rs. 12,00,000 per annum for FY 2023-24.\n")
+    touch(os.path.join("exhibits", "C-2 Wage table.md"), "Table 3 (synthetic - not publisher data). Average accrued "
+          "wages of software developers, October 2023, rubles: 98 765 per month.\n")
+    touch(os.path.join("exhibits", "C-3 Occupation table.md"), "Table 5 (synthetic - not publisher data). Average "
+          "accrued wages by occupation, October 2023, rubles. 2512.1 Software developers 98 765 2513.5 Web and "
+          "multimedia developers 87 654. Note: gross wages, before deduction of personal income tax.\n")
+    touch(os.path.join("exhibits", "C-4 Earnings table.md"), "Table 42 (synthetic - not publisher data). Average "
+          "monthly earnings (Rs.), July 2023 - June 2024. 2512.0204 Software developer 51,200 2512.0205 Junior "
+          "software developer 32,100.\n")
+    touch(os.path.join("exhibits", "C-5 Form 16.md"), "Form 16 (synthetic - not publisher data). Financial Year "
+          "2022-23 Assessment Year 2024-25 Gross salary Rs. 24,00,000.\n")
+    rc1, log1 = kro("facts", "add", "--exhibit", "C-1", "--from", "Total CTC", "--to", "per annum", "--apply")
+    rc2, log2 = kro("facts", "add", "--exhibit", "C-2", "--from", "Average accrued", "--to", "per month.", "--apply")
+    nco = ["facts", "add", "--exhibit", "C-4", "--from", "2512.0204", "--side", "benchmark", "--occ-code",
+           "NCO-2015:2512.0204", "--period", "July 2023 - June 2024", "--currency", "INR", "--unit", "month"]
+    rc_n2, log_n2 = kro(*(nco + ["--to", "32,100."]))
+    rc_n1, log_n1 = kro(*(nco + ["--to", "51,200"]))
+    okz = ["facts", "add", "--exhibit", "C-3", "--from", "2512.1 Software", "--side", "benchmark", "--occ-code",
+           "OKZ:2512.1", "--basis", "gross", "--period", "October 2023", "--currency", "RUB", "--title-from",
+           "Average accrued", "--title-to", "rubles.", "--note-from", "Note:", "--note-to", "income tax."]
+    rc_o2, log_o2 = kro(*(okz + ["--to", "87 654."]))
+    rc_o1, log_o1 = kro(*(okz + ["--to", "98 765", "--apply"]))
+    rc_f, log_f = kro("facts", "add", "--exhibit", "C-5", "--from", "Financial Year", "--to", "24,00,000.",
+                      "--side", "own", "--period", "2024-25", "--basis", "gross", "--currency", "INR")
+    bank = {}
+    try:
+        from krokai.factbank import read_bank
+        bank = read_bank(os.path.join(root, "facts", "FACT-BANK.md")) or {}
+    except Exception:                                                                  # noqa: BLE001
+        bank = {}
+    e3 = bank.get("F-003") or {}
+    chk("k382d: `facts add` - an NCO-2015 row slice holding two occupation codes is refused (exit 3), as SOC's is; a "
+        "four-digit ОКЗ row holding two code-shaped numbers is named in yellow, never refused (a figure has the "
+        "shape), a year in the row is no code; the entry keeps «Occ code» and «Basis»; a period standing only as an "
+        "assessment year is named in the dry run",
+        lambda: (rc1 == 0 and rc2 == 0 and rc_n2 == 3 and "2 NCO-2015 occupation codes (2512.0204, 2512.0205)" in
+                 log_n2 and rc_n1 == 0 and "occupation codes" not in log_n1 and rc_o2 == 0
+                 and "2 four-digit numbers of a OKZ code's shape (2512, 2513)" in log_o2 and rc_o1 == 0
+                 and "four-digit numbers" not in log_o1 and e3.get("occ code") == "OKZ:2512.1"
+                 and e3.get("basis") == "gross" and e3.get("period") == "October 2023" and rc_f == 0
+                 and "stands in the slice only as an assessment year" in log_f
+                 and "does not say it" not in log_o1, (log_n2[-400:], log_o2[-600:], log_f[-500:], e3)))
+    rc_s1, log_s1 = kro("facts", "add", "--exhibit", "C-1", "--from", "Total CTC", "--to", "2023-24.", "--side", "own",
+                        "--basis", "ctc", "--period", "2023-24", "--currency", "INR", "--unit", "year", "--apply")
+    rc_s2, log_s2 = kro("facts", "add", "--exhibit", "C-4", "--from", "2512.0204", "--to", "51,200", "--side",
+                        "benchmark", "--occ-code", "NCO-2015:2512.0204", "--period", "July 2023 - June 2024",
+                        "--currency", "INR", "--title-from", "Table 42", "--title-to", "June 2024.", "--apply")
+    touch(os.path.join("case", "letter.md"), "# Letter\n\nHer CTC was Rs. 1,200,000 per annum [F-001].\n\n"
+          "Her CTC was Rs. 13,00,000 per annum [F-001].\n\nThe average accrued wage was 98,765 rubles a month "
+          "[F-002].\n\nThe average accrued wage was 98 766 rubles a month [F-002].\n\nHer CTC is Rs. 12,00,000 "
+          "[F-004], while the average for software developers is Rs. 51,200 [F-005].\n")
+    rc_c, log_c = kro("check")
+    res = {}
+    try:
+        with io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8") as fh:
+            last = json.load(fh)
+        with io.open(os.path.join(root, last.get("result") or "result.json"), encoding="utf-8") as fh:
+            res = json.load(fh)
+    except Exception:                                                                  # noqa: BLE001
+        res = {}
+
+    def walk(o):
+        if isinstance(o, dict):
+            if "missing" in o and "sentence" in o:
+                yield o
+            for v in o.values():
+                for x in walk(v):
+                    yield x
+        elif isinstance(o, list):
+            for v in o:
+                for x in walk(v):
+                    yield x
+    by = {}
+    for r in walk(res):
+        by.setdefault(r.get("line"), []).append(r.get("missing"))
+    chk("k382d: `check` end to end - a Western figure held by its Indian- or space-grouped slice reads clean, a wrong "
+        "figure in Indian grouping («Rs. 13,00,000» against «12,00,000» - measured passing on bf125b6) is named",
+        lambda: (by.get(3) == [[]] and by.get(5) == [["Rs. 13,00,000"]] and by.get(7) == [[]]
+                 and by.get(9) == [["98 766 rubles"]] and by.get(11) and all(m == [] for m in by[11]),
+                 (by, log_c[-800:])))
+    cs = (res.get("salary_comparisons") or {}).get("comparisons") or []
+    rw = {r["row"]: (r["own"], r["benchmark"], r["state"]) for r in (cs[0]["rows"] if cs else [])}
+    chk("k382d: «Rs.» ends no sentence - «Rs. X [F-own] ... Rs. Y [F-benchmark]» is ONE comparison (it fell into three "
+        "sentences on bf125b6); its rows carry the declared basis and the publisher's period labels",
+        lambda: (rc_s1 == 0 and rc_s2 == 0 and len(cs) == 1 and cs[0]["own"] == "F-004"
+                 and cs[0]["benchmark"] == "F-005" and rw.get("basis") == ("ctc", "-", "not stated")
+                 and rw.get("period") == ("2023-24", "July 2023 - June 2024", "overlap")
+                 and rw.get("occupation", ("", "", ""))[1].startswith("NCO-2015 2512.0204"),
+                 (rw, log_s1[-300:], log_s2[-300:])))
+
+    def k382c_entries():
+        a = _A(side="benchmark", soc="51-9981", occupation="Kiln glazers", unit="year", pay="base,bonus",
+               period="2031", place="Synthetic State", currency="USD", statistic="percentile-90",
+               source_kind="government", bound="at-least")
+        lines = S.entry_lines(a)
+        o = side(side="own", soc="51-9981", unit="year", pay="base", period="2031", currency="USD")
+        b = side(soc="51-9981", occupation="Kiln glazers", unit="year", pay="base, bonus", period="2031",
+                 currency="USD", statistic="percentile-90", bound="at-least")
+        names = [r[0] for r in S.rows(o, b)]
+        return (lines == ["- Side: benchmark", "- Occupation: Kiln glazers", "- SOC: 51-9981", "- Unit: year",
+                          "- Pay: base, bonus", "- Period: 2031", "- Place: Synthetic State", "- Currency: USD",
+                          "- Statistic: percentile-90", "- Source kind: government", "- Bound: at-least"]
+                and names == ["occupation", "unit", "pay", "period", "place", "currency", "statistic", "source",
+                              "bound"], (lines, names))
+    chk("k382d: an entry banked without the new flags writes and reads as K382c's did - the same bank lines, no "
+        "«basis» row, the rows in their order", k382c_entries)
 
 
 def suite_k398_first_walk(tmp):
@@ -41337,6 +41668,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k335_workspace_bookkeeping(tmp)
         suite_k335b_confirmations_and_layout(tmp)
         suite_k382c_role_slices(tmp)
+        suite_k382d_foreign_notation(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

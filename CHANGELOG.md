@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A foreign wage benchmark in its own notation** (K382d; design K382b D6-D8, D15). `facts add`'s `--period` takes
+  the publisher's label: a fiscal year «2023-24», a month «October 2023», months «July 2023 - June 2024»; held by its
+  own words, never by an assessment year («AY 2024-25» names the year after the income); compared by months where both
+  sides are calendar-exact, a fiscal year «same» only as the same label. `--occ-code ISCO-08|OKZ|NCO-2015:<code>`: a
+  code compared only within its system, never converted, a group never taken for its member (ОКЗ's control digit
+  «2512.1» is no part of the code); an NCO-2015 row slice across two codes refused, a four-digit one named. `--basis
+  gross|net|ctc` held to the row, header or note, a «basis» row only when declared. «Rs.» / «LPA» / «p.a.» read.
+- **The figure hold reads other groupings of the same digits** (K382d, measured through `check`): «Rs. 13,00,000
+  [F-001]» passed against a slice printing «12,00,000» (no token); «1,200,000» read red there, «98,765» against
+  «98 765». Indian and space-grouped figures are one value, never computed («12 lakh» stays 12); a bare «12 345»
+  stays two numbers. «Rs.» no longer ends a sentence, so «Rs. X [F-1] ... Rs. Y [F-2]» is one comparison.
+  Changed on purpose: k382c `exact_pair` reads «basis» as a conditional row, as «bound».
+
 - A salary benchmark can be held where the publisher prints each part of it. `facts add --side own|benchmark` takes
   `--title-from/--title-to`, `--header-from/--header-to` and `--note-from/--note-to` (each with `--*-to-nth`): slices
   of the same file as the row. The statistic and unit are held on the column header, the period and place on the
