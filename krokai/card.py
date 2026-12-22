@@ -44,6 +44,7 @@ from . import cardfields as CF
 from . import cardforms as CFM
 from . import evidence as E
 from . import questionnaire as Q
+from . import translations as T
 from .exhibit_check import name_id
 from .factbank import read_bank
 from .facts import _DATE_RES, _YEAR_RE, _date_of, _slice_state
@@ -270,11 +271,11 @@ def _answers(cfg, kit, defects, unread):
 
 
 def _via(e, live, root):
-    """How a sliced occurrence reached the matter when it is a translation (K391b D7: one witness, several files)."""
+    """How a sliced occurrence reached the matter when it is a translation (K391b D7: one witness, several files) - the
+    leaf's one wording (K378g, K378b D13: its original, its certificate's record state, what a person stated)."""
     rec = live.get(E._key(e["file"], root)) if live and e.get("file") else None
     if rec and rec.get("event") == "derive" and rec.get("kind") == "translation":
-        w = "a translation, derived from %s" % (rec.get("of_path") or "the original of sha256 %s" % rec.get("of", "")[:12])
-        return w + ("; certificate recorded: %s" % rec["certificate"] if rec.get("certificate") else "")
+        return T.fact_translation(rec, root, live)["words"]
     folders = [x.lower() for x in re.split(r"[\\/]", e.get("file") or "")[:-1]]
     if "translations" in folders:
         return "under translations/ with no original linked (`krokai evidence derive`)"

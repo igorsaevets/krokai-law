@@ -1348,6 +1348,9 @@ the matter and «/» between folders (the convention of the BagIt payload manife
   person». `evidence`, REPORT.md and result.json show them; the filing decision names a stated partial or unrevised
   machine translation (the exit code unchanged); a partial one carries the Policy Manual's sentence on summaries.
   Who translated is not recorded.
+- A fact from a translation (K378g): REPORT.md, result.json, `petition status` / `petition map` and `card` name its
+  original, its certificate's record state and a stated partial or unrevised machine translation, in one wording;
+  `facts add` refuses a translator's certificate and krokai's own text copy as a source.
 - A document's language (K378d): a person states it at intake (`evidence add --language es`; `ru,en`; `zxx` for no words);
   any code but `en` asks for a translation on `evidence text` and `requests`; `en` on mostly non-Latin letters is
   named, never closes it; the unstated originals are counted per folder (`evidence`, `close` / `next` 🟡).

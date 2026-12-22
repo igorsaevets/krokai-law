@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A fact taken from a translation names its original and its certificate (K378g).** A fact `facts add` sliced from
+  a translation read on `check`'s REPORT.md, `petition status` and `card` exactly like a fact from the client's own
+  document. Now every fact surface carries one wording from `translations`: «a translation of <original>; certificate:
+  <file>, bytes ok» (or «none recorded», «CHANGED since recorded», «GONE»), and what a person stated against the rule -
+  «scope stated PARTIAL», «stated machine-made, no person revised it». result.json's fact rows gain «translation» (the
+  original, the certificate, its state, the statements, the words); a slot fact whose translation has no intact
+  certificate, or a stated concern, is a named line to read on `petition status` and counts on `petition map` - never
+  a verdict or the exit code. `facts add` refuses a translator's certificate as a source (exit 2, naming the
+  translation to slice), and krokai's own text copy (`.krokai/twins`, or a file carrying krokai's mark): a certificate
+  recorded inside its translation's PDF refuses only a slice on its pages.
 - **A person states a translation's scope and method (K378f).** A translation's record said what it was made from and
   which certificate names it, never whether it is complete nor whether a machine made it - 8 C.F.R. § 103.2(b)(3) asks
   for «a full English language translation», and the Policy Manual calls a translator's summary unacceptable.

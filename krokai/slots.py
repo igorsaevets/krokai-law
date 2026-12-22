@@ -39,6 +39,7 @@ import collections
 import datetime
 import re
 
+from . import translations as T                 # K378g (D13): the leaf's one wording for a fact from a translation
 from .normalize import normalise, strip_markdown
 
 SIDES = ("item", "context")
@@ -734,6 +735,17 @@ def translation_maps(live):
     return own, of
 
 
+def _translated(d, maps):
+    """K378g (D13): the leaf's words about the translation a fact was sliced from (by the sha256 the fact took), or
+    None - `maps` carries the record's live lines and the matter root after `translation_maps`' pair."""
+    live, root = (maps[2], maps[3]) if len(maps) > 3 else ({}, "")
+    for e in (live or {}).values():
+        if (e.get("event") == "derive" and e.get("kind") == "translation" and d.get("sha256")
+                and e.get("sha256") == d["sha256"]):
+            return T.fact_translation(e, root, live)
+    return None
+
+
 def _look(d, attrs, where, named, maps):
     """The named lines of one fact: needed values not banked, values not in the slice, a language with no
     translation recorded."""
@@ -746,12 +758,18 @@ def _look(d, attrs, where, named, maps):
         if v and find(a, v, d["slice"])[0] is False:
             named.append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
                          % (d["id"], where, a["id"], v))
+    own, of = maps[0], maps[1]
+    ft = _translated(d, maps)
+    if ft:                  # K378g (K378b D13): the leaf's one wording - its original, its certificate, what was stated
+        d["translation"] = "sliced from %s" % ft["words"]
+        if T.fact_concern(ft):
+            named.append("%s (%s): sliced from %s - `krokai evidence` lists the translation (TRANSLATIONS)"
+                         % (d["id"], where, ft["words"]))
     lang = next((d["values"].get(a["id"]) for a in attrs if a.get("type") == "lang" and d["values"].get(a["id"])), "")
     lang = lang.lower()
     if lang and lang != "en":
-        own, of = maps
-        if d["sha256"] in own:
-            d["translation"] = "sliced from a recorded translation"
+        if d["sha256"] in own or ft:
+            pass                                               # sliced from the translation itself: named above
         elif of.get(d["sha256"]):
             d["translation"] = "translation recorded: %s" % ", ".join(of[d["sha256"]])
         else:
@@ -787,7 +805,7 @@ def report(cfg, cat, crit_id, bank, live=None):
                 rep["stray"].append((fid, e.get("exhibit") or "?", sid))
             else:
                 held[sid].append(_fact(fid, e, attrs_of(by_id[sid], anc)))
-    maps = translation_maps(live)
+    maps = translation_maps(live) + (live or {}, getattr(cfg, "root", "") or "")   # K378g: + the record and the root
     named = rep["named"]
     anchors = rep["anchors"] = held[anc["id"]]
     for d in anchors:

@@ -34608,8 +34608,8 @@ def suite_k391c_client_card(tmp):
                                                         "certificate": "exhibits/translations/cert.pdf"}}
     ok("k391c translations: a derived translation names its original and certificate; a file under translations/ "
        "with no derive line says no original is linked",
-       "derived from exhibits/client-documents/x ru.txt; certificate recorded" in C._via(
-           {"file": "exhibits/translations/x.txt"}, live, m)
+       "a translation of exhibits/client-documents/x ru.txt; certificate: exhibits/translations/cert.pdf, GONE"
+       in C._via({"file": "exhibits/translations/x.txt"}, live, m)                  # K378g: the leaf's one wording
        and "no original linked" in C._via({"file": "exhibits/translations/y.txt"}, {}, m))
 
 
@@ -35009,6 +35009,219 @@ def suite_k378e_unlinked(tmp):
        and "unlinked" not in d0 and "(of them 1 in a file that reads as a translation" in D.passed_words(
            1, d1["passed_by"], None, d1.get("unlinked"))
        and D.passed_words(1, d0["passed_by"], None, d0.get("unlinked")) == D.passed_words(1, {"client": 1}), (d1, d0))
+
+
+def suite_k378g_fact_suffix(tmp):
+    """K378g (2026-12-22, design K378b D13): a fact sliced from a translation names - in `check`'s REPORT.md and
+    result.json, `petition status` / `petition map` and `card` - its original, its certificate's RECORD state and what a
+    person stated against the rule (partial; machine-made, no person revised it), in the leaf's one wording; a slot fact
+    whose translation has no intact certificate or a stated concern is a named line to read, never a verdict. `facts
+    add` refuses a translator's certificate and krokai's own text copy as a source, naming what to slice instead.
+    Invented organisations, no person."""
+    import contextlib
+    import json
+    from krokai import card as C
+    from krokai import evidence as E
+    from krokai import translations as T
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+    from krokai.twins import HEAD, twin_path
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(p, text):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    # -- the leaf's words, one home (dicts as the record holds them)
+    lt = os.path.join(tmp, "k378g-leaf")
+    w(os.path.join(lt, "c.txt"), "the certificate's bytes\n")
+    base = {"path": "t.txt", "of": "ab" * 32, "of_path": "o.txt"}
+    good = dict(base, certificate="c.txt", certificate_sha256=T._sha256(os.path.join(lt, "c.txt")))
+    words = {k: T.fact_translation(e, lt)["words"] for k, e in (
+        ("none", base), ("ok", good), ("gone", dict(good, certificate="gone.txt")),
+        ("changed", dict(good, certificate_sha256="0" * 64)), ("partial", dict(good, scope="partial", omitted="x")),
+        ("machine", dict(good, method="machine")), ("revised", dict(good, method="machine-revised", scope="full")))}
+    ok("k378g the leaf's words: the original, the certificate's record state (none recorded / bytes ok / GONE / CHANGED "
+       "since recorded) - one wording for every fact surface",
+       words["none"] == "a translation of o.txt; certificate: none recorded"
+       and words["ok"] == "a translation of o.txt; certificate: c.txt, bytes ok"
+       and words["gone"].endswith("certificate: gone.txt, GONE")
+       and words["changed"].endswith("certificate: c.txt, CHANGED since recorded"), words)
+    ok("k378g the leaf's words carry what a person STATED against the rule (partial; machine-made, no person revised "
+       "it) - never «not stated», full, machine-revised or human",
+       words["partial"].endswith("bytes ok; scope stated PARTIAL")
+       and words["machine"].endswith("bytes ok; stated machine-made, no person revised it")
+       and words["revised"] == words["ok"] and "stated" not in words["ok"], words)
+    live = {"k": {"event": "add", "path": "exhibits/client-documents/moved.txt", "sha256": "ab" * 32}}
+    cc = {k: T.fact_concern(T.fact_translation(e, lt)) for k, e in (
+        ("none", base), ("ok", good), ("partial", dict(good, scope="partial")), ("machine", dict(good, method="machine")),
+        ("revised", dict(good, method="machine-revised")))}
+    ok("k378g the original is named where the record holds its bytes now; a concern = no intact certificate, a stated "
+       "partial or machine translation",
+       T.fact_translation(base, lt, live)["original"] == "exhibits/client-documents/moved.txt"
+       and cc == {"none": True, "ok": False, "partial": True, "machine": True, "revised": False}, cc)
+
+    # -- a matter: three translations (A-1 no certificate, A-2 stated partial, A-3 stated machine-made), A-4 clean
+    root = os.path.join(tmp, "k378g")
+    rc, o = run(["init", root])
+    cd, tr = os.path.join(root, "exhibits", "client-documents"), os.path.join(root, "exhibits", "translations")
+    en = {"A-1": "The Gold Medal of the Northfield Society was awarded in 2021 for the design of a soft gripper.",
+          "A-2": "The engineer license was issued on May 12, 2018 and is valid until May 12, 2028 in the chamber.",
+          "A-3": "The Association confirms membership of the bearer since 2020 in its robotics section.",
+          "A-4": "The Silver Medal of the Lakeview Society was awarded in 2022 for the design of a soft hand."}
+    full = ("Certificate of Translation\n\nI certify that I am competent to translate from Russian into English, and "
+            "that the attached English translation is complete and accurate.\n")
+    cfg = load(root)
+    sink = []
+    for eid, words_ in en.items():
+        op = os.path.join(cd, "%s-ru.txt" % eid)
+        w(op, "Северное общество робототехники вручило золотую медаль за мягкий захват. %s\n" % eid)
+        E.add(cfg, [op], origin="client", received="2026-12-01", apply=True, printer=sink.append, exhibit=eid)
+        w(os.path.join(tr, "%s-EN.txt" % eid), words_ + "\n")
+        w(os.path.join(tr, "%s-EN-certificate.txt" % eid), full)
+        extra = {"A-1": [], "A-2": ["--scope", "partial", "--omitted", "the seal"], "A-3": ["--method", "machine"],
+                 "A-4": []}[eid]
+        cert = [] if eid == "A-1" else ["--certificate", os.path.join(tr, "%s-EN-certificate.txt" % eid)]
+        run(["evidence", "derive", os.path.join(tr, "%s-EN.txt" % eid), "--from", op, "--kind", "translation",
+             "--language", "ru", "--apply", "--dir", root] + cert + extra)
+    run(["petition", "init", "eb1a", "--dir", root])
+    adds = [("A-1", "The Gold Medal", "soft gripper", ["--slot", "awards/award", "--set", "name=Gold Medal",
+                                                        "--set", "grantor=Northfield Society", "--set", "date=2021"]),
+            ("A-2", "The engineer license", "May 12, 2028", []),
+            ("A-3", "The Association confirms", "since 2020", ["--card", "work-1-start", "--card-from", "2020"]),
+            ("A-4", "The Silver Medal", "soft hand", ["--slot", "awards/award", "--set", "name=Silver Medal",
+                                                      "--set", "grantor=Lakeview Society", "--set", "date=2022"])]
+    rcs = [run(["facts", "add", "--exhibit", eid, "--file", os.path.join(tr, "%s-EN.txt" % eid), "--from", a, "--to", b,
+                "--apply", "--dir", root] + more)[0] for eid, a, b, more in adds]
+    w(os.path.join(root, "case", "petition.md"),
+      "# Petition (fixture)\n\nThe Gold Medal was awarded in 2021 [F-001].\n\nThe engineer license was issued on May 12, "
+      "2018 [F-002].\n\nThe Association confirms membership since 2020 [F-003].\n\nThe Silver Medal was awarded in "
+      "2022 [F-004].\n")
+    w(os.path.join(root, "law", "rule-1.md"), "# Rule 1 (fixture)\n\nSection 1. The applicant shall submit evidence of "
+      "the receipt of prizes or awards for excellence in the field of endeavor.\n")
+    rcc, oc = run(["check", "--dir", root])
+    try:
+        last = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+        rp = last["result"] if os.path.isabs(last["result"]) else os.path.join(root, last["result"])
+        rj = json.load(io.open(rp, encoding="utf-8"))
+        md = io.open(os.path.join(os.path.dirname(rp), "REPORT.md"), encoding="utf-8").read()
+    except (OSError, ValueError, KeyError) as exc:
+        rj, md = {}, "not read: %s" % exc
+    sec = md.split("## Facts held to their slices", 1)[-1].split("\n## ", 1)[0]
+    ok("k378g check's REPORT.md: each fact sliced from a translation names its original and its certificate's state - "
+       "none recorded, bytes ok - and what a person stated",
+       rcs == [0, 0, 0, 0]
+       and "F-001 sliced from a translation of exhibits/client-documents/A-1-ru.txt; certificate: none recorded" in sec
+       and "F-002 sliced from a translation of exhibits/client-documents/A-2-ru.txt; certificate: "
+           "exhibits/translations/A-2-EN-certificate.txt, bytes ok; scope stated PARTIAL" in sec
+       and "F-003 sliced from" in sec and "; stated machine-made, no person revised it" in sec
+       and "F-004 sliced from" in sec, (rcs, sec[-900:]))
+    rows = {tuple(r.get("ids") or ()): r.get("translation") for r in rj.get("facts") or ()}
+    ok("k378g result.json: a fact row names each id's translation - original, certificate, its state, the statements, "
+       "the words",
+       (rows.get(("F-001",)) or {}).get("F-001", {}).get("certificate_state") == ""
+       and (rows.get(("F-002",)) or {}).get("F-002", {}).get("certificate_state") == "ok"
+       and (rows.get(("F-002",)) or {}).get("F-002", {}).get("scope") == "partial"
+       and (rows.get(("F-003",)) or {}).get("F-003", {}).get("method") == "machine"
+       and (rows.get(("F-001",)) or {}).get("F-001", {}).get("original") == "exhibits/client-documents/A-1-ru.txt",
+       rows)
+    rcs_, os_ = run(["petition", "status", "awards", "--dir", root])
+    ok("k378g petition status: a slot fact from a translation carries the words; one with no certificate is a named "
+       "line to read, a clean one is not",
+       "F-001 A-1 · name «Gold Medal» · grantor Northfield Society · date 2021 · sliced from a translation of "
+       "exhibits/client-documents/A-1-ru.txt; certificate: none recorded" in os_
+       and "F-001 (A-1): sliced from a translation of exhibits/client-documents/A-1-ru.txt; certificate: none recorded"
+           in os_
+       and "sliced from a translation of exhibits/client-documents/A-4-ru.txt; certificate: "
+           "exhibits/translations/A-4-EN-certificate.txt, bytes ok" in os_
+       and "F-004 (A-4): sliced from" not in os_, os_[-1500:])
+    rcm, om = run(["petition", "map", "--json", "--dir", root])
+    try:
+        nm = [r for r in json.loads(om)["rows"] if r["id"] == "awards"][0]["named"]
+    except (ValueError, KeyError, IndexError):
+        nm = []
+    ok("k378g petition map: the named line reaches the map's «named» list (its count on the printed map)",
+       any(x.startswith("F-001 (A-1): sliced from a translation") for x in nm)
+       and not any(x.startswith("F-004 (A-4)") for x in nm), (rcm, nm))
+    rcd, od = run(["card", "--json", "--dir", root])
+    try:
+        via = [s["source"]["via"] for s in json.loads(od)["occurrences"]
+               if (s.get("source") or {}).get("fact") == "F-003"]
+    except (ValueError, KeyError, TypeError):
+        via = []
+    ok("k378g card: a sliced occurrence from a translation names its original, its certificate and the stated method",
+       via == ["a translation of exhibits/client-documents/A-3-ru.txt; certificate: "
+               "exhibits/translations/A-3-EN-certificate.txt, bytes ok; stated machine-made, no person revised it"],
+       (via, od[:600]))
+
+    # -- the refusals: a certificate, krokai's copy, a copy carrying krokai's mark - nothing written
+    bank_before = io.open(os.path.join(root, "facts", "FACT-BANK.md"), encoding="utf-8").read()
+    r1, o1 = run(["facts", "add", "--exhibit", "A-2", "--file", os.path.join(tr, "A-2-EN-certificate.txt"), "--from",
+                  "I certify", "--to", "complete and accurate", "--apply", "--dir", root])
+    same1 = io.open(os.path.join(root, "facts", "FACT-BANK.md"), encoding="utf-8").read() == bank_before
+    tw = twin_path(root, "exhibits/translations/A-2-EN.txt")
+    w(tw, HEAD.format(src="exhibits/translations/A-2-EN.txt", sha="0" * 64, tsha="0" * 64, when="2026-12-22T00:00:00Z",
+                      extractor="fixture", name="A-2-EN.txt", warn="") + en["A-2"] + "\n")
+    r2, o2 = run(["facts", "add", "--exhibit", "A-2", "--file", tw, "--from", "The engineer license", "--to",
+                  "May 12, 2028", "--apply", "--dir", root])
+    cp = os.path.join(root, "exhibits", "third-party", "A-9-notes.md")
+    w(cp, io.open(tw, encoding="utf-8").read())
+    r3, o3 = run(["facts", "add", "--exhibit", "A-9", "--file", cp, "--from", "The engineer license", "--to",
+                  "May 12, 2028", "--apply", "--dir", root])
+    tw3 = twin_path(root, "exhibits/translations/A-3-EN.txt")          # a copy whose header someone cut: its FOLDER
+    w(tw3, en["A-3"] + "\n")                                            # says whose file it is (controls run 1, M7)
+    r6, o6 = run(["facts", "add", "--exhibit", "A-3", "--file", tw3, "--from", "The Association confirms", "--to",
+                  "since 2020", "--apply", "--dir", root])
+    same = io.open(os.path.join(root, "facts", "FACT-BANK.md"), encoding="utf-8").read() == bank_before
+    ok("k378g facts add refuses a translator's certificate as a source - exit 2, the translation to slice named, nothing "
+       "written", r1 == 2 and "is the translator's certificate of exhibits/translations/A-2-EN.txt" in o1
+       and "--file exhibits/translations/A-2-EN.txt" in o1 and same1, o1[-500:])
+    ok("k378g facts add refuses krokai's own text copy (.krokai/twins) - exit 2, the document to slice named; a copy "
+       "carrying krokai's mark elsewhere too",
+       r2 == 2 and "is a text copy krokai wrote (`krokai evidence text --build`) of exhibits/translations/A-2-EN.txt"
+       in o2 and "(--file exhibits/translations/A-2-EN.txt)" in o2
+       and r3 == 2 and "its first lines carry krokai's mark" in o3
+       and r6 == 2 and "of exhibits/translations/A-3-EN.txt" in o6 and same, (o2[-400:], o3[-400:], o6[-300:]))
+    try:
+        from krokai import _pdfengine
+        fitz = _pdfengine.load()
+    except ImportError:
+        fitz = None
+    if fitz is not None:                                  # a bare install has no PDF engine: these pins need one
+        op = os.path.join(cd, "A-5-ru.txt")
+        w(op, "Северное общество робототехники подтверждает участие в жюри. A-5\n")
+        E.add(cfg, [op], origin="client", received="2026-12-01", apply=True, printer=sink.append, exhibit="A-5")
+        pdf = os.path.join(tr, "A-5-EN.pdf")
+        d = fitz.open()
+        for words_ in (["The Northfield Society confirms service on the jury of its annual prize in 2023.",
+                        "The jury met in the Society's hall and read the entries of the robotics section.",
+                        "The Society keeps the minutes of each meeting of the jury in its own archive."],
+                       ["Certificate of Translation. I certify that the translation is complete and accurate.",
+                        "I am competent to translate from Russian into English, the translator states.",
+                        "Signed by the translator of the Northfield Society's letter on this page."]):
+            pg = d.new_page()
+            for k, line in enumerate(words_):
+                pg.insert_text((72, 72 + 14 * k), line, fontsize=9)
+        d.save(pdf)
+        d.close()
+        run(["evidence", "derive", pdf, "--from", op, "--kind", "translation", "--language", "ru", "--certificate",
+             pdf, "--certificate-pages", "last", "--apply", "--dir", root])
+        r4, o4 = run(["facts", "add", "--exhibit", "A-5", "--file", pdf, "--from", "The Northfield Society confirms",
+                      "--to", "annual prize in 2023", "--dir", root])
+        r5, o5 = run(["facts", "add", "--exhibit", "A-5", "--file", pdf, "--from", "I certify", "--to",
+                      "complete and accurate", "--dir", root])
+        ok("k378g a certificate recorded INSIDE its translation's PDF: a slice on the translation's own page is taken, "
+           "one on the certificate's page refused (exit 2)",
+           r4 == 0 and "DRY RUN" in o4 and r5 == 2 and "stands on page(s) 2" in o5
+           and "records the translator's certificate on page(s) 2" in o5, (o4[-300:], o5[-400:]))
 
 
 def suite_k378f_scope_method(tmp):
@@ -35503,7 +35716,8 @@ def suite_k379c_client_words(tmp):
     md = "\n".join(F.client_words_md(g))
     ok("k379c a recorded translation of a statement is the client's words, its REPORT line names the original",
        rows(g) == [(["F-009"], S, True)] and g["refs"][0]["layers"] == {"F-009": "client-statements"}
-       and "F-009 via a translation of `exhibits/client-statements/R-1 Statement.md`" in md, (rows(g), md[-300:]))
+       and "F-009 via a translation of exhibits/client-statements/R-1 Statement.md; certificate: " in md,
+       (rows(g), md[-300:]))                                    # K378g: the leaf's one wording, the certificate named
     g = grade("The beneficiary received the Copper Medal of the Harbor Design Guild in 2022 [F-010].")
     ok("k379c a translation with no derive line reads no layer (None): never named, counted as not read",
        rows(g) == [(["F-010"], S, False)] and g["refs"][0]["layers"] == {"F-010": None} and g["no_layer"] == 1,
@@ -37860,6 +38074,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k378d_language(tmp)
         suite_k378e_unlinked(tmp)
         suite_k378f_scope_method(tmp)
+        suite_k378g_fact_suffix(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

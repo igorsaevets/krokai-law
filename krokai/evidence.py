@@ -996,7 +996,15 @@ def _layer_of(p, dirs):
 
 
 def fact_layers(cfg, files):
-    """K379c: {a fact bank entry's `File:` path: (the layer folder (`LAYERS`) whose words its slice is, or None; for a
+    """K379c: {a fact bank entry's `File:` path: (layer, via)} - `fact_sources` without the translation's words."""
+    return {f: v[:2] for f, v in fact_sources(cfg, files).items()}
+
+
+def fact_sources(cfg, files):
+    """K378g (K378b D13): `fact_layers`' pair and, for a file the record holds as a TRANSLATION, the leaf's words about it
+    (`translations.fact_translation`: its original, its certificate's record state, what a person stated) - whatever
+    the layer: {path: (layer, via, translation dict or None)}. Only a translation's certificate is hashed (once).
+    K379c: {a fact bank entry's `File:` path: (the layer folder (`LAYERS`) whose words its slice is, or None; for a
     derived file (its kind, its root original's path), else None)} - read ONCE per call from the folders and the
     evidence record (K379b D1, D6, D8):
     - the folder the path names, by `_layer_of`'s rule. A statement moved out of client-statements/ leaves the entry's
@@ -1007,7 +1015,7 @@ def fact_layers(cfg, files):
       that original stands now; originals of one sha256 in different folders, or none left in the record -> None;
     - translations/ is never a layer of its own: a translation with no derive line (or a matter with no record) -> None.
     None says «not read from a folder» - never the client's own words, never cleared. Who HANDED a file in (`--origin`,
-    PROVENANCE) plays no part: an award certificate the client sent stays an official document (K418). Nothing is
+    PROVENANCE) plays no part: an award certificate the client sent stays an official document (K418). Nothing else is
     re-hashed (a matter on a synced drive - K379b D6)."""
     root = cfg.root
     dirs = [cfg.abs(d) for d in cfg.get("exhibits") or ()]
@@ -1028,15 +1036,17 @@ def fact_layers(cfg, files):
                      key=lambda x: (x[0] or "", x[1] or ""))
         return got[0] if got and len({g[0] for g in got}) == 1 else (None, None)
 
+    from . import translations as T
     out = {}
     for f in files:
         if f and f not in out:
             e = live.get(_key(f, root))
             if e is None or e["event"] != "derive":
-                out[f] = (folder(f if e is None else e["path"]), None)
+                out[f] = (folder(f if e is None else e["path"]), None, None)
             else:
                 lay, orig = root_of(e, frozenset([id(e)]))
-                out[f] = (lay, (e.get("kind") or "other", orig) if lay else None)
+                out[f] = (lay, (e.get("kind") or "other", orig) if lay else None,
+                          T.fact_translation(e, root, live) if e.get("kind") == "translation" else None)
     return out
 
 

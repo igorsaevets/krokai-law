@@ -125,7 +125,10 @@ TOP = (
     ("facts", "array", True, "every [F-nnn] reference of the drafts, graded against the fact bank; each row's "
                              "«layers» names the layer folder its ids' slices stand in (null: no layer folder) and "
                              "«client_words_only» is true when the part it holds cites only the client's own words "
-                             "(K379c: a reading list, never a verdict or the exit code)"),
+                             "(K379c: a reading list, never a verdict or the exit code); «translation», only on a row "
+                             "with an id sliced from a recorded translation: {id: {original, certificate, "
+                             "certificate_pages, certificate_state (ok / changed / missing / \"\" for none recorded), "
+                             "scope, method, words}} (K378g)"),
     ("seconds", "number", True, "how long the check took"),
 )
 

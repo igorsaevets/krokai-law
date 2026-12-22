@@ -35,7 +35,7 @@ __all__ = ["RULE", "RULE_CITE", "RULE_URL", "RULE_READ", "ACCURACY", "COMPETENCE
            "CODES_HELP", "parse_codes", "stated", "need",
            "UNLINKED_TITLE", "UNLINKED_NOTE", "unlinked_command", "unlinked_text", "unlinked_words",
            "PM_CITE", "PM_URL", "PM_READ", "PM_SUMMARY", "PM_NOTE_74", "SCOPES", "METHODS", "SCOPE_NOT", "METHOD_NOT",
-           "made_cell", "made_notes"]
+           "made_cell", "made_notes", "fact_translation", "fact_concern"]
 
 # ------------------------------------------------------------------------------------------------ the rule, verbatim
 # Read at eCFR /current/ 2026-12-17T19:12:36Z (K378 part 1, Python requests, robots.txt allowed); a
@@ -402,11 +402,8 @@ def _statement_words(t):
 def cert_cell(t):
     """`evidence` TRANSLATIONS: the certificate cell (K378b D9 - «ok» was the bytes' word only, now «bytes ok»), the
     statements, a shared certificate's count and the markers."""
-    if not t.get("certificate"):
-        s = "certificate: none recorded"
-    else:
-        s = "certificate: %s%s, %s" % (t["certificate"], " pages %s" % t["certificate_pages"]
-                                       if t.get("certificate_pages") else "", _state_words(t))
+    s = _cert_base(t)
+    if t.get("certificate"):
         if (t.get("shared") or 1) > 1:
             s += "; one certificate file named by %d translations%s" % (
                 t["shared"], (" - its first line «%s»" % t["first_line"]) if t.get("first_line") else "")
@@ -587,6 +584,60 @@ def made_notes(rows):
         out.append("a translation stated machine-made with no person's revision: %s (%s): «%s» - whether it meets %s is "
                    "the attorney's reading of what the translator certified" % (IFR_CITE, IFR_URL, IFR, RULE_CITE))
     return out
+
+
+# ------------------------------------------------------------------- D13: a fact sliced from a translation (K378g)
+# 🔴 K378g (2026-12-22, K378b D13): a fact `facts add` sliced from a translation read on `check`'s REPORT.md, `petition
+# status` and `card` exactly like a fact sliced from the client's own document - nothing beside it said the words are a
+# translator's English, of which original, or whether the certificate 8 C.F.R. § 103.2(b)(3) ties a translation's use to
+# is recorded and intact (measured on the K378 probe matter at b2eca14: four facts sliced from four translations, one with
+# no certificate, read 🟢 SUPPORTED with no word of it; `facts add` took a certificate's own words and krokai's text copy
+# as sources). One wording, here, for every fact surface: the original, the certificate's RECORD state (`cert_cell`'s
+# words) and what a person STATED against the rule - partial, machine-made with no person's revision (D7's two; «not
+# stated» is never named, as in the decision line). The readings (the two statements, the markers) stay on `evidence` and
+# `check`'s decision: they read the certificate's text; a fact surface reads the record only.
+_SHA_MEMO = {}
+
+
+def _sha_memo(p):
+    """The file's sha256, once per (path, size, mtime) in a run - a certificate several facts rest on is hashed once."""
+    st = os.stat(p)
+    key = (os.path.normcase(p), st.st_size, st.st_mtime_ns)
+    if key not in _SHA_MEMO:
+        _SHA_MEMO[key] = _sha256(p)
+    return _SHA_MEMO[key]
+
+
+def _cert_base(t):
+    """«certificate: none recorded», or «certificate: <path>[ pages N], bytes ok | CHANGED since recorded | GONE»."""
+    if not t.get("certificate"):
+        return "certificate: none recorded"
+    return "certificate: %s%s, %s" % (t["certificate"], " pages %s" % t["certificate_pages"]
+                                      if t.get("certificate_pages") else "", _state_words(t))
+
+
+def fact_translation(e, root, live=None):
+    """What every fact surface says about a fact sliced from the translation on derive line `e` (the evidence record's
+    line, read by the CALLER - this leaf never imports `evidence`): {original, certificate, certificate_pages,
+    certificate_state, scope, method, words}. `live`: the record's live lines, to name the original where it stands now
+    (by the sha256 its line names, `of`); without it, or with that original gone from the record, the path the line
+    took (`of_path`). Only the certificate is hashed - once per run (`_sha_memo`)."""
+    of = e.get("of") or ""
+    here = sorted(x.get("path") for x in (live or {}).values() if of and x.get("sha256") == of and x.get("path"))
+    orig = here[0] if here else (e.get("of_path") or "the original of sha256 %s" % of[:12])
+    t = {"certificate": e.get("certificate") or "", "certificate_pages": e.get("certificate_pages") or "",
+         "certificate_state": certificate_state(e, root, _sha_memo) if e.get("certificate") else ""}
+    sc, me = str(e.get("scope") or "").strip(), str(e.get("method") or "").strip()
+    stated = ([SCOPE_WORDS["partial"]] if sc == "partial" else []) + \
+        ([METHOD_WORDS["machine"]] if me == "machine" else [])
+    return dict(t, original=orig, scope=sc, method=me,
+                words="; ".join(["a translation of %s" % orig, _cert_base(t)] + stated))
+
+
+def fact_concern(ft):
+    """A fact surface names the fact as a line to read (never a verdict) when the translation it rests on has no intact
+    certificate recorded, or a person stated it partial or machine-made with no person's revision."""
+    return ft["certificate_state"] != "ok" or ft["scope"] == "partial" or ft["method"] == "machine"
 
 
 # ------------------------------------------------------------------------------------ D10: the language of a document

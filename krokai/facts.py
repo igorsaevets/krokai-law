@@ -421,6 +421,69 @@ def bank_body(bank_text, entries):
     return _REV_RE.sub(rev, body, count=1) if _REV_RE.search(body) else body
 
 
+# 🔴 K378g (2026-12-22, K378b D13 - HY9, LG U5): `facts add` took a translator's certificate and krokai's own text copy
+# (`.krokai/twins`, `krokai evidence text --build`) as a fact's source - measured on the K378 probe matter at b2eca14:
+# both dry runs read «would write». A certificate holds the translator's words ABOUT a translation, never a fact of the
+# case; a text copy is krokai's file, never evidence (its own header says so). Each refusal names what to slice instead.
+# A certificate recorded INSIDE its translation's PDF (`--certificate-pages`) refuses only a slice on those pages.
+def _source_refused(cfg, path, rel, printer):
+    """(exit code, []) after a refusal line; else (0, [the derive lines whose certificate stands inside this file])."""
+    from . import translations as T
+    from .evidence import fold, read
+    from .exhibit_check import _is_tool_output
+    from .twins import SUFFIX, TWINS
+    ap = os.path.normcase(os.path.normpath(os.path.abspath(path)))
+    tw = os.path.normcase(os.path.normpath(os.path.join(cfg.root, TWINS)))
+    if ap.startswith(tw + os.sep) or _is_tool_output(path):
+        orig = ""
+        if ap.startswith(tw + os.sep):
+            orig = os.path.relpath(os.path.abspath(path), os.path.join(cfg.root, TWINS)).replace(os.sep, "/")
+            orig = orig[:-len(SUFFIX)] if orig.endswith(SUFFIX) else orig
+        there = orig and os.path.isfile(os.path.join(cfg.root, orig))
+        printer("🔴 %s is a text copy krokai wrote%s - krokai's own file, never evidence and never a fact's source: "
+                "slice the document itself%s." % (
+                    rel, (" (`krokai evidence text --build`) of %s" % orig) if orig else
+                    " (its first lines carry krokai's mark)",
+                    (" (--file %s)" % orig) if there else (" - %s is not on disk" % orig) if orig else ""))
+        return 2, []
+    events, _bad = read(cfg.root)
+    live = fold(events, cfg.root)[0] if events else {}
+    lines = T.certificates(live, cfg.root).get(ap) or []
+    own = [e for e in lines if os.path.normcase(T._abs(e["path"], cfg.root)) == ap]
+    apart = [e for e in lines if not any(e is o for o in own)]
+    if apart:
+        printer("🔴 %s is the translator's certificate of %s (its derive line names it) - a certificate holds the "
+                "translator's words about a translation, never a fact of the case: slice the translation itself (%s)."
+                % (rel, ", ".join(e["path"] for e in apart), "; ".join("--file %s" % e["path"] for e in apart)))
+        return 2, []
+    return 0, own
+
+
+def _on_certificate(path, rel, pages, inside, printer):
+    """True (after a refusal line) when the slice stands on the pages its derive line records as the certificate - or
+    krokai cannot place it on a page of a file whose certificate stands inside it."""
+    from . import translations as T
+    try:
+        n = T.pdf_page_count(path) if path.lower().endswith(".pdf") else 0
+    except Exception:                                           # noqa: BLE001 - an unread count places nothing
+        n = 0
+    for e in inside:
+        spec = e.get("certificate_pages") or ""
+        cert = set(T.page_numbers(spec, n) or ())
+        if not pages or not cert:
+            printer("🔴 krokai cannot place this slice on a page of %s outside the translator's certificate its derive "
+                    "line records inside it (pages %s) - a certificate's words are never a fact of the case: slice a "
+                    "passage of the translation krokai places on another page." % (rel, spec or "not given"))
+            return True
+        if pages & cert:
+            printer("🔴 the slice stands on page(s) %s of %s - its derive line records the translator's certificate on "
+                    "page(s) %s of the same file; a certificate's words are never a fact of the case: slice the "
+                    "translation's own pages." % (", ".join(str(x) for x in sorted(pages)), rel,
+                                                    ", ".join(str(x) for x in sorted(cert))))
+            return True
+    return False
+
+
 def run_add(a, printer=print, cat=None):
     """`krokai facts add` - slice ONE fact from an exhibit. Dry-run unless --apply. The slicing, the anchor
     normalisation and the atomic write are `bank add`'s own (`bank_add._slice`): the same refusals, the same reasons.
@@ -520,6 +583,9 @@ def run_add(a, printer=print, cat=None):
             return 3
         path = found[0]
     rel = _rel(path, cfg.root)
+    rc_src, inside = _source_refused(cfg, path, rel, printer)          # K378g: a certificate, krokai's own copy
+    if rc_src:
+        return rc_src
     corpus = Corpus([], files=[path], derived_re=None, cache_dir=cfg.cache, quiet=True)
     if path not in corpus.paths:
         why = corpus.stub_why.get(path) or ("unreadable" if corpus.unreadable else "no text")
@@ -543,6 +609,8 @@ def run_add(a, printer=print, cat=None):
     pages = {n for a_, b_ in (pg or {}).get("pdf_pages") or () for n in range(a_, b_ + 1)}
     page_label = pg["label"] if pg else "-"
     printer("page    : %s" % page_label)
+    if inside and _on_certificate(path, rel, pages, inside, printer):
+        return 2
     layer = layer_of(corpus, path, pages)
     if layer != "typeset":
         printer("   🟡 %s" % layer)
@@ -846,8 +914,8 @@ def _client_words(cfg, refs, bank, after, hard_of):
     of the sentence: «2021 [F-003] [F-001].» - the second cites the part the first closes and holds none of its own."""
     files = sorted({bank[i]["file"] for r in refs for i in r["ids"] if bank.get(i) and bank[i].get("file")})
     if files:
-        from .evidence import fact_layers                       # the folders and the record, read once (D6)
-        lay = fact_layers(cfg, files)
+        from .evidence import fact_sources                      # the folders and the record, read once (D6)
+        lay = fact_sources(cfg, files)
     else:
         lay = {}
 
@@ -878,6 +946,8 @@ def _client_words(cfg, refs, bank, after, hard_of):
             f = bank[i].get("file") if bank.get(i) else None
             if f and lay.get(f, (None, None))[1]:
                 via[i] = lay[f][1]
+            if f and lay.get(f, (None, None, None))[2]:         # K378g (D13): the translation's words, any layer
+                r.setdefault("translation", {})[i] = lay[f][2]
     return via, no_layer
 
 
@@ -930,6 +1000,7 @@ def report_md(fres, cap=200):
             extra.append("🟡 names the slice does not hold: %s" % ", ".join(r["names"]))
         if r.get("ocr"):
             extra.append("🟡 %s rest(s) on an OCR layer" % ", ".join(r["ocr"]))
+        extra += ["%s sliced from %s" % (i, t["words"]) for i, t in sorted((r.get("translation") or {}).items())]
         extra += r.get("notes") or []
         md.append("* %s **%s** · `%s:%d` · %s%s" % (MARK.get(r["verdict"], ""), r["verdict"], r["file"], r["line"],
                                                     ", ".join(r["ids"]), (" - " + "; ".join(extra)) if extra else ""))
@@ -978,8 +1049,10 @@ def client_words_md(fres, cap=200):
         md += ["ℹ️ " + _no_layer_text(k), ""]
     via = (fres or {}).get("via") or {}
     for r in rows[:cap]:
-        notes = ["%s via %s of `%s`" % (i, _VIA.get(via[i][0], "a file made from"), via[i][1])
-                 for i in r["ids"] if via.get(i)]
+        tr = r.get("translation") or {}                 # K378g (D13): a translation's words name its certificate too
+        notes = ["%s via %s" % (i, tr[i]["words"]) if i in tr else
+                 "%s via %s of `%s`" % (i, _VIA.get(via[i][0], "a file made from"), via[i][1])
+                 for i in r["ids"] if via.get(i) or i in tr]
         md.append("* `%s:%d` · %s · tier %s%s" % (r["file"], r["line"], ", ".join(r["ids"]), r["tier"],
                                                   (" - " + "; ".join(notes)) if notes else ""))
     if len(rows) > cap:
