@@ -159,12 +159,21 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
     rec = {"_doc": "krokai (K225, K226b, K388): the last `krokai check` of this matter - when, by which build, the "
                    "sha256 of every draft it read, what it could not read, its tier A + B counts, its decision under "
                    "both profiles and the inputs it read (sizes and times of the sources and exhibits, digests of the "
-                   "settings and the evidence record); «result» is the last run's result.json (K400). `krokai close` compares them with the disk. File names, hashes "
-                   "and counts only; delete it and `close` asks for a check.",
+                   "settings and the evidence record); «result» is the last run's result.json (K400); «vanished» (K405c) "
+                   "counts the quotations an earlier check counted red that this one found unquoted while their words "
+                   "stand, «result_before» (a run that stopped) the last result.json with verdicts. `krokai close` "
+                   "compares them with the disk. File names, hashes and counts only; delete it and `close` asks for a "
+                   "check.",
            "version": 3, "krokai": __version__, "build": build(), "inputs": inputs,
            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "only": only or None, "tiers": tiers}
     if stopped is not None:
         rec.update(state="stopped", why=stopped)
+        # 🔴 K405c: a run that stopped keeps the pointer to the last result.json that holds verdicts - the next check
+        # compares with it (`vanished.previous`); a stop in between must not wipe what the run before it counted red
+        then, _bad = load(root)
+        before = then.get("result") or then.get("result_before")
+        if before:
+            rec["result_before"] = before
     else:
         from .verdicts import DANGEROUS, UNCHECKABLE
         shas = res.get("draft_sha256") or {}
@@ -184,6 +193,10 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
         # reaches the newest report without listing reports/ (every run writes a new reports/check-<time>/; f52 3.4)
         rj = os.path.join(os.path.dirname(report), "result.json") if report else None
         rec["result"] = _rel(rj, root).replace(os.sep, "/") if rj and os.path.isfile(rj) else None
+        # K405c: how many quotations an earlier check counted red this one found unquoted while their words stand -
+        # `close` [9] names the count and withholds «ALL CLEAR» (never a gate)
+        reg = res.get("decision_register") if isinstance(res.get("decision_register"), dict) else {}
+        rec["vanished"] = len([x for x in (reg.get("seen") or {}).get("vanished") or () if isinstance(x, dict)])
     p = os.path.join(root, STATE)
     tmp = p + ".tmp"
     try:
@@ -357,6 +370,7 @@ def judge(cfg, printer=print, filing=False, info=None):
                     "document(s) not read  🔴" % (_at(rec), why, n_fix, n_not, n_unread))
             printer("      Gated under the filing profile - its report's «Decision» says which%s%s."
                     % ((": " + where) if where else "", passed))
+            _vanished(rec, printer)
             return False, False
         from .translations import gate_line, GATE_DO
         tg = gate_line(fd.get("translations"))
@@ -371,19 +385,34 @@ def judge(cfg, printer=print, filing=False, info=None):
             if passed:
                 printer("      %s." % passed[2:])
             printer("      To do: %s - then run `krokai check` again." % GATE_DO)
+            _vanished(rec, printer)
             return False, False
         printer(head + ": read every one as it stands (%s); profile filing (%s): nothing to fix, nothing "
                        "unchecked%s  OK" % (_at(rec), why, passed))
-        return True, True
+        return True, not _vanished(rec, printer)
     if flagged or unknown:
         printer(head + ": read every one as it stands (%s), and left %d quotation(s) for a human, %d not checkable  🟡"
                 % (_at(rec), flagged, unknown))
         printer("      Not gated here - its report decides what to fix%s." % ((": " + where) if where else ""))
         _filing_line(fd, printer)
+        _vanished(rec, printer)
         return True, False
     printer(head + ": read every one as it stands (%s), nothing flagged, nothing uncheckable  OK" % _at(rec))
     _filing_line(fd, printer)
-    return True, True
+    return True, not _vanished(rec, printer)
+
+
+def _vanished(rec, printer):
+    """K405c: the last check named quotations an earlier check counted red that are no longer quotations while their
+    words still stand (`krokai/vanished.py`) - a line, never a gate; it withholds «ALL CLEAR» (`last_line`): the
+    quotations that remain hold, and the words of one that was red stand unchecked beside them."""
+    n = rec.get("vanished")
+    if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        return False
+    printer("      🟡 the last check named %d quotation(s) an earlier check flagged that are no longer quotations while "
+            "their words still stand - its report's «Decision register» lists each; a person reads each sentence "
+            "(never gated)" % n)
+    return True
 
 
 NOT_CHECKED = ("Not checked: the argument, statements without quotation marks, the forms and the package - that is a "

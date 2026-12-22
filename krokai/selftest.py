@@ -29459,7 +29459,7 @@ IMPORT_LAYERS = (
                    "letter_register", "library",
                    "mutations",
                    "reading", "salary", "slots",
-                   "subsections", "twins", "verify")),
+                   "subsections", "twins", "vanished", "verify")),
     ("the world outside", ("aao", "capture", "consult", "courtlistener", "currency", "dates", "fetch", "filingcopy",
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
@@ -33693,6 +33693,8 @@ def suite_k400_result_contract(tmp):
     a, b = load(os.path.join(o3, "result.json")), load(os.path.join(o4, "result.json"))
     for x in (a, b):
         x.pop("seconds", None)
+        # K405c: «decision_register» compares each run with the run before it - the second names the first, by design
+        x.pop("decision_register", None)
     ok("k400 (K129): the result.json of one matter is the same under two hash seeds («seconds» aside)",
        bool(a) and a == b, sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))[:8])
     # K129's own case: two cited keys bind the file the words stand in - `address_check` names the one first in
@@ -38966,6 +38968,173 @@ def suite_k417_law_origins(tmp):
        and "repair it first; nothing was stated" in txt, (out[-600:], txt))
 
 
+def suite_k405c_vanished_reds(tmp):
+    """K405c (design K405b D10, D13, D14): a quotation the last check counted red that this one no longer quotes while
+    its words still stand is NAMED - `check`'s decision block (inside the first 2 000 characters), result.json
+    «decision_register» «seen», REPORT.md «Decision register», `close` [9] (which withholds ALL CLEAR) - and carried by
+    every later check until the words are quoted again or gone. Measured on main 3265aad (K405 part 1, C3 R1): marks
+    dropped -> `check --filing` 1 -> 0 and nothing named the earlier red. No exit code moves. Synthetic rule text."""
+    import contextlib
+    import json
+    from krokai import vanished as V
+    from krokai.cli import main as cli_main
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. "
+            "Evidence of the person's receipt of lesser nationally or internationally recognized prizes or awards for "
+            "excellence in the field of endeavor counts.\n\nSection 2. Evidence of the person's participation, either "
+            "individually or on a panel, as a judge of the work of others in the same or an allied field counts.\n")
+    red = "the person's receipt of nationally recognized prizes or awards for excellence in the field of endeavor"
+    good = "participation, either individually or on a panel, as a judge of the work of others in the same or an allied field"
+
+    def letter(q1=True, first=red):
+        return ("# Letter\n\nThe Beneficiary won. The rule asks for %s (Probe Rule, Section 1).\n\nThe Beneficiary also "
+                "judged; the rule counts \"%s\" (Probe Rule, Section 2).\n" % ('"%s"' % first if q1 else first, good))
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(m, rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    def last(m):
+        lc = json.loads(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8").read())
+        d = os.path.join(m, os.path.dirname(lc.get("result") or "x/x"))
+        rj = json.loads(io.open(os.path.join(d, "result.json"), encoding="utf-8").read()) if lc.get("result") else {}
+        rep = io.open(os.path.join(d, "REPORT.md"), encoding="utf-8").read() if lc.get("result") else ""
+        return lc, rj, rep
+
+    def matter(name):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/probe-rule.txt", rule)
+        run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                "https://example.org/probe-rule", "--apply"])
+        return m
+
+    m = matter("k405c-r1")
+    w(m, "case/letter.md", letter())
+    rc1, _o1 = run(m, ["check", "--filing"])
+    lc1, _rj1, _r1 = last(m)
+    w(m, "case/letter.md", letter(q1=False))                  # the R1 route: the marks around the red words dropped
+    rc2, o2 = run(m, ["check", "--filing"])
+    lc2, rj2, rep2 = last(m)
+    seen = (rj2.get("decision_register") or {}).get("seen") or {}
+    it = (seen.get("vanished") or [{}])[0]
+    first = os.path.dirname(lc1.get("result") or "")
+    ok("k405c: the marks dropped from the red quotation - `check --filing` still exits 0 (it was 1), and its decision "
+       "block names the earlier red, its check and the file where the words stand, inside the first 2 000 characters",
+       rc1 == 1 and rc2 == 0 and 0 <= o2.find("no longer a quotation") < 2000
+       and "flagged in %s" % os.path.basename(first) in o2[:2000] and "case/letter.md line 3" in o2[:2000]
+       and o2.count("no longer a quotation") == 2, (rc1, rc2, o2[:2200]))
+    ok("k405c: result.json «decision_register» «seen» holds the item - the words, the check that flagged it, its "
+       "filing count, where the words stand - and the record keeps the count; the key is never «decisions»",
+       len(seen.get("vanished") or []) == 1 and it.get("quote") == red and it.get("flagged_in") == first
+       and it.get("counted") == "to_fix" and (it.get("stands_in") or [{}])[0].get("how") == "marks"
+       and seen.get("compared_with") == lc1.get("result") and lc2.get("vanished") == 1 and "decisions" in rj2
+       and not (rj2.get("decisions") or {}).get("seen"), (seen, lc2.get("vanished")))
+    ok("k405c: REPORT.md «Decision register» stands right after «Decision», before «What to do», and says no line of it "
+       "changes the decision or the exit code",
+       rep2.find("## Decision\n") < rep2.find("## Decision register") < rep2.find("## What to do")
+       and "No line here changes the decision or the exit code above." in rep2, rep2[:300])
+    from krokai import resultjson as RJ
+    desc = RJ.json_schema()["properties"]
+    ok("k405c: result.json's reference describes «decision_register» and every key of «seen» and of an item",
+       "decision_register" in desc and set(seen) <= set(desc["decision_register"]["properties"]["seen"]["properties"])
+       and set(it) <= set(desc["decision_register"]["properties"]["seen"]["properties"]["vanished"]["items"]
+                          ["properties"]), sorted(it))
+    rc3, o3 = run(m, ["check", "--filing"])
+    _lc3, rj3, _r3 = last(m)
+    it3 = (((rj3.get("decision_register") or {}).get("seen") or {}).get("vanished") or [{}])[0]
+    ok("k405c: a third check names it again - carried with the check that flagged it and the one that first saw it",
+       rc3 == 0 and it3.get("flagged_in") == first and it3.get("first_seen") == os.path.dirname(lc2["result"])
+       and "no longer a quotation" in o3[:2000], it3)
+    rcc, oc = run(m, ["close", "--filing"])
+    rcn, on = run(m, ["next", "--json"])
+    item9 = [x for x in (json.loads(on).get("items") or []) if x.get("step") == 9]
+    from krokai.checkrecord import judge
+    from krokai.config import load as cload
+    jv = judge(cload(m), printer=lambda *_a: None, filing=True)
+    ok("k405c: `close` [9] names the count and withholds ALL CLEAR (never a gate: [9] passes, it is not clean); "
+       "`next --json` item 9 carries the line and stays unblocked",
+       "the last check named 1 quotation(s) an earlier check flagged" in oc and "ALL CLEAR" not in oc
+       and jv == (True, False)
+       and item9 and not item9[0]["blocks_filing"] and any("earlier check flagged" in ln for ln in item9[0]["lines"]),
+       (rcc, oc[-500:], jv, item9))
+    w(m, "case/letter.md", letter())                          # quoted again: the row speaks for itself
+    rc4, o4 = run(m, ["check", "--filing"])
+    w(m, "case/letter.md", letter(q1=False))
+    run(m, ["check", "--filing"])
+    w(m, "case/letter.md", "# Letter\n\nThe Beneficiary also judged; the rule counts \"%s\" (Probe Rule, Section 2).\n"
+      % good)
+    rc5, o5 = run(m, ["check", "--filing"])
+    lc5, rj5, rep5 = last(m)
+    ok("k405c: quoted again -> red again (exit 1) and not named; taken out -> nothing named, nothing carried",
+       rc4 == 1 and "no longer a quotation" not in o4 and rc5 == 0 and "no longer a quotation" not in o5
+       and lc5.get("vanished") == 0 and "## Decision register" not in rep5, (rc4, rc5, lc5.get("vanished")))
+    a = matter("k405c-arm-a")                                 # arm A: no earlier red
+    w(a, "case/letter.md", letter(first="receipt of lesser nationally or internationally recognized prizes or awards "
+                                        "for excellence"))
+    run(a, ["check", "--filing"])
+    w(a, "case/letter.md", letter(q1=False, first="the Beneficiary judged the work of others in an allied field"))
+    rca, oa = run(a, ["check", "--filing"])
+    _la, rja, repa = last(a)
+    ok("k405c: arm A - nothing red before: no line, no REPORT.md section, an empty «seen»",
+       "no longer a quotation" not in oa and "earlier check flagged" not in oa and "## Decision register" not in repa
+       and (rja.get("decision_register") or {}).get("seen", {}).get("vanished") == [], (rca, oa[-400:]))
+    p = matter("k405c-partial")
+    w(p, "case/letter.md", letter())
+    run(p, ["check", "--filing"])
+    w(p, "case/letter.md", letter(q1=False))
+    run(p, ["check", "--tiers", "C"])
+    _lp, rjp, _rp = last(p)
+    pend = ((rjp.get("decision_register") or {}).get("seen") or {}).get("pending") or []
+    law = os.path.join(p, "law")
+    os.rename(law, law + "-away")                             # a run that stops: the corpus is empty
+    rcs, _os_ = run(p, ["check", "--filing"])
+    lcs = json.loads(io.open(os.path.join(p, ".krokai", "last_check.json"), encoding="utf-8").read())
+    os.rename(law + "-away", law)
+    rcf, of = run(p, ["check", "--filing"])
+    ok("k405c: a run on part of the matter carries the candidate untested («pending»), a run that stops keeps the "
+       "pointer («result_before»), and the next full check still names it",
+       len(pend) == 1 and rcs == 2 and lcs.get("state") == "stopped" and lcs.get("result_before") == _lp.get("result")
+       and rcf == 0 and "no longer a quotation" in of[:2000], (pend, lcs.get("result_before"), rcf))
+    bad = matter("k405c-unreadable")
+    w(bad, "case/letter.md", letter())
+    run(bad, ["check", "--filing"])
+    lcb = json.loads(io.open(os.path.join(bad, ".krokai", "last_check.json"), encoding="utf-8").read())
+    w(bad, lcb["result"], "[1, 2")
+    w(bad, "case/letter.md", letter(q1=False))
+    rcb, ob = run(bad, ["check", "--filing"])
+    ok("k405c: the last result.json cannot be read - one line says so, the run goes on with its own exit (E-1567: the "
+       "success line is pinned above)",
+       rcb == 0 and ob.count("were not looked for - the last check's result.json") == 2 and "could not be read (" in ob
+       and "Traceback" not in ob, ob[:1500])
+    row = {"quote": red, "verdict": "NOT_FOUND", "sites": [{"tier": "A", "file": "case/l.md"}], "cites": []}
+    prev = {"path": "r/result.json", "check": "r", "problem": None, "data": {"rows": [
+        dict(row, decides={"compat": {"counts": "to_fix"}, "filing": {"counts": "passed"}}),
+        dict(row, quote=good, decides={"filing": {"counts": "not_checked", "reason": "no_source"}}),
+        dict(row, quote=red + " and more words after it")]}}
+    res = {"docs": [("A", "case/l.md", "x %s y %s z %s and more words after it" % (red, good, red), 0),
+                    ("A", "case/QUOTE-QUEUE.md", good, 0)],
+           "own_files": ["case/QUOTE-QUEUE.md"], "rows": [], "unread": [],
+           "not_examined": [{"file": "case/l.md", "short": [{"text": good}]}]}
+    sv = V.seen(prev, res, this_check="r2")
+    ok("k405c: the candidate is the FILING red - an evidence quotation its exhibit passed is not one; a pre-K400 row "
+       "(no «decides») is one by its verdict; krokai's own queue is never «a draft»; quoted under the floor is said so",
+       [x["quote"] for x in sv["vanished"]] == [good, red + " and more words after it"]
+       and sv["vanished"][0]["stands_in"][0]["how"] == "floor" and sv["vanished"][0]["places"] == 1
+       and sv["vanished"][1]["counted"] is None, sv)
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -39670,6 +39839,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380e2_letters_filing(tmp)
         suite_k380e3_letters_slots(tmp)
         suite_k380f_letters_intake(tmp)
+        suite_k405c_vanished_reds(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

@@ -30,7 +30,8 @@ SCHEMA = 1
 # on a real copy's result.json (K400: every string with a «\\» outside quoted text sat under one of these). NOT «path»:
 # `subsections` writes a subsection's path («(h)(3)(i)») under it; NOT «to»: a site's `attached.to` is «exhibit».
 PATH_KEYS = ("file", "where", "decider", "expected_files", "in", "held_by", "own_files", "corpus_derived",
-             "corpus_no_text_layer", "unread_files", "files", "names", "reading_from", "ocr_cited")
+             "corpus_no_text_layer", "unread_files", "files", "names", "reading_from", "ocr_cited",
+             "compared_with", "flagged_in", "first_seen")                    # K405c: the decision register's «seen»
 PATH_KEYED = ("corpus_derived_why", "by_file", "provenance")     # dicts keyed by a path (K414: the evidence scan's)
 
 
@@ -74,6 +75,9 @@ TOP = (
     ("advice", "array", True, "the console's advisory lines word for word, in its order: {key, level, text}"),
     ("decision", "object", True, "the decision of both profiles («compat», «filing»): counts per reason, what to do for "
                                  "each, the krokai version and build that decided"),
+    ("decision_register", "object", True, "K405c (design K405b D13): «seen» - what krokai SAW comparing this check "
+                                          "with the last one (see its keys); a list to read, never a verdict or the "
+                                          "exit code. Not «decisions» (K043b's I&N Dec. citations)"),
     ("translations", "object", True, "K378c: each recorded translation (schema krokai-translations/1) - its "
                                      "certificate's file state and pages, whether 8 C.F.R. § 103.2(b)(3)'s two "
                                      "statements stand in the certificate's words krokai read, machine-translation "
@@ -251,6 +255,31 @@ PROFILE = (
     ("unlinked", "object", False, "K378e: of the passes by what they rest on, those resting only on a file the evidence "
                                   "record holds as an original that reads as a translation (filing)"),
 )
+SEEN = (
+    ("compared_with", ["string", "null"], True, "the last check's result.json this run compared with; null: none (a "
+                                                "first check)"),
+    ("problem", ["string", "null"], True, "why no comparison was made - a record or result.json krokai could not "
+                                          "read; null when it was made"),
+    ("vanished", "array", True, "quotations the earlier check counted to fix or not checked (filing) that no row of "
+                                "this check quotes in tiers A+B while their words still stand there - every later check "
+                                "carries each until the words are quoted again or gone"),
+    ("pending", "array", True, "candidates this run did not look for - it read part of the matter (--only / --tiers) "
+                               "or could not read the document where they stood; carried as they were"),
+)
+VANISHED = (
+    ("quote", "string", True, "the words, as the earlier row gave them"),
+    ("flagged_in", ["string", "null"], True, "the report folder of the check that counted it red"),
+    ("verdict", ["string", "null"], True, "its verdict then"),
+    ("counted", ["string", "null"], True, "«to_fix» or «not_checked» under filing then (null: a result.json from "
+                                          "before K400)"),
+    ("reason", ["string", "null"], True, "the filing reason it was counted under then"),
+    ("cites", "array", True, "the citations printed beside it then"),
+    ("files", "array", True, "where its words stand now (vanished) or stood (pending)"),
+    ("first_seen", ["string", "null"], False, "the report folder of the check that first found it unquoted"),
+    ("stands_in", "array", False, "the places its words stand now: {tier, file, line, how} - «marks»: not in quotation "
+                                  "marks; «floor»: quoted under min_quote_length; «cyrillic»: left out as Cyrillic"),
+    ("places", "integer", False, "how many places in all («stands_in» keeps the first five)"),
+)
 DRAFT = (
     ("tier", "string", True, "the draft's tier"),
     ("file", "string", True, "the draft, relative to the matter"),
@@ -280,7 +309,11 @@ def json_schema():
     item = _obj(TO_DO_ITEM, "one reason the gating profile counted", {
         "rows": {"items": _obj(TO_DO_ROW)}, "counts": {"enum": ["to_fix", "not_checked", "not_read"]}})
     prof = _obj(PROFILE, "one profile's decision")
+    item_ = _obj(VANISHED, "a quotation an earlier check counted red")
+    seen_ = _obj(SEEN, "what krokai saw comparing this check with the last one (K405c)",
+                 {"vanished": {"items": item_}, "pending": {"items": item_}})
     top = _obj(TOP, None, {
+        "decision_register": {"properties": {"seen": seen_}, "required": ["seen"]},
         "schema": {"const": SCHEMA},
         "to_do": dict(_obj(TO_DO), **{}),
         "decision": dict(_obj(DECISION), **{}),

@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `check` names a quotation the last check counted red that is no longer a quotation while its words still stand:
+  dropping the quotation marks around a flagged quotation turned `check --filing` from exit 1 to 0 and nothing said
+  so. Now the decision block names it (inside the first 2 000 characters of the output), REPORT.md has a «Decision
+  register» section right after «Decision», result.json `decision_register` «seen» lists it, and `close` [9] names
+  the count and no longer prints ALL CLEAR. Every later check names it again until the words are quoted again,
+  corrected or taken out; a run on part of the matter, or one that stops, carries it. A list to read - no exit code
+  moves, krokai does not judge the sentence, and no record or flag clears it.
 - The client questionnaire asks about the people who may write letters (intake kit revision 7, the «letter-writer»
   block): the name as their own papers write it, position, organization, how the client knows them, how they know
   the work, and whether they worked, published or were funded together - facts, never a judgement of the writer.

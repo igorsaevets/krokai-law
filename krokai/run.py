@@ -46,6 +46,7 @@ from . import facts as facts_mod
 from . import salary as sal_mod
 from . import letters as let_mod
 from . import letter_register as lreg_mod                         # K380c2: the support-letters register
+from . import vanished as vanished_mod                             # K405c: an earlier red no longer quoted
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
 from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
@@ -1575,7 +1576,10 @@ def progress_every(n):
 def decision_block(dec, res, where):
     """K351: the decision lines, what to do about each count and the index of the advisory lines - printed right after
     the reading lines and again at the end (`where`: «below» at the head, «above» at the end)."""
-    return [ln for ln in decision_mod.console_lines(dec) + decision_mod.do_lines(dec) + letters_filing_lines(dec, res)
+    # K405c: right after the decision's own lines - a quotation the last check counted red that this one no longer
+    # quotes while its words still stand (both profiles, never the exit code); `do_lines` can run long on a petition
+    return [ln for ln in decision_mod.console_lines(dec) + vanished_mod.console_lines(res.get("decision_register"))
+            + decision_mod.do_lines(dec) + letters_filing_lines(dec, res)
             + [advice_line(res.get("advice"), where=where)] if ln]
 
 
@@ -1927,7 +1931,8 @@ def write_report(res, cfg, out_dir, lang="en"):
         # of unreleased code said the version of the release before it.
         "Graded by **krokai %s** (%s). Another version can grade the same quotation differently; compare "
         "rounds graded by one version." % (__version__, decision_mod.build()), "",
-    ] + decision_mod.report_md(dec) + lfl + advice_md(res) + [  # K346: what to do, right below it; K380e2: the letters
+    ] + decision_mod.report_md(dec) + lfl + vanished_mod.report_md(res.get("decision_register")) + advice_md(res) + [
+        # K346: what to do, right below it; K380e2: the letters; K405c: «Decision register» right after «Decision»
         "Corpus: **primary sources only** - %d files, %.1f MB. Excluded as our own derived text: "
         "%d. Without a text layer: %d."
         % (len(c.paths), len(c.joined) / 1e6, len(c.excluded_derived), len(c.excluded_stub)), "",
@@ -2089,6 +2094,9 @@ def write_report(res, cfg, out_dir, lang="en"):
                # K226b: the decision of both profiles, the krokai version and the BUILD that made it, and the drafts'
                # sha256 as read - a result.json names what it decided and on which bytes
                "decision": decision_mod.record(dec),
+               # 🔴 K405c (design K405b D13): what krokai SAW comparing this check with the last one - never «decisions»,
+               # which is K043b's I&N Dec. citations; K405d adds what it was TOLD («told»)
+               "decision_register": res.get("decision_register") or {"seen": vanished_mod.empty()},
                # K378c (D7): each recorded translation - its certificate's file state and pages, what krokai read in
                # the certificate's words and the translation's, and the rows whose filing pass rests on it
                "translations": _translations_json(res, decides),

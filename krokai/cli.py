@@ -357,6 +357,8 @@ def cmd_check(a):
     print(CHECK_START)                          # K346 / K351: where the decision and the advice stand - line 1
     # 🔴 K388 + K333: the inputs as the check STARTS - a file changed while it runs differs from this snapshot at `close`
     inputs = checkrecord.inputs_of(cfg)
+    from . import vanished
+    before = vanished.previous(cfg.root)        # K405c: the last run's result.json, read before this run's record
     for kind, p in cfg.missing_paths():
         print("🔴 configured %s folder does not exist: %s" % (kind, p))
     from .precedent import print_saved_outside
@@ -412,6 +414,14 @@ def cmd_check(a):
         sa = {"asked": True, "missing": sum(1 for r in res["rows"] if _tier_of(r) in ("A", "B") and (
             r.get("address") or {}).get("status") in ("NO_NEARBY_CITATION", "ADDRESS_NOT_IN_CORPUS"))}
     res["decision"] = dec = decision.both(res, profile, strict_address=sa)
+    # K226b: to the second - two checks in one minute wrote one folder, the second over the first
+    out = a.out or os.path.join(cfg.root, "reports",
+                                "check-" + __import__("time").strftime("%Y-%m-%d-%H%M%S"))
+    # 🔴 K405c: what the last check counted red and this one no longer quotes while its words still stand - seen,
+    # never in the exit code (`krokai/vanished.py`); before the decision block, which names each
+    res["decision_register"] = {"seen": vanished.seen(
+        before, res, this_check=vanished.rel_of(out, cfg.root),
+        partial=bool(a.only) or not set("ABCD") <= set((a.tiers or "ABCD").upper()))}
     # 🔴 K351: the decision, what to do about each count and the advisory index FIRST - inside the first ~2 000
     # characters, the one part of a long output every harness shows - then the details, then the same block LAST, where
     # an agent reading the output through `tail` meets it (K346: the field study's agent read it through `tail`). The
@@ -425,9 +435,6 @@ def cmd_check(a):
         print(details)
     for ln in decision_block(dec, res, "above"):
         print(ln)
-    # K226b: to the second - two checks in one minute wrote one folder, the second over the first
-    out = a.out or os.path.join(cfg.root, "reports",
-                                "check-" + __import__("time").strftime("%Y-%m-%d-%H%M%S"))
     path = write_report(res, cfg, out, cfg["language"])
     print("\nreport -> %s" % path)
     if res.get("reading"):                      # K047: the reading list, beside REPORT.md
