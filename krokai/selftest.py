@@ -29455,7 +29455,8 @@ IMPORT_LAYERS = (
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
                         "register", "suggest", "translations", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "cardforms", "checkrecord", "coverage", "decision", "evidence",
-                   "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters", "library",
+                   "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters",
+                   "letter_register", "library",
                    "mutations",
                    "reading", "salary", "slots",
                    "subsections", "twins", "verify")),
@@ -35011,6 +35012,162 @@ def suite_k378e_unlinked(tmp):
        and D.passed_words(1, d0["passed_by"], None, d0.get("unlinked")) == D.passed_words(1, {"client": 1}), (d1, d0))
 
 
+def suite_k380c_letters_register(tmp):
+    """K380c (design K380b D1-D4, D6, D9, D12-D13): the support-letters register - a person registers a letter and each
+    statement about it is SLICED from the letter's file (a typed name has no option); candidates are the letters a
+    draft's exhibit list captions and the facts of doc-kind letter, never a CV or a declaration nobody named; an
+    exclusion stays beside a caption that still names the letter; the last statement per field holds and the earlier
+    lines stay; a line krokai cannot read is named and the command exits 1; krokai's own words never say what a
+    relation means. Invented organisations and signers."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR
+    from krokai.cli import main as cli_main
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    m = os.path.join(tmp, "k380c")
+    os.makedirs(m)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli_main(["init", m, "--no-claude-md"])
+    files = {
+        "A-1": ("exhibits/letters/expert-north.txt", "Letter of Recommendation\n\nNorth Fixture Institute\n\nDecember "
+                "1, 2026\n\nI am a Professor of Robotics at the North Fixture Institute. I have never worked with the "
+                "Beneficiary and know the work only through its publications.\n\nSincerely,\n\n/s/ Signer One\n"
+                "Professor of Robotics, North Fixture Institute\n"),
+        "B-1": ("exhibits/letters/cv-one.txt", "Curriculum Vitae\n\nSigner One\nProfessor of Robotics, North Fixture "
+                "Institute\n"),
+        "A-2": ("exhibits/letters/support-east.txt", "Letter of Support\n\nNovember 20, 2026\n\nI am an independent "
+                "expert in soft materials and have no ties to the Beneficiary.\n\n/s/ Signer Two\nHead of the East "
+                "Fixture Laboratory\n"),
+        "A-7": ("exhibits/letters/support-draft.txt", "Letter of Support\n\nI am a member of the board of the Fixture "
+                "Robotics Society. The gripper was one of the most useful tools at our annual meeting.\n\n"
+                "[Name, title]\n"),
+        "A-8": ("exhibits/letters/declaration.txt", "Declaration\n\nNovember 30, 2026\n\nI am the Director of the "
+                "Fixture Testing Laboratory. We tested the gripper on two hundred specimens.\n\n/s/ Signer Eight\n"),
+    }
+    for eid, (rel_, text) in files.items():
+        w(rel_, text)
+        run(["evidence", "add", os.path.join(m, rel_), "--origin", "client", "--exhibit", eid, "--apply", "--dir", m])
+    w("exhibits/translations/A-9 letter ru.txt", "Письмо поддержки\n\nЯ профессор фикстурного института.\n\n/s/ "
+      "Подписант Девять\n")
+    w("exhibits/translations/A-9 letter en.txt", "Letter of Support\n\nI am a professor of the fixture institute.\n\n"
+      "/s/ Signer Nine\n")
+    w("case/petition.md", "# Petition\n\nThe work is used widely (Exhibit A-1).\n\nExhibit list\n\n"
+      "Exhibit A-1: Letter of recommendation from Signer One\nExhibit A-2: Letter of support from Signer Two\n"
+      "Exhibit A-7: Letter of support from the Fixture Robotics Society\nExhibit A-8: Declaration of the Director\n"
+      "Exhibit B-1: Curriculum vitae of Signer One\n")
+    reg = os.path.join(m, LR.REGISTER)
+    D = ["--dir", m]
+    outs = []
+
+    def go(*argv):
+        rc, out = run(["letters"] + list(argv) + D)
+        outs.append(out)
+        return rc, out
+
+    rc0, o0 = go()
+    ok("k380c no register: `krokai letters` exits 0, says so, and lists the CAPTIONED letters as candidates - never the "
+       "CV a caption calls a curriculum vitae, nor the declaration (its caption names no letter)",
+       rc0 == 0 and "no register yet" in o0 and "candidates not registered 3" in o0
+       and all("  %s - captioned as a letter in case/petition.md" % e in o0 for e in ("A-1", "A-2", "A-7"))
+       and "  B-1 -" not in o0 and "  A-8 -" not in o0 and LR.PRESENCE in o0 and not os.path.exists(reg), o0)
+    a1 = ["add", "A-1", "--kind", "expert-opinion", "--name-from", "Signer One", "--position-from",
+          "Professor of Robotics,", "--position-to", "North Fixture Institute", "--relation-from", "I have never worked",
+          "--relation-to", "only through its publications.", "--cv", "B-1", "--date-from", "December 1, 2026",
+          "--by", "IS"]
+    rc1, o1 = go(*a1)
+    ok("k380c `letters add` is a dry-run unless --apply: it shows each slice and writes nothing",
+       rc1 == 0 and "dry-run - nothing written; add --apply to write 5 line(s)" in o1 and not os.path.exists(reg)
+       and "signer 1 name    : «Signer One»" in o1, o1)
+    rc2, o2 = go(*(a1 + ["--apply"]))
+    with io.open(reg, encoding="utf-8") as fh:
+        lines = [json.loads(ln) for ln in fh if ln.strip()]
+    ok("k380c --apply writes the header and one line per statement - each slice with its file and sha256, the words "
+       "taken from the file between the anchors",
+       rc2 == 0 and "_doc" in lines[0] and [x["event"] for x in lines[1:]] == ["letter", "signer", "relation", "cv",
+                                                                                "date"]
+       and lines[2]["name"]["text"] == "Signer One"
+       and lines[2]["position"]["text"] == "Professor of Robotics, North Fixture Institute"
+       and lines[3]["words"]["text"].startswith("I have never worked with the Beneficiary")
+       and lines[2]["name"]["file"] == "exhibits/letters/expert-north.txt" and len(lines[2]["name"]["sha256"]) == 64
+       and lines[5]["date"]["text"] == "December 1, 2026" and all(x.get("by") == "IS" for x in lines[1:]), lines)
+    rc3, o3 = go("add", "A-2", "--kind", "letter", "--name", "Typed Name", "--by", "IS")
+    rc4, o4 = go("add", "A-2", "--kind", "letter", "--cv", "C-9", "--by", "IS", "--apply")
+    rc5, o5 = go("add", "A-2", "--name-from", "Signer Two", "--by", "IS", "--apply")
+    rc6, o6 = go("add", "A-1", "--name-from", "North Fixture Institute", "--by", "IS")
+    rc6b, o6b = go("add", "A-2", "--kind", "letter", "--name-from", "Signer Two")
+    ok("k380c refusals write nothing: a typed name has no option (exit 2), a CV the evidence record does not hold "
+       "(exit 3), statements before the letter is registered (--kind, exit 2), an anchor that stands twice (exit 3), "
+       "no --by (exit 2)",
+       rc3 == 2 and rc4 == 3 and "not an exhibit the evidence record holds" in o4 and rc5 == 2
+       and "is not registered yet: give --kind" in o5 and rc6 == 3 and "stand 3 time(s)" in o6 and rc6b == 2
+       and "--by is required" in o6b and sum(1 for ln in io.open(reg, encoding="utf-8") if ln.strip()) == 6,
+       (rc3, rc4, rc5, rc6, rc6b, o4, o5, o6))
+    go("add", "A-2", "--kind", "letter", "--name-from", "Signer Two", "--relation-from", "I am an independent expert",
+       "--relation-to", "ties to the Beneficiary.", "--date-from", "November 20, 2026", "--by", "IS", "--apply")
+    go("add", "A-1", "--signer", "2", "--name-from", "Signer One", "--by", "KT", "--apply")
+    go("add", "A-1", "--position-from", "Professor of Robotics at", "--position-to", "North Fixture Institute.",
+       "--by", "KT", "--apply")
+    go("add", "A-7", "--kind", "letter", "--no-signature-found", "--no-date-found", "--by", "IS", "--apply")
+    go("add", "A-8", "--kind", "declaration", "--date", "2026-11-30", "--by", "IS", "--apply")
+    rc7, o7 = go("add", "A-9", "--kind", "letter", "--name-from", "Signer Nine", "--by", "IS")
+    rc8, o8 = go("add", "A-9", "--kind", "letter", "--name-from", "Signer Nine", "--by", "IS", "--apply", "--file",
+                 "exhibits/translations/A-9 letter en.txt")
+    ok("k380c an exhibit with two different files (an original and its translation) is refused until --file names the "
+       "one sliced - each named; the slice keeps that file",
+       rc7 == 3 and "2 different files" in o7 and "A-9 letter ru.txt" in o7 and "A-9 letter en.txt" in o7
+       and rc8 == 0 and "A-9 letter en.txt" in io.open(reg, encoding="utf-8").read(), (o7, o8))
+    go("exclude", "A-7", "--why", "a draft the team wrote, not a statement yet", "--by", "IS", "--apply")
+    rc9, o9 = go()
+    blk = {b.split(" · ", 1)[0]: b for b in o9.split("\n\n") if re.match(r"A-\d ·", b)}
+    ok("k380c the listing: one block per registered letter - the kind and who registered it, per signer the name and "
+       "position slices, the letter's own words on its writer's relation, the CV with its opening words, the date the "
+       "letter prints; the LAST statement per field holds (a corrected position), and a second signer stands apart",
+       rc9 == 0 and "registered 4 · candidates not registered 0 · excluded 1" in o9
+       and "A-1 · expert-opinion · registered by IS" in blk.get("A-1", "")
+       and "position «Professor of Robotics at the North Fixture Institute.»" in blk.get("A-1", "")
+       and "signer 2 · name «Signer One»" in blk.get("A-1", "") and "CV: B-1 «Curriculum Vitae" in blk.get("A-1", "")
+       and "date: «December 1, 2026» - the date the letter prints" in blk.get("A-1", "")
+       and "the letter's words on its writer's relation: «I am an independent expert" in blk.get("A-2", "")
+       and "date: 2026-11-30 - typed by IS" in blk.get("A-8", "") and "resting on that person's word" in blk.get("A-8", ""),
+       o9)
+    ok("k380c an excluded letter is listed with its reason and, while a caption still names it, a line saying so",
+       "A-7 - IS, " in o9 and "«a draft the team wrote, not a statement yet»" in o9
+       and "🟡 still named: captioned as a letter in case/petition.md" in o9, o9)
+    go("include", "A-7", "--by", "IS", "--apply")
+    rc10, o10 = go()
+    ok("k380c `include` takes the exclusion back: the letter is registered again, its placeholder named",
+       rc10 == 0 and "excluded 0" in o10 and "holds «[Name, title]» - text a person was to fill" in o10
+       and "no signature block found, as stated by IS" in o10, o10)
+    with io.open(reg, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write('{"event": "tie", "exhibit": "A-1", "by": "a newer krokai"}\n{broken\n')
+    rc11, o11 = go()
+    nlines = sum(1 for ln in io.open(reg, encoding="utf-8") if ln.strip())
+    ok("k380c a line krokai cannot read is named with its number - a newer version's event says to update krokai - "
+       "the other statements stay listed, and `krokai letters` exits 1",
+       rc11 == 1 and "line %d: event «tie» is not one this krokai reads" % (nlines - 1) in o11
+       and "line %d: not a JSON line" % nlines in o11 and "A-1 · expert-opinion" in o11, o11)
+    gen = "\n".join(outs) + LR.HEADER["_doc"] + LR.PRESENCE + LR.STANDING
+    bare = re.sub(r"«[^«»]*»", "«»", gen)
+    bad = [x for x in ("independent", "biased", "conflict", "credible", "genuine", "authentic", "faked")
+           if x in bare.lower()]
+    ok("k380c krokai's own words never say what a relation or a letter is worth: none of independent, biased, "
+       "conflict, credible, genuine, authentic, faked outside the letter's own quoted words", not bad, bad)
+
+
 def suite_k378g_fact_suffix(tmp):
     """K378g (2026-12-22, design K378b D13): a fact sliced from a translation names - in `check`'s REPORT.md and
     result.json, `petition status` / `petition map` and `card` - its original, its certificate's RECORD state and what a
@@ -38075,6 +38232,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k378e_unlinked(tmp)
         suite_k378f_scope_method(tmp)
         suite_k378g_fact_suffix(tmp)
+        suite_k380c_letters_register(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

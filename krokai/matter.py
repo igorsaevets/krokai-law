@@ -94,7 +94,7 @@ COMMANDS = (
     ("init", "setup"), ("install-hooks", "setup"), ("doctor", "setup"), ("keys", "setup"), ("packs", "setup"),
     ("agents", "setup"), ("upgrade", "setup"), ("selftest", "setup"), ("mutate", "setup"),
     ("evidence", "intake"), ("questionnaire", "intake"), ("requests", "intake"), ("capture", "intake"),
-    ("card", "intake"),
+    ("card", "intake"), ("letters", "intake"),
     ("fetch", "law"), ("intake", "law"), ("fetch-precedent", "law"), ("fetch-aao", "law"), ("aao", "law"),
     ("library", "law"), ("sidecar", "law"), ("scan-pdfs", "law"), ("fix-pdf", "law"), ("fix-pdfs", "law"),
     ("dates", "law"), ("research", "law"), ("bank", "law"),

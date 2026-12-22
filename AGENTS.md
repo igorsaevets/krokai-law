@@ -225,6 +225,19 @@ card [--json] [--field <id>] [--forms <dir>]
                            source or an answer to make a line go - slice a document or ask
                            the client. A difference never moves the exit; 1 = a binding to
                            fix, 2 = nothing to compare
+letters [add|exclude|include] <id>
+                           the support-letters register (.krokai/letters.jsonl): what a
+                           PERSON states about each letter - `add <id> --kind <kind>`
+                           registers it; --name-from/--to, --position-from/--to,
+                           --relation-from/--to (the letter's own words on its writer's
+                           relation) and --date-from/--to are SLICED from its file, never
+                           typed (--no-signature-found, --no-date-found, --date DAY
+                           «resting on your word»); --cv <id>|none-expected|in-letter;
+                           --by <who> on every line; dry-run unless --apply. Alone: each
+                           entry, the letters a caption or a doc-kind fact names but no
+                           person registered, the exclusions (`exclude <id> --why`) a
+                           caption still names. No word of krokai's says what a relation
+                           means; exit 1 = a line it cannot read
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

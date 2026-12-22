@@ -771,6 +771,20 @@ def cmd_capture(a):
                            on_kept=on_kept)
 
 
+def cmd_letters(a):
+    """K380c: `krokai letters` - the support-letters register; `add`, `exclude`, `include` write its lines."""
+    from .config import load
+    from . import letter_register as LR
+    cfg = load(getattr(a, "dir", None))
+    sub = getattr(a, "letters_cmd", None)
+    if sub == "add":
+        return LR.add(cfg, a)
+    if sub in ("exclude", "include"):
+        return LR.exclude(cfg, a.exhibit, getattr(a, "why", None), a.by, a.apply, include=sub == "include")
+    from .run import draft_docs
+    return LR.listing(cfg, draft_docs(cfg))
+
+
 def cmd_evidence(a):
     """K374: `krokai evidence` - the intake record against the disk; `add`, `derive`, `delete` write its lines."""
     from .config import load
@@ -2578,6 +2592,53 @@ def build_parser():
     q.add_argument("--build", action="store_true", help="write the missing and red text copies, remove the orphans")
     q.add_argument("--json", action="store_true", help="print the report as JSON (schema krokai-evidence-text/1)")
     q.set_defaults(fn=cmd_evidence)
+
+    # K380c: the support-letters register - what a PERSON states about each support letter, sliced from its file
+    from .letter_register import CV_WORDS, KINDS
+    p = common(sub.add_parser(
+        "letters", help="the support-letters register (.krokai/letters.jsonl): what a PERSON states about each support "
+                        "letter - its kind, each signer's printed name and position, the letter's own words on its "
+                        "writer's relation, a CV, the date it prints - sliced from the letter's file, never typed; alone "
+                        "it lists each entry, the letters named elsewhere but not registered, and the exclusions. "
+                        "Presence, never adequacy"))
+    p.set_defaults(fn=cmd_letters)
+    lrsub = p.add_subparsers(dest="letters_cmd")
+    q = bank_common(lrsub.add_parser(
+        "add", help="register a support letter, or add statements about it: each slice taken from the file between "
+                    "your anchors (a single --X-from alone: words that stand once). Dry-run unless --apply"))
+    q.add_argument("exhibit", metavar="ID", help="the letter's exhibit id (A-4)")
+    q.add_argument("--kind", choices=KINDS, help="what a person reads the document to be (required to register it)")
+    q.add_argument("--signer", type=int, default=1, metavar="N", help="which signer the statements are about (1, 2 ...)")
+    q.add_argument("--file", metavar="PATH", help="the file to slice from when the exhibit has several (an original and "
+                                                 "its translation, an OCR text the evidence record holds)")
+    for fld, what in (("name", "the signer's printed name"), ("position", "the signer's position and organisation"),
+                      ("relation", "the letter's own words on its writer's relation"),
+                      ("date", "the date the letter prints")):
+        q.add_argument("--%s-from" % fld, dest="%s_from" % fld, metavar="WORDS", help="%s: its first words" % what)
+        q.add_argument("--%s-to" % fld, dest="%s_to" % fld, metavar="WORDS", help="%s: its last words" % what)
+    q.add_argument("--no-signature-found", action="store_true",
+                   help="a person read the letter and found no signature block")
+    q.add_argument("--cv", metavar="ID", help="the signer's CV: an exhibit the evidence record holds, or %s"
+                                             % " | ".join(CV_WORDS))
+    q.add_argument("--no-date-found", action="store_true", help="a person read the letter and found no date")
+    q.add_argument("--date", metavar="YYYY-MM-DD", help="a day typed when no slice is possible (a handwritten date): "
+                                                       "printed as resting on your word")
+    q.add_argument("--by", metavar="WHO", help="who states this - a name or initials (required)")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_letters)
+    q = bank_common(lrsub.add_parser(
+        "exclude", help="state that a document named as a letter is not a support statement (the reason stays beside "
+                        "every line that still names it). Dry-run unless --apply"))
+    q.add_argument("exhibit", metavar="ID")
+    q.add_argument("--why", metavar="WORDS", help="what the document is, in your words (required)")
+    q.add_argument("--by", metavar="WHO", help="who states this (required)")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_letters)
+    q = bank_common(lrsub.add_parser("include", help="take an exclusion back. Dry-run unless --apply"))
+    q.add_argument("exhibit", metavar="ID")
+    q.add_argument("--by", metavar="WHO", help="who states this (required)")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_letters)
 
     # K390: the client questionnaire - fixed [answer] / [end] lines per question, who answered per session
     p = common(sub.add_parser(
