@@ -39993,6 +39993,93 @@ def suite_k405f_signer_page(tmp):
        [f for f in edges if "signer" in edges[f]])
 
 
+def suite_k405f2_reads_after_check(tmp):
+    """K405f2 (design K405b D12, D17): `close` / `next` [9] «N of them after the last check (it still lists them)» is
+    decided by the register's lines the check READ - its record's «register» bytes and sha256 (K405f) - never by the
+    clock. Measured by the after-measurement of the five K405 builds (arm C): a read, then a check in the same second,
+    read «1 of them after the last check (it still lists them)» while that check had left the entry out of part 2.
+    Synthetic rule text."""
+    import contextlib
+    import json
+    from krokai import decision_register as DR
+    from krokai.cli import main as cli_main
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. "
+            "Evidence of the person's receipt of lesser nationally or internationally recognized prizes or awards for "
+            "excellence in the field of endeavor counts toward the first part of the test.\n\nSection 2. Evidence of "
+            "the person's participation, either individually or on a panel, as a judge of the work of others in the "
+            "same or an allied field counts as well.\n")
+    q1 = "receipt of lesser nationally or internationally recognized prizes or awards for excellence"
+    q2 = "participation, either individually or on a panel, as a judge of the work of others in the same or an allied field"
+    tail = "after the last check (it still lists them)"
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def matter(name):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        os.makedirs(os.path.join(m, "law"), exist_ok=True)
+        io.open(os.path.join(m, "law", "probe-rule.txt"), "w", encoding="utf-8", newline="\n").write(rule)
+        run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                "https://example.org/probe-rule", "--apply"])
+        io.open(os.path.join(m, "case", "letter.md"), "w", encoding="utf-8", newline="\n").write(
+            "# Letter\n\nThe Beneficiary received the Probe Prize. The rule asks for \"%s\" (Probe Rule, Section 1).\n\n"
+            "The Beneficiary also judged; the rule counts \"%s\" (Probe Rule, Section 2).\n" % (q1, q2))
+        run(m, ["check", "--filing"])
+        return m
+
+    def record(m):
+        p = os.path.join(m, ".krokai", "last_check.json")
+        return p, json.load(io.open(p, encoding="utf-8"))
+
+    def rewrite(m, **kw):                         # the record with a field set, or (None) taken out
+        p, lc = record(m)
+        for k, v in kw.items():
+            if v is None:
+                lc.pop(k, None)
+            else:
+                lc[k] = v
+        io.open(p, "w", encoding="utf-8", newline="\n").write(json.dumps(lc, ensure_ascii=False, indent=1))
+
+    def read_q2(m):
+        _p, lc = record(m)
+        rj = json.load(io.open(os.path.join(m, lc["result"]), encoding="utf-8"))
+        k = next((r.get("key") for r in rj.get("rows") or () if r.get("quote") == q2), "") or ""
+        return run(m, ["decide", "read", "r-" + k[:8], "--by", "J. Doe", "--typed-by", "attorney", "--apply"])[0]
+
+    m = matter("k405f2a")
+    rc_read = read_q2(m)
+    run(m, ["check", "--filing"])
+    rewrite(m, at="2000-01-01T00:00:00Z")         # the record's clock before the read's: a clock rule says «after»
+    ln = DR.close_reading_line(m) or ""
+    ok("k405f2: a read the last check READ is never «after the last check» whatever the clocks say - that check left "
+       "the entry out of part 2", rc_read == 0 and "recorded as read" in ln and tail not in ln, ln)
+    m2 = matter("k405f2b")
+    rc2 = read_q2(m2)
+    ln2 = DR.close_reading_line(m2) or ""
+    ok("k405f2: a read recorded after the last check read the register - «1 of them %s»" % tail,
+       rc2 == 0 and ("1 of them " + tail) in ln2, ln2)
+    rcw = run(m, ["decide", "--withdraw", "2", "--why", "a read recorded for the selftest, then taken back", "--by",
+                  "J. Doe", "--typed-by", "attorney", "--apply"])[0]
+    rcr = read_q2(m)
+    ln3 = DR.close_reading_line(m) or ""
+    ok("k405f2: a read the check read, withdrawn and read again after it - not «after»: the check had a standing read "
+       "and left the entry out (the register's lines the check read are folded, not compared line by line)",
+       rcw == 0 and rcr == 0 and "recorded as read" in ln3 and tail not in ln3, "%s %s %s" % (rcw, rcr, ln3))
+    rewrite(m2, register=None)
+    ln4 = DR.close_reading_line(m2) or ""
+    ok("k405f2: a record that keeps no figures of the register (an older krokai) - no «after» count, never a guess by "
+       "the clock", "recorded as read" in ln4 and tail not in ln4, ln4)
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -40702,6 +40789,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k405d_decision_register(tmp)
         suite_k405e_reading_key(tmp)
         suite_k405f_signer_page(tmp)
+        suite_k405f2_reads_after_check(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

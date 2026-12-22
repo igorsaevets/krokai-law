@@ -483,6 +483,30 @@ def _folder(rec):
     return os.path.dirname(str(rec.get("report") or "")).replace("\\", "/") or "?"
 
 
+def _seen_lines(root, rec):
+    """How many lines of the decision register the last check read (K405f2), counted as `read` numbers them - 0 when
+    the matter had no register then; None when its record keeps no figures (a check by an older krokai, or one that
+    stopped) or the register's first bytes are no longer the ones that check read."""
+    if "register" not in rec:
+        return None
+    then = rec.get("register")
+    if then is None:
+        return 0
+    if not isinstance(then, dict) or then.get("error"):
+        return None
+    size = then.get("bytes")
+    p = register_path(root)
+    data = b""
+    if os.path.isfile(p):
+        with io.open(p, "rb") as fh:
+            data = fh.read()
+    if (not isinstance(size, int) or len(data) < size
+            or hashlib.sha256(data[:size]).hexdigest() != then.get("sha256")):
+        return None
+    with io.TextIOWrapper(io.BytesIO(data[:size]), encoding="utf-8-sig", errors="replace") as fh:
+        return sum(1 for _ln in fh)
+
+
 def close_reading_line(root):
     """`close` / `next` [9] (D12): the last check's part-2 entries with no read recorded - a plain line: no 🟡, so the
     step's state and `who` never move with it (with one, every matter's [9] would read open until someone records reads,
@@ -495,7 +519,14 @@ def close_reading_line(root):
     state, more = fold(events)
     rd = state["reads"]
     done = [k for k in p2 if k in rd]
-    late = len({k for k in done if min(ev["at"] for ev in rd[k]) >= str(rec.get("at") or "")})   # one second: after
+    # 🔴 K405f2: «after the last check» = no read of the key stood in the register's lines the check READ (its record's
+    # «register» bytes and sha256) - never by the clock: K405e compared time stamps to the second, and the after-
+    # measurement's arm C (a read, then a check in the same second) read «1 of them after the last check (it still lists
+    # them)» while that check had left the entry out. No figures, or first bytes no longer those the check read: no
+    # count (`after_check_line` names the change).
+    seen = _seen_lines(root, rec)
+    late = 0 if seen is None else len([k for k in done if k not in fold([ev for ev in events or ()
+                                                                         if ev["_line"] <= seen])[0]["reads"]])
     tail = ", %d of them after the last check (it still lists them)" % late if late else ""
     bad = "; the decision register holds %d line(s) krokai cannot read" % len(problems + more) if problems or more else ""
     if not done:

@@ -57,8 +57,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   what krokai saw since the last check, what a person told it (criteria lines and reads by who, typed by whom and day,
   lines counted by day), the decision register's sha256 and line count, and one fixed sentence on what krokai never
   checks. It carries no reason a person gave and no verdict about a record. `close` / `next` [9] name, in a plain line,
-  the register lines added after the last check read it (counted by bytes, not by the clock). Nothing on it moves an
-  exit code; a compat check writes none.
+  the register lines added after the last check read it (counted by bytes, not by the clock), and the reading-list
+  line counts its reads «after the last check» the same way. Nothing on it moves an exit code; a compat check writes
+  none.
 - The client questionnaire asks about the people who may write letters (intake kit revision 7, the «letter-writer»
   block): the name as their own papers write it, position, organization, how the client knows them, how they know
   the work, and whether they worked, published or were funded together - facts, never a judgement of the writer.

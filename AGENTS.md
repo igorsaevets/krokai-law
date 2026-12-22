@@ -68,7 +68,12 @@ check --filing             the FILING decision as the exit code (or «decision_p
                            file with NO record (no krokai download, no statement) -> 4,
                            NOT CHECKED; on a file whose origin is only stated, named.
                            Every check prints both decisions; `close --filing` gates [9]
-                           on the recorded one
+                           on the recorded one. Beside REPORT.md it writes SIGNER.md (its
+                           path in the first block): one page for whoever signs - what was
+                           compared, this decision, what a person must still read, what
+                           krokai saw since the last check and what a person told it
+                           (`krokai decide`); never a person's reason, a verdict or an exit
+                           code
 intake --existing <file|folder> --how download|ocr|excerpt|typed
                            a law file krokai never downloaded: state how its TEXT got
                            here (the publisher's file or a program's text of it, an OCR
@@ -403,6 +408,33 @@ labels add <pdf> --text "Exhibit A-1" --out <new folder>
                            never write your own stamping script (skill krokai-exhibit-labels)
 labels audit <folder>      a package someone else labelled: text hidden under white bands at
                            the page edges, pages labelled twice, pages with margin text only
+decide criteria <ids> [--not <ids>] --by <name> --typed-by client|attorney|team|agent
+                           record which criteria the letter argues, as a PERSON stated it
+                           (--on <day> as stated; --why kept for --history only); per
+                           criterion the last line holds; --not only when stated, never
+                           inferred from the ids left out. `petition status`, `check`,
+                           `close` / `next` [11], REPORT.md and SIGNER.md set it beside
+                           what the sections argue («argued with no decision recorded»).
+                           Dry-run; --apply
+decide read r-<8 hex> ... --by <name> --typed-by client|attorney|team|agent
+                           a person read these entries of the LAST check's READING-LIST.md
+                           part 2 (the id stands in each entry's heading) - the passage
+                           against the sentence; the next check leaves each out of part 2
+                           while its sentence, quotation, passage and source stand - an
+                           edit brings it back. Part 1 takes none; several explicit ids,
+                           never all; `close` / `next` [9] count the part-2 entries with
+                           no read recorded. Dry-run; --apply
+decide --withdraw <line> --why <20+ characters> --by <name> --typed-by ...
+                           a criteria or read line no longer stands; nothing is deleted
+decide [--history]         what stands and what is open; --history: every line of
+                           .krokai/decisions.jsonl numbered - who stated it, who typed it,
+                           when, its reason (printed nowhere else), whether it holds now.
+                           --by is a name or initials, never a role word. krokai keeps each
+                           statement and verifies no one; no exit code of `check`, `close`
+                           or `next` reads the register; a line added after the last check
+                           is named in [9] until the next check. `decide` exits 2 on a
+                           usage error (no --by, a role word), 3 on an id the last check's
+                           part 2 does not hold, 1 on a register line it cannot read
 close                      end-of-round checks; ALL CLEAR only when a `check`
                            read every filed document as it is now, against the sources,
                            exhibits, evidence record and settings as they are now - and the line says
