@@ -63,7 +63,7 @@ HEADER = {"_doc": "krokai letters register (K380c): one line per statement a per
                   "include`. Nothing in it is filed and nothing in it decides anything.",
           "version": 1}
 KINDS = ("letter", "expert-opinion", "declaration", "affidavit", "employer-letter", "other")
-EVENTS = ("letter", "signer", "relation", "cv", "date", "exclude", "include", "tie")
+EVENTS = ("letter", "signer", "relation", "cv", "date", "exclude", "include", "tie", "came", "link")
 CV_WORDS = ("none-expected", "in-letter")
 # K380d (design D5): what a person may state a tie to be - a kind of connection, never a characterization of the signer
 TIE_KINDS = ("co-author", "collaborator", "supervisor", "supervisee", "colleague", "employer", "same-employer", "client",
@@ -77,8 +77,16 @@ SIDE_BY_SIDE = ("Ties are what a person stated, each on a banked fact; leads are
                 "them side by side, and a person decides what they mean.")
 PRESENCE = ("presence, never adequacy - krokai lists what a person recorded; what a letter shows is the attorney's "
             "decision")
-STANDING = ("Each line is a person's statement or the letter's own words, sliced from its file; krokai never contacts a "
-            "signer and never decides who wrote a letter or what it shows.")
+STANDING = ("How a letter came is recorded as stated, and each line is a person's statement or the letter's own words, "
+            "sliced from its file; krokai never contacts a signer and never decides who wrote a letter or what it shows.")
+# K380e (design D7): how a letter came and who drafted it - a person's statements, printed beside the evidence record's
+# origin and source of the letter's file and never merged with them; files linked to a letter (the request sent to the
+# signer, the signer's own reply, an e-signature certificate) are listed, never interpreted. The AAO gave no weight to a
+# letter its named writer disowned and found no record of what had been asked of him (FEB042026_01B2203).
+VIA = ("signer", "client", "team", "e-signature", "unknown")
+DRAFTED = ("signer", "team", "client", "unknown")
+LINK_ROLES = ("request", "reply", "e-signature-certificate")
+STALE_LINK = "the file changed since this link (line %d)"
 # K380d2 (design D2): a current statement whose file - or a tie whose fact - changed after it was made, named on its own
 # line; never the exit code (D9: a changed file is still held)
 STALE = "the file changed since this statement (line %d) - re-check the slice"
@@ -148,6 +156,21 @@ def _invalid(ev):
             return "tie %s: kind other with no words" % ev["exhibit"]
         if "withdrawn" in ev and (ev["withdrawn"] is not True or not (ev.get("why") or "").strip()):
             return "tie %s: a withdrawal with no «why»" % ev["exhibit"]
+    if kind == "came":
+        if "via" not in ev and "drafted_by" not in ev:
+            return "came %s: neither «via» nor «drafted_by»" % ev["exhibit"]
+        for f, words in (("via", VIA), ("drafted_by", DRAFTED)):
+            if f in ev and ev[f] not in words:
+                return "came %s: %s «%s» is none of %s" % (ev["exhibit"], f, ev[f], ", ".join(words))
+    if kind == "link":
+        if ev.get("role") not in LINK_ROLES:
+            return "link %s: role «%s» is none of %s" % (ev["exhibit"], ev.get("role"), ", ".join(LINK_ROLES))
+        if not (isinstance(ev.get("file"), str) and ev["file"].strip() and _SHA.fullmatch(str(ev.get("sha256") or ""))):
+            return "link %s: no file and sha256" % ev["exhibit"]
+        if "signer" in ev and not (isinstance(ev["signer"], int) and ev["signer"] >= 1):
+            return "link %s: its signer is no number (1, 2 ...)" % ev["exhibit"]
+        if "withdrawn" in ev and (ev["withdrawn"] is not True or not (ev.get("why") or "").strip()):
+            return "link %s: a withdrawal with no «why»" % ev["exhibit"]
     return ""
 
 
@@ -189,8 +212,8 @@ def fold(events):
     for ev in events or ():
         eid, kind = ev["exhibit"], ev["event"]
         e = out.setdefault(eid, {"exhibit": eid, "kind": None, "signers": {}, "date": None, "excluded": None,
-                                 "lines": [], "ties": {}})
-        if kind in ("signer", "relation", "cv", "date", "tie") and e["kind"] is None:
+                                 "lines": [], "ties": {}, "came": {}, "links": {}})
+        if kind in ("signer", "relation", "cv", "date", "tie", "came", "link") and e["kind"] is None:
             problems.append((ev["_line"], "%s %s: no `letter` line registers %s before it" % (kind, eid, eid)))
             continue
         e["lines"].append(ev["_line"])
@@ -218,6 +241,14 @@ def fold(events):
             # K380d: kept beside the signers, never inside them - `check`'s count of signers recorded stays what the
             # signer statements made it; the last statement per (signer, fact, kind) holds, a withdrawal included
             e["ties"][(ev["signer"], ev["fact"], ev["kind"])] = ev
+        elif kind == "came":
+            # K380e: how it came and who drafted it fold apart - stating one leaves the other standing
+            for f in ("via", "drafted_by"):
+                if f in ev:
+                    e["came"][f] = ev
+        elif kind == "link":
+            # K380e: the last statement per (signer - 0 for the letter as a whole -, role, file) holds, a withdrawal too
+            e["links"][(ev.get("signer") or 0, ev["role"], ev["file"])] = ev
     return out, problems
 
 
@@ -405,6 +436,7 @@ def add(cfg, a, printer=print):
             return 2
     kind = getattr(a, "kind", None)
     cv = (getattr(a, "cv", None) or "").strip()
+    via, drafted = (getattr(a, "via", None) or "").strip(), (getattr(a, "drafted_by", None) or "").strip()
     entries, problems, _exists = load(cfg.root)
     for n, why in problems[:5]:
         printer("🟡 the register's line %d cannot be read (%s) - `krokai letters` names every such line." % (n, why))
@@ -414,9 +446,9 @@ def add(cfg, a, printer=print):
                 % (eid, " | ".join(KINDS)))
         return 2
     wants_slice = any(fr for fr, _to in asked.values())
-    if not (kind or wants_slice or nosig or nodate or day or cv):
+    if not (kind or wants_slice or nosig or nodate or day or cv or via or drafted):
         printer("🔴 nothing to record: give --kind, a slice (--name-from, --position-from, --relation-from, "
-                "--date-from), --no-signature-found, --cv, --no-date-found or --date.")
+                "--date-from), --no-signature-found, --cv, --no-date-found, --date, --via or --drafted-by.")
         return 2
     if cv and cv not in CV_WORDS:
         cid = id_of(cv)
@@ -489,11 +521,22 @@ def add(cfg, a, printer=print):
     elif day:
         events.append(dict(base, event="date", day=day))
         shown.append("date    : %s - typed by %s, resting on that person's word (no slice)" % (day, by))
+    # K380e (design D7): how it came / who drafted it - only what differs from the statement that holds now
+    cur = (known or {}).get("came") or {}
+    came = {f: w for f, w in (("via", via), ("drafted_by", drafted)) if w and (cur.get(f) or {}).get(f) != w}
+    if came:
+        events.append(dict(base, event="came", **came))
+        shown.append("came    : %s - as %s states it" % (_came_words(came), by))
     if not events:
         printer("nothing new: the register already holds %s as %s." % (eid, kind))
         return 0
     for ln in shown:
         printer(ln)
+    if came:
+        from .exhibit_quote import exhibit_files
+        merged = dict({f: (cur.get(f) or {}).get(f) for f in ("via", "drafted_by")}, **came)
+        for ln in _record_lines(cfg, {"now": {}}, exhibit_files(cfg, [eid]).get(eid) or [], merged):
+            printer(ln)
     if path:
         for ln in placeholder_lines(cfg, [path]):
             printer(ln)
@@ -664,6 +707,75 @@ def tie(cfg, a, printer=print):
 # prints initials); a one-letter token is never a whole word, so «two samples» is no match. Each lead names what was
 # searched, so «none» reads against the search (ledger E-49), and ends «a name match - read both»: a common surname or
 # a namesake matches as well, and a name spelled another way (another script, a transliteration) does not.
+def link(cfg, a, printer=print):
+    """`krokai letters link <id> --role request|reply|e-signature-certificate --file <path>` (K380e, design D7) - a
+    person links a file the evidence record holds to a registered letter: the request sent to the signer, the signer's
+    own reply, an e-signature certificate. `krokai letters` lists it beside the letter and never reads what it says.
+    Dry-run unless --apply; --withdraw --why takes a standing link back."""
+    from .exhibit_check import id_of
+    from .facts import _sha
+    eid = id_of(a.exhibit or "")
+    if not eid:
+        printer("🔴 «%s» is not an exhibit id krokai reads (a series letter and a number: A-4, B-12)." % a.exhibit)
+        return 2
+    by = (getattr(a, "by", None) or "").strip()
+    if not by:
+        printer("🔴 --by is required: who states this (a name or initials) - krokai keeps no identity of its own.")
+        return 2
+    sn = getattr(a, "signer", None)
+    if sn is not None and sn < 1:
+        printer("🔴 --signer counts from 1.")
+        return 2
+    withdraw, why = bool(getattr(a, "withdraw", False)), (getattr(a, "why", None) or "").strip()
+    if withdraw != bool(why):
+        printer("🔴 --withdraw and --why go together: a link taken back says why.")
+        return 2
+    entries, problems, _exists = load(cfg.root)
+    for n, w in problems[:5]:
+        printer("🟡 the register's line %d cannot be read (%s) - `krokai letters` names every such line." % (n, w))
+    v = entries.get(eid)
+    if not (v and v["kind"]):
+        printer("🔴 %s is not registered - register it first (`krokai letters add %s --kind <kind> --by <who> --apply`)."
+                % (eid, eid))
+        return 2
+    path = cfg.abs(a.file)
+    if not os.path.isfile(path):
+        printer("🔴 --file %s does not exist." % a.file)
+        return 3
+    rel, ctx = _rel(path, cfg.root), {"now": {}}
+    got = _origin_of(cfg, ctx, path)
+    if got is None:
+        printer("🔴 %s is not in the evidence record - a link points at a file the record holds: take it in first "
+                "(`krokai evidence add \"%s\" --origin client|third-party|agent|unknown --apply`)." % (rel, rel))
+        return 3
+    sha = _sha(path)
+    cur = v["links"].get((sn or 0, a.role, rel))
+    standing = cur is not None and cur.get("withdrawn") is not True
+    base = {"exhibit": eid, "by": by, "at": _now(), "krokai": __version__, "event": "link", "role": a.role,
+            "file": rel, "sha256": sha, "signer": sn}
+    what = "%s · %s%s -> %s (sha256 %s)" % (eid, a.role, " of signer %d" % sn if sn else "", rel, sha[:12])
+    if withdraw:
+        if not standing:
+            printer("🔴 no standing %s link of %s to %s - nothing to withdraw." % (a.role, eid, rel))
+            return 2
+        ev = dict(base, withdrawn=True, why=why)
+        printer("link    : %s - withdrawn: «%s»" % (what, why))
+    else:
+        if standing and cur["sha256"] == sha:
+            printer("nothing new: %s is linked to %s as %s already (line %d)." % (rel, eid, a.role, cur["_line"]))
+            return 0
+        ev = base
+        printer("link    : %s%s" % (what, " (the file changed since line %d)" % cur["_line"] if standing else ""))
+    for ln in _record_lines(cfg, ctx, [path], {}):
+        printer(ln)
+    if not getattr(a, "apply", False):
+        printer("dry-run - nothing written; add --apply to write 1 line to %s." % REGISTER.replace(os.sep, "/"))
+        return 0
+    append(cfg.root, [ev])
+    printer("written: 1 line to %s." % REGISTER.replace(os.sep, "/"))
+    return 0
+
+
 def _name_words(name):
     from .facts_import import _NOT_A_NAME
     out = []
@@ -896,6 +1008,132 @@ def _cv_line(cfg, s, ctx):
                                          _stated(ev), own)
 
 
+# ------------------------------------------------------------------------------------- how a letter came (K380e, D7)
+def _came_words(came):
+    """«via signer · drafted by team» - the words of a `came` statement ({field: word})."""
+    return " · ".join(w for w in ("via %s" % came["via"] if came.get("via") else "",
+                                  "drafted by %s" % came["drafted_by"] if came.get("drafted_by") else "") if w)
+
+
+def _came_line(v):
+    """«how it came: via signer, as stated by IS, 2026-12-22 (line 9) · drafted by: not recorded»."""
+    c = v["came"]
+    if not c:
+        return "  how it came: not recorded"
+    return "  how it came: " + " · ".join(
+        "%s %s, as stated by %s" % (label, c[f][f], _stated(c[f])) if c.get(f) else "%s: not recorded" % label
+        for f, label in (("via", "via"), ("drafted_by", "drafted by")))
+
+
+def _origins(cfg, ctx):
+    """{normcase(absolute path): (provenance word, the line that took the file in)} of every file the evidence record
+    holds now, read once per run. The word is `evidence.provenance_codes`': an original's origin; a derived file's kind -
+    or `agent` / `unknown` when the original it derives from is an agent's or of unknown origin."""
+    if ctx.get("origins") is None:
+        from .evidence import absp, fold as ev_fold, provenance_codes, read as ev_read
+        events, _bad = ev_read(cfg.root)
+        out = {}
+        if events:
+            live, _gone, _probs = ev_fold(events, cfg.root)
+            codes = provenance_codes(live)
+            for k, e in live.items():
+                out[os.path.normcase(os.path.abspath(absp(e["path"], cfg.root)))] = (codes.get(k) or "unknown", e)
+        ctx["origins"] = out
+    return ctx["origins"]
+
+
+def _origin_of(cfg, ctx, path):
+    return _origins(cfg, ctx).get(os.path.normcase(os.path.abspath(path)))
+
+
+def _record_lines(cfg, ctx, files, came):
+    """K380e (design D7): each file of the letter as the evidence record holds it - its origin (or what it derives from),
+    the day received, the source text - and one 🟡 line when a person stated that the letter came via the signer or that
+    the signer drafted it while the record says an agent saved the file (`krokai capture` is an agent's tool too).
+    `came` = {field: word}. The statements and the record stand side by side, never merged."""
+    from .evidence import CAPTURE
+    out = []
+    signer = [f for f in ("via", "drafted_by") if came.get(f) == "signer"]
+    for p in files[:3]:
+        rel = _rel(p, cfg.root)
+        got = _origin_of(cfg, ctx, p)
+        if got is None:
+            out.append("  the evidence record: %s - not in the record (`krokai evidence add <file> --origin ... --apply` "
+                       "takes it in)" % rel)
+            continue
+        code, e = got
+        kind = e.get("kind") or "copy"
+        bits = ["origin %s" % code] if e["event"] == "add" else \
+            ["a %s of a recorded file%s" % (kind, "" if code == kind else " (provenance %s)" % code)]
+        if e.get("received"):
+            bits.append("received %s" % e["received"])
+        if e.get("source"):
+            bits.append("source %s" % _say_slice(_short(e["source"], 100)))
+        out.append("  the evidence record: %s - %s" % (rel, " · ".join(bits)))
+        if signer and code in ("agent", CAPTURE):
+            out.append("  🟡 %s is stated, and the evidence record says an agent saved %s (origin %s) - read both" % (
+                " and ".join({"via": "came via the signer", "drafted_by": "drafted by the signer"}[f] for f in signer),
+                rel, code))
+    if len(files) > 3:
+        out.append("  … and %d more file(s) of this exhibit" % (len(files) - 3))
+    return out
+
+
+def _contact_line(cfg, ctx, files):
+    """K380e (design D7): «contact lines in the letter: n» - the contact lines (an e-mail, a web address, a phone number,
+    an address line: `letters._contact`) that the wording comparison sets aside, counted by `letters.body` over the
+    file's own lines (the corpus text joins lines, so it cannot count them), in the first file of the letter that holds
+    text. A count, never a value."""
+    from .letters import body
+    from .readers import read_any
+    cache, tried = ctx.setdefault("contacts", {}), []
+    for p in files[:3]:
+        if p not in cache:
+            try:
+                raw = read_any(p, cfg.cache)
+            except Exception:                    # a reader's failure is the file's state here, named below
+                raw = ""
+            cache[p] = body(raw)["set_aside"]["contact"] if (raw or "").strip() else None
+        if cache[p] is not None:
+            return "  contact lines in the letter: %d (%s) - counted, never printed" % (cache[p], _rel(p, cfg.root))
+        tried.append("%s holds no text krokai reads" % _rel(p, cfg.root))
+    return "  contact lines in the letter: not counted - %s" % ("; ".join(tried) or "no file carries its id")
+
+
+def _link_lines(cfg, ctx, eid, v):
+    """K380e (design D7): the files a person linked to the letter, per signer (0 = the letter as a whole) - «request to
+    the signer: on file … | not recorded · the signer's reply: …», an e-signature certificate when one is linked or the
+    letter came via e-signature. Listed, never read for what they say. (lines, gone files, links whose file changed)."""
+    live = sorted(((k, ev) for k, ev in v["links"].items() if ev.get("withdrawn") is not True),
+                  key=lambda kv: kv[1]["_line"])
+    esig = (v["came"].get("via") or {}).get("via") == "e-signature"
+    out, gone, changed = [], [], 0
+    for n in sorted({k[0] for k, _ev in live}) or [0]:
+        who = "the signer" if n == 0 else "signer %d" % n
+        roles = [("request", "request to %s" % who), ("reply", "%s's reply" % who)]
+        if esig or any(k[0] == n and k[1] == "e-signature-certificate" for k, _ev in live):
+            roles.append(("e-signature-certificate", "e-signature certificate" + ("" if n == 0 else " of signer %d" % n)))
+        parts = []
+        for role, label in roles:
+            evs = [ev for k, ev in live if k[0] == n and k[1] == role]
+            parts.append("%s: %s" % (label, "; ".join("on file %s - linked by %s" % (ev["file"], _stated(ev))
+                                                      for ev in evs) or "not recorded"))
+        out.append("  " + " · ".join(parts))
+    for _k, ev in live:
+        if not os.path.isfile(cfg.abs(ev["file"])):
+            gone.append((eid, ev["file"]))
+            out.append("  🔴 linked %s (line %d) - the file is gone" % (ev["file"], ev["_line"]))
+            continue
+        now = _file_now(cfg, ctx, ev["file"])
+        if now and now["sha"] != ev["sha256"]:
+            changed += 1
+            out.append("  🟡 %s: %s (sha256 %s then, %s now) - link it again (`krokai letters link %s --role %s --file "
+                       "\"%s\" --by <who> --apply`) or withdraw it (--withdraw --why)" % (
+                           STALE_LINK % ev["_line"], ev["file"], ev["sha256"][:12], now["sha"][:12], eid, ev["role"],
+                           ev["file"]))
+    return out, gone, changed
+
+
 def _file_now(cfg, ctx, rel):
     """{sha, path, text, why} of a sliced file as it is now - read once per run; None when the file is gone."""
     cache = ctx["now"]
@@ -955,7 +1193,7 @@ def _view_ctx(cfg, entries, regs, also=()):
 
 def _entry_block(cfg, eid, v, ctx, files_of, printer):
     """One entry's block - the list's and the one-entry view's (K380d2): {gone, broken, stale, stale_ties}."""
-    res = {"gone": [], "broken": 0, "stale": 0, "stale_ties": 0}
+    res = {"gone": [], "broken": 0, "stale": 0, "stale_ties": 0, "stale_links": 0}
 
     def stale(held):
         for ln in _stale_lines(cfg, ctx, held):
@@ -1001,6 +1239,16 @@ def _entry_block(cfg, eid, v, ctx, files_of, printer):
         printer("  date: no date found, as stated by %s" % _stated(d))
     else:
         printer("  date: %s - typed by %s, resting on that person's word (no slice)" % (d["day"], _stated(d)))
+    # K380e (design D7): how it came, the evidence record of its file(s), the linked files, the contact lines
+    files = files_of.get(eid) or []
+    for ln in [_came_line(v)] + _record_lines(cfg, ctx, files, {f: ev[f] for f, ev in v["came"].items()}):
+        printer(ln)
+    ll, lgone, lchanged = _link_lines(cfg, ctx, eid, v)
+    for ln in ll:
+        printer(ln)
+    res["gone"] += lgone
+    res["stale_links"] += lchanged
+    printer(_contact_line(cfg, ctx, files))
     if res["stale"]:
         printer("  🟡 a person re-reads each changed file and slices the statement again (`krokai letters add %s --signer "
                 "N --name-from <words> ... --by <who> --apply`); the earlier line stays as its history (`krokai letters "
@@ -1017,10 +1265,12 @@ def _entry_block(cfg, eid, v, ctx, files_of, printer):
     return res
 
 
-def _stale_summary(stale, ties):
-    """One line after the entries when anything changed since it was stated (K380d2) - never the exit code."""
-    return ("🟡 changed since stated: %d statement(s) whose file changed, %d tie(s) whose fact changed - each named in its "
-            "entry; re-check them (a changed file is still held: never the exit code)" % (stale, ties))
+def _stale_summary(stale, ties, links=0):
+    """One line after the entries when anything changed since it was stated (K380d2; links K380e) - never the exit
+    code."""
+    return ("🟡 changed since stated: %d statement(s) whose file changed, %d tie(s) whose fact changed%s - each named in "
+            "its entry; re-check them (a changed file is still held: never the exit code)" % (
+                stale, ties, ", %d link(s) whose file changed" % links if links else ""))
 
 
 def listing(cfg, docs, printer=print):
@@ -1039,13 +1289,14 @@ def listing(cfg, docs, printer=print):
     printer("registered %d · candidates not registered %d · excluded %d%s" % (
         len(regs), len(open_), len(excl), "" if exists else " - no register yet"))
     files_of, ctx = _view_ctx(cfg, entries, regs)
-    gone, broken, stale, stale_ties = [], 0, 0, 0
+    gone, broken, stale, stale_ties, stale_links = [], 0, 0, 0, 0
     for eid in regs[:CAP]:
         res = _entry_block(cfg, eid, entries[eid], ctx, files_of, printer)
         gone += res["gone"]
         broken += res["broken"]
         stale += res["stale"]
         stale_ties += res["stale_ties"]
+        stale_links += res["stale_links"]
     if len(regs) > CAP:
         printer("… and %d more registered (the register holds all)" % (len(regs) - CAP))
     if open_:
@@ -1068,9 +1319,9 @@ def listing(cfg, docs, printer=print):
         printer("🔴 Lines krokai cannot read - repair each (the statements around them stay readable):")
         for n, why in problems[:CAP]:
             printer("  line %d: %s" % (n, why))
-    if stale or stale_ties:
+    if stale or stale_ties or stale_links:
         printer("")
-        printer(_stale_summary(stale, stale_ties))
+        printer(_stale_summary(stale, stale_ties, stale_links))
     printer("")
     printer(STANDING)
     if regs:
@@ -1113,11 +1364,16 @@ def _keys(ev):
         return [("excluded",)]
     if k == "tie":
         return [("tie", n, ev["fact"], ev["kind"])]
+    if k == "came":
+        return [(f,) for f in ("via", "drafted_by") if f in ev]
+    if k == "link":
+        return [("link", ev.get("signer") or 0, ev["role"], ev["file"])]
     return []
 
 
 KEY_WORDS = {"kind": "the kind", "signature": "the name", "position": "the position", "relation": "the relation",
-             "cv": "the CV", "date": "the date", "excluded": "the exclusion", "tie": "the tie"}
+             "cv": "the CV", "date": "the date", "excluded": "the exclusion", "tie": "the tie",
+             "via": "how it came", "drafted_by": "who drafted it", "link": "the link"}
 
 
 def _holders(v, by_line):
@@ -1141,6 +1397,10 @@ def _holders(v, by_line):
             out[(eid, "excluded")] = max(inc)
     for (n, f, k), ev in v["ties"].items():
         put(("tie", n, f, k), ev)
+    for f in ("via", "drafted_by"):
+        put((f,), v["came"].get(f))
+    for (n, r, f), ev in v["links"].items():
+        put(("link", n, r, f), ev)
     return out
 
 
@@ -1180,6 +1440,13 @@ def _summary(ev):
         return "excluded - not a support statement: «%s»" % ev["why"]
     if k == "include":
         return "the exclusion taken back"
+    if k == "came":
+        return "came: %s" % _came_words(ev)
+    if k == "link":
+        who = " of signer %d" % ev["signer"] if ev.get("signer") else ""
+        if ev.get("withdrawn") is True:
+            return "link %s%s withdrawn: %s - «%s»" % (ev["role"], who, ev["file"], ev["why"])
+        return "link %s%s: %s (sha256 %s)" % (ev["role"], who, ev["file"], ev["sha256"][:12])
     if ev.get("withdrawn") is True:
         return "signer %d: tie %s on %s withdrawn: «%s»" % (n, ev["kind"], ev["fact"], ev["why"])
     fw = ev.get("fact_words")
@@ -1236,6 +1503,8 @@ def _broken(cfg, entries):
     bank = (read_bank(cfg.abs(cfg["fact_bank"])) if cfg["fact_bank"] else None) or {}
     regs = registered(entries)
     gone = {sl["file"] for e in regs for sl in _slices(entries[e]) if not os.path.isfile(cfg.abs(sl["file"]))}
+    gone |= {ev["file"] for e in regs for ev in entries[e]["links"].values()          # K380e: a linked file too
+             if ev.get("withdrawn") is not True and not os.path.isfile(cfg.abs(ev["file"]))}
     ties = sum(1 for e in regs for (_n, f, _k), ev in entries[e]["ties"].items()
                if ev.get("withdrawn") is not True and f not in bank)
     return len(gone), ties
@@ -1260,7 +1529,8 @@ def history(cfg, printer=print):
     gone, ties = _broken(cfg, entries)
     if gone or ties:
         printer("")
-        printer("🔴 %d sliced file(s) gone, %d tie(s) on a fact the bank no longer holds - `krokai letters` names each"
+        printer("🔴 %d sliced or linked file(s) gone, %d tie(s) on a fact the bank no longer holds - `krokai letters` "
+                "names each"
                 % (gone, ties))
     printer("")
     printer(STANDING)
@@ -1300,9 +1570,9 @@ def show(cfg, docs, exhibit, with_history=False, printer=print):
                 _stated(v["excluded"]), v["excluded"]["why"]))
             if eid in cands:
                 printer("    🟡 still named: %s - the exclusion stands; read both" % "; ".join(cands[eid][:3]))
-        if res["stale"] or res["stale_ties"]:
+        if res["stale"] or res["stale_ties"] or res["stale_links"]:
             printer("")
-            printer(_stale_summary(res["stale"], res["stale_ties"]))
+            printer(_stale_summary(res["stale"], res["stale_ties"], res["stale_links"]))
     elif v:
         printer("")
         printer("%s · not registered - the register holds line(s) about it that no `letter` line registers (named "

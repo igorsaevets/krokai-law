@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **How a support letter came, and the request and the reply beside it: `--via`, `--drafted-by`, `krokai letters link` (K380e -
+  part 3 of K380).** The AAO gave no weight to a letter its named writer disowned when USCIS contacted him, and
+  found nothing on file about what had been asked of him (FEB042026_01B2203). `krokai letters add <id> --via
+  signer|client|team|e-signature|unknown --drafted-by signer|team|client|unknown` records how the letter came and who
+  drafted it, as a person knows it; each entry prints them beside the evidence record's origin, day received and
+  source of the letter's file - never merged - and names «came via the signer» (or «drafted by the signer») stated on
+  a file an agent saved («read both»). `krokai letters link <id> --role request|reply|e-signature-certificate --file
+  <path>` links a file the evidence record holds (a file it lacks is refused); each entry lists «request to the
+  signer: on file ... | not recorded · the signer's reply: ...», never reading what they say, and counts the letter's
+  contact lines without printing one. A linked file that changed is named, one that is gone is exit 1 of `krokai
+  letters`; `--history` folds both. The exit codes of `check`, `check --filing` and `close --filing` do not move.
 - **One letter alone, its history, and what changed since it was stated: `krokai letters <id>` (K380d2 - part 2 of
   K380).** The register is append-only and each statement keeps the file it was sliced from (path + sha256) or, for a
   tie, the fact's words at the time - but nothing compared them with the disk, so a letter replaced by a corrected scan

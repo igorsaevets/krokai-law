@@ -225,7 +225,7 @@ card [--json] [--field <id>] [--forms <dir>]
                            source or an answer to make a line go - slice a document or ask
                            the client. A difference never moves the exit; 1 = a binding to
                            fix, 2 = nothing to compare
-letters [add|exclude|include|tie|show] <id>
+letters [add|exclude|include|tie|show|link] <id>
                            the support-letters register (.krokai/letters.jsonl): what a
                            PERSON states about each letter - `add <id> --kind <kind>`
                            registers it; --name-from/--to, --position-from/--to,
@@ -263,6 +263,18 @@ letters [add|exclude|include|tie|show] <id>
                            (whether its words still stand in the file), a tie whose fact
                            changed «F-002 changed since this tie (line N)» - slice it
                            again or restate it; a changed file is never the exit code
+                           `add <id> --via signer|client|team|e-signature|unknown` and
+                           `--drafted-by signer|team|client|unknown`: how the letter came
+                           and who drafted it, as a person knows it - printed beside the
+                           evidence record's origin, day received and source of its file,
+                           never merged; «came via the signer» (or «drafted by the
+                           signer») on a file an agent saved is named - «read both».
+                           `link <id> --role request|reply|e-signature-certificate --file
+                           <a file the evidence record holds>` ([--signer n]; --withdraw
+                           --why takes one back): the request sent to the signer, the
+                           signer's reply - listed, never read; «contact lines in the
+                           letter: n» counts them, never prints one. A linked file gone ->
+                           exit 1, one changed is named; none of it is check's exit code
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

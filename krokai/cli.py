@@ -778,7 +778,7 @@ def cmd_letters(a):
     cfg = load(getattr(a, "dir", None))
     sub = getattr(a, "letters_cmd", None)
     hist = bool(getattr(a, "history", False))
-    if hist and sub in ("add", "exclude", "include", "tie"):
+    if hist and sub in ("add", "exclude", "include", "tie", "link"):
         print("🔴 --history goes with `krokai letters` (the whole register) or `krokai letters <id>` (one entry) - "
               "never with a command that writes.")
         return 2
@@ -788,6 +788,8 @@ def cmd_letters(a):
         return LR.exclude(cfg, a.exhibit, getattr(a, "why", None), a.by, a.apply, include=sub == "include")
     if sub == "tie":
         return LR.tie(cfg, a)
+    if sub == "link":
+        return LR.link(cfg, a)
     from .run import draft_docs
     if sub == "show":
         return LR.show(cfg, draft_docs(cfg), a.exhibit, with_history=hist)
@@ -2629,8 +2631,10 @@ def build_parser():
                         "writer's relation, a CV, the date it prints - sliced from the letter's file, never typed; alone "
                         "it lists each entry, the letters named elsewhere but not registered, and the exclusions; `tie` "
                         "records how a signer is tied to the client on a banked fact, set beside the name leads krokai "
-                        "finds; `krokai letters <id>` shows one entry; a statement whose file changed since is named. "
-                        "Presence, never adequacy"))
+                        "finds; `krokai letters <id>` shows one entry; a statement whose file changed since is named; "
+                        "--via / --drafted-by record how a letter came and who drafted it, and `link` ties the request "
+                        "sent to the signer, the signer's reply or an e-signature certificate to it - each printed beside "
+                        "the evidence record's origin, never merged with it. Presence, never adequacy"))
     p.add_argument("--history", action="store_true",
                    help="every line of the register, numbered, with who stated it, when, and whether it still holds")
     p.set_defaults(fn=cmd_letters)
@@ -2663,6 +2667,11 @@ def build_parser():
     q.add_argument("--no-date-found", action="store_true", help="a person read the letter and found no date")
     q.add_argument("--date", metavar="YYYY-MM-DD", help="a day typed when no slice is possible (a handwritten date): "
                                                        "printed as resting on your word")
+    # K380e (design D7): statements beside the evidence record's --origin / --source, never merged with them
+    from .letter_register import DRAFTED, VIA
+    q.add_argument("--via", choices=VIA, help="how the letter came to you, as you know it (the evidence record's "
+                                              "--origin says who handed you the FILE)")
+    q.add_argument("--drafted-by", dest="drafted_by", choices=DRAFTED, help="who drafted the letter, as you know it")
     q.add_argument("--by", metavar="WHO", help="who states this - a name or initials (required)")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_letters)
@@ -2693,6 +2702,21 @@ def build_parser():
                                                    "happened, never what it means")
     q.add_argument("--when", metavar="WORDS", help="when, as the record shows it (2019-2021)")
     q.add_argument("--withdraw", action="store_true", help="take a standing tie (this fact and kind) back; needs --why")
+    q.add_argument("--why", metavar="WORDS", help="with --withdraw: why it no longer stands")
+    q.add_argument("--by", metavar="WHO", help="who states this (required)")
+    q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_letters)
+    # K380e: a file the evidence record holds, linked to a registered letter (design K380b D7)
+    from .letter_register import LINK_ROLES
+    q = bank_common(lrsub.add_parser(
+        "link", help="link a file the evidence record holds to a registered letter: the request sent to the signer, the "
+                     "signer's own reply, an e-signature certificate - listed beside the letter, never read for what it "
+                     "says. Dry-run unless --apply"))
+    q.add_argument("exhibit", metavar="ID", help="the registered letter's exhibit id (A-2)")
+    q.add_argument("--role", choices=LINK_ROLES, required=True, help="what the file is to the letter")
+    q.add_argument("--file", metavar="PATH", required=True, help="the file - one the evidence record holds")
+    q.add_argument("--signer", type=int, metavar="N", help="which signer it concerns (1, 2 ...); none: the letter")
+    q.add_argument("--withdraw", action="store_true", help="take a standing link (this role and file) back; needs --why")
     q.add_argument("--why", metavar="WORDS", help="with --withdraw: why it no longer stands")
     q.add_argument("--by", metavar="WHO", help="who states this (required)")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")

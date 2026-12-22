@@ -35789,6 +35789,242 @@ def suite_k380d2_letters_staleness(tmp):
        not bad, bad)
 
 
+def suite_k380e_letters_provenance(tmp):
+    """K380e (design K380b D7): how a letter came. `--via` / `--drafted-by` are a person's statements, printed beside the
+    evidence record's origin, received day and source of the letter's file and never merged with them; stating one
+    leaves the other standing. `krokai letters link <id> --role request|reply|e-signature-certificate --file` links a
+    file the evidence record holds - listed, never read for what it says; a file the record lacks is refused. «came via
+    the signer» (or «drafted by the signer») on a file an agent saved is named on one line; the contact lines are a
+    count, never a value; a linked file that changed is named, a gone one is exit 1; check's exit and its register line
+    do not move. The AAO gave no weight to a letter its named writer disowned (FEB042026_01B2203). Invented signers."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR
+    from krokai.cli import main as cli_main
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    m = os.path.join(tmp, "k380e")
+    os.makedirs(m)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli_main(["init", m, "--no-claude-md"])
+
+    def w(rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    D = ["--dir", m]
+
+    def must(argv):                            # a fixture command's exit code is asserted, never dropped (K380c)
+        rc, out = run(argv + D)
+        if rc != 0:
+            raise RuntimeError("k380e fixture: %s exited %s: %s" % (" ".join(argv[:3]), rc, out[-400:]))
+        return out
+
+    mail = "signer.two" + chr(64) + "fixture.example"      # built: the selftest's own publish scan reads this file
+    phone = "Tel. +1 555 " + "010 0199"
+    w("law/sample-rule.txt", "SOURCE: synthetic test text, not a law\n\nSection 1. A sample rule: evidence of original "
+      "contributions of major significance in the field.\n")
+    files = {
+        "A-2": ("exhibits/letters/support-east.txt", "Letter of Support\n\nNovember 20, 2026\n\nI know the Beneficiary "
+                "from a 2021 conference.\n\n/s/ Signer Two\nHead of the East Fixture Laboratory\n%s\n%s\n" % (mail, phone),
+                "client", ["--received", "2026-12-01", "--source", "e-mail from the signer's office"]),
+        "A-3": ("exhibits/letters/expert-west.txt", "Expert Opinion\n\nI reviewed the gripper papers.\n\n/s/ Signer "
+                "Three\nProfessor, West Fixture University\n", "agent", []),
+    }
+    for eid, (rel_, text, origin, more) in files.items():
+        w(rel_, text)
+        must(["evidence", "add", os.path.join(m, rel_), "--origin", origin, "--exhibit", eid, "--apply"] + more)
+    side = {"request": ("exhibits/letters/request-east.txt", "Dear Signer Two, would you write about the gripper?\n",
+                        "client"),
+            "reply": ("exhibits/letters/reply-east.txt", "Yes - my letter of November 20 is attached.\n", "third-party"),
+            "esig": ("exhibits/letters/esig-east.txt", "Completion record of an electronic signing service.\n", "client")}
+    for _k, (rel_, text, origin) in side.items():
+        w(rel_, text)
+        must(["evidence", "add", os.path.join(m, rel_), "--origin", origin, "--apply"])
+    w("exhibits/letters/not-recorded.txt", "A note nobody took in.\n")
+    w("case/petition.md", "# Petition\n\nThe gripper is used widely.\n\nExhibit list\n\nExhibit A-2: Letter of support "
+      "from Signer Two\nExhibit A-3: Expert opinion of Signer Three\nExhibit A-5: Letter of support from the East "
+      "Fixture Laboratory\n")
+    must(["letters", "add", "A-2", "--kind", "letter", "--name-from", "Signer Two", "--by", "IS", "--apply"])
+    must(["letters", "add", "A-3", "--kind", "expert-opinion", "--name-from", "Signer Three", "--by", "IS", "--apply"])
+    reg = os.path.join(m, LR.REGISTER)
+    outs = []
+
+    def go(*argv):
+        rc, out = run(["letters"] + list(argv) + D)
+        outs.append(out)
+        return rc, out
+
+    def block(out, eid):
+        return next((b for b in out.split("\n\n") if b.startswith(eid + " · ")), "")
+
+    def nlines():
+        return sum(1 for ln in io.open(reg, encoding="utf-8") if ln.strip())
+
+    def last():
+        return json.loads([ln for ln in io.open(reg, encoding="utf-8") if ln.strip()][-1])
+
+    def check():
+        out_dir = os.path.join(m, "reports", "k380e-%d" % nlines())
+        rc, out = run(["check", "--out", out_dir] + D)
+        return rc, [ln for ln in out.splitlines() if "LETTERS REGISTER:" in ln]
+
+    chk0 = check()
+    rc0, o0 = go()
+    b2 = block(o0, "A-2")
+    ok("k380e nothing stated: each block says «how it came: not recorded», «request to the signer: not recorded · the "
+       "signer's reply: not recorded» and no e-signature part; the evidence record's origin, received day and source of "
+       "the letter's file stand beside it; the contact lines are a count (2) - the e-mail and the phone never printed",
+       rc0 == 0 and "  how it came: not recorded" in b2
+       and "  request to the signer: not recorded · the signer's reply: not recorded" in b2 and "e-signature" not in b2
+       and "  the evidence record: exhibits/letters/support-east.txt - origin client · received 2026-12-01 · source "
+           "«e-mail from the signer's office»" in b2
+       and "  contact lines in the letter: 2 (exhibits/letters/support-east.txt) - counted, never printed" in b2
+       and mail not in o0 and "555" not in o0, b2)
+    n0 = nlines()
+    rcd, od = go("add", "A-2", "--via", "signer", "--drafted-by", "team", "--by", "IS")
+    rca, oa = go("add", "A-2", "--via", "signer", "--drafted-by", "team", "--by", "IS", "--apply")
+    ev = last()
+    rc1, o1 = go()
+    b2 = block(o1, "A-2")
+    ok("k380e --via / --drafted-by: the dry-run writes nothing, --apply writes ONE `came` line holding both, and the "
+       "block says «how it came: via signer, as stated by IS ... · drafted by team, as stated by IS ...» above the "
+       "evidence record's own line - two statements beside the record, never merged into it",
+       rcd == 0 and "dry-run" in od and "came    : via signer · drafted by team - as IS states it" in od
+       and rca == 0 and nlines() == n0 + 1 and ev.get("event") == "came" and ev.get("via") == "signer"
+       and ev.get("drafted_by") == "team" and rc1 == 0
+       and re.search(r"  how it came: via signer, as stated by IS, \d{4}-\d\d-\d\d \(line %d\) · drafted by team, as "
+                     r"stated by IS, \d{4}-\d\d-\d\d \(line %d\)" % (n0 + 1, n0 + 1), b2)
+       and "the evidence record:" in b2 and b2.find("how it came") < b2.find("the evidence record:")
+       and "origin client" in b2, (od, b2))
+    came1 = n0 + 1
+    rcv, ov = go("add", "A-2", "--via", "client", "--by", "JD", "--apply")
+    rcs, os_ = go("add", "A-2", "--via", "client", "--by", "JD", "--apply")
+    rcb, ob = go("add", "A-2", "--via", "fax", "--by", "JD", "--apply")
+    rc2, o2 = go()
+    b2 = block(o2, "A-2")
+    rh, oh = go("A-2", "--history")
+    hrow = {int(mm.group(1)): ln for ln in oh.splitlines() for mm in [re.match(r"  line (\d+) · ", ln)] if mm}
+    ok("k380e a later --via alone supersedes how it came and leaves who drafted it standing; the same word again writes "
+       "nothing; a word outside the list is refused by the parser; --history reads the first `came` line «who drafted "
+       "it holds; how it came is superseded by line N»",
+       rcv == 0 and rcs == 0 and "nothing new" in os_ and rcb == 2 and nlines() == came1 + 1
+       and "how it came: via client, as stated by JD" in b2 and "drafted by team, as stated by IS" in b2
+       and "via signer" not in b2 and rh == 0
+       and hrow.get(came1, "").endswith("· who drafted it holds; how it came is superseded by line %d" % (came1 + 1))
+       and hrow.get(came1 + 1, "").endswith("· holds") and "came: via client" in hrow.get(came1 + 1, ""),
+       (ov, os_, ob, b2, oh))
+    rc3a, o3a = go("add", "A-3", "--drafted-by", "signer", "--by", "IS", "--apply")
+    rc3, o3 = go()
+    b3, b2 = block(o3, "A-3"), block(o3, "A-2")
+    rc3v, o3v = go("add", "A-2", "--via", "signer", "--by", "IS", "--apply")
+    b2s = block(go()[1], "A-2")
+    ok("k380e «drafted by the signer» stated on a file the evidence record says an agent saved is named on ONE line "
+       "(«... is stated, and the evidence record says an agent saved ... (origin agent) - read both») - at the write and "
+       "in the list; «came via the signer» on a file the CLIENT handed in is no such line; exit 0 either way",
+       rc3a == 0 and "🟡 drafted by the signer is stated, and the evidence record says an agent saved "
+                     "exhibits/letters/expert-west.txt (origin agent) - read both" in o3a
+       and rc3 == 0 and b3.count("an agent saved") == 1 and "  the evidence record: exhibits/letters/expert-west.txt - "
+                                                            "origin agent" in b3
+       and "an agent saved" not in b2 and rc3v == 0 and "how it came: via signer" in b2s and "an agent saved" not in b2s,
+       (o3a, b3, b2s))
+    rq, rp, es = side["request"][0], side["reply"][0], side["esig"][0]
+    n1 = nlines()
+    rl1, ol1 = go("link", "A-2", "--role", "request", "--file", rq, "--by", "IS")
+    rl2, ol2 = go("link", "A-2", "--role", "request", "--file", rq, "--by", "IS", "--apply")
+    rl3, ol3 = go("link", "A-2", "--role", "reply", "--file", rp, "--signer", "1", "--by", "IS", "--apply")
+    rl4, ol4 = go("link", "A-2", "--role", "request", "--file", rq, "--by", "IS", "--apply")
+    ev = last()
+    rc4, o4 = go()
+    b2 = block(o4, "A-2")
+    ok("k380e `link`: the dry-run writes nothing; a recorded file is linked as the request (to the letter) and the reply "
+       "(of signer 1), each line naming the file, who linked it and its line; the evidence record's origin of a linked "
+       "file is printed at the write; the same link again writes nothing",
+       rl1 == 0 and "dry-run" in ol1 and rl2 == 0 and rl3 == 0 and rl4 == 0 and "nothing new" in ol4
+       and nlines() == n1 + 2 and ev.get("event") == "link" and ev.get("role") == "reply" and ev.get("signer") == 1
+       and "  the evidence record: %s - origin client" % rq in ol2
+       and re.search(r"  request to the signer: on file %s - linked by IS, \S+ \(line %d\) · the signer's reply: not "
+                     r"recorded" % (re.escape(rq), n1 + 1), b2)
+       and re.search(r"  request to signer 1: not recorded · signer 1's reply: on file %s - linked by IS, \S+ \(line %d\)"
+                     % (re.escape(rp), n1 + 2), b2) and rc4 == 0, (ol1, ol2, ol3, b2))
+    n2 = nlines()
+    rx1, ox1 = go("link", "A-2", "--role", "reply", "--file", "exhibits/letters/not-recorded.txt", "--by", "IS", "--apply")
+    rx2, ox2 = go("link", "A-5", "--role", "reply", "--file", rp, "--by", "IS", "--apply")
+    rx3, ox3 = go("link", "A-2", "--role", "reply", "--file", "exhibits/letters/none-such.txt", "--by", "IS", "--apply")
+    rx4, ox4 = go("link", "A-2", "--role", "reply", "--file", rp, "--withdraw", "--by", "IS", "--apply")
+    rx5, ox5 = go("link", "A-2", "--role", "fax", "--file", rp, "--by", "IS", "--apply")
+    rx6, ox6 = go("--history", "link", "A-2", "--role", "reply", "--file", rp, "--signer", "1", "--by", "IS")
+    ok("k380e `link` refuses: a file the evidence record lacks (exit 3), a letter nobody registered (A-5, exit 2), a file "
+       "that does not exist (exit 3), --withdraw without --why (exit 2), a role outside the list (exit 2), --history "
+       "beside a write (exit 2) - nothing written by any of them",
+       rx1 == 3 and "is not in the evidence record" in ox1 and rx2 == 2 and "A-5 is not registered" in ox2
+       and rx3 == 3 and rx4 == 2 and rx5 == 2 and rx6 == 2 and "--history goes with" in ox6 and nlines() == n2,
+       (ox1, ox2, ox3, ox4, ox5, ox6))
+    rw, ow = go("link", "A-2", "--role", "reply", "--file", rp, "--signer", "1", "--withdraw", "--why",
+                "linked to the wrong signer", "--by", "JD", "--apply")
+    rce, oe = go("add", "A-2", "--via", "e-signature", "--by", "IS", "--apply")
+    rle, ole = go("link", "A-2", "--role", "e-signature-certificate", "--file", es, "--by", "IS", "--apply")
+    rc5, o5 = go()
+    b2 = block(o5, "A-2")
+    rh5, oh5 = go("A-2", "--history")
+    hrow = {int(mm.group(1)): ln for ln in oh5.splitlines() for mm in [re.match(r"  line (\d+) · ", ln)] if mm}
+    ok("k380e a withdrawn link leaves the list (signer 1's line is gone, the request stays) and --history reads it "
+       "«superseded by line N» beside the withdrawal «holds»; via e-signature adds the «e-signature certificate» part, "
+       "on file once linked",
+       rw == 0 and rce == 0 and rle == 0 and rc5 == 0 and "signer 1's reply" not in b2
+       and re.search(r"  request to the signer: on file %s - linked by IS, \S+ \(line %d\) · the signer's reply: not "
+                     r"recorded · e-signature certificate: on file %s - linked by IS" % (re.escape(rq), n1 + 1,
+                                                                                         re.escape(es)), b2)
+       and hrow.get(n1 + 2, "").endswith("· superseded by line %d" % (n2 + 1))
+       and "link reply of signer 1 withdrawn: %s - «linked to the wrong signer»" % rp in hrow.get(n2 + 1, "")
+       and hrow.get(n2 + 1, "").endswith("· holds") and rh5 == 0, (ow, b2, oh5))
+    chk1 = check()
+    ok("k380e how a letter came and its links never move `check`: its exit code and its «LETTERS REGISTER:» line read "
+       "the same before and after every `came` and `link` line",
+       chk1 == chk0 and len(chk0[1]) == 1, (chk0, chk1))
+    w(rq, "Dear Signer Two, would you write about the gripper and the sheet feeder?\n")
+    rc6, o6 = go()
+    b2 = block(o6, "A-2")
+    os.remove(os.path.join(m, es))
+    rc7, o7 = go()
+    rh7, _oh7 = go("--history")
+    b2g = block(o7, "A-2")
+    ok("k380e a linked file whose bytes changed reads «the file changed since this link (line N)» with both hashes and "
+       "counts in the summary - exit 0; a linked file that is gone is a 🔴 line and exit 1 for the list and --history",
+       rc6 == 0 and "  🟡 the file changed since this link (line %d): %s (sha256 " % (n1 + 1, rq) in b2
+       and "1 link(s) whose file changed" in o6
+       and rc7 == 1 and "  🔴 linked %s (line %d) - the file is gone" % (es, n2 + 3) in b2g and rh7 == 1, (b2, o7))
+    with io.open(reg, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"event": "came", "exhibit": "A-2", "via": "fax", "by": "XX", "at": "2026-12-22T00:00:00Z"})
+                 + "\n")
+        fh.write(json.dumps({"event": "link", "exhibit": "A-2", "role": "reply", "file": rp, "by": "XX",
+                             "at": "2026-12-22T00:00:00Z"}) + "\n")
+    rc8, o8 = go()
+    nn = nlines()
+    ok("k380e a hand-written `came` with a word outside the list and a `link` with no sha256 are lines krokai cannot "
+       "read - each named with its number and reason, exit 1",
+       rc8 == 1 and "line %d: came A-2: via «fax» is none of signer, client, team, e-signature, unknown" % (nn - 1) in o8
+       and "line %d: link A-2: no file and sha256" % nn in o8, o8)
+    gen = "\n".join(outs) + LR.STANDING
+    bare = re.sub(r"«[^«»]*»", "«»", gen).lower()
+    bad = [x for x in ("independent", "biased", "conflict", "credible", "genuine", "authentic", "faked", "signed by",
+                       "the signer wrote") if x in bare]
+    ok("k380e krokai's own words about how a letter came never say who wrote it or what it is worth: none of "
+       "independent, biased, conflict, credible, genuine, authentic, faked, «signed by», «the signer wrote» outside the "
+       "quoted words; the standing line «How a letter came is recorded as stated» stands once per list and view",
+       not bad and o5.count(LR.STANDING) == 1 and oh5.count(LR.STANDING) == 1
+       and LR.STANDING.startswith("How a letter came is recorded as stated"), bad)
+
+
 def suite_k378g_fact_suffix(tmp):
     """K378g (2026-12-22, design K378b D13): a fact sliced from a translation names - in `check`'s REPORT.md and
     result.json, `petition status` / `petition map` and `card` - its original, its certificate's RECORD state and what a
@@ -38857,6 +39093,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380c2_letters_check(tmp)
         suite_k380d_letters_ties(tmp)
         suite_k380d2_letters_staleness(tmp)
+        suite_k380e_letters_provenance(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
