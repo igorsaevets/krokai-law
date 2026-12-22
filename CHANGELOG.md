@@ -10,7 +10,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.35.0] - 2026-12-22
+
+Take this update if a team prepares petitions with krokai: 0.34.0 set the client's documents and data side by side;
+0.35.0 adds a register of the support letters and reads the record of each translation and its translator's
+certificate. What changes for you, in short:
+
+- 🔴 Under the filing profile `close --filing` stops at step [9], and `next` lists it 🔴, when a filed quotation
+  passes in a translation whose certificate is not recorded, changed or gone - record it: `krokai evidence derive
+  <translation> --from <original> --kind translation --certificate <file> --re-record --apply`. `check --filing`
+  exits as before; its decision line names the passes in translations: no certificate file, the certificate's words
+  not found, stated machine-made.
+- 🔴 `krokai evidence add <file> --language ru` states a document's language; for a file recorded already it writes
+  a kind of line 0.34.0 cannot read - update every copy on the team before anyone states a language.
+- `krokai letters` - a register of the support letters: who signed each one (sliced from the letter), the relation
+  it states, ties to the client on banked facts (`letters tie`), how it came with the request and the reply
+  (`--via`, `letters link`), what changed since. `check --filing`, `close` (step [16]) and `next` list what it leaves
+  open - never an exit code.
+- Translations: a person states a translation's scope and method (`evidence derive --scope --method`), a translation
+  taken in as an original is named with the command that records it, and a fact sliced from a translation names its
+  original and certificate.
+- `check` names a petition sentence part cited only to the client's own words (`exhibits/client-statements/`).
+
+How to take it: «Upgrading from 0.34.0» at the end of this section - then `check` once in each matter.
 
 ### Added
 
@@ -138,6 +160,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   inside the translation's PDF (required then). Fixed: `requests` asked to take in a certificate the record held, and
   called a translation «ok» when its certificate had changed or gone. The words are a reading list - krokai never
   says a translation is right or certified. New agent rule 8.
+
+### Upgrading from 0.34.0
+
+Measured on Windows on throwaway installs of 0.34.0 from PyPI, each with a matter 0.34.0 made (the pip one with a
+Cyrillic original, its translation recorded with no certificate, a support letter the draft's exhibit list names, a
+filed draft quoting the translation, and a check), with pipx 1.22.0 and uv 0.14.0:
+
+- Installed with pip: run `python -m krokai upgrade` (or `pip install -U krokai`) from inside the matter - run there,
+  it also refreshes the matter's assistant block. `krokai upgrade` run through the install's `krokai.exe` stops before
+  pip, changes nothing and prints that command.
+- Installed with pipx: `pipx upgrade krokai`, then `krokai init . --claude-md-only` in each matter (the block pipx
+  leaves differs from 0.35.0's). 0.34.0's own `krokai upgrade` ends in pipx's traceback (`PermissionError`, WinError
+  32), and the install reads 0.35.0 afterwards all the same.
+- Installed as a uv tool: `uv tool upgrade krokai`. 0.34.0's own `krokai upgrade` takes 0.35.0 too and prints «Failed
+  to install entrypoint». A uv install pinned to a version stays on it; `uv tool install krokai@latest` takes the new
+  release. Where `krokai doctor` says a matter's block differs, run `krokai init . --claude-md-only` there.
+- 🔴 A translation 0.34.0 recorded with no certificate: the quotation it holds still passes `check --filing` (exit 0),
+  and `close --filing` now stops at [9] («pass in a translation the record holds no intact certificate for»). `krokai
+  evidence derive <translation> --from <original> --kind translation --language ru --certificate <file> --re-record
+  --apply` records the certificate on the same file; after the next `check`, [9] reads OK.
+- 🔴 Update every copy on the team before anyone states a language for a file recorded already (`evidence add <file>
+  --language ...`): 0.34.0 reads that line as DAMAGED - its `evidence` exits 1 («update krokai before relying on this
+  record; never edit the line»), its `evidence add` refuses (exit 1) and its `check` prints «1 damaged manifest
+  line(s)». A language given on a file's intake line is read by 0.34.0 as before.
+- A support letter the draft's exhibit list names: `krokai letters` lists it as nobody registered, `check --filing`
+  prints the register's open items in its decision block and `close` step [16] lists them - never an exit code.
+- An installed 0.34.0 states this release by itself once it has been 24 hours on PyPI (one check a day at most; off
+  with `KROKAI_UPDATE_CHECK=0`).
 
 ## [0.34.0] - 2026-12-17
 
