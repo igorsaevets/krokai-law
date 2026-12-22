@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A person states a translation's scope and method (K378f).** A translation's record said what it was made from and
+  which certificate names it, never whether it is complete nor whether a machine made it - 8 C.F.R. § 103.2(b)(3) asks
+  for «a full English language translation», and the Policy Manual calls a translator's summary unacceptable.
+  `krokai evidence derive ... --scope full|partial [--omitted <words>] --method machine|machine-revised|human` records
+  them on the derive line - new optional fields on the known event (krokai 0.34.0 reads such a record as it is,
+  measured); who translated is never recorded. Unstated, each reads «scope not stated» / «method not stated» on
+  `evidence`, REPORT.md and result.json `translations` (`scope`, `omitted`, `method`; counts) - never «full» or «by a
+  person». The filing decision names a translation stated PARTIAL and one stated machine-made with no person's
+  revision («of them: ...»), never «not stated»; the exit code does not move. Beside a partial one krokai prints the
+  Policy Manual's own sentence and its footnote 74 (read 2026-12-22). `--re-record` of the same bytes keeps the scope,
+  the method and the certificate its line named (the certificate's sha256 as recorded - a changed file still reads
+  changed) unless given anew; of other bytes it keeps none and says so; `--certificate none` records it without one.
 - **A translation taken in as an original is named, and one command records it as one (K378e).** A translation added
   with `krokai evidence add` (under translations/, or named «…-EN» beside an exhibit id another original carries) was,
   to the record, the client's ORIGINAL: its passes counted as the client's own document, no certificate was asked of

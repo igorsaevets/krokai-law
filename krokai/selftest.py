@@ -35011,6 +35011,181 @@ def suite_k378e_unlinked(tmp):
        and D.passed_words(1, d0["passed_by"], None, d0.get("unlinked")) == D.passed_words(1, {"client": 1}), (d1, d0))
 
 
+def suite_k378f_scope_method(tmp):
+    """K378f (2026-12-22, design K378b D12): a person states a translation's scope (full / partial, with what it leaves
+    out) and its method (machine / machine-revised / human) on its derive line - new OPTIONAL fields on the known event.
+    Unstated, each reads «not stated» everywhere, never «full» or «by a person»; the filing decision names what a person
+    stated against the rule (partial, a machine translation no person revised), never «not stated», and its exit code
+    does not move; a re-record keeps the statements and the certificate (its sha256 as recorded) for the SAME bytes only.
+    Invented organisations, no person."""
+    import contextlib
+    import json
+    from krokai import translations as T
+    from krokai import evidence as E
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    root = os.path.join(tmp, "k378f")
+    for d in ("law", "case", "research"):
+        os.makedirs(os.path.join(root, d))
+    io.open(os.path.join(root, "law", "rule-1.md"), "w", encoding="utf-8").write(
+        "# Rule 1 (fixture)\n\nSection 1. The applicant shall submit evidence of the receipt of prizes or awards for "
+        "excellence in the field of endeavor.\n")
+    io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8").write(json.dumps(
+        {"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+         "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+         "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}))
+    cd, tr = os.path.join(root, "exhibits", "client-documents"), os.path.join(root, "exhibits", "translations")
+    os.makedirs(cd)
+    os.makedirs(tr)
+    en = {"A-1": "The Gold Medal of the Northfield Society was awarded in 2021 for the design of a soft gripper.",
+          "A-2": "The engineer license was issued on May 12, 2018 and is valid until May 12, 2028 in the chamber.",
+          "A-3": "The Association confirms membership of the bearer since 2020 in its robotics section."}
+    full = ("Certificate of Translation\n\nI certify that I am competent to translate from Russian into English, and "
+            "that the attached English translation is complete and accurate.\n")
+    cfg = load(root)
+    sink, P = [], {}
+    for eid, words in en.items():
+        op = os.path.join(cd, "%s-ru.txt" % eid)
+        io.open(op, "w", encoding="utf-8", newline="\n").write(
+            "Северное общество робототехники вручило золотую медаль за мягкий захват. %s\n" % eid)
+        E.add(cfg, [op], origin="client", received="2026-12-01", apply=True, printer=sink.append, exhibit=eid)
+        tp, cp = os.path.join(tr, "%s-EN.txt" % eid), os.path.join(tr, "%s-EN-certificate.txt" % eid)
+        io.open(tp, "w", encoding="utf-8", newline="\n").write(words + "\n")
+        io.open(cp, "w", encoding="utf-8", newline="\n").write(full)
+        P[eid] = (op, tp, cp)
+    io.open(os.path.join(root, "case", "petition.md"), "w", encoding="utf-8").write(
+        "# Petition (fixture)\n\n" + "".join("The exhibit reads \"%s\" (Exhibit %s).\n\n" % (w[:-1], eid)
+                                            for eid, w in en.items()))
+    man = E.manifest_path(root)
+
+    def lines():
+        return [json.loads(x) for x in io.open(man, encoding="utf-8").read().splitlines()[1:] if x.strip()]
+
+    def rp(p):
+        return E.rel(p, root)
+    op1, tp1, cp1 = P["A-1"]
+    rc, out = run(["evidence", "derive", tp1, "--from", op1, "--kind", "translation", "--language", "ru",
+                   "--certificate", cp1, "--scope", "partial", "--omitted", "pages 3-4,\n   the stamps", "--method",
+                   "machine-revised", "--apply", "--dir", root])
+    l1 = lines()[-1]
+    want1 = "scope stated PARTIAL - leaves out «pages 3-4, the stamps», stated machine-made, revised by a person"
+    ok("k378f derive (the CLI): --scope partial, --omitted (its spaces folded), --method written on the derive line; its "
+       "own line names them", rc == 0 and l1.get("scope") == "partial" and l1.get("omitted") == "pages 3-4, the stamps"
+       and l1.get("method") == "machine-revised" and want1 in out and T.made_cell(l1) == want1, (rc, out, l1))
+    op2, tp2, cp2 = P["A-2"]
+    rc2, out2 = run(["evidence", "derive", tp2, "--from", op2, "--kind", "translation", "--language", "ru",
+                     "--certificate", cp2, "--method", "machine", "--apply", "--dir", root])
+    op3, tp3, cp3 = P["A-3"]
+    E.derive(cfg, tp3, op3, "translation", language="ru", certificate=cp3, apply=True, printer=sink.append)
+    l2, l3 = lines()[-2], lines()[-1]
+    ok("k378f derive: a statement not given is no key on the line (as an older krokai wrote it) - never a default",
+       rc2 == 0 and l2.get("method") == "machine" and "scope" not in l2 and "omitted" not in l2
+       and not {"scope", "omitted", "method"} & set(l3), (rc2, out2, l2, l3))
+    n0, sink = len(lines()), []
+    got = [E.derive(cfg, tp3, op3, "translation", re_record=True, omitted="x", printer=sink.append),
+           E.derive(cfg, tp3, op3, "translation", re_record=True, scope="full", omitted="x", printer=sink.append),
+           E.derive(cfg, tp3, op3, "translation", re_record=True, scope="summary", printer=sink.append),
+           E.derive(cfg, tp3, op3, "translation", re_record=True, method="robot", printer=sink.append),
+           E.derive(cfg, tp3, op3, "ocr", re_record=True, scope="full", printer=sink.append)]
+    said = "\n".join(sink)
+    ok("k378f derive refuses: --omitted without --scope partial, a value outside each list (no «summary»), a statement "
+       "on another kind - exit 2, nothing written",
+       got == [2, 2, 2, 2, 2] and said.count("--omitted names what a PARTIAL translation leaves out") == 2
+       and "--scope is a person's statement" in said and "--method is a person's statement" in said
+       and "belong to --kind translation" in said and len(lines()) == n0, (got, sink))
+    out = []
+    E.status(cfg, printer=out.append)
+    con = "\n".join(out)
+    row3 = [x for x in out if "-> %s (" % rp(tp3) in x]
+    ok("k378f evidence: a translation that states nothing reads «scope not stated, method not stated» - never full or "
+       "by a person; the stated rows in their words; the Policy Manual's sentence and its footnote 74 ONCE, the IFR's "
+       "sentence beside the machine one",
+       row3 and "%s, %s" % (T.SCOPE_NOT, T.METHOD_NOT) in row3[0] and "stated full" not in row3[0]
+       and want1 in con and "stated machine-made, no person revised it" in con and con.count(T.PM_SUMMARY) == 1
+       and T.PM_NOTE_74 in con and T.PM_URL in con and con.count(T.IFR) == 1, (row3, con[-2500:]))
+    s = E.scan(cfg)
+    summ = T.summary(s["translations"])
+    by = {x["translation"]: x for x in summ["translations"]}
+    ok("k378f result.json «translations»: each row's scope / omitted / method («» = not stated), counts of the stated "
+       "and the unstated; machine-revised is no flag; the Policy Manual's words with their address",
+       by[rp(tp1)]["scope"] == "partial" and by[rp(tp1)]["omitted"] == "pages 3-4, the stamps"
+       and by[rp(tp3)]["scope"] == by[rp(tp3)]["method"] == "" and by[rp(tp1)]["flags"] == ["scope_partial"]
+       and by[rp(tp2)]["flags"] == ["method_machine"] and summ["counts"].get("scope_partial") == 1
+       and summ["counts"].get("method_machine") == 1 and summ["counts"].get("scope_not_stated") == 2
+       and summ["counts"].get("method_not_stated") == 1 and summ["policy_manual"]["text"] == T.PM_SUMMARY
+       and summ["policy_manual"]["url"] == T.PM_URL, summ)
+    ok("k378f the Policy Manual's words verbatim as read 2026-12-22 (Section E.1's last sentence, footnote 74's "
+       "parenthesis) - never krokai's paraphrase",
+       T.PM_SUMMARY == "A summary of a document prepared by a translator is unacceptable."
+       and T.PM_NOTE_74.endswith("(rejecting public comments requesting extracts or partial translations instead of "
+                                 "full translations).") and T.PM_READ == "2026-12-22"
+       and "a full English language translation" in T.RULE, (T.PM_SUMMARY, T.PM_NOTE_74))
+    md = "\n".join(T.report_md(s["translations"]))
+    ok("k378f REPORT.md «## Translations»: each row's scope and method, the source words once",
+       want1 in md and "%s, %s" % (T.SCOPE_NOT, T.METHOD_NOT) in md and md.count(T.PM_SUMMARY) == 1, md[-1800:])
+    rc, out = run(["check", "--filing", "--dir", root])
+    want = ("3 in translations (of them: 1 stated PARTIAL on its derive line, 1 stated machine-made, no person revised "
+            "it; 8 C.F.R. § 103.2(b)(3); a person reads each)")
+    ok("k378f check --filing: the decision names a stated PARTIAL and a stated machine-made translation, never «not "
+       "stated» (A-3 states nothing); the exit code does not move", rc == 0 and want in out[:2000]
+       and "not stated" not in out[:2000], (rc, out[:2400]))
+    n0, sink = len(lines()), []
+    sha_c1 = l1["certificate_sha256"]
+    rc = E.derive(cfg, tp1, op1, "translation", re_record=True, method="human", apply=True, printer=sink.append)
+    k1 = lines()[-1]
+    ok("k378f derive --re-record, the SAME bytes: scope, what it leaves out and the certificate (its sha256 as recorded) "
+       "kept and said; a statement given anew wins",
+       rc == 0 and [x["event"] for x in lines()[n0:]] == ["delete", "derive"] and k1.get("scope") == "partial"
+       and k1.get("omitted") == "pages 3-4, the stamps" and k1.get("method") == "human"
+       and k1.get("certificate") == rp(cp1) and k1.get("certificate_sha256") == sha_c1
+       and "as its line (line" in "\n".join(sink) and "(the same bytes)" in "\n".join(sink), (rc, sink, k1))
+    with open(cp1, "a", encoding="utf-8") as fh:
+        fh.write("Signed after the fact.\n")
+    n0, sink = len(lines()), []
+    rc = E.derive(cfg, tp1, op1, "translation", re_record=True, apply=True, printer=sink.append)
+    k1b = lines()[-1]
+    row1 = [x for x in E.scan(cfg)["translations"] if x["path"] == rp(tp1)]
+    ok("k378f derive --re-record: a certificate CHANGED since recorded is kept as recorded - never re-hashed, still "
+       "reads changed - and the line says how to record its bytes",
+       rc == 0 and k1b.get("certificate_sha256") == sha_c1 and row1 and row1[0]["certificate_state"] == "changed"
+       and "CHANGED since recorded, kept as recorded" in "\n".join(sink), (rc, sink, k1b, row1))
+    with open(tp1, "a", encoding="utf-8") as fh:
+        fh.write("A corrected line.\n")
+    n0, sink = len(lines()), []
+    rc = E.derive(cfg, tp1, op1, "translation", re_record=True, apply=True, printer=sink.append)
+    k1c = lines()[-1]
+    ok("k378f derive --re-record, OTHER bytes (a corrected translation): no statement and no certificate kept - each "
+       "named; the language kept (the original's)",
+       rc == 0 and not {"scope", "omitted", "method", "certificate"} & set(k1c) and k1c.get("language") == "ru"
+       and "stated scope, method, certificate for OTHER bytes" in "\n".join(sink), (rc, sink, k1c))
+    n0, sink = len(lines()), []
+    rc, out = run(["evidence", "derive", tp3, "--from", op3, "--kind", "translation", "--certificate", "none",
+                   "--re-record", "--apply", "--dir", root])
+    k3 = lines()[-1]
+    ok("k378f derive --re-record --certificate none (the CLI): recorded without the certificate its line named, and said",
+       rc == 0 and "certificate" not in k3 and "certificate_sha256" not in k3
+       and "not kept, as --certificate none asks" in out and len(lines()) == n0 + 2, (rc, out, k3))
+    ok("k378f a value this krokai does not know (a newer krokai's, a hand edit) reads as written - no flag, never one it "
+       "knows",
+       T.made_cell({"scope": "summary", "method": "robot"}) == "scope «summary» (not a value this krokai reads), "
+       "method «robot» (not a value this krokai reads)"
+       and T.flags({"certificate": "c", "certificate_state": "ok", "scope": "summary", "method": "robot"}) == [],
+       T.made_cell({"scope": "summary", "method": "robot"}))
+    probs = E.fold(E.read(root)[0], root)[2]
+    ok("k378f the record folds clean after every route above (no damaged line, no problem)",
+       not E.read(root)[1] and not probs, (E.read(root)[1], probs))
+
+
 def suite_k378c_translations(tmp):
     """K378c (2026-12-18, design K378b D2-D9, D16): translations and the translator's certificate. The certificate's
     record state comes from ONE function (`translations.certificate_state`) that `evidence` and `requests` read; the
@@ -37684,6 +37859,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
         suite_k378e_unlinked(tmp)
+        suite_k378f_scope_method(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

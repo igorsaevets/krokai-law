@@ -782,7 +782,8 @@ def cmd_evidence(a):
                             exhibit=getattr(a, "exhibit", None), language=getattr(a, "language", None))
     if sub == "derive":
         return evidence.derive(cfg, a.path, a.original, a.kind, language=a.language, certificate=a.certificate,
-                               apply=a.apply, certificate_pages=a.certificate_pages, re_record=a.re_record)
+                               apply=a.apply, certificate_pages=a.certificate_pages, re_record=a.re_record,
+                               scope=a.scope, omitted=a.omitted, method=a.method)
     if sub == "delete":
         return evidence.delete(cfg, a.path, a.why, apply=a.apply)
     if sub == "text":                                       # K392: the three lists and the text copies
@@ -2544,12 +2545,21 @@ def build_parser():
     q.add_argument("--kind", required=True, choices=("translation", "ocr", "label", "redaction", "excerpt", "other"))
     q.add_argument("--language", help="translation: the ORIGINAL's language - the one it is translated FROM, e.g. ru; "
                                       "taken from the original's stated language when one was stated (K378d)")
-    q.add_argument("--certificate", metavar="FILE", help="translation: the translator's certificate file")
+    q.add_argument("--certificate", metavar="FILE", help="translation: the translator's certificate file («none» with "
+                                                         "--re-record: record it without the certificate its line named)")
     q.add_argument("--certificate-pages", metavar="PAGES", help="translation: the certificate's pages when it stands "
                    "inside the translation's PDF - N, N-M, N-last or last (required then)")
+    q.add_argument("--scope", choices=("full", "partial"), help="translation: a person's statement of what it covers - "
+                   "full, or partial (then --omitted). Not given: «scope not stated», never read as full (K378f)")
+    q.add_argument("--omitted", metavar="WORDS", help="translation, --scope partial: what it leaves out, in a few words "
+                                                      "(e.g. «pages 3-4, the stamps»)")
+    q.add_argument("--method", choices=("machine", "machine-revised", "human"), help="translation: a person's statement "
+                   "of how it was made - by a machine no person revised, by a machine a person revised, or by a person. "
+                   "Not given: «method not stated», never read as a person's. Who translated is not recorded (K378f)")
     q.add_argument("--re-record", action="store_true", help="the file (or its certificate) is recorded already - a "
                    "translation taken in with `evidence add`, or a derive line to write again: record the removal of "
-                   "its line and then this derive line; the file stays where it is (K378e)")
+                   "its line and then this derive line; the file stays where it is (K378e). The same bytes keep the "
+                   "scope, method and certificate their line stated unless given anew; other bytes keep none (K378f)")
     q.add_argument("--apply", action="store_true", help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_evidence)
     q = bank_common(esub.add_parser(

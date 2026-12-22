@@ -33,7 +33,9 @@ __all__ = ["RULE", "RULE_CITE", "RULE_URL", "RULE_READ", "ACCURACY", "COMPETENCE
            "filing_words", "gate_count", "gate_line", "GATE_DO", "look_lines", "report_md", "summary",
            "TRANSLATION_RULE", "ISO639_URL", "ENGLISH", "NO_WORDS",
            "CODES_HELP", "parse_codes", "stated", "need",
-           "UNLINKED_TITLE", "UNLINKED_NOTE", "unlinked_command", "unlinked_text", "unlinked_words"]
+           "UNLINKED_TITLE", "UNLINKED_NOTE", "unlinked_command", "unlinked_text", "unlinked_words",
+           "PM_CITE", "PM_URL", "PM_READ", "PM_SUMMARY", "PM_NOTE_74", "SCOPES", "METHODS", "SCOPE_NOT", "METHOD_NOT",
+           "made_cell", "made_notes"]
 
 # ------------------------------------------------------------------------------------------------ the rule, verbatim
 # Read at eCFR /current/ 2026-12-17T19:12:36Z (K378 part 1, Python requests, robots.txt allowed); a
@@ -56,6 +58,17 @@ IFR = ("DHS has explored the acceptance of document translations provided by aut
 IFR_CITE = "FR Doc. 2026-16313 (August 11, 2026), preamble"
 IFR_URL = "https://www.govinfo.gov/content/pkg/FR-2026-08-11/html/2026-16313.htm"
 IFR_READ = "2026-12-18"
+# 🔴 K378f (K378b D12): beside a translation a person states PARTIAL - the Policy Manual's own words, re-read
+# 2026-12-22T07:32:58Z with Python requests (robots.txt allowed; 259 721 bytes, sha256 1046dbbf64365838…; the page
+# «Current as of December 18, 2026»): Section E.1's last sentence and its footnote 74's parenthesis, verbatim
+PM_CITE = "USCIS Policy Manual, Volume 1, Part E, Chapter 6, Section E.1 (Document Translations)"
+PM_URL = "https://www.uscis.gov/policy-manual/volume-1-part-e-chapter-6"
+PM_READ = "2026-12-22"
+PM_SUMMARY = "A summary of a document prepared by a translator is unacceptable."
+PM_NOTE_74 = ("“A full translation is necessary for [USCIS] to fully analyze documents submitted.” See Changes in "
+              "Processing Procedures for Certain Applications and Petitions for Immigration Benefits, 59 FR 1455 (Jan. "
+              "11, 1994) (rejecting public comments requesting extracts or partial translations instead of full "
+              "translations).")
 
 FOUND = "found"
 NOT_FOUND = "not found in the words krokai read"
@@ -341,7 +354,16 @@ def flags(t):
             out.append("not_read")
     if t.get("markers"):
         out.append("marker")
-    return out
+    return _with_stated(out, t)
+
+
+def _with_stated(out, t):
+    """K378f (D12): what a person STATED against the rule - a partial translation, a machine one no person revised -
+    goes right after the record facts that gate; «not stated» is no flag (the decision line never names it)."""
+    stated = (["scope_partial"] if (t.get("scope") or "") == "partial" else []) + \
+        (["method_machine"] if (t.get("method") or "") == "machine" else [])
+    n = len([f for f in out if f in GATE])
+    return out[:n] + stated + out[n:]
 
 
 GATE = ("no_certificate", "certificate_changed", "certificate_gone")
@@ -412,6 +434,8 @@ def filing_words(c):
     for k, w in (("no_certificate", "%d with no certificate file recorded"),
                  ("certificate_changed", "%d whose certificate file changed since it was recorded"),
                  ("certificate_gone", "%d whose certificate file is gone"),
+                 ("scope_partial", "%d stated PARTIAL on its derive line"),                       # K378f (D12)
+                 ("method_machine", "%d stated machine-made, no person revised it"),
                  ("accuracy_not_found", "%%d whose certificate's words krokai did not find - «%s»" % ACCURACY),
                  ("competence_not_found", "%%d whose certificate's words krokai did not find - «%s»" % COMPETENCE),
                  ("not_read", "%d whose certificate krokai could not read - a person reads it"),
@@ -466,19 +490,25 @@ def look_lines(t):
 def summary(rows, quotations=None):
     """result.json «translations» (schema krokai-translations/1, K378b D7): counts + one row per recorded translation -
     translation, original, language, certificate, its file state and pages, statements, markers, flags, and the result
-    rows (indexes) whose filing pass rests on it."""
+    rows (indexes) whose filing pass rests on it. K378f (D12): the scope / omitted / method a person stated on the derive
+    line - «» when nobody did (never read as full or human), counted as «scope_not_stated» / «method_not_stated»."""
     quotations = quotations or {}
     out = {"schema": "krokai-translations/1", "rule": {"cite": RULE_CITE, "text": RULE, "url": RULE_URL,
                                                       "read": RULE_READ},
+           "policy_manual": {"cite": PM_CITE, "text": PM_SUMMARY, "footnote_74": PM_NOTE_74, "url": PM_URL,
+                             "read": PM_READ},
            "translations": [], "counts": {}}
     for t in rows or ():
         fl = flags(t)
-        for f in fl:
+        for f in fl + [k for k, v in (("scope_not_stated", t.get("scope")), ("method_not_stated", t.get("method")))
+                       if not v]:
             out["counts"][f] = out["counts"].get(f, 0) + 1
         out["translations"].append({"translation": t.get("path"), "original": t.get("original"),
                                     "language": t.get("language") or "", "certificate": t.get("certificate") or "",
                                     "certificate_state": t.get("certificate_state") or "",
                                     "certificate_pages": t.get("certificate_pages") or "",
+                                    "scope": t.get("scope") or "", "omitted": t.get("omitted") or "",
+                                    "method": t.get("method") or "",
                                     "statements": t.get("statements") or {}, "markers": t.get("markers") or [],
                                     "flags": fl, "quotations": sorted(quotations.get(t.get("path"), ()))})
     out["counts"]["recorded"] = len(out["translations"])
@@ -491,15 +521,72 @@ def report_md(rows, passed=None):
         return []
     md = ["## Translations", "", "%s (%s, read %s): «%s»" % (RULE_CITE, RULE_URL, RULE_READ, RULE), "",
           "krokai reads whether the certificate is recorded with its bytes and whether the rule's two statements stand "
-          "in its own words - never whether a translation is right.", ""]
+          "in its own words - never whether a translation is right. Its scope and method are what a person stated on "
+          "its derive line - «not stated» until one does.", ""]
     if passed:
         md += ["Under filing, the passes in translations%s." % (filing_words(passed) or ": nothing to name"), ""]
     for t in rows:
-        md.append("- %s -> %s (language %s; %s)" % (t.get("original"), t.get("path"), t.get("language") or "not stated",
-                                                    cert_cell(t)))
+        md.append("- %s -> %s (language %s; %s; %s)" % (t.get("original"), t.get("path"),
+                                                        t.get("language") or "not stated", made_cell(t), cert_cell(t)))
+    for n in made_notes(rows):                                                  # K378f (D12): the source words, once
+        md += ["", n[:1].upper() + n[1:]]
     if any(set(flags(t)) & set(GATE) for t in rows):
         md += ["", "What to do: " + GATE_DO + "."]
     return md + [""]
+
+
+# ------------------------------------------------------------- D12: scope and method - a person's statements (K378f)
+# 🔴 K378f (K378b D12, 2026-12-22). A translation's record said what it was made from and which certificate names it -
+# never whether it is complete, nor whether a machine made it: 8 C.F.R. § 103.2(b)(3) asks for «a full English language
+# translation», and the Policy Manual calls a translator's summary unacceptable (PM_SUMMARY). A person now STATES both
+# on the derive line - `--scope full | partial` (`--omitted <words>`: what a partial one leaves out) and `--method
+# machine | machine-revised | human` - new OPTIONAL fields on the known `derive` event (K378b V3: an older krokai reads
+# them; measured on 0.34.0). Unstated, each reads «not stated» on every surface - never «full», never «by a person»:
+# silence is not completeness (EM3, O7-11; O6-2's «full by default» refused). No «summary» value (O7-2): a summary is no
+# translation. Who translated is NOT recorded - neither a name nor a role (GL6; CX2, GK2, MI2, LG2, O7-2 refused): it
+# invites a bar the rule does not hold. The filing decision names what a person STATED against the rule (`flags`:
+# a partial translation, a machine one no person revised); «not stated» stays on `evidence`, REPORT.md and result.json,
+# never in the decision line - the certificate's «complete and accurate» (D3) is the rule's own statement of
+# completeness, and a line on every translation recorded before these fields existed would push an agent to state
+# «full» in bulk to make it go (D16). A statement is the derive line's - its `by` and `at` are the person's.
+SCOPES = ("full", "partial")
+METHODS = ("machine", "machine-revised", "human")
+SCOPE_WORDS = {"full": "scope stated full", "partial": "scope stated PARTIAL"}
+METHOD_WORDS = {"machine": "stated machine-made, no person revised it",
+                "machine-revised": "stated machine-made, revised by a person", "human": "stated made by a person"}
+SCOPE_NOT = "scope not stated"
+METHOD_NOT = "method not stated"
+
+
+def made_cell(t):
+    """`evidence` TRANSLATIONS, REPORT.md and `derive`'s own line: the scope and method a person stated on the derive
+    line `t` (a scan row or the line itself) - «not stated» when nobody did; a value this krokai does not know (a newer
+    krokai's, a hand edit) shown as written, never read as one it knows."""
+    sc, om, me = (str(t.get(k) or "").strip() for k in ("scope", "omitted", "method"))
+    if not sc:
+        s = SCOPE_NOT
+    elif sc in SCOPE_WORDS:
+        s = SCOPE_WORDS[sc]
+        if sc == "partial":
+            s += (" - leaves out «%s»" % _cut(om)) if om else " - what it leaves out not stated"
+    else:
+        s = "scope «%s» (not a value this krokai reads)" % _cut(sc)
+    m = METHOD_WORDS.get(me) or (("method «%s» (not a value this krokai reads)" % _cut(me)) if me else METHOD_NOT)
+    return "%s, %s" % (s, m)
+
+
+def made_notes(rows):
+    """The source words, ONCE under a list that holds a translation stated partial (the rule and the Policy Manual's
+    Section E.1 with its footnote 74) or machine-made with no person's revision (the IFR's preamble)."""
+    rows = list(rows or ())
+    out = []
+    if any(str(t.get("scope") or "").strip() == "partial" for t in rows):
+        out.append("a translation stated PARTIAL: %s asks for «a full English language translation»; %s (%s, read %s): "
+                   "«%s» Its footnote 74: «%s»" % (RULE_CITE, PM_CITE, PM_URL, PM_READ, PM_SUMMARY, PM_NOTE_74))
+    if any(str(t.get("method") or "").strip() == "machine" for t in rows):
+        out.append("a translation stated machine-made with no person's revision: %s (%s): «%s» - whether it meets %s is "
+                   "the attorney's reading of what the translator certified" % (IFR_CITE, IFR_URL, IFR, RULE_CITE))
+    return out
 
 
 # ------------------------------------------------------------------------------------ D10: the language of a document

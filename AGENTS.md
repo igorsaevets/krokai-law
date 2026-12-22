@@ -167,7 +167,12 @@ evidence add <file|folder> --origin client|third-party|agent|unknown [--received
                            file is found by its bytes and
                            recorded as moved. `evidence derive <file> --from <original>
                            --kind translation --language ru --certificate <file>` names
-                           the original's sha256; `evidence delete <file> --why ...` says
+                           the original's sha256 (--certificate-pages N: a certificate
+                           inside the translation's PDF; --scope full|partial with
+                           --omitted <words>, --method machine|machine-revised|human: a
+                           person's statements - «not stated» until given, never read
+                           as full; --re-record: a file recorded already, its line taken
+                           back, the file stays); `evidence delete <file> --why ...` says
                            why a file left (krokai never deletes one). Dry-run; --apply
 evidence text [--build]    the client's documents as krokai reads their text: picture
                            pages and image files; a page whose OCR layer reads as Latin

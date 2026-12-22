@@ -555,7 +555,10 @@ def scan(cfg, full=False):
             row = {"path": e["path"], "original": live[ks[0]]["path"] if ks else e.get("of_path"),
                    "language": e.get("language") or "", "certificate": cert or "", "line": e["_first"],
                    # K378d (D10): what a person stated of the original - a derive line of another language is named
-                   "original_language": ",".join(T.stated(live[ks[0]])[0]) if ks else ""}
+                   "original_language": ",".join(T.stated(live[ks[0]])[0]) if ks else "",
+                   # K378f (D12): what a person stated of the translation itself - «» = not stated, never «full»
+                   "scope": str(e.get("scope") or "").strip(), "omitted": str(e.get("omitted") or "").strip(),
+                   "method": str(e.get("method") or "").strip()}
             row.update(got)
             if cert:
                 ck = _key(cert, root)
@@ -825,15 +828,17 @@ def status(cfg, as_json=False, printer=print):
             say(ln)
     if s["translations"]:
         say("TRANSLATIONS - %d:" % len(s["translations"]))
-        from .translations import cert_cell
+        from .translations import cert_cell, made_cell, made_notes
         for t in s["translations"][:CAP]:
             ol = t.get("original_language") or ""              # K378d (D10): the original's stated language
             other = (set(t["language"].lower().split(",")) - set(ol.split(","))) if ol and t["language"] else ()
-            say("   %s -> %s (language %s%s; %s)" % (t["original"], t["path"], t["language"] or "not stated",
-                                                     " - the original's language is stated as %s" % ol if other else "",
-                                                     cert_cell(t)))
+            say("   %s -> %s (language %s%s; %s; %s)" % (t["original"], t["path"], t["language"] or "not stated",
+                                                         " - the original's language is stated as %s" % ol if other
+                                                         else "", made_cell(t), cert_cell(t)))
         for ln in _more(s["translations"]):
             say(ln)
+        for n in made_notes(s["translations"]):                 # K378f (D12): the source words, once per list
+            say("   " + n)
     if s.get("captures"):
         say("CAPTURED web pages - %d (`krokai capture`: the address and the moment it was read; a page may have "
             "changed since):" % len(s["captures"]))
@@ -1188,7 +1193,7 @@ def _live_at(cfg, path):
 
 
 def derive(cfg, path, original, kind, language=None, certificate=None, apply=False, printer=print,
-           certificate_pages=None, re_record=False):
+           certificate_pages=None, re_record=False, scope=None, omitted=None, method=None):
     """`krokai evidence derive`: record a file made from a recorded one - it names the original's sha256 as the record
     holds it. A translation records the original's language and the translator's certificate file (K378 reads them).
     🔴 K378c (D5): a certificate that stands INSIDE the translation (the same PDF) is recorded with its pages,
@@ -1199,12 +1204,39 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     reads the record as it is (a new event type would read as damaged there); the file stays where it is. Before K378e
     the route was «move the file out, `delete`, put it back, `derive`», since `delete` refuses a file still on disk. An
     ORIGINAL whose bytes changed is never re-recorded (that would hide the change); a certificate taken in as an
-    original is taken back the same way, never left counted as one."""
+    original is taken back the same way, never left counted as one.
+    🔴 K378f (K378b D12): a translation's `scope` (full / partial, with `omitted` - what a partial one leaves out) and
+    `method` (machine / machine-revised / human) - a person's statements, new OPTIONAL fields on the known event, written
+    only when given: unstated, each reads «not stated», never «full» or «by a person» (`translations.made_cell`). Who
+    translated is never recorded. `re_record` of the SAME bytes from the same original keeps what its line stated - the
+    scope, the method and the certificate (its sha256 AS RECORDED: a certificate file changed since then still reads
+    changed) - unless given anew; of OTHER bytes (a corrected translation) it keeps none of them and says so: a statement
+    and a certificate are about the bytes they were made for. `certificate="none"` records it without the certificate its
+    line named."""
     root = cfg.root
     dirs = [cfg.abs(d) for d in cfg["exhibits"]]
     if kind not in KINDS:
         printer("🔴 --kind is one of %s" % ", ".join(KINDS))
         return 2
+    drop_cert = isinstance(certificate, str) and certificate.strip().lower() == "none"     # K378f: «--certificate none»
+    if drop_cert:
+        if certificate_pages is not None:
+            printer("🔴 --certificate none records no certificate - --certificate-pages names pages of one")
+            return 2
+        certificate = None
+    omitted = " ".join(str(omitted).split()) if omitted else None
+    if kind == "translation":
+        from .translations import SCOPES, METHODS, PM_CITE, RULE_CITE
+        if scope is not None and scope not in SCOPES:
+            printer("🔴 --scope is a person's statement of what the translation covers: %s (%s asks for a full "
+                    "translation; %s: a translator's summary is unacceptable)" % (" or ".join(SCOPES), RULE_CITE, PM_CITE))
+            return 2
+        if method is not None and method not in METHODS:
+            printer("🔴 --method is a person's statement of how the translation was made: %s" % ", ".join(METHODS))
+            return 2
+        if omitted and scope != "partial":
+            printer("🔴 --omitted names what a PARTIAL translation leaves out: give --scope partial with it")
+            return 2
     codes = None
     if kind == "translation" and (language or "").strip():
         # K378d (D10): the codes `evidence add --language` takes; «en» is a translation's OWN language - an agent
@@ -1218,8 +1250,9 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
             printer("🔴 --language is the ORIGINAL's language - the one the translation is FROM; «%s» is not one a "
                     "translation into English is made from" % codes[0])
             return 2
-    if kind != "translation" and (language or certificate or certificate_pages):
-        printer("🔴 --language and --certificate belong to --kind translation")
+    if kind != "translation" and (language or certificate or certificate_pages or drop_cert or scope or omitted
+                                  or method):
+        printer("🔴 --language, --certificate, --scope, --omitted and --method belong to --kind translation")
         return 2
     pages = None
     if certificate_pages is not None:
@@ -1296,6 +1329,37 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
             printer("🟡 the original's language is stated as %s (line %d), this translation says %s - a person reads "
                     "which is right; both stay as written" % (",".join(ocodes), oline, ",".join(codes)))
         language = ",".join(codes)
+    kept = {}                                                   # K378f: the certificate fields a re-record keeps
+    if (kind == "translation" and re_record and mine is not None and mine["event"] == "derive"
+            and mine.get("kind") == "translation" and mine.get("of") == orig["sha256"]):
+        # 🔴 K378f (D12): a statement and a certificate are about the bytes they were made for - kept from the line
+        # only for the SAME bytes, unless given anew; the certificate's sha256 as recorded (never re-hashed here)
+        same = sha256_file(p) == mine["sha256"]
+        had = [w for w, k in (("scope", "scope"), ("method", "method"), ("certificate", "certificate")) if mine.get(k)]
+        if same:
+            took = []
+            if scope is None and omitted is None and mine.get("scope"):
+                scope, omitted = str(mine["scope"]), (str(mine.get("omitted") or "") or None)
+                took.append("scope %s" % scope)
+            if method is None and mine.get("method"):
+                method = str(mine["method"])
+                took.append("method %s" % method)
+            if certificate is None and not drop_cert and mine.get("certificate"):
+                kept = {k: mine[k] for k in ("certificate", "certificate_sha256", "certificate_pages") if mine.get(k)}
+                from .translations import certificate_state
+                cst = certificate_state(mine, root)
+                took.append("certificate %s%s" % (mine["certificate"], "" if cst == "ok" else
+                                                   " - %s since recorded, kept as recorded: give --certificate %s to "
+                                                   "record its bytes now" % ({"changed": "CHANGED", "missing": "GONE"}
+                                                                             .get(cst, cst), mine["certificate"])))
+            if drop_cert and mine.get("certificate"):
+                printer("   certificate: none - its line's certificate %s not kept, as --certificate none asks"
+                        % mine["certificate"])
+            if took:
+                printer("   %s - as its line (line %d) recorded (the same bytes)" % ("; ".join(took), mine["_first"]))
+        elif had:
+            printer("🟡 its line (line %d) stated %s for OTHER bytes - the translation changed since: not kept; state "
+                    "them again for this translation" % (mine["_first"], ", ".join(had)))
     if certificate:
         cp = os.path.abspath(certificate)
         is_pdf = cp.lower().endswith(".pdf")
@@ -1338,6 +1402,12 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
         ev["certificate_sha256"] = sha256_file(os.path.abspath(certificate))
         if pages:
             ev["certificate_pages"] = pages
+    elif kept:
+        ev.update(kept)                                         # K378f: as its line recorded them
+        pages = kept.get("certificate_pages")
+    for k, v in (("scope", scope), ("omitted", omitted), ("method", method)):
+        if v:
+            ev[k] = v                                           # K378f (D12): written only when stated
     new = []
     for e, why in dels:                                         # K378e: the lines `re_record` takes back, first
         why = why or "re-recorded as a %s of %s (the derive line after this one); the file stays" % (kind, orig["path"])
@@ -1346,10 +1416,12 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
         printer("   %s - its line (line %d, %s) %s back: %s" % (e["path"], e["_first"], "an original" if e["event"] ==
                                                                "add" else e.get("kind") or "derived",
                                                                "taken" if apply else "would be taken", why))
+    if kind == "translation":
+        from .translations import made_cell
     printer("   %s - %s of %s (sha256 %s…)%s" % (ev["path"], kind, orig["path"], _short(orig["sha256"]),
-                                                 " · language %s · certificate %s%s" % (ev["language"], ev.get(
+                                                 " · language %s · certificate %s%s · %s" % (ev["language"], ev.get(
                                                      "certificate") or "none recorded", " pages %s" % pages if pages
-                                                     else "") if kind == "translation" else ""))
+                                                     else "", made_cell(ev)) if kind == "translation" else ""))
     return _finish(root, new + [ev], 0, apply, printer)
 
 

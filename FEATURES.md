@@ -1343,6 +1343,11 @@ the matter and «/» between folders (the convention of the BagIt payload manife
   original carries - `evidence`, `evidence text` and `requests` name it in the same words with the command that
   records it as derived (`evidence derive --re-record`: its line taken back by a `delete` line, the file stays; an
   older krokai reads both lines); the filing decision keeps counting it as an original and says why beside the count.
+- A translation's scope and method (K378f): a person states them on the derive line (`--scope full|partial`, `--omitted
+  <words>`, `--method machine|machine-revised|human`); unstated, each reads «not stated» - never «full» or «by a
+  person». `evidence`, REPORT.md and result.json show them; the filing decision names a stated partial or unrevised
+  machine translation (the exit code unchanged); a partial one carries the Policy Manual's sentence on summaries.
+  Who translated is not recorded.
 - A document's language (K378d): a person states it at intake (`evidence add --language es`; `ru,en`; `zxx` for no words);
   any code but `en` asks for a translation on `evidence text` and `requests`; `en` on mostly non-Latin letters is
   named, never closes it; the unstated originals are counted per folder (`evidence`, `close` / `next` 🟡).

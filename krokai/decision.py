@@ -682,8 +682,8 @@ def _row_tr(files, tr_of):
     if not sets:
         return []
     common = set.intersection(*sets)
-    order = ["no_certificate", "certificate_changed", "certificate_gone", "accuracy_not_found", "competence_not_found",
-             "not_read", "marker"]
+    order = ["no_certificate", "certificate_changed", "certificate_gone", "scope_partial", "method_machine",   # K378f
+             "accuracy_not_found", "competence_not_found", "not_read", "marker"]
     return [k for k in order if k in common]
 
 
