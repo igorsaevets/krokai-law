@@ -253,9 +253,16 @@ def build(cfg, cid=None, folder=None):
              "questionnaire": public(qn), "requests": public(rq), "workspace": public(ws)}
     if why:                                                  # K380e3: named only when it could not be read
         reads["letters_register"] = {"problem": why}
-    return {"generated_by": SENTINEL, "krokai": __version__, "schema": SCHEMA, "reference": REFERENCE,
-            "category": c, "title": cat.get("title") or c, "category_from": where, "presence": S.PRESENCE,
-            "reads": reads, "rows": rows}, None, 0
+    out = {"generated_by": SENTINEL, "krokai": __version__, "schema": SCHEMA, "reference": REFERENCE,
+           "category": c, "title": cat.get("title") or c, "category_from": where, "presence": S.PRESENCE,
+           "reads": reads, "rows": rows}
+    from . import request_list as R
+    from . import seen
+    homes = R.category_homes(cfg, folder)                    # K405c2 (D9): only when the homes disagree
+    line = seen.category_line(homes)
+    if line:
+        out["category_homes"] = dict(homes, line=line)
+    return out, None, 0
 
 
 # ============================================================================================ the printout
@@ -373,6 +380,8 @@ def render(m):
     address (the prongs)."""
     out = ["krokai petition map · %s (%s) · the category from %s" % (m["title"], m["category"], m["category_from"]),
            m["presence"], _reads_line(m)]
+    if (m.get("category_homes") or {}).get("line"):              # K405c2 (D9)
+        out.insert(1, m["category_homes"]["line"])
     rows = m["rows"]
     group = None
     k = 0
@@ -492,6 +501,10 @@ TOP = (
     ("category_from", "string", True, "where the category came from: --category, the petition workspace, the "
                                       "questionnaire or the request list"),
     ("presence", "string", True, "what the map is: presence, never adequacy - the attorney decides"),
+    ("category_homes", "object", False, "K405c2: present only when the matter's homes of its category disagree - the "
+                                        "attorney's questionnaire answer, the workspace, the questionnaire's and the "
+                                        "request list's headers: {builds_with, from, homes: [{home, value, file, ...}], "
+                                        "line}; a person decides which stands, krokai changes none"),
     ("reads", "object", True, "what was read: the fact bank, the questionnaire, the request list and the petition "
                               "workspace - each with whether it exists and whether it was read for this category"),
     ("rows", "array", True, "one row per id of the category, in `criteria.ids`'s order - never a score, a «met» or "

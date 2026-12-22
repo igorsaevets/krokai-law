@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import os
 
-__all__ = ["Config", "find_config", "load", "DEFAULTS", "TEMPLATE"]
+__all__ = ["Config", "find_config", "load", "DEFAULTS", "TEMPLATE", "CHECK_SETTINGS", "check_values", "setting_text"]
 
 CONFIG_NAME = "casefile.json"
 
@@ -64,6 +64,72 @@ DEFAULTS = {
     "guard_watch": ["case", "guides"],
     "guard_ignore": ["research", "archive", "_archive", ".claude", "answers"],
 }
+
+# 🔴 K405c2 (design K405b D11; measured on main 3265aad, K405 part 1, route R2): casefile.json «min_quote_length» raised
+# to 200 turned «1 to fix» into «1 not checked», and no output said which setting had moved - the check record kept ONE
+# sha256 of all settings, which can say «changed» but never «which». These are the settings that decide WHAT `check`
+# compares (which documents, which quotations, against which law and evidence, which citations it reads) and which
+# decision its exit code reads; `check` keeps their values in result.json and names each one that differs from the last
+# check AND from krokai's default - seen, never a verdict, never an exit code. A setting outside this list (the
+# language, the cache, the gate's names, the hook's folders) changes no comparison.
+CHECK_SETTINGS = (
+    ("decision_profile", "which decision the exit code of `check` and `close` reads"),
+    ("min_quote_length", "quotations shorter than it are not compared"),
+    ("drop_cyrillic_quotes", "quotations in Cyrillic are not compared"),
+    ("drafts", "the folders read as tiers A, B and C - only tiers A+B are filed"),
+    ("skip_dirs", "folders no part of `check` reads"),
+    ("sources", "the folders of law the quotations are compared with"),
+    ("keep_sources", "files kept as law although a rule would leave them out as notes"),
+    ("exhibits", "the folders of evidence an evidence quotation is asked of"),
+    ("citation_packs", "the bodies of law whose citations `check` reads"),
+)
+
+
+def _folder(p):
+    p = str(p).replace("\\", "/").strip()
+    while p.startswith("./"):
+        p = p[2:]
+    return p.rstrip("/") or p
+
+
+def check_values(data):
+    """{setting: value} for CHECK_SETTINGS in `data` (casefile.json merged with DEFAULTS), each in one form so that a
+    rewrite which changes nothing reads equal: a list sorted, «./» and a trailing «/» dropped; «drafts» as
+    «<tier>:<folder>» (a tier's label is a name, not a folder). Never raises - a value krokai cannot read is kept as
+    its text."""
+    out = {}
+    for k, _what in CHECK_SETTINGS:
+        v = (data or {}).get(k, DEFAULTS.get(k))
+        try:
+            if k == "drafts":
+                v = sorted("%s:%s" % (str(d.get("tier", "?")), _folder(d.get("path", ""))) for d in v or ()
+                           if isinstance(d, dict))
+            elif k == "drop_cyrillic_quotes":
+                v = bool(v)
+            elif k == "min_quote_length":
+                v = int(v)
+            elif k == "decision_profile":
+                v = str(v)
+            elif isinstance(v, (list, tuple)):
+                v = sorted({_folder(x) if k != "citation_packs" else str(x) for x in v if x is not None})
+            elif isinstance(v, str):
+                v = [_folder(v)]
+            else:
+                v = [] if v is None else str(v)
+        except (TypeError, ValueError, AttributeError):
+            v = str(v)
+        out[k] = v
+    return out
+
+
+def setting_text(v):
+    """A value of `check_values` as a line prints it: a list joined (or «none»), true / false, a number."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (list, tuple)):
+        return ", ".join(str(x) for x in v) or "none"
+    return str(v)
+
 
 TEMPLATE = {
     "_doc": "Configuration for the krokai legal-citation toolkit. Paths are relative to this file.",

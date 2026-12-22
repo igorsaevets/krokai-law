@@ -21,6 +21,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   the count and no longer prints ALL CLEAR. Every later check names it again until the words are quoted again,
   corrected or taken out; a run on part of the matter, or one that stops, carries it. A list to read - no exit code
   moves, krokai does not judge the sentence, and no record or flag clears it.
+- The matter's category, everywhere it is written: the attorney's answer to the questionnaire's «matter-category»
+  (with its «by:» and who spoke), the petition workspace, the questionnaire's and the request list's headers. When
+  two disagree, or the answer reads «not decided» beside a workspace, one line names each and what krokai builds with -
+  `petition status` (first), `petition init`, `petition map` (and `--json` «category_homes»), `requests`, `close` /
+  `next` [11] (or [13] with no workspace), REPORT.md «Decision register» and result.json. krokai chooses and changes
+  none of them; no command is refused, no exit code moves.
+- `check` names a setting that decides what it compares (the quotation floor, the Cyrillic switch, the tier, law,
+  exhibit and skipped folders, the citation packs, the decision profile) when it differs from the last check and from
+  krokai's default - «min_quote_length 200 (the last check: 45; krokai's default: 45)» - in its decision block,
+  REPORT.md, result.json `decision_register` «seen» «settings» (every value, kept for the next check) and `close` [9].
+  `close` [9]'s «the settings changed» now says which one moved. A list to read; no exit code moves.
 - The client questionnaire asks about the people who may write letters (intake kit revision 7, the «letter-writer»
   block): the name as their own papers write it, position, organization, how the client knows them, how they know
   the work, and whether they worked, published or were funded together - facts, never a judgement of the writer.

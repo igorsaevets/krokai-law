@@ -549,6 +549,7 @@ def close_steps(cfg, filing=False, pr=print):
     # K401: with no workspace the step now says so in one line - `next` lists every step, and a step that prints
     # nothing cannot be shown (K398 fixed the same silence for [6]).
     S.begin(11)
+    got = None
     try:
         from .criteria import close_lines
         kinds = []                                  # K416: who the step's own lines name (`criteria.close_lines`)
@@ -660,6 +661,17 @@ def close_steps(cfg, filing=False, pr=print):
         S("\n[13] questionnaire: could not be read (%s)  %s" % (type(exc).__name__, "🔴" if filing else "🟡"))
         if filing:
             S.gate()
+    if got is None:
+        # K405c2 (D9): with no petition workspace [11] says nothing of the category; the questionnaire's answer and the
+        # headers are compared here - one 🟡 line when they disagree, never a gate
+        try:
+            from .request_list import category_line
+            cl = category_line(cfg)
+            if cl:
+                S("      " + cl)
+                S.who(list(S.steps[-1]["who"] or ("client", "attorney")) + ["attorney"])
+        except Exception:                                             # noqa: BLE001 - a view never costs the step
+            pass
 
     # [14] K401: the document request list (`krokai requests`, K390b2) - each line's own «blocks_filing» (a document
     # neither received nor closed by a word), a line or a link to fix. [13]'s rule: gated under filing, named under the

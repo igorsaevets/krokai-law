@@ -422,6 +422,15 @@ def cmd_check(a):
     res["decision_register"] = {"seen": vanished.seen(
         before, res, this_check=vanished.rel_of(out, cfg.root),
         partial=bool(a.only) or not set("ABCD") <= set((a.tiers or "ABCD").upper()))}
+    # 🔴 K405c2 (design K405b D9, D11): the settings that decide what `check` compares, named when one moved since the
+    # last check and from krokai's default; the category's homes side by side - seen, never in the exit code
+    from . import seen
+    from .request_list import category_homes
+    res["decision_register"]["seen"]["settings"] = seen.settings(before, cfg)
+    try:
+        res["decision_register"]["seen"]["category"] = category_homes(cfg)
+    except Exception as exc:                                          # noqa: BLE001 - a view never costs the check
+        res["decision_register"]["seen"]["category"] = {"problem": "%s: %s" % (type(exc).__name__, exc)}
     # 🔴 K351: the decision, what to do about each count and the advisory index FIRST - inside the first ~2 000
     # characters, the one part of a long output every harness shows - then the details, then the same block LAST, where
     # an agent reading the output through `tail` meets it (K346: the field study's agent read it through `tail`). The

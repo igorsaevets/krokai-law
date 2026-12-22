@@ -41,7 +41,7 @@ import os
 from .extract import _alnum_projection, _occurrences
 from .verdicts import CLEAN
 
-__all__ = ["RED", "HEAD", "HOW", "previous", "seen", "empty", "count", "rel_of", "console_lines", "report_md"]
+__all__ = ["RED", "HEAD", "HOW", "previous", "seen", "empty", "count", "rel_of", "console_lines", "report_body"]
 
 RED = ("to_fix", "not_checked")
 HEAD = "Decision register"      # REPORT.md's section, right after «Decision» (design D14)
@@ -242,19 +242,14 @@ def console_lines(reg):
     return out
 
 
-def report_md(reg):
-    """REPORT.md's «Decision register» (design D14, the part krokai SAW), right after «Decision»; [] when there is
-    nothing to say - a matter with no earlier red reads as before."""
-    s = (reg or {}).get("seen") if isinstance(reg, dict) else None
+def report_body(s):
+    """REPORT.md's «Decision register» subsections for D10 (`seen.report_md` writes the section's head): why nothing
+    was compared, the vanished reds, the candidates not looked for; [] when there is nothing to say."""
     if not isinstance(s, dict):
         return []
     v = [x for x in s.get("vanished") or () if isinstance(x, dict)]
     pend = [x for x in s.get("pending") or () if isinstance(x, dict)]
-    if not (v or pend or s.get("problem")):
-        return []
-    md = ["## %s" % HEAD, "",
-          "What krokai saw comparing this check with the one before it%s. No line here changes the decision or the "
-          "exit code above." % (" (`%s`)" % s["compared_with"] if s.get("compared_with") else ""), ""]
+    md = []
     if s.get("problem"):
         md += ["🟡 Not compared: %s - a quotation an earlier check flagged is not looked for in this run." % s["problem"],
                ""]

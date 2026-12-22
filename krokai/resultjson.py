@@ -265,6 +265,43 @@ SEEN = (
                                 "carries each until the words are quoted again or gone"),
     ("pending", "array", True, "candidates this run did not look for - it read part of the matter (--only / --tiers) "
                                "or could not read the document where they stood; carried as they were"),
+    ("settings", "object", False, "K405c2: the settings that decide what `check` compares - «values» (this run's, kept "
+                                  "so the next check compares) and «changed» (each one that differs from the last "
+                                  "check's AND from krokai's default)"),
+    ("category", ["object", "null"], False, "K405c2: every place the matter names its category - «homes» (the "
+                                            "attorney's questionnaire answer, the petition workspace, the "
+                                            "questionnaire's and the request list's headers) and what krokai builds "
+                                            "with («builds_with», «from»); REPORT.md names them when two disagree"),
+)
+SETTINGS_SEEN = (
+    ("values", "object", True, "{setting: value} - the lists sorted, «drafts» as «<tier>:<folder>»"),
+    ("changed", "array", True, "the settings named: changed since the last check and unlike krokai's default"),
+)
+SETTING_ITEM = (
+    ("setting", "string", True, "the casefile.json key"),
+    ("value", ["string", "integer", "boolean", "array"], True, "its value in this run"),
+    ("last", ["string", "integer", "boolean", "array"], True, "its value in the last check"),
+    ("default", ["string", "integer", "boolean", "array", "null"], True, "krokai's default"),
+    ("what", "string", True, "what the setting decides"),
+)
+CATEGORY_SEEN = (
+    ("builds_with", ["string", "null"], False, "the category krokai builds with - the first home of the workspace, the "
+                                               "questionnaire's header, the request list's header"),
+    ("from", ["string", "null"], False, "which home that is: workspace, questionnaire or requests"),
+    ("homes", "array", False, "each place the category is written"),
+    ("problem", "string", False, "why the homes could not be read"),
+)
+HOME = (
+    ("home", "string", True, "answer (the questionnaire's «matter-category»), workspace, questionnaire (its header) "
+                             "or requests (the request list's header)"),
+    ("value", ["string", "null"], True, "the category id; for the answer null unless its words are one"),
+    ("file", "string", True, "the file, relative to the matter"),
+    ("state", "string", False, "the answer only: «id», «undecided» («not decided») or «other»"),
+    ("words", "string", False, "the answer only: its words"),
+    ("line", "integer", False, "the answer only: its line"),
+    ("by", "array", False, "the answer only: the sessions its «by:» names"),
+    ("spoke", "array", False, "the answer only: who spoke in those sessions"),
+    ("typed", "array", False, "the answer only: who typed"),
 )
 VANISHED = (
     ("quote", "string", True, "the words, as the earlier row gave them"),
@@ -310,8 +347,11 @@ def json_schema():
         "rows": {"items": _obj(TO_DO_ROW)}, "counts": {"enum": ["to_fix", "not_checked", "not_read"]}})
     prof = _obj(PROFILE, "one profile's decision")
     item_ = _obj(VANISHED, "a quotation an earlier check counted red")
-    seen_ = _obj(SEEN, "what krokai saw comparing this check with the last one (K405c)",
-                 {"vanished": {"items": item_}, "pending": {"items": item_}})
+    seen_ = _obj(SEEN, "what krokai saw comparing this check with the last one (K405c, K405c2)",
+                 {"vanished": {"items": item_}, "pending": {"items": item_},
+                  "settings": _obj(SETTINGS_SEEN, None, {"changed": {"items": _obj(SETTING_ITEM)}}),
+                  "category": dict(_obj(CATEGORY_SEEN, None, {"homes": {"items": _obj(HOME)}}),
+                                   type=["object", "null"])})
     top = _obj(TOP, None, {
         "decision_register": {"properties": {"seen": seen_}, "required": ["seen"]},
         "schema": {"const": SCHEMA},

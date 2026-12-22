@@ -361,6 +361,7 @@ def init(cfg, cid, printer=print):
             return 1
         if have == cid:
             printer("The workspace already argues %s - nothing changed." % cid)
+            _category_homes(cfg, printer)
             _filing_profile(cfg, printer, set_it=False)     # K398: named, never rewritten - «nothing changed» holds
             return 0
         sp.m["category"], sp.m["category_read_on"] = cid, (cat.get("read") or {}).get("on")
@@ -382,6 +383,7 @@ def init(cfg, cid, printer=print):
         sp.save()
         printer("%s written: %s · %s; the letter will be %s (krokai petition assemble writes it)."
                 % (W._rel(sp.mp, cfg.root), cid, cat["title"], letter))
+    _category_homes(cfg, printer)
     printer("Every criterion is a candidate until a section argues it:")
     for i, _g, lab, _a in known:
         printer("   %-24s %s" % (i, lab))
@@ -389,6 +391,17 @@ def init(cfg, cid, printer=print):
     printer("Next: krokai petition choose <criterion> --evidence <exhibit or fact ids> - a section only for a "
             "criterion with evidence the matter holds; krokai petition status - what is argued and what is missing.")
     return 0
+
+
+def _category_homes(cfg, printer, indent=""):
+    """K405c2 (design K405b D9): when the matter's homes of its category disagree - the attorney's questionnaire answer,
+    the workspace, the questionnaire's and the request list's headers - one 🟡 line names each; nothing is refused
+    (X11) and nothing changed. Returns the line (or None)."""
+    from .request_list import category_line
+    cl = category_line(cfg)
+    if cl:
+        printer(indent + cl)
+    return cl
 
 
 # 🔴 K398 (2026-12-16, both Fable reviewers of K397: f52 item 8, f5 section 3): `init` writes «decision_profile»
@@ -623,6 +636,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
     bank, ev, argued = _bank(cfg), Evidence(cfg), sp.argued()
     pet = _letter_state(cfg)
     letter = W._rel(sp.m["_letter"], cfg.root) if sp.m.get("_letter") else "?"
+    _category_homes(cfg, printer)                           # K405c2 (D9): first, when the category's homes disagree
     printer("%s · %s · category data read %s" % (sp.cat["title"], sp.cat["id"], sp.cat.get("read", {}).get("on", "?")))
     printer("workspace: %s · %d section(s) · letter %s" % (W._rel(sp.mp, cfg.root), len(sp.secs), letter))
     miss = []
@@ -944,10 +958,13 @@ def close_lines(cfg, filing=False, who=None):
                "records each the attorney chose as a section")
         if who is not None:
             who.extend(["attorney", "agent"])
+        cl = _category_homes(cfg, lambda *_a: None)          # K405c2 (D9): under the first line, never a gate
+        more = ["      " + cl] if cl else []
         if filing:
             return ["[11] petition workspace: no section yet - which criteria it argues is the attorney's decision; "
-                    "under the filing profile nothing of the letter is written  🔴", how], False
-        return ["[11] petition workspace: no section yet - which criteria it argues is the attorney's decision", how], True
+                    "under the filing profile nothing of the letter is written  🔴"] + more + [how], False
+        return ["[11] petition workspace: no section yet - which criteria it argues is the attorney's decision"] + more + [
+            how], True
     pet = _letter_state(cfg)
     lines, ok = [], True
     if pet.get("problems"):
@@ -979,4 +996,9 @@ def close_lines(cfg, filing=False, who=None):
         elif red:
             lines.append("     before filing (krokai petition status): %d red - advisory here; `krokai close --filing` "
                          "gates on them  🟡" % len(red))
+    cl = _category_homes(cfg, lambda *_a: None)              # K405c2 (D9): under the step's first line, never a gate
+    if cl:
+        lines.insert(1 if lines else 0, "      " + cl)
+        if who is not None:
+            who.extend(["attorney", "agent"])
     return lines, ok

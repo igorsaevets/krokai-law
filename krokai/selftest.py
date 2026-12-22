@@ -29458,7 +29458,7 @@ IMPORT_LAYERS = (
                    "exhibit_check", "exhibit_figures", "exhibit_quote", "exhibit_stages", "facts", "facts_import", "letters",
                    "letter_register", "library",
                    "mutations",
-                   "reading", "salary", "slots",
+                   "reading", "salary", "seen", "slots",
                    "subsections", "twins", "vanished", "verify")),
     ("the world outside", ("aao", "capture", "consult", "courtlistener", "currency", "dates", "fetch", "filingcopy",
                            "install", "judge", "keys",
@@ -39135,6 +39135,189 @@ def suite_k405c_vanished_reds(tmp):
        and sv["vanished"][1]["counted"] is None, sv)
 
 
+def suite_k405c2_category_and_settings(tmp):
+    """K405c2 (design K405b D9, D11, D13, D14): what krokai SEES beside the decision, never an exit code. D9: every place
+    the matter names its category - the attorney's questionnaire answer «matter-category» (its words, «by:», the
+    session's spoke / typed), the workspace, the questionnaire's and the request list's headers - in one 🟡 line when
+    two disagree or the answer reads «not decided» beside a workspace: `petition status` (first), `petition init`
+    (after it writes), `petition map`, `requests`, `close` / `next` [11] (or [13] with no workspace), REPORT.md,
+    result.json. D11: the settings that decide what `check` compares (`config.CHECK_SETTINGS`) kept in result.json and
+    named when one differs from the last check AND from krokai's default - `check`'s decision block, REPORT.md,
+    `close` [9]; `_stale` says which moved. Measured on main 3265aad (K405 part 1): C2 o1a answered, eb1a built, 0
+    lines named o1a; R2 min_quote_length 200, exit 4, nothing named the setting. Synthetic rule text."""
+    import contextlib
+    import json
+    import re as _re
+    from krokai import criteria_map as CM
+    from krokai import seen as SN
+    from krokai.cli import main as cli_main
+    from krokai.config import CHECK_SETTINGS, DEFAULTS, check_values
+    from krokai.config import load as _load_cfg
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. "
+            "Evidence of the person's receipt of lesser nationally or internationally recognized prizes or awards for "
+            "excellence in the field of endeavor counts.\n")
+    red = "the person's receipt of nationally recognized prizes or awards for excellence in the field of endeavor"
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(m, rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    def rd(m, rel_):
+        return io.open(os.path.join(m, rel_), encoding="utf-8").read()
+
+    def last(m):
+        lc = json.loads(rd(m, ".krokai/last_check.json"))
+        d = os.path.dirname(lc.get("result") or "x/x")
+        return lc, json.loads(rd(m, d + "/result.json")), rd(m, d + "/REPORT.md")
+
+    def matter(name, ws="eb1a", answer=None, q="eb1a", r="eb1a"):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/probe-rule.txt", rule)
+        run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                "https://example.org/probe-rule", "--apply"])
+        if ws:
+            run(m, ["petition", "init", ws])
+        if q:
+            run(m, ["questionnaire", "make", "--category", q])
+            if answer is not None:
+                t = rd(m, "client/QUESTIONNAIRE.md")
+                t = _re.sub(r"(?m)^(\[answer matter-category\]\n)(.*?\n)?(\[end matter-category\]\n)(by:[^\n]*\n)?",
+                            lambda mm: mm.group(1) + answer + "\n" + mm.group(3) + "by: S1\n", t, count=1)
+                t = t.replace("## Sessions\n\n", "## Sessions\n\n[session S1] spoke: attorney · typed: staff · "
+                              "channel: in-person · on: 2026-12-20 · language: en\n", 1)
+                w(m, "client/QUESTIONNAIRE.md", t)
+        if r:
+            run(m, ["requests", "make", "--category", r])
+        return m
+
+    def item(m, n):
+        return {it["step"]: it for it in json.loads(run(m, ["next", "--json"])[1])["items"]}[n]
+
+    # D9 - C2: the attorney answered o1a, the workspace is eb1a
+    c2 = matter("k405c2-c2", answer="o1a")
+    same = matter("k405c2-c2-same", answer="eb1a")
+    head = "🟡 category: the attorney's answer o1a (client/QUESTIONNAIRE.md line "
+    built = "krokai builds with eb1a (the petition workspace); a person decides which stands, krokai changes none"
+    rs, os_ = run(c2, ["petition", "status"])
+    rs0, os0 = run(same, ["petition", "status"])
+    ok("k405c2: `petition status` names every home of the category first - the attorney's answer o1a with its line, "
+       "«by:» and the session's spoke / typed, the workspace, both headers - and what krokai builds with; the exit is "
+       "the agreeing matter's",
+       os_.startswith(head) and "by S1, spoke: attorney, typed: staff" in os_.splitlines()[0]
+       and "petition workspace eb1a (case/petition/petition.json)" in os_ and "questionnaire header eb1a" in os_
+       and "request list header eb1a (client/REQUESTS.md)" in os_ and built in os_ and rs == rs0
+       and "category:" not in os0, (rs, rs0, os_[:600]))
+    ri, oi = run(c2, ["petition", "init", "eb1a"])
+    rm, om = run(c2, ["petition", "map"])
+    rmj, omj = run(c2, ["petition", "map", "--json"])
+    rr, orr = run(c2, ["requests"])
+    rr0, orr0 = run(same, ["requests"])
+    mj = json.loads(omj)
+    ok("k405c2: `petition init` (never refused), `petition map` (text and --json «category_homes») and `requests` "
+       "(under its first line) print the same line; no exit moves",
+       ri == 0 and head in oi and rm == 0 and om.splitlines()[1].startswith(head) and rmj == 0
+       and (mj.get("category_homes") or {}).get("builds_with") == "eb1a"
+       and [h["home"] for h in mj["category_homes"]["homes"]] == ["answer", "workspace", "questionnaire", "requests"]
+       and orr.splitlines()[1].startswith(head) and rr == rr0 and "category:" not in orr0 + om.replace(head, ""),
+       (ri, rm, rr, rr0, orr[:400]))
+    rc, oc = run(c2, ["close"])
+    rc0, _oc0 = run(same, ["close"])
+    it, it0 = item(c2, 11), item(same, 11)
+    ok("k405c2: `close` [11] carries the line under its first line, never a gate; `next --json` [11] keeps its «what» "
+       "and its gate, holds the line and adds the attorney",
+       rc == rc0 and _re.search(r"\[11\][^\n]*\n      🟡 category: the attorney's answer o1a", oc) is not None
+       and it["what"] == it0["what"] and it["blocks_filing"] == it0["blocks_filing"]
+       and any(ln.strip().startswith(head) for ln in it["lines"]) and "attorney" in it["who"], (rc, rc0, it))
+    nows = matter("k405c2-nows", ws=None, answer="o1a")
+    ud = matter("k405c2-undecided", answer="not decided")
+    ud0 = matter("k405c2-undecided-nows", ws=None, answer="not decided")
+    hy = matter("k405c2-hyphen", answer="EB-1A")
+    i13 = item(nows, 13)
+    ok("k405c2: with no workspace the line stands in [13] (the questionnaire); «not decided» beside a workspace is "
+       "named, without one it is not; «EB-1A» reads as eb1a - no line",
+       any(ln.strip().startswith(head) and "questionnaire header eb1a" in ln for ln in i13["lines"])
+       and "attorney" in i13["who"]
+       and "«not decided» - not decided" in run(ud, ["petition", "status"])[1].splitlines()[0]
+       and "category:" not in run(ud0, ["close"])[1] and "category:" not in run(hy, ["petition", "status"])[1],
+       (i13["lines"][:3],))
+    w(c2, "case/letter.md", '# Letter\n\nThe rule asks for "%s" (Probe Rule, Section 1).\n' % red)
+    w(same, "case/letter.md", '# Letter\n\nThe rule asks for "%s" (Probe Rule, Section 1).\n' % red)
+    rk, ok_ = run(c2, ["check", "--filing"])
+    rk0, _ok0 = run(same, ["check", "--filing"])
+    _lc, rj, rep = last(c2)
+    _lc0, rj0, rep0 = last(same)
+    cat = rj["decision_register"]["seen"]["category"]
+    from krokai import resultjson as RJ
+    sp = RJ.json_schema()["properties"]["decision_register"]["properties"]["seen"]["properties"]
+    ok("k405c2: `check` keeps every home in result.json «seen» «category» and REPORT.md «Decision register» names them; "
+       "the agreeing matter's report has no such section; the exit is equal; the schema describes «category» and "
+       "«settings»",
+       rk == rk0 and cat["builds_with"] == "eb1a" and cat["from"] == "workspace"
+       and CM.category_of(_load_cfg(c2))[0] == cat["builds_with"]       # X12: the order krokai builds with, unchanged
+       and [(h["home"], h["value"]) for h in cat["homes"]] == [("answer", "o1a"), ("workspace", "eb1a"),
+                                                               ("questionnaire", "eb1a"), ("requests", "eb1a")]
+       and "### The category, where the matter names it" in rep and "## Decision register" not in rep0
+       and rep.find("## Decision\n") < rep.find("## Decision register") < rep.find("## What to do")
+       and set(cat["homes"][0]) <= set(sp["category"]["properties"]["homes"]["items"]["properties"])
+       and set(rj["decision_register"]["seen"]["settings"]) <= set(sp["settings"]["properties"])
+       and rj0["decision_register"]["seen"]["settings"]["changed"] == [], (rk, rk0, cat))
+    # D11 - R2: the quotation floor raised after a red check
+    cj = json.loads(rd(c2, "casefile.json"))
+    cj["min_quote_length"] = 200
+    w(c2, "casefile.json", json.dumps(cj, ensure_ascii=False, indent=2))
+    rcs, ocs = run(c2, ["close", "--filing"])
+    r2, o2 = run(c2, ["check", "--filing"])
+    lc2, rj2, rep2 = last(c2)
+    named = ("🟡 setting changed since the last check: min_quote_length 200 (the last check: 45; krokai's default: 45) "
+             "- quotations shorter than it are not compared")
+    ok("k405c2: before the check `close` [9] says which setting moved; `check --filing` still exits 4 and names it in "
+       "its first 2 000 characters (twice - head and end), beside the vanished red the floor took out",
+       rcs == 1 and "the settings changed (casefile.json): min_quote_length 45 -> 200" in ocs and r2 == 4
+       and 0 <= o2.find(named) < 2000 and o2.count(named) == 2 and "quotation floor" in o2[:2000],
+       (rcs, r2, o2[:1500]))
+    ch = rj2["decision_register"]["seen"]["settings"]["changed"]
+    rcl, ocl = run(c2, ["close", "--filing"])
+    r3, o3 = run(c2, ["check", "--filing"])
+    _lc3, rj3, _rep3 = last(c2)
+    ok("k405c2: result.json «seen» «settings» keeps every value and the one named, the record and `close` [9] name it "
+       "(a line, never a gate), REPORT.md lists it; the next check names nothing - it ran as the one before it",
+       ch == [{"setting": "min_quote_length", "value": 200, "last": 45, "default": 45,
+               "what": dict(CHECK_SETTINGS)["min_quote_length"]}]
+       and rj2["decision_register"]["seen"]["settings"]["values"] == check_values(dict(DEFAULTS, **{
+           k: v for k, v in cj.items() if not k.startswith("_")}))
+       and lc2.get("settings_changed") == ch and "### Settings changed since the last check (1)" in rep2
+       and "🟡 the last check ran with min_quote_length 200 (the check before it: 45; krokai's default: 45)" in ocl
+       and rcl == 1 and r3 == 4 and "setting changed since the last check" not in o3
+       and rj3["decision_register"]["seen"]["settings"]["changed"] == [], (ch, rcl, r3))
+    cj["min_quote_length"] = 45
+    w(c2, "casefile.json", json.dumps(cj, ensure_ascii=False, indent=2))
+    r4, o4 = run(c2, ["check", "--filing"])
+    one = {"data": {"decision_register": {"seen": {"settings": {"values": dict(check_values(DEFAULTS),
+                                                                               drafts=["A:case"])}}}}}
+    cfg_ = type("C", (), {"data": dict(DEFAULTS, drafts=[{"tier": "A", "path": "./case/"},
+                                                         {"tier": "B", "path": "guides"}])})()
+    got = SN.settings(one, cfg_)["changed"]
+    ok("k405c2: a setting put back to krokai's default is not named (the red is examined again: exit 1); a rewrite "
+       "that changes no folder («./case/») reads equal, a tier folder added is named; a result.json from before "
+       "K405c2 names nothing",
+       r4 == 1 and "setting changed" not in o4 and [x["setting"] for x in got] == ["drafts"]
+       and got[0]["value"] == ["A:case", "B:guides"] and SN.settings({"data": {}}, cfg_)["changed"] == [],
+       (r4, got, o4[:600]))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -39840,6 +40023,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380e3_letters_slots(tmp)
         suite_k380f_letters_intake(tmp)
         suite_k405c_vanished_reds(tmp)
+        suite_k405c2_category_and_settings(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

@@ -111,9 +111,13 @@ def inputs_of(cfg):
                    if not any(part in skip for part in k.split("/")[:-1])}
         ex = evidence.list_files([cfg.abs(d) for d in cfg["exhibits"]], tuple(skip))
         man = os.path.join(cfg.root, evidence.MANIFEST)
+        from .config import check_values
         return {"krokai": __version__,
                 "settings": hashlib.sha256(json.dumps(cfg.data, sort_keys=True, default=str,
                                                       ensure_ascii=False).encode("utf-8")).hexdigest(),
+                # K405c2 (D11): the values of the settings that decide what `check` compares - the digest above says
+                # «changed», these say which
+                "values": check_values(cfg.data),
                 "evidence": sha256_of(man) if os.path.isfile(man) else None,
                 "sources": sources, "exhibits": _stats((), cfg.root, files=ex)}
     except Exception as exc:                                            # noqa: BLE001 - never cost the check itself
@@ -133,7 +137,13 @@ def _stale(cfg, then):
     if then.get("krokai") != now.get("krokai"):
         out.append("krokai %s ran the check, %s runs now" % (then.get("krokai"), now.get("krokai")))
     if then.get("settings") != now.get("settings"):
-        out.append("the settings changed (casefile.json)")
+        a, b = then.get("values"), now.get("values") or {}
+        from .config import setting_text
+        moved = (["%s %s -> %s" % (k, setting_text(a.get(k)), setting_text(b.get(k))) for k in b
+                  if k in a and a.get(k) != b.get(k)] if isinstance(a, dict) else [])
+        # K405c2 (D11): which of the settings that decide what `check` compares moved - a record from before K405c2
+        # keeps the digest only
+        out.append("the settings changed (casefile.json)%s" % (": " + "; ".join(moved) if moved else ""))
     if then.get("evidence") != now.get("evidence"):
         out.append("the evidence record changed (.krokai/evidence.jsonl)")
     for kind, what in (("sources", "source"), ("exhibits", "exhibit file")):
@@ -161,7 +171,8 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
                    "both profiles and the inputs it read (sizes and times of the sources and exhibits, digests of the "
                    "settings and the evidence record); «result» is the last run's result.json (K400); «vanished» (K405c) "
                    "counts the quotations an earlier check counted red that this one found unquoted while their words "
-                   "stand, «result_before» (a run that stopped) the last result.json with verdicts. `krokai close` "
+                   "stand, «settings_changed» (K405c2) the settings it named as changed since the check before it, "
+                   "«result_before» (a run that stopped) the last result.json with verdicts. `krokai close` "
                    "compares them with the disk. File names, hashes and counts only; delete it and `close` asks for a "
                    "check.",
            "version": 3, "krokai": __version__, "build": build(), "inputs": inputs,
@@ -197,6 +208,11 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
         # `close` [9] names the count and withholds «ALL CLEAR» (never a gate)
         reg = res.get("decision_register") if isinstance(res.get("decision_register"), dict) else {}
         rec["vanished"] = len([x for x in (reg.get("seen") or {}).get("vanished") or () if isinstance(x, dict)])
+        # K405c2 (D11): the settings this check named - changed since the check before it and unlike krokai's default;
+        # `close` [9] names each (a line, never a gate)
+        st = (reg.get("seen") or {}).get("settings") if isinstance(reg.get("seen"), dict) else None
+        rec["settings_changed"] = ([x for x in st.get("changed") or () if isinstance(x, dict)]
+                                   if isinstance(st, dict) else [])
     p = os.path.join(root, STATE)
     tmp = p + ".tmp"
     try:
@@ -371,6 +387,7 @@ def judge(cfg, printer=print, filing=False, info=None):
             printer("      Gated under the filing profile - its report's «Decision» says which%s%s."
                     % ((": " + where) if where else "", passed))
             _vanished(rec, printer)
+            _settings(rec, printer)
             return False, False
         from .translations import gate_line, GATE_DO
         tg = gate_line(fd.get("translations"))
@@ -386,9 +403,11 @@ def judge(cfg, printer=print, filing=False, info=None):
                 printer("      %s." % passed[2:])
             printer("      To do: %s - then run `krokai check` again." % GATE_DO)
             _vanished(rec, printer)
+            _settings(rec, printer)
             return False, False
         printer(head + ": read every one as it stands (%s); profile filing (%s): nothing to fix, nothing "
                        "unchecked%s  OK" % (_at(rec), why, passed))
+        _settings(rec, printer)
         return True, not _vanished(rec, printer)
     if flagged or unknown:
         printer(head + ": read every one as it stands (%s), and left %d quotation(s) for a human, %d not checkable  🟡"
@@ -396,9 +415,11 @@ def judge(cfg, printer=print, filing=False, info=None):
         printer("      Not gated here - its report decides what to fix%s." % ((": " + where) if where else ""))
         _filing_line(fd, printer)
         _vanished(rec, printer)
+        _settings(rec, printer)
         return True, False
     printer(head + ": read every one as it stands (%s), nothing flagged, nothing uncheckable  OK" % _at(rec))
     _filing_line(fd, printer)
+    _settings(rec, printer)
     return True, not _vanished(rec, printer)
 
 
@@ -413,6 +434,18 @@ def _vanished(rec, printer):
             "their words still stand - its report's «Decision register» lists each; a person reads each sentence "
             "(never gated)" % n)
     return True
+
+
+def _settings(rec, printer):
+    """K405c2 (design K405b D11): the settings the last check named - each changed since the check before it and
+    unlike krokai's default (`config.CHECK_SETTINGS`). A line each, never a gate, and no bar to ALL CLEAR: the line
+    that says what was compared counts what this setting let in."""
+    from .config import setting_text
+    for x in rec.get("settings_changed") or ():
+        if isinstance(x, dict) and x.get("setting"):
+            printer("      🟡 the last check ran with %s %s (the check before it: %s; krokai's default: %s) - %s"
+                    % (x["setting"], setting_text(x.get("value")), setting_text(x.get("last")),
+                       setting_text(x.get("default")), x.get("what") or "a setting that decides what `check` compares"))
 
 
 NOT_CHECKED = ("Not checked: the argument, statements without quotation marks, the forms and the package - that is a "

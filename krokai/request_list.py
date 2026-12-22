@@ -893,6 +893,83 @@ def _questionnaire_category(cfg):
         return Q.parse(fh.read().decode("utf-8-sig", errors="replace")).get("category")
 
 
+MATTER_CATEGORY = "matter-category"     # the intake kit's question: the category the attorney chose, or «not decided»
+
+
+def _alnum(s):
+    return "".join(ch for ch in str(s or "").lower() if ch.isalnum())
+
+
+def category_homes(cfg, folder=None):
+    """🔴 K405c2 (design K405b D9): every place the matter names its category, side by side - the attorney's answer to
+    the questionnaire's «matter-category» (its words, «by:», each session's spoke / typed), the petition workspace,
+    the questionnaire's header, the request list's header. {"builds_with", "from", "homes": [{home, value, file, ...}]}
+    - «builds_with» / «from» in `criteria_map.category_of`'s order (the workspace, the questionnaire, the request list),
+    which it never changes (X12). The answer is read, never interpreted: its words match a category id letter for letter
+    (case, spaces and hyphens aside - «EB-1A» is eb1a), or read «not decided», or neither («other»). Never raises: a file
+    krokai cannot read is no home. Before K405c2 no code read the answer (K405 part 1, case C2: o1a answered by the
+    attorney, eb1a built, 0 lines named o1a)."""
+    from .petitions import available
+    from .workspace import MANIFEST, workspace_dir
+    homes = []
+    try:
+        ids = {_alnum(c): c for c in available(folder)}
+    except OSError:                                                    # no ids: the words stand alone
+        ids = {}
+    ws_cat = Q._workspace_category(cfg)
+    if ws_cat:
+        ws = workspace_dir(cfg)
+        homes.append({"home": "workspace", "value": ws_cat, "file": Q._rel(os.path.join(ws, MANIFEST), cfg.root)})
+    qp = Q._path(cfg, None)
+    q_cat = None
+    if os.path.isfile(qp):
+        try:
+            with open(qp, "rb") as fh:
+                parsed = Q.parse(fh.read().decode("utf-8-sig", errors="replace"))
+        except OSError:
+            parsed = None
+        if parsed is not None:
+            q_cat = parsed.get("category")
+            a = (parsed.get("answers") or {}).get(MATTER_CATEGORY)
+            words = " ".join(str((a or {}).get("text") or "").split())
+            if words:
+                key = _alnum(words)
+                state = "id" if key in ids else "undecided" if key.startswith(("notdecided", "undecided")) else "other"
+                sess = [(parsed.get("sessions") or {}).get(str(b).upper()) or {} for b in a.get("by") or ()]
+                h = {"home": "answer", "value": ids.get(key) if state == "id" else None, "state": state,
+                     "words": words, "file": Q._rel(qp, cfg.root), "line": a.get("line"),
+                     "by": [str(b).upper() for b in a.get("by") or ()]}
+                for k in ("spoke", "typed"):
+                    got = [Q._word(x.get(k)) for x in sess if Q._word(x.get(k))]
+                    if got:
+                        h[k] = sorted(set(got), key=got.index)
+                homes.insert(0, h)
+            if q_cat:
+                homes.append({"home": "questionnaire", "value": q_cat, "file": Q._rel(qp, cfg.root)})
+    rp = _path(cfg, None)
+    r_cat = None
+    if os.path.isfile(rp):
+        try:
+            with open(rp, "rb") as fh:
+                r_cat = Q.parse(fh.read().decode("utf-8-sig", errors="replace"), head=HEAD).get("category")
+        except OSError:
+            r_cat = None
+        if r_cat:
+            homes.append({"home": "requests", "value": r_cat, "file": Q._rel(rp, cfg.root)})
+    built = next(((c, w) for c, w in ((ws_cat, "workspace"), (q_cat, "questionnaire"), (r_cat, "requests")) if c),
+                 (None, None))
+    return {"builds_with": built[0], "from": built[1], "homes": homes}
+
+
+def category_line(cfg):
+    """The 🟡 line of `seen.category_line` for this matter, or None - every surface prints the same words."""
+    from . import seen
+    try:
+        return seen.category_line(category_homes(cfg))
+    except Exception:                                                  # noqa: BLE001 - a view never costs its command
+        return None
+
+
 def make(cfg, category=None, path=None, update=False, folder=None, printer=print, today=None):
     """`krokai requests make`: write the request list of the matter's category; `update` appends the blocks the file
     lacks and leaves every byte it holds as it is. Exit 0 written, 1 refused, 2 a usage error."""
@@ -1060,6 +1137,11 @@ def check(cfg, path=None, category=None, as_json=False, folder=None, printer=pri
     if as_json and rep is not None:
         printer(json.dumps(rep, ensure_ascii=False, indent=1))
     else:
-        for ln in lines:
+        # K405c2 (D9): the list asks for the documents of the category its header names - when another home of the
+        # category says otherwise, the line stands under the list's first line (never its exit code)
+        cl = category_line(cfg) if path is None and category is None else None
+        for k, ln in enumerate(lines):
             printer(ln)
+            if k == 0 and cl:
+                printer(cl)
     return code
