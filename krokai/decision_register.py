@@ -989,7 +989,10 @@ def listing(root, view, printer=print):
                 if not argued and c in set(view.get("choosable") or ()):
                     quiet.append(c)
                 continue
-            bits = ["argued in %s" % ", ".join(argued) if argued else "candidate",
+            # K335b: «argued in» stood beside a section holding only its block - the view's «where» says it as
+            # `petition status` does («declared in ... - no text yet»)
+            where = (view.get("where") or {}).get(c)
+            bits = [where or ("argued in %s" % ", ".join(argued) if argued else "candidate"),
                     decision_bit(cmp["per"][c]) if c in cmp["per"] else "no decision recorded"]
             printer("  %-22s %s" % (c, " · ".join(bits)))
         if quiet:

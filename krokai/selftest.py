@@ -20793,7 +20793,8 @@ def suite_k266c_petition_selection(tmp):
         d = run(["petition", "status", "--dir", root])[1]
         return (a[0] == 1 and "no «summary:» line" in a[1] and b[0] == 0 and c[0] == 0
                 and f2.get("written_from", [""])[0].startswith(n[1] + "=") and "changed since" not in quiet
-                and "%s: its text changed since its summary was confirmed" % n[1] in d
+                # K335b: this scenario edits the summary AND the text; the confirmation now binds both and says so
+                and "%s: its text and its summary changed since it was confirmed" % n[1] in d
                 and "%s is written from %s, whose summary changed since" % (n[2], n[1]) in d), (a[1], c[1], d[-900:])
     pin("confirm: a summary is required; summary_of / written_from stamped; status names a text changed since its "
         "summary and a holistic section whose input's summary changed", summaries)
@@ -40205,6 +40206,181 @@ def suite_k335_workspace_bookkeeping(tmp):
        (rb4, ra4, oa4[-1200:]))
 
 
+def suite_k335b_confirmations_and_layout(tmp):
+    """K335b (Codex 2026-12-11 F14 / F18 / meaning M-4; re-measured on main ede3d7d by the K335b probe): (2) `confirm`
+    bound the TEXT only - 01's summary edited after its confirmation still read confirmed, and 03 (written from 02,
+    written from 01) was named nowhere; (4) two sections swapped in «order», a paragraph appended to the letter by hand,
+    the last «order» entry dropped - `status` read «letter: it holds every section as it stands now» and `close` [11]
+    ✅. And `krokai decide` listed «argued in 02-judging.md» for a section holding only its block. Synthetic exhibit and
+    sections; no law."""
+    import contextlib
+    import json
+    import shutil
+    from krokai import criteria as C
+    from krokai.cli import main as cli_main
+    held = "letter: it holds every section as it stands now"
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def sec(m, name):
+        return os.path.join(m, "case", "petition", "sections", name)
+
+    def man(m, new=None):
+        p = os.path.join(m, "case", "petition", "petition.json")
+        if new is not None:
+            io.open(p, "w", encoding="utf-8", newline="\n").write(json.dumps(new, ensure_ascii=False, indent=1) + "\n")
+        with io.open(p, encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def put(m, name, text=None, summary=None):
+        p = sec(m, name)
+        data = io.open(p, encoding="utf-8").read()
+        j = data.index("-->")
+        blk, rest = data[:j], data[j + 3:]
+        if summary is not None:
+            blk = "\n".join(ln for ln in blk.split("\n") if not ln.startswith("summary:"))
+            blk = blk.rstrip("\n") + "\nsummary: %s\n" % summary
+        if text is not None:
+            rest = "\n" + text
+        io.open(p, "w", encoding="utf-8", newline="\n").write(blk + "-->" + rest)
+
+    def matter(name, written=3):
+        m = os.path.join(tmp, "k335b", name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        d = os.path.join(m, "exhibits", "client-documents")
+        os.makedirs(d, exist_ok=True)
+        io.open(os.path.join(d, "award.txt"), "w", encoding="utf-8", newline="\n").write(
+            "Certificate. The fixture applicant received the invented fixture prize for the suite.\n")
+        run(m, ["evidence", "add", os.path.join(d, "award.txt"), "--origin", "client", "--exhibit", "A-1",
+                "--received", "2026-12-20", "--apply"])
+        run(m, ["petition", "init", "eb1a"])
+        for c in ("awards", "judging", "membership"):
+            run(m, ["petition", "choose", c, "--evidence", "A-1"])
+        for k, n in enumerate([e["file"] for e in man(m)["order"]]):
+            put(m, n, text=("Section %d text, invented for the suite (Exhibit A-1).\n" % (k + 1)) if k < written else None,
+                summary="summary %d" % (k + 1))
+        run(m, ["petition", "assemble"])
+        return m
+
+    def eleven(out):
+        return [ln.strip() for ln in out.splitlines() if ln.startswith("[11] petition letter")]
+
+    # ---- (2) a confirmation bound to the summary it confirmed; the chain further down named once
+    mc = matter("confirm")
+    s = [e["file"] for e in man(mc)["order"]]
+    rcs = [run(mc, ["petition", "confirm", s[0]])[0], run(mc, ["petition", "confirm", s[1], "--from", s[0]])[0],
+           run(mc, ["petition", "confirm", s[2], "--from", s[1]])[0]]
+    f0, _x, _p = C.read_block(io.open(sec(mc, s[0]), "rb").read())
+    r0, o0 = run(mc, ["petition", "status"])
+    ok("k335b (2) confirm stamps «summary_of» with the text's hash + the summary's; all confirmed, nothing changed: no "
+       "«changed since» line, no «older krokai»",
+       rcs == [0, 0, 0] and re.match(r"[0-9a-f]{16}\+[0-9a-f]{16}\Z", f0.get("summary_of") or "") is not None
+       and "changed since" not in o0 and "older krokai" not in o0, (rcs, f0, o0[-1200:]))
+    put(mc, s[0], summary="summary 1 changed by hand")
+    r1, o1 = run(mc, ["petition", "status"])
+    ok("k335b (2) 01's summary edited, its text untouched: 01 itself is named, 02 (written from it) is named with 03 "
+       "resting on it in turn; the exit unchanged",
+       r1 == r0 and "🟡 01-awards.md: its summary changed since it was confirmed - re-read it against the text, then "
+       "krokai petition confirm 01-awards.md" in o1
+       and "· resting on it in turn: 03-membership.md - re-read after 02-judging.md" in o1
+       and o1.count("resting on it in turn") == 1 and "its text changed" not in o1, (r0, r1, o1[-1500:]))
+    put(mc, s[0], text="Section 1 text, edited after its confirmation (Exhibit A-1).\n")
+    r2, o2 = run(mc, ["petition", "status"])
+    ok("k335b (2) its text AND its summary changed: one line says both",
+       "🟡 01-awards.md: its text and its summary changed since it was confirmed" in o2
+       and "01-awards.md: its summary changed since" not in o2, o2[-1200:])
+    # an older krokai's value - the text's hash alone - read beside the new ones
+    raw = io.open(sec(mc, s[1]), "rb").read()
+    f1, x1, _p = C.read_block(raw)
+    f1["summary_of"] = C._h(C.W.letter_text(raw)[0])
+    io.open(sec(mc, s[1]), "wb").write(C.with_block(raw, f1, x1))
+    r3, o3 = run(mc, ["petition", "status"])
+    ok("k335b (2) an older krokai's «summary_of» (the text's hash alone) reads as a confirmation that never bound the "
+       "summary - one line, 🟡, never «its summary changed»",
+       "🟡 1 summary was confirmed by an older krokai, which bound the text only - whether the summary changed since is "
+       "not known: 02-judging.md" in o3 and "02-judging.md: its summary changed since" not in o3
+       and "02-judging.md: its text" not in o3, o3[-1500:])
+    # ---- (4) the letter against the plan
+    base = matter("layout")
+    rb, ob = run(base, ["petition", "status"])
+    rcb, ocb = run(base, ["close"])
+    ok("k335b (4) green path: an assembled letter reads «it holds every section» and [11] ✅, no layout line",
+       held in ob and eleven(ocb) == ["[11] petition letter: it holds every section as it stands now  ✅"]
+       and "last assembly" not in ob, (rb, ob[-900:], eleven(ocb)))
+
+    def variant(tag, change):
+        m = os.path.join(tmp, "k335b", "layout-" + tag)
+        shutil.copytree(base, m)
+        change(m)
+        return m, run(m, ["petition", "status"]), run(m, ["close"])
+
+    def swap(m):
+        mm = man(m)
+        mm["order"][0], mm["order"][1] = mm["order"][1], mm["order"][0]
+        man(m, mm)
+
+    ms, (rs, os_), (_rc, ocs) = variant("swap", swap)
+    ok("k335b (4) «order» swapped, the letter not re-assembled: status names both sequences, red, exit 1; [11] 🔴",
+       rs == 1 and rb == 0 and held not in os_ and "letter: case/petition/eb1a-letter.md holds its sections in the order "
+       "of its last assembly (01-awards.md, 02-judging.md, 03-membership.md), not the manifest's «order» (02-judging.md, "
+       "01-awards.md, 03-membership.md) - krokai petition assemble" in os_
+       and any(ln.endswith("🔴") and "order of its last assembly" in ln for ln in eleven(ocs))
+       and not any("✅" in ln for ln in eleven(ocs)), (rs, os_[-1500:], eleven(ocs)))
+    ra, oa = run(ms, ["petition", "assemble"])
+    r5, o5 = run(ms, ["petition", "status"])
+    ok("k335b (4) after `assemble` the swapped letter holds every section again", ra == 0 and held in o5
+       and "last assembly" not in o5, (ra, o5[-900:]))
+
+    def appended(m):
+        lp = os.path.join(m, *man(m)["letter"].split("/"))
+        with open(lp, "ab") as fh:
+            fh.write(b"\nA paragraph added to the letter by hand, in no section (Exhibit A-1).\n")
+
+    _m, (rp, op), (_rc, ocp) = variant("appended", appended)
+    ok("k335b (4) a paragraph appended to the letter by hand: «changed since its last assembly», red; [11] 🔴",
+       rp == 1 and held not in op and "letter: case/petition/eb1a-letter.md changed since its last assembly (" in op
+       and "it is not the sections joined in «order»: move the change into the sections" in op
+       and any(ln.endswith("🔴") and "changed since its last assembly" in ln for ln in eleven(ocp)), (rp, op[-1500:]))
+
+    def dropped(m):
+        mm = man(m)
+        mm["order"] = mm["order"][:-1]
+        man(m, mm)
+
+    def dropped_moved(m):
+        dropped(m)
+        os.makedirs(os.path.join(m, "research"), exist_ok=True)
+        shutil.move(sec(m, "03-membership.md"), os.path.join(m, "research", "03-membership.md"))
+
+    _m, (rd, od), (_rc, ocd) = variant("dropped", dropped)
+    _m, (rm, om), (_rc, ocm) = variant("dropmoved", dropped_moved)
+    ok("k335b (4) the last «order» entry dropped: the letter still holds it - named with the way out (file left in the "
+       "folder: put it back or move it out; moved out: assemble), red; [11] 🔴 both times",
+       "letter: case/petition/eb1a-letter.md still holds 03-membership.md from its last assembly - the manifest's "
+       "«order» no longer names it: put it back in «order» or move it out of the sections folder, then krokai petition "
+       "assemble" in od and "still holds 03-membership.md from its last assembly - the manifest's «order» no longer "
+       "names it: krokai petition assemble" in om and held not in od and held not in om
+       and any(ln.endswith("🔴") and "still holds 03-membership.md" in ln for ln in eleven(ocd))
+       and any(ln.endswith("🔴") and "still holds 03-membership.md" in ln for ln in eleven(ocm)),
+       (od[-1200:], om[-1200:], eleven(ocd), eleven(ocm)))
+    # ---- `krokai decide`'s list names a section holding only its block as `status` does
+    me = matter("decide", written=1)
+    rde, ode = run(me, ["decide"])
+    ok("k335b decide: a criterion declared in a section holding only its block reads «declared in ... - no text yet», "
+       "a written one «argued in»",
+       "declared in 02-judging.md - no text yet" in ode and "argued in 02-judging.md" not in ode
+       and "argued in 01-awards.md" in ode, (rde, ode[-1200:]))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -40916,6 +41092,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k405f_signer_page(tmp)
         suite_k405f2_reads_after_check(tmp)
         suite_k335_workspace_bookkeeping(tmp)
+        suite_k335b_confirmations_and_layout(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

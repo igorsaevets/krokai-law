@@ -209,10 +209,12 @@ def held_in_letter(cfg, walked):
     """What `check` does with the workspace's sections, for the files of one draft walk `walked` [(tier, path)].
     Returns {"skip": set of normcased paths not to read, "held": [section paths the letter holds], "changed": [section
     paths read on their own], "problems": [lines], "letter": path or None, "letter_read": the letter's tier or None}."""
-    info = {"skip": set(), "held": [], "changed": [], "problems": [], "letter": None, "letter_read": None}
+    info = {"skip": set(), "held": [], "changed": [], "problems": [], "letter": None, "letter_read": None,
+            "layout": []}
     ws = workspace_dir(cfg)
     if not ws or not os.path.isfile(os.path.join(ws, MANIFEST)):
         return info
+    info["sections_dir"] = os.path.join(ws, SECTIONS)
     m, probs = load_manifest(cfg, ws)
     if probs:
         info["problems"] += ["%s: %s" % (_rel(os.path.join(ws, MANIFEST), cfg.root), p) for p in probs]
@@ -227,6 +229,7 @@ def held_in_letter(cfg, walked):
     except OSError:
         lb = None
     rec = {s["file"]: s for s in (m.get("assembled") or {}).get("sections") or []}
+    info["layout"] = _layout(m, lb)
     for e in m["order"]:
         p = os.path.join(ws, SECTIONS, e["file"])
         st = tiers.get(_norm(p))
@@ -247,6 +250,58 @@ def held_in_letter(cfg, walked):
             if lt is not None and st != lt:
                 info["tiers"] = (lt, st)
     return info
+
+
+def _layout(m, lb):
+    """K335b: how the letter `lb` (its bytes, or None when `check` does not read it) parts from the plan, beyond a
+    section whose words changed (`changed`): [(kind, detail)] - «edited» (its bytes are not the ones the last assembly
+    wrote; detail: that assembly's time), «moved» (detail: (the last assembly's sequence, the order's) of the files in
+    both), «dropped» (detail: files the last assembly put in the letter that the order no longer names). [] with no
+    letter read or no assembly record.
+    🔴 K335b (Codex 2026-12-11, re-measured by K335 on main 7b011d6 and K335b on ede3d7d): two sections swapped in
+    «order», a paragraph typed at the letter's end, the last «order» entry dropped - each kept every section at its
+    recorded place, so `status` read «letter: it holds every section as it stands now» and `close` [11] ✅ while the
+    letter that would be filed was not the sections joined in the order; dropped, it still argued a criterion the plan
+    no longer declares. The comparison is by bytes and file names, never trust in the record's word."""
+    rec = m.get("assembled") if isinstance(m.get("assembled"), dict) else {}
+    seq = [s["file"] for s in rec.get("sections") or ()]
+    if lb is None or not seq:
+        return []
+    names = [e["file"] for e in m["order"]]
+    now, was = {n.lower() for n in names}, {n.lower() for n in seq}
+    out = []
+    if _sha(lb) != rec.get("letter_sha256"):
+        out.append(("edited", rec.get("at") or "?"))
+    a, b = [n for n in seq if n.lower() in now], [n for n in names if n.lower() in was]
+    if [n.lower() for n in a] != [n.lower() for n in b]:
+        out.append(("moved", (a, b)))
+    gone = [n for n in seq if n.lower() not in now]
+    if gone:
+        out.append(("dropped", gone))
+    return out
+
+
+def layout_lines(info, root):
+    """K335b: one line per way the letter parts from the plan (`_layout`), each ending with what to do - `petition
+    status` prints them after «letter:», `close` [11] gates on them."""
+    out = []
+    letter = _rel(info["letter"], root) if info.get("letter") else "the letter"
+    sdir = info.get("sections_dir") or ""
+    for kind, d in info.get("layout") or ():
+        if kind == "edited":
+            out.append("%s changed since its last assembly (%s) - it is not the sections joined in «order»: move the "
+                       "change into the sections, then krokai petition assemble (it refuses to write over the letter "
+                       "until then)" % (letter, d))
+        elif kind == "moved":
+            out.append("%s holds its sections in the order of its last assembly (%s), not the manifest's «order» (%s) "
+                       "- krokai petition assemble" % (letter, ", ".join(d[0]), ", ".join(d[1])))
+        else:
+            left = [n for n in d if os.path.isfile(os.path.join(sdir, n))]
+            out.append("%s still holds %s from its last assembly - the manifest's «order» no longer names %s: %s"
+                       "krokai petition assemble" % (letter, ", ".join(d), "it" if len(d) == 1 else "them",
+                                                     "put it back in «order» or move it out of the sections folder, "
+                                                     "then " if left else ""))
+    return out
 
 
 def note_lines(info, root):

@@ -372,11 +372,15 @@ petition map [--category <id>] [--json]
                            it ran. --category maps another category from the same facts;
                            a letter's fact carries the letters register's note in its
                            cell (`--json`: «register»)
-petition confirm <section> a section's summary says what it argues now (--from: a
-                           holistic section written from others; status names either
-                           once it changes; a --from that closes a cycle is refused)
-petition assemble          join the sections into the letter, byte for byte; `close`
-                           names a section the letter does not hold yet
+petition confirm <section> a section's summary says what it argues now, bound to its
+                           text and its summary (--from: a holistic section written
+                           from others; status names either once it changes, and the
+                           sections resting on it; a --from that closes a cycle is
+                           refused)
+petition assemble          join the sections into the letter, byte for byte; `status`
+                           and `close` name a letter that is not the sections joined
+                           in «order» - a section it does not hold yet, another order,
+                           a section «order» dropped, an edit made by hand
 agents --petition <category> --criterion <id>
                            the research protocol for ONE criterion of a petition,
                            printed from krokai's category data: which law to fetch,

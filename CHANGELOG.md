@@ -95,6 +95,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 - `petition confirm --from` refuses a link that closes a cycle (01 from 02, 02 from 03, 03 from 01 had each
   confirmed with exit 0, and the letter assembled); `petition status` names, 🟡, a cycle written by hand or by
   an older krokai.
+- `petition confirm` binds the summary it confirms, not only the section's text: «summary_of» holds the text's
+  hash «+» the summary's, and `petition status` names a section whose own summary changed since («its summary
+  changed since it was confirmed»). A summary edited after its confirmation, its text untouched, had still read
+  confirmed. A section further down a chain of «written from» is named on the line of the section it rests on
+  («resting on it in turn: 03-membership.md»). A confirmation an older krokai wrote (the text's hash alone) is
+  listed once as one that never bound the summary; an older krokai reads a new one as «its text changed» (yellow).
+- `petition status` and `close` [11] compare the letter with the sections joined in the manifest's «order»: a
+  letter changed by hand since its last assembly, sections standing in another order than «order», and a section
+  the letter still holds that «order» no longer names are each named, red, and gate [11] in both profiles, as a
+  section not in the letter does. Two sections swapped, a paragraph typed at the letter's end and the last «order»
+  entry dropped had each read «letter: it holds every section as it stands now» and [11] ✅. `petition status`
+  exits 1 on them; `check`'s exit does not move.
+- `krokai decide` lists a criterion declared in a section holding only its block as `petition status` does
+  («declared in 02-judging.md - no text yet»), no longer «argued in».
 
 ## [0.35.0] - 2026-12-22
 

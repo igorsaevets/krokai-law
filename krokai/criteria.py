@@ -252,9 +252,10 @@ class _Space(object):
             ts = [os.path.getmtime(s["path"]) for s in self.secs if s["file"] in files and os.path.isfile(s["path"])]
             if ts:
                 written[c] = max(ts)
+        empty = self.unwritten()                   # K335b: `krokai decide` names its sections as `status` does
         return {"category": self.cat["id"], "known": [i for i, *_r in known],
                 "choosable": [i for i, g, _l, _a in known if g in ("criteria", "threshold", "comparable")],
-                "argued": argued, "written": written}
+                "argued": argued, "written": written, "where": {c: _where(f, empty) for c, f in argued.items()}}
 
 
 def workspace_view(cfg):
@@ -629,13 +630,41 @@ def confirm(cfg, section, frm=(), printer=print):
             printer("   %s" % b)
         return 1
     f = dict(s["fields"])
-    f["summary_of"] = _h(s["text"])
+    f["summary_of"] = _stamp(s)
     if pairs:
         f["written_from"] = pairs
     W._write(s["path"], with_block(s["data"], f, s["extra"]))
     printer("%s: its summary is confirmed for its text as it stands now%s." % (
         W._rel(s["path"], cfg.root), " - written from %s" % ", ".join(p.split("=")[0] for p in pairs) if pairs else ""))
     return 0
+
+
+def _stamp(s):
+    """K335b: the «summary_of» value `confirm` writes - the hash of the section's letter text, «+», the hash of its
+    summary (as `read_block` joins it, the way «written_from» hashes a summary).
+    🔴 K335b (Codex 2026-12-11, re-measured by K335 on main 7b011d6): the value held the TEXT's hash only - a summary
+    edited after its confirmation, its text untouched, still read confirmed. A krokai older than K335b compares the
+    whole value with the text's hash and reads this one as «its text changed» (yellow); this one reads an older value
+    as a confirmation that never bound the summary (`_summary_notes`)."""
+    return "%s+%s" % (_h(s["text"]), _h((s["fields"].get("summary") or "").encode("utf-8")))
+
+
+_SUMMARY_OF = re.compile(r"([0-9a-f]{%d})(?:\+([0-9a-f]{%d}))?\Z" % (HASH, HASH))
+
+
+def _rests_on(sp, name):
+    """K335b: the sections that rest on `name` through «written_from» - written from it, or from a section written from
+    it - nearest first; a cycle stops at a section already named."""
+    out, todo, seen = [], [name.lower()], {name.lower()}
+    while todo:
+        here = todo.pop(0)
+        for s in sp.secs:
+            low = s["file"].lower()
+            if low not in seen and any(p.partition("=")[0].lower() == here for p in s["fields"].get("written_from") or ()):
+                seen.add(low)
+                out.append(s["file"])
+                todo.append(low)
+    return out
 
 
 def _from_path(sp, start, goal):
@@ -680,24 +709,41 @@ def _letter_state(cfg):
 
 def _summary_notes(sp):
     """[(severity, line)] for summaries and holistic sections (D6)."""
-    out = []
+    out, older = [], []
+
+    def after(s):                                          # K335b: a section further down the chain, named once
+        down = _rests_on(sp, s["file"])
+        return (" · resting on it in turn: %s - re-read after %s" % (", ".join(down), s["file"])) if down else ""
     for s in sp.secs:
         f = s["fields"]
         if s["data"] is None:
             continue
-        if f.get("summary_of") and f["summary_of"] != _h(s["text"]):
-            out.append(("🟡", "%s: its text changed since its summary was confirmed - re-read it, then krokai petition "
-                              "confirm %s" % (s["file"], s["file"])))
+        mo = _SUMMARY_OF.match(f.get("summary_of") or "")
+        text_ok = bool(mo) and mo.group(1) == _h(s["text"])
+        sum_ok = not mo or mo.group(2) is None or mo.group(2) == _h((f.get("summary") or "").encode("utf-8"))
+        if f.get("summary_of") and not text_ok:
+            out.append(("🟡", "%s: %s - re-read it, then krokai petition confirm %s" % (
+                s["file"], "its text changed since its summary was confirmed" if sum_ok else
+                "its text and its summary changed since it was confirmed", s["file"])))
+        elif f.get("summary_of") and not sum_ok:
+            out.append(("🟡", "%s: its summary changed since it was confirmed - re-read it against the text, then krokai "
+                              "petition confirm %s" % (s["file"], s["file"])))
+        elif f.get("summary_of") and mo.group(2) is None:
+            older.append(s["file"])
         elif f.get("summary") and not f.get("summary_of"):
             out.append(("🟡", "%s: its summary was never confirmed (krokai petition confirm %s)" % (s["file"], s["file"])))
         for pair in f.get("written_from") or ():
             name, _sep, was = pair.partition("=")
             o = sp.section(name)
             if o is None or o["data"] is None:
-                out.append(("🔴", "%s is written from %s, which is no longer a section" % (s["file"], name)))
+                out.append(("🔴", "%s is written from %s, which is no longer a section%s" % (s["file"], name, after(s))))
             elif _h((o["fields"].get("summary") or "").encode("utf-8")) != was:
                 out.append(("🟡", "%s is written from %s, whose summary changed since - re-read %s, then krokai petition "
-                                  "confirm %s --from ..." % (s["file"], name, s["file"], s["file"])))
+                                  "confirm %s --from ...%s" % (s["file"], name, s["file"], s["file"], after(s))))
+    if older:
+        out.append(("🟡", "%d summar%s confirmed by an older krokai, which bound the text only - whether the summary "
+                          "changed since is not known: %s (krokai petition confirm <section> binds both)"
+                    % (len(older), "y was" if len(older) == 1 else "ies were", ", ".join(older))))
     for cyc in _cycles(sp):                                # K335: `confirm` refuses one; a block written otherwise
         out.append(("🟡", "a cycle of «written from»: %s (each written from the next) - none of them rests on a section "
                           "outside it; confirm one of them again from sections outside the cycle" % " <- ".join(cyc)))
@@ -776,8 +822,12 @@ def status(cfg, criterion=None, printer=print, findings=None):
         printer("letter: %d section(s) not in it as they stand now - krokai petition assemble" % len(pet["changed"]))
         miss.append(("🔴", "%d section(s) are not in the letter as they stand now - krokai petition assemble, then "
                            "krokai check" % len(pet["changed"])))
-    else:
+    elif not pet.get("layout"):
         printer("letter: it holds every section as it stands now")
+    if sp.secs and os.path.isfile(sp.m["_letter"]):
+        for ln in W.layout_lines(pet, cfg.root):           # K335b: the letter against the plan, beyond a changed section
+            printer("letter: " + ln)
+            miss.append(("🔴", ln))
     own_state = list(miss)                        # K332: the letter's state - `close` [11] prints it itself
     for line in pet.get("problems") or ():
         miss.append(("🔴", line))
@@ -1122,8 +1172,14 @@ def close_lines(cfg, filing=False, who=None):
         lines.append("[11] petition letter: %d section(s) are not in it as they stand now - the letter on disk is not "
                      "what the sections say: krokai petition assemble, then krokai check  🔴" % len(pet["changed"]))
         ok = False
-    elif ok:
+    elif ok and not pet.get("layout"):
         lines.append("[11] petition letter: it holds every section as it stands now  ✅")
+    if os.path.isfile(sp.m["_letter"]):
+        # 🔴 K335b: the letter that would be filed is not the sections joined in the order (`workspace._layout`) - the
+        # same gate as a section not in it, in both profiles: the letter on disk is not what the sections say
+        for ln in W.layout_lines(pet, cfg.root):
+            lines.append("[11] petition letter: %s  🔴" % ln)
+            ok = False
     if sp.cat:
         sev, line = _threshold(sp, sp.argued(written=True), sp.argued())
         if line:
