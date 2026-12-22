@@ -531,6 +531,16 @@ def close_steps(cfg, filing=False, pr=print):
     except (SystemExit, Exception) as exc:                            # noqa: BLE001
         S("\n[9] quotations checked: could not be told (%s)  🔴" % type(exc).__name__)
         S.gate()
+    # K405e (design K405b D12): the last check's part-2 entries with no read recorded (`krokai decide read`) - a plain
+    # line after the record's own: it never gates, never withholds ALL CLEAR and never moves the step's state or `who`
+    # (decision_register.close_reading_line says why); a register krokai cannot read costs the step nothing
+    try:
+        from .decision_register import close_reading_line
+        rl = close_reading_line(cfg.root)
+        if rl:
+            S("      " + rl)
+    except Exception:                                                 # noqa: BLE001 - a view never costs the step
+        pass
 
     # [10] K264: when the law was last confirmed at its publishers. ADVISORY - never gated, never the exit code (the
     # threshold, 20 days, is the owner's choice over a measured cadence, not a rule of law; krokai/dates.py `STALE_DAYS`).

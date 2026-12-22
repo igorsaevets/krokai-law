@@ -172,7 +172,8 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
                    "settings and the evidence record); «result» is the last run's result.json (K400); «vanished» (K405c) "
                    "counts the quotations an earlier check counted red that this one found unquoted while their words "
                    "stand, «settings_changed» (K405c2) the settings it named as changed since the check before it, "
-                   "«result_before» (a run that stopped) the last result.json with verdicts. `krokai close` "
+                   "«result_before» (a run that stopped) the last result.json with verdicts, «reading» (K405e) the "
+                   "reading keys of its READING-LIST.md entries, part 1 and part 2. `krokai close` "
                    "compares them with the disk. File names, hashes and counts only; delete it and `close` asks for a "
                    "check.",
            "version": 3, "krokai": __version__, "build": build(), "inputs": inputs,
@@ -213,6 +214,11 @@ def write(root, res=None, only=None, tiers="ABCD", report=None, stopped=None, in
         st = (reg.get("seen") or {}).get("settings") if isinstance(reg.get("seen"), dict) else None
         rec["settings_changed"] = ([x for x in st.get("changed") or () if isinstance(x, dict)]
                                    if isinstance(st, dict) else [])
+        # K405e (design K405b D4): the reading keys of this check's READING-LIST.md entries, part by part - `krokai
+        # decide read` takes only a part-2 key of the LAST check, and `close` [9] counts the part-2 entries with no read
+        # recorded. Hashes only; the decision register is never read here (D7)
+        rk = res.get("reading_keys") if isinstance(res.get("reading_keys"), dict) else {}
+        rec["reading"] = {p: [k for k in rk.get(p) or () if isinstance(k, str)] for p in ("part1", "part2")}
     p = os.path.join(root, STATE)
     tmp = p + ".tmp"
     try:

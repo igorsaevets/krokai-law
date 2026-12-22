@@ -42,6 +42,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   `next` [11], `check --filing`'s decision block, REPORT.md «Decision register» and result.json `decision_register`
   «told» carry the same. No exit code of `check`, `close`, `next` or `petition status` reads the register; `krokai
   decide` exits 1 while a line cannot be read.
+- The reading list converges: each READING-LIST.md part-2 entry carries an id in its heading (`· r-9f2c1a0b`) - the
+  first digits of a key over the entry's words (the quotation, the draft sentences, the source passage as shown, the
+  source), folded as `check` folds text, so it survives a renumbering and typography; result.json rows carry `key`
+  and `reading_part`. `krokai decide read r-9f2c1a0b --by "J. Doe" --typed-by attorney --apply` records that a person
+  read entries of the LAST check's part 2 (part 1 and an id the last check does not hold are refused, exit 3); the
+  next check leaves those entries out of part 2 while their words stand and says how many and by whom - an edited
+  sentence, quotation or passage lists one again, and so does a `--judge` doubt. `close` / `next` [9] count the
+  part-2 entries with no read recorded in a plain line; `--withdraw` takes a read back; `--history` says whether each
+  read stands or lapsed. A read never reaches an exit code.
 - The client questionnaire asks about the people who may write letters (intake kit revision 7, the «letter-writer»
   block): the name as their own papers write it, position, organization, how the client knows them, how they know
   the work, and whether they worked, published or were funded together - facts, never a judgement of the writer.

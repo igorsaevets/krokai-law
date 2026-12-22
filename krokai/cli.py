@@ -524,7 +524,8 @@ def _judge_pass(a, cfg, res, out):
         print(J.summary(info))
         if info["doubted"]:
             R.write(J.reorder(entries, info["doubted"]), out, cfg["language"], SENTINEL, judge=info,
-                    unread=[u for u in res.get("unread") or [] if u["tier"] == "A"])       # K109: kept on rewrite
+                    unread=[u for u in res.get("unread") or [] if u["tier"] == "A"],       # K109: kept on rewrite
+                    reads=res.get("reading_reads"))                 # K405e: a doubted read entry is listed again
     except (SystemExit, Exception) as exc:                          # noqa: BLE001 - E-1011: SystemExit too
         from .redact import scrub
         print("judge: not run - %s: %s. The reading list keeps its plain order."
@@ -834,9 +835,11 @@ def cmd_decide(a):
     sub = getattr(a, "decide_cmd", None)
     hist, wd = bool(getattr(a, "history", False)), getattr(a, "withdraw", None)
     if (sub and (hist or wd is not None)) or (hist and wd is not None) or (getattr(a, "event", None) and not hist):
-        print("🔴 one at a time: `krokai decide criteria ...`, `krokai decide --withdraw <line> ...` or `krokai decide "
-              "--history [--event criteria|withdraw]`")
+        print("🔴 one at a time: `krokai decide criteria ...`, `krokai decide read ...`, `krokai decide --withdraw "
+              "<line> ...` or `krokai decide --history [--event criteria|read|withdraw]`")
         return 2
+    if sub == "read":                           # K405e (D4, D16): the last check's part 2 - no workspace needed
+        return DR.decide_read(cfg.root, a)
     view = workspace_view(cfg)
     if sub == "criteria":
         return DR.decide_criteria(cfg.root, view, a)
@@ -2776,14 +2779,15 @@ def build_parser():
     from .decision_register import TYPED_BY
     p = common(sub.add_parser(
         "decide", help="the decision register (.krokai/decisions.jsonl): what a PERSON stated - which criteria the "
-                       "petition letter argues (`criteria`), each line with who stated it and who typed it; krokai was "
-                       "told and verifies no one, and no exit code of check, close or next reads it. Alone: what "
-                       "stands beside what the sections argue; --history: every line; --withdraw <line>: a line no "
-                       "longer stands. Dry-run unless --apply"))
+                       "petition letter argues (`criteria`), which entries of READING-LIST.md part 2 a person read "
+                       "(`read`), each line with who stated it and who typed it; krokai was told and verifies no one, "
+                       "and no exit code of check, close or next reads it. Alone: what stands beside what the sections "
+                       "argue and the last reading list; --history: every line; --withdraw <line>: a line no longer "
+                       "stands. Dry-run unless --apply"))
     p.add_argument("--history", action="store_true", help="every line, numbered: who stated it, who typed it, when, "
                                                           "its reason, whether it holds now")
-    p.add_argument("--event", choices=("criteria", "withdraw"), help="with --history: only these lines")
-    p.add_argument("--withdraw", type=int, metavar="LINE", help="a standing criteria line no longer stands (needs --why, "
+    p.add_argument("--event", choices=("criteria", "read", "withdraw"), help="with --history: only these lines")
+    p.add_argument("--withdraw", type=int, metavar="LINE", help="a criteria or read line no longer stands (needs --why, "
                                                                "--by, --typed-by)")
     p.add_argument("--why", metavar="WORDS", help="with --withdraw: why (20 characters or more); printed by --history "
                                                   "only")
@@ -2806,6 +2810,20 @@ def build_parser():
     q.add_argument("--on", metavar="YYYY-MM-DD", help="the day it was decided, as stated (never after today)")
     q.add_argument("--why", metavar="WORDS", default=argparse.SUPPRESS,
                    help="why - kept, printed by `krokai decide --history` only")
+    q.add_argument("--apply", action="store_true", default=argparse.SUPPRESS, help="write; without it: a dry-run")
+    q.set_defaults(fn=cmd_decide)
+    q = bank_common(dsub.add_parser(
+        "read", help="a person read these entries of the LAST check's READING-LIST.md part 2 - the passage against "
+                     "the sentence; the next check leaves each out of part 2 while its words (sentence, quotation, "
+                     "passage, source) stand. Several explicit ids, never all; part 1 takes none. Dry-run unless "
+                     "--apply"))
+    q.add_argument("entry_ids", nargs="*", metavar="ID", help="the entry ids part 2 prints in each heading (r-9f2c1a0b)")
+    q.add_argument("--by", metavar="NAME", default=argparse.SUPPRESS,
+                   help="the name or initials of the person who read them (required) - never a role word")
+    q.add_argument("--typed-by", dest="typed_by", choices=TYPED_BY, default=argparse.SUPPRESS,
+                   help="who typed this command (required)")
+    q.add_argument("--why", metavar="WORDS", default=argparse.SUPPRESS,
+                   help="a note - kept, printed by `krokai decide --history` only")
     q.add_argument("--apply", action="store_true", default=argparse.SUPPRESS, help="write; without it: a dry-run")
     q.set_defaults(fn=cmd_decide)
 

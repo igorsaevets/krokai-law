@@ -756,8 +756,10 @@ def counts(entries):
 def summary(c):
     """One line - the console and the file say the same."""
     facts = ", ".join("%s %d" % (NAMES[n], c["facts"][n]) for n in PRIORITY)
-    return ("%d quotation(s) of the filed documents: %d flagged first, then %d by the facts noted (%s; none %d)"
-            % (c["quotations"], c["flagged"], c["rest"], facts, c["none"]))
+    return ("%d quotation(s) of the filed documents: %d flagged first, then %d by the facts noted (%s; none %d)%s"
+            % (c["quotations"], c["flagged"], c["rest"], facts, c["none"],
+               # K405e: the part-2 entries a standing read leaves out of the list (`krokai decide read`)
+               "; %d of them recorded as read before - not repeated in part 2" % c["read"] if c.get("read") else ""))
 
 
 def _quote_block(text, cap=None):
@@ -786,12 +788,42 @@ def _source_lines(e, lang="en"):
     return [head, "> " + line.strip()]
 
 
-def write(entries, out_dir, lang="en", sentinel="", judge=None, unread=None):
+def _read_before(reads, held, relisted, shown):
+    """K405e (design K405b D12): part 2's first line when a read a person recorded left entries out of it."""
+    who = {}
+    for e in held:
+        ev = reads[e["key"]]
+        who[(ev["by"], ev["typed_by"])] = who.get((ev["by"], ev["typed_by"]), 0) + 1
+    return ("**Read before - not repeated here:** %d entr%s of this part %s recorded as read, and %s words - the "
+            "sentence, the quotation, the source passage, the source - have not changed since: by %s. A read is what a "
+            "person stated; krokai verifies no one (`krokai decide --history` lists each line). The %d below %s no "
+            "read recorded for %s words as they stand now%s."
+            % (len(held), "y" if len(held) == 1 else "ies", "was" if len(held) == 1 else "were",
+               "its" if len(held) == 1 else "their",
+               ", ".join("%s (typed: %s) %d" % (b, t, n) for (b, t), n in sorted(who.items(),
+                                                                                key=lambda x: (-x[1], x[0]))),
+               shown - relisted, "has" if shown - relisted == 1 else "have", "its" if shown - relisted == 1 else "their",
+               ("; %d more recorded as read stand%s first, listed again because the model you asked doubted %s this "
+                "round" % (relisted, "s" if relisted == 1 else "", "it" if relisted == 1 else "them")) if relisted else ""))
+
+
+def write(entries, out_dir, lang="en", sentinel="", judge=None, unread=None, reads=None):
     """READING-LIST.md in `out_dir`; returns its path. It carries the tool-output sentinel at its head, so a
     later check never counts its quotations as the matter's own writing. `judge` (K061b, `check --judge`): the
     entries arrive with the model's doubts first in part 2; the file says how part 2 was ordered and by which
-    model - and nothing about any one quotation (judge.py says why)."""
+    model - and nothing about any one quotation (judge.py says why). K405e (design K405b D4, D12): `reads` - {reading
+    key: the latest standing read line} that `check` computed from the decision register; a part-2 entry it holds is
+    left out (part 1 always whole), unless the judge doubted it this round: then it stands among the doubted with
+    one line saying it was read before (the one place the file names a doubt - a read must not outlive one, X16).
+    This file still keeps no marks: the register does, and every check writes the list anew from it."""
     c = counts(entries)
+    reads = reads or {}
+    doubted = (judge or {}).get("doubted") or ()
+    held = [e for e in entries if not e["flagged"] and e.get("key") in reads and id(e) not in doubted]
+    relisted = [e for e in entries if not e["flagged"] and e.get("key") in reads and id(e) in doubted]
+    if held:
+        c["read"] = len(held)
+    hide = {id(e) for e in held}
     part2 = ("Part 2 holds the rest, ordered by the facts noted beside each one - %s - and then the ones with "
              "none of them." % ", ".join(NAMES[n] for n in PRIORITY))
     head2 = "## Part 2 - the rest, by the facts noted (%d)"
@@ -828,18 +860,31 @@ def write(entries, out_dir, lang="en", sentinel="", judge=None, unread=None):
         md += ["No quotation was found in a document of the filed tier (A). REPORT.md covers every tier.", ""]
     n = 0
     for part, title in ((True, "## Part 1 - flagged (%d)" % c["flagged"]),
-                        (False, head2 % c["rest"])):
+                        (False, head2 % (c["rest"] - len(held)))):
         sel = [e for e in entries if e["flagged"] is part]
         if not sel:
             continue
         md += [title, ""]
+        if not part and held:
+            md += [_read_before(reads, held, len(relisted), c["rest"] - len(held)), ""]
         for e in sel:
+            if id(e) in hide:
+                continue
             n += 1
             r = e["row"]
-            md += ["### %d. %s" % (n, "; ".join(r.get("cites") or ()) or "no citation printed beside it"), ""]
+            # K405e (D4): a part-2 entry's id - its reading key's first 8 hex digits, the words `krokai decide read`
+            # takes; an id, never a verdict; none on part 1 (it takes no read) or on an entry that shows no passage or
+            # no draft sentence (a read binds the words read)
+            md += ["### %d. %s%s" % (n, "; ".join(r.get("cites") or ()) or "no citation printed beside it",
+                                     " · r-%s" % e["key"][:8] if not part and e.get("key") else ""), ""]
             if part:
                 md += ["**%s** - %s" % (label(r["verdict"], lang), meaning(r["verdict"], lang)), ""]
             else:
+                if id(e) in doubted and e.get("key") in reads:
+                    ev = reads[e["key"]]
+                    md += ["**Read before:** line %d of the decision register, stated by %s (typed: %s) at %s - "
+                           "listed again: the model you asked put it among the ones it doubted this round. Read it "
+                           "again." % (ev["_line"], ev["by"], ev["typed_by"], ev["at"][:10]), ""]
                 md += ["**Noted:** " + (" · ".join(note for _n, note in e["signals"]) or "nothing"), ""]
             for j, (rel, cl) in enumerate(e["places"][:PLACES]):
                 if cl["lead"]:

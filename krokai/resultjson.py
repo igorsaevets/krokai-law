@@ -173,6 +173,12 @@ ROW = (
                                     "downloaded by krokai, its origin stated by `intake --existing`), «none» (no "
                                     "record - NOT CHECKED under filing when the verdict is clean)"),
     ("decides", "object", True, "what each profile decided for this row - written by the decision itself"),
+    ("key", "string", False, "K405e: the reading key of the row's READING-LIST.md entry - sha256 over its words (the "
+                             "quotation, the draft sentences that use it, the source passage as shown, the source), "
+                             "each folded as `check` folds text; the entry's heading prints «r-» and its first 8 hex "
+                             "digits. Absent when the entry shows no passage or no draft sentence (it takes no read)"),
+    ("reading_part", "integer", False, "K405e: the part of READING-LIST.md the entry stands in - 1 flagged, 2 the rest; "
+                                       "`krokai decide read` takes a part-2 key of the last check only"),
 )
 
 SITE = (
@@ -335,6 +341,16 @@ TOLD_CRITERIA = (
     ("other_category", "array", False, "{line, category}: standing lines for another category - never applied"),
     ("problem", "string", False, "why the register or the workspace could not be read"),
 )
+TOLD_READS = (
+    ("standing", "integer", False, "read lines whose words an entry of this check's part 2 holds"),
+    ("lapsed", "integer", False, "read lines (not withdrawn) whose words no entry of this check's part 2 holds - kept, "
+                                 "never counted"),
+    ("entries_read", "integer", False, "part-2 entries a standing read left out of READING-LIST.md (before a judge's "
+                                       "doubt lists one again)"),
+    ("entries_not_read", "integer", False, "part-2 entries that take a read and have none recorded for their words"),
+    ("by", "array", False, "{by, typed_by, entries}: who recorded the reads of the entries left out, counted"),
+    ("problem", "string", False, "why the register could not be read"),
+)
 DRAFT = (
     ("tier", "string", True, "the draft's tier"),
     ("file", "string", True, "the draft, relative to the matter"),
@@ -375,7 +391,9 @@ def json_schema():
             "seen": seen_,
             "told": {"type": "object", "description": "K405d: what a person told krokai (`krokai decide`); absent with "
                                                       "neither a petition workspace nor a register",
-                     "properties": {"criteria": _obj(TOLD_CRITERIA, "which criteria the letter argues, as stated")}}},
+                     "properties": {"criteria": _obj(TOLD_CRITERIA, "which criteria the letter argues, as stated"),
+                                    "reads": _obj(TOLD_READS, "K405e: the reading list's part-2 entries a person "
+                                                              "stated they read; absent with no register")}}},
             "required": ["seen"]},
         "schema": {"const": SCHEMA},
         "to_do": dict(_obj(TO_DO), **{}),

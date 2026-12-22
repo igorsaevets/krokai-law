@@ -39520,6 +39520,272 @@ def suite_k405d_decision_register(tmp):
        [x for x in told if banned.search(x)][:3])
 
 
+def suite_k405e_reading_key(tmp):
+    """K405e (design K405b D4, D12, D16): the reading key, `krokai decide read` and the reading list that converges.
+    Measured in K405 part 1 (C4): a part-2 entry's number moves (4 -> 5) when a quotation is added above it and
+    result.json's rows carried no id, so every round listed every entry again and nothing could keep the attorney's
+    «read, it stands». A read is bound to the WORDS of the pair - the quotation, the draft sentence, the source passage,
+    the source - and no exit code reads it (D7). Synthetic rule text."""
+    import contextlib
+    import inspect
+    import json
+    import re as _re
+    from krokai import cli as _cli
+    from krokai import decision_register as DR
+    from krokai import reading as R
+    from krokai.cli import main as cli_main
+    from krokai.resultjson import json_schema
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. "
+            "Evidence of the person's receipt of lesser nationally or internationally recognized prizes or awards for "
+            "excellence in the field of endeavor counts toward the first part of the test.\n\nSection 2. Evidence of "
+            "the person's participation, either individually or on a panel, as a judge of the work of others in the "
+            "same or an allied field counts as well.\n\nSection 3. Evidence of original scientific contributions of "
+            "major significance in the field counts toward the third part of the test.\n\nSection 4. A letter of "
+            "support from an expert in the field counts as evidence of the work, unless the writer has a financial "
+            "interest in the petition.\n")
+    q1 = "receipt of lesser nationally or internationally recognized prizes or awards for excellence"
+    q2 = "participation, either individually or on a panel, as a judge of the work of others in the same or an allied field"
+    q3 = "original scientific contributions of major significance in the field"
+    tc = "A letter of support from an expert in the field counts as evidence of the work"   # stops before «unless»
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(m, rel_, text, mode="w"):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, mode, encoding="utf-8", newline="\n").write(text)
+
+    def reg(m):
+        p = os.path.join(m, ".krokai", "decisions.jsonl")
+        return [json.loads(x) for x in io.open(p, encoding="utf-8").read().splitlines() if x.strip()] \
+            if os.path.isfile(p) else None
+
+    def letter(above=False, judged="The Beneficiary also judged; the rule counts", sep=" ", red=True):
+        s = "# Letter\n\n"
+        if above:
+            s += "The Beneficiary's work counts too: the rule names \"%s\" (Probe Rule, Section 3).\n\n" % q3
+        if red:
+            s += "The letters count, as the rule says: \"%s\" (Probe Rule, Section 4).\n\n" % tc
+        s += "The Beneficiary received the Probe Prize. The rule asks for \"%s\" (Probe Rule, Section 1).\n\n" % q1
+        return s + "%s%s\"%s\" (Probe Rule, Section 2).\n" % (judged, sep, q2)
+
+    def matter(name, text):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/probe-rule.txt", rule)
+        run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                "https://example.org/probe-rule", "--apply"])
+        w(m, "case/letter.md", text)
+        return m
+
+    def last(m):
+        lc = json.load(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8"))
+        d = os.path.join(m, os.path.dirname(lc.get("result") or "x/x"))
+        try:
+            md = io.open(os.path.join(d, "READING-LIST.md"), encoding="utf-8").read()
+            rj = json.load(io.open(os.path.join(d, "result.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            md, rj = "", {}
+        return lc, md, rj
+
+    def p2(md):
+        return md.partition("## Part 2")[2]
+
+    def heads(md):
+        return [ln for ln in p2(md).splitlines() if ln.startswith("### ")]
+
+    def entry(md, q):
+        return next((b for b in _re.split(r"^### \d+\. ", p2(md), flags=_re.M)[1:] if "**Quoted:**\n> %s" % q in b), "")
+
+    def row(rj, q):
+        return next((r for r in rj.get("rows") or () if r.get("quote") == q), {})
+
+    def check(m):
+        return run(m, ["check", "--filing"])
+
+    def item9(m):
+        it = {i["step"]: i for i in json.loads(run(m, ["next", "--json"])[1])["items"]}[9]
+        return it
+
+    def exits(m):                               # check first: close and next read the record it writes
+        return (check(m)[0], run(m, ["close", "--filing"])[0], run(m, ["next", "--json"])[0])
+
+    # the first check: a key per entry that takes a read
+    m = matter("k405e-m", letter())
+    twin = matter("k405e-twin", letter())       # the same drafts, never a register (D7)
+    rc1, out1 = check(m)
+    lc, md, rj = last(m)
+    r2, rt = row(rj, q2), row(rj, tc)
+    k2 = r2.get("key") or ""
+    ok("k405e: a part-2 entry's heading ends «· r-» + its key's first 8 hex digits; its result.json row carries the "
+       "key (64 hex) and reading_part 2; the record keeps part 2's keys for `krokai decide read`",
+       bool(_re.fullmatch(r"[0-9a-f]{64}", k2)) and r2.get("reading_part") == 2
+       and any(h.endswith(" · r-%s" % k2[:8]) for h in heads(md)) and k2 in (lc.get("reading") or {}).get("part2", []),
+       "%s | %s | %s" % (heads(md), r2.get("reading_part"), lc.get("reading")))
+    ok("k405e: part 1 shows no id; a flagged row whose words stand in the source (TRUNCATED_CONDITION) keeps its key "
+       "with reading_part 1, under the record's part 1",
+       rt.get("verdict") == "TRUNCATED_CONDITION" and rt.get("reading_part") == 1 and bool(rt.get("key"))
+       and rt.get("key") in (lc.get("reading") or {}).get("part1", [])
+       and " · r-" not in md.partition("## Part 2")[0],
+       "%s %s %s" % (rt.get("verdict"), rt.get("reading_part"), (lc.get("reading") or {}).get("part1")))
+
+    # refusals and the dry run
+    ra = run(m, ["decide", "read", "r-" + (rt.get("key") or "0" * 8)[:8], "--by", "J. Doe", "--typed-by", "attorney"])
+    rb = run(m, ["decide", "read", "r-12345678", "--by", "J. Doe", "--typed-by", "attorney"])
+    rr = run(m, ["decide", "read", "r-" + k2[:8], "--by", "The Attorney", "--typed-by", "attorney"])
+    rn = run(m, ["decide", "read", "r-" + k2[:8], "--typed-by", "attorney"])
+    rx = run(m, ["decide", "read", "9f2c", "--by", "J. Doe", "--typed-by", "attorney"])
+    rd_ = run(m, ["decide", "read", "r-" + k2[:8], "--by", "J. Doe", "--typed-by", "attorney"])
+    ok("k405e: refused - a part-1 id (exit 3, «part 1 takes no read»), an id no part-2 entry of the last check holds "
+       "(3), a role word in --by (2), no --by (2), an id shorter than 8 hex digits (2); the dry run writes nothing",
+       ra[0] == 3 and "part 1 takes no read" in ra[1] and rb[0] == 3 and "no entry of the last check's part 2" in rb[1]
+       and rr[0] == 2 and rn[0] == 2 and rx[0] == 2 and rd_[0] == 0 and "Dry run" in rd_[1] and reg(m) is None,
+       "%s | %s | %s %s %s %s" % (ra, rb[0], rr[0], rn[0], rx[0], rd_))
+
+    # the read, written
+    rw = run(m, ["decide", "read", "r-" + k2[:8], "--by", "J. Doe", "--typed-by", "attorney", "--apply"])
+    lines = reg(m) or []
+    ev = lines[-1] if lines else {}
+    ok("k405e: `decide read --apply` writes one read line - the full key, by, typed_by, at, krokai, the check's folder "
+       "and the seconds since it; the register's header first",
+       rw[0] == 0 and len(lines) == 2 and "_doc" in lines[0] and ev.get("event") == "read" and ev.get("key") == k2
+       and ev.get("by") == "J. Doe" and ev.get("typed_by") == "attorney" and bool(ev.get("at"))
+       and bool(ev.get("krokai")) and str(ev.get("check") or "").startswith("reports/check-")
+       and isinstance(ev.get("after_check_s"), int),
+       "%s | %s" % (rw, lines))
+    l9 = run(m, ["close", "--filing"])[1]
+    ok("k405e: `close` [9] counts the read recorded after the last check - a plain line, no 🟡 and no backticks",
+       any("reading list: 1 of 2 part-2 entries with no read recorded; 1 recorded as read, 1 of them after the last "
+           "check" in ln and "🟡" not in ln and "`" not in ln for ln in l9.splitlines()),
+       "\n".join(ln for ln in l9.splitlines() if "reading list" in ln)[:400])
+
+    # the next check: the entry is left out, the list says how many and by whom
+    rc2, out2 = check(m)
+    lc, md, rj = last(m)
+    tr = ((rj.get("decision_register") or {}).get("told") or {}).get("reads") or {}
+    ok("k405e: the next check leaves the read entry out of part 2 and says so - «1 entry of this part was recorded as "
+       "read ... by J. Doe (typed: attorney) 1»; the console summary «1 of them recorded as read before»; result.json "
+       "told.reads standing 1, entries_read 1; the row keeps its key",
+       not entry(md, q2) and bool(entry(md, q1)) and "1 entry of this part was recorded as read" in md
+       and "by J. Doe (typed: attorney) 1" in md and "1 of them recorded as read before" in out2
+       and tr.get("standing") == 1 and tr.get("entries_read") == 1 and row(rj, q2).get("key") == k2,
+       "%s | %s | %s" % (heads(md), tr, [ln for ln in out2.splitlines() if "quotation(s) of the filed" in ln]))
+    ok("k405e: REPORT.md «Decision register» counts the read - by whom, never why",
+       "### What krokai was told: the reading list" in io.open(os.path.join(m, os.path.dirname(lc["result"]),
+                                                                            "REPORT.md"), encoding="utf-8").read(),
+       lc.get("result"))
+
+    # C4: a quotation added above - the numbers move, the read stands
+    w(m, "case/letter.md", letter(above=True))
+    check(m)
+    lc, md, rj = last(m)
+    ok("k405e: C4 - a quotation added above renumbers part 2 and the read entry stays out: its key did not move",
+       not entry(md, q2) and bool(entry(md, q3)) and row(rj, q2).get("key") == k2 and len(heads(md)) == 2,
+       "%s" % heads(md))
+    # typography only: curly quotation marks, a no-break space, a doubled space
+    w(m, "case/letter.md", letter(above=True, judged="The Beneficiary also  judged; the rule counts").replace(
+        "\"%s\" (Probe Rule, Section 2)" % q2, "“%s” (Probe Rule, Section 2)" % q2))
+    check(m)
+    lc, md, rj = last(m)
+    ok("k405e: typography only (curly marks, a no-break space, a doubled space) leaves the key as it was - folded as "
+       "`check` folds text - and the read standing",
+       not entry(md, q2) and row(rj, q2).get("key") == k2, "%s | %s" % (heads(md), (row(rj, q2).get("key") or "")[:8]))
+    # an edited sentence: a new key, listed again, the old read lapsed
+    w(m, "case/letter.md", letter(above=True, judged="The Beneficiary also judged others often; the rule counts"))
+    check(m)
+    lc, md, rj = last(m)
+    hist = run(m, ["decide", "--history", "--event", "read"])
+    old = run(m, ["decide", "read", "r-" + k2[:8], "--by", "J. Doe", "--typed-by", "attorney"])
+    ok("k405e: an edited draft sentence makes the key new - the entry is listed again, `--history` says the read lapsed, "
+       "and the old id is refused (3)",
+       bool(entry(md, q2)) and row(rj, q2).get("key") not in ("", None, k2) and "lapsed" in hist[1]
+       and hist[0] == 0 and old[0] == 3,
+       "%s | %s | %s" % (heads(md), hist[1][-300:], old[0]))
+
+    # the judge's doubt lists a read entry again (the list `check --judge` rewrites)
+    w(m, "case/letter.md", letter(above=True))
+    check(m)
+    e1 = {"row": {"quote": q1, "cites": ["Section 1"], "verdict": "VERIFIED", "where": "law/r.txt", "sites": []},
+          "index": 0, "flagged": False, "places": [("case/l.md", {"lead": "", "shown": "It asks for \"%s\"." % q1})],
+          "passage": {"pieces": [(q1, True)], "before": "Before.", "after": "After.", "cut_before": False,
+                      "cut_after": False}, "signals": []}
+    e2 = dict(e1, row=dict(e1["row"], quote=q2), index=1,
+              places=[("case/l.md", {"lead": "", "shown": "It counts \"%s\"." % q2})],
+              passage=dict(e1["passage"], pieces=[(q2, True)]))
+    DR.key_entries([e1, e2])
+    od = os.path.join(tmp, "k405e-judge")
+    os.makedirs(od)
+    rds = {e1["key"]: {"_line": 2, "by": "J. Doe", "typed_by": "attorney", "at": "2026-12-22T10:00:00Z"},
+           e2["key"]: {"_line": 3, "by": "J. Doe", "typed_by": "attorney", "at": "2026-12-22T10:00:00Z"}}
+    R.write([e1, e2], od, reads=rds)
+    plain = io.open(os.path.join(od, R.FILE), encoding="utf-8").read()
+    R.write([e2, e1], od, judge={"channel": "probe", "model": "probe", "doubted": {id(e2)}}, reads=rds)
+    jd = io.open(os.path.join(od, R.FILE), encoding="utf-8").read()
+    ok("k405e: a judge's doubt lists a read entry again with «Read before: line N» and the others stay out; without a "
+       "doubt both stay out; `check --judge` rewrites the list WITH the reads",
+       not entry(plain, q1) and not entry(plain, q2) and bool(entry(jd, q2)) and not entry(jd, q1)
+       and "**Read before:** line 3 of the decision register" in entry(jd, q2)
+       and "reads=res.get(\"reading_reads\")" in inspect.getsource(_cli._judge_pass),
+       "%s || %s" % (heads(plain), heads(jd)))
+
+    # D7: every exit equals the twin's - no register there
+    lines_before = len(reg(m) or [])
+    w(m, "case/letter.md", letter(above=True, red=False))           # clean: an exit a read moved would show
+    w(twin, "case/letter.md", letter(above=True, red=False))
+    ec, etc_ = exits(m), exits(twin)
+    i9c, i9tc = item9(m), item9(twin)
+    w(m, "case/letter.md", letter(above=True))
+    w(twin, "case/letter.md", letter(above=True))
+    em, et = exits(m), exits(twin)
+    i9m, i9t = item9(m), item9(twin)
+    ok("k405e: D7 - every exit of check --filing, close --filing and next equals the twin matter's (the same drafts, no "
+       "register), with a red quotation and with none; [9]'s state and `who` equal too, and no «do» names `decide`",
+       em == et and ec == etc_ and ec[0] == 0 and i9m.get("state") == i9t.get("state")
+       and i9c.get("state") == i9tc.get("state") and i9m.get("who") == i9t.get("who")
+       and not any("decide" in d for d in (i9m.get("do") or []) + (i9c.get("do") or [])) and lines_before >= 2,
+       "%s %s | %s %s | %s %s | %s" % (em, et, ec, etc_, i9m.get("state"), i9t.get("state"), i9m.get("do")))
+    ok("k405e: the twin's [9] (no register) names the part-2 entries with no read recorded - a plain line",
+       any("reading list: 3 part-2 entries with no read recorded" in ln and "🟡" not in ln
+           for ln in i9t.get("lines") or ()), "%s" % (i9t.get("lines") or [])[-2:])
+
+    # withdrawn: listed again
+    n_read = next((i + 1 for i, x in enumerate(reg(m) or []) if x.get("event") == "read"), 0)
+    rwd = run(m, ["decide", "--withdraw", str(n_read), "--why", "recorded by mistake, nobody had read it", "--by",
+                  "J. Doe", "--typed-by", "attorney", "--apply"])
+    check(m)
+    lc, md, rj = last(m)
+    ok("k405e: a withdrawn read lists its entry again", rwd[0] == 0 and bool(entry(md, q2)), "%s | %s" % (rwd, heads(md)))
+
+    # a damaged line: `decide` reads 1, every other exit unchanged, the list as long as with no read
+    w(m, ".krokai/decisions.jsonl", "{\"event\": \"read\", \"key\": \"abc\"\n", mode="a")
+    dm = run(m, ["decide"])
+    em2 = exits(m)
+    lc, md, rj = last(m)
+    ok("k405e: a damaged read line - `decide` exits 1 naming it; check, close and next exit as the twin; nothing read",
+       dm[0] == 1 and "cannot be read" in dm[1] and em2 == et and bool(entry(md, q2)),
+       "%s | %s %s" % (dm[0], em2, et))
+
+    # the vocabulary and the schema
+    sc = json_schema()
+    rowp = sc["properties"]["rows"]["items"]["properties"]
+    tp = sc["properties"]["decision_register"]["properties"]["told"]["properties"]
+    hv = run(m, ["decide", "--history", "--event", "read"])[1]
+    ok("k405e: EVENTS holds read; `--history --event read` lists read lines only; the schema documents key, "
+       "reading_part and told.reads",
+       "read" in DR.EVENTS and " · read r-" in hv and " · criteria " not in hv
+       and "key" in rowp and "reading_part" in rowp and "reads" in tp,
+       "%s | %s" % (DR.EVENTS, sorted(tp)))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -40227,6 +40493,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k405c_vanished_reds(tmp)
         suite_k405c2_category_and_settings(tmp)
         suite_k405d_decision_register(tmp)
+        suite_k405e_reading_key(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

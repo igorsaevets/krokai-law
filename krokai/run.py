@@ -1922,6 +1922,20 @@ def write_report(res, cfg, out_dir, lang="en"):
     c = res["corpus"]
     grid = res["grid"]
     dec = res.get("decision") or decision_mod.both(res)          # K226b: `check` decides before it writes
+    # 🔴 K405e (design K405b D4, D12): the reading list's entries FIRST - each entry's reading key goes on its result.json
+    # row and into the record `close` and `krokai decide read` read, and the reads a person recorded leave a part-2 entry
+    # out of the list only while the words they were recorded for stand; REPORT.md's «Decision register» counts them.
+    # Never the decision or the exit code (D7): both are made above, from the rows alone.
+    from . import reading as reading_mod
+    entries = reading_mod.build(res)
+    res["reading_keys"] = DR.key_entries(entries)
+    try:
+        reads, told_reads = DR.reads_now(cfg.root, entries)
+    except Exception as exc:                                          # noqa: BLE001 - a view never costs the check
+        reads, told_reads = {}, {"problem": "%s: %s" % (type(exc).__name__, exc)}
+    if told_reads is not None and isinstance(res.get("decision_register"), dict):
+        res["decision_register"].setdefault("told", {})["reads"] = told_reads
+    kmap = {e["index"]: {"key": e["key"], "reading_part": 1 if e["flagged"] else 2} for e in entries if e.get("key")}
     lfl = letters_filing_lines(dec, res, ind="* ")               # K380e2: the register's lines to read, under filing
     lfl = lfl + [""] if lfl else []
     md = [
@@ -2105,10 +2119,12 @@ def write_report(res, cfg, out_dir, lang="en"):
                "translations": _translations_json(res, decides),
                "drafts": [{"tier": t, "file": rel, "sha256": shas[rel]} for t, rel, _n in res.get("per_file") or []
                           if rel in shas],
-               # K400: each row's class and what each profile decided for it - the decision's own per-row rule
-               "rows": [dict({k: v for k, v in r.items() if k not in ("where_abs", "class", "decides")},
-                             **{"class": decision_mod.row_class(r), "decides": dd})
-                        for r, dd in zip(res["rows"], decides)],
+               # K400: each row's class and what each profile decided for it - the decision's own per-row rule;
+               # K405e: the reading key and part of its READING-LIST.md entry (`krokai decide read` takes a part-2 key)
+               "rows": [dict({k: v for k, v in r.items() if k not in ("where_abs", "class", "decides", "key",
+                                                                     "reading_part")},
+                             **{"class": decision_mod.row_class(r), "decides": dd}, **kmap.get(i, {}))
+                        for i, (r, dd) in enumerate(zip(res["rows"], decides))],
                "grid": grid, "per_file": res["per_file"],
                "not_examined": res.get("not_examined") or [],
                "unread": res.get("unread") or [],                                          # K109
@@ -2150,11 +2166,11 @@ def write_report(res, cfg, out_dir, lang="en"):
               ensure_ascii=False, indent=1)
     # K047: every quotation of the filed tier beside its source passage - flagged first, then the rest by the
     # facts noted (reading.py says why there is no verdict label beside a clean one). Written on EVERY run,
-    # a clean one included: the clean quotations are the ones nobody opens again.
-    from . import reading as reading_mod
-    entries = reading_mod.build(res)
+    # a clean one included: the clean quotations are the ones nobody opens again. K405e: built at the top (the keys).
     rpath, rcounts = reading_mod.write(entries, out_dir, lang, SENTINEL,
-                                       unread=[u for u in res.get("unread") or [] if u["tier"] == "A"])   # K109
+                                       unread=[u for u in res.get("unread") or [] if u["tier"] == "A"],   # K109
+                                       reads=reads)
     res["reading"] = dict(rcounts, file=rpath)
     res["reading_entries"] = entries            # K061b: `check --judge` reorders these; in memory only, never saved
+    res["reading_reads"] = reads                # K405e: and its rewrite keeps the reads
     return report_md
