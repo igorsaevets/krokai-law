@@ -130,7 +130,14 @@ facts add --exhibit <id> --from <words> --to <words>
                            --statistic, --source-kind) banks a side of a salary
                            comparison, each value held to the slice; `check` and
                            `petition status` set the two sides side by side - what differs
-                           or is not stated, never a verdict. --slot <criterion>/<slot>
+                           or is not stated, never a verdict. A wage table's title, column
+                           header and footnote slice apart from the row (--title-from /
+                           --title-to, --header-..., --note-..., the same file): statistic
+                           and unit held on the header, period and place on the title, pay
+                           and the bound on the note, each on the row too; --bound at-least
+                           marks a figure printed «equal to or greater than» - «≥» in every
+                           view, a sentence part citing it without «at least» is named.
+                           --slot <criterion>/<slot>
                            --set <key>=<value> ... [--for F-n] banks a criterion's
                            evidence slot (the category from `petition init`, or
                            --category): the anchor - what the criterion counts (an

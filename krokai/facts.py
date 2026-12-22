@@ -28,6 +28,7 @@ import time
 from decimal import Decimal, InvalidOperation
 
 from .factbank import _ENTRY_RE, _FIELD_RE, fid, read_bank  # noqa: F401 - K403: the bank's reader, moved down a layer
+from .factbank import role_slices, slices_of
 from .normalize import normalise, strip_markdown
 
 AMOUNT, DATE, NUMBER, NAME = "amount", "date", "number", "name"
@@ -537,6 +538,9 @@ def run_add(a, printer=print, cat=None):
         if given:
             bad.append("--%s describes a side of a criterion slot: give --side item or --side context"
                        % given[0].replace("_", "-"))
+    if (slot_side or plan is not None or getattr(a, "slot", None)) and salary.role_flags(a):
+        bad.append("--%s describes a side of a salary comparison (--side own or --side benchmark), not a criterion "
+                   "slot" % salary.role_flags(a)[0].replace("_", "-"))
     if bad:
         for line in bad:
             printer("🔴 %s" % line)
@@ -605,6 +609,36 @@ def run_add(a, printer=print, cat=None):
         printer("   🟡 unusually long - a fact is held to the WHOLE slice, so a long one holds values of other "
                 "entities too; slice the sentence the fact stands in.")
     printer("  «%s%s»" % (sl[:300], "…" if len(sl) > 300 else ""))
+    roles = {}
+    if getattr(a, "side", None) in salary.SIDES:
+        # 🔴 K382c (design K382b D3; the row probe on one synthetic table): krokai's text keeps no line or row break -
+        # an HTML table, a DOCX table and a PDF written row by row each read as ONE run, every row's cells in order;
+        # a PDF written column by column reads as columns. The one row boundary krokai can see is the next row's
+        # code: a benchmark's row slice holding two occupation codes runs across rows, and another row's code and
+        # figures would hold the sentence (the K382b2 probe: «$90.15» of a 10th-percentile row held percentile-90).
+        codes = sorted(set(salary.SOC_IN_TEXT.findall(sl)))
+        if a.side == "benchmark" and len(codes) > 1:
+            printer("🔴 the row slice holds %d occupation codes (%s): it runs across table rows, so another row's code "
+                    "and figures would hold the sentence. End it before the next row's code; slice the column header "
+                    "with --header-from / --header-to, the title with --title-..., the footnote with --note-..."
+                    % (len(codes), ", ".join(codes)))
+            return 3
+        for r in salary.ROLES:
+            rf = _norm_anchor(getattr(a, "%s_from" % r, None) or "")
+            rt = _norm_anchor(getattr(a, "%s_to" % r, None) or "")
+            if not (rf and rt):
+                continue
+            printer("%-8s: --%s-from / --%s-to, the same file" % (r, r, r))
+            rspan, rc = _slice(text, rf, rt, getattr(a, "%s_to_nth" % r, None), printer)
+            if not rspan:
+                return rc
+            roles[r] = text[rspan[0]:rspan[1]]
+            printer("  «%s%s» (%d characters)" % (roles[r][:300], "…" if len(roles[r]) > 300 else "", len(roles[r])))
+        many = salary.header_columns(roles.get("header"))
+        if many:
+            printer("🔴 the header slice names %s: it spans several columns, so it would hold a statistic the figure "
+                    "is not. Slice the one column header the figure stands under." % many)
+            return 3
     pg = page_of(sl, path, corpus)
     pages = {n for a_, b_ in (pg or {}).get("pdf_pages") or () for n in range(a_, b_ + 1)}
     page_label = pg["label"] if pg else "-"
@@ -634,7 +668,7 @@ def run_add(a, printer=print, cat=None):
     elif side_lines:
         d = salary.side_of({"side": a.side, **{ln[2:].split(": ", 1)[0].lower(): ln.split(": ", 1)[1]
                                                for ln in side_lines[1:]}})
-        miss = dict(salary.unsaid({"slice": sl}, d))
+        miss = dict(salary.unsaid(dict({"slice": sl}, **{"%s slice" % r: v for r, v in roles.items()}), d))
         printer("side    : %s of a salary comparison - `check` sets it beside the other side when one sentence "
                 "cites both, each marker right after its figure: «$X [F-001] ... $Y [F-002]»" % a.side)
         for k in salary.ATTRS:
@@ -671,6 +705,13 @@ def run_add(a, printer=print, cat=None):
     else:
         new = "F-%03d" % (max([int(x[2:]) for x in taken] or [0]) + 1)
     cmd = add_command(eid, nfrom, nto, a.to_nth, rel if a.file else None)
+    for r in salary.ROLES:                                          # K382c: the role anchors slice them again
+        if r in roles:
+            cmd += ' --%s-from "%s" --%s-to "%s"' % (r, _norm_anchor(getattr(a, "%s_from" % r))[:60], r,
+                                                     _norm_anchor(getattr(a, "%s_to" % r))[-60:])
+            if getattr(a, "%s_to_nth" % r, None):
+                cmd += " --%s-to-nth %d" % (r, getattr(a, "%s_to_nth" % r))
+    role_lines = ["- %s slice: %s" % (r.capitalize(), roles[r]) for r in salary.ROLES if r in roles]
     if card:                                                        # K391c: the command that binds it again
         cmd += ' --card %s --card-from "%s"' % (card, cfrom[:60])
         if cto and cto != cfrom:
@@ -680,14 +721,14 @@ def run_add(a, printer=print, cat=None):
         if getattr(a, "card_zone", None):
             cmd += " --card-zone %s" % a.card_zone
     body = bank_body(bank_text, [entry_block(new, eid, rel, _sha(path), page_label, layer, cmd, sl,
-                                             list(side_lines or ()) + card_lines)])
+                                             list(side_lines or ()) + role_lines + card_lines)])
     printer("entry   : %s -> %s" % (new, _rel(bank_path, cfg.root)))
     if not a.apply:
         printer("\nDRY RUN - nothing was written. Re-run with --apply to write.")
         return 0
     _write_atomic(bank_path, body)
     back = read_bank(bank_path) or {}
-    if back.get(new, {}).get("slice") != sl:
+    if back.get(new, {}).get("slice") != sl or role_slices(back.get(new, {})) != roles:
         printer("🔴 post-write re-read FAILED: %s is not in %s as written - inspect the file before writing again."
                 % (new, bank_path))
         return 1
@@ -800,6 +841,10 @@ def _slice_state(cfg, e):
         return False, "%s while reading %s" % (type(exc).__name__, rel)
     if not e.get("slice") or e["slice"] not in text:
         return False, "the slice is no longer in %s - the file changed or the entry was edited by hand" % rel
+    for role, s in role_slices(e).items():                         # K382c: a role slice gone reads as the row
+        if s not in text:
+            return False, ("the %s slice is no longer in %s - the file changed or the entry was edited by hand"
+                           % (role, rel))
     if e.get("sha256") and _sha(p) != e["sha256"]:
         return True, "the file changed since banking (sha256), the slice is still in it"
     return True, ""
@@ -851,7 +896,7 @@ def check_docs(cfg, docs, packs=None):
             r["detail"] = "; ".join("%s: %s" % g for g in gone)
             continue
         r["notes"] = ["%s: %s" % (i, state[i][1]) for i, _e in entries if state[i][1]]
-        idx = SliceIndex([e["slice"] for _i, e in entries])
+        idx = SliceIndex([s for _i, e in entries for s in slices_of(e)])     # K382c: the row and its role slices
         toks = sentence_tokens(r.get("segment") or r["sentence"], packs)
         hard = hard_of[id(r)] = [t for t in toks if t["kind"] != NAME]
         r["missing"] = [_fmt(t, idx) for t in hard if not idx.holds(t)]
@@ -859,7 +904,7 @@ def check_docs(cfg, docs, packs=None):
         for pid in r.get("peers") or ():
             pe = [(bank or {}).get(i) for i in pid]
             if all(pe):
-                pix = SliceIndex([e["slice"] for e in pe])
+                pix = SliceIndex([s for e in pe for s in slices_of(e)])
                 there = [t["raw"] for t in hard if not idx.holds(t) and pix.holds(t)]
                 if there:
                     elsewhere.append("%s stand(s) in the slice of %s - in a sentence with several markers each "

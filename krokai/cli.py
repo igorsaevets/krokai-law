@@ -2577,6 +2577,18 @@ def build_parser():
                             "analytics", "panel", "ranking", "publisher"),
                    help="what kind of source the figure comes from (a salary side: government ... pay-record; an "
                         "outlet's figure: audit, analytics, panel, ranking, government, publisher, survey)")
+    # K382c: a wage table prints the figure in a row, its statistic in a column header, the period and place in a
+    # title, the top-coding in a footnote - each a slice of the SAME file as the row (--from / --to)
+    for role, what in (("title", "the table's title - held: period, place, currency"),
+                       ("header", "the figure's ONE column header - held: statistic, unit, currency"),
+                       ("note", "a footnote or the publisher's definition - held: pay parts, the bound, currency")):
+        q.add_argument("--%s-from" % role, dest="%s_from" % role, metavar="WORDS",
+                       help="a salary side: the opening words of %s" % what)
+        q.add_argument("--%s-to" % role, dest="%s_to" % role, metavar="WORDS", help="its closing words")
+        q.add_argument("--%s-to-nth" % role, dest="%s_to_nth" % role, type=int, metavar="N",
+                       help="which occurrence of --%s-to after --%s-from (when it repeats)" % (role, role))
+    q.add_argument("--bound", choices=("at-least",), help="a salary side: the publisher prints the figure as a lower "
+                                                          "bound («equal to or greater than»); absent = exact")
     # K377: a criterion's evidence slot, its attributes from the category's data
     q.add_argument("--slot", metavar="CRIT/SLOT", help="the evidence slot(s) it holds, e.g. awards/award (a comma "
                                                        "list when one passage serves several); `krokai agents "

@@ -35,3 +35,22 @@ def read_bank(path):
         e["slice"] = " ".join(ln[1:].strip() for ln in body.splitlines() if ln.startswith(">")).strip()
         out[fid(m.group(1))] = e
     return out
+
+
+# K382c (design K382b D3): a wage table prints a figure in one ROW, its statistic in a column HEADER, its period and
+# place in a TITLE and its top-coding in a NOTE. One slice held every attribute, so a drafter sliced too little (the
+# header is not in the row: «90th percentile» could never be held) or too much (a slice across rows held other rows'
+# codes and figures). A salary side may carry the three as slices of the SAME file, each a `- <Role> slice:` line;
+# an entry banked without them has none and reads as before.
+ROLES = ("title", "header", "note")
+
+
+def role_slices(e):
+    """{role: slice} of one entry's role slices - {} for an entry banked without them."""
+    return {r: e["%s slice" % r] for r in ROLES if (e or {}).get("%s slice" % r)}
+
+
+def slices_of(e):
+    """Every slice of one entry, the row (its `>` slice) first: `check`'s number hold reads them all - a top-coded
+    figure stands only in the footnote, the year only in the title."""
+    return [s for s in [(e or {}).get("slice")] + list(role_slices(e).values()) if s]

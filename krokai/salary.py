@@ -32,6 +32,7 @@ from __future__ import annotations
 import collections
 import re
 
+from .factbank import ROLES, role_slices
 from .normalize import normalise, strip_markdown
 
 SIDES = ("own", "benchmark")
@@ -42,13 +43,27 @@ STAT_RE = re.compile(r"^(?:mean|median|range|top|single|percentile-\d{1,2})$")
 SOC_RE = re.compile(r"^\d{2}-\d{4}(?:\.\d{2})?$")
 PERIOD_RE = re.compile(r"^((?:19|20)\d{2})(?:\s*[-–]\s*((?:19|20)\d{2}))?$")
 CUR_RE = re.compile(r"^[A-Za-z]{3}$")
-ATTRS = ("occupation", "soc", "unit", "pay", "period", "prospective", "place", "currency", "statistic", "source kind")
+ATTRS = ("occupation", "soc", "unit", "pay", "period", "prospective", "place", "currency", "statistic", "source kind",
+         "bound")
 CLAIM = "salary comparison - %s"
 SAME, DIFFER, UNSTATED, NAMED, SHOWN = "same", "differ", "not stated", "named", "shown"
-FLAGGED = (DIFFER, UNSTATED, NAMED)
-ROWS = ("occupation", "unit", "pay", "period", "place", "currency", "statistic", "source")
+# K382c (C1, measured on 93f9648): own 2022-2025 against a benchmark for 2025 read «same» - one shared year was
+# enough. Equal year sets read «same», a partial overlap reads «overlap» (named), disjoint ones «differ».
+OVERLAP = "overlap"
+FLAGGED = (DIFFER, UNSTATED, NAMED, OVERLAP)
+ROWS = ("occupation", "unit", "pay", "period", "place", "currency", "statistic", "source", "bound")
 LABEL = {"occupation": "occupation", "unit": "measure: unit", "pay": "measure: pay", "period": "period",
-         "place": "place", "currency": "currency", "statistic": "statistic", "source": "source kind"}
+         "place": "place", "currency": "currency", "statistic": "statistic", "source": "source kind",
+         "bound": "bound"}
+# K382c (design K382b D5): the AAO's complaint - a lower bound presented as the figure - had no place in krokai. A
+# figure the publisher prints as «equal to or greater than» is declared `--bound at-least` (absent = exact); it is
+# held to the publisher's WORDS in the note or the row, never to a mark such as «#» alone or a dollar amount.
+BOUNDS = ("at-least",)
+# Where a publisher prints each attribute (K382b D3): an attribute is held to the row AND to its roles' slices the fact
+# has - never to another role's slice (a footnote's «hourly mean wage» must not hold a 90th percentile's statistic, a
+# title's «mean and percentiles» no statistic at all). The occupation and its code stand in the row only.
+ROLE_OF = {"statistic": ("header",), "unit": ("header",), "currency": ("header", "title", "note"),
+           "period": ("title",), "place": ("title",), "pay": ("note",), "bound": ("note",)}
 PM = "6 USCIS-PM F.2"
 # The opening / closing words of the Policy Manual's own sentence on a kind (6 USCIS-PM F.2, «Current as of December
 # 09, 2026»; each pair sliced VERIFIED by `bank add` from that copy, K271b). SEARCH words only: `bank add` slices the
@@ -70,7 +85,9 @@ _SAYS = {
     ("unit", "month"): r"\bmonthly\b|\bper month\b|\ba month\b|/\s?(?:mo|month)\b",
     ("unit", "year"): r"\bannual(?:ly)?\b|\bper (?:year|annum)\b|\ba year\b|\byearly\b|/\s?(?:yr|year)\b",
     ("unit", "project"): r"\bprojects?\b",
-    ("pay", "base"): r"\bbase\b|\bsalar(?:y|ies)\b|\bwages?\b",
+    # K382c (C2): «wage(s)» no longer holds base - «Annual mean wage $132,270» held it while the publisher's own
+    # definition counts commissions and production bonuses in the wage; the definition (the note) says what is in it
+    ("pay", "base"): r"\bbase\b|\bsalar(?:y|ies)\b",
     ("pay", "bonus"): r"\bbonus(?:es)?\b",
     ("pay", "commission"): r"\bcommissions?\b",
     ("pay", "stock"): r"\bstock\b|\brsus?\b|\bequity\b|\boptions?\b",
@@ -89,6 +106,58 @@ _CUR = {"USD": r"\$|\busd\b|\bdollars?\b", "EUR": r"€|\beur\b|\beuros?\b", "GB
         "INR": r"₹|\binr\b|\brupees?\b", "RUB": r"₽|\brub\b|\b(?:ruble|rouble)s?\b",
         "CNY": r"\bcny\b|\brmb\b|\byuan\b",
         "JPY": r"\bjpy\b|\byen\b"}
+# K382c (C3, measured on 93f9648): bonus and benefits were held on the publisher's definition whose clause EXCLUDES
+# them («Excluded are ... nonproduction bonuses, employer cost for supplementary benefits»). A pay part named only
+# inside an exclusion clause is not held; named outside one, it is (the same definition holds bonus by «production
+# bonuses ... are included»). A clause ends at «.» or «;» before a space; a cue before the list excludes to the clause
+# end, a cue after it («... are excluded») from the clause start, a bare cue the whole clause - in doubt, not held.
+_EXCL_PRE = re.compile(r"\bexcluding\b|\bexclusive of\b|\bexcept(?: for)?\b|\bexcluded (?:are|is|were|was)\b|"
+                       r"\bnot including\b")
+_EXCL_POST = re.compile(r"\b(?:is|are|was|were|be|been|being) (?:not included|excluded)\b")
+_EXCL_BARE = re.compile(r"\bexcluded\b|\bnot included\b|\bexclusions?\b")
+_CLAUSE_END = re.compile(r"[.;](?=\s|$)")
+# K382c (D5): the publisher's words for an open-ended top interval; «not less than» is how a certified translation
+# renders «не менее». Presence only - krokai never compares the two figures.
+_BOUND = {"at-least": re.compile(r"\bequal to or (?:greater|more) than\b|\bgreater than or equal to\b|"
+                                 r"\bor (?:more|greater|higher|above)\b|\band (?:over|above)\b|\bat least\b|"
+                                 r"\bnot less than\b|\bno less than\b|≥|>=")}
+
+
+# K382c: a SOC code as a table's text prints it - an odd major group 11-55, a dash, four digits («15-1252»)
+SOC_IN_TEXT = re.compile(r"(?<![\d-])(?:1[13579]|[2-5][13579])-\d{4}(?![\d-])")
+
+
+def header_columns(t):
+    """What a header slice names more than one of («3 statistics (mean, percentile-10, percentile-90)»), or «» - a
+    header slice across columns would hold a statistic the figure is not (K382c)."""
+    t = _fold(t)
+    if not t:
+        return ""
+    stats = {"percentile-%d" % int(m.group(1)) for m in re.finditer(
+        r"(?<![\d.,$])(\d{1,2})(?:st|nd|rd|th)?[\s-]*percentile\b", t)}
+    stats |= {k for k in ("mean", "median") if re.search(_SAYS[("statistic", k)], t)}
+    units = {u for u in UNITS if u != "project" and re.search(_SAYS[("unit", u)], t)}
+    bits = ["%d %s (%s)" % (len(v), n, ", ".join(sorted(v))) for n, v in (("statistics", stats), ("units", units))
+            if len(v) > 1]
+    return " and ".join(bits)
+
+
+def _excluded(t):
+    """[(start, end)] of the folded text `t` that an exclusion clause covers."""
+    out, lo = [], 0
+    for end in [m.end() for m in _CLAUSE_END.finditer(t)] + [len(t)]:
+        c, cues = t[lo:end], []
+        for m in _EXCL_PRE.finditer(c):
+            out.append((lo + m.start(), end))
+            cues.append((m.start(), m.end()))
+        for m in _EXCL_POST.finditer(c):
+            out.append((lo, lo + m.end()))
+            cues.append((m.start(), m.end()))
+        for m in _EXCL_BARE.finditer(c):
+            if not any(a <= m.start() < b for a, b in cues):
+                out.append((lo, end))
+        lo = end
+    return out
 
 
 def _fold(s):
@@ -109,9 +178,15 @@ def problems(a):
     out = []
     given = [k for k in ("occupation", "soc", "unit", "pay", "period", "place", "currency", "statistic", "source_kind")
              if getattr(a, k, None)] + (["prospective"] if getattr(a, "prospective", False) else [])
+    given += role_flags(a)
     if given and not getattr(a, "side", None):
         out.append("--%s describes a side of a salary comparison: give --side own or --side benchmark"
                    % given[0].replace("_", "-"))
+    for r in ROLES:
+        f, t = getattr(a, "%s_from" % r, None), getattr(a, "%s_to" % r, None)
+        if bool(f) != bool(t) or (getattr(a, "%s_to_nth" % r, None) and not f):
+            out.append("--%s-from and --%s-to go together: the opening and the closing words of the %s, in the same "
+                       "file as the row" % (r, r, r))
     if getattr(a, "soc", None) and not SOC_RE.match(a.soc.strip()):
         out.append("--soc «%s»: a SOC code is NN-NNNN (15-1252), optionally with O*NET's .NN" % a.soc)
     for p in _parts(getattr(a, "pay", None)):
@@ -131,6 +206,12 @@ def problems(a):
     return out
 
 
+def role_flags(a):
+    """The K382c flags a salary side alone takes - the role anchors and --bound - as given (`facts add`'s args)."""
+    out = ["%s_%s" % (r, x) for r in ROLES for x in ("from", "to", "to_nth") if getattr(a, "%s_%s" % (r, x), None)]
+    return out + (["bound"] if getattr(a, "bound", None) else [])
+
+
 def _parts(s):
     return [p.strip().lower() for p in re.split(r"[,+;/ ]+", s or "") if p.strip()]
 
@@ -145,7 +226,8 @@ def entry_lines(a):
             "pay": ", ".join(_parts(g("pay"))) if g("pay") else None, "period": g("period"),
             "prospective": "yes" if g("prospective") else None, "place": g("place"),
             "currency": g("currency").strip().upper() if g("currency") else None,
-            "statistic": g("statistic").strip().lower() if g("statistic") else None, "source kind": g("source_kind")}
+            "statistic": g("statistic").strip().lower() if g("statistic") else None, "source kind": g("source_kind"),
+            "bound": g("bound")}
     for k in ATTRS:
         if vals.get(k):
             out.append("- %s: %s" % ("SOC" if k == "soc" else k[:1].upper() + k[1:], " ".join(str(vals[k]).split())))
@@ -180,11 +262,19 @@ def said(attr, value, sl):
     if attr == "currency":
         return re.search(_CUR.get(value.upper(), r"\b%s\b" % re.escape(value.lower())), t) is not None
     if attr == "pay":
-        return all(re.search(_SAYS[("pay", p)], t) for p in _parts(value) if ("pay", p) in _SAYS)
+        ex = _excluded(t)
+        return all(any(not any(a <= m.start() < b for a, b in ex) for m in re.finditer(_SAYS[("pay", p)], t))
+                   for p in _parts(value) if ("pay", p) in _SAYS)
+    if attr == "bound":
+        rx = _BOUND.get(value)
+        return None if rx is None else rx.search(t) is not None
     if attr == "statistic":
         if value.startswith("percentile-"):
+            # K382c (C4, measured on 93f9648): «percentile» anywhere + the digits anywhere held percentile-90 on
+            # «Hourly 10th percentile wage $90.15». The phrase in one place: «90th percentile», «percentile 90», «P90».
             n = value.split("-", 1)[1]
-            return "percentile" in t and re.search(r"(?<!\d)%s(?:st|nd|rd|th)?(?!\d)" % n, t) is not None
+            return re.search(r"(?<![\d.,$])%s(?:st|nd|rd|th)?[\s-]*percentile\b|\bpercentile[\s:-]*%s(?!\d|[.,]\d)|"
+                             r"\bp%s\b" % (n, n, n), t) is not None
         rx = _SAYS.get(("statistic", value))
         return None if rx is None else re.search(rx, t) is not None
     if attr == "unit":
@@ -193,10 +283,27 @@ def said(attr, value, sl):
     return None
 
 
+def held_in(attr, e):
+    """The texts an attribute is held to: the row (the entry's `>` slice) and its roles' slices the entry has."""
+    rs = role_slices(e)
+    return [(e or {}).get("slice") or ""] + [rs[r] for r in ROLE_OF.get(attr, ()) if r in rs]
+
+
 def unsaid(e, d):
-    """[(attribute, value)] the side declares and its slice does not say."""
-    return [(k, d[k]) for k in ("occupation", "soc", "unit", "pay", "period", "place", "currency", "statistic")
-            if d.get(k) and said(k, d[k], e.get("slice") or "") is False]
+    """[(attribute, value)] the side declares and none of its slices for that attribute says (`held_in`)."""
+    out = []
+    for k in ("occupation", "soc", "unit", "pay", "period", "place", "currency", "statistic", "bound"):
+        if not d.get(k):
+            continue
+        texts = held_in(k, e)
+        if k == "pay":                                  # each part where the publisher names it - the row or the note
+            got = all(any(said(k, p, s) for s in texts) for p in _parts(d[k]) if ("pay", p) in _SAYS)
+        else:
+            got = [said(k, d[k], s) for s in texts]
+            got = None if None in got else any(got)
+        if got is False:
+            out.append((k, d[k]))
+    return out
 
 
 def _occupation(o, b):
@@ -233,8 +340,9 @@ def rows(o, b):
         st = _pair(o[k], b[k], (lambda p, q: set(_parts(p)) == set(_parts(q))) if k == "pay" else None)
         out.append((k, o[k] or "-", b[k] or "-", st, ""))
     yo, yb = years(o["period"]), years(b["period"])
-    st = UNSTATED if not (yo and yb) else (SAME if yo & yb else DIFFER)
-    out.append(("period", per(o), per(b), st, ""))
+    st = UNSTATED if not (yo and yb) else SAME if yo == yb else OVERLAP if yo & yb else DIFFER
+    out.append(("period", per(o), per(b), st, "the years overlap, they are not the same (both: %s)"
+                % ", ".join(str(y) for y in sorted(yo & yb)) if st == OVERLAP else ""))
     out.append(("place", o["place"] or "-", b["place"] or "-", _pair(o["place"], b["place"]), ""))
     out.append(("currency", o["currency"] or "-", b["currency"] or "-", _pair(o["currency"], b["currency"]), ""))
     s = b["statistic"]
@@ -244,7 +352,15 @@ def rows(o, b):
     out.append(("source", o["source kind"] or "-", k or "-", UNSTATED if not k else (NAMED if k == "user-reported"
                                                                                        else SHOWN),
                 "user-reported figures" if k == "user-reported" else ""))
+    if o.get("bound") or b.get("bound"):            # K382c: only a declared bound - an exact pair reads as before
+        out.append(("bound", bounded(o) or "-", bounded(b) or "-", NAMED,
+                    "a figure declared as a lower bound (--bound at-least): «at least» that amount, never the amount"))
     return out
+
+
+def bounded(d):
+    """«≥ (at least)» for a side declared `--bound at-least`, «» for an exact one."""
+    return "≥ (at least)" if (d or {}).get("bound") == "at-least" else ""
 
 
 def _foreign(o, b):
@@ -299,8 +415,10 @@ def compare(fres, bank, qbank):
         return {"comparisons": [], "sided": sum(1 for v in sides.values() if v)}
     groups = collections.OrderedDict()
     for r in refs:
-        g = groups.setdefault((r["tier"], r["file"], r["sentence"]), {"line": r["line"], "ids": []})
+        g = groups.setdefault((r["tier"], r["file"], r["sentence"]), {"line": r["line"], "ids": [], "part": {}})
         g["ids"] += [i for i in r["ids"] if i not in g["ids"]]
+        for i in r["ids"]:                  # K271c: the part of the sentence each marker closes (the whole if one)
+            g["part"].setdefault(i, r.get("segment") or r["sentence"])
     out = []
     for (tier, rel, sent), g in groups.items():
         own = [i for i in g["ids"] if sides.get(i) and sides[i]["side"] == "own"]
@@ -320,13 +438,24 @@ def compare(fres, bank, qbank):
                     hits, how = words("level" if k == "statistic" else k, qbank)
                     wd[k] = {"bank": [{"id": e["id"], "side": e.get("side"), "address": e.get("address"),
                                        "quote": e.get("quote")} for e in hits], "how": how}
-                out.append({"tier": tier, "file": rel, "line": g["line"], "sentence": sent, "own": oi,
-                            "benchmark": bi, "rows": [{"row": r_, "own": ov, "benchmark": bv, "state": st, "why": w}
-                                                      for r_, ov, bv, st, w in rs],
-                            "unsaid": [{"id": i, "attribute": k, "value": v} for i, d in ((oi, o), (bi, b))
-                                       for k, v in unsaid(bank[i], d)],
-                            "words": wd, "markers": len(re.findall(r"\[\s*F-\d", sent))})
+                c = {"tier": tier, "file": rel, "line": g["line"], "sentence": sent, "own": oi,
+                     "benchmark": bi, "rows": [{"row": r_, "own": ov, "benchmark": bv, "state": st, "why": w}
+                                               for r_, ov, bv, st, w in rs],
+                     "unsaid": [{"id": i, "attribute": k, "value": v} for i, d in ((oi, o), (bi, b))
+                                for k, v in unsaid(bank[i], d)],
+                     "words": wd, "markers": len(re.findall(r"\[\s*F-\d", sent))}
+                if o.get("bound") or b.get("bound"):
+                    # K382c (D5): a bounded side's part of the sentence must say the bound too - the AAO's complaint
+                    c["bound"] = {"own": o.get("bound") or None, "benchmark": b.get("bound") or None,
+                                  "unsaid": [i for i, d in ((oi, o), (bi, b)) if d.get("bound")
+                                             and said("bound", d["bound"], g["part"].get(i) or sent) is False]}
+                out.append(c)
     return {"comparisons": out, "sided": sum(1 for v in sides.values() if v)}
+
+
+def _side_id(c, side):
+    """A side's fact id, «≥ » before it when that side is declared a lower bound (K382c D5: «≥» in every view)."""
+    return ("≥ " if (c.get("bound") or {}).get(side) else "") + c[side]
 
 
 def _named(c):
@@ -343,16 +472,20 @@ def console_lines(sres, cap=10):
         return []
     named = collections.Counter(r["row"] for c in cs for r in c["rows"] if r["state"] in FLAGGED)
     un = sum(len(c["unsaid"]) for c in cs)
-    out = ["%s SALARY COMPARISONS: %d sentence(s) cite a banked own pay and a banked benchmark - named: %s%s "
+    bu = sum(len((c.get("bound") or {}).get("unsaid") or ()) for c in cs)
+    out = ["%s SALARY COMPARISONS: %d sentence(s) cite a banked own pay and a banked benchmark - named: %s%s%s "
            "(REPORT.md «Salary comparisons»; never a verdict, never in the exit code)"
            % ("🟡" if named or un else "⚪", len(cs), " · ".join("%s %d" % (LABEL[k], n) for k, n in
                                                               sorted(named.items(), key=lambda x: ROWS.index(x[0])))
-              or "nothing", "; %d declared value(s) their slice does not say" % un if un else "")]
+              or "nothing", "; %d declared value(s) their slice does not say" % un if un else "",
+              "; %d lower bound(s) the sentence states as the figure" % bu if bu else "")]
     for c in cs[:cap]:
         bits = ["%s: %s" % (st, ", ".join(LABEL[x] for x in rs)) for st, rs in _named(c).items()]
         bits += ["%s %s «%s» not in its slice" % (u["id"], u["attribute"], u["value"]) for u in c["unsaid"]]
-        out.append("   %s:%d  %s own | %s benchmark - %s" % (c["file"], c["line"], c["own"], c["benchmark"],
-                                                          "; ".join(bits) or "nothing named"))
+        bits += ["%s ≥: its part of the sentence states the figure, not «at least»" % i
+                 for i in (c.get("bound") or {}).get("unsaid") or ()]
+        out.append("   %s:%d  %s own | %s benchmark - %s" % (c["file"], c["line"], _side_id(c, "own"),
+                                                          _side_id(c, "benchmark"), "; ".join(bits) or "nothing named"))
     if len(cs) > cap:
         out.append("   … and %d more (REPORT.md)" % (len(cs) - cap))
     one = sum(1 for c in cs if c["markers"] < 2)
@@ -376,7 +509,7 @@ def detail_lines(c, md=False):
     """The side-by-side view of one comparison: the table, the unsaid values, the words per kind."""
     out = []
     if md:
-        out += ["| | %s own | %s benchmark | |" % (c["own"], c["benchmark"]), "|---|---|---|---|"]
+        out += ["| | %s own | %s benchmark | |" % (_side_id(c, "own"), _side_id(c, "benchmark")), "|---|---|---|---|"]
         for r in c["rows"]:
             note = "" if r["state"] in (SAME, SHOWN) else "**%s**%s" % (r["state"], (" - " + r["why"]) if r["why"]
                                                                            else "")
@@ -390,6 +523,10 @@ def detail_lines(c, md=False):
     for u in c["unsaid"]:
         out.append("%s🟡 %s %s «%s»: its slice does not say it - the comparison rests on the drafter's word there"
                    % ("- " if md else "   ", u["id"], u["attribute"], u["value"]))
+    for i in (c.get("bound") or {}).get("unsaid") or ():
+        out.append("%s🟡 %s is declared a lower bound (≥, --bound at-least): the part of the sentence citing it "
+                   "does not say «at least», «or more» or «equal to or greater than» - it states the figure as the "
+                   "amount" % ("- " if md else "   ", i))
     if c["markers"] < 2:
         out.append("%s🟡 one marker cites both sides: %s" % ("- " if md else "   ", ONE_MARKER))
     for k, w in c["words"].items():
@@ -416,7 +553,8 @@ def report_md(sres, cap=50):
           "their words - the SOC code settles the occupation; a prospective salary is never named for being "
           "prospective. Nothing here reaches the exit code.", ""]
     for c in cs[:cap]:
-        md += ["### `%s:%d` - %s (own) | %s (benchmark)" % (c["file"], c["line"], c["own"], c["benchmark"]), "",
+        md += ["### `%s:%d` - %s (own) | %s (benchmark)" % (c["file"], c["line"], _side_id(c, "own"),
+                                                            _side_id(c, "benchmark")), "",
                "> %s" % c["sentence"], ""]
         md += detail_lines(c, md=True) + [""]
     if len(cs) > cap:
@@ -432,6 +570,7 @@ def section_lines(sres, nrefs):
                 "benchmark (%d fact reference(s); `krokai facts add --side own|benchmark` declares a side)" % nrefs]
     out = ["   salary comparisons in its section(s): %d - side by side, never a verdict:" % len(cs)]
     for c in cs:
-        out.append("   %s:%d  %s own | %s benchmark" % (c["file"], c["line"], c["own"], c["benchmark"]))
+        out.append("   %s:%d  %s own | %s benchmark" % (c["file"], c["line"], _side_id(c, "own"),
+                                                      _side_id(c, "benchmark")))
         out += ["   " + ln for ln in detail_lines(c)]
     return out

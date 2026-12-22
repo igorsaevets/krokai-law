@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- A salary benchmark can be held where the publisher prints each part of it. `facts add --side own|benchmark` takes
+  `--title-from/--title-to`, `--header-from/--header-to` and `--note-from/--note-to` (each with `--*-to-nth`): slices
+  of the same file as the row. The statistic and unit are held on the column header, the period and place on the
+  title, the pay parts on the note, and every attribute on the row too - never on another part's slice. `check` holds
+  a figure to every slice of the fact: a top-coded figure printed only in the footnote is supported. A benchmark row
+  slice holding two occupation codes spans table rows and is refused; so is a header slice across columns. An entry
+  without role slices reads as before. `--bound at-least` marks a figure the publisher prints as «equal to or greater
+  than». It prints «≥» before the side on the console, in REPORT.md and as a «bound» row, and adds a `bound` key to
+  result.json. A sentence part that cites the bounded side without «at least» or «or more» is named. Changed on
+  purpose: «wage» no longer holds base pay, and a pay part named only inside an exclusion clause («Excluded are ...»)
+  is not held. A percentile needs its phrase («90th percentile», «P90»), never stray digits. Overlapping years read
+  «overlap», not «same» - the K271c pin says so now.
 - `check` names a quotation the last check counted red that is no longer a quotation while its words still stand:
   dropping the quotation marks around a flagged quotation turned `check --filing` from exit 1 to 0 and nothing said
   so. Now the decision block names it (inside the first 2 000 characters of the output), REPORT.md has a «Decision

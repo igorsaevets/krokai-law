@@ -21813,13 +21813,14 @@ def suite_k271b_salary_comparisons(tmp):
                    side(side="benchmark", occupation="Kiln Lead", period="2029-2030"))
         c = S.rows(side(unit="year"), side(side="benchmark", occupation="Kiln Workers", unit="year"))
         sa, sb, sc = st_(a), st_(b), st_(c)
-        return (sa["occupation"] == "same" and sa["period"] == "same" and sa["statistic"] == "named"
+        return (sa["occupation"] == "same" and sa["period"] == "overlap" and sa["statistic"] == "named"
                 and sa["source"] == "named" and "user-reported" in a[7][4] and a[2][1] == "base, bonus"
                 and sa["pay"] == "same" and sb["occupation"] == "same" and sb["period"] == "differ"
                 and sc["occupation"] == "not stated" and "one side" in c[0][4] and sc["period"] == "not stated",
                 (a, b, c))
     chk("k271c: an O*NET suffix keeps the SOC code, one title on both sides is the same, an undeclared side is not "
-        "stated, overlapping years are the same period, a median and user-reported figures are named", row_rules)
+        "stated, overlapping years read «overlap» (K382c: «same» before), a median and user-reported figures are "
+        "named", row_rules)
 
     def kinds():
         bank = {"F-1": {"side": "own", "place": "Bergen", "currency": "NOK", "slice": "x"},
@@ -40381,6 +40382,248 @@ def suite_k335b_confirmations_and_layout(tmp):
        and "argued in 01-awards.md" in ode, (rde, ode[-1200:]))
 
 
+def suite_k382c_role_slices(tmp):
+    """K382c (2026-12-22, design K382b D3 D5 D6 D8 D10): a wage table prints the figure in a ROW, its statistic in a
+    column HEADER, the period and place in a TITLE and the top-coding in a NOTE. A salary side may carry the three as
+    slices of the same file; each attribute is held to the row and its roles' slices, never another role's; `check`'s
+    number hold reads every slice. A benchmark row slice holding two occupation codes runs across rows (krokai's text
+    keeps no row break - the row probe) and is refused, as is a header slice across columns. `--bound at-least` prints
+    «≥» in every view and names a sentence part that drops the bound. The measured said() defects are fixed: «wage» no
+    longer holds base, a part named only inside an exclusion clause is not held, percentile-NN needs the phrase;
+    overlapping years read «overlap». Invented occupations, codes and amounts (E-1186); synthetic tables."""
+    import json
+    import subprocess as _sp
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    S, F, FB = _Lazy("salary"), _Lazy("facts"), _Lazy("factbank")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k382c", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    table = touch(os.path.join("exhibits", "C-7 Wage table.html"), (
+        "<html><body><h2>Table 7. Synthetic wage estimates by occupation, May 2031, Synthetic State (synthetic - "
+        "not publisher data)</h2>\n<table><tr><th>Occupation code</th><th>Occupation title</th><th>Annual mean wage"
+        "</th><th>Annual 10th percentile wage</th><th>Annual 90th percentile wage</th></tr>\n<tr><td>51-9981</td>"
+        "<td>Kiln glazers</td><td>$132,270</td><td>$79,850</td><td>(5)</td></tr>\n<tr><td>51-9983</td><td>Kiln "
+        "tuners</td><td>$111,620</td><td>$61,590</td><td>$171,890</td></tr>\n</table>\n<p>(5) This wage is equal to "
+        "or greater than $239,200 per year.</p>\n<p>Wages are straight-time, gross pay, exclusive of premium pay. "
+        "Base rate and production bonuses are included. Excluded are nonproduction bonuses and employer cost for "
+        "supplementary benefits.</p></body></html>\n"))
+    touch(os.path.join("exhibits", "C-8 Offer.md"), "Offer. Your position is Kiln Glazer (SOC 51-9981) in Synthetic "
+          "State. Your annual base salary will be $251,000 for 2031, paid in USD.\n")
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    touch(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability "
+          "must show sustained acclaim in the field of endeavor.\n")
+    own = ["facts", "add", "--exhibit", "C-8", "--from", "Your position", "--to", "in USD.", "--side", "own", "--soc",
+           "51-9981", "--unit", "year", "--pay", "base", "--period", "2031", "--place", "Synthetic State",
+           "--currency", "USD", "--source-kind", "contract"]
+    ben = ["facts", "add", "--exhibit", "C-7", "--from", "51-9981", "--to", "$79,850 (5)", "--side", "benchmark",
+           "--soc", "51-9981", "--occupation", "Kiln glazers", "--unit", "year", "--pay", "base,bonus", "--period",
+           "2031", "--place", "Synthetic State", "--currency", "USD", "--statistic", "percentile-90", "--source-kind",
+           "government", "--bound", "at-least", "--title-from", "Table 7.", "--title-to", "Synthetic State",
+           "--header-from", "Annual 90th", "--header-to", "percentile wage", "--note-from", "(5) This wage",
+           "--note-to", "supplementary benefits."]
+    rc_d, dry = kro(*ben)
+    chk("k382c: a benchmark's title, column header and footnote are sliced from the row's own file and printed in "
+        "the dry run; every declared attribute is held where the publisher prints it (no «does not say» line)",
+        lambda: (rc_d == 0 and all(x in dry for x in ("title   :", "header  :", "note    :", "«Annual 90th percentile "
+                                                                                                "wage»"))
+                 and "does not say it" not in dry and "DRY RUN" in dry, dry[-900:]))
+    rc_o, log_o = kro(*(own + ["--apply"]))
+    rc_b, log_b = kro(*(ben + ["--apply"]))
+    bank = FB.read_bank(os.path.join(root, "facts", "FACT-BANK.md")) or {}
+    e1, e2 = bank.get("F-001") or {}, bank.get("F-002") or {}
+    chk("k382c: the entry keeps each role slice as a `- <Role> slice:` line, read back as sliced; an entry banked "
+        "without them has none - its row is its only slice, as before",
+        lambda: (rc_o == 0 and rc_b == 0 and FB.role_slices(e1) == {} and FB.slices_of(e1) == [e1.get("slice")]
+                 and S.held_in("statistic", e1) == [e1.get("slice")]
+                 and FB.role_slices(e2).get("header") == "Annual 90th percentile wage"
+                 and FB.role_slices(e2).get("title", "").startswith("Table 7.") and len(FB.slices_of(e2)) == 4
+                 and "--header-from" in (e2.get("sliced") or ""), (log_b[-600:], e2)))
+    row = "51-9981 Kiln glazers $132,270 $79,850 (5)"
+    full = {"slice": row, "header slice": "Annual 90th percentile wage", "title slice": "Table 7. Synthetic wage "
+            "estimates by occupation, May 2031, Synthetic State", "note slice": "(5) This wage is equal to or greater "
+            "than $239,200 per year. Base rate and production bonuses are included."}
+
+    def side(**kw):
+        d = {k: "" for k in S.ATTRS}
+        d["side"] = "benchmark"
+        d.update(kw)
+        return d
+
+    def roles_on_and_off():
+        d = side(statistic="percentile-90", unit="year", period="2031", place="Synthetic State", pay="base, bonus",
+                 bound="at-least", currency="USD", soc="51-9981")
+        on = S.unsaid(full, d)
+        off = {k: [a for a, _v in S.unsaid(e, side(**{k: v}))] for k, v, e in (
+            ("statistic", "percentile-90", {"slice": row, "title slice": "Annual 90th percentile wage, May 2031",
+                                            "note slice": "the 90th percentile"}),
+            ("period", "2031", {"slice": row, "header slice": "Annual wage 2031", "note slice": "in 2031"}),
+            ("place", "Synthetic State", {"slice": row, "note slice": "Synthetic State"}),
+            ("pay", "base", {"slice": row, "header slice": "Annual base wage", "title slice": "base pay"}),
+            ("bound", "at-least", {"slice": row, "title slice": "wages of $100,000 or more"}),
+            ("unit", "year", {"slice": row, "title slice": "Annual tables", "note slice": "per year"}))}
+        in_row = S.unsaid({"slice": "Annual 90th percentile wage 51-9981 $1", "note slice": "x"},
+                          side(statistic="percentile-90"))
+        return on == [] and all(v == [k] for k, v in off.items()) and in_row == [], (on, off, in_row)
+    chk("k382c: each attribute is held on its role's slice and named off it - statistic and unit on the header, period "
+        "and place on the title, pay parts and the bound on the note; the row holds every one, as before",
+        roles_on_and_off)
+    touch(os.path.join("case", "letter.md"), "# Letter\n\nHer offered salary is $251,000 [F-001], while the 90th "
+          "percentile wage for kiln glazers in Synthetic State in May 2031 was $239,200 or more [F-002].\n\nThe "
+          "offered $251,000 [F-001] tops the 90th percentile wage of $239,200 [F-002].\n")
+    rc_c, log_c = kro("check")
+    res = {}
+    try:
+        with io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8") as fh:
+            last = json.load(fh)
+        with io.open(os.path.join(root, last.get("result") or "result.json"), encoding="utf-8") as fh:
+            res = json.load(fh)
+    except Exception:                                                                  # noqa: BLE001
+        res = {}
+    cs = (res.get("salary_comparisons") or {}).get("comparisons") or []
+    rep = ""
+    for dp, _dn, fn in os.walk(root):
+        if "REPORT.md" in fn:
+            with io.open(os.path.join(dp, "REPORT.md"), encoding="utf-8") as fh:
+                rep = fh.read()
+    chk("k382c: a bounded benchmark prints «≥» before its id on the console and in REPORT.md, a «bound» row in the "
+        "side-by-side table, and a `bound` key in result.json - only where a side declares one",
+        lambda: (len(cs) == 2 and all((c.get("bound") or {}).get("benchmark") == "at-least" for c in cs)
+                 and "≥ F-002 benchmark" in log_c and "≥ F-002 (benchmark)" in rep and "| bound |" in rep,
+                 (log_c[-1500:], [c.get("bound") for c in cs])))
+    chk("k382c: the sentence part citing the bounded side is read for the bound's words - «or more» kept: nothing; "
+        "dropped: a named line (console, REPORT.md, result.json), never the exit code",
+        lambda: ([c["bound"]["unsaid"] for c in cs] == [[], ["F-002"]] and "F-002 ≥: its part of the sentence "
+                 "states the figure" in log_c and "F-002 is declared a lower bound" in rep
+                 and "1 lower bound(s) the sentence states as the figure" in log_c, [c.get("bound") for c in cs]))
+
+    def number_hold():
+        from krokai.config import load
+        cfg = load(root)
+        with io.open(os.path.join(root, "case", "letter.md"), encoding="utf-8") as fh:
+            body = fh.read()
+        refs = F.check_docs(cfg, [("A", "case/letter.md", body, 0)])["refs"]
+        v = [(r["ids"], r["verdict"]) for r in refs]
+        return all(x == "SUPPORTED" for _i, x in v) and len(v) == 4, v
+    chk("k382c: `check`'s number hold reads every slice of the fact - the top-coded $239,200 stands only in the "
+        "footnote, May 2031 only in the title, and both parts read SUPPORTED", number_hold)
+
+    def role_gone():
+        from krokai.config import load
+        with io.open(table, encoding="utf-8") as fh:
+            html_ = fh.read()
+        with io.open(table, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(html_.replace("Table 7.", "Table 8."))
+        try:
+            st = F._slice_state(load(root), FB.read_bank(os.path.join(root, "facts", "FACT-BANK.md"))["F-002"])
+        finally:
+            with io.open(table, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(html_)
+        return st[0] is False and "the title slice is no longer in" in st[1], st
+    chk("k382c: a role slice gone from its file reads as a gone row does (SLICE_GONE, the role named)", role_gone)
+    before = len(FB.read_bank(os.path.join(root, "facts", "FACT-BANK.md")) or {})
+    rc_r, log_r = kro(*(["facts", "add", "--exhibit", "C-7", "--from", "51-9981", "--to", "$171,890", "--side",
+                         "benchmark", "--soc", "51-9981", "--apply"]))
+    rc_h, log_h = kro(*(ben[:8] + ["--side", "benchmark", "--header-from", "Annual mean", "--header-to",
+                                   "percentile wage", "--header-to-nth", "2", "--apply"]))
+    after = len(FB.read_bank(os.path.join(root, "facts", "FACT-BANK.md")) or {})
+    chk("k382c: a benchmark row slice holding two occupation codes runs across rows and is refused (exit 3, nothing "
+        "written); a header slice across columns is refused the same way",
+        lambda: (rc_r == 3 and "holds 2 occupation codes (51-9981, 51-9983)" in log_r and rc_h == 3
+                 and "3 statistics (mean, percentile-10, percentile-90)" in log_h and before == after == 2,
+                 (rc_r, log_r[-400:], rc_h, log_h[-400:])))
+    rc_n, log_n = kro("facts", "add", "--exhibit", "C-7", "--from", "51-9981", "--to", "$79,850 (5)",
+                      "--title-from", "Table 7.", "--title-to", "Synthetic State")
+    rc_i, log_i = kro("facts", "add", "--exhibit", "C-7", "--from", "51-9981", "--to", "$79,850 (5)", "--side",
+                      "item", "--bound", "at-least")
+    chk("k382c: a role anchor or --bound without a salary side is refused - with no --side, and with a slot's side",
+        lambda: (rc_n == 2 and "--title-from describes a side of a salary comparison" in log_n and rc_i == 2
+                 and "--bound describes a side of a salary comparison" in log_i, (log_n[-300:], log_i[-300:])))
+
+    def periods():
+        st_ = lambda o, b: [r[3] for r in S.rows(side(side="own", period=o), side(period=b)) if r[0] == "period"][0]
+        got = (st_("2022-2025", "2025"), st_("2024", "2023-2024"), st_("2025", "2025"), st_("2023", "2025"),
+               st_("2022-2024", "2024-2022"))
+        return got == ("overlap", "overlap", "same", "differ", "same"), got
+    chk("k382c: equal year sets read «same», a partial overlap «overlap» (named), disjoint years «differ» - "
+        "measured on 93f9648: own 2022-2025 against 2025 read «same»", periods)
+    definition = ("Wages are straight-time, gross pay, exclusive of premium pay. Base rate, incentive pay including "
+                  "commissions and production bonuses, and tips are included. Excluded are overtime pay, nonproduction "
+                  "bonuses, employer cost for supplementary benefits, and tuition reimbursements.")
+
+    def said_fixes():
+        got = {
+            "wage/base": S.said("pay", "base", "Annual mean wage $132,270"),
+            "salary/base": S.said("pay", "base", "an annual base salary of $251,000"),
+            "def/base": S.said("pay", "base", definition),
+            "def/bonus": S.said("pay", "bonus", definition),
+            "def/benefits": S.said("pay", "benefits", definition),
+            "excluded-only/bonus": S.said("pay", "bonus", "Excluded are nonproduction bonuses."),
+            "suffix/bonus": S.said("pay", "bonus", "Bonuses are excluded. Base salary is paid monthly."),
+            "excluding/stock": S.said("pay", "stock", "Pay includes bonuses, excluding stock options."),
+            "excluding/bonus": S.said("pay", "bonus", "Pay includes bonuses, excluding stock options."),
+            "p90 on $90.15": S.said("statistic", "percentile-90", "Hourly 10th percentile wage $90.15"),
+            "p90 phrase": S.said("statistic", "percentile-90", "Annual 90th percentile wage"),
+            "p90 reversed": S.said("statistic", "percentile-90", "the wage at percentile 90."),
+            "P90": S.said("statistic", "percentile-90", "P90 annual wage"),
+            "p90 hyphen": S.said("statistic", "percentile-90", "the 90th-percentile wage"),
+            "p50 is not median": S.said("statistic", "percentile-50", "Annual median wage"),
+        }
+        want = {"wage/base": False, "salary/base": True, "def/base": True, "def/bonus": True, "def/benefits": False,
+                "excluded-only/bonus": False, "suffix/bonus": False, "excluding/stock": False,
+                "excluding/bonus": True, "p90 on $90.15": False, "p90 phrase": True, "p90 reversed": True,
+                "P90": True, "p90 hyphen": True, "p50 is not median": False}
+        return got == want, {k: v for k, v in got.items() if want[k] != v}
+    chk("k382c: «wage» no longer holds base (base salary and «Base rate» do); a pay part named only inside an "
+        "exclusion clause is not held, named outside one it is; percentile-90 needs the phrase, never «$90.15»",
+        said_fixes)
+
+    def exact_pair():
+        o = side(side="own", period="2031")
+        b = side(period="2031")
+        rs = S.rows(o, b)
+        res_ = S.compare({"refs": [{"tier": "A", "file": "a.md", "line": 1, "sentence": "x [F-1] y [F-2]",
+                                    "ids": ["F-1", "F-2"]}]},
+                         {"F-1": dict(o, slice="2031"), "F-2": dict(b, slice="2031")}, [])
+        c = res_["comparisons"][0]
+        lines = S.console_lines(res_) + S.detail_lines(c, md=True) + S.report_md(res_)
+        return ([r[0] for r in rs] == list(S.ROWS[:-1]) and "bound" not in c
+                and not any("≥" in ln or "bound" in ln for ln in lines), (rs, lines))
+    chk("k382c: an exact pair (no side declares a bound) prints no bound row, no «≥» and no `bound` key - as before",
+        exact_pair)
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -41093,6 +41336,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k405f2_reads_after_check(tmp)
         suite_k335_workspace_bookkeeping(tmp)
         suite_k335b_confirmations_and_layout(tmp)
+        suite_k382c_role_slices(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
