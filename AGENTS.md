@@ -274,7 +274,16 @@ letters [add|exclude|include|tie|show|link] <id>
                            --why takes one back): the request sent to the signer, the
                            signer's reply - listed, never read; «contact lines in the
                            letter: n» counts them, never prints one. A linked file gone ->
-                           exit 1, one changed is named; none of it is check's exit code
+                           exit 1, one changed is named; none of it is check's exit code.
+                           Before filing, what the register leaves open is a list to read,
+                           never an exit code: under the filing profile `check` prints it in
+                           its decision block (the first screen and the last) and REPORT.md
+                           «Decision» - letters nobody registered, no signer recorded, a
+                           placeholder, «via the signer» on a file an agent saved, a
+                           statement, tie or link made before its file or fact changed, a
+                           gone file, a damaged line; `close` step [16] lists the same and
+                           `next` reads it «open, not blocking»; silent with no letter and
+                           no register
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -
@@ -382,7 +391,8 @@ close                      end-of-round checks; ALL CLEAR only when a `check`
                            no section or a red `petition status` item, and a check
                            whose --strict-address failed, an original changed or gone
                            since `evidence add`, a check run on part of the matter,
-                           and a questionnaire or a request list still open
+                           and a questionnaire or a request list still open; step [16]
+                           (the letters register's open items) is read, never gated
 next                       what to do now in this matter: every `close` step in the
                            order of work (setup, intake, law, petition, check),
                            judged as `close --filing` judges - the ones it gates on

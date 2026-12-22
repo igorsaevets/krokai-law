@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **What the support-letters register leaves open, on the surfaces read before filing (K380e2 - part 3b of K380).**
+  The register recorded who signed each letter, the relation it states, ties, how it came and what changed since - and
+  only `krokai letters` showed it. Under the filing profile `check` now prints its open items in the decision block
+  (the first screen and the last) and REPORT.md «Decision»: letters nobody registered, no signer recorded, a
+  placeholder, «via the signer» on a file an agent saved, a statement, tie or link made before its file or fact
+  changed, a gone file, a damaged line - each with its ids and the command. `close` gains step [16], which lists the
+  same, and `next` reads it as open, not blocking; result.json «letters_register» adds «unsigned», «agent», «changed»,
+  «gone» and «broken». Never an exit code. A matter with no letter and no register prints what it printed before.
+  Measured: on a probe matter the register's own advisory line stood at character 5 590 of `check --filing`'s
+  output; with a nonzero exit an agent sees about the first 5 000.
+
 - **How a support letter came, and the request and the reply beside it: `--via`, `--drafted-by`, `krokai letters link` (K380e -
   part 3 of K380).** The AAO gave no weight to a letter its named writer disowned when USCIS contacted him, and
   found nothing on file about what had been asked of him (FEB042026_01B2203). `krokai letters add <id> --via

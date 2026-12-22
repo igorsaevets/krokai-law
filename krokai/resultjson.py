@@ -104,7 +104,9 @@ TOP = (
                                              "also the letters a person registered, less the excluded - «register»"),
     ("letters_register", "object", True, ADV % "K380c2, the support-letters register (`krokai letters`): candidates, "
                                                "who registered each letter, exclusions a caption still names, lines "
-                                               "krokai cannot read, placeholders - {} with no register and no letter"),
+                                               "krokai cannot read, placeholders; K380e2: «unsigned», «agent», "
+                                               "«changed», «gone», «broken» - what the filing lines name - {} with no "
+                                               "register and no letter"),
     ("evidence", "object", True, ADV % "K374, the evidence intake record against the disk; K388: «intact» lists the "
                                        "recorded files whose bytes are as taken in"),
     ("salary_comparisons", "object", True, ADV % "K271b, salary comparisons"),

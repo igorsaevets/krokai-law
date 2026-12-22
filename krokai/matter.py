@@ -73,6 +73,7 @@ STEPS = (
     (14, "intake.requests", "intake", ("team",), "request list", "request_list.state"),
     (12, "intake.evidence", "intake", ("team",), "evidence record", "evidence.scan"),
     (15, "intake.card", "intake", ("team",), "client data card", "card.build"),
+    (16, "intake.letters", "intake", ("team",), "letters register", "letter_register.filing_lines"),
     (2, "law.index", "law", ("agent",), "library index", "library.orphans"),
     (3, "law.sidecars", "law", ("agent",), "PDF sidecars", "corpus.walk"),
     (10, "law.dates", "law", ("agent",), "law dates", "dates.close_line"),
@@ -748,6 +749,37 @@ def close_steps(cfg, filing=False, pr=print):
               % (sm["compared"], sm["fields"]))
     except Exception as exc:                                          # noqa: BLE001
         S("\n[15] client data card: could not be read (%s)  🟡" % type(exc).__name__)
+
+    # [16] K380e2 (design K380b D9): the support-letters register - what it says is open, to read before filing
+    # (`letter_register.filing_lines`, the lines `check --filing` prints in its decision block). Never a gate under any
+    # profile: «not registered» is a count anyone clears by typing `--by` (a reading list made a gate - K316), and 9 of 9
+    # opinions kept the exit codes. No step at all when the matter has no register and names no letter (D13): a matter
+    # without letters prints what it printed before, and `next` lists the step only where there is one.
+    begun = False
+    try:
+        from . import letter_register as LR
+        from .run import draft_docs
+        sm = LR.check_scan(cfg, draft_docs(cfg, unread=[]))
+        if sm:
+            S.begin(16)
+            begun = True
+            lines = LR.filing_lines(sm, ind="      ")
+            n = len(LR.open_ids(sm))
+            if lines:
+                S.count(n)
+                bad = len(sm.get("problems") or ())
+                S("\n[16] letters register: %d letter(s) with something to read before filing%s - never the gate  🟡"
+                  % (n, ", %d register line(s) krokai cannot read" % bad if bad else ""))
+                for ln in lines[1:]:
+                    S(ln)
+                S.who(["team"])
+            else:
+                S("\n[16] letters register: %d registered, %d excluded - nothing open  OK"
+                  % (len(sm.get("registered") or ()), len(sm.get("excluded") or ())))
+    except Exception as exc:                                          # noqa: BLE001
+        if not begun:
+            S.begin(16)
+        S("\n[16] letters register: could not be read (%s)  🟡" % type(exc).__name__)
 
     info["category"] = cat_id
     return not any(s["gated"] for s in S.steps), clean, info, S.steps

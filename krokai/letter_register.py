@@ -1046,11 +1046,12 @@ def _origin_of(cfg, ctx, path):
     return _origins(cfg, ctx).get(os.path.normcase(os.path.abspath(path)))
 
 
-def _record_lines(cfg, ctx, files, came):
+def _record_lines(cfg, ctx, files, came, agent=None):
     """K380e (design D7): each file of the letter as the evidence record holds it - its origin (or what it derives from),
     the day received, the source text - and one 🟡 line when a person stated that the letter came via the signer or that
     the signer drafted it while the record says an agent saved the file (`krokai capture` is an agent's tool too).
-    `came` = {field: word}. The statements and the record stand side by side, never merged."""
+    `came` = {field: word}. The statements and the record stand side by side, never merged. `agent` (K380e2): a list
+    that gets (file, origin) of each such file - the filing lines count them from this one test."""
     from .evidence import CAPTURE
     out = []
     signer = [f for f in ("via", "drafted_by") if came.get(f) == "signer"]
@@ -1074,6 +1075,8 @@ def _record_lines(cfg, ctx, files, came):
             out.append("  🟡 %s is stated, and the evidence record says an agent saved %s (origin %s) - read both" % (
                 " and ".join({"via": "came via the signer", "drafted_by": "drafted by the signer"}[f] for f in signer),
                 rel, code))
+            if agent is not None:
+                agent.append((rel, code))
     if len(files) > 3:
         out.append("  … and %d more file(s) of this exhibit" % (len(files) - 3))
     return out
@@ -1192,8 +1195,9 @@ def _view_ctx(cfg, entries, regs, also=()):
 
 
 def _entry_block(cfg, eid, v, ctx, files_of, printer):
-    """One entry's block - the list's and the one-entry view's (K380d2): {gone, broken, stale, stale_ties}."""
-    res = {"gone": [], "broken": 0, "stale": 0, "stale_ties": 0, "stale_links": 0}
+    """One entry's block - the list's and the one-entry view's (K380d2) and the counts `check_scan` takes from it
+    (K380e2): {gone, broken, stale, stale_ties, stale_links, agent}."""
+    res = {"gone": [], "broken": 0, "stale": 0, "stale_ties": 0, "stale_links": 0, "agent": []}
 
     def stale(held):
         for ln in _stale_lines(cfg, ctx, held):
@@ -1241,7 +1245,8 @@ def _entry_block(cfg, eid, v, ctx, files_of, printer):
         printer("  date: %s - typed by %s, resting on that person's word (no slice)" % (d["day"], _stated(d)))
     # K380e (design D7): how it came, the evidence record of its file(s), the linked files, the contact lines
     files = files_of.get(eid) or []
-    for ln in [_came_line(v)] + _record_lines(cfg, ctx, files, {f: ev[f] for f, ev in v["came"].items()}):
+    for ln in [_came_line(v)] + _record_lines(cfg, ctx, files, {f: ev[f] for f, ev in v["came"].items()},
+                                              agent=res["agent"]):
         printer(ln)
     ll, lgone, lchanged = _link_lines(cfg, ctx, eid, v)
     for ln in ll:
@@ -1673,6 +1678,20 @@ def check_scan(cfg, docs):
         for e in regs:
             for f, hits in _placeholder_hits(cfg, files_of.get(e) or ()):
                 out["placeholders"].append({"id": e, "file": f, "text": hits})
+    # K380e2 (design D9): what the filing lines name - from the very block `krokai letters` prints for each entry
+    # (`_entry_block`), so the counts are the list's own, never a second reading of the register
+    out.update(unsigned=[e for e in regs if not entries[e]["signers"]], agent=[], changed=[], gone=[], broken=[])
+    if regs:
+        vfiles, ctx = _view_ctx(cfg, entries, regs)
+        for e in regs:
+            r = _entry_block(cfg, e, entries[e], ctx, vfiles, lambda *_a: None)
+            out["agent"] += [{"id": e, "file": f, "origin": code} for f, code in r["agent"]]
+            if r["stale"] or r["stale_ties"] or r["stale_links"]:
+                out["changed"].append({"id": e, "statements": r["stale"], "ties": r["stale_ties"],
+                                       "links": r["stale_links"]})
+            out["gone"] += [{"id": i, "file": f} for i, f in r["gone"]]
+            if r["broken"]:
+                out["broken"].append({"id": e, "ties": r["broken"]})
     return out
 
 
@@ -1723,6 +1742,72 @@ def console_lines(summary):
         if len(line) <= LINE_MAX:
             break
     return [line]
+
+
+# 🔴 K380e2 (design K380b D9, 2026-12-22): the register recorded who signed, the relation a letter states, ties, how it
+# came and what changed since - and only `krokai letters` showed any of it. The one advisory line of `check` stands in
+# its details: measured on K380e's probe matter, `check --filing` printed it at character 5 590 of 8 730, the decision
+# at 637 - and with a nonzero exit (every filing-profile check that gates) Claude Code shows the first ~5 000
+# characters (E-1574). So under the filing profile the open items print in the decision block, after «what to do» and
+# before the advisory index (head and end), in REPORT.md «Decision», and as `close` step [16], which `next` lists as
+# open, not blocking. A reading list: never the decision line, never an exit code (9 of 9 opinions); team-drafted
+# letters stay in `krokai letters` (common practice). The AAO case behind the register (FEB042026_01B2203) turned on a
+# letter whose named writer disowned it - what nobody looked at before filing.
+FILING_HEAD = ("letters register - to read before filing, never in the exit code (`krokai letters` lists each; a person "
+               "states, krokai decides nothing about a letter):")
+
+
+def filing_lines(summary, cap=CHECK_IDS, ind="   "):
+    """The register's open items as lines to read, one per kind with its ids and what to do - [] when `check_scan`
+    returned {} (no register, no letter named), when the scan could not run (its own line says so) or when nothing is
+    open. `check`'s decision block (filing profile), REPORT.md «Decision» and `close` step [16] print them."""
+    if not summary or summary.get("error"):
+        return []
+    items = []
+    bad = summary.get("problems") or []
+    if bad:
+        items.append("🔴 %d register line(s) krokai cannot read - `krokai letters` names each and exits 1 until a person "
+                     "repairs it" % len(bad))
+    lost = sorted({x["id"] for x in summary.get("gone") or ()} | {x["id"] for x in summary.get("broken") or ()},
+                  key=_idkey)
+    if lost:
+        items.append("🔴 %d letter(s) whose sliced or linked file is gone, or with a tie on a fact the bank no longer "
+                     "holds: %s - `krokai letters <id>` names each" % (len(lost), _ids(lost, cap)))
+    open_ = summary.get("not_registered") or []
+    if open_:
+        items.append("🟡 %d support letter(s) nobody registered: %s - nothing recorded about the signer, the relation the "
+                     "letter states or how it came; a person registers each (`krokai letters add <id> --kind <kind> --by "
+                     "<who>`) or excludes it (`krokai letters exclude <id> --why \"...\" --by <who>`)"
+                     % (len(open_), _ids(open_, cap)))
+    uns = summary.get("unsigned") or []
+    if uns:
+        items.append("🟡 %d registered letter(s) with no signer recorded: %s - slice the printed name from the letter "
+                     "(`krokai letters add <id> --name-from <words> --by <who>`) or state that it prints none "
+                     "(--no-signature-found)" % (len(uns), _ids(uns, cap)))
+    plc = sorted({p["id"] for p in summary.get("placeholders") or ()}, key=_idkey)
+    if plc:
+        items.append("🟡 %d registered letter(s) still holding text a person was to fill: %s - read each letter"
+                     % (len(plc), _ids(plc, cap)))
+    ag = sorted({a["id"] for a in summary.get("agent") or ()}, key=_idkey)
+    if ag:
+        items.append("🟡 %d letter(s) stated to have come via the signer or been drafted by the signer, on a file the "
+                     "evidence record says an agent saved: %s - read both, the file and what the signer sent"
+                     % (len(ag), _ids(ag, cap)))
+    ch = [c["id"] for c in summary.get("changed") or ()]
+    if ch:
+        items.append("🟡 %d letter(s) with a statement, tie or link made before its file or fact changed: %s - re-check "
+                     "each (`krokai letters <id>`)" % (len(ch), _ids(ch, cap)))
+    return [FILING_HEAD] + [ind + x for x in items] if items else []
+
+
+def open_ids(summary):
+    """The letters `filing_lines` names, each once (the count `close` step [16] gives `next`)."""
+    if not summary or summary.get("error"):
+        return []
+    ids = set(summary.get("not_registered") or ()) | set(summary.get("unsigned") or ())
+    for k in ("placeholders", "agent", "changed", "gone", "broken"):
+        ids |= {x["id"] for x in summary.get(k) or ()}
+    return sorted(ids, key=_idkey)
 
 
 def report_md(summary, cap=CAP):

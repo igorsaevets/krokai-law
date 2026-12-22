@@ -35732,9 +35732,16 @@ def suite_k380d2_letters_staleness(tmp):
        and not any("the file changed since" in ln for ln in block(o4, "A-1").splitlines())
        and "changed since stated: 3 statement(s) whose file changed, 0 tie(s) whose fact changed" in o4, o4)
     after = check()
-    ok("k380d2 a changed file leaves `check` as it was: the LETTERS REGISTER line, result.json «letters_register» and the "
-       "exit code are the same before and after (the wording comparison reads the file's new words - its own business)",
-       before == after and len(before[1]) == 1, (before, after))
+
+    def unchanged(s):                    # K380e2 (D9): «changed» names what changed since stated - the filing lines'
+        return {k: v for k, v in (s or {}).items() if k != "changed"}
+
+    ok("k380d2 a changed file leaves `check` as it was: the LETTERS REGISTER line, the exit code and result.json "
+       "«letters_register» are the same before and after - but its «changed» (K380e2), which names A-2's three "
+       "statements (the wording comparison reads the file's new words - its own business)",
+       before[:2] == after[:2] and len(before[1]) == 1 and unchanged(before[2]) == unchanged(after[2])
+       and (before[2] or {}).get("changed") == []
+       and (after[2] or {}).get("changed") == [{"id": "A-2", "statements": 3, "ties": 0, "links": 0}], (before, after))
     cfg = cfg_load(m)
     bank_p = cfg.abs(cfg["fact_bank"])
     t = io.open(bank_p, encoding="utf-8").read()
@@ -36023,6 +36030,167 @@ def suite_k380e_letters_provenance(tmp):
        "quoted words; the standing line «How a letter came is recorded as stated» stands once per list and view",
        not bad and o5.count(LR.STANDING) == 1 and oh5.count(LR.STANDING) == 1
        and LR.STANDING.startswith("How a letter came is recorded as stated"), bad)
+
+
+def suite_k380e2_letters_filing(tmp):
+    """K380e2 (design K380b D9): the register's open items reach the surfaces read before filing - under the filing
+    profile `check` prints them in its decision block (head and end: an agent with a nonzero exit sees the first ~5 000
+    characters, and the register's advisory line stands in the details - E-1574) and in REPORT.md «Decision»; `close`
+    prints step [16] and `next` lists it as open, never blocking. A reading list: never in the decision line, never an
+    exit code; no step and no line on a matter with no register and no letter named (D13). The AAO case behind the
+    register (FEB042026_01B2203) turned on a letter nobody looked at before filing. Invented signers."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR, matter as M
+    from krokai.cli import main as cli_main
+    from krokai.config import load as cfg_load
+    from krokai.run import DETAILS_HEAD
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def matter(name):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/sample-rule.txt", "SOURCE: synthetic test text, not a law\n\nSection 1. A sample rule: evidence of "
+          "original contributions of major significance in the field.\n")
+        return m
+
+    def w(m, rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    def must(m, argv):                         # a fixture command's exit code is asserted, never dropped (K380c)
+        rc, out = run(argv + ["--dir", m])
+        if rc != 0:
+            raise RuntimeError("k380e2 fixture: %s exited %s: %s" % (" ".join(argv[:3]), rc, out[-400:]))
+        return out
+
+    seq = [0]
+
+    def check(m, *more):
+        seq[0] += 1
+        out_dir = os.path.join(m, "reports", "k380e2-%d" % seq[0])
+        rc, out = run(["check", "--out", out_dir] + list(more) + ["--dir", m])
+        head = out.split(DETAILS_HEAD)[0]
+        dline = [ln for ln in out.splitlines() if "decision - profile" in ln]
+        rep = io.open(os.path.join(out_dir, "REPORT.md"), encoding="utf-8").read()
+        res = json.load(io.open(os.path.join(out_dir, "result.json"), encoding="utf-8"))
+        return {"rc": rc, "out": out, "head": head, "dline": dline, "report": rep, "reg": res.get("letters_register")}
+
+    def step16(m):
+        _ok, _clean, _info, steps = M.close_steps(cfg_load(m), filing=True, pr=lambda *a, **k: None)
+        item = [it for it in M.state(cfg_load(m))["items"] if it["id"] == "intake.letters"]
+        return [s for s in steps if s["n"] == 16], item
+
+    forbidden = ("independen", "biased", "conflict", "credib", "genuine", "authentic", "faked")
+    # 1. no letter, no register: nothing new anywhere (D13)
+    m0 = matter("k380e2-none")
+    w(m0, "case/petition.md", "# Petition\n\nThe gripper is used widely.\n")
+    c0 = check(m0, "--filing")
+    s0, i0 = step16(m0)
+    rcc0, oc0 = run(["close", "--filing", "--dir", m0])
+    ok("k380e2 none: a matter with no register and no letter named - `check --filing` prints no letters line (head, "
+       "end, REPORT.md), `close --filing` has no step [16], `next` lists no letters step",
+       LR.FILING_HEAD not in c0["out"] and LR.FILING_HEAD not in c0["report"] and c0["reg"] == {} and not s0
+       and not i0 and "[16]" not in oc0, (c0["out"][-600:], oc0[-400:]))
+    # 2. four letters named, none registered
+    m = matter("k380e2")
+    files = {"A-2": ("exhibits/letters/support-east.txt", "Letter of Support\n\nI know the Beneficiary from a 2021 "
+                     "conference.\n\n/s/ Signer Two\nHead of the East Fixture Laboratory\n", "client"),
+             "A-3": ("exhibits/letters/expert-west.txt", "Expert Opinion\n\nI reviewed the gripper papers.\n\n/s/ Signer "
+                     "Three\nProfessor, West Fixture University\n", "agent"),
+             "A-4": ("exhibits/letters/letter-north.txt", "Letter of Support\n\nI supervised the gripper trials.\n\n/s/ "
+                     "[Signer Name]\n", "client")}
+    for eid, (rel_, text, origin) in files.items():
+        w(m, rel_, text)
+        must(m, ["evidence", "add", os.path.join(m, rel_), "--origin", origin, "--exhibit", eid, "--apply"])
+    w(m, "case/petition.md", "# Petition\n\nThe gripper is used widely.\n\nExhibit list\n\nExhibit A-2: Letter of "
+      "support from Signer Two\nExhibit A-3: Expert opinion of Signer Three\nExhibit A-4: Letter of support from the "
+      "North Fixture Laboratory\nExhibit A-5: Letter of support from the South Fixture Laboratory\n")
+    c1 = check(m, "--filing")
+    cc = check(m)
+    s1, i1 = step16(m)
+    rcc1, oc1 = run(["close", "--filing", "--dir", m])
+    nobody = "🟡 4 support letter(s) nobody registered: A-2, A-3, A-4, A-5"
+    ok("k380e2 candidates: under the filing profile the decision block names the four letters nobody registered, with "
+       "the command - in the head (before the details) and again at the end; the decision line names no letter; "
+       "REPORT.md «Decision» carries the same; the compat `check` prints no such line (its advisory line stays)",
+       c1["head"].count(LR.FILING_HEAD) == 1 and nobody in c1["head"] and c1["out"].count(nobody) == 2
+       and "`krokai letters add <id> --kind <kind> --by <who>`" in c1["head"]
+       and all("letter" not in ln for ln in c1["dline"]) and "* " + nobody in c1["report"]
+       and c1["report"].index("## Decision") < c1["report"].index(LR.FILING_HEAD) < c1["report"].index("## Letters "
+                                                                                                     "register")
+       and LR.FILING_HEAD not in cc["out"] and "LETTERS REGISTER:" in cc["out"], c1["head"][-1500:])
+    ok("k380e2 close / next: `close --filing` prints step [16] with its four letters, never gated; `next` lists it open, "
+       "not blocking, the team's, with the register command",
+       len(s1) == 1 and not s1[0]["gated"] and s1[0]["count"] == 4 and any(nobody in ln for ln in s1[0]["lines"])
+       and "\n[16] letters register: 4 letter(s) with something to read before filing" in oc1
+       and len(i1) == 1 and i1[0]["state"] == "open" and i1[0]["blocks_filing"] is False and i1[0]["who"] == ["team"]
+       and "krokai letters add <id> --kind <kind> --by <who>" in i1[0]["do"], (oc1[-900:], i1))
+    # 3. registered: A-2 signed, A-3 «via the signer» on an agent's file, A-4 unsigned with a placeholder, A-5 excluded
+    must(m, ["letters", "add", "A-2", "--kind", "letter", "--name-from", "Signer Two", "--by", "IS", "--apply"])
+    must(m, ["letters", "add", "A-3", "--kind", "expert-opinion", "--name-from", "Signer Three", "--via", "signer",
+             "--by", "IS", "--apply"])
+    must(m, ["letters", "add", "A-4", "--kind", "letter", "--by", "IS", "--apply"])
+    must(m, ["letters", "exclude", "A-5", "--why", "a laboratory brochure, not a letter", "--by", "IS", "--apply"])
+    c2 = check(m, "--filing")
+    s2, i2 = step16(m)
+    want = ["🟡 1 registered letter(s) with no signer recorded: A-4",
+            "🟡 1 registered letter(s) still holding text a person was to fill: A-4",
+            "🟡 1 letter(s) stated to have come via the signer or been drafted by the signer, on a file the evidence "
+            "record says an agent saved: A-3"]
+    ok("k380e2 kinds: no signer recorded (A-4), a placeholder in a registered letter (A-4), «via the signer» on an "
+       "agent's file (A-3) - each a line in the head with its id; nothing «nobody registered»; result.json "
+       "«letters_register» holds «unsigned» and «agent»; [16] counts two letters, still not gated",
+       all(x in c2["head"] for x in want) and "nobody registered" not in c2["out"]
+       and c2["reg"]["unsigned"] == ["A-4"]
+       and c2["reg"]["agent"] == [{"id": "A-3", "file": "exhibits/letters/expert-west.txt", "origin": "agent"}]
+       and c2["reg"]["changed"] == [] and s2 and s2[0]["count"] == 2 and not s2[0]["gated"], c2["head"][-1500:])
+    # 4. A-2's file rewritten after its name was sliced
+    w(m, files["A-2"][0], files["A-2"][1].replace("I know", "I met"))
+    c3 = check(m, "--filing")
+    ok("k380e2 changed: A-2's file rewritten after a statement - «a statement, tie or link made before its file or fact "
+       "changed: A-2» with `krokai letters <id>`; result.json «changed» names one statement",
+       "🟡 1 letter(s) with a statement, tie or link made before its file or fact changed: A-2" in c3["head"]
+       and c3["reg"]["changed"] == [{"id": "A-2", "statements": 1, "ties": 0, "links": 0}], c3["head"][-1500:])
+    # 5. a damaged register line
+    reg = os.path.join(m, LR.REGISTER)
+    good = io.open(reg, encoding="utf-8").read()
+    io.open(reg, "a", encoding="utf-8", newline="\n").write('{"event": "letter", "exhibit": "A-9"\n')
+    c4 = check(m, "--filing")
+    s4, _i4 = step16(m)
+    ok("k380e2 damaged: a register line krokai cannot read is a 🔴 line in the head - and [16] is still never gated",
+       "🔴 1 register line(s) krokai cannot read" in c4["head"] and s4 and not s4[0]["gated"], c4["head"][-1500:])
+    io.open(reg, "w", encoding="utf-8", newline="\n").write(good)
+    # 6. nothing open: A-2 sliced again, A-3 came via the team, A-4 excluded
+    must(m, ["letters", "add", "A-2", "--name-from", "Signer Two", "--by", "IS", "--apply"])
+    must(m, ["letters", "add", "A-3", "--via", "team", "--by", "IS", "--apply"])
+    must(m, ["letters", "exclude", "A-4", "--why", "the client's draft, replaced", "--by", "IS", "--apply"])
+    c5 = check(m, "--filing")
+    s5, i5 = step16(m)
+    ok("k380e2 nothing open: no letters line anywhere, [16] «nothing open  OK», `next` reads the step «done»",
+       LR.FILING_HEAD not in c5["out"] and LR.FILING_HEAD not in c5["report"]
+       and s5 and any("[16] letters register: 2 registered, 2 excluded - nothing open  OK" in ln for ln in s5[0]["lines"])
+       and i5 and i5[0]["state"] == "done", (c5["head"][-800:], s5))
+    ok("k380e2 exit: the exit code and the decision line of `check --filing` are the same in every state above (all "
+       "open, kinds, changed, damaged, nothing open); `close --filing`'s exit too",
+       len({c["rc"] for c in (c1, c2, c3, c4, c5)}) == 1 and len({tuple(c["dline"]) for c in (c1, c2, c3, c4, c5)}) == 1
+       and rcc1 == run(["close", "--filing", "--dir", m])[0], [(c["rc"], c["dline"]) for c in (c1, c2, c3, c4, c5)])
+    said = "\n".join([LR.FILING_HEAD] + [ln for c in (c1, c2, c3, c4) for ln in c["head"].splitlines()
+                                          if ln.startswith("   🟡") or ln.startswith("   🔴")])
+    ok("k380e2 words: no line says a letter or its writer is independent, biased, credible, genuine, authentic, faked or "
+       "in conflict",
+       not any(f in said.lower() for f in forbidden) and said.count("\n") >= 6, said)
 
 
 def suite_k378g_fact_suffix(tmp):
@@ -39094,6 +39262,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380d_letters_ties(tmp)
         suite_k380d2_letters_staleness(tmp)
         suite_k380e_letters_provenance(tmp)
+        suite_k380e2_letters_filing(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)
