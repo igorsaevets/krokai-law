@@ -337,14 +337,20 @@ petition status [<criterion>]
                            banked rule, and what is missing before filing; for one
                            criterion its rule's words FROM THE BANK, or a ready
                            `bank add` sliced from your copy. Never write the law's words
-                           into a section - the bank is their one home
+                           into a section - the bank is their one home. A fact sliced
+                           from a support letter ends with what the letters register
+                           holds about it («register: signer recorded · CV B-5 · 1 tie»,
+                           «register: excluded ...» or «no register line») - a line to
+                           read, never a verdict or an exit code
 petition map [--category <id>] [--json]
                            every criterion and prong of the category in one view: the
                            facts holding each slot, the slots still empty, the
                            questionnaire's answer, the request list's line (a person's
                            none / unavailable / not-needed with «by:») - presence only,
                            never a score or a count toward the threshold; exit 0 once
-                           it ran. --category maps another category from the same facts
+                           it ran. --category maps another category from the same facts;
+                           a letter's fact carries the letters register's note in its
+                           cell (`--json`: «register»)
 petition confirm <section> a section's summary says what it argues now (--from: a
                            holistic section written from others; status names either
                            once it changes)

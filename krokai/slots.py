@@ -958,11 +958,18 @@ def _decides(s):
     return "; ".join(["%s - %s" % (w, who) for w, who in s["decides"]] + [TOOL_LINE])
 
 
-def section_lines(rep):
-    """The console lines of `petition status <criterion>` for a criterion with slots: presence first and last."""
+def section_lines(rep, notes=None, tail=()):
+    """The console lines of `petition status <criterion>` for a criterion with slots: presence first and last. K380e3:
+    `notes` ({exhibit id: words}) ends the line of each fact sliced from that exhibit - the letters register's note,
+    computed by the caller (`criteria._letter_notes`: this layer never reads the register); `tail`, the caller's lines
+    after the slots."""
     if not rep.get("slots") or not rep.get("anchor"):
         return []
     crit, anc = rep["criterion"], rep["anchor"]
+
+    def nb(d):
+        w = (notes or {}).get(d["exhibit"])
+        return " · %s" % w if w else ""
     out = ["", "   evidence slots (krokai's category data: addresses only - the law's words come from your bank)",
            "   %s" % PRESENCE]
     for s in rep["slots"]:
@@ -970,7 +977,7 @@ def section_lines(rep):
                                                                  s["gatherer"]))
         if s["kind"] == "anchor":
             for d in rep["anchors"]:
-                out.append("       %s %s · %s" % (d["id"], d["exhibit"], _shown(d, s["attrs"])))
+                out.append("       %s %s · %s%s" % (d["id"], d["exhibit"], _shown(d, s["attrs"]), nb(d)))
             if not rep["anchors"]:
                 out.append("       empty - bank one: %s" % command(crit, s, anc))
         else:
@@ -982,8 +989,8 @@ def section_lines(rep):
                     out.append("       %s - %d %s(s): %s" % (g["label"], len(g["anchors"]), anc["id"], ", ".join(
                         "%s %s" % (i["id"], _dated(anc, i["values"])) for i in g["anchors"])))
                     for c in g["facts"]:
-                        out.append("         %s %s · %s" % (c["id"], c["exhibit"], _shown(c, [a for a in attrs
-                                                                                           if a is not b])))
+                        out.append("         %s %s · %s%s" % (c["id"], c["exhibit"], _shown(c, [a for a in attrs
+                                                                                             if a is not b]), nb(c)))
                     if not g["facts"]:
                         out.append("         empty - bank one: %s" % command(crit, s, anc).replace(
                             _hint(b, s, anc), g["label"], 1))
@@ -996,12 +1003,14 @@ def section_lines(rep):
                 for i, mine in info.get("by_anchor") or ():
                     if mine:
                         for c in mine:
-                            out.append("       %s ← %s %s · %s" % (i["id"], c["id"], c["exhibit"], _shown(c, attrs)))
+                            out.append("       %s ← %s %s · %s%s" % (i["id"], c["id"], c["exhibit"], _shown(c, attrs),
+                                                                    nb(c)))
                     else:
                         out.append("       %s - empty - bank one: %s" % (i["id"], command(crit, s, anc, i["id"])))
                 if not info.get("by_anchor"):
                     out.append("       empty - it binds to a banked %s (--for its F-number)" % anc["id"])
         out.append("     decides: %s" % _decides(s))
+    out += ["   %s" % t for t in tail]
     if rep["named"]:
         out.append("   named - to read before filing (krokai lists; it never weighs the evidence):")
         out += ["     🟡 %s" % n for n in rep["named"]]

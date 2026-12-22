@@ -747,6 +747,36 @@ def _evidence_live(cfg):
         return {}
 
 
+def _letter_notes(cfg, reps):
+    """K380e3 (design K380b D9): ({exhibit id: the letters register's note}, the exception's name or None) for the
+    exhibits whose facts hold a slot in these `slots.report` dicts (`letter_register.slot_notes`) - the drafts' exhibit
+    lists are read only when a slot holds a fact. A line to read beside the fact, never a verdict or an exit code."""
+    ids = set()
+    for rep in reps:
+        ids |= {d["exhibit"] for d in rep.get("anchors") or ()}
+        for info in (rep.get("companions") or {}).values():
+            for g in info.get("groups") or ():
+                ids |= {c["exhibit"] for c in g["facts"]}
+            for _a, mine in info.get("by_anchor") or ():
+                ids |= {c["exhibit"] for c in mine}
+    ids.discard("?")
+    if not ids:
+        return {}, None
+    from . import letter_register as LR
+    try:
+        from .run import draft_docs
+        docs = draft_docs(cfg, unread=[])
+    except Exception as exc:                                          # noqa: BLE001 - a view's note; named in its line
+        return {}, type(exc).__name__
+    return LR.slot_notes(cfg, ids, docs)
+
+
+def _letter_tail(notes, why):
+    """The lines after the slots: the register's foot when a note stands, why it could not be read when it could not."""
+    from . import letter_register as LR
+    return ([LR.SLOT_FOOT] if notes else []) + ([LR.SLOT_ERROR % why] if why else [])
+
+
 def _one(cfg, sp, row, packs, printer):
     """The one-criterion view: its sections' text cites, its law addresses, its rule from the bank or how to bank it."""
     from .exhibit_check import text_ids
@@ -776,7 +806,9 @@ def _one(cfg, sp, row, packs, printer):
     from .facts import read_bank as _read_facts
     fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
     if slots.slots_of(sp.cat, i):
-        for line in slots.section_lines(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg))):
+        rep = slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg))
+        notes, why = _letter_notes(cfg, [rep])                     # K380e3: the letters register beside each letter
+        for line in slots.section_lines(rep, notes, _letter_tail(notes, why)):
             printer(line)
     else:
         if not crit.get("compares"):                       # K377 (MM-U2): an empty view is not a clean one

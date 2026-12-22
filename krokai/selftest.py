@@ -36193,6 +36193,180 @@ def suite_k380e2_letters_filing(tmp):
        not any(f in said.lower() for f in forbidden) and said.count("\n") >= 6, said)
 
 
+def suite_k380e3_letters_slots(tmp):
+    """K380e3 (design K380b D9, D13, D14): `petition status <criterion>` and `petition map` - where an attorney reads a
+    criterion's evidence - say beside each fact sliced from a support letter what the letters register holds about it:
+    a signer recorded, the CV, the ties, a change since stated; «excluded ...»; «no register line» for a letter nobody
+    registered. Measured on main 1f9aa9a: «F-001 ← F-002 B-2 · doc-kind letter», nothing more. A line to read - never a
+    verdict, a count toward the threshold or an exit code; nothing for an exhibit that is no letter, and a matter with no
+    register and no letter prints as before. The AAO case behind the register (FEB042026_01B2203) turned on a letter
+    whose named writer disowned it. Invented signers and companies."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR, slots as SL
+    from krokai.cli import main as cli_main
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(m, rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    def must(m, argv):                         # a fixture command's exit code is asserted, never dropped (K380c)
+        rc, out = run(argv + ["--dir", m])
+        if rc != 0:
+            raise RuntimeError("k380e3 fixture: %s exited %s: %s" % (" ".join(argv[:3]), rc, out[-400:]))
+        return out
+
+    def matter(name, ex, caption):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/sample-rule.txt", "SOURCE: synthetic test text, not a law\n\nSection 1. A sample rule.\n")
+        for eid, rel_, text in ex:
+            w(m, rel_, text)
+            must(m, ["evidence", "add", os.path.join(m, rel_), "--origin", "client", "--exhibit", eid, "--apply"])
+        w(m, "case/petition.md", "# Petition\n\nText.\n\nExhibit list\n\n" + caption)
+        must(m, ["petition", "init", "eb1a"])
+        must(m, ["facts", "add", "--exhibit", "A-1", "--from", "The Folding Method", "--to", "by the beneficiary.",
+                 "--slot", "original-contributions/contribution", "--set", "title=The Folding Method", "--apply"])
+        return m
+
+    def sig(m, eid, words, to, kind):
+        must(m, ["facts", "add", "--exhibit", eid, "--from", words, "--to", to, "--slot",
+                 "original-contributions/significance", "--for", "F-001", "--set", "doc-kind=%s" % kind, "--apply"])
+
+    def views(m):
+        rs, st = run(["petition", "status", "original-contributions", "--dir", m])
+        rr, ro = run(["petition", "status", "leading-role", "--dir", m])
+        rm, mp = run(["petition", "map", "--dir", m])
+        rj, js = run(["petition", "map", "--json", "--dir", m])
+        cells = {}
+        for row in json.loads(js)["rows"]:
+            if row.get("slots") == "data":
+                for f in row["anchor"]["held"] + [x for c in row["companions"] for x in c["held"]]:
+                    cells[f["exhibit"]] = f
+        line = {}
+        for ln in (st + ro).splitlines():
+            for eid in ("A-1", "B-2", "B-3", "B-4", "B-6", "B-7", "C-1"):
+                if (" %s · " % eid) in ln and ln.lstrip().startswith("F-"):
+                    line[eid] = ln.strip()
+        sig_line = next((ln for ln in mp.splitlines() if ln.strip().startswith("significance (companion")), "")
+        return {"rc": (rs, rr, rm, rj), "status": st, "role": ro, "map": mp, "cells": cells, "line": line,
+                "sig": sig_line, "json": js}
+
+    ex = (("A-1", "exhibits/client-documents/method-paper.txt",
+           "Paper\n\nThe Folding Method for sorting parcels was published in 2021 by the beneficiary.\n"),
+          ("B-2", "exhibits/letters/support-east.txt", "Letter\n\nThe Folding Method changed how our depot sorts "
+           "parcels.\n\nSincerely,\nSigner Two\nDirector of Logistics\n"),
+          ("B-3", "exhibits/letters/support-west.txt", "Letter\n\nWe adopted the Folding Method in 2022.\n\n/s/ Three\n"),
+          ("B-4", "exhibits/letters/support-north.txt", "Letter\n\nThe Folding Method is cited in our manual.\n"),
+          ("B-5", "exhibits/third-party/cv-signer-two.txt", "Curriculum vitae\n\nSigner Two - Director since 2015.\n"),
+          ("B-6", "exhibits/letters/note-south.txt", "Note\n\nThe Folding Method was presented in 2023.\n"),
+          ("B-7", "exhibits/third-party/citations.txt", "Citation report\n\nThe Folding Method paper is cited 41 times.\n"),
+          ("C-1", "exhibits/letters/employer-letter.txt",
+           "Letter\n\nThe beneficiary has served as Head of Sorting at Parcel Co since 2019.\n\n/s/ Five\n"))
+    caption = ("Exhibit A-1: The Folding Method paper\nExhibit B-2: Letter of support from Signer Two\nExhibit B-3: "
+               "Letter of support from West\nExhibit B-4: Letter of support from North\nExhibit B-6: Letter from South\n"
+               "Exhibit B-7: Citation report\nExhibit C-1: Letter from the employer\n")
+    m = matter("k380e3", ex, caption)
+    sig(m, "B-2", "The Folding Method changed", "sorts parcels.", "letter")
+    sig(m, "B-3", "We adopted", "in 2022.", "letter")
+    sig(m, "B-4", "The Folding Method is cited", "our manual.", "other")
+    sig(m, "B-6", "The Folding Method was presented", "in 2023.", "letter")
+    sig(m, "B-7", "The Folding Method paper", "41 times.", "citations")
+    must(m, ["facts", "add", "--exhibit", "C-1", "--from", "The beneficiary has served", "--to", "since 2019.",
+             "--slot", "leading-role/role", "--set", "organization=Parcel Co", "--set", "title=Head of Sorting",
+             "--apply"])
+    v0 = views(m)                              # facts banked, no register yet
+    must(m, ["letters", "add", "B-2", "--kind", "letter", "--name-from", "Signer Two", "--cv", "B-5", "--by", "IS",
+             "--apply"])
+    must(m, ["letters", "tie", "B-2", "--fact", "F-001", "--kind", "colleague", "--by", "IS", "--apply"])
+    must(m, ["letters", "add", "C-1", "--kind", "employer-letter", "--by", "IS", "--apply"])
+    must(m, ["letters", "exclude", "B-6", "--why", "a meeting note", "--by", "IS", "--apply"])
+    v1 = views(m)
+    want_b2 = "register: signer recorded · CV B-5 · 1 tie"
+    ok("k380e3 registered: the B-2 line of `petition status original-contributions` ends with what the register holds "
+       "(signer recorded, the CV, one tie) - and the foot naming `krokai letters <id>` prints once",
+       v1["line"].get("B-2", "").endswith("· doc-kind letter · " + want_b2) and v1["status"].count(LR.SLOT_FOOT) == 1,
+       (v1["line"], v1["status"][-1200:]))
+    ok("k380e3 not registered: a letter by its fact's doc-kind (B-3) and one captioned only (B-4, doc-kind other) end "
+       "«no register line»",
+       v1["line"].get("B-3", "").endswith("· doc-kind letter · no register line")
+       and v1["line"].get("B-4", "").endswith("· doc-kind other · no register line"), v1["line"])
+    ok("k380e3 excluded: B-6 ends «register: excluded as not a support statement - IS (line N)»",
+       re.search(r"· doc-kind letter · register: excluded as not a support statement - IS \(line \d+\)$",
+                 v1["line"].get("B-6", "")) is not None, v1["line"].get("B-6"))
+    ok("k380e3 not a letter: the citation report (B-7) and the paper in the anchor (A-1) carry no note",
+       v1["line"].get("B-7", "").endswith("· doc-kind citations") and "register" not in v1["line"].get("A-1", "x")
+       and "register" not in v1["cells"]["B-7"] and "register" not in v1["cells"]["A-1"], v1["line"])
+    ok("k380e3 anchor: the employer letter holding the leading-role anchor (C-1) reads «register: no signer recorded · "
+       "no tie stated»", v1["line"].get("C-1", "").endswith("· register: no signer recorded · no tie stated"),
+       v1["line"].get("C-1"))
+    ok("k380e3 map: the significance line holds each letter's note in its parentheses, the JSON cells the same words "
+       "under «register», and the foot prints once",
+       "F-001 (F-002, B-2; %s)" % want_b2 in v1["sig"] and "F-001 (F-003, B-3; no register line)" in v1["sig"]
+       and "F-001 (F-006, B-7)" in v1["sig"] and v1["cells"]["B-2"].get("register") == want_b2
+       and v1["cells"]["C-1"].get("register") == "register: no signer recorded · no tie stated"
+       and v1["map"].count(LR.SLOT_FOOT) == 1, (v1["sig"], v1["cells"]))
+    ok("k380e3 before the register: the same letters read «no register line» (B-2, B-3, B-6, C-1 - captioned or doc-kind "
+       "letter); B-7 still nothing", all(v0["line"].get(e, "").endswith("· no register line") for e in
+                                         ("B-2", "B-3", "B-4", "B-6", "C-1")) and "register" not in v0["line"]["B-7"],
+       v0["line"])
+    # B-2's file changes after its name was sliced; a second signer is stated with a CV only
+    w(m, "exhibits/letters/support-east.txt", ex[1][2].replace("changed how", "changed the way"))
+    must(m, ["letters", "add", "B-2", "--signer", "2", "--cv", "none-expected", "--by", "IS", "--apply"])
+    v2 = views(m)
+    ok("k380e3 changed + two signers: B-2 reads «2 signers - 1 recorded, 1 name not recorded · CV B-5 / CV none "
+       "expected · 1 tie · 🟡 changed since stated», in the map too",
+       v2["line"].get("B-2", "").endswith("· register: 2 signers - 1 recorded, 1 name not recorded · CV B-5 / CV none "
+                                          "expected · 1 tie · 🟡 changed since stated")
+       and "🟡 changed since stated)" in v2["sig"], (v2["line"].get("B-2"), v2["sig"]))
+    # a matter with slots and no letter: nothing new anywhere
+    n = matter("k380e3-none", (ex[0], ex[6]), "Exhibit A-1: The Folding Method paper\nExhibit B-7: Citation report\n")
+    sig(n, "B-7", "The Folding Method paper", "41 times.", "citations")
+    vn = views(n)
+    from krokai.config import load as cfg_load
+    cfg = cfg_load(n)
+    ok("k380e3 none: no register and no letter - no «register» word, no foot in `petition status` or the map, no "
+       "«register» key in the JSON, and `slot_notes` returns nothing",
+       "register" not in vn["status"] + vn["map"] + vn["json"] and LR.slot_notes(cfg, ["A-1", "B-7"], []) == ({}, None),
+       vn["status"][-800:])
+    # the register cannot be read: one line, the exits unchanged
+    real = LR.load
+
+    def broken(_root):
+        raise RuntimeError("k380e3 probe")
+    LR.load = broken
+    try:
+        ve = views(m)
+    finally:
+        LR.load = real
+    ok("k380e3 error: the register cannot be read - `petition status` prints «letters register: could not be read "
+       "(RuntimeError)» after the slots, the map's reads line «letters register: not read (RuntimeError)», no note; "
+       "exits 0", (LR.SLOT_ERROR % "RuntimeError") in ve["status"]
+       and "letters register: not read (RuntimeError)" in ve["map"] and "register:" not in ve["line"].get("B-2", "")
+       and ve["rc"] == (0, 0, 0, 0), (ve["status"][-800:], ve["rc"]))
+    ok("k380e3 exit: `petition status <criterion>` and `petition map` (and --json) exit 0 before the register, with it, "
+       "after a change, with no letter", all(v["rc"] == (0, 0, 0, 0) for v in (v0, v1, v2, vn)),
+       [v["rc"] for v in (v0, v1, v2, vn)])
+    said = "\n".join([LR.SLOT_FOOT, LR.SLOT_ERROR, LR.NO_LINE] + [ln for v in (v0, v1, v2) for ln in v["line"].values()]
+                     + [v1["sig"], v2["sig"]])
+    forbidden = ("independent", "biased", "credible", "genuine", "authentic", "faked", "conflict")
+    ok("k380e3 words: no note says a letter or its writer is independent, biased, credible, genuine, authentic, faked or "
+       "in conflict - nor any word of the slots' stop-list", not any(f in said.lower() for f in forbidden)
+       and not SL._STOP_RX.search(said.lower()) and said.count("register") >= 10, said[-1500:])
+
+
 def suite_k378g_fact_suffix(tmp):
     """K378g (2026-12-22, design K378b D13): a fact sliced from a translation names - in `check`'s REPORT.md and
     result.json, `petition status` / `petition map` and `card` - its original, its certificate's RECORD state and what a
@@ -39263,6 +39437,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k380d2_letters_staleness(tmp)
         suite_k380e_letters_provenance(tmp)
         suite_k380e2_letters_filing(tmp)
+        suite_k380e3_letters_slots(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

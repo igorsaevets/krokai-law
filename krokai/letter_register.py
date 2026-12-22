@@ -1862,3 +1862,96 @@ def report_md(summary, cap=CAP):
                "it (the statements around them stay readable):", ""]
         md += ["* line %d: %s" % (b["line"], b["why"]) for b in bad[:cap]]
     return md + ["", STANDING, ""]
+
+
+# ------------------------------------------------------------------------- the slot note (K380e3, design K380b D9)
+# 🔴 K380e3 (2026-12-22): since K380e2 `check --filing`, `close` and `next` named what the register leaves open, but the
+# view an attorney reads to decide whether a criterion is argued - `petition status <criterion>`, `petition map` - still
+# showed a support letter in a slot as bare evidence (measured on main 1f9aa9a: «F-001 ← F-002 B-2 · doc-kind letter»,
+# nothing about who signed it). The AAO decision behind the register (FEB042026_01B2203) gave a letter no weight once its
+# named writer disowned it: the moment to see that nobody recorded a letter's signer is when the criterion is chosen.
+# So a fact sliced from a letter carries one note - what a person recorded (signer, CV, ties, a change since), «excluded
+# ...», or «no register line» - from the very block `krokai letters` prints (`_entry_block`), never a second reading of
+# the register. A line to read: never a verdict, a count toward the threshold or an exit code; nothing at all for an
+# exhibit no register line names and no draft or fact calls a letter, so a matter without letters prints as before.
+NO_LINE = "no register line"
+SLOT_FOOT = ("letters register - beside each fact sliced from a letter, what a person recorded about it: `krokai letters "
+             "<id>` shows one; one with no register line: `krokai letters add <id> --kind <kind> --by <who>` - a line "
+             "to read, never a verdict")
+SLOT_ERROR = "🟡 letters register: could not be read (%s) - `krokai letters` names what it holds"
+
+
+def _signers_note(v):
+    said = []
+    for n in sorted(v["signers"]):
+        sig = v["signers"][n].get("signature")
+        said.append("recorded" if sig and not sig.get("no_signature") else
+                    "no signature block found" if sig else "name not recorded")
+    if not said:
+        return "no signer recorded"
+    if len(said) == 1:
+        return {"recorded": "signer recorded", "name not recorded": "signer's name not recorded"}.get(said[0], said[0])
+    if all(w == "recorded" for w in said):
+        return "%d signers recorded" % len(said)
+    return "%d signers - %s" % (len(said), ", ".join("%d %s" % (said.count(w), w) for w in (
+        "recorded", "no signature block found", "name not recorded") if w in said))
+
+
+def _cv_note(v):
+    out = []
+    for n in sorted(v["signers"]):
+        cv = (v["signers"][n].get("cv") or {}).get("cv")
+        out.append("no CV recorded" if not cv else "CV none expected" if cv == "none-expected" else
+                   "CV in the letter" if cv == "in-letter" else "CV %s" % cv)
+    return " / ".join(out)
+
+
+def _slot_note(v, r, placeholder):
+    ties = sum(1 for ev in v["ties"].values() if ev.get("withdrawn") is not True)
+    bits = [_signers_note(v)] + ([_cv_note(v)] if v["signers"] else []) + [
+        ("%d tie%s" % (ties, "" if ties == 1 else "s")) if ties else NO_TIE]
+    if r["gone"]:
+        bits.append("🔴 a sliced or linked file is gone")
+    if r["broken"]:
+        bits.append("🔴 a tie on a fact the bank no longer holds")
+    if r["stale"] or r["stale_ties"] or r["stale_links"]:
+        bits.append("🟡 changed since stated")
+    if r["agent"]:
+        bits.append("🟡 via the signer, on a file an agent saved")
+    if placeholder:
+        bits.append("🟡 text a person was to fill")
+    return "register: " + " · ".join(bits)
+
+
+def slot_notes(cfg, ids, docs=None):
+    """({exhibit id: note}, None) for the exhibits of `ids` the register holds, or that a draft's exhibit list captions
+    or a banked fact calls a letter (`candidate_sources`, the candidates of `check`); ({}, the exception's name) when it
+    could not be read - the caller prints one line. `docs` is `run.draft_docs`' list (None: captions are not read)."""
+    ids = sorted({i for i in ids or () if i}, key=_idkey)
+    if not ids:
+        return {}, None
+    try:
+        entries, _problems, exists = load(cfg.root)
+        named, facts = candidate_sources(cfg, docs)
+        cands = set(named) | set(facts)
+        if not exists and not cands.intersection(ids):
+            return {}, None
+        out = {}
+        regs = [e for e in registered(entries) if e in ids]
+        if regs:
+            vfiles, ctx = _view_ctx(cfg, entries, regs)
+            for e in regs:
+                r = _entry_block(cfg, e, entries[e], ctx, vfiles, lambda *_a: None)
+                out[e] = _slot_note(entries[e], r, bool(_placeholder_hits(cfg, vfiles.get(e) or ())))
+        for e in ids:
+            v = entries.get(e)
+            if e in out:
+                continue
+            if v and v["excluded"]:
+                out[e] = "register: excluded as not a support statement - %s (line %d)" % (
+                    v["excluded"].get("by"), v["excluded"]["_line"])
+            elif e in cands:
+                out[e] = NO_LINE
+        return out, None
+    except Exception as exc:                                          # noqa: BLE001 - a view's note; the caller names it
+        return {}, type(exc).__name__

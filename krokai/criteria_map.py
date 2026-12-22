@@ -159,12 +159,20 @@ def _r_cell(rid, rq):
             "instead": len(it.get("instead") or ()), "returned": [dict(x) for x in it.get("returned") or ()]}
 
 
-def _cells(rep):
-    """A slot criterion's cells, from `slots.report`'s dict: the anchor's facts, each companion's held and empty."""
+def _reg(cell, notes):
+    """K380e3: a held cell with the letters register's note on its exhibit («register»), when one stands."""
+    if (notes or {}).get(cell["exhibit"]):
+        cell["register"] = notes[cell["exhibit"]]
+    return cell
+
+
+def _cells(rep, notes=None):
+    """A slot criterion's cells, from `slots.report`'s dict: the anchor's facts, each companion's held and empty; a
+    fact sliced from a letter carries the letters register's note (`notes`, K380e3)."""
     anc = rep["anchor"]
     out = {"anchor": {"slot": anc["id"], "label": anc.get("label") or anc["id"],
-                      "held": [{"fact": d["id"], "exhibit": d["exhibit"], "date": S._dated(anc, d["values"])}
-                               for d in rep["anchors"]]},
+                      "held": [_reg({"fact": d["id"], "exhibit": d["exhibit"], "date": S._dated(anc, d["values"])},
+                                    notes) for d in rep["anchors"]]},
            "companions": [], "named": list(rep["named"]), "client_questions": list(rep["questions"])}
     for s in rep["slots"]:
         if s["kind"] != "companion":
@@ -175,12 +183,13 @@ def _cells(rep):
              "held": [], "empty_for": []}
         if b:
             for g in info.get("groups") or ():
-                c["held"] += [{"fact": f["id"], "exhibit": f["exhibit"], "for": g["label"]} for f in g["facts"]]
+                c["held"] += [_reg({"fact": f["id"], "exhibit": f["exhibit"], "for": g["label"]}, notes)
+                              for f in g["facts"]]
                 if not g["facts"]:
                     c["empty_for"].append(g["label"])
         else:
             for a, mine in info.get("by_anchor") or ():
-                c["held"] += [{"fact": f["id"], "exhibit": f["exhibit"], "for": a["id"]} for f in mine]
+                c["held"] += [_reg({"fact": f["id"], "exhibit": f["exhibit"], "for": a["id"]}, notes) for f in mine]
                 if not mine:
                     c["empty_for"].append(a["id"])
         out["companions"].append(c)
@@ -191,7 +200,7 @@ def build(cfg, cid=None, folder=None):
     """The map as a dict (`--json` prints it whole), or (None, why, exit code) when there is no category to map."""
     from . import __version__
     from . import questionnaire as Q
-    from .criteria import _evidence_live, ids
+    from .criteria import _evidence_live, _letter_notes, ids
     from .petitions import load
     from .sentinel import SENTINEL
     c, where = category_of(cfg, cid)
@@ -210,6 +219,12 @@ def build(cfg, cid=None, folder=None):
     fbank = read_bank(cfg.abs(bank_rel)) if bank_rel else None
     live = _evidence_live(cfg)
     qn, rq, ws = _questionnaire(cfg, c), _requests(cfg, c), _workspace(cfg, c)
+    reps = {}                    # K380e3: every slot report first - the letters register is read once for the map
+    for i, g, lab, addrs in rows_ids:
+        sl = S.slots_of(cat, i) if g == "criteria" and S._crit(cat, i) else []
+        if sl and S.anchor_of(sl):
+            reps[i] = S.report(cfg, cat, i, fbank, live)
+    notes, why = _letter_notes(cfg, list(reps.values()))
     rows = []
     for i, g, lab, addrs in rows_ids:
         crit = S._crit(cat, i) if g == "criteria" else None
@@ -218,9 +233,9 @@ def build(cfg, cid=None, folder=None):
                "argued_in": list(ws["_argued"].get(i, [])) if ws["read"] else None}
         qids = []
         if sl and S.anchor_of(sl):
-            rep = S.report(cfg, cat, i, fbank, live)
+            rep = reps[i]
             row["slots"] = "data"
-            row.update(_cells(rep))
+            row.update(_cells(rep, notes))
             if rep["anchor"].get("question"):
                 qids = ["crit-%s-%s" % (i, rep["anchor"]["id"])]
         else:
@@ -234,11 +249,13 @@ def build(cfg, cid=None, folder=None):
 
     def public(d):
         return {k: v for k, v in d.items() if not k.startswith("_")}
+    reads = {"fact_bank": {"file": bank_rel, "exists": fbank is not None, "facts": len(fbank or {})},
+             "questionnaire": public(qn), "requests": public(rq), "workspace": public(ws)}
+    if why:                                                  # K380e3: named only when it could not be read
+        reads["letters_register"] = {"problem": why}
     return {"generated_by": SENTINEL, "krokai": __version__, "schema": SCHEMA, "reference": REFERENCE,
             "category": c, "title": cat.get("title") or c, "category_from": where, "presence": S.PRESENCE,
-            "reads": {"fact_bank": {"file": bank_rel, "exists": fbank is not None, "facts": len(fbank or {})},
-                      "questionnaire": public(qn), "requests": public(rq), "workspace": public(ws)},
-            "rows": rows}, None, 0
+            "reads": reads, "rows": rows}, None, 0
 
 
 # ============================================================================================ the printout
@@ -267,17 +284,23 @@ def _reads_line(m):
                                                                                                  "no category"))
     else:
         bits.append("petition workspace: %d section(s)" % w["sections"])
+    if r.get("letters_register"):                            # K380e3: only when it could not be read
+        bits.append("letters register: not read (%s)" % r["letters_register"]["problem"])
     return "reads - " + " · ".join(bits)
+
+
+def _rg(f):
+    return "; %s" % f["register"] if f.get("register") else ""
 
 
 def _held(facts):
     # «F-001 (<exhibit>, <date>)»: the comma matters - an exhibit id «A-<n>» and an ISO date joined by a space read as an
     # A-number to `gate` (the publish scan caught it in K393's own pins), and the map is a text an assistant may paste on
-    return ", ".join("%s (%s, %s)" % (f["fact"], f["exhibit"], f["date"]) for f in facts)
+    return ", ".join("%s (%s, %s%s)" % (f["fact"], f["exhibit"], f["date"], _rg(f)) for f in facts)
 
 
 def _held_for(facts):
-    return ", ".join("%s (%s, %s)" % (f["for"], f["fact"], f["exhibit"]) for f in facts)
+    return ", ".join("%s (%s, %s%s)" % (f["for"], f["fact"], f["exhibit"], _rg(f)) for f in facts)
 
 
 _EMPTY_ANCHOR = "nothing is banked in its anchor slot"      # slots.report's own line - the cell already says «empty»
@@ -381,6 +404,10 @@ def render(m):
                 out.append("     " + TOGETHER % ", ".join(r["id"] for r in same))
             out += _kit_lines(rest_q, rest_r, m)
         k += 1
+    if any(f.get("register") for r in rows if r["slots"] == "data"
+           for f in r["anchor"]["held"] + [x for c in r["companions"] for x in c["held"]]):
+        from .letter_register import SLOT_FOOT                  # K380e3: once, where a fact carries the note
+        out += ["", SLOT_FOOT]
     out += ["", m["presence"]]
     tail = "one row in full: krokai petition status <id>"
     if not m["reads"]["workspace"]["read"]:
@@ -428,6 +455,10 @@ FACT = (
     ("exhibit", "string", True, "the exhibit the fact was sliced from"),
     ("date", "string", False, "an anchor fact's date or period value, «undated» when it holds none"),
     ("for", "string", False, "a companion fact: the anchor's name (a dossier per name) or the anchor fact it serves"),
+    ("register", "string", False, "the letters register's note on the fact's exhibit (K380e3): what a person recorded - "
+                                  "signer, CV, ties, a change since stated -, «excluded as not a support statement», or "
+                                  "«no register line» for a letter nobody registered; absent when no register line names "
+                                  "the exhibit and no draft or fact calls it a letter. A line to read, never a verdict"),
 )
 ROW = (
     ("id", "string", True, "the criterion or structural id (`criteria.ids`: base, one-time, the criteria, comparable, "

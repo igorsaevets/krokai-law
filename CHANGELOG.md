@@ -10,6 +10,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Added
+
+- `petition status <criterion>` and `petition map` set beside each fact sliced from a support letter what the
+  letters register holds about it: «register: signer recorded · CV B-5 · 1 tie» (and, when they apply, «🟡 changed
+  since stated», a gone file, a tie on a fact the bank no longer holds, «via the signer» on a file an agent saved,
+  text a person was to fill), «register: excluded as not a support statement - <who> (line N)», or «no register
+  line» for a letter nobody registered (captioned as a letter in a draft's exhibit list, or a fact of doc-kind
+  letter). The map carries it inside the cell's parentheses and as «register» in `--json`; a foot names `krokai
+  letters <id>`. A line to read - never a verdict, a count toward the threshold or an exit code; a fact from an
+  exhibit that is no letter, and a matter with no letter and no register, print as before. Why: the AAO decision
+  behind the register (FEB042026_01B2203) gave a letter no weight once its named writer disowned it - the moment
+  to see that nobody recorded a letter's signer is when the criterion is chosen, not only at filing.
+
 ## [0.35.0] - 2026-12-22
 
 Take this update if a team prepares petitions with krokai: 0.34.0 set the client's documents and data side by side;
