@@ -45,6 +45,7 @@ from . import exhibit_stages as exs_mod
 from . import facts as facts_mod
 from . import salary as sal_mod
 from . import letters as let_mod
+from . import letter_register as lreg_mod                         # K380c2: the support-letters register
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
 from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
@@ -352,8 +353,11 @@ ADVISORY_TABLE = (
              lambda i: exs_mod.scan(i.docs, i.cfg, printer=i.printer, quiet=i.quiet),
              lambda x, res: exs_mod.console_lines(x), lambda x, res: exs_mod.report_md(x), _as_json),
     Advisory("letters_shared", "LETTERS THAT SHARE WORDING",                                                # K268b
-             lambda i: let_mod.scan(i.docs, i.cfg, printer=i.printer, quiet=i.quiet),
+             # K380c2 (D10): the register's registered / excluded ids from here - `letters` never reads the register
+             lambda i: let_mod.scan(i.docs, i.cfg, printer=i.printer, quiet=i.quiet, **lreg_mod.compare_sets(i.cfg)),
              lambda x, res: let_mod.console_lines(x), lambda x, res: let_mod.report_md(x), _as_json),
+    Advisory("letters_register", "LETTERS REGISTER", lambda i: lreg_mod.check_scan(i.cfg, i.docs),         # K380c2
+             lambda x, res: lreg_mod.console_lines(x), lambda x, res: lreg_mod.report_md(x), _as_json),
     Advisory("evidence", "THE EVIDENCE MANIFEST", lambda i: ev_mod.scan(i.cfg),                             # K374
              lambda x, res: ev_mod.console_lines(x), lambda x, res: ev_mod.report_md(x), _as_json),
     Advisory("salary_comparisons", "SALARY COMPARISONS",                                                    # K271b
@@ -721,7 +725,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     # K183 a NOT_FOUND attached to an exhibit asked of that exhibit's own file(s); K180b the dates, amounts and numbers
     # of a sentence citing ONE exhibit held to its text; K222b an act stated where the exhibits show only an invitation,
     # a nomination or a press release; K268b the letters the exhibit lists name, compared word for word (never a claim
-    # about who wrote one); K374 the evidence intake record against the disk; K271b a banked own pay and benchmark side
+    # about who wrote one - with a register, also the letters a person registered, less the excluded: K380c2); K380c2
+    # the support-letters register's candidates, exclusions and damaged lines; K374 the evidence intake record against
+    # the disk; K271b a banked own pay and benchmark side
     # by side; K198b a cited subsection path read against the section's own text; K044b the Policy Manual chapters
     # cited, their copies' «Current as of» and USCIS's updates page as `check --pm-history` last read it. The order is
     # the one the console's progress lines had (exhibit quotes, figures, stages, letters); the facts check before them

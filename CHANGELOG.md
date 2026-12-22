@@ -14,17 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
-- **The support-letters register: `krokai letters` (K380c, part 1 of K380).** A matter's support letters carried
-  nothing beyond their text - no signer, no relation the letter states, no CV, no signed date. Now a person registers
-  each letter (`krokai letters add <id> --kind letter|expert-opinion|declaration|affidavit|employer-letter|other --by
-  <who>`) and each statement is SLICED from the letter's own file between the person's anchors, the way `facts add`
-  slices: the signer's printed name and position (or «no signature block found»), the letter's own words on its
-  writer's relation, the date the letter prints (or «no date found», or a typed day printed as resting on that
-  person's word), the CV (an exhibit the evidence record holds, «none-expected», «in-letter»). `.krokai/letters.jsonl`
-  is append-only: the last statement per field holds, a line krokai cannot read is named and the command exits 1.
-  `krokai letters` lists each entry, the letters a caption or a doc-kind fact names that no person registered, the
-  exclusions (`exclude <id> --why`) a caption still names, and «[Name, title]» left in a registered letter. There is no
-  relation vocabulary: no word of krokai's says what a relation means. `check` is unchanged in this part.
+- **The support-letters register: `krokai letters` (K380c, K380c2 - part 1 of K380).** A matter's support letters
+  carried nothing beyond their text - no signer, no relation the letter states, no CV, no signed date. Now a person
+  registers each letter (`krokai letters add <id> --kind letter|expert-opinion|declaration|affidavit|employer-letter|
+  other --by <who>`) and each statement is SLICED from the letter's own file, the way `facts add` slices: the signer's
+  printed name and position (or «no signature block found»), the letter's own words on its writer's relation, the date
+  it prints (or «no date found», or a typed day resting on that person's word), the CV (an exhibit the evidence record
+  holds, «none-expected», «in-letter»). `.krokai/letters.jsonl` is append-only: the last statement per field holds; a
+  line krokai cannot read is named and the command exits 1. `krokai letters` lists each entry, the candidates (a
+  caption or a doc-kind fact) nobody registered, the exclusions (`exclude <id> --why`) a caption still names, a «[Name,
+  title]» left in a registered letter; no word of krokai's says what a relation means. In `check`: the shared-wording
+  comparison adds the registered exhibits and drops the excluded ones (a registered declaration is compared), and ONE
+  advisory line - REPORT.md «## Letters register», result.json «letters_register» - names the candidates nobody
+  registered, exclusions a caption still names, damaged register lines, placeholders; never the exit code, silent with
+  no letter and no register.
 - **A fact taken from a translation names its original and its certificate (K378g).** A fact `facts add` sliced from
   a translation read on `check`'s REPORT.md, `petition status` and `card` exactly like a fact from the client's own
   document. Now every fact surface carries one wording from `translations`: «a translation of <original>; certificate:

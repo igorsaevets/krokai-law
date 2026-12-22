@@ -100,7 +100,11 @@ TOP = (
     ("exhibit_quotes", "object", True, ADV % "K183, evidence quotations asked of their exhibits"),
     ("exhibit_figures", "object", True, ADV % "K180b, figures compared with exhibits"),
     ("exhibit_stages", "object", True, ADV % "K222b, the stage an exhibit is named at"),
-    ("letters_shared", "object", True, ADV % "K268b, sentences letters share"),
+    ("letters_shared", "object", True, ADV % "K268b, sentences letters share; K380c2: with a support-letters register, "
+                                             "also the letters a person registered, less the excluded - «register»"),
+    ("letters_register", "object", True, ADV % "K380c2, the support-letters register (`krokai letters`): candidates, "
+                                               "who registered each letter, exclusions a caption still names, lines "
+                                               "krokai cannot read, placeholders - {} with no register and no letter"),
     ("evidence", "object", True, ADV % "K374, the evidence intake record against the disk; K388: «intact» lists the "
                                        "recorded files whose bytes are as taken in"),
     ("salary_comparisons", "object", True, ADV % "K271b, salary comparisons"),

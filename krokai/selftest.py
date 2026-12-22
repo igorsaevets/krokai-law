@@ -35168,6 +35168,213 @@ def suite_k380c_letters_register(tmp):
        "conflict, credible, genuine, authentic, faked outside the letter's own quoted words", not bad, bad)
 
 
+def suite_k380c2_letters_check(tmp):
+    """K380c2 (design K380b D9, D10, D13): the register joins `check`. The wording comparison compares the captioned
+    letters ∪ the exhibits a person registered − the ones a person excluded (a «Declaration» carrying a template
+    paragraph two letters share is compared once registered, never before; an excluded letter is not, and a caption
+    that still names it is said); `check` prints ONE advisory line from the register (the migration words while nothing
+    is registered; counts and ids once something is), REPORT.md «## Letters register» and result.json
+    «letters_register» - never the exit code of check / check --filing / close --filing; a matter with no letter and no
+    register prints nothing new. Invented organisations and signers."""
+    import contextlib
+    import json
+    from krokai import letter_register as LR
+    from krokai.cli import main as cli_main
+
+    def run(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(m, rel_, text):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, "w", encoding="utf-8", newline="\n").write(text)
+
+    def matter(name, petition, files):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        w(m, "law/sample-rule.txt", "SOURCE: synthetic test text, not a law\n\nSection 1. A sample rule: evidence of "
+          "original contributions of major significance in the field.\n")
+        for eid, (rel_, text) in files.items():
+            w(m, rel_, text)
+            rc, out = run(["evidence", "add", os.path.join(m, rel_), "--origin", "client", "--exhibit", eid,
+                           "--apply", "--dir", m])
+            if rc != 0:                       # K380c: a fixture command's exit code is asserted, never dropped
+                raise RuntimeError("k380c2 fixture: evidence add %s exited %s: %s" % (eid, rc, out[-400:]))
+        w(m, "case/petition.md", petition)
+        return m
+
+    seq = [0]
+
+    def check(m, *flags):
+        seq[0] += 1
+        out_dir = os.path.join(m, "reports", "k380c2-%d" % seq[0])
+        rc, out = run(["check", "--dir", m, "--out", out_dir] + list(flags))
+        res = json.load(io.open(os.path.join(out_dir, "result.json"), encoding="utf-8"))
+        rep = io.open(os.path.join(out_dir, "REPORT.md"), encoding="utf-8").read()
+        return rc, out, res, rep
+
+    def exits(m):
+        rc1 = check(m)[0]
+        rc2 = check(m, "--filing")[0]
+        rc3 = run(["close", "--filing", "--dir", m])[0]
+        return rc1, rc2, rc3
+
+    def reg_lines(out):
+        return [ln for ln in out.splitlines() if "LETTERS REGISTER" in ln and not ln.startswith("advisory lines")]
+
+    def let_line(out):
+        return next((ln for ln in out.splitlines() if "LETTERS THAT SHARE WORDING" in ln
+                     and not ln.startswith("advisory lines")), "")
+
+    def section(rep, head):
+        return next(("## " + s for s in rep.split("\n## ") if s.startswith(head)), "")
+
+    def pairs(res):
+        return [(p["a"], p["b"]) for p in res["letters_shared"]["pairs"]]
+
+    # ---- a matter with no letter and no register: nothing new
+    none = matter("k380c2-none", "# Petition\n\nThe rule asks for \"evidence of original contributions of major "
+                  "significance in the field\" (Sample Rule, Section 1). The work is cited (Exhibit A-1).\n\nExhibit "
+                  "list\n\nExhibit A-1: Article in the Fixture Journal\n",
+                  {"A-1": ("exhibits/third-party/article.txt", "The Fixture Journal\n\nA soft gripper for fragile "
+                                                               "samples, reviewed.\n")})
+    rcn, outn, resn, repn = check(none)
+    ok("k380c2 no letter and no register: `check` prints no LETTERS REGISTER line, REPORT.md has no «## Letters "
+       "register», result.json «letters_register» is {} and «letters_shared» carries no «register»",
+       not reg_lines(outn) and "## Letters register" not in repn and resn.get("letters_register") == {}
+       and "register" not in resn["letters_shared"], (reg_lines(outn), resn.get("letters_register")))
+
+    TEMPLATE = ("The soft gripper solved the long standing problem of handling fragile samples without damage, and "
+                "laboratories across the field now rely on it in their daily work with delicate materials.")
+    files = {
+        "A-1": ("exhibits/letters/support-north.txt", "Letter of Support\n\nDecember 1, 2026\n\nI am a professor of "
+                "materials science at the North Fixture Institute, where I have taught polymer mechanics for twelve "
+                "years and led a group of nine researchers who study soft actuators. I came to know the work through "
+                "its published articles and through two conference talks given by its authors in the western region. "
+                + TEMPLATE + " For these reasons I support the petition without reservation.\n\n/s/ Signer One\n"),
+        "A-2": ("exhibits/letters/recommendation-east.txt", "Letter of Recommendation\n\nI chair the robotics section "
+                "of the East Fixture Society. The gripper was presented at our autumn meeting, and many members asked "
+                "about its design afterwards. Several of them later visited the laboratory to watch it pick ripe "
+                "berries and thin glass slides from a moving belt.\n\n/s/ Signer Two\n"),
+        "A-7": ("exhibits/letters/support-board.txt", "Letter of support\n\nI am a board member of the Fixture Robotics "
+                "Society and have reviewed submissions to its yearly workshop since the society was founded in the "
+                "harbour town. Our members discussed the gripper at length during the last two workshops, and three of "
+                "them built copies of it from the published drawings. " + TEMPLATE + "\n\n/s/ Signer Seven\n"),
+        "A-8": ("exhibits/letters/declaration.txt", "Declaration\n\nI am the Director of the Fixture Testing "
+                "Laboratory, which tests grippers for food handling lines and inspects about forty devices a year for "
+                "regional manufacturers of packaging machines. We tested this gripper on two hundred specimens over "
+                "three months and recorded no damaged sample. " + TEMPLATE + "\n\n[Name, title]\n"),
+        "B-1": ("exhibits/letters/cv-one.txt", "Curriculum Vitae\n\nSigner One\nProfessor of Materials Science\n"),
+    }
+    m = matter("k380c2", "# Petition\n\nThe rule asks for \"evidence of original contributions of major significance "
+               "in the field\" (Sample Rule, Section 1). The work is used widely (Exhibit A-1).\n\nExhibit list\n\n"
+               "Exhibit A-1: Letter of support from Signer One\nExhibit A-2: Letter of recommendation from Signer Two\n"
+               "Exhibit A-7: Letter of support from the Fixture Robotics Society\nExhibit A-8: Declaration of the "
+               "Director\nExhibit B-1: Curriculum vitae of Signer One\n", files)
+    rc0, out0, res0, rep0 = check(m)
+    rl0 = reg_lines(out0)
+    ok("k380c2 no register, captioned letters: ONE advisory line in the migration words - the candidates counted, none "
+       "registered, what is not recorded, the command - at most 400 characters; result.json «letters_register» says "
+       "no register and lists the candidates; REPORT.md lists each",
+       len(rl0) == 1 and rl0[0].startswith("🟡 LETTERS REGISTER: 3 candidate letter exhibit(s) - 3 captioned as "
+                                           "letters in the drafts' exhibit lists, 0 fact(s) of doc-kind letter - none "
+                                           "registered: nothing about a signer, a relation, a CV or a signed date is "
+                                           "recorded.")
+       and "`krokai letters add <id> --kind <kind> --by <who>`" in rl0[0] and len(rl0[0]) <= 400
+       and res0["letters_register"]["exists"] is False
+       and [c["id"] for c in res0["letters_register"]["candidates"]] == ["A-1", "A-2", "A-7"]
+       and "* A-7 - captioned as a letter in case/petition.md" in section(rep0, "Letters register"),
+       (rl0, res0.get("letters_register")))
+    ok("k380c2 no register: the comparison is the caption set as before - the «Declaration» A-8 is not compared, the "
+       "summary carries no «register», the letters line keeps its words",
+       res0["letters_shared"]["letters"] == ["A-1", "A-2", "A-7"] and pairs(res0) == [("A-1", "A-7")]
+       and "register" not in res0["letters_shared"]
+       and "named in the drafts' exhibit lists, 3 compared" in let_line(out0), (res0["letters_shared"]["letters"],
+                                                                              pairs(res0)))
+    base_exits = exits(m)
+    run(["letters", "add", "A-8", "--kind", "declaration", "--by", "IS", "--apply", "--dir", m])
+    rc1, out1, res1, rep1 = check(m)
+    sh1 = section(rep1, "Letters that share wording")
+    ok("k380c2 a «Declaration» a person registered is compared: A-8 shares the template paragraph with A-1 and A-7 - "
+       "both pairs named; the summary's «register» says it is compared only because a person registered it",
+       "A-8" in res1["letters_shared"]["letters"] and ("A-1", "A-8") in pairs(res1) and ("A-7", "A-8") in pairs(res1)
+       and res1["letters_shared"]["register"]["register_only"] == ["A-8"]
+       and "or registered in krokai letters" in let_line(out1)
+       and "compared because a person registered them: A-8" in sh1
+       and "unless a person registered it (a registered declaration is compared)" in sh1, (pairs(res1), sh1[-900:]))
+    run(["letters", "exclude", "A-7", "--why", "a draft the team wrote, not a statement", "--by", "IS", "--apply",
+         "--dir", m])
+    rc2, out2, res2, rep2 = check(m)
+    rl2 = reg_lines(out2)
+    sec2 = section(rep2, "Letters register")
+    ok("k380c2 a letter a person excluded is not compared, and the caption that still names it is said - on the letters "
+       "line, in REPORT.md both ways, and on the register's line",
+       res2["letters_shared"]["letters"] == ["A-1", "A-2", "A-8"] and pairs(res2) == [("A-1", "A-8")]
+       and res2["letters_shared"]["register"]["excluded_named"] == ["A-7"]
+       and "(1 captioned letter(s) a person excluded left out)" in let_line(out2)
+       and "excluded by a person while a caption still names them - left out" in section(rep2, "Letters that share")
+       and len(rl2) == 1 and "1 excluded (1 still named by a caption or a fact: A-7)" in rl2[0]
+       and "«a draft the team wrote, not a statement» - 🟡 still named: captioned as a letter in case/petition.md" in sec2,
+       (pairs(res2), rl2, sec2[-700:]))
+    ok("k380c2 once something is registered: counts and ids - who registered, the candidates nobody registered, a "
+       "registered letter still holding a placeholder - one line of at most 400 characters; result.json holds each",
+       rl2[0].startswith("🟡 LETTERS REGISTER: 1 registered (by IS 1) · 2 candidate(s) not registered: A-1, A-2")
+       and "1 registered letter(s) still holding text a person was to fill: A-8" in rl2[0] and len(rl2[0]) <= 400
+       and res2["letters_register"]["not_registered"] == ["A-1", "A-2"]
+       and [p["id"] for p in res2["letters_register"]["placeholders"]] == ["A-8"]
+       and "«[Name, title]»" in sec2, (rl2, res2.get("letters_register")))
+    reg = os.path.join(m, LR.REGISTER)
+    with io.open(reg, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write("{broken\n")
+    nline = sum(1 for ln in io.open(reg, encoding="utf-8") if ln.strip())
+    rc3, out3, res3, rep3 = check(m)
+    rl3 = reg_lines(out3)
+    ok("k380c2 a register line krokai cannot read: the line turns 🔴 and counts it, REPORT.md names it - the other "
+       "statements still count",
+       len(rl3) == 1 and rl3[0].startswith("🔴 LETTERS REGISTER: 1 registered")
+       and "1 register line(s) krokai cannot read" in rl3[0]
+       and "* line %d: not a JSON line" % nline in section(rep3, "Letters register")
+       and res3["letters_shared"]["letters"] == ["A-1", "A-2", "A-8"], (rl3, section(rep3, "Letters register")[-500:]))
+    reg_exits = exits(m)
+    ok("k380c2 the exit codes of check, check --filing and close --filing do not move with a register (registered, "
+       "excluded, a damaged line) - advisory, never the exit code", reg_exits == base_exits, (base_exits, reg_exits))
+    big = {"register": ".krokai/letters.jsonl", "exists": True,
+           "candidates": [{"id": "A-%d" % i, "captioned_in": ["case/a-long-draft-name-%d.md" % i], "facts": []}
+                          for i in range(1, 60)],
+           "registered": [{"id": "C-%d" % i, "kind": "letter", "by": "a-rather-long-person-name-%d" % (i % 12),
+                           "line": i, "signers": 0} for i in range(1, 40)],
+           "not_registered": ["A-%d" % i for i in range(1, 60)],
+           "excluded": [{"id": "D-%d" % i, "why": "w", "by": "x", "line": i, "still_named": True} for i in range(1, 30)],
+           "problems": [{"line": i, "why": "not a JSON line"} for i in range(1, 9)],
+           "placeholders": [{"id": "C-%d" % i, "file": "f%d" % i, "text": ["[Name]"]} for i in range(1, 30)]}
+    lb, lm = LR.console_lines(big), LR.console_lines(dict(big, exists=False))
+    ok("k380c2 the register's line stays within 400 characters however long its lists (ids shortened, then dropped - "
+       "REPORT.md and result.json hold all)", len(lb) == 1 and len(lb[0]) <= 400 and lb[0].startswith("🔴 LETTERS "
+                                                                                                    "REGISTER: 39 "
+                                                                                                    "registered")
+       and "59 candidate(s) not registered" in lb[0] and len(lm) == 1 and len(lm[0]) <= 400, (len(lb[0]), lb, lm))
+    gen = "\n".join(rl0 + rl2 + rl3 + [let_line(out1), let_line(out2), section(rep1, "Letters that share wording"),
+                                       sec2, section(rep3, "Letters register")] + lb + lm)
+    bare = re.sub(r"«[^«»]*»", "«»", gen)
+    bad = [x for x in ("independent", "biased", "conflict", "credible", "genuine", "authentic", "faked")
+           if x in bare.lower()]
+    ok("k380c2 krokai's new words in check never say what a letter is worth: none of independent, biased, conflict, "
+       "credible, genuine, authentic, faked outside a person's quoted words", not bad, bad)
+    src = io.open(os.path.join(os.path.dirname(os.path.abspath(LR.__file__)), "letters.py"), encoding="utf-8").read()
+    ok("k380c2 letters.py never imports the register - the caller hands it the two id lists, so shared wording never "
+       "meets a relation or a provenance statement (design D10)",
+       not re.search(r"^\s*(?:from\s+\.\s*import\s+[^\n]*\bletter_register\b|from\s+\.letter_register\b|"
+                     r"import\s+[^\n]*\bletter_register\b)", src, re.M), "an import of letter_register in letters.py")
+
+
 def suite_k378g_fact_suffix(tmp):
     """K378g (2026-12-22, design K378b D13): a fact sliced from a translation names - in `check`'s REPORT.md and
     result.json, `petition status` / `petition map` and `card` - its original, its certificate's RECORD state and what a
@@ -38233,6 +38440,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k378f_scope_method(tmp)
         suite_k378g_fact_suffix(tmp)
         suite_k380c_letters_register(tmp)
+        suite_k380c2_letters_check(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

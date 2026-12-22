@@ -20,6 +20,11 @@ Candidates, never entries: exhibits a tier A / B draft's exhibit list captions a
 exhibits of banked facts whose «Doc kind» is letter. Nothing registers itself; `krokai letters exclude <id> --why` records
 that a candidate is not a support statement, and a caption that still names it stays in view.
 
+In `check` (K380c2): the wording comparison (`letters.scan`) compares the captioned letters ∪ the registered exhibits −
+the excluded ones, the two id lists handed over by `compare_sets`; one advisory line, REPORT.md «## Letters register» and
+result.json «letters_register» (`check_scan`) name the candidates nobody registered, the exclusions a caption still
+names, the lines krokai cannot read and the registered letters still holding a placeholder - never the exit code.
+
 The register is the team's work-product record: nothing in it is filed, and nothing in it decides anything. It holds
 third parties' names as the letters print them - local, like the evidence record. It cannot see: what a letter's words
 are worth, whether its writer has ties to the beneficiary (a later part sets the team's stated ties beside it), who
@@ -187,18 +192,33 @@ def _idkey(e):
 
 
 # --------------------------------------------------------------------------------------------------------- candidates
-def candidates(cfg, docs):
-    """{id: [where]} - exhibits a tier A / B draft's exhibit list captions as a letter, and exhibits of banked facts whose
-    «Doc kind» is letter (the slot value `agents --petition` names for a letter about the work)."""
+def candidate_sources(cfg, docs):
+    """({id: [draft files]}, {id: [fact ids]}) - exhibits a tier A / B draft's exhibit list captions as a letter, and
+    exhibits of banked facts whose «Doc kind» is letter (the slot value `agents --petition` names for a letter about the
+    work)."""
     from .letters import letters_named
-    out = {}
-    for eid, files in letters_named(docs or [], cfg).items():
-        out.setdefault(eid, []).extend("captioned as a letter in %s" % f for f in files)
+    named = letters_named(docs or [], cfg)
     from .factbank import read_bank
     bank = read_bank(cfg.abs(cfg["fact_bank"])) if cfg["fact_bank"] else None
+    facts = {}
     for fid, e in sorted((bank or {}).items()):
         if (e.get("doc kind") or "").strip().lower() == "letter" and (e.get("exhibit") or "").strip():
-            out.setdefault(e["exhibit"].strip(), []).append("fact %s says doc-kind letter" % fid)
+            facts.setdefault(e["exhibit"].strip(), []).append(fid)
+    return named, facts
+
+
+def _where(files, fids):
+    return ["captioned as a letter in %s" % f for f in files] + ["fact %s says doc-kind letter" % f for f in fids]
+
+
+def candidates(cfg, docs):
+    """{id: [where]} - the candidates of `candidate_sources`, each with where it is named."""
+    named, facts = candidate_sources(cfg, docs)
+    out = {}
+    for eid, files in named.items():
+        out.setdefault(eid, []).extend(_where(files, ()))
+    for eid, fids in facts.items():
+        out.setdefault(eid, []).extend(_where((), fids))
     return out
 
 
@@ -475,18 +495,27 @@ def exclude(cfg, exhibit, why, by, apply, printer=print, include=False):
 
 
 # ------------------------------------------------------------------------------------------------------------- listing
-def placeholder_lines(cfg, paths):
-    """🟡 one line per file holding text a person was to fill (K052's detector: «[Name, title]», a blank line to sign)."""
+def _placeholder_hits(cfg, paths):
+    """[(file, [texts])] - each file holding text a person was to fill (K052's detector: «[Name, title]», a blank line
+    to sign), outside quotation marks."""
     from .placeholders import find
     out = []
     for p in paths:
         text, _why = _text_of(cfg, p)
-        hits = [h for h in find(text or "") if not h.get("in_quote")]
+        hits = [h["text"] for h in find(text or "") if not h.get("in_quote")]
         if hits:
-            out.append("   🟡 %s holds %s - text a person was to fill, still in the file; read the letter."
-                       % (_rel(p, cfg.root), ", ".join("«%s»" % h["text"] for h in hits[:3])
-                          + (" and %d more" % (len(hits) - 3) if len(hits) > 3 else "")))
+            out.append((_rel(p, cfg.root), hits))
     return out
+
+
+def _held(hits):
+    return ", ".join("«%s»" % t for t in hits[:3]) + (" and %d more" % (len(hits) - 3) if len(hits) > 3 else "")
+
+
+def placeholder_lines(cfg, paths):
+    """🟡 one line per file holding text a person was to fill."""
+    return ["   🟡 %s holds %s - text a person was to fill, still in the file; read the letter." % (f, _held(hits))
+            for f, hits in _placeholder_hits(cfg, paths)]
 
 
 def _stated(ev):
@@ -606,3 +635,161 @@ def _slices(v):
     if v["date"] and isinstance(v["date"].get("date"), dict):
         out.append(v["date"]["date"])
     return out
+
+
+# ------------------------------------------------------------------------------------------------- `check` (K380c2)
+# 🔴 K380c2 (design K380b D9, D10, D13, 2026-12-22): part 1a gave a person a place to record what each letter states, but
+# `check` - the command agents run - said nothing about letters nobody registered, and the wording comparison still took
+# its letters from the captions alone. Now: `compare_sets` hands `letters.scan` the registered and excluded ids (it never
+# reads this file itself), and ONE advisory line (`run.ADVISORY_TABLE` «letters_register»), REPORT.md «## Letters
+# register» and result.json «letters_register» carry the register's counts. A reading list - never a verdict on a
+# letter, never the exit code of check / check --filing / close --filing (9 of 9 opinions). Silent when the matter has no
+# register and nothing names a letter, so a matter without letters prints what it printed before. Registering takes a
+# typed --by, so «not registered» is a count an agent CAN clear by typing: the line names who registered each letter,
+# and a registered letter still holding a placeholder stays named.
+CHECK_IDS = 5           # ids per list on the console line; REPORT.md and result.json hold all
+LINE_MAX = 400          # characters: the console line (design D9)
+
+
+def compare_sets(cfg):
+    """{} with no register - the letters comparison keeps its caption set - else {"registered": ids, "excluded": ids},
+    the two lists `letters.scan` takes from its caller (design D10)."""
+    entries, _problems, exists = load(cfg.root)
+    if not exists:
+        return {}
+    return {"registered": registered(entries),
+            "excluded": sorted((e for e, v in entries.items() if v["excluded"]), key=_idkey)}
+
+
+def check_scan(cfg, docs):
+    """`check`'s view of the register - {} when the matter has no register and no draft or fact names a letter (the line
+    is silent); else the candidates and where each is named, the letters registered (kind, who, signers recorded), the
+    candidates nobody registered, the exclusions (a caption or a fact still naming one), the lines krokai cannot read,
+    and the registered letters' files still holding text a person was to fill."""
+    entries, problems, exists = load(cfg.root)
+    named, facts = candidate_sources(cfg, docs)
+    cands = sorted(set(named) | set(facts), key=_idkey)
+    if not exists and not cands:
+        return {}
+    regs = registered(entries)
+    excl = sorted((e for e, v in entries.items() if v["excluded"]), key=_idkey)
+    out = {"register": REGISTER.replace(os.sep, "/"), "exists": exists,
+           "candidates": [{"id": e, "captioned_in": named.get(e, []), "facts": facts.get(e, [])} for e in cands],
+           "registered": [{"id": e, "kind": entries[e]["kind"]["kind"], "by": entries[e]["kind"].get("by"),
+                           "line": entries[e]["kind"]["_line"], "signers": len(entries[e]["signers"])} for e in regs],
+           "not_registered": [e for e in cands if e not in regs and e not in excl],
+           "excluded": [{"id": e, "why": entries[e]["excluded"]["why"], "by": entries[e]["excluded"].get("by"),
+                         "line": entries[e]["excluded"]["_line"], "still_named": e in named or e in facts}
+                        for e in excl],
+           "problems": [{"line": n, "why": why} for n, why in problems],
+           "placeholders": []}
+    if regs:
+        from .exhibit_quote import exhibit_files
+        files_of = exhibit_files(cfg, regs)
+        for e in regs:
+            for f, hits in _placeholder_hits(cfg, files_of.get(e) or ()):
+                out["placeholders"].append({"id": e, "file": f, "text": hits})
+    return out
+
+
+def _ids(ids, cap):
+    ids = list(ids)
+    return ", ".join(ids[:cap]) + (" and %d more" % (len(ids) - cap) if len(ids) > cap else "")
+
+
+def _by(regs, cap=3):
+    n = {}
+    for r in regs:
+        n[r.get("by") or "?"] = n.get(r.get("by") or "?", 0) + 1
+    names = ["%s %d" % (k, v) for k, v in sorted(n.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return ", ".join(names[:cap]) + (" ..." if len(names) > cap else "")
+
+
+def console_lines(summary):
+    """The one advisory line of `check` (none when `check_scan` returned {})."""
+    if not summary:
+        return []
+    cands = summary.get("candidates") or []
+    if not summary.get("exists"):
+        return ["🟡 LETTERS REGISTER: %d candidate letter exhibit(s) - %d captioned as letters in the drafts' exhibit "
+                "lists, %d fact(s) of doc-kind letter - none registered: nothing about a signer, a relation, a CV or a "
+                "signed date is recorded. `krokai letters` lists them; a person registers each (`krokai letters add <id> "
+                "--kind <kind> --by <who>`) or excludes it - advisory, never the exit code."
+                % (len(cands), sum(1 for c in cands if c.get("captioned_in")),
+                   sum(len(c.get("facts") or ()) for c in cands))]
+    regs, open_ = summary.get("registered") or [], summary.get("not_registered") or []
+    excl = summary.get("excluded") or []
+    named = [x["id"] for x in excl if x.get("still_named")]
+    plc = sorted({p["id"] for p in summary.get("placeholders") or ()}, key=_idkey)
+    bad = summary.get("problems") or []
+    line = ""
+    for cap, by in ((CHECK_IDS, True), (2, False), (0, False)):
+        parts = ["%d registered%s" % (len(regs), " (by %s)" % _by(regs) if regs and by else ""),
+                 "%d candidate(s) not registered%s" % (len(open_), ": " + _ids(open_, cap) if open_ and cap else ""),
+                 "%d excluded%s" % (len(excl), " (%d still named by a caption or a fact%s)"
+                                    % (len(named), ": " + _ids(named, cap) if cap else "") if named else "")]
+        if plc:
+            parts.append("%d registered letter(s) still holding text a person was to fill%s"
+                         % (len(plc), ": " + _ids(plc, cap) if cap else ""))
+        if bad:
+            parts.append("%d register line(s) krokai cannot read (`krokai letters` names each)" % len(bad))
+        line = ("%sLETTERS REGISTER: %s - presence, never adequacy; advisory, never the exit code; `krokai letters` "
+                "and REPORT.md list each." % ("🔴 " if bad else "🟡 " if open_ or named or plc else "",
+                                              " · ".join(parts)))
+        if len(line) <= LINE_MAX:
+            break
+    return [line]
+
+
+def report_md(summary, cap=CAP):
+    """REPORT.md «## Letters register» (none when `check_scan` returned {})."""
+    if not summary:
+        return []
+    cands = summary.get("candidates") or []
+    md = ["## Letters register", "", PRESENCE + ".", "",
+          "The register (`%s`, `krokai letters`) holds what a person states about each support letter - its kind, per "
+          "signer the printed name and position, the letter's own words on its writer's relation, the CV, the date - "
+          "each statement sliced from the letter's file. Candidates are the exhibits a tier A / B draft's exhibit list "
+          "captions as a letter and the exhibits of banked facts whose «Doc kind» is letter; nothing registers itself. "
+          "Advisory: it never changes a verdict or the exit code." % summary.get("register"), ""]
+    add = ("a person registers each (`krokai letters add <id> --kind <kind> --by <who>`) or excludes it (`krokai letters "
+           "exclude <id> --why \"...\" --by <who>`)")
+    if not summary.get("exists"):
+        md += ["No register yet: %d candidate letter exhibit(s), none registered - nothing about a signer, a relation, "
+               "a CV or a signed date is recorded; %s:" % (len(cands), add), ""]
+        md += ["* %s - %s" % (c["id"], "; ".join(_where(c.get("captioned_in") or (), c.get("facts") or ())))
+               for c in cands[:cap]]
+        if len(cands) > cap:
+            md += ["* … and %d more (result.json: «letters_register»)" % (len(cands) - cap)]
+        return md + ["", STANDING, ""]
+    regs, open_ = summary.get("registered") or [], summary.get("not_registered") or []
+    md += ["Registered: %d%s." % (len(regs), " (by %s)" % _by(regs, cap=10) if regs else ""), ""]
+    md += ["* %s · %s · registered by %s (line %d) · signer(s) recorded: %d" % (r["id"], r["kind"], r.get("by"),
+                                                                              r["line"], r["signers"])
+           for r in regs[:cap]]
+    if len(regs) > cap:
+        md += ["* … and %d more" % (len(regs) - cap)]
+    where = {c["id"]: _where(c.get("captioned_in") or (), c.get("facts") or ()) for c in cands}
+    if open_:
+        md += ["", "Candidates not registered: %d - named as letters, nothing recorded about them; %s:" % (len(open_),
+                                                                                                        add), ""]
+        md += ["* %s - %s" % (e, "; ".join(where.get(e, [])[:3])) for e in open_[:cap]]
+        if len(open_) > cap:
+            md += ["* … and %d more" % (len(open_) - cap)]
+    excl = summary.get("excluded") or []
+    if excl:
+        md += ["", "Excluded - not a support statement, as stated:", ""]
+        for x in excl[:cap]:
+            md += ["* %s - %s (line %d): «%s»%s" % (x["id"], x.get("by"), x["line"], x["why"],
+                                                   " - 🟡 still named: %s; read both" % "; ".join(where.get(x["id"], [])[:3])
+                                                   if x.get("still_named") else "")]
+    plc = summary.get("placeholders") or []
+    if plc:
+        md += ["", "Registered letters still holding text a person was to fill - read each letter:", ""]
+        md += ["* 🟡 %s (%s) holds %s" % (p["file"], p["id"], _held(p["text"])) for p in plc[:cap]]
+    bad = summary.get("problems") or []
+    if bad:
+        md += ["", "🔴 Register lines krokai cannot read - `krokai letters` names each and exits 1 until a person repairs "
+               "it (the statements around them stay readable):", ""]
+        md += ["* line %d: %s" % (b["line"], b["why"]) for b in bad[:cap]]
+    return md + ["", STANDING, ""]

@@ -237,7 +237,13 @@ letters [add|exclude|include] <id>
                            entry, the letters a caption or a doc-kind fact names but no
                            person registered, the exclusions (`exclude <id> --why`) a
                            caption still names. No word of krokai's says what a relation
-                           means; exit 1 = a line it cannot read
+                           means; exit 1 = a line it cannot read. `check` compares a
+                           registered exhibit's wording with the letters' (a registered
+                           declaration too, an excluded letter never) and prints ONE
+                           line from the register - candidates nobody registered, an
+                           exclusion a caption still names, damaged lines, placeholders
+                           (REPORT.md «Letters register», result.json «letters_register»);
+                           never the exit code, silent with no letter and no register
 capture <URL> [--to <folder>]
                            network: a web page kept as the server sent it under an exhibits
                            folder (default its third-party layer) with one evidence line -

@@ -32,12 +32,20 @@ What is compared (designed and measured before it was built, private record K268
 - otherwise a pair of letters is NAMED when one shared run is 16 words or longer, or when shared runs of 8+ words cover
   20 % of the smaller file; a pair whose longest run is 12-15 words is counted, never named. A run the petition quotes
   is not excused: two letters that share it still share it.
+- 🔴 K380c2 (design K380b D10, 2026-12-22): with the support-letters register (`krokai letters`), the compared set is the
+  captioned letters ∪ the exhibits a person registered − the exhibits a person excluded. On the K380 probe matter a
+  «Declaration» carried the 40-word template paragraph two captioned letters shared, and no caption rule could reach it
+  without naming every declaration a letter. The CALLER passes the two id lists (`scan(..., registered=, excluded=)`):
+  this module never reads the register - its relations, its provenance - so shared wording can never become a claim
+  about who drafted a letter. The summary's «register» names each difference from the captions both ways; no register
+  = the caption set, byte for byte.
 Measured on that matter (one grader, 18 letters, 153 pairs): one pair named, two more at 13 words, generic letter
 phrases under 16 words, no template (runs cover at most ~5 % of the smaller letter). One matter cannot set a precision:
 a named pair is a reason to read both letters, nothing more. It cannot see: a letter that is a scan or a picture (named,
 not read); paraphrase, and shared STRUCTURE told in new words; who copied whom; several letters filed under one id (read
 as one letter); a letter in no exhibit list, or whose caption calls it otherwise (a declaration, an affidavit, a
-statement, a caption in another language); an id two packages use for different documents (read as one exhibit)."""
+statement, a caption in another language), unless a person registered it; an id two packages use for different
+documents (read as one exhibit)."""
 from __future__ import annotations
 
 import bisect
@@ -320,18 +328,32 @@ def _why_not(p, corp, indexed, nread, other):
     return "not indexed"
 
 
-def scan(docs, cfg, printer=print, quiet=False):
-    """Compare the words of every letter the drafts' exhibit lists name. Returns the summary result.json carries as
-    «letters_shared»: the letters, what was set aside, the pairs named, the same text under two ids, the 12-15 count,
-    the letters and files not read."""
+def scan(docs, cfg, printer=print, quiet=False, registered=None, excluded=None):
+    """Compare the words of every letter the drafts' exhibit lists name - with a register (K380c2), also every exhibit
+    a person registered, less every exhibit a person excluded (`registered` / `excluded`: the caller's id lists; both
+    None = no register, the caption set). Returns the summary result.json carries as «letters_shared»: the letters,
+    what was set aside, the pairs named, the same text under two ids, the 12-15 count, the letters and files not read;
+    with a register also «register»: the ids compared only because a person registered them, the captioned ids nobody
+    registered, the captioned ids a person excluded (left out)."""
     from .exhibit_stages import _rel
     named = letters_named(docs, cfg)
-    ids = sorted(named, key=_idkey)
+    reg = None
+    if registered is None and excluded is None:
+        ids = sorted(named, key=_idkey)
+    else:
+        regd, excl = set(registered or ()), set(excluded or ())
+        reg = {"registered": sorted(regd - excl, key=_idkey), "excluded": sorted(excl, key=_idkey),
+               "register_only": sorted(regd - excl - set(named), key=_idkey),
+               "caption_only": sorted(set(named) - regd - excl, key=_idkey),
+               "excluded_named": sorted(excl & set(named), key=_idkey)}
+        ids = sorted((set(named) | regd) - excl, key=_idkey)
     folders = list(cfg["exhibits"] or ())
     on_disk = [d for d in folders if os.path.isdir(cfg.abs(d))]
     out = {"folders": folders, "folders_on_disk": on_disk, "letters": ids, "named_in": named, "compared": [],
            "not_read": [], "files_read": 0, "set_aside": {"certificate": 0, "stamp": 0, "contact": 0, "closing": 0},
            "letter_pairs": 0, "pairs": [], "same_text": [], "near": 0}
+    if reg is not None:
+        out["register"] = reg
     if not ids or not on_disk:
         return out
     from .corpus import Corpus
@@ -342,8 +364,8 @@ def scan(docs, cfg, printer=print, quiet=False):
     corp = None
     if paths:
         if not quiet:
-            printer("letters: reading %d file(s) of the %d letter exhibit(s) the drafts' lists name" % (len(paths),
-                                                                                                         len(ids)))
+            printer("letters: reading %d file(s) of the %d letter exhibit(s) the drafts' lists name%s"
+                    % (len(paths), len(ids), " or a person registered" if reg is not None else ""))
         corp = Corpus([], files=paths, derived_re=None, cache_dir=cfg.cache, quiet=True)
     indexed = set(corp.paths) if corp is not None else set()
     nread = {d["path"]: d.get("why", "") for d in (corp.not_read() if corp is not None and hasattr(corp, "not_read")
@@ -427,23 +449,30 @@ def console_lines(summary, cap=CAP):
     if not summary or not summary.get("letters"):
         return []
     n = len(summary["letters"])
+    reg = summary.get("register")                       # K380c2: only with a register - else the caption line, as it was
     if not summary.get("folders_on_disk"):
         return ["🟡 LETTERS THAT SHARE WORDING, tiers A+B: %d exhibit(s) the drafts' own exhibit lists describe as "
-                "letters (of recommendation or support, expert opinions ...), but no exhibit folder is on disk "
+                "letters (of recommendation or support, expert opinions ...)%s, but no exhibit folder is on disk "
                 "(casefile.json «exhibits»: %s) - name it there and `check` compares the letters' words."
-                % (n, ", ".join(str(d) for d in summary.get("folders") or []) or "-")]
+                % (n, " or a person registered (krokai letters)" if reg is not None else "",
+                   ", ".join(str(d) for d in summary.get("folders") or []) or "-")]
     pairs, same = summary.get("pairs") or [], summary.get("same_text") or []
     whole, part = _not_read_counts(summary)
     sa = summary.get("set_aside") or {}
     names = ("REPORT.md names each" if len(pairs) <= cap and len(same) <= cap
              else "REPORT.md names the first %d of each list (result.json: all)" % cap)
-    return ["%sLETTERS THAT SHARE WORDING, tiers A+B: %d letter exhibit(s) named in the drafts' exhibit lists, %d "
+    via = ""
+    if reg is not None:
+        k = len(reg.get("excluded_named") or ())
+        via = " or registered in krokai letters%s" % (" (%d captioned letter(s) a person excluded left out)" % k
+                                                      if k else "")
+    return ["%sLETTERS THAT SHARE WORDING, tiers A+B: %d letter exhibit(s) named in the drafts' exhibit lists%s, %d "
             "compared - %d pair(s) share a run of %d+ words or runs covering %d %%+ of the smaller letter · %d pair(s) "
             "hold the same text under two ids · %d pair(s) share a longest run of %d-%d words (counted, not named) · set "
             "aside first: a translator's certificate in %d letter(s), %d stamp / page-number line(s), %d contact "
             "line(s), %d closing «contact me» sentence(s)%s. Advisory, never the exit code; a shared run is a reason to "
             "read both letters, not proof of who wrote them; %s."
-            % ("🟡 " if pairs or same or whole or part else "", n, len(summary.get("compared") or []), len(pairs),
+            % ("🟡 " if pairs or same or whole or part else "", n, via, len(summary.get("compared") or []), len(pairs),
                RUN_FIRE, int(COVER_FIRE * 100), len(same), summary.get("near", 0), RUN_NOTE, RUN_FIRE - 1,
                sa.get("certificate", 0), sa.get("stamp", 0), sa.get("contact", 0), sa.get("closing", 0),
                " · not read: %d letter(s) with no file krokai read, %d file(s) beside a read one" % (whole, part)
@@ -488,19 +517,39 @@ def report_md(summary, cap=CAP):
           "never changes a verdict or the exit code, and it never says who wrote a letter - a shared run may be a "
           "quotation both letters take from one source, the petitioner's own words, or one drafter. Read both "
           "letters." % (RUN_FIRE, COUNT_MIN, int(COVER_FIRE * 100), RUN_NOTE, RUN_FIRE - 1), ""]
+    reg = summary.get("register")                       # K380c2: only with a register - else the caption text, as it was
+    if reg is not None:
+        md += ["With the support-letters register (`krokai letters`): an exhibit a person registered is compared too, "
+               "whatever its caption calls it (a declaration, an affidavit), and an exhibit a person excluded is left "
+               "out, whatever its caption says - `krokai letters` prints who stated each, and why.", ""]
     if not summary.get("folders_on_disk"):
-        return md + ["🟡 %d exhibit(s) are described as letters, but no exhibit folder is on disk (casefile.json "
+        return md + ["🟡 %d exhibit(s) are described as letters%s, but no exhibit folder is on disk (casefile.json "
                      "«exhibits»: %s) - nothing was compared."
-                     % (len(summary["letters"]), ", ".join(str(d) for d in summary.get("folders") or []) or "-"), ""]
+                     % (len(summary["letters"]), " or registered" if reg is not None else "",
+                        ", ".join(str(d) for d in summary.get("folders") or []) or "-"), ""]
     pairs, same = summary.get("pairs") or [], summary.get("same_text") or []
     sa = summary.get("set_aside") or {}
-    md += ["Letters named: %d (%s); compared %d, %d file(s) read, %d letter pair(s) - named %d · the same text under "
+    md += ["Letters named%s: %d (%s); compared %d, %d file(s) read, %d letter pair(s) - named %d · the same text under "
            "two ids %d · a longest run of %d-%d words %d. Set aside: a translator's certificate in %d letter(s), %d "
            "stamp / page-number line(s), %d contact line(s), %d closing «contact me» sentence(s)."
-           % (len(summary["letters"]), ", ".join(summary["letters"][:cap]), len(summary.get("compared") or []),
+           % (" or registered" if reg is not None else "", len(summary["letters"]),
+              ", ".join(summary["letters"][:cap]), len(summary.get("compared") or []),
               summary.get("files_read", 0), summary.get("letter_pairs", 0), len(pairs), len(same), RUN_NOTE,
               RUN_FIRE - 1, summary.get("near", 0), sa.get("certificate", 0), sa.get("stamp", 0),
               sa.get("contact", 0), sa.get("closing", 0)), ""]
+    if reg is not None:
+        both = []
+        for k, what in (("register_only", "registered, no exhibit list captions them as letters - compared because a "
+                                          "person registered them"),
+                        ("caption_only", "captioned as letters, nobody registered them - compared by their caption "
+                                         "(`krokai letters add <id>` records what each states)"),
+                        ("excluded_named", "🟡 excluded by a person while a caption still names them - left out; read "
+                                           "both (`krokai letters` prints why)")):
+            if reg.get(k):
+                both.append("* %s: %s%s" % (what, ", ".join(reg[k][:cap]),
+                                            " and %d more" % (len(reg[k]) - cap) if len(reg[k]) > cap else ""))
+        if both:
+            md += ["The captions and the register, both ways:"] + both + [""]
     for p in pairs[:cap]:
         md += pair_text(p)
     if len(pairs) > cap:
@@ -527,5 +576,6 @@ def report_md(summary, cap=CAP):
     md += ["", "It cannot see: a letter that is a scan or a picture (named above); paraphrase, and shared structure "
            "told in new words; who copied whom; several letters filed under one id (read as one); a letter in no "
            "exhibit list, or whose caption calls it a declaration, an affidavit or a statement, or is in another "
-           "language; an id two packages use for different documents (read as one exhibit).", ""]
+           "language%s; an id two packages use for different documents (read as one exhibit)."
+           % (" - unless a person registered it (a registered declaration is compared)" if reg is not None else ""), ""]
     return md
