@@ -35611,8 +35611,10 @@ def suite_k391c_client_card(tmp):
 
     # -------------------------------------------------------------------------------- the registry and the kit
     kit = Q.load_kit()
-    cards = [it["card"] for s in kit["sections"] for it in s["items"] if "card" in it]
-    gcards = [f["card"] for s in kit["sections"] for it in s["items"] for f in it.get("fields") or () if "card" in f]
+    # K396c: the client's own keys - the family items name another person (spouse, child-<n>; suite_k396c pins them)
+    cards = [it["card"] for s in kit["sections"] for it in s["items"] if "card" in it and "person" not in it]
+    gcards = [f["card"] for s in kit["sections"] for it in s["items"] if "person" not in it
+              for f in it.get("fields") or () if "card" in f]
     ok("k391c kit revision 6: every card key is a field of the closed registry, hyphens only - 8 answers and the "
        "passport and job blocks' name / number / expires / employer / start / end",
        kit["revision"] >= 6 and len(cards) == 8 and len(gcards) == 6 and all(c in CF.KIND for c in cards + gcards)
@@ -38765,6 +38767,219 @@ def suite_k391d_card_forms(tmp):
     with io.open(os.path.join(out_dir, "i-140.forms.txt"), encoding="utf-8") as fh:
         head = fh.readline()
     ok("k391d dump-forms writes the stamp with its own name", "`krokai dump-forms`" in head, head)
+
+
+def suite_k396c_card_persons(tmp):
+    """K396c (2026-12-23, design K396b D1-D4, D12): persons on the client data card - the client, the spouse, each child
+    entry (cardfields' closed vocabulary). The kit's family items and a bank line «Card person: <key>» (`facts add
+    --card-person`) name whose value an occurrence is; a pair is made only inside one person; with several persons the
+    console prints one TO READ FIRST list inside its first 2 000 characters, then a section per person, and --json is
+    schema 2. A matter with only the client prints and serialises as before (the A/B against the code before K396c ran
+    beside the suite, on the same copies). Every name and number here is invented."""
+    import contextlib
+    import json
+    import subprocess as _sp
+    from krokai import card as C
+    from krokai import cardfields as CF
+    from krokai import questionnaire as Q
+    from krokai.config import load
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text):
+        p = os.path.join(m, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def card(m, as_json=False):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = C.run(load(m), as_json=as_json)
+        return rc, buf.getvalue()
+
+    client = [("name-latin", "ZARVELOV TEMIR"), ("birth-date", "1985-03-14"),
+              ("name-other", "ZARVELOFF TEMIR - the diploma")]
+
+    def matter(name, answers):
+        m = os.path.join(tmp, "k396c", name)
+        w(m, "casefile.json", json.dumps({"sources": ["law"], "drafts": [{"tier": "A", "label": "filed",
+                                                                          "path": "case"}],
+                                          "citation_packs": ["us-federal"], "exhibits": ["exhibits"],
+                                          "fact_bank": "facts/FACT-BANK.md"}))
+        w(m, "exhibits/client-documents/A-1 passport.txt", "PASSPORT\nSurname\nZARVELOV\nGiven names\nTEMIR\n"
+          "Date of birth\n14 MAR 1985\nNo. X0042\n")
+        w(m, "exhibits/client-documents/A-3 spouse passport.txt", "PASSPORT\nSurname\nMARVENE\nGiven names\nQUILLA\n"
+          "Date of birth\n03 MAY 1990\nNo. Y0077\n")
+        w(m, "exhibits/client-documents/A-4 internal passport.txt", "ПАСПОРТ\nФамилия\nЗАРВЕЛОВ ТЕМИР\nконец\n")
+        w(m, "exhibits/translations/B-1 diploma EN.txt", "DIPLOMA\nawarded to ZARVELOFF TEMIR, who completed it.\n")
+        w(m, "client/QUESTIONNAIRE.md", "# Client questionnaire\n\nkrokai client questionnaire · intake kit revision 7 "
+          "· category eb1a\n\n[session S1] spoke: client · typed: staff · channel: video · on: 2026-12-10 · "
+          "language: ru\n\n" + "".join("[answer %s]\n%s\n[end %s]\nby: S1\n\n" % (k, v, k) for k, v in answers))
+        rc, out = run("evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--received",
+                      "2026-12-10", "--apply", "--dir", m)
+        return m, rc
+
+    def bind(m, eid, a, b, *extra):
+        return run("facts", "add", "--exhibit", eid, "--from", a, "--to", b, *extra, "--apply", "--dir", m)
+
+    def bank(m):
+        with io.open(os.path.join(m, "facts", "FACT-BANK.md"), encoding="utf-8") as fh:
+            return fh.read()
+
+    # -------------------------------------------------------------------------------- the kit and the vocabulary
+    defects = []
+    singles, groups = C._kit_cards(Q.load_kit(), defects)
+    ok("k396c PK: the kit's family items join their person's card - spouse-name the spouse's name-latin, the child "
+       "block's entries numbered persons (name -> name-native); marital stays unbound",
+       not defects and singles.get("spouse-name") == ("name-latin", "spouse")
+       and singles.get("spouse-birth-date") == ("birth-date", "spouse")
+       and singles.get("spouse-birth-place") == ("birth-place", "spouse")
+       and singles.get("spouse-citizenship") == ("citizenship", "spouse") and "marital" not in singles
+       and groups.get(("child", "name")) == ("name-native", "child")
+       and groups.get(("child", "birth-date")) == ("birth-date", "child")
+       and groups.get(("child", "birth-place")) == ("birth-place", "child")
+       and singles.get("name-latin") == ("name-latin", "client")
+       and groups.get(("passport", "number")) == ("passport-number", None), (defects, singles, groups))
+
+    # -------------------------------------------------------------------------------- A: the client only
+    mA, rcA = matter("A", client)
+    rcA1 = bind(mA, "A-1", "Date of birth", "1985", "--card", "birth-date", "--card-from", "14 MAR 1985")[0]
+    rcA2 = bind(mA, "B-1", "awarded", "completed", "--card", "name-latin", "--card-from", "ZARVELOFF TEMIR")[0]
+    rc1, out1 = card(mA)
+    rj1, js1 = card(mA, True)
+    j1 = json.loads(js1)
+    ok("k396c P1s: a client-only matter prints the card of one person - no TO READ FIRST list, no person section; the "
+       "name-other note still names the client's answer",
+       rcA == rcA1 == rcA2 == rc1 == 0 and out1.startswith("krokai card - the client's data as this matter holds it:")
+       and "TO READ FIRST" not in out1 and "\n=== " not in out1 and "IN AGREEMENT (1):" in out1
+       and "TO READ - the occurrences differ" in out1 and "also stands in the client's name-other answer" in out1,
+       out1[:1400])
+    ok("k396c P2s: its --json is schema 1 - no «persons», no «person» on an occurrence or a field row",
+       j1["schema"] == 1 and "persons" not in j1 and "persons" not in j1["summary"]
+       and not any("person" in o for o in j1["occurrences"]) and not any("person" in r for r in j1["fields"])
+       and all(isinstance(x, str) for x in j1["coverage"]["single"]), js1[:600])
+
+    # -------------------------------------------------------------------------------- B: + the spouse
+    mB, rcB = matter("B", client + [("spouse-name", "MARVENE QUILLA"), ("spouse-birth-date", "1990-05-02")])
+    rcB1 = bind(mB, "A-1", "Date of birth", "1985", "--card", "birth-date", "--card-from", "14 MAR 1985")[0]
+    rcB2, outB2 = bind(mB, "A-3", "Date of birth", "1990", "--card", "birth-date", "--card-from", "03 MAY 1990",
+                       "--card-person", "spouse")
+    rc2, out2 = card(mB)
+    rj2, js2 = card(mB, True)
+    j2 = json.loads(js2)
+    occ = {o["id"]: o for o in j2["occurrences"]}
+    rows = {(r["person"], r["field"]): r for r in j2["fields"]}
+    ok("k396c P4: the spouse's answers stand on the spouse's rows (spouse-name -> name-latin, spouse-birth-date -> "
+       "birth-date), none on the client's",
+       j2["schema"] == 2 and j2["persons"] == ["client", "spouse"]
+       and occ.get("answer:spouse-name", {}).get("person") == "spouse"
+       and "answer:spouse-birth-date" in rows.get(("spouse", "birth-date"), {}).get("occurrences", [])
+       and "answer:spouse-name" in rows.get(("spouse", "name-latin"), {}).get("occurrences", [])
+       and not any(i.startswith("answer:spouse-") for k, r in rows.items() if k[0] == "client"
+                   for i in r["occurrences"]), js2[:900])
+    ok("k396c P5: no pair joins two persons - the client's date of birth is never set against the spouse's",
+       all(occ[p["a"]]["person"] == occ[p["b"]]["person"] == r["person"] for r in j2["fields"] for p in r["pairs"])
+       and not any({p["a"], p["b"]} & {"answer:birth-date", "F-001"} and {p["a"], p["b"]} & {
+           "answer:spouse-birth-date", "F-002"} for r in j2["fields"] for p in r["pairs"])
+       and rows.get(("client", "birth-date"), {}).get("state") == "agreement"
+       and rows.get(("spouse", "birth-date"), {}).get("state") == "to-read", [r["pairs"] for r in j2["fields"]])
+    ok("k396c P6: TO READ FIRST names «spouse  birth-date» with both values, inside the first 2 000 characters and "
+       "before the person sections",
+       "  spouse  birth-date  «1990-05-02» | «03 MAY 1990»" in out2[:2000]
+       and 0 < out2.find("TO READ FIRST") < out2.find("=== client - ") < out2.find("=== spouse - "), out2[:1600])
+    eb = bank(mB)
+    e1, e2 = eb.split("### F-002")[0], eb.split("### F-002")[-1]
+    ok("k396c P7: `facts add --card-person spouse` writes «Card person: spouse» after «Card:» and into the recorded "
+       "command; a binding without it writes no such line and stays the client's",
+       rcB == rcB1 == rcB2 == 0 and "- Card: birth-date\n- Card person: spouse\n- Card span: " in e2
+       and "--card-person spouse" in e2 and "Card person" not in e1 and "card    : birth-date of spouse = " in outB2
+       and occ.get("F-001", {}).get("person") == "client" and occ.get("F-002", {}).get("person") == "spouse",
+       eb[-900:])
+    ok("k396c P11: a difference keeps the exit 0 with two persons (the spouse's birth date a day off)",
+       rc2 == rj2 == 0 and j2["summary"]["to_read"] == 1 and j2["summary"]["by_person"]["spouse"]["to_read"] == 1
+       and j2["summary"]["by_person"]["client"]["agreement"] == 1, j2["summary"])
+    rcP, outP = run("card", "--person", "spouse", "--dir", mB)
+    rcQ, outQ = run("card", "--person", "child-3", "--dir", mB)
+    ok("k396c P10: `card --person spouse` prints the head and the spouse's section only; a person the matter does not "
+       "hold is usage, exit 2",
+       rcP == 0 and "=== spouse - 2 field(s), 3 occurrence(s)" in outP and "=== client - " not in outP
+       and "TO READ FIRST" not in outP and "answer spouse-birth-date" in outP and "answer birth-date " not in outP
+       and rcQ == 2 and "holds no value for child-3" in outQ, outP[:1200] + outQ[-300:])
+
+    # -------------------------------------------------------------------------------- C: child entry 2
+    mC, rcC = matter("C", client + [("child-2-name", "ЛИАРА ЗАРВЕЛОВА"), ("child-2-birth-date", "2016-07-09")])
+    rj3, js3 = card(mC, True)
+    j3 = json.loads(js3)
+    o3 = {o["id"]: o for o in j3["occurrences"]}
+    ok("k396c P9: the child block's entry 2 is the person child-2 - its name the name-native of child-2",
+       j3["persons"] == ["client", "child-2"]
+       and (o3.get("answer:child-2-name", {}).get("person"), o3.get("answer:child-2-name", {}).get("field"))
+       == ("child-2", "name-native")
+       and (o3.get("answer:child-2-birth-date", {}).get("person"), o3.get("answer:child-2-birth-date", {}).get("field"))
+       == ("child-2", "birth-date") and CF.parse_person("child-2") == "child-2", js3[:900])
+
+    # -------------------------------------------------------------------------------- D: a person off the vocabulary
+    mD, rcD = matter("D", client)
+    bind(mD, "A-1", "Date of birth", "1985", "--card", "birth-date", "--card-from", "14 MAR 1985")
+    bind(mD, "A-1", "Surname", "ZARVELOV", "--card", "name-family", "--card-from", "ZARVELOV")
+    pD = os.path.join(mD, "facts", "FACT-BANK.md")
+    t = bank(mD)
+    with io.open(pD, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(t.replace("- Card: name-family\n", "- Card: name-family\n- Card person: cousin\n", 1))
+    rc4, out4 = card(mD)
+    before = bank(mD)
+    rcx, outx = bind(mD, "A-1", "Surname", "ZARVELOV", "--card", "name-family", "--card-from", "ZARVELOV",
+                     "--card-person", "cousin")
+    rcy, outy = bind(mD, "A-1", "Surname", "ZARVELOV", "--card-person", "spouse")
+    bad = json.loads(json.dumps(Q.load_kit()))
+    fam = [s for s in bad["sections"] if s["id"] == "family"][0]
+    fam["items"][1]["person"] = "cousin"
+    ok("k396c P8: a person off the vocabulary - a bank line «Card person: cousin» is exit 1, `facts add "
+       "--card-person cousin` and --card-person without --card are usage (exit 2, nothing written), a kit «person» "
+       "«cousin» is a kit problem; «child-0», «child-01», «child-100» are no persons",
+       rc4 == 1 and "binds its value to the person «cousin»" in out4 and rcx == 2 and rcy == 2
+       and "none of the card's persons" in outx and "--card-person goes with --card" in outy
+       and bank(mD) == before and any("«person» «cousin»" in x for x in Q.kit_problems(bad))
+       and [CF.parse_person(x) for x in ("child-0", "child-01", "child-100", "cousin", " Spouse ")]
+       == [None, None, None, None, "spouse"], out4[:900] + outx[-300:] + outy[-300:])
+
+    # -------------------------------------------------------------------------------- G: nothing compared, and why
+    mG, rcG = matter("G", [("name-latin", "ZARVELOV TEMIR"), ("birth-date", "1985-03-14")])
+    bind(mG, "A-4", "Фамилия", "ТЕМИР", "--card", "name-latin", "--card-from", "ЗАРВЕЛОВ ТЕМИР")
+    rc5, out5 = card(mG)
+    ok("k396c P13: answers and facts present, the only pair cross-script: NOTHING COMPARED names the field set side by "
+       "side - never «each field holds one occurrence»",
+       rc5 == 2 and "NOTHING COMPARED: 1 field(s) hold occurrences krokai does not compare" in out5
+       and "each field holds one occurrence" not in out5, out5[:1200])
+
+    # -------------------------------------------------------------------------------- no questionnaire at all
+    mN, rcN = matter("N", [])
+    os.remove(os.path.join(mN, "client", "QUESTIONNAIRE.md"))
+    bind(mN, "A-3", "Date of birth", "1990", "--card", "birth-date", "--card-from", "03 MAY 1990",
+         "--card-person", "spouse")
+    rc6, out6 = card(mN)
+    ok("k396c P14: a matter with no questionnaire reads the bank alone - the spouse's slice on the spouse's card, "
+       "nothing compared (the first full run raised here: `_answers` returned None for the name-other answers)",
+       rc6 == 2 and "=== spouse - 1 field(s), 1 occurrence(s)" in out6 and "no questionnaire at " in out6, out6[:1200])
+
+    # -------------------------------------------------------------------------------- [15] in close
+    lines = {}
+    for name, m in (("A", mA), ("B", mB), ("G", mG)):
+        _rc, o = run("close", "--dir", m)
+        lines[name] = [ln for ln in o.replace("\r", "").split("\n") if ln.startswith("[15]")]
+    ok("k396c P12: step [15] counts « of 2 person(s)» with the spouse's values, nothing new with the client alone",
+       len(lines["B"]) == 1 and "field(s) of 2 person(s)" in lines["B"][0] and len(lines["A"]) == 1
+       and " person(s)" not in lines["A"][0] and "compared 2 of 3 field(s), 1 to read - " in lines["A"][0], lines)
+    ok("k396c P13b: step [15] on that matter says the field is set side by side - never «each holds one occurrence»",
+       len(lines["G"]) == 1 and "1 set side by side" in lines["G"][0] and "each holds one" not in lines["G"][0],
+       lines["G"])
 
 
 def suite_k411b_team_checks(tmp):
@@ -43365,6 +43580,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)
+        suite_k396c_card_persons(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

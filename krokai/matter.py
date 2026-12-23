@@ -744,6 +744,8 @@ def close_steps(cfg, filing=False, pr=print):
         from . import card as C
         rep = C.build(cfg)
         sm, code = rep["summary"], rep["exit"]
+        # K396c (design K396b D12): with the spouse's or a child's values the counts span every person - say how many
+        of_n = " of %d person(s)" % sm["persons"] if sm.get("persons", 1) > 1 else ""
         if not sm["occurrences"] and code in (0, 2):
             S.absent()                              # K416: no card answer, no bound fact
             S("\n[15] client data card: nothing to compare yet - no answer to a card question, no fact bound to a "
@@ -762,19 +764,24 @@ def close_steps(cfg, filing=False, pr=print):
             S.count(n)
             S("\n[15] client data card: %d bound file(s) gone or unreadable - `krokai card` names each  🟡" % n)
             S.who(["team"])
+        elif code == 2 and sm["side_by_side"]:      # K396c (K396b2 check 15): not «each holds one» - it is false here
+            S("\n[15] client data card: compared 0 of %d field(s)%s - %d set side by side (another script, or no date "
+              "krokai reads), %d with one occurrence; `krokai card` shows them  🟡"
+              % (sm["fields"], of_n, sm["side_by_side"], sm["single"]))
+            S.who(["team"])
         elif code == 2:
-            S("\n[15] client data card: compared 0 of %d field(s) - each holds one occurrence; `krokai facts add ... "
-              "--card <field> --card-from <words>` binds a document's words to a field  🟡" % sm["fields"])
+            S("\n[15] client data card: compared 0 of %d field(s)%s - each holds one occurrence; `krokai facts add ... "
+              "--card <field> --card-from <words>` binds a document's words to a field  🟡" % (sm["fields"], of_n))
             S.who(["agent"])
         elif sm["to_read"]:
             S.count(sm["to_read"])
-            S("\n[15] client data card: compared %d of %d field(s), %d to read - `krokai card` sets each beside its "
+            S("\n[15] client data card: compared %d of %d field(s)%s, %d to read - `krokai card` sets each beside its "
               "sources; a person decides, never by editing a source or an answer  🟡"
-              % (sm["compared"], sm["fields"], sm["to_read"]))
+              % (sm["compared"], sm["fields"], of_n, sm["to_read"]))
             S.who(["team"])
         else:
-            S("\n[15] client data card: compared %d of %d field(s), no difference among them  OK"
-              % (sm["compared"], sm["fields"]))
+            S("\n[15] client data card: compared %d of %d field(s)%s, no difference among them  OK"
+              % (sm["compared"], sm["fields"], of_n))
     except Exception as exc:                                          # noqa: BLE001
         S("\n[15] client data card: could not be read (%s)  🟡" % type(exc).__name__)
 

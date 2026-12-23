@@ -165,17 +165,22 @@
    "items": [
     {"id": "marital", "type": "choice", "choices": ["single", "married", "divorced", "widowed"], "required": true,
      "ask": "Your marital status today."},
-    {"id": "spouse-name", "type": "text", "verbatim": true, "proof": ["marriage-certificate"],
+    {"id": "spouse-name", "type": "text", "verbatim": true, "card": "name-latin", "person": "spouse",
+     "proof": ["marriage-certificate"],
      "ask": "Your spouse's full name, exactly as the spouse's passport prints it."},
-    {"id": "spouse-birth-date", "type": "date", "past": true, "ask": "Your spouse's date of birth."},
-    {"id": "spouse-birth-place", "type": "text", "verbatim": true, "ask": "The city and country of your spouse's birth."},
-    {"id": "spouse-citizenship", "type": "text", "ask": "Your spouse's citizenship."},
-    {"group": "child", "entry": "Child", "ask": "Each of your children, of any age.",
+    {"id": "spouse-birth-date", "type": "date", "past": true, "card": "birth-date", "person": "spouse", "ask": "Your spouse's date of birth."},
+    {"id": "spouse-birth-place", "type": "text", "verbatim": true, "card": "birth-place", "person": "spouse",
+     "ask": "The city and country of your spouse's birth."},
+    {"id": "spouse-citizenship", "type": "text", "card": "citizenship", "person": "spouse", "ask": "Your spouse's citizenship."},
+    {"group": "child", "entry": "Child", "person": "child", "ask": "Each of your children, of any age.",
      "fields": [
-      {"id": "name", "type": "text", "verbatim": true, "required": true, "proof": ["child-birth-certificate"],
+      {"id": "name", "type": "text", "verbatim": true, "required": true, "card": "name-native",
+       "proof": ["child-birth-certificate"],
        "ask": "The child's full name, as the birth certificate prints it."},
-      {"id": "birth-date", "type": "date", "past": true, "required": true, "ask": "The child's date of birth."},
-      {"id": "birth-place", "type": "text", "verbatim": true, "ask": "The city and country of the child's birth."}
+      {"id": "birth-date", "type": "date", "past": true, "required": true, "card": "birth-date",
+       "ask": "The child's date of birth."},
+      {"id": "birth-place", "type": "text", "verbatim": true, "card": "birth-place",
+       "ask": "The city and country of the child's birth."}
      ]}
    ]
   },

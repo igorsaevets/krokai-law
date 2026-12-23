@@ -162,9 +162,19 @@ def kit_problems(kit):
                 dates = [f.get("id") for f in it["fields"] if isinstance(f, dict) and f.get("type") == "date"]
                 for f in it["fields"]:
                     out += _q_problems(f, "%s group %s" % (s["id"], g), docs, dates)
+                if "person" in it:          # K396c: a block whose entries are numbered persons (child -> child-<n>)
+                    from .cardfields import NUMBERED
+                    if it["person"] not in NUMBERED:
+                        out.append("%s group %s: «person» «%s» is none of %s - the client data card's numbered persons"
+                                   % (s["id"], g, it["person"], ", ".join(NUMBERED)))
                 ids = [g] + ["%s-1-%s" % (g, f.get("id")) for f in it["fields"] if isinstance(f, dict)]
             else:
                 out += _q_problems(it, s["id"], docs)
+                if isinstance(it, dict) and "person" in it:      # K396c: whose card the answer joins (default client)
+                    from .cardfields import PERSONS
+                    if it["person"] not in PERSONS or "card" not in it:
+                        out.append("%s %s: «person» «%s» - a single answer's person is one of %s, beside its «card»"
+                                   % (s["id"], it.get("id"), it["person"], ", ".join(PERSONS)))
                 ids = [it.get("id")] if isinstance(it, dict) else []
             for i in ids:
                 if i in seen:

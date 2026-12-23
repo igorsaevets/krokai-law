@@ -28,8 +28,16 @@ does not know, a span off its slice, a slice gone from its file, a fact sliced f
 record's (stale); 2 nothing to compare; 3 a bound file could not be read; 4 a bound exhibit file is gone. FILLED FORMS
 (K391d, `--forms <dir>`, cardforms.py): a form's box joins its field only through krokai's map of that form and
 edition; a form with no map is «not compared» (4), a mapped box the two PDF engines read differently is not read (3), a
-map krokai cannot load is its own defect (1). The employer and address relations, dependents and an acknowledgement of
-a difference wait (K391 part 2)."""
+map krokai cannot load is its own defect (1). The employer and address relations and an acknowledgement of a
+difference wait (K391 part 2).
+
+PERSONS (K396c, design K396b D1-D4). A concurrent EB filing hands USCIS an I-485 for the principal and for the spouse
+and each child, and the principal's own forms carry their names and dates of birth too. Each occurrence belongs to one
+person (cardfields: client, spouse, child-<n>) - the kit's family items name theirs, a bank line «Card person: <key>»
+(`facts add --card-person`) names a slice's, no line is the client - and a pair is made only inside one person: the card
+groups by (person, field), so the spouse's date of birth is never held against the client's. A matter with only the
+client prints and serialises exactly as before; with several, `--json` is schema 2, the console prints one TO READ FIRST
+list across persons inside the first 2 000 characters (a harness shows an agent that much), then a section per person."""
 from __future__ import annotations
 
 import calendar
@@ -51,8 +59,11 @@ from .facts import _DATE_RES, _YEAR_RE, _date_of, _slice_state
 from .readers import IMAGE_EXT
 
 SCHEMA = 1
+SCHEMA_PERSONS = 2              # K396c: several persons - «persons», «person» on every occurrence and field row
 NAMEKEY = "namekey/1"
 CAP = 20
+DIGEST = 10                     # K396c: the TO READ FIRST lines across persons (each line at most LINE characters)
+LINE = 120
 AGREE = ("same", "compatible")
 READ = ("differs", "depends-on-reading", "leading-zeros", "same-after-case")
 SIDE = ("cross-script", "not-compared")
@@ -196,24 +207,36 @@ def _rel(p, root):
 
 
 def _kit_cards(kit, defects):
-    """({question id: field}, {(group, field id): field}) - the kit's card keys, each checked against the registry."""
+    """({question id: (field, person)}, {(group, field id): (field, numbered person or None)}) - the kit's card keys,
+    each checked against the registry. K396c (D4): a family item carries «person» (spouse); a block whose entries are
+    numbered persons (the child block, «person»: child) gives each entry's answers to that entry's person - child-2's
+    name is name-native of child-2, never a field of the client. The vocabulary itself is `kit_problems`'s."""
     singles, groups = {}, {}
     for s in kit.get("sections") or ():
         for it in s.get("items") or ():
             if "group" in it:
+                fam = it.get("person")
                 for f in it.get("fields") or ():
-                    if "card" in f:
-                        if CF.GROUP.get(f["card"]) != it["group"]:
-                            defects.append({"what": "kit", "line": "the intake kit gives %s-N-%s the card field «%s», "
-                                            "not one of the %s block" % (it["group"], f["id"], f["card"], it["group"])})
+                    if "card" not in f:
+                        continue
+                    if fam is not None:
+                        if CF.GROUP.get(f["card"], "") is not None:
+                            defects.append({"what": "kit", "line": "the intake kit gives %s-N-%s the card field «%s» - "
+                                            "an entry of the %s block is a person of its own and takes that person's "
+                                            "single fields" % (it["group"], f["id"], f["card"], it["group"])})
                         else:
-                            groups[(it["group"], f["id"])] = f["card"]
+                            groups[(it["group"], f["id"])] = (f["card"], fam)
+                    elif CF.GROUP.get(f["card"]) != it["group"]:
+                        defects.append({"what": "kit", "line": "the intake kit gives %s-N-%s the card field «%s», "
+                                        "not one of the %s block" % (it["group"], f["id"], f["card"], it["group"])})
+                    else:
+                        groups[(it["group"], f["id"])] = (f["card"], None)
             elif "card" in it:
                 if it["card"] not in CF.KIND or CF.GROUP[it["card"]] is not None:
                     defects.append({"what": "kit", "line": "the intake kit gives %s the card field «%s», no single "
                                     "field of the card" % (it.get("id"), it["card"])})
                 else:
-                    singles[it["id"]] = it["card"]
+                    singles[it["id"]] = (it["card"], it.get("person") or "client")
     return singles, groups
 
 
@@ -237,37 +260,46 @@ def _answers(cfg, kit, defects, unread):
     p = Q._path(cfg, None)
     rel = _rel(p, cfg.root)
     if not os.path.isfile(p):
-        return [], {"file": rel, "present": False}, None
+        return [], {"file": rel, "present": False}, {}
     try:
         with open(p, "rb") as fh:
             raw = fh.read()
     except OSError as exc:
         unread.append({"file": rel, "line": "the questionnaire %s could not be read (%s)" % (rel, type(exc).__name__)})
-        return [], {"file": rel, "present": True}, None
+        return [], {"file": rel, "present": True}, {}
     parsed = Q.parse(raw.decode("utf-8-sig", errors="replace"))
     singles, groups = _kit_cards(kit, defects)
-    out, other = [], None
+    out, others = [], {}
     for qid, ans in parsed["answers"].items():
         text = (ans.get("text") or "").strip()
         if qid in singles:
-            fid = base = singles[qid]
+            fid = base = singles[qid][0]
+            person = singles[qid][1]
         else:
             m = Q._ENTRY.match(qid)
-            base = groups.get((m.group(1), m.group(3))) if m else None
+            base, fam = groups.get((m.group(1), m.group(3))) or (None, None) if m else (None, None)
             if not base:
                 continue
-            fid = "%s-%s-%s" % (m.group(1), int(m.group(2)), base[len(m.group(1)) + 1:])
+            if fam:                                     # K396c: child-2-name -> name-native of the person child-2
+                fid, person = base, "%s-%d" % (fam, int(m.group(2)))
+                if not CF.parse_person(person):
+                    if text:
+                        defects.append({"what": "entry", "line": "the questionnaire's answer %s names %s entry %s - "
+                                        "entries count from 1 to 99" % (qid, m.group(1), m.group(2))})
+                    continue
+            else:
+                fid, person = "%s-%s-%s" % (m.group(1), int(m.group(2)), base[len(m.group(1)) + 1:]), "client"
         if not text:
             continue
-        o = {"id": "answer:%s" % qid, "field": fid, "base": base, "kind": CF.KIND[base], "how": "asserted",
-             "raw": text, "source": {"answer": qid, "line": ans.get("line"), "by": ans.get("by") or [],
-                                     "said": _said(ans, parsed["sessions"])}}
+        o = {"id": "answer:%s" % qid, "person": person, "field": fid, "base": base, "kind": CF.KIND[base],
+             "how": "asserted", "raw": text, "source": {"answer": qid, "line": ans.get("line"),
+                                                        "by": ans.get("by") or [], "said": _said(ans, parsed["sessions"])}}
         if o["kind"] == "date":
             o["readings"] = answer_readings(text)
         out.append(o)
         if base == "name-other":
-            other = o
-    return out, {"file": rel, "present": True, "sha256": hashlib.sha256(raw).hexdigest()}, other
+            others[person] = o
+    return out, {"file": rel, "present": True, "sha256": hashlib.sha256(raw).hexdigest()}, others
 
 
 def _via(e, live, root):
@@ -292,7 +324,7 @@ def _facts(cfg, defects, missing, unread, live):
     out = []
     for fid in sorted(bank):
         e = bank[fid]
-        if not any(k in e for k in ("card", "card span", "card zone")):
+        if not any(k in e for k in ("card", "card span", "card zone", "card person")):
             continue
         got = CF.parse_id(e.get("card"))
         if not got:
@@ -301,6 +333,13 @@ def _facts(cfg, defects, missing, unread, live):
                                     "job's field names its entry: work-1-start)" % (fid, e.get("card") or "")})
             continue
         base, _g, _n = got
+        person = CF.parse_person(e["card person"]) if "card person" in e else "client"   # K396c (D3): no line = client
+        if not person:
+            defects.append({"fact": fid, "what": "unknown-person",
+                            "line": "%s binds its value to the person «%s» - none of client, spouse, child-<n> (the "
+                                    "questionnaire's child entry n); bank the fact again with `--card-person <key>`"
+                                    % (fid, e.get("card person") or "")})
+            continue
         span, sl = CF.span_of(e), e.get("slice") or ""
         if not span or not (0 <= span[0] < span[1] <= len(sl)) or not sl[span[0]:span[1]].strip():
             defects.append({"fact": fid, "what": "span-off-slice",
@@ -330,7 +369,8 @@ def _facts(cfg, defects, missing, unread, live):
                                                                                                rec["sha256"][:12])})
             continue
         words = sl[span[0]:span[1]]
-        o = {"id": fid, "field": e["card"].strip().lower(), "base": base, "kind": CF.KIND[base], "how": "sliced",
+        o = {"id": fid, "person": person, "field": e["card"].strip().lower(), "base": base, "kind": CF.KIND[base],
+             "how": "sliced",
              "raw": words, "source": {"fact": fid, "exhibit": e.get("exhibit") or "", "file": e.get("file") or "",
                                       "page": e.get("page") or "-", "span": list(span),
                                       "zone": e.get("card zone") or None, "via": _via(e, live, cfg.root)}}
@@ -375,7 +415,7 @@ def build(cfg, forms=None):
         defects.append({"what": "kit", "line": str(exc)})
     events, _bad = E.read(cfg.root)
     live = E.fold(events, cfg.root)[0] if events else {}
-    answers, q_in, other = _answers(cfg, kit, defects, unread)
+    answers, q_in, others = _answers(cfg, kit, defects, unread)
     facts, b_in = _facts(cfg, defects, missing, unread, live)
     fr = CFM.read(forms, lambda p: _rel(p, cfg.root)) if forms else None
     if fr:
@@ -383,12 +423,17 @@ def build(cfg, forms=None):
         unread += fr["unread"]
         missing += fr["missing"]
     occ = answers + facts + (fr["occurrences"] if fr else [])
-    fields = {}
     for o in occ:
-        fields.setdefault(o["field"], []).append(o)
+        o.setdefault("person", "client")          # K396c: a form's boxes are the client's until a part maps persons
+    persons = sorted({o["person"] for o in occ} | {"client"}, key=CF.person_order)
+    multi = len(persons) > 1
+    fields = {}
+    for o in occ:                                 # K396c (D1): a pair is made only inside one person
+        fields.setdefault((o["person"], o["field"]), []).append(o)
     rows = []
-    for fid in sorted(fields, key=_order):
-        os_ = fields[fid]
+    for person, fid in sorted(fields, key=lambda k: (CF.person_order(k[0]), _order(k[1]))):
+        os_ = fields[(person, fid)]
+        other = others.get(person)
         kind, pairs = os_[0]["kind"], []
         for i in range(len(os_)):
             for j in range(i + 1, len(os_)):
@@ -399,8 +444,9 @@ def build(cfg, forms=None):
                     for x in (a, b):
                         k = namekey(x["raw"])
                         if x is not other and k and re.search(r"(?<!\w)%s(?!\w)" % re.escape(k), namekey(other["raw"])):
-                            notes.append("«%s» also stands in the client's name-other answer (%s)"
-                                         % (x["raw"], other["source"]["said"]))
+                            notes.append("«%s» also stands in %s name-other answer (%s)"
+                                         % (x["raw"], "the client's" if person == "client" else "%s's" % person,
+                                            other["source"]["said"]))
                 sa, sb = a.get("source", {}), b.get("source", {})
                 if (a["how"] == b["how"] == "sliced" and sa.get("file") == sb.get("file")
                         and sa.get("zone") != sb.get("zone")):
@@ -422,13 +468,30 @@ def build(cfg, forms=None):
         rels = {p["relation"] for p in pairs}
         state = ("single" if len(os_) < 2 else "to-read" if rels & set(READ)
                  else "agreement" if rels & set(AGREE) else "side-by-side")
-        rows.append({"field": fid, "base": os_[0]["base"], "kind": kind, "what": CF.WHAT[os_[0]["base"]],
-                     "occurrences": [o["id"] for o in os_], "pairs": pairs, "flags": flags, "state": state})
+        row = {"person": person} if multi else {}
+        row.update({"field": fid, "base": os_[0]["base"], "kind": kind, "what": CF.WHAT[os_[0]["base"]],
+                    "occurrences": [o["id"] for o in os_], "pairs": pairs, "flags": flags, "state": state})
+        rows.append(row)
     by = {s: sum(1 for r in rows if r["state"] == s) for s in ("to-read", "agreement", "side-by-side", "single")}
     summary = {"fields": len(rows), "occurrences": len(occ), "answers": len(answers), "slices": len(facts),
                "compared": by["to-read"] + by["agreement"], "to_read": by["to-read"], "agreement": by["agreement"],
                "side_by_side": by["side-by-side"], "single": by["single"],
                "relations": {r: sum(1 for x in rows for p in x["pairs"] if p["relation"] == r) for r in RELATIONS}}
+    if multi:                                     # K396c (D1): schema 2 only when the matter holds several persons
+        summary["persons"] = len(persons)
+        summary["by_person"] = {}
+        for p in persons:
+            pr = [r for r in rows if r["person"] == p]
+            n = {s: sum(1 for r in pr if r["state"] == s) for s in ("to-read", "agreement", "side-by-side", "single")}
+            summary["by_person"][p] = {"fields": len(pr), "occurrences": sum(1 for o in occ if o["person"] == p),
+                                       "compared": n["to-read"] + n["agreement"], "to_read": n["to-read"],
+                                       "agreement": n["agreement"], "side_by_side": n["side-by-side"],
+                                       "single": n["single"]}
+        occ = [dict([("id", o["id"]), ("person", o["person"])] + [(k, v) for k, v in o.items()
+                                                                  if k not in ("id", "person")]) for o in occ]
+    else:
+        for o in occ:
+            del o["person"]                       # the one-person card reads and serialises as before K396c
     absent = []
     if not answers:
         absent.append("no answer to a card question%s" % ("" if q_in["present"] else " - no questionnaire at %s "
@@ -436,11 +499,15 @@ def build(cfg, forms=None):
     if not facts:
         absent.append("no fact bound to a card field (`krokai facts add --exhibit <id> --from <words> --to <words> "
                       "--card <field> --card-from <words>`)")
-    rep = {"schema": SCHEMA, "namekey": NAMEKEY, "inputs": {"questionnaire": q_in, "fact_bank": b_in},
+    single = [({"person": r["person"], "field": r["field"]} if multi else r["field"]) for r in rows
+              if r["state"] == "single"]
+    rep = {"schema": SCHEMA_PERSONS if multi else SCHEMA, "namekey": NAMEKEY,
+           "inputs": {"questionnaire": q_in, "fact_bank": b_in},
            "occurrences": occ, "fields": rows, "defects": defects, "missing": missing, "unread": unread,
-           "coverage": {"pictures": _pictures(cfg), "single": [r["field"] for r in rows if r["state"] == "single"],
-                        "absent": absent},
+           "coverage": {"pictures": _pictures(cfg), "single": single, "absent": absent},
            "summary": summary, "advice": list(HEAD)}
+    if multi:
+        rep["persons"] = persons
     if fr:                                       # K391d: present only when --forms was given (the old card unchanged)
         rep["inputs"]["forms"] = fr["input"]
         rep["coverage"]["forms"] = fr["coverage"]
@@ -488,27 +555,78 @@ def _decision(rep):
                                                             sm["agreement"], rep["exit"]))
 
 
-def render(rep, field=None):
+def _nothing(rep):
+    """Why nothing was compared. K396c (K396b2 check 15): «each field holds one occurrence» was printed whenever the
+    answers and the facts were there - also when fields held two occurrences set side by side (another script, a date
+    krokai does not read), where it is false."""
+    if rep["coverage"]["absent"]:
+        return "; ".join(rep["coverage"]["absent"])
+    sm = rep["summary"]
+    if not sm["side_by_side"]:
+        return "each field holds one occurrence - bind a document's words to a field the client answered"
+    return ("%d field(s) hold occurrences krokai does not compare (another script, or no date krokai reads) - set SIDE "
+            "BY SIDE below%s" % (sm["side_by_side"], "; %d hold one occurrence each" % sm["single"] if sm["single"]
+                                 else ""))
+
+
+def _digest(rows, occ, persons):
+    """K396c (D1): one line per to-read field across persons, right after the head: an agent's harness shows the first
+    ~2 000 characters (K351), and with each field printed whole a third to-read field fell past them (check 17)."""
+    tr = [r for r in rows if r["state"] == "to-read"]
+    if not tr:
+        return []
+    out = ["", "TO READ FIRST - %d field(s) differ, for %s; each stands whole in its person's section below:"
+           % (len(tr), ", ".join(p for p in persons if any(r["person"] == p for r in tr)))]
+    for r in tr[:DIGEST]:
+        ln = "  %s  %s  %s" % (r["person"], r["field"], " | ".join("«%s»" % _shown(occ[o]) for o in r["occurrences"]))
+        out.append(ln if len(ln) <= LINE else ln[:LINE - 1] + "…")
+    if len(tr) > DIGEST:
+        out.append("  ... and %d more - each in its person's section below" % (len(tr) - DIGEST))
+    return out
+
+
+def render(rep, field=None, person=None):
     sm, out = rep["summary"], []
+    persons = rep.get("persons") or ["client"]
+    multi = len(persons) > 1
     forms = ", %d value(s) of %d filled form(s)" % (sm["form_values"], sm["forms"]) if "forms" in sm else ""
-    out.append("krokai card - the client's data as this matter holds it: %d field(s), %d occurrence(s) (%d answer(s), "
-               "%d slice(s) of documents%s)" % (sm["fields"], sm["occurrences"], sm["answers"], sm["slices"], forms))
+    whose = ("the data of %d persons as this matter holds it (%s)" % (len(persons), ", ".join(persons)) if multi
+             else "the client's data as this matter holds it")
+    out.append("krokai card - %s: %d field(s), %d occurrence(s) (%d answer(s), %d slice(s) of documents%s)"
+               % (whose, sm["fields"], sm["occurrences"], sm["answers"], sm["slices"], forms))
     out.append("compared %d of %d field(s): %d to read, %d in agreement, %d side by side only (another script, or no "
                "date krokai reads), %d with one occurrence" % (sm["compared"], sm["fields"], sm["to_read"],
                                                               sm["agreement"], sm["side_by_side"], sm["single"]))
     out += list(HEAD)
     if rep["exit"] == 2:
         out.append("")
-        out.append("NOTHING COMPARED: %s." % ("; ".join(rep["coverage"]["absent"]) or "each field holds one "
-                                              "occurrence - bind a document's words to a field the client answered"))
+        out.append("NOTHING COMPARED: %s." % _nothing(rep))
+    occ = {o["id"]: o for o in rep["occurrences"]}
+    rows = [r for r in rep["fields"] if not field or field in (r["field"], r["base"])]
+    if multi and not person:
+        out += _digest(rows, occ, persons)
     for key, title in (("defects", "🔴 BINDINGS KROKAI CANNOT TRUST - exit 1"),
                        ("unread", "🔴 NOT READ - exit 3"), ("missing", "🔴 BOUND FILE GONE - exit 4")):
         if rep[key]:
             out += ["", "%s (%d):" % (title, len(rep[key]))] + ["  %s" % d["line"] for d in rep[key][:CAP]]
             if len(rep[key]) > CAP:
                 out.append("  ... and %d more (`krokai card --json`)" % (len(rep[key]) - CAP))
-    occ = {o["id"]: o for o in rep["occurrences"]}
-    rows = [r for r in rep["fields"] if not field or field in (r["field"], r["base"])]
+    if not multi:
+        out += _blocks(rows, occ)
+    for p in ([person] if person else persons) if multi else ():
+        b = sm["by_person"][p]
+        out += ["", "=== %s - %d field(s), %d occurrence(s); compared %d: %d to read, %d in agreement ==="
+                % (p, b["fields"], b["occurrences"], b["compared"], b["to_read"], b["agreement"])]
+        pr = [r for r in rows if r["person"] == p]
+        out += _blocks(pr, occ) or ["  one occurrence per field, nothing to compare yet (COVERAGE names them)" if pr
+                                    else "  no field %s for %s" % (field, p)]
+    out += _tail(rep, field, person, multi)
+    return "\n".join(out)
+
+
+def _blocks(rows, occ):
+    """The state blocks of these rows - the card's, or one person's: TO READ, IN AGREEMENT, SIDE BY SIDE."""
+    out = []
     for state, title in (("to-read", "TO READ - the occurrences differ; a person decides, krokai chose no value"),
                          ("agreement", "IN AGREEMENT"),
                          ("side-by-side", "SIDE BY SIDE - not compared (another script, or no date krokai reads)")):
@@ -527,14 +645,28 @@ def render(rep, field=None):
                                                  "".join("\n      note: %s" % n for n in p["notes"])))
             for f in r["flags"]:
                 out.append("  🟡 [%d] %s" % (num[f["occurrence"]], f["line"]))
-    cov = rep["coverage"]
-    lines = []
+    return out
+
+
+def _tail(rep, field, person, multi):
+    """COVERAGE - what the card did not compare - and the decision line, the card's last line."""
+    cov, out, lines = rep["coverage"], [], []
     if cov["pictures"]:
         lines.append("picture exhibits - krokai reads no value from a picture (OCR into the PDF's text layer, then "
                      "slice it): %s" % "; ".join("%s %s" % (x["exhibit"] or "-", x["file"]) for x in cov["pictures"][:CAP]))
-    single = [f for f in cov["single"] if not field or field in (f, (CF.parse_id(f) or (f,))[0])]
-    if single:
-        lines.append("one occurrence, nothing to compare: %s" % ", ".join(single))
+    if multi:
+        by = {}
+        for x in cov["single"]:
+            if (not person or x["person"] == person) and (not field or field in (x["field"], (CF.parse_id(
+                    x["field"]) or (x["field"],))[0])):
+                by.setdefault(x["person"], []).append(x["field"])
+        if by:
+            lines.append("one occurrence, nothing to compare: %s" % "; ".join("%s: %s" % (p, ", ".join(f))
+                                                                           for p, f in by.items()))
+    else:
+        single = [f for f in cov["single"] if not field or field in (f, (CF.parse_id(f) or (f,))[0])]
+        if single:
+            lines.append("one occurrence, nothing to compare: %s" % ", ".join(single))
     if rep["exit"] != 2:
         lines += cov["absent"]
     if cov.get("forms"):
@@ -542,21 +674,30 @@ def render(rep, field=None):
         lines += ["  " + x for x in cov["forms"]]
     if lines:
         out += ["", "COVERAGE - what the card did not compare:"] + ["  %s" % x for x in lines]
-    out += ["", _decision(rep)]
-    return "\n".join(out)
+    return out + ["", _decision(rep)]
 
 
-def run(cfg, as_json=False, field=None, printer=print, forms=None):
-    """`krokai card` - prints the card, returns its exit code (`code_of`)."""
+def run(cfg, as_json=False, field=None, printer=print, forms=None, person=None):
+    """`krokai card` - prints the card, returns its exit code (`code_of`). `person` (K396c): the head, then that
+    person's section only; `--json` always holds every person."""
     if field and not (field in CF.KIND or CF.parse_id(field)):
         printer("🔴 --field «%s» is no field of the card. The fields:" % field)
         for ln in CF.listing():
             printer("     %s" % ln)
         return 2
+    key = CF.parse_person(person) if person is not None else None
+    if person is not None and not key:
+        printer("🔴 --person «%s» is none of the card's persons: client, spouse, child-<n> (n = the questionnaire's "
+                "child entry, 1-99)." % person)
+        return 2
     rep = build(cfg, forms=forms)
     if as_json:
         import json
         printer(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        printer(render(rep, field))
+        return rep["exit"]
+    held = rep.get("persons") or ["client"]
+    if key and key not in held:
+        printer("🔴 --person %s: this matter holds no value for %s - its person(s): %s." % (key, key, ", ".join(held)))
+        return 2
+    printer(render(rep, field, key))
     return rep["exit"]

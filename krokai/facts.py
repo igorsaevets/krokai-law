@@ -685,6 +685,17 @@ def run_add(a, printer=print, cat=None):
             printer("🔴 --card needs --card-from: the value's own words inside the slice - one word, or the first "
                     "and (--card-to) the last.")
             return 2
+    cperson = getattr(a, "card_person", None)
+    if cperson is not None:                     # K396c (design K396b D3): whose value the span is - no line = client
+        from . import cardfields as CF
+        if not card:
+            printer("🔴 --card-person goes with --card <field>: it names whose value the span is.")
+            return 2
+        if not CF.parse_person(cperson):
+            printer("🔴 --card-person «%s» is none of the card's persons: client, spouse, child-<n> (n = the "
+                    "questionnaire's child entry, 1-99)." % cperson)
+            return 2
+        cperson = CF.parse_person(cperson)
     from . import salary                                           # K271b: a side of a salary comparison
     from . import slots                                             # K376: an item / context side of a criterion slot
     slot_side = getattr(a, "side", None) in slots.SIDES
@@ -874,10 +885,12 @@ def run_add(a, printer=print, cat=None):
             return 3
         card_words = sl[cspan[0]:cspan[1]]
         zone = getattr(a, "card_zone", None)
-        card_lines = ["- Card: %s" % card, "- Card span: %d-%d" % cspan] + (["- Card zone: %s" % zone] if zone else [])
-        printer("card    : %s = «%s» (characters %d-%d of the slice%s) - `krokai card` re-reads these words from the "
-                "slice and sets them beside the client's answer; krokai chose no value"
-                % (card, card_words, cspan[0], cspan[1], ", zone %s" % zone if zone else ""))
+        card_lines = (["- Card: %s" % card] + (["- Card person: %s" % cperson] if cperson else [])
+                      + ["- Card span: %d-%d" % cspan] + (["- Card zone: %s" % zone] if zone else []))
+        printer("card    : %s%s = «%s» (characters %d-%d of the slice%s) - `krokai card` re-reads these words from the "
+                "slice and sets them beside the %s answer; krokai chose no value"
+                % (card, " of %s" % cperson if cperson else "", card_words, cspan[0], cspan[1],
+                   ", zone %s" % zone if zone else "", "%s's" % cperson if cperson else "client's"))
     bank_path = cfg.abs(cfg["fact_bank"])
     try:
         with io.open(bank_path, encoding="utf-8") as fh:
@@ -910,6 +923,8 @@ def run_add(a, printer=print, cat=None):
             cmd += " --card-to-nth %d" % a.card_to_nth
         if getattr(a, "card_zone", None):
             cmd += " --card-zone %s" % a.card_zone
+        if cperson:
+            cmd += " --card-person %s" % cperson
     body = bank_body(bank_text, [entry_block(new, eid, rel, _sha(path), page_label, layer, cmd, sl,
                                              list(side_lines or ()) + cell_lines + role_lines + card_lines)])
     printer("entry   : %s -> %s" % (new, _rel(bank_path, cfg.root)))
@@ -926,7 +941,8 @@ def run_add(a, printer=print, cat=None):
     if card:
         from . import cardfields as CF
         got = back.get(new, {})
-        if got.get("card") != card or CF.span_of(got) != cspan or got["slice"][cspan[0]:cspan[1]] != card_words:
+        if got.get("card") != card or CF.span_of(got) != cspan or got["slice"][cspan[0]:cspan[1]] != card_words \
+                or got.get("card person") != cperson:
             printer("🔴 post-write re-read FAILED: %s's card binding does not read back as written - inspect %s."
                     % (new, bank_path))
             return 1

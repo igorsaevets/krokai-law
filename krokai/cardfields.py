@@ -45,6 +45,31 @@ WHAT = {f: w for f, _k, _g, w in FIELDS}
 ZONES = ("viz", "mrz")          # a passport's visual zone and its machine-readable zone - one document (K391b D7)
 _ENTRY = re.compile(r"^([a-z]+)-(\d{1,3})-([a-z]+)$")
 
+# THE PERSONS (K396c, design K396b D2): whose value an occurrence is - a closed vocabulary, like the fields. «client» is
+# the matter's own person; «spouse» the questionnaire's spouse items; «child-<n>» the n-th entry of its child block (n
+# 1-99, as the questionnaire numbers its entries). A key says only which block, bank line or form folder a value came
+# from: krokai never states who is a derivative, a «child» under the law or who files (D0). A concurrent EB filing puts
+# the spouse's and the children's names and dates of birth on their own I-485s AND on the principal's forms; with one
+# person per card the spouse's date of birth would have sat on the CLIENT's row (K396b2 check 6) - a pair across two
+# persons is impossible because the card groups by (person, field), never by the field alone.
+PERSONS = ("client", "spouse")  # one of each per matter
+NUMBERED = ("child",)           # one per questionnaire entry: child-1, child-2 ...
+_PERSON = re.compile(r"^(child)-([1-9]\d?)$")
+
+
+def parse_person(key):
+    """The person key «client», «spouse» or «child-<n>» (n 1-99, no leading zero), lower-cased - else None."""
+    s = (key or "").strip().lower()
+    return s if s in PERSONS or _PERSON.match(s) else None
+
+
+def person_order(key):
+    """client, spouse, child-1, child-2 ... - the order of the card's persons; an unknown key last."""
+    if key in PERSONS:
+        return (PERSONS.index(key), 0)
+    m = _PERSON.match(key or "")
+    return (len(PERSONS), int(m.group(2))) if m else (len(PERSONS) + 1, 0)
+
 
 def parse_id(card_id):
     """(base field, group, entry number) for a card id the registry knows - «name-family» -> ("name-family", None,

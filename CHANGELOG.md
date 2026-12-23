@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `krokai card` holds persons: the client, the spouse and each child entry of the questionnaire (`client`, `spouse`,
+  `child-<n>`). A concurrent EB filing hands USCIS an I-485 for the spouse and each child, and their names and dates of
+  birth stand on the principal's forms too; the questionnaire asked them, but no family answer reached the card - and
+  one that did would have sat on the client's own row. The intake kit's family items now name their person, `facts add
+  ... --card --card-person <key>` writes «Card person: <key>» (no line = the client), and a pair is made only inside
+  one person. With several persons the card prints one TO READ FIRST list across them inside its first 2 000
+  characters, then a section per person, `--person <key>` one of them, and `--json` is schema 2 («persons», «person» on
+  every occurrence and field row); a matter with only the client prints and serialises as before. `close` / `next`
+  step [15] counts « of N person(s)». krokai never states who files or who is a derivative.
+
 - `krokai petition index [--apply]` drafts the exhibit index USCIS's I-140 page asks for («identify these
   regulatory criteria in an index»), from the sections' evidence blocks: a heading per criterion - the category's own
   label and address, which `check-exhibits` maps back for every criterion of every category (a heading «<criterion id>
@@ -47,6 +57,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   absent (EB-1A / EB-1B, in USCIS's words), not compared, exhibits the index leaves out of a criterion its sections
   declare them under (five named), lines to read, or nothing differs; no line when step [17] prints none. How the files
   travel to an online upload (step [18]) is never on the page. No exit code, result.json key or REPORT.md line moves.
+
+### Fixed
+
+- `krokai card` printed «NOTHING COMPARED: each field holds one occurrence» - and step [15] «each holds one
+  occurrence» - when a field held two occurrences set side by side (another script, a date krokai does not read); both
+  now say how many fields stand side by side.
 
 ## [0.36.0] - 2026-12-23
 

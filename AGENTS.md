@@ -251,7 +251,7 @@ requests make [--category <id>]
                            Under a line whose files belong to support letters: «of these
                            N files, n are registered support statements (krokai letters)»,
                            and how many belong to letters nobody registered - never a state
-card [--json] [--field <id>] [--forms <dir>]
+card [--json] [--field <id>] [--forms <dir>] [--person <key>]
                            --forms sets a filled form's boxes beside them through krokai's
                            map of that form AND edition (I-140 06/07/24: Part 3's name and
                            date of birth); no map -> «not compared», exit 4.
@@ -264,7 +264,14 @@ card [--json] [--field <id>] [--forms <dir>]
                            differs, cross-script ...). krokai chooses no value; never edit a
                            source or an answer to make a line go - slice a document or ask
                            the client. A difference never moves the exit; 1 = a binding to
-                           fix, 2 = nothing to compare
+                           fix, 2 = nothing to compare.
+                           Persons: client, spouse, child-<n> (the questionnaire's child
+                           entry n) - the kit's family answers name theirs; a slice names
+                           its own with `facts add ... --card-person <key>` (none = the
+                           client). A pair is made only inside one person; with several:
+                           TO READ FIRST across them first, a section each, --json schema
+                           2, `--person <key>` one person. Never who files or who is a
+                           derivative
 letters [add|exclude|include|tie|show|link] <id>
                            the support-letters register (.krokai/letters.jsonl): what a
                            PERSON states about each letter - `add <id> --kind <kind>`
