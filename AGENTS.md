@@ -398,6 +398,19 @@ petition map [--category <id>] [--json]
                            it ran. --category maps another category from the same facts;
                            a letter's fact carries the letters register's note in its
                            cell (`--json`: «register»)
+petition index [--apply]   a DRAFT exhibit index from the sections' evidence blocks, only
+                           where no filed document (tier A) holds an exhibit list: one
+                           heading per criterion - the category's label and address, read
+                           back by `check-exhibits` - and one row «- Exhibit A-1 -
+                           (pending)» per exhibit the blocks declare, in the workspace
+                           folder («<category>-exhibit-index.md»). krokai writes no
+                           description and never rewrites the file: beside a list row or
+                           over a file -> exit 1, nothing written; a filed document it
+                           cannot read -> exit 3. The leads (an exhibit a block argues
+                           under two criteria, ids on disk no block declares) stay on the
+                           console. Until a person writes each description,
+                           `check-exhibits`, step [17] and SIGNER.md name the rows still
+                           «(pending)» - never «nothing differs». Dry-run; --apply
 petition confirm <section> a section's summary says what it argues now, bound to its
                            text and its summary (--from: a holistic section written
                            from others; status names either once it changes, and the

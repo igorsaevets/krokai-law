@@ -29472,8 +29472,8 @@ IMPORT_LAYERS = (
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "aao_index", "card", "cli", "criteria", "criteria_map", "exhibit_index", "matter",
-                  "protocol", "questionnaire", "request_list", "run")),
+    ("commands", ("__main__", "aao_index", "card", "cli", "criteria", "criteria_map", "exhibit_index", "index_draft",
+                  "matter", "protocol", "questionnaire", "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -35289,6 +35289,254 @@ def suite_k394e2_map_ids_signer(tmp):
        and all(v.startswith("* the exhibit index (`krokai close` step [17]): ") for v in g.values())
        and not any(SL._STOP_RX.search(v.lower()) or banned.search(v) or _re.search(r"(?i)attorney|\bOK\b|🟡|🔴", v)
                    for v in g.values()), str(g)[:300])
+
+
+def suite_k394f_index_draft(tmp):
+    """K394f2 (2026-12-23, design K394f F1-F10 - D19 of K394b): `krokai petition index` drafts an exhibit index from the
+    sections' evidence blocks - one heading per criterion, the category's label and address (D19's «<id> - <address>»
+    mapped back to nothing for 7 of the 60 criteria), one row per declared exhibit reading (pending) - only where no
+    tier-A list row stands, never over a file, never a lead into the file. A fresh draft agrees with the blocks by
+    construction, so step [17] and the signer's page read «nothing differs» over it: `reconcile` counts the rows still
+    (pending) and the comparison names them as a line to read. Every fixture is invented."""
+    import ast
+    import contextlib
+    import hashlib
+    import json
+    import re as _re
+    import zipfile
+    from krokai import criteria as CR
+    from krokai import exhibit_check as XC
+    from krokai import exhibit_index as XI
+    from krokai import index_draft as ID
+    from krokai import petitions as PT
+    from krokai import sentinel as SN
+    from krokai import signer as SG
+    from krokai import slots as SL
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+    from krokai.evidence import companions, recorded_ids
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. A record "
+            "of a prize given for excellence in the field counts toward the first part of the test.\n")
+    q1 = "A record of a prize given for excellence in the field counts toward the first part of the test"
+    doc = "eb1a-exhibit-index.md"
+
+    def run0(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def run(m, argv):
+        return run0(argv + ["--dir", m])
+
+    def w(m, rel, text):
+        p = os.path.join(m, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def matter(name, choose):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        rcs = [run0(["init", m, "--no-claude-md"])[0]]
+        w(m, "law/probe-rule.txt", rule)
+        rcs.append(run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                           "https://example.org/probe-rule", "--apply"])[0])
+        w(m, "case/letter.md", "# Letter\n\nThe rule counts it: \"%s\" (Probe Rule, Section 1).\n" % q1)
+        for rel in ("A-1 prize.txt", "A-2 jury.txt", "B-1 invitation.txt", "B-2 record.txt", "E-1 passport.txt"):
+            w(m, "exhibits/client-documents/" + rel, "An invented record of %s, made for a probe of the draft exhibit "
+                                                     "index.\n" % rel.split(" ")[0])
+        rcs.append(run(m, ["evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--apply"])[0])
+        rcs.append(run(m, ["petition", "init", "eb1a"])[0])
+        for crit, ids in choose:
+            rcs.append(run(m, ["petition", "choose", crit, "--evidence"] + list(ids))[0])
+        return m, rcs, os.path.join(m, "case", "petition", doc)
+
+    def tree(m):
+        got = {}
+        for dp, _dn, fns in os.walk(m):
+            for fn in fns:
+                p = os.path.join(dp, fn)
+                with open(p, "rb") as fh:
+                    got[os.path.relpath(p, m).replace(os.sep, "/")] = hashlib.sha256(fh.read()).hexdigest()
+        return got
+
+    def signer_page(m):
+        lc = json.load(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8"))
+        p = os.path.join(m, os.path.dirname(lc.get("result") or "x/x"), SG.FILE)
+        return io.open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+
+    def ixline(pg):
+        i = pg.find(SG.HEADS[2])
+        j = pg.find("\n## ", i + 1) if i >= 0 else -1
+        return [ln for ln in (pg[i:j if j > 0 else len(pg)] if i >= 0 else "").splitlines()
+                if ln.startswith("* the exhibit index (`krokai close` step [17]):")]
+
+    def recon(m, with_index=True):
+        cfg = load(m)
+        pet, exh = XI.matter_inputs(cfg)
+        seen = {}
+
+        def idx(ctx):
+            seen.update(ctx)
+            return XI.section(cfg, ctx)
+        return XC.reconcile(pet, exh or [], recorded=recorded_ids(cfg), derived=companions(cfg),
+                            index=idx if with_index else None), seen
+
+    CH = (("awards", ("A-1", "A-2")), ("judging", ("B-1",)), ("membership", ("B-2",)))
+    m, rcs, target = matter("k394f-a", CH)
+    if any(rcs):
+        ok("k394f fixture: init, intake, evidence add, petition init, three choose", False, repr(rcs))
+        return
+    # ---- P7: a dry run writes nothing
+    t0 = tree(m)
+    rc7, o7 = run(m, ["petition", "index"])
+    ok("k394f P7: a dry run - exit 0, the whole draft and the DRY RUN line on the console, the matter's files unchanged",
+       rc7 == 0 and "DRY RUN - nothing was written" in o7 and "- Exhibit A-1 - (pending)" in o7 and tree(m) == t0,
+       o7[-500:])
+    rcb, _ob = run(m, ["close", "--filing"])
+    # ---- P5: --apply writes the target and nothing else
+    rc5, o5 = run(m, ["petition", "index", "--apply"])
+    t1 = tree(m)
+    new = sorted(set(t1) - set(t0))
+    changed = sorted(k for k in t0 if t1.get(k) != t0[k])
+    ok("k394f P5: --apply writes exactly the workspace folder's «eb1a-exhibit-index.md» - no other file of the matter "
+       "is new or changed", rc5 == 0 and new == ["case/petition/" + doc] and changed == [],
+       "%r %r %r %s" % (rc5, new, changed, o5[-400:]))
+    text = io.open(target, encoding="utf-8").read() if os.path.isfile(target) else ""
+    # ---- P6: no lead in the file, no sentinel, no «<!-- krokai» opener; check-exhibits reads it; the module's words
+    leads = [ln[2:] for ln in o5.splitlines() if ln.startswith("* ")]
+    src = io.open(ID.__file__, encoding="utf-8").read()
+    tr = ast.parse(src)
+    docs = {id(nd.body[0].value) for nd in ast.walk(tr) if isinstance(nd, (ast.Module, ast.FunctionDef, ast.ClassDef))
+            and nd.body and isinstance(nd.body[0], ast.Expr) and isinstance(getattr(nd.body[0], "value", None),
+                                                                            ast.Constant)}
+    strs = [nd.value for nd in ast.walk(tr) if isinstance(nd, ast.Constant) and isinstance(nd.value, str)
+            and id(nd) not in docs]
+    hits = [s for s in strs if SL._STOP_RX.search(s.lower())]
+    rcx, ox = run(m, ["check-exhibits"])
+    ok("k394f P6: the draft holds no lead line (each «* …» --apply printed is absent from it), no tool-output sentinel "
+       "and no «<!-- krokai» opener; `check-exhibits` reads it; the module's own words hold no `slots.STOP_WORDS` word",
+       text.startswith(ID.TITLE + "\n") and len(leads) >= 2 and not any(ln in text for ln in leads)
+       and not any(s in text for s in SN.SENTINELS) and not _re.search(r"(?i)<!--\s*krokai", text)
+       and rcx == 0 and "CRITERION GROUPS — 3 of the list's 3 group(s)" in ox and hits == [] and len(strs) > 20,
+       "%r %r %s" % (hits, leads, text[:300]))
+    # ---- P1: check-exhibits' own data - each group maps to exactly its criterion, its ids the map's
+    res, ctx = recon(m)
+    mine = [g for g in (res.get("criterion_index") or {}).get("groups") or () if g["doc"] == doc]
+    rcm, mo = run(m, ["petition", "map", "--json"])
+    try:
+        R = {r["id"]: r for r in json.loads(mo[mo.find("{"):])["rows"]}
+    except (ValueError, KeyError, TypeError):
+        R = {}
+    want = {c: (R.get(c) or {}).get("exhibits_declared") for c in ("awards", "membership", "judging")}
+    ok("k394f P1: read back by the comparison `check-exhibits` runs - three groups in the category's order, each mapped "
+       "to exactly its criterion, its ids equal to `petition map --json`'s «exhibits_declared» for it",
+       rcm == 0 and [(g["criteria"], g["ids"]) for g in mine] == [(["awards"], want["awards"]),
+                                                                  (["membership"], want["membership"]),
+                                                                  (["judging"], want["judging"])]
+       and want["awards"] == ["A-1", "A-2"], "%r %r" % ([(g["criteria"], g["ids"]) for g in mine], want))
+    # ---- P13: the reconcile keys are additive
+    res0, _c0 = recon(m, with_index=False)
+    ok("k394f P13: `reconcile` returns «list_rows» (rows not read as introductions) and «on_disk» (id order) with or "
+       "without an index callable, passes «pending» in its ctx, and adds «criterion_index» only with one",
+       res.get("list_rows") == {doc: 4} and res.get("on_disk") == ["A-1", "A-2", "B-1", "B-2", "E-1"]
+       and ctx.get("pending") == {doc: 4} and res0.get("list_rows") == {doc: 4}
+       and res0.get("on_disk") == res.get("on_disk") and "criterion_index" not in res0,
+       "%r %r %r" % (res.get("list_rows"), res.get("on_disk"), ctx.get("pending")))
+    # ---- P10: [17] and the signer's page name the rows still (pending); written descriptions -> nothing differs
+    rca, oa = run(m, ["close", "--filing"])
+    run(m, ["check", "--filing"])
+    pg = signer_page(m)
+    pend = XI.WORDS["pending"] % (4, "`%s` 4" % doc)
+    filled = _re.sub(r"(?m)^(- Exhibit \S+ - )\(pending\)$", r"\1The record as filed", text)
+    io.open(target, "w", encoding="utf-8", newline="\n").write(filled)
+    rcy, oy = run(m, ["check-exhibits"])
+    rcd, od = run(m, ["close", "--filing"])
+    run(m, ["check", "--filing"])
+    pg2 = signer_page(m)
+    ok("k394f P10: after --apply step [17] reads «1 line(s) to read», `check-exhibits` names the 4 rows still "
+       "(pending) and SIGNER.md the g_read line - never «nothing differs»; the descriptions written, «nothing differs» "
+       "on both; `close --filing` exits the same before, after and with the descriptions",
+       (XI.WORDS["s_read"] % 1) in oa and pend in ox and ixline(pg) == [XI.WORDS["g_read"] % 1]
+       and (XI.WORDS["s_ok"] % 3) in od and pend not in oy and ixline(pg2) == [XI.WORDS["g_ok"] % 3]
+       and rcb == rca == rcd and rcy == 0, "%r %r %r | %s | %s" % (rcb, rca, rcd, ixline(pg), ixline(pg2)))
+    # ---- P8: the target exists -> exit 1, its bytes unchanged
+    b0 = open(target, "rb").read()
+    rc8, o8 = run(m, ["petition", "index", "--apply"])
+    ok("k394f P8: the target file exists - exit 1, nothing written, its bytes unchanged",
+       rc8 == 1 and open(target, "rb").read() == b0 and "already exists" in o8, o8[-300:])
+    # ---- P2: every category's every criterion - the heading maps back to exactly its own id
+    bad, n = [], 0
+    for cid in PT.available():
+        cat = PT.load(cid)
+        mp = XI.Mapper(cat)
+        for i, *_r in CR.ids(cat):
+            n += 1
+            h = ID.heading(cat, i)
+            if not h.startswith("## ") or mp(h[3:]) != {i}:
+                bad.append((cid, i, h))
+    ok("k394f P2: every criterion of every category - the heading the draft writes maps back to exactly its own id "
+       "(the eb1a one-time award, the NIW base and every final-merits included)", n >= 60 and bad == [], repr(bad)[:600])
+    # ---- P3: beside a person's own list with free-title groups
+    mb, rcs_b, tb_target = matter("k394f-b", CH)
+    w(mb, "case/index.md", "# Exhibit index\n\n## Identity\n\n- Exhibit E-1 - Passport page\n\n## The prize\n\n"
+                           "- Exhibit A-1 - Certificate\n- Exhibit A-2 - Jury letter\n")
+    tb = tree(mb)
+    rc3, o3 = run(mb, ["petition", "index", "--apply"])
+    ok("k394f P3: beside a person's own list whose groups name no criterion ([17] reads it «absent») - exit 1, nothing "
+       "written, the document and its rows named with `krokai check-exhibits`",
+       not any(rcs_b) and rc3 == 1 and tree(mb) == tb and "`index.md` 3 row(s)" in o3 and "krokai check-exhibits" in o3
+       and not os.path.exists(tb_target), o3[-500:])
+    # ---- P4: a letter whose only rows are introductions
+    mc, rcs_c, tc_target = matter("k394f-c", CH)
+    pa = ("The prize given to the engineer is recorded in a certificate the guild issued after its annual review of the "
+          "field, and the guild names the engineer in its own report of that year.")
+    pb = ("The jury that chose the engineer wrote a letter describing the review and the reasons it gave for the prize "
+          "in the year the engineer received it.")
+    w(mc, "case/letter.md", "# Letter\n\n## The prize\n\n%s\n**Exhibit A-1** – Prize certificate\n\n%s\n**Exhibit A-2** – "
+                            "Jury letter\n" % (pa, pb))
+    resc, _cc = recon(mc, with_index=False)
+    rc4, o4 = run(mc, ["petition", "index", "--apply"])
+    ok("k394f P4: a letter whose only list rows introduce their exhibit inside the argument - no index: the draft is "
+       "written", not any(rcs_c) and (resc.get("introductions") or {}).get("letter.md") == 2
+       and "letter.md" not in (resc.get("list_rows") or {}) and rc4 == 0 and os.path.isfile(tc_target),
+       "%r %r %s" % (resc.get("introductions"), resc.get("list_rows"), o4[-300:]))
+    # ---- P9: a filed document krokai cannot read
+    md, rcs_d, td_target = matter("k394f-d", CH)
+    with zipfile.ZipFile(os.path.join(md, "case", "cover.docx"), "w") as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/'
+                                          'package/2006/content-types"/>')
+        z.writestr("word/document.xml", '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/'
+                                        'wordprocessingml/2006/main"><w:body/></w:document>')
+    td = tree(md)
+    rc9, o9 = run(md, ["petition", "index", "--apply"])
+    ok("k394f P9: a filed document krokai cannot read (an empty .docx) - exit 3, nothing written, the file named",
+       not any(rcs_d) and rc9 == 3 and tree(md) == td and "cover.docx" in o9, o9[-500:])
+    # ---- P11: a block arguing two criteria
+    me, rcs_e, te_target = matter("k394f-e", (("awards", ("A-1",)), ("judging", ("B-1",))))
+    s1 = os.path.join(me, "case", "petition", "sections", "01-awards.md")
+    raw = io.open(s1, encoding="utf-8").read() if os.path.isfile(s1) else ""
+    io.open(s1, "w", encoding="utf-8", newline="\n").write(raw.replace("argues: awards", "argues: awards, judging", 1))
+    rc11, o11 = run(me, ["petition", "index", "--apply"])
+    t11 = io.open(te_target, encoding="utf-8").read() if os.path.isfile(te_target) else ""
+    aw, _s, ju = t11.partition("\n" + ID.heading(PT.load("eb1a"), "judging") + "\n")
+    ok("k394f P11: a block arguing two criteria - its exhibit stands under both headings, and the console names the "
+       "choice (lead L1), never the file", not any(rcs_e) and "argues: awards" in raw and rc11 == 0
+       and "- Exhibit A-1 - (pending)" in aw and "- Exhibit A-1 - (pending)" in ju and "- Exhibit B-1 - (pending)" in ju
+       and "`01-awards.md` argues awards and judging" in o11 and "argues awards and judging" not in t11,
+       "%s | %s" % (t11[-300:], o11[-400:]))
+    # ---- P12: nothing declared
+    mf, rcs_f, tf_target = matter("k394f-f", ())
+    tf = tree(mf)
+    rc12, o12 = run(mf, ["petition", "index", "--apply"])
+    ok("k394f P12: no block declares evidence - exit 2, nothing written, `krokai petition choose` named",
+       not any(rcs_f) and rc12 == 2 and tree(mf) == tf and "petition choose" in o12 and not os.path.exists(tf_target),
+       o12[-300:])
 
 
 def suite_k391c_client_card(tmp):
@@ -43113,6 +43361,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k394d_criterion_index(tmp)
         suite_k394e_upload_files(tmp)
         suite_k394e2_map_ids_signer(tmp)
+        suite_k394f_index_draft(tmp)
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)

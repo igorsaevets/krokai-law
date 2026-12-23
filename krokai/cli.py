@@ -1007,6 +1007,7 @@ def cmd_petition(a):
           "  krokai petition confirm <section> [--from <section> ...]   its summary says what it argues now\n"
           "  krokai petition status [<criterion>]             what is argued, where, on what, and what is missing\n"
           "  krokai petition map [--category <id>] [--json]   every criterion and prong: what the matter holds for each\n"
+          "  krokai petition index [--apply]                a draft exhibit index from the blocks, where none exists\n"
           "  krokai petition assemble                       join the sections into the letter, after its gates\n"
           "`krokai petition <command> -h` for each.")
     return 0
@@ -1041,6 +1042,14 @@ def cmd_petition_map(a):
     from .config import load
     from .criteria_map import run
     return run(load(a.dir), category=a.category, as_json=a.json)
+
+
+def cmd_petition_index(a):
+    # K394f2 (design K394f): a DRAFT exhibit index from the sections' evidence blocks - only where no tier-A list
+    # exists, never over a file, every description left to a person (krokai/index_draft.py)
+    from .config import load
+    from .index_draft import run
+    return run(load(a.dir), apply=a.apply)
 
 
 def cmd_petition_split(a):
@@ -3166,6 +3175,13 @@ def build_parser():
     q.add_argument("--json", action="store_true",
                    help="the whole map as JSON - its «schema» number and reference (`krokai agents --map-json`)")
     q.set_defaults(fn=cmd_petition_map)
+    q = bank_common(psub.add_parser(
+        "index", help="a DRAFT exhibit index from the sections' evidence blocks: one heading per criterion (its label "
+                      "and address), one row per declared exhibit reading (pending) - only where no filed document "
+                      "holds an exhibit list, never over a file, no description written; the leads on the console. "
+                      "Dry run unless --apply"))
+    q.add_argument("--apply", action="store_true", help="write <category>-exhibit-index.md in the workspace folder")
+    q.set_defaults(fn=cmd_petition_index)
 
     p = common(sub.add_parser(
         "coverage",

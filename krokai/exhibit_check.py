@@ -170,6 +170,12 @@ _ALONE_TAIL = " \t*_" + chr(92)
 # «CITED IN A SENTENCE, NOT IN THE EXHIBIT LIST». Measured on a copy of the matter: the lists that are a package's own
 # cover 76-100 % of its ids, the partial ones 1-8 %. The section keeps its count and says why it lists nothing.
 LIST_COVER_MIN = 0.5
+# 🔴 K394f2 (design K394f F8): a list row whose description still reads the draft's placeholder - a dash, a colon or a
+# pipe, then «(pending)», then only an optional pipe and spaces to the line's end. `krokai petition index` writes every
+# row so, and a fresh draft agrees with the sections' blocks BY CONSTRUCTION: measured on the draft, step [17] and the
+# signer's page would read «nothing differs» while no description was written yet (and K052's placeholder reader reads
+# «(pending)» as nothing). `reconcile` counts such rows per document; `exhibit_index.section` names them as a line to read.
+PENDING_ROW = re.compile(r"[\-‐-―−:|]\s*\(pending\)\s*\|?\s*$", re.I)
 
 
 def _spaced_desc(rest):
@@ -1013,6 +1019,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     listed, argued, aliases = {}, {}, {}
     introduced = {}                     # K350: document -> list rows that introduce their exhibit in the argument
     grouped = {}                        # K394d2: document -> `list_groups`, read only when an index callable is given
+    list_rows, pending = {}, {}         # K394f2: document -> list rows (introductions aside) / of them still «(pending)»
 
     def _take(fp, fn):
         nonlocal docs_read
@@ -1042,6 +1049,15 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         intro = introductions(text, active, (entries, list_lines))
         if index is not None and entries:
             grouped[fn] = list_groups(text, active, (entries, list_lines), intro)
+        # 🔴 K394f2 (design K394f F3 / F8): the rows that read as an index - `petition index` drafts none beside them, a
+        # free-title list included ([17] reads such a list «absent») - and those whose description is still «(pending)»
+        rows_n = {n for n, _e, _a in entries if n not in intro}
+        if rows_n:
+            list_rows[fn] = len(rows_n)
+            lns = text.splitlines()
+            wait = sum(1 for n in rows_n if 0 < n <= len(lns) and PENDING_ROW.search(lns[n - 1]))
+            if wait:
+                pending[fn] = wait
         # 🔴 K045d: an id the list names is a reference too - a cell «Y69» under a column headed «Exhibit» is read by
         # the list alone (the header is its context word), and its file was «listed» and «not cited» at once
         refs = {eid for eid, _m in found} | range_ids(text, active) | {e for _n, e, _a in entries}
@@ -1283,7 +1299,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         # K394d2: the list's groups against the petition's sections - lines only where a group names a criterion
         if index is not None:
             got = index({"groups": grouped, "series": active, "aliases": aliases, "on_disk": set(on_disk),
-                         "cover": cover, "partial": partial})
+                         "cover": cover, "partial": partial, "pending": dict(sorted(pending.items()))})
             if got:
                 for ln in got[0]:
                     say(ln)
@@ -1596,6 +1612,8 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         "cited_not_listed": cited_not_listed,
         "file_not_listed": file_not_listed,
         "list_partial": partial,                 # K045e: the list names under LIST_COVER_MIN of the ids on disk
+        "list_rows": dict(sorted(list_rows.items())),   # K394f2: document -> list rows not read as introductions
+        "on_disk": sorted(on_disk, key=_idkey),         # K394f2: the exhibit ids the folders' files carry
     }
     if index is not None:
         res["criterion_index"] = crit_index      # K394d2: what the index callable returned (None: no list)

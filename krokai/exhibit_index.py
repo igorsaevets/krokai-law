@@ -68,6 +68,8 @@ WORDS = {
     "not_argued": "* %s: the list groups %d exhibit(s) under %s; `krokai decide` recorded %s as not argued "
                   "(register line %d)",
     "fact": "* %s (declared in %s): the fact bank names no exhibit for it - not compared",
+    # K394f2 (design K394f F8): a draft agrees with the blocks by construction - its unwritten rows are a line to read
+    "pending": "* %d list row(s) still read «(pending)» (%s) - a person writes each description; krokai writes none",
     "s_absent": "[17] exhibit index: absent - no tier-A exhibit list has a group krokai maps to an %s criterion; "
                 "USCIS's I-140 page asks «%s» (page of %s, read %s)  🟡",
     "s_groups": "      the list in `%s` has %d group(s), none names a criterion by its address, id or label - "
@@ -360,6 +362,10 @@ def section(cfg, ctx, cid=None, cat=None):
     data["certain"] = reds
     data["certain_lines"] = [line(x) for x in reds]
     data["read_lines"] = [line(x) for x in yellows] + per + fact_lines
+    waiting = ctx.get("pending") or {}
+    if waiting:                         # K394f2: never «nothing differs» while a row's description is unwritten
+        data["read_lines"].append(WORDS["pending"] % (sum(waiting.values()), ", ".join(
+            "`%s` %d" % kv for kv in sorted(waiting.items()))))
     L.append(WORDS["persons"])
     L.append("")
     if reds:

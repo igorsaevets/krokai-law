@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `krokai petition index [--apply]` drafts the exhibit index USCIS's I-140 page asks for («identify these
+  regulatory criteria in an index»), from the sections' evidence blocks: a heading per criterion - the category's own
+  label and address, which `check-exhibits` maps back for every criterion of every category (a heading «<criterion id>
+  - <address>» maps several to none) - and a row «- Exhibit A-1 - (pending)» per declared exhibit. Written
+  only where no filed document holds an exhibit list (a person's own index with free-title groups included), never
+  over a file, no description ever; the leads stay on the console. `check-exhibits`, step [17] and SIGNER.md name the
+  rows still «(pending)»: a fresh draft agrees with the blocks by construction and read «nothing differs».
 - `check-exhibits` names the exhibit files an online filing's upload asks otherwise of, in a section «FOR AN ONLINE
   FILING»: a file over 12 000 000 bytes, and whether it is over 12 582 912 too (USCIS's tips page says «12MB» and not
   which megabyte), a file whose own first bytes are no PDF, JPG or JPEG (a TIFF: «for some forms»), an encrypted or
