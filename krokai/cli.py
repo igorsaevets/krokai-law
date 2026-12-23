@@ -2270,10 +2270,13 @@ def cmd_check_exhibits(a):
         forms = [forms]
     # K403: inside a matter, the exhibit ids its evidence record gives its files are read beside their names
     from .config import load
-    from .evidence import recorded_ids
+    from .evidence import recorded_ids, companions
     cfg = load(getattr(a, "dir", None), required=False)
+    # K394c2 (M3): the files its record derives from an original - a labelled copy, a translation, its certificate -
+    # are companions of that exhibit, not duplicates (`check`'s own exhibit pass needs only the ids: run._exhibit_refs)
     result = reconcile(petition, exhibits, form_dirs=forms, out=a.out,
-                       recorded=recorded_ids(cfg) if cfg is not None else None)
+                       recorded=recorded_ids(cfg) if cfg is not None else None,
+                       derived=companions(cfg) if cfg is not None else None)
     for line in result["report_lines"]:
         print(line)
     if result.get("refused"):

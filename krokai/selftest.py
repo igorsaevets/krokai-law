@@ -34376,6 +34376,196 @@ def suite_k403_exhibit_ids(tmp):
        [p for p, e in rec.items() if e == "A-1" and os.path.normcase(p) == os.path.normcase(moved)], repr(rec))
 
 
+def suite_k394c2_companions(tmp):
+    """K394c2 (2026-12-23, K394b D4 «M3»): `check-exhibits` reads the files the evidence record DERIVES from an
+    original - a labelled copy, a translation and its certificate, an archive's members, any kind - as companions of
+    that exhibit, never as a second version of it or as a file without an id. K394's probe (a synthetic EB-1A matter:
+    seven exhibits, `labels add` copies of all seven, a translation and its certificate) read 7 of 7 ids «DUPLICATE»
+    and the certificate «without an id». No derive line: every section reads as before. Every fixture is invented."""
+    import json
+    import shutil
+    import subprocess as _sp
+    from krokai import evidence as EV
+    from krokai import exhibit_check as XC
+    from krokai.config import load
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text):
+        p = os.path.join(m, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def part(out, head):
+        i = out.find(head)
+        j = out.find("\n## ", i + 1) if i >= 0 else -1
+        return out[i:j if j > 0 else len(out)] if i >= 0 else ""
+
+    def derive(m, rel, of_rel, kind, **extra):
+        """A derive line written by hand (the shape `evidence derive` writes), appended to the matter's record."""
+        p, o = os.path.join(m, *rel.split("/")), os.path.join(m, *of_rel.split("/"))
+        ev = dict({"event": "derive", "path": rel, "sha256": EV.sha256_file(p), "size": os.path.getsize(p),
+                   "kind": kind, "of": EV.sha256_file(o), "of_path": of_rel}, **extra)
+        with io.open(os.path.join(m, ".krokai", "evidence.jsonl"), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(ev) + "\n")
+
+    def rec(m):
+        cfg = load(m)
+        return XC.reconcile([os.path.join(m, "case", "letter.md")], [os.path.join(m, "exhibits")],
+                            recorded=EV.recorded_ids(cfg), derived=EV.companions(cfg))
+
+    def rep(r):
+        return "\n".join(r["report_lines"]).replace(chr(92), "/")
+
+    # ---- (1) a matter through the CLI: three exhibits, a labelled copy of each, a translation and its certificate
+    m = os.path.join(tmp, "k394c2-m")
+    rc, out = run("init", m)
+    if rc != 0:
+        ok("k394c2 fixture: init", False, out[-1500:])
+        return
+    a1, a2 = "exhibits/client-documents/A-1 award.txt", "exhibits/third-party/A-2 jury letter.txt"
+    scan, orphan = "exhibits/client-documents/scan-0001.txt", "exhibits/client-documents/notes.txt"
+    w(m, a1, "The Example Prize was given in 2021 to one engineer chosen by a jury of twelve.\n")
+    w(m, a2, "The jury of the Example Prize reads every entry twice before it votes.\n")
+    w(m, scan, "Diploma of a master of engineering, an invented sample.\n")
+    w(m, orphan, "Notes no section cites.\n")
+    w(m, "case/letter.md", "The prize (Exhibit A-1), the jury letter (Exhibit A-2) and the diploma (Exhibit E-1).\n")
+    rc, out = run("evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--apply", "--dir", m)
+    rc2, out2 = run("evidence", "add", os.path.join(m, scan), "--exhibit", "E-1", "--apply", "--dir", m)
+    lab = {}
+    for rel in (a1, a2, scan):
+        lab[rel] = "exhibits/labelled/" + rel.rsplit("/", 1)[1]
+        w(m, lab[rel], io.open(os.path.join(m, *rel.split("/")), encoding="utf-8").read() + "Exhibit label.\n")
+    tr, cert = "exhibits/translations/scan-0001-en.txt", "exhibits/translations/scan-0001-certificate.txt"
+    w(m, tr, "Diploma of a master of engineering (translation of the invented sample).\n")
+    w(m, cert, "I certify that I am competent to translate from Russian into English (an invented certificate).\n")
+    outs = []
+    for rel in (a1, a2, scan):
+        outs.append(run("evidence", "derive", os.path.join(m, lab[rel]), "--from", os.path.join(m, rel), "--kind",
+                        "label", "--apply", "--dir", m))
+    outs.append(run("evidence", "derive", os.path.join(m, tr), "--from", os.path.join(m, scan), "--kind", "translation",
+                    "--language", "ru", "--certificate", os.path.join(m, cert), "--apply", "--dir", m))
+    ok("k394c2 fixture: four files taken in, an id given, three labelled copies and a translation derived",
+       rc == 0 and rc2 == 0 and all(c == 0 for c, _o in outs), out[-600:] + out2[-400:] + repr(outs)[-900:])
+    rc, out = run("check-exhibits", "--dir", m)
+    dup, noid = part(out, "## DUPLICATE"), part(out, "## FILES WITHOUT RECOGNIZED EXHIBIT ID")
+    ok("k394c2 check-exhibits: an original beside the files its record derives is ONE exhibit - DUPLICATE 0, the exit "
+       "as before (0: every cited id has a file)",
+       rc == 0 and "## DUPLICATE: one ID, multiple files without part suffix (_1, _2) — 0" in out
+       and "3 exhibit(s) hold files the evidence record derives from an original" in dup, out[-3000:])
+    ok("k394c2 check-exhibits: each companion is named under its exhibit with the record's kind and paths - the "
+       "labelled copy, the translation and its certificate",
+       "* **A-1** — of `%s`: label `%s`" % (a1, lab[a1]) in dup
+       and "* **E-1** — of `%s`: label `%s` · translation `%s`, its certificate `%s`" % (scan, lab[scan], tr, cert)
+       in dup, dup)
+    ok("k394c2 check-exhibits: the certificate leaves FILES WITHOUT RECOGNIZED EXHIBIT ID; a file the record does not "
+       "derive stays there",
+       "## FILES WITHOUT RECOGNIZED EXHIBIT ID — 1" in out and "`notes.txt`" in noid and "certificate" not in noid, noid)
+
+    # ---- (2) the same matter in-process: the result dict, the readers that must not change, the old reading
+    r = rec(m)
+    cfg = load(m)
+    ids = {EV.rel(p, m): e for p, e in EV.recorded_ids(cfg).items()}
+    ok("k394c2 recorded_ids (the K403 join every other reader uses) is unchanged: the original's recorded id, and the "
+       "files derived from it inherit it - a companion keeps answering for its exhibit",
+       ids == {scan: "E-1", lab[scan]: "E-1", tr: "E-1"}, repr(ids))
+    rows = r.get("companions", {}).get("E-1") or []
+    ok("k394c2 reconcile: «companions» names each derived file with its kind, its original and the certificate",
+       sorted((x["kind"], x["path"], x["of"], x["certificate"]) for x in rows)
+       == [("label", lab[scan], scan, ""), ("translation", tr, scan, cert)] and not r["duplicates"], repr(rows))
+    old = XC.reconcile([os.path.join(m, "case", "letter.md")], [os.path.join(m, "exhibits")],
+                       recorded=EV.recorded_ids(cfg))
+    ok("k394c2 reconcile without the record's derive map (`check`'s own exhibit pass) reads as before M3: three "
+       "duplicates, the certificate without an id",
+       sorted(old["duplicates"]) == ["A-1", "A-2", "E-1"] and old.get("companions") == {}
+       and any(k == "NO-ID" and p.endswith("scan-0001-certificate.txt") for k, p in old["problems"]),
+       repr((sorted(old["duplicates"]), old["problems"])))
+    bare = os.path.join(tmp, "k394c2-bare")
+    shutil.copytree(m, bare)
+    io.open(os.path.join(bare, ".krokai", "evidence.jsonl"), "w", encoding="utf-8", newline="\n").write(
+        json.dumps(EV.HEADER) + "\n")
+    rb = rec(bare)
+    rn = XC.reconcile([os.path.join(bare, "case", "letter.md")], [os.path.join(bare, "exhibits")])
+    ok("k394c2 a record with no derive line: companions are empty maps and every line reads as with no record at all",
+       EV.companions(load(bare)) == {"derived": {}, "certificates": {}, "inside": {}, "shown": {}}
+       and rb["report_lines"] == rn["report_lines"] and rb["duplicates"] == rn["duplicates"], rep(rb)[-1500:])
+
+    # ---- (3) the rules at the edge, each on its own copy of the matter
+    def copy(name):
+        d = os.path.join(tmp, "k394c2-" + name)
+        shutil.copytree(m, d)
+        return d
+    two = copy("two-labels")
+    w(two, "exhibits/labelled-2/A-1 award.txt", "The Example Prize ... a second labelled copy.\n")
+    derive(two, "exhibits/labelled-2/A-1 award.txt", a1, "label")
+    r2 = rec(two)
+    ok("k394c2 two labelled copies of ONE original are still two versions: DUPLICATE, named as such",
+       sorted(r2["duplicates"]) == ["A-1"] and len(r2["duplicates"]["A-1"]) == 3
+       and "* **A-1** — the evidence record derives 2 «label» files from one original" in rep(r2),
+       repr(r2["duplicates"]) + part(rep(r2), "## DUPLICATE"))
+    oth = copy("other")
+    w(oth, "exhibits/smaller/A-2 jury letter.txt", "A smaller copy of the jury letter.\n")
+    derive(oth, "exhibits/smaller/A-2 jury letter.txt", a2, "other")
+    r3 = rec(oth)
+    ok("k394c2 a derive of kind «other» (or excerpt - K394b D5 (iii): the smaller copy of a file over the upload "
+       "limit) is a companion, not a duplicate",
+       not r3["duplicates"] and "other `exhibits/smaller/A-2 jury letter.txt`" in rep(r3), part(rep(r3), "## DUPLICATE"))
+    zp = copy("unpacked")
+    w(zp, "exhibits/third-party/wage tables.zip", "an invented archive's bytes\n")
+    with io.open(os.path.join(zp, ".krokai", "evidence.jsonl"), "a", encoding="utf-8", newline="\n") as fh:
+        z = os.path.join(zp, "exhibits", "third-party", "wage tables.zip")
+        fh.write(json.dumps({"event": "add", "path": "exhibits/third-party/wage tables.zip", "sha256": EV.sha256_file(z),
+                             "size": os.path.getsize(z), "origin": "third-party", "exhibit": "H-1"}) + "\n")
+    for nm in ("table-a.txt", "table-b.txt"):
+        w(zp, "exhibits/third-party/" + nm, "An invented wage table %s.\n" % nm)
+        derive(zp, "exhibits/third-party/" + nm, "exhibits/third-party/wage tables.zip", EV.UNPACKED, member=nm,
+               member_check=EV.SAME)
+    r4 = rec(zp)
+    ok("k394c2 an archive's members (kind unpacked) are different files, never two versions: no DUPLICATE for H-1",
+       "H-1" not in r4["duplicates"] and len(r4["companions"].get("H-1") or []) == 2, part(rep(r4), "## DUPLICATE"))
+    oc = copy("cert-other-id")
+    w(oc, "exhibits/translations/A-2 jury letter EN.txt", "The jury letter in English (an invented translation).\n")
+    w(oc, "exhibits/translations/G-2 certification.txt", "An invented certificate, filed under another id.\n")
+    derive(oc, "exhibits/translations/A-2 jury letter EN.txt", a2, "translation", language="ru",
+           certificate="exhibits/translations/G-2 certification.txt",
+           certificate_sha256=EV.sha256_file(os.path.join(oc, "exhibits", "translations", "G-2 certification.txt")))
+    r5 = rec(oc)
+    ok("k394c2 a certificate whose name reads ANOTHER id stays under that id and is named - never moved",
+       r5["companion_conflicts"] == [{"path": "exhibits/translations/G-2 certification.txt",
+                                      "of": "exhibits/translations/A-2 jury letter EN.txt", "exhibit": "A-2",
+                                      "name": "G-2"}]
+       and "G-2" in r5["file_no_cite"] and "its name reads exhibit G-2, so it is counted there" in rep(r5),
+       repr(r5["companion_conflicts"]) + part(rep(r5), "## DUPLICATE"))
+    cx = copy("cross")
+    w(cx, "exhibits/translations/E-1 diploma EN.txt", "An older translation nobody recorded (invented).\n")
+    r6 = rec(cx)
+    ok("k394c2 a recorded translation beside a file only its NAME calls a translation is still two versions",
+       "E-1" in r6["duplicates"] and "a translation the evidence record derives, beside a file only its name calls a "
+       "translation" in rep(r6), part(rep(r6), "## DUPLICATE"))
+    ins = copy("cert-inside")
+    w(ins, "exhibits/translations/A-1 award EN.txt", "The Example Prize in English; page 2: the translator's statement.\n")
+    derive(ins, "exhibits/translations/A-1 award EN.txt", a1, "translation", language="ru",
+           certificate="exhibits/translations/A-1 award EN.txt", certificate_pages="2",
+           certificate_sha256=EV.sha256_file(os.path.join(ins, "exhibits", "translations", "A-1 award EN.txt")))
+    r8 = rec(ins)
+    ok("k394c2 a certificate inside the translation (its pages, K378c) is named on that translation's line",
+       not r8["duplicates"] and "translation `exhibits/translations/A-1 award EN.txt`, its certificate on pages 2 of it"
+       in rep(r8), part(rep(r8), "## DUPLICATE"))
+    mv = copy("moved")
+    os.makedirs(os.path.join(mv, "exhibits", "labelled", "moved"))
+    os.rename(os.path.join(mv, *lab[scan].split("/")), os.path.join(mv, "exhibits", "labelled", "moved", "scan-0001.txt"))
+    r7 = rec(mv)
+    ok("k394c2 a labelled copy moved with no `move` line: found by its bytes, as its recorded id is - still a companion",
+       not r7["duplicates"] and "label `exhibits/labelled/moved/scan-0001.txt`" in rep(r7), part(rep(r7), "## DUPLICATE"))
+
+
 def suite_k391c_client_card(tmp):
     """K391c (2026-12-17): the client data card - each field of the client's data with every occurrence the matter
     holds (the questionnaire's answers, the facts bound with `facts add --card`), side by side, each pair's relation
@@ -42194,6 +42384,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k411_request_rows(tmp)
         suite_k392_text_twins(tmp)
         suite_k403_exhibit_ids(tmp)
+        suite_k394c2_companions(tmp)
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)

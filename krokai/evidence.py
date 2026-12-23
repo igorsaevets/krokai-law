@@ -57,7 +57,7 @@ from .walker import walk_error
 
 __all__ = ["MANIFEST", "LAYERS", "ORIGINS", "KINDS", "make_layers", "start", "read", "fold", "scan", "add", "derive",
            "delete", "status", "console_lines", "report_md", "sha256_file", "record_labelled", "list_files",
-           "PROVENANCE", "provenance_codes", "ORIGIN_WORDS", "exhibit_ids", "recorded_ids", "UNPACKED", "SAME",
+           "PROVENANCE", "provenance_codes", "ORIGIN_WORDS", "exhibit_ids", "recorded_ids", "companions", "UNPACKED", "SAME",
            "archive_member", "unpacked_note"]
 
 MANIFEST = os.path.join(".krokai", "evidence.jsonl")
@@ -352,27 +352,99 @@ def recorded_ids(cfg):
     ids = exhibit_ids(live)
     if not ids:
         return {}
+    where = _where(cfg, live, list(ids))
+    return {where[k]: ids[k] for k in where}
+
+
+def _where(cfg, live, keys):
+    """{key: absolute path} for the record's entries `keys` (`fold`'s live keys, in that order): the recorded path when
+    a file stands there, else - moved with no `move` line yet - the first file under the exhibits folders with the
+    entry's bytes that the record does not hold and no earlier key took. An entry found nowhere is left out. One rule
+    for `recorded_ids` (K403) and `companions` (K394c2): an exhibit's id and its companions follow the same file."""
+    root = cfg.root
     out, gone = {}, []
-    for k, eid in ids.items():
+    for k in keys:
         p = absp(live[k]["path"], root)
         if os.path.isfile(p):
-            out[p] = eid
+            out[k] = p
         else:
-            gone.append((live[k], eid))
+            gone.append(k)
     if gone:
         dirs = [cfg.abs(d) for d in cfg["exhibits"] or ()]
         free = [p for p in list_files(dirs, tuple(cfg.get("skip_dirs") or ()))
                 if os.path.normcase(os.path.abspath(p)) not in live]
-        for e, eid in gone:
+        for k in gone:
+            e = live[k]
             for p in free:
                 try:
                     same = os.path.getsize(p) == e.get("size") and sha256_file(p) == e["sha256"]
                 except OSError:
                     continue
                 if same:
-                    out[os.path.abspath(p)] = eid
+                    out[k] = os.path.abspath(p)
                     free.remove(p)
                     break
+    return out
+
+
+def companions(cfg):
+    """🔴 K394c2 (K394b D4, «M3»): the files the evidence record DERIVES from a recorded file - a labelled copy, a
+    translation, an OCR copy, an excerpt, a file unpacked from an archive, a capture's filing copy: every `derive`
+    line, whatever its kind - and each translation's certificate file, where each stands now. `check-exhibits` reads
+    them as companions of their original's exhibit, never as a second version of it or as a file without an id: on
+    K394's probe (a synthetic EB-1A matter) it read 7 of 7 exhibit ids «DUPLICATE» - each original beside the copy
+    `labels add` had made and the record had linked - and the translator's certificate «without an id».
+    Returns {"derived": {absolute path: {"kind", "of" (the original's sha256), "parent" (its absolute path), "root"
+    (the first file up the chain that is no derived file), "group"}}, "certificates": {absolute path: the
+    translation's absolute path}, "inside": {translation's absolute path: its certificate pages («» - the whole
+    file)}, "shown": {absolute path: its spelling in the record, relative to the matter}}. «group» is the key under
+    which two derived files are two versions of one document - the same original, the same kind; «» for a file
+    unpacked from an archive: an archive's members are different files. A derive line whose original left the record
+    or is on disk nowhere is no companion - that file reads as before; a certificate is one only at its recorded
+    path. A matter with no record gives empty maps, so every record-less matter reads as before K394c2."""
+    out = {"derived": {}, "certificates": {}, "inside": {}, "shown": {}}
+    root = cfg.root
+    events, _bad = read(root)
+    if not events:
+        return out
+    live, _deleted, _probs = fold(events, root)
+    order = sorted(live, key=lambda k: live[k]["_first"])
+    parents = {live[k].get("of") for k in order if live[k]["event"] == "derive"}
+    if not parents:
+        return out
+    where = _where(cfg, live, [k for k in order if live[k]["event"] == "derive" or live[k]["sha256"] in parents])
+    by_sha = {}
+    for k in order:
+        if k in where:
+            by_sha.setdefault(live[k]["sha256"], k)              # the first located file of those bytes, line order
+
+    def shown(p):
+        out["shown"][p] = rel(p, root)
+        return p
+
+    for k in order:
+        e = live[k]
+        up = by_sha.get(e.get("of")) if e["event"] == "derive" and k in where else None
+        if up is None or up == k:
+            continue
+        top, seen = up, {k, up}
+        while live[top]["event"] == "derive":
+            nxt = by_sha.get(live[top].get("of"))
+            if nxt is None or nxt in seen:
+                break
+            top = nxt
+            seen.add(top)
+        kind = e.get("kind") or "other"
+        p = shown(where[k])
+        out["derived"][p] = {"kind": kind, "of": e.get("of"), "parent": shown(where[up]), "root": shown(where[top]),
+                             "group": "" if kind == UNPACKED else "%s %s" % (e.get("of"), kind)}
+        cert = e.get("certificate") if kind == "translation" else None
+        if cert:
+            cp = absp(cert, root)
+            if os.path.normcase(cp) == os.path.normcase(p):
+                out["inside"][p] = str(e.get("certificate_pages") or "")
+            elif os.path.isfile(cp):
+                out["certificates"][shown(cp)] = p
     return out
 
 

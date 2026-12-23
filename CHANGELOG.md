@@ -140,6 +140,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Changed
 
+- `check-exhibits` reads the files the evidence record derives from an original - a labelled copy (`labels add`
+  records one), a translation and its translator's certificate, an excerpt, an OCR copy, a file unpacked from an
+  archive, any `evidence derive --kind` - as companions of that exhibit: no longer «DUPLICATE», and a certificate is no
+  longer a file «without an id». A synthetic EB-1A matter (seven exhibits, a labelled copy of each, one translation)
+  read 7 of 7 ids «DUPLICATE» and the certificate «without an id»; it now reads DUPLICATE 0, and one block in the
+  DUPLICATE section names each exhibit's companions with the record's kind and paths. Still DUPLICATE: two originals
+  of one id, two derived files of one original and one kind (two labelled copies), a recorded translation beside a
+  file only its name calls a translation; an archive's members are different files. A certificate whose name reads
+  another id stays there and is named. A matter with no derive line reads exactly as before (two real packages
+  measured byte for byte); no exit code moved; `check` reads exhibit ids as before.
 - `petition status`, `petition map` and `close` [11] no longer call a section that holds only its krokai block
   «argued»: its row reads «declared in 02-judging.md - no text yet», and «criteria argued: N of M» counts the
   sections holding letter text, with the criteria declared in a section with none named beside it («· 2 more

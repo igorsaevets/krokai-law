@@ -712,9 +712,70 @@ def scan_form_dir(root):
     return files, problems
 
 
+def _companions(on_disk, problems, derived):
+    """🔴 K394c2 (K394b D4, «M3»): which files of each exhibit id the evidence record derives from an original - the
+    map `evidence.companions` builds, passed in by the caller: `evidence` imports this module, so this module never
+    imports `evidence` (E-1526, the K194 ratchet). Returns a dict:
+    rows {id: [{path, kind, of, root, certificate, certificate_pages}]} - each companion, in the record's spelling;
+    members {id: normcased paths} - out of the DUPLICATE grouping, which reads the rest as before;
+    groups {id: [(kind, [paths])]} - derived files of one original and one kind: two versions of one document;
+    translations {id: [paths]} - the record's translations, read beside a file only its NAME calls a translation;
+    drop - normcased paths of certificates that leave FILES WITHOUT RECOGNIZED EXHIBIT ID (each stands under its
+    translation's exhibit); elsewhere [(certificate, translation, the translation's id, the id the certificate's name
+    reads)] - a certificate named with another id stays where its name puts it, and is named."""
+    out = {"rows": {}, "members": {}, "groups": {}, "translations": {}, "drop": set(), "elsewhere": []}
+    if not derived or not derived.get("derived"):
+        return out
+
+    def nk(p):
+        return os.path.normcase(os.path.abspath(p))
+    ders = {nk(p): r for p, r in derived["derived"].items()}
+    shown = {nk(p): s for p, s in (derived.get("shown") or {}).items()}
+    inside = {nk(p): pg for p, pg in (derived.get("inside") or {}).items()}
+    idof, at = {}, {}
+    for eid, paths in on_disk.items():
+        for x in paths:
+            idof.setdefault(nk(x), eid)
+            at.setdefault(nk(x), x)
+    noid = {nk(p) for k, p in problems if k == "NO-ID"}
+    cert_of = {}
+    for c, t in sorted((nk(c), nk(t)) for c, t in (derived.get("certificates") or {}).items()):
+        teid = idof.get(t)
+        if teid is None or t not in ders:
+            continue                                   # its translation is read under no id here: as before
+        ceid = idof.get(c)
+        if ceid is None and c in noid:
+            out["drop"].add(c)
+        elif ceid == teid:
+            out["members"].setdefault(teid, set()).add(c)
+        else:
+            if ceid is not None:
+                out["elsewhere"].append((shown.get(c, at.get(c, c)), shown.get(t, at[t]), teid, ceid))
+            continue
+        cert_of[t] = shown.get(c, c)
+    groups = {}
+    for x, eid in sorted(idof.items()):
+        r = ders.get(x)
+        if r is None:
+            continue
+        out["members"].setdefault(eid, set()).add(x)
+        out["rows"].setdefault(eid, []).append({
+            "path": shown.get(x, at[x]), "kind": r["kind"], "of": shown.get(nk(r["parent"]), r["parent"]),
+            "root": shown.get(nk(r["root"]), r["root"]), "certificate": cert_of.get(x, ""),
+            "certificate_pages": inside.get(x)})
+        if r.get("group"):
+            groups.setdefault((eid, r["group"]), (r["kind"], []))[1].append(at[x])
+        if r["kind"] == "translation":
+            out["translations"].setdefault(eid, []).append(at[x])
+    for (eid, _g), (kind, paths) in sorted(groups.items()):
+        if len(paths) > 1:
+            out["groups"].setdefault(eid, []).append((kind, paths))
+    return out
+
+
 # ------------------------------------------------------------------------------- reconcile
 
-def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=None, recorded=None):
+def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=None, recorded=None, derived=None):
     """Cross-check petition references against exhibit/form directories.
 
     Args:
@@ -725,6 +786,10 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         out: optional path to write the report
         recorded: K403 - the exhibit ids the matter's evidence record gives its files (`evidence.recorded_ids`); the
             caller in a matter passes them, so a file named by a camera answers for its recorded id
+        derived: K394c2 - the files the evidence record derives from an original (`evidence.companions`); passed by
+            `check-exhibits` alone: a labelled copy, a translation and its certificate are companions of their
+            original's exhibit, out of DUPLICATE and of FILES WITHOUT RECOGNIZED EXHIBIT ID; without it (or with no
+            derive line) every section reads as before
 
     Returns:
         dict with keys: cited_no_file, file_no_cite, duplicates, matched,
@@ -907,6 +972,12 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             sum(len(v) for v in form_on_disk.values()), len(form_on_disk)))
         say("")
 
+    # --- K394c2 (M3): the files the evidence record derives from an original are its exhibit's companions ---
+    comp = _companions(on_disk, all_problems, derived)
+    if comp["drop"]:
+        all_problems = [(k, p) for k, p in all_problems
+                        if not (k == "NO-ID" and os.path.normcase(os.path.abspath(p)) in comp["drop"])]
+
     # --- K324: most exhibit files carry no id - said FIRST ---
     # 🔴 K324 (2026-12-14): on a real EB-1A package no file name carried an id this reader takes, and the report opened
     # with a «cited, no file - the class that costs a filing» line for every exhibit the petition cites; the cause stood
@@ -1061,15 +1132,63 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         got = name_id(b, active)
         return bool(TRANSLATION_RE.search(b[got[2].end():] if got else b))
 
-    def _dup(paths):
-        sides = ([x for x in paths if not _translated(x)], [x for x in paths if _translated(x)])
-        return any(len(s) > 1 and not all(_part_after_id(x) for x in s) for s in sides)
+    # 🔴 K394c2 (K394b D4, «M3»): a file the evidence record DERIVES from an original - a labelled copy, a
+    # translation, its certificate - is a companion of the exhibit, never a second version of it: K394's probe read 7
+    # of 7 ids «DUPLICATE», each original beside the copy `labels add` had made and the record had linked. The name
+    # rule below reads the REST as before; two derived files of one original and one kind are still two versions, and
+    # so is a recorded translation beside a file only its name calls a translation. No record: the rest is every file.
+    def _nk(x):
+        return os.path.normcase(os.path.abspath(x))
 
-    duplicates = {k: v for k, v in on_disk.items() if len(v) > 1 and _dup(v)}
-    pairs = sorted((k for k, v in on_disk.items() if len(v) > 1 and k not in duplicates and
-                    any(_translated(x) for x in v) and not all(_translated(x) for x in v)), key=_idkey)
+    def _rest(k, paths):
+        mem = comp["members"].get(k, ())
+        return [x for x in paths if _nk(x) not in mem]
+
+    def _sides(k, paths):
+        rest = _rest(k, paths)
+        right = [x for x in rest if _translated(x)]
+        sides = [[x for x in rest if not _translated(x)], right] + [g for _kd, g in comp["groups"].get(k, ())]
+        if right and comp["translations"].get(k):
+            sides.append(right + comp["translations"][k])
+        return [s for s in sides if len(s) > 1 and not all(_part_after_id(x) for x in s)]
+
+    duplicates = {}
+    for k, v in on_disk.items():
+        hit = _sides(k, v) if len(v) > 1 else []
+        if hit:
+            mine = {_nk(x) for s in hit for x in s}
+            mem = comp["members"].get(k, ())
+            duplicates[k] = [x for x in v if _nk(x) not in mem or _nk(x) in mine]
+    pairs = sorted((k for k, v in on_disk.items() if k not in duplicates and len(_rest(k, v)) > 1 and
+                    any(_translated(x) for x in _rest(k, v)) and not all(_translated(x) for x in _rest(k, v))),
+                   key=_idkey)
     say("## DUPLICATE: one ID, multiple files without part suffix (_1, _2) — %d" % len(duplicates))
     say("")
+    if comp["rows"]:
+        say("%d exhibit(s) hold files the evidence record derives from an original (`krokai evidence derive`: a "
+            "labelled copy, a translation and its certificate, an excerpt ...) - companions of that original, one "
+            "exhibit, not counted here:" % len(comp["rows"]))
+        for k in sorted(comp["rows"], key=_idkey):
+            rows = comp["rows"][k]
+            parts = []
+            for top in sorted({r["root"] for r in rows}):
+                bits = []
+                for r in sorted((r for r in rows if r["root"] == top), key=lambda r: r["path"]):
+                    s = "%s `%s`" % (r["kind"], r["path"])
+                    if r["of"] != top:
+                        s += " (of `%s`)" % r["of"]
+                    if r["certificate"]:
+                        s += ", its certificate `%s`" % r["certificate"]
+                    elif r["certificate_pages"] is not None:
+                        s += ", its certificate %s" % ("on pages %s of it" % r["certificate_pages"]
+                                                       if r["certificate_pages"] else "inside it")
+                    bits.append(s)
+                parts.append("of `%s`: %s" % (top, " · ".join(bits)))
+            say("* **%s** — %s" % (k, "; ".join(parts)))
+        for c, t, te, ce in comp["elsewhere"]:
+            say("* `%s` — the evidence record names it the translator's certificate of `%s` (exhibit %s); its name "
+                "reads exhibit %s, so it is counted there" % (c, t, te, ce))
+        say("")
     if pairs:
         say("%d exhibit(s) hold an original and its translation (a name marked «EN» / «translation» after the id): "
             "one exhibit, two documents - not counted here: %s" % (len(pairs), _runs(pairs)))
@@ -1079,7 +1198,13 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             "These may be two versions of the same document.")
         say("")
         for k in sorted(duplicates):
-            say("* **%s**" % k)
+            why = ["the evidence record derives %d «%s» files from one original" % (len(g), kd)
+                   for kd, g in comp["groups"].get(k, ()) if not all(_part_after_id(x) for x in g)]
+            right = [x for x in _rest(k, on_disk[k]) if _translated(x)]
+            if right and comp["translations"].get(k) and not all(
+                    _part_after_id(x) for x in right + comp["translations"][k]):
+                why.append("a translation the evidence record derives, beside a file only its name calls a translation")
+            say("* **%s**%s" % (k, " — " + "; ".join(why) if why else ""))
             for f in duplicates[k]:
                 try:
                     sz = os.path.getsize(f)
@@ -1254,6 +1379,8 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         "argued": sorted(argued),
         "introductions": dict(sorted(introduced.items())),   # K350: document -> list rows read as introductions
         "translations": pairs,                               # K324: ids holding an original and its translation
+        "companions": comp["rows"],                          # K394c2: id -> the files the evidence record derives
+        "companion_conflicts": [{"path": c, "of": t, "exhibit": te, "name": ce} for c, t, te, ce in comp["elsewhere"]],
         "blind": bool(no_id and len(no_id) >= total_exhibit_files),   # K324: as many files without an id as with
         "aliases": {e: sorted(v) for e, v in aliases.items()},
         "alias_ok": alias_ok,
