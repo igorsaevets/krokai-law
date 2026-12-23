@@ -633,6 +633,9 @@ PASSED_IN = {"client": ("a client original", "client originals"),
              "translation": ("a translation", "translations"),
              "excerpt": ("an excerpt", "excerpts"),
              "ocr": ("an OCR text", "OCR texts"),
+             # K382e2: only a file said to come out of a RAR or a 7z - a zip member checked by its bytes reads as its zip
+             "unpacked": ("a file said to be unpacked from an archive, its bytes not checked",
+                          "files said to be unpacked from an archive, their bytes not checked"),
              "other": ("another file made from an original", "other files made from an original"),
              "agent": ("a file an agent saved", "files an agent saved"),
              "unknown": ("a file of unknown origin", "files of unknown origin")}

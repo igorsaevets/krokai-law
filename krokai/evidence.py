@@ -48,6 +48,8 @@ import io
 import json
 import os
 import re
+import zipfile
+import zlib
 
 from . import __version__
 from .display import clean
@@ -55,7 +57,8 @@ from .walker import walk_error
 
 __all__ = ["MANIFEST", "LAYERS", "ORIGINS", "KINDS", "make_layers", "start", "read", "fold", "scan", "add", "derive",
            "delete", "status", "console_lines", "report_md", "sha256_file", "record_labelled", "list_files",
-           "PROVENANCE", "provenance_codes", "ORIGIN_WORDS", "exhibit_ids", "recorded_ids"]
+           "PROVENANCE", "provenance_codes", "ORIGIN_WORDS", "exhibit_ids", "recorded_ids", "UNPACKED", "SAME",
+           "archive_member", "unpacked_note"]
 
 MANIFEST = os.path.join(".krokai", "evidence.jsonl")
 # The layers K372b decided (report §4.1, §7.4 A14), as folders UNDER an exhibits folder, so the tiers and every reader of
@@ -76,12 +79,23 @@ LAYERS = (("client-documents", "L0 - official documents others issued about the 
 ORIGINS = ("client", "third-party", "agent", "unknown")
 CAPTURE = "capture"                   # written by `krokai capture` (K375) alone: a hand-typed «capture» would be a claim
 FILING = "filing-copy"                # K383: a capture's filing copy - written by `krokai capture` alone, never a --kind
-KINDS = ("translation", "ocr", "label", "redaction", "excerpt", "other")
+UNPACKED = "unpacked"                 # K382e2: a file taken out of an archive (`archive_member`)
+KINDS = ("translation", "ocr", "label", "redaction", "excerpt", UNPACKED, "other")
 # 🔴 K414: what a filing pass rests on, best first - an original by its origin, then a derived file by its kind (a copy
 # that keeps its original's text before one made from it), then an agent's file and one nobody stated. A derived file
 # of an agent's or an unknown original reads as that origin: its words go back to that file (`provenance_codes`).
-PROVENANCE = ("client", "third-party", CAPTURE, "label", FILING, "redaction", "translation", "excerpt", "ocr", "other",
-              "agent", "unknown")
+# K382e2: «unpacked» is a file said to come out of a RAR or a 7z, its bytes NOT checked - a zip member checked by its
+# bytes reads as its archive reads.
+PROVENANCE = ("client", "third-party", CAPTURE, "label", FILING, "redaction", "translation", "excerpt", "ocr", UNPACKED,
+              "other", "agent", "unknown")
+# 🔴 K382e2 (design K382b D4): a publisher serves its workbook inside an archive - BLS's «XLSX» link a .zip (its tables
+# page, K382b's dated record), Rosstat's wage survey a RAR (its page lists «RAR», re-read 2026-12-23) - and a person
+# unpacks it. Nothing tied the workbook to the archive, so krokai could not say the cells came from the publisher's
+# bytes. A zip member is checked by its bytes: a member of the file's size whose sha256 is the file's. krokai reads no
+# RAR or 7z - such a line says «not verified», never «the same». A workbook or document package (an .xlsx is a zip of
+# XML parts) is not an archive a person unpacks.
+SAME = "the same bytes"
+ARCHIVE_MAGIC = ((b"Rar!\x1a\x07", "RAR"), (b"7z\xbc\xaf\x27\x1c", "7z"))
 EVENTS = ("add", "derive", "move", "delete", "exhibit", "language")   # K378d: `language` - a person's statement
 # K418: one line per origin word - the `--origin` help, `evidence add`'s refusal and the docs say the same thing
 ORIGIN_WORDS = (("client", "the client gave or sent you the file - whoever wrote the document (an article, a letter, a "
@@ -380,12 +394,19 @@ def provenance_codes(live):
             return "unknown"
         return min((origin(u, seen | {id(u)}) for u in ups), key=PROVENANCE.index)
 
-    out = {}
-    for k, e in live.items():
-        o = origin(e, frozenset([id(e)]))
+    def code(e, seen):
+        o = origin(e, seen)
+        if e["event"] == "add" or o in ("agent", "unknown"):
+            return o
         kind = e.get("kind") or "other"
-        out[k] = o if e["event"] == "add" or o in ("agent", "unknown") else kind if kind in PROVENANCE else "other"
-    return out
+        if kind == UNPACKED and e.get("member_check") == SAME:
+            # 🔴 K382e2: a zip member checked by its bytes IS bytes of its archive - it reads as the archive reads
+            ups = [u for u in by_sha.get(e.get("of"), ()) if id(u) not in seen]
+            if ups:
+                return min((code(u, seen | {id(u)}) for u in ups), key=PROVENANCE.index)
+        return kind if kind in PROVENANCE else "other"
+
+    return {k: code(e, frozenset([id(e)])) for k, e in live.items()}
 
 
 # K378e: a translator's certificate by its file name - the name's LAST word («A-6-letter-EN-certificate», «cert»), or a
@@ -451,7 +472,7 @@ def scan(cfg, full=False):
     out = {"manifest": MANIFEST.replace(os.sep, "/"), "present": events is not None, "mode": "full" if full else "quick",
            "exhibit_dirs": [rel(d, root) for d in dirs], "dirs_on_disk": [rel(d, root) for d in dirs if os.path.isdir(d)],
            "files_on_disk": len(files), "recorded": 0, "ok": 0, "hashed": 0, "changed": [], "missing": [], "moved": [],
-           "unrecorded": [], "derived_stale": [], "translations": [], "deleted": [], "facts_other_bytes": [],
+           "unrecorded": [], "derived_stale": [], "translations": [], "unpacked": [], "deleted": [], "facts_other_bytes": [],
            "problems": [], "origins": {}, "kinds": {}, "received_unstated": 0, "folders": {}, "intact": [],
            "provenance": {}, "exhibit_ids": {"recorded": 0, "conflicts": []}, "unlinked": [],
            "languages": {"originals": 0, "stated": 0, "not_stated": [], "by_folder": {}, "groups": []}}
@@ -547,6 +568,10 @@ def scan(cfg, full=False):
             why = "its original %s is %s" % (live[ks[0]]["path"], states.get(ks[0]))
         if why:
             out["derived_stale"].append({"path": e["path"], "kind": e.get("kind"), "why": why})
+        if e.get("kind") == UNPACKED:                   # K382e2 (D4): the archive it came out of, and what was checked
+            out["unpacked"].append({"path": e["path"], "archive": live[ks[0]]["path"] if ks else e.get("of_path"),
+                                    "format": e.get("archive_format") or "", "member": e.get("member") or "",
+                                    "check": e.get("member_check") or "not stated", "line": e["_first"]})
         if e.get("kind") == "translation":
             # 🔴 K378c: the certificate's state from ONE function (`requests` reads it too - K378b V2), and what krokai
             # read in its words and in the translation's (D3, D4) - a reading list, never the exit code
@@ -839,6 +864,15 @@ def status(cfg, as_json=False, printer=print):
             say(ln)
         for n in made_notes(s["translations"]):                 # K378f (D12): the source words, once per list
             say("   " + n)
+    if s.get("unpacked"):                       # K382e2 (D4): files taken out of an archive - a zip member checked
+        rest = [u for u in s["unpacked"] if u["check"] != SAME]
+        say("UNPACKED from archives - %d: %d the same bytes as a member of their zip%s" % (
+            len(s["unpacked"]), len(s["unpacked"]) - len(rest), "; %d NOT verified:" % len(rest) if rest else ""))
+        for u in rest[:CAP]:
+            say("   %s <- %s · %s - nothing ties these bytes to the archive but a person's word" % (
+                u["path"], u["archive"], u["check"]))
+        for ln in _more(rest):
+            say(ln)
     if s.get("captures"):
         say("CAPTURED web pages - %d (`krokai capture`: the address and the moment it was read; a page may have "
             "changed since):" % len(s["captures"]))
@@ -1202,6 +1236,76 @@ def _live_at(cfg, path):
     return live, live.get(os.path.normcase(os.path.abspath(path))), bad
 
 
+def archive_member(archive, sha, size):
+    """K382e2 (D4): (format, member, check, refusal - (exit code, words) or None) for a file of `sha` / `size` said to
+    come out of `archive`. A zip:
+    the first member of that size whose sha256 is `sha` - (member, SAME) - else a refusal naming what was compared. A RAR
+    or a 7z: no member, «not verified - krokai reads no RAR». Anything else - a workbook or document package, a file that
+    is no archive - a refusal. Only members of the file's own size are read, each stopped one byte past it: a member
+    header that lies about its size cannot make krokai inflate more than the file on disk."""
+    try:
+        with open(archive, "rb") as fh:
+            head = fh.read(4096)                    # R77b F-C: no small read literal; the magic is its first bytes
+    except OSError as exc:
+        return None, None, None, (1, "could not be read (%s)" % exc)
+    for magic, fmt in ARCHIVE_MAGIC:
+        if head.startswith(magic):
+            return fmt, None, "not verified - krokai reads no %s" % fmt, None
+    if not zipfile.is_zipfile(archive):
+        return None, None, None, (2, "is not an archive krokai knows (a zip; a RAR or a 7z is named, not read)")
+    try:
+        z = zipfile.ZipFile(archive)
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+        return "zip", None, None, (1, "is not a readable zip (%s)" % exc)
+    with z:
+        names = set(z.namelist())
+        if names & {"[Content_Types].xml", "mimetype", "xl/workbook.xml", "word/document.xml", "ppt/presentation.xml"}:
+            return "zip", None, None, (2, "is a workbook or document package - its parts are XML, not files a person "
+                                          "unpacks")
+        sized, locked = 0, 0
+        for info in z.infolist():
+            if info.is_dir() or info.file_size != size:
+                continue
+            sized += 1
+            if info.flag_bits & 0x1:
+                locked += 1
+                continue
+            h, got = hashlib.sha256(), 0
+            try:
+                with z.open(info) as m:
+                    for blk in iter(lambda: m.read(1 << 20), b""):
+                        got += len(blk)
+                        if got > size:
+                            break
+                        h.update(blk)
+            except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, zlib.error):
+                continue
+            if got == size and h.hexdigest() == sha:
+                return "zip", info.filename, SAME, None
+    return "zip", None, None, (1, "holds no member of these bytes (%d member(s) of the file's size compared%s) - a "
+                                  "workbook opened and saved again by a program is not the publisher's member: take it "
+                                  "out of the archive again, unchanged" % (sized, ", %d encrypted - not read" % locked
+                                                                            if locked else ""))
+
+
+def unpacked_note(root, path):
+    """K382e2 (D4): where a file the record holds as unpacked came from - «unpacked from <archive> - member <name>: the
+    same bytes (the evidence record, line N)» - else "". `facts add --cell` prints it; the record stays the one home
+    (the fact bank keeps no copy of it)."""
+    events, _bad = read(root)
+    if not events:
+        return ""
+    live, _d, _p = fold(events, root)
+    e = live.get(_key(os.path.abspath(path), root))
+    if not e or e["event"] != "derive" or e.get("kind") != UNPACKED:
+        return ""
+    arch = next((x["path"] for x in live.values() if x["sha256"] == e.get("of")), e.get("of_path") or "?")
+    check = e.get("member_check") or "not stated"
+    return "unpacked from %s%s (the evidence record, line %d)" % (
+        arch, " - member %s: %s" % (clean(e["member"], 300), SAME) if e.get("member") and check == SAME
+        else " - 🟡 %s" % check, e["_first"])
+
+
 def derive(cfg, path, original, kind, language=None, certificate=None, apply=False, printer=print,
            certificate_pages=None, re_record=False, scope=None, omitted=None, method=None):
     """`krokai evidence derive`: record a file made from a recorded one - it names the original's sha256 as the record
@@ -1315,6 +1419,15 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     if os.path.normcase(op) == os.path.normcase(p):
         printer("🔴 a file is not derived from itself")
         return 2
+    arch = {}
+    if kind == UNPACKED:
+        # 🔴 K382e2 (D4): a zip member checked by its bytes; a RAR or a 7z named «not verified», never guessed
+        fmt, member, check, why = archive_member(op, sha256_file(p), os.path.getsize(p))
+        if why:
+            printer("🔴 %s %s%s" % (orig["path"], why[1], " - --kind unpacked names a file taken out of an archive"
+                                     if why[0] == 2 else ""))
+            return why[0]
+        arch = {"archive_format": fmt, "member": member, "member_check": check}
     if kind == "translation":
         # 🔴 K378d (D10): a person's statement of the original's language gives the line its language (HY1); a line
         # of another language is written as given and named (EM2, MI1) - krokai names, it never chooses
@@ -1418,6 +1531,7 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
     for k, v in (("scope", scope), ("omitted", omitted), ("method", method)):
         if v:
             ev[k] = v                                           # K378f (D12): written only when stated
+    ev.update({k: v for k, v in arch.items() if v})             # K382e2: optional fields of the known event
     new = []
     for e, why in dels:                                         # K378e: the lines `re_record` takes back, first
         why = why or "re-recorded as a %s of %s (the derive line after this one); the file stays" % (kind, orig["path"])
@@ -1426,6 +1540,16 @@ def derive(cfg, path, original, kind, language=None, certificate=None, apply=Fal
         printer("   %s - its line (line %d, %s) %s back: %s" % (e["path"], e["_first"], "an original" if e["event"] ==
                                                                "add" else e.get("kind") or "derived",
                                                                "taken" if apply else "would be taken", why))
+    if kind == UNPACKED:
+        printer("   %s - unpacked from %s (sha256 %s…) · %s" % (
+            ev["path"], orig["path"], _short(orig["sha256"]), "member %s: %s" % (clean(arch["member"], 300), SAME)
+            if arch.get("member") else "🟡 %s: nothing ties these bytes to the archive but your word"
+            % arch["member_check"]))
+        from .workbook import is_legacy
+        if is_legacy(p):
+            printer("🟡 %s is a legacy Excel 97-2003 workbook (.xls): krokai reads no cell of it - `facts add --cell` "
+                    "takes an .xlsx" % ev["path"])
+        return _finish(root, new + [ev], 0, apply, printer)
     if kind == "translation":
         from .translations import made_cell
     printer("   %s - %s of %s (sha256 %s…)%s" % (ev["path"], kind, orig["path"], _short(orig["sha256"]),

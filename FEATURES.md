@@ -1336,8 +1336,12 @@ folders. `init` never arranges a folder that already holds files.
 the matter and «/» between folders (the convention of the BagIt payload manifest, RFC 8493). There are four events:
 - `add` records the sha256, the size, the origin (client, third-party, agent, unknown), the day received when a person
   states it, and the source. `capture` is reserved for `krokai capture`.
-- `derive` records a file made from a recorded one (OCR layer, labelled copy, translation, redaction, excerpt). It names
-  its original's sha256. A translation also records the original's language and the certificate file with its hash;
+- `derive` records a file made from a recorded one (OCR layer, labelled copy, translation, redaction, excerpt, a file
+  unpacked from an archive). It names its original's sha256. `--kind unpacked` (K382e2): a zip member is checked by its
+  bytes - a member of the file's size whose sha256 is the file's - and named; a RAR or a 7z is recorded «not verified -
+  krokai reads no RAR», never «the same»; a workbook opened and saved again matches no member and is refused; `facts
+  add --cell` names the archive a workbook came out of. A translation also records the original's language and the
+  certificate file with its hash;
   a certificate inside the translation's PDF is recorded with its pages (`--certificate-pages`, required then).
 - A translation taken in as an original (K378e): under translations/, or named as one beside an exhibit id another
   original carries - `evidence`, `evidence text` and `requests` name it in the same words with the command that

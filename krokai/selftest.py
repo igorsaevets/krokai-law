@@ -41141,6 +41141,201 @@ def suite_k382e_workbook_cells(tmp):
                                                                 for ln in lines), " | ".join(lines))
 
 
+def suite_k382e2_archives(tmp):
+    """K382e2 (2026-12-23, design K382b D4): a publisher serves its workbook inside an archive - BLS's «XLSX» link a
+    .zip, Rosstat's wage survey a RAR - and a person unpacks it. Measured on main 69e91f5: `evidence derive <workbook>
+    --from <zip> --kind other` recorded ANY file as made from ANY zip (no member was read), a workbook said to come out of
+    a RAR read the same, and `--kind` had no word for «taken out of an archive». Now `--kind unpacked`: a zip member is
+    checked by its bytes (a member of the file's size whose sha256 is the file's) and named on the derive line; a RAR or
+    a 7z is recorded «not verified - krokai reads no RAR», never «the same»; a file that is no archive, a workbook package
+    and a re-saved workbook are refused; a checked member reads as its archive reads (`provenance_codes`); `evidence`
+    lists what was not verified; `facts add --cell` names the archive a workbook's cells came out of. Synthetic files
+    («synthetic - not publisher data»), invented figures (E-1186)."""
+    import json as _json
+    import subprocess as _sp
+    import zipfile as _zf
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    E, D = _Lazy("evidence"), _Lazy("decision")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k382e2", "m")
+    tp = os.path.join(root, "exhibits", "third-party")
+    mark = "synthetic - not publisher data"
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def book(figure):
+        """The bytes of a one-sheet .xlsx (stdlib): «national», A4 a code, C4 a stored number."""
+        ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+        rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        buf = io.BytesIO()
+        with _zf.ZipFile(buf, "w") as z:
+            z.writestr("xl/workbook.xml", '<workbook %s xmlns:r="%s"><sheets><sheet name="national" sheetId="1" '
+                                          'r:id="rId1"/></sheets></workbook>' % (ns, rel))
+            z.writestr("xl/_rels/workbook.xml.rels",
+                       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                       '<Relationship Id="rId1" Type="%s/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
+                       % rel)
+            z.writestr("xl/sharedStrings.xml", '<sst %s><si><t>15-1252</t></si><si><t>%s</t></si></sst>' % (ns, mark))
+            z.writestr("xl/worksheets/sheet1.xml", '<worksheet %s><sheetData><row r="4"><c r="A4" t="s"><v>0</v></c>'
+                                                   '<c r="C4"><v>%s</v></c></row><row r="8"><c r="A8" t="s"><v>1</v>'
+                                                   '</c></row></sheetData></worksheet>' % (ns, figure))
+        return buf.getvalue()
+
+    def put(name, data):
+        p = os.path.join(tp, name)
+        with open(p, "wb") as fh:
+            fh.write(data)
+        return p
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def lines():
+        with io.open(os.path.join(root, ".krokai", "evidence.jsonl"), encoding="utf-8") as fh:
+            return [_json.loads(x) for x in fh if x.strip() and '"event"' in x]
+
+    _sp.run([sys.executable, "-m", "krokai", "init", root], cwd=repo, env=env, capture_output=True, timeout=240)
+    os.makedirs(tp, exist_ok=True)
+    member = book("132270")
+    zbuf = io.BytesIO()
+    with _zf.ZipFile(zbuf, "w", _zf.ZIP_DEFLATED) as z:
+        z.writestr("oesm/national.xlsx", member)
+        z.writestr("oesm/readme.txt", mark + "\n")
+    ark = put("ark.zip", zbuf.getvalue())
+    b1 = put("B-1-wages.xlsx", member)
+    b2 = put("B-2-resaved.xlsx", member[:100] + bytes([member[100] ^ 1]) + member[101:])     # the same size, a byte off
+    rar = put("ru.rar", b"Rar!\x1a\x07\x01\x00" + mark.encode() + b"\x00" * 32)
+    b3 = put("B-3-ru.xlsx", book("151234"))
+    sev = put("x.7z", b"7z\xbc\xaf\x27\x1c" + mark.encode())
+    from7 = put("from-7z.txt", (mark + "\n").encode())
+    note = put("note.txt", (mark + " - a text, no archive\n").encode())
+    from_note = put("from-note.txt", (mark + " - made from a text\n").encode())
+    pkg = put("package.xlsx", book("1"))
+    part = put("part.bin", (mark + "\n").encode())
+    old = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + mark.encode() + b"\x00" * 64
+    obuf = io.BytesIO()
+    with _zf.ZipFile(obuf, "w") as z:
+        z.writestr("old/old.xls", old)
+    oldzip = put("old.zip", obuf.getvalue())
+    b6 = put("B-6-old.xls", old)
+    b7 = put("B-7-direct.xlsx", book("98765"))
+    for p, o in ((ark, "client"), (rar, "client"), (sev, "agent"), (note, "client"), (pkg, "agent"),
+                 (oldzip, "third-party"), (b7, "agent")):
+        kro("evidence", "add", p, "--origin", o, "--apply")
+
+    def derive(path, frm, *more):
+        return kro("evidence", "derive", path, "--from", frm, "--kind", "unpacked", *more)
+
+    # 1. a zip member checked by its bytes: named on the derive line, its fields written on the known event
+    def zip_member():
+        rc, out = derive(b1, ark)
+        rc2, out2 = derive(b1, ark, "--apply")
+        last = lines()[-1]
+        return (rc == 0 and rc2 == 0 and "B-1-wages.xlsx - unpacked from exhibits/third-party/ark.zip" in out
+                and "member oesm/national.xlsx: the same bytes" in out
+                and last.get("kind") == "unpacked" and last.get("member") == "oesm/national.xlsx"
+                and last.get("member_check") == "the same bytes" and last.get("archive_format") == "zip"
+                and last.get("of") == E.sha256_file(ark)), out + out2 + repr(last)
+    chk("k382e2 zip: the workbook taken out of the .zip is checked by its bytes and its member named", zip_member)
+
+    # 2. a workbook of the member's size but other bytes (opened and saved again) - refused, nothing written
+    def resaved():
+        n = len(lines())
+        rc, out = derive(b2, ark, "--apply")
+        return (rc == 1 and "holds no member of these bytes (1 member(s) of the file's size compared)" in out
+                and "take it out of the archive again, unchanged" in out and len(lines()) == n), out
+    chk("k382e2 zip: a workbook of the member's size with other bytes is refused, nothing recorded", resaved)
+
+    # 3. a RAR: recorded, never «the same» - «not verified - krokai reads no RAR»
+    def rar_named():
+        rc, out = derive(b3, rar, "--apply")
+        last = lines()[-1]
+        return (rc == 0 and "🟡 not verified - krokai reads no RAR: nothing ties these bytes to the archive but your "
+                "word" in out and last.get("member_check") == "not verified - krokai reads no RAR"
+                and "member" not in last and last.get("archive_format") == "RAR"), out + repr(last)
+    chk("k382e2 RAR: the workbook is recorded «not verified - krokai reads no RAR», no member named", rar_named)
+
+    # 4. a 7z: the same words for its format
+    def sevenz():
+        rc, out = derive(from7, sev)
+        return rc == 0 and "not verified - krokai reads no 7z" in out and "the same bytes" not in out, out
+    chk("k382e2 7z: «not verified - krokai reads no 7z»", sevenz)
+
+    # 5. an original that is no archive, and a workbook package (an .xlsx is a zip of XML parts): refused, exit 2
+    def not_archive():
+        rc, out = derive(from_note, note)
+        rc2, out2 = derive(part, pkg)
+        return (rc == 2 and "is not an archive krokai knows" in out and rc2 == 2
+                and "is a workbook or document package" in out2), out + out2
+    chk("k382e2 refused: an original that is no archive, and a workbook package", not_archive)
+
+    # 6. `evidence` lists the files taken out of archives - what was not verified, by name; no damaged line
+    def status_lists():
+        rc, out = kro("evidence")
+        return ("UNPACKED from archives - 2: 1 the same bytes as a member of their zip; 1 NOT verified:" in out
+                and "exhibits/third-party/B-3-ru.xlsx <- exhibits/third-party/ru.rar · not verified - krokai reads no "
+                    "RAR - nothing ties these bytes to the archive but a person's word" in out
+                and "DAMAGED" not in out), out
+    chk("k382e2 evidence: the unpacked files listed, the RAR one «NOT verified», no damaged line", status_lists)
+
+    # 7. what a pass rests on: a checked zip member reads as its archive (client); a RAR one as «unpacked»
+    def provenance():
+        live, _d, _p = E.fold(E.read(root)[0], root)
+        codes = E.provenance_codes(live)
+        by = {os.path.basename(live[k]["path"]): c for k, c in codes.items()}
+        words = set(D.PASSED_IN) == set(E.PROVENANCE)
+        return (by.get("B-1-wages.xlsx") == "client" and by.get("B-3-ru.xlsx") == "unpacked" and words
+                and "unpacked" in E.KINDS), repr(by)
+    chk("k382e2 provenance: a checked member reads as its zip's origin, a RAR one «unpacked»; every word has words",
+        provenance)
+
+    # 8. a legacy .xls taken out of a zip: checked, and named «krokai reads no cell of it»
+    def legacy():
+        rc, out = derive(b6, oldzip)
+        return (rc == 0 and "member old/old.xls: the same bytes" in out
+                and "B-6-old.xls is a legacy Excel 97-2003 workbook (.xls): krokai reads no cell of it" in out), out
+    chk("k382e2 .xls: checked against its zip, and named «krokai reads no cell of it»", legacy)
+
+    # 9. `facts add --cell` names the archive the cells came out of - the record's words, the line
+    def facts_from():
+        rc, out = kro("facts", "add", "--exhibit", "B-1", "--cell", "national!C4")
+        rc2, out2 = kro("facts", "add", "--exhibit", "B-3", "--cell", "national!C4")
+        return (rc == 0 and "from    : unpacked from exhibits/third-party/ark.zip - member oesm/national.xlsx: the "
+                "same bytes (the evidence record, line " in out and rc2 == 0
+                and "from    : unpacked from exhibits/third-party/ru.rar - 🟡 not verified - krokai reads no RAR (the "
+                    "evidence record, line " in out2), out + out2
+    chk("k382e2 facts add --cell: the archive a workbook came out of is named, checked or not", facts_from)
+
+    # 10. a workbook recorded as an original (saved as it is) - no «from» line
+    def direct():
+        rc, out = kro("facts", "add", "--exhibit", "B-7", "--cell", "national!C4")
+        return rc == 0 and "cell    : national!C4" in out and "from    :" not in out, out
+    chk("k382e2 facts add --cell: a workbook not taken out of an archive gets no «from» line", direct)
+
+    # 11. only members of the file's own size are read (a file one byte shorter matches no member)
+    def bounded():
+        fmt, mem, check, why = E.archive_member(ark, E.sha256_file(b1), os.path.getsize(b1) - 1)
+        return fmt == "zip" and mem is None and why and why[0] == 1 and "(0 member(s)" in why[1], repr((fmt, why))
+    chk("k382e2 zip: only members of the file's own size are read", bounded)
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -41856,6 +42051,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k382c_role_slices(tmp)
         suite_k382d_foreign_notation(tmp)
         suite_k382e_workbook_cells(tmp)
+        suite_k382e2_archives(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

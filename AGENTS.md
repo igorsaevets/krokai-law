@@ -148,9 +148,11 @@ facts add --exhibit <id> --from <words> --to <words>
                            --cell "<sheet>!<A1>" banks the characters the cell stores (132270,
                            not the «$132,270» it shows); --row-cell the code and title cells of
                            its row, --title-cell / --header-cell (its column) / --note-cell the
-                           roles - each its own slice, re-read by every `check`. A formula, a
-                           merged or empty cell, a footnote mark («#» - with --bound at-least
-                           and its footnote's --note-cell only) are refused; a .xls is not read.
+                           roles - each its own slice, re-read by every `check`. A formula, an
+                           empty cell, a merged cell that hides the figure's row or column (a
+                           merged title or note is read from its first cell), a footnote mark
+                           («#» - with --bound at-least and its footnote's --note-cell only)
+                           are refused; a .xls is not read.
                            --slot <criterion>/<slot>
                            --set <key>=<value> ... [--for F-n] banks a criterion's
                            evidence slot (the category from `petition init`, or
@@ -198,8 +200,11 @@ evidence add <file|folder> --origin client|third-party|agent|unknown [--received
                            --omitted <words>, --method machine|machine-revised|human: a
                            person's statements - «not stated» until given, never read
                            as full; --re-record: a file recorded already, its line taken
-                           back, the file stays); `evidence delete <file> --why ...` says
-                           why a file left (krokai never deletes one). Dry-run; --apply
+                           back, the file stays); `evidence derive <file> --from <archive>
+                           --kind unpacked`: a file taken out of an archive (a publisher's
+                           .zip) - a zip member checked by its bytes, a RAR or a 7z recorded
+                           «not verified», never «the same»; `evidence delete <file> --why
+                           ...` says why a file left (krokai never deletes one). Dry-run; --apply
 evidence text [--build]    the client's documents as krokai reads their text: picture
                            pages and image files; a page whose OCR layer reads as Latin
                            look-alikes of another script (a Cyrillic page OCRed in Latin

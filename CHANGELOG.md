@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `evidence derive <file> --from <archive> --kind unpacked`: a file taken out of an archive the record holds - the
+  .zip a publisher's «XLSX» link serves (BLS), the RAR of a wage survey (Rosstat). A zip member is checked by its bytes:
+  a member of the file's size whose sha256 is the file's, named on the derive line; a workbook opened and saved again
+  is refused («holds no member of these bytes»). krokai reads no RAR or 7z: such a file is recorded «not verified -
+  krokai reads no RAR», never «the same». A file that is no archive and a workbook package (an .xlsx is a zip of XML
+  parts) are refused. `evidence` lists the unpacked files and names those not verified; `facts add --cell` names the
+  archive a workbook's cells came out of; a checked member reads as its archive reads in the filing decision, an
+  unverified one as «unpacked». Before (main 69e91f5), `--kind other` recorded any file as made from any zip, no member
+  read. A legacy .xls taken out of a zip is checked and named «krokai reads no cell of it».
 - `facts add --cell <sheet>!<A1>`: a workbook exhibit (.xlsx, .xlsm) is sliced by CELL - the slice is the characters
   the cell stores («132270», never the «$132,270» it displays), never a row krokai joined. `--row-cell` names the other
   cells of the same row (the occupation's code, its title), `--title-cell` / `--header-cell` / `--note-cell` the roles

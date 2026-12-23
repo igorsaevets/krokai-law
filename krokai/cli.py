@@ -2687,10 +2687,14 @@ def build_parser():
     q.set_defaults(fn=cmd_evidence)
     q = bank_common(esub.add_parser(
         "derive", help="record a file made from a recorded one (OCR layer, labelled copy, translation, redaction, "
-                       "excerpt): it names its original's sha256. Dry-run unless --apply"))
+                       "excerpt, a file unpacked from an archive): it names its original's sha256. Dry-run unless "
+                       "--apply"))
     q.add_argument("path", help="the derived file")
     q.add_argument("--from", dest="original", required=True, metavar="ORIGINAL", help="the recorded original")
-    q.add_argument("--kind", required=True, choices=("translation", "ocr", "label", "redaction", "excerpt", "other"))
+    from .evidence import KINDS as _DERIVED_KINDS
+    q.add_argument("--kind", required=True, choices=_DERIVED_KINDS,
+                   help="unpacked: a file taken out of an archive the record holds (the .zip a publisher's «XLSX» link "
+                        "serves) - a zip member is checked by its bytes; a RAR or a 7z is named «not verified» (K382e2)")
     q.add_argument("--language", help="translation: the ORIGINAL's language - the one it is translated FROM, e.g. ru; "
                                       "taken from the original's stated language when one was stated (K378d)")
     q.add_argument("--certificate", metavar="FILE", help="translation: the translator's certificate file («none» with "

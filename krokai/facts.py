@@ -520,9 +520,10 @@ def cell_command(eid, a, file_rel=None):
     return cmd
 
 
-def _cell_slices(a, path, rel, eid, printer):
+def _cell_slices(a, path, rel, eid, printer, root=None):
     """K382e (design K382b D4): (the --cell slice, {role: slice}, [other row cells' slices], [bank lines]) read from a
-    workbook's own cells - or an exit code after a refusal line. Each slice is ONE cell's stored characters."""
+    workbook's own cells - or an exit code after a refusal line. Each slice is ONE cell's stored characters. K382e2: a
+    workbook the evidence record holds as unpacked from an archive is named with it (`evidence.unpacked_note`)."""
     from . import salary
     from . import workbook as W
     if W.is_legacy(path):
@@ -567,6 +568,11 @@ def _cell_slices(a, path, rel, eid, printer):
         printer("cell    : %s!%s - the characters it stores (%s)" % (
             sheet, cl.ref, {"n": "a number as stored, never as displayed", "s": "a shared string",
                             "inline": "an inline string", "str": "a text"}.get(cl.kind, cl.kind)))
+        if root:
+            from .evidence import unpacked_note
+            note = unpacked_note(root, path)
+            if note:                            # K382e2 (D4): the publisher's archive these cells came out of
+                printer("from    : %s" % note)
         lines, rows, seen = ["- Cell: %s!%s" % (sheet, cl.ref)], [], {(k, col, row)}
         for n, spec in enumerate(getattr(a, "row_cell", None) or (), 1):
             try:
@@ -748,7 +754,7 @@ def run_add(a, printer=print, cat=None):
     from . import workbook as W
     rows, cell_lines = [], []
     if cellmode or W.is_workbook(path) or W.is_legacy(path):
-        got = _cell_slices(a, path, rel, eid, printer)
+        got = _cell_slices(a, path, rel, eid, printer, root=cfg.root)
         if isinstance(got, int):
             return got
         sl, roles, rows, cell_lines = got
