@@ -162,7 +162,8 @@ def lines_for(kit, cat):
             continue
         docs.append({"id": d["id"], "label": d["label"], "kind": "document", "form": d.get("form"),
                      "when": d.get("when"), "lead": bool(d.get("lead")), "from": d.get("from") or "client",
-                     "rule": d.get("rule"), "shows": shows.get(d["id"], []), "gatherer": None})
+                     "rule": d.get("rule"), "shows": shows.get(d["id"], []), "gatherer": None,
+                     "since": d.get("since")})
     out = [x for x in docs if x["lead"]] + [x for x in docs if not x["lead"]]
     for c in (cat or {}).get("criteria") or ():
         if not isinstance(c, dict) or not c.get("id"):
@@ -688,7 +689,14 @@ def report(cfg, parsed, kit, cat):
     for aid, a in sorted(ans.items(), key=lambda kv: kv[1]["line"]):
         if aid not in ids:
             defects.append((a["line"], "%s: no line of this list has this id" % aid))
-    missing_blocks = [ln["id"] for ln in lines if ln["id"] not in ans]
+    # 🔴 K396d: a line krokai's kit added after this file was made («since» newer than the revision its header names)
+    # was never listed here - 🟡, never «lines this file lacks» (exit 1, and `close --filing` [14] gates it on every
+    # request list made before the kit grew); a file naming no revision keeps the old reading (K380f's rule)
+    rev = parsed.get("revision")
+    absent = [ln for ln in lines if ln["id"] not in ans]
+    later_blocks = [ln["id"] for ln in absent if isinstance(ln.get("since"), int) and isinstance(rev, int)
+                    and rev < ln["since"]]
+    missing_blocks = [ln["id"] for ln in absent if ln["id"] not in later_blocks]
     events, bad = E.read(root)
     live, deleted, fold_bad = E.fold(events or [], root)
     record_problems = ["line %d: %s" % (n, why) for n, why in sorted(bad + fold_bad)]
@@ -876,6 +884,7 @@ def report(cfg, parsed, kit, cat):
     counts = {s: sum(1 for it in items if it["state"] == s) for s in
               ("missing", "linked", "incomplete", "unconfirmed", "defect", "received") + WORDS}
     return {"category": cat["id"], "lines": items, "defects": sorted(set(defects)), "missing_blocks": missing_blocks,
+            "later_blocks": later_blocks,
             "look": look, "unlinked": unlinked, "record": events is not None, "record_problems": record_problems,
             "counts": counts, "questionnaire": written is not None, "ladder": ladder, "client_language": lang}
 
@@ -1053,6 +1062,10 @@ def report_lines(rep):
     if rep["missing_blocks"]:
         out.append("🔴 lines this file lacks (deleted, or added to krokai's kit later): %s - `krokai requests make "
                    "--update` adds them at the end" % ", ".join(rep["missing_blocks"]))
+    if rep.get("later_blocks"):                            # K396d: listed by krokai's kit after this file was made
+        out.append("🟡 lines krokai's kit added after this file was made (intake kit revision %s): %s - `krokai requests "
+                   "make --update` adds them at the end; never the exit code"
+                   % (rep.get("revision") or "?", ", ".join(rep["later_blocks"])))
     opened = [it for it in rep["lines"] if it["state"] in ("missing", "linked", "incomplete", "unconfirmed")]
     lang = rep.get("client_language") or {}
     if opened:

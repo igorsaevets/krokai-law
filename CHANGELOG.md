@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **The intake kit asks about the spouse and each child for a concurrent I-485** (kit revision 8). The questionnaire
+  asks the spouse and every child entry for the A-number, the USCIS online account number, the passport or travel
+  document used at the last arrival (its number, issuing country and last day) and the current physical address - the
+  items Form I-485 (edition 09/18/26) asks of each applicant. Every new question is optional and says it is for a Form
+  I-485 the person files with the client's; krokai never decides who files. The A-number and address answers join that
+  person's card (`krokai card`); the account and passport answers are not compared yet. For eb1a, eb1b and eb2-niw the
+  request list adds the spouse's passport and birth certificate, each child's passport, and the family members' I-94
+  records, U.S. visa pages and notices, each resting on the Form I-485 instructions (09/18/26). A questionnaire or a
+  request list made before revision 8 is not red for what it lacks: `krokai questionnaire` and `krokai requests` name
+  the new questions and lines in a 🟡 line, never in the exit code, and `make --update` adds them - a child's new
+  questions under that child's own number, nothing under a children block answered «none».
+
 - `krokai card` holds persons: the client, the spouse and each child entry of the questionnaire (`client`, `spouse`,
   `child-<n>`). A concurrent EB filing hands USCIS an I-485 for the spouse and each child, and their names and dates of
   birth stand on the principal's forms too; the questionnaire asked them, but no family answer reached the card - and

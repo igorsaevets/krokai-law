@@ -146,14 +146,7 @@ def kit_problems(kit):
             if isinstance(it, dict) and "note" in it:
                 continue
             if isinstance(it, dict) and "since" in it:          # K380f: the revision that added an optional block
-                sv, rv = it["since"], kit.get("revision")
-                what = "%s %s" % (s["id"], it.get("group") or it.get("id"))
-                if not (isinstance(sv, int) and not isinstance(sv, bool) and isinstance(rv, int) and 1 <= sv <= rv):
-                    out.append("%s: «since» is the kit revision that added it - a whole number up to the kit's "
-                               "revision" % what)
-                elif it.get("required"):
-                    out.append("%s: «since» goes on an optional block only - a required answer is missing from an "
-                               "older file whatever the reason" % what)
+                out += _since_problems(it, kit, "%s %s" % (s["id"], it.get("group") or it.get("id")))
             if isinstance(it, dict) and "group" in it:
                 g = it["group"]
                 if not isinstance(g, str) or not _ID.match(g) or not it.get("entry") or not isinstance(it.get("fields"), list):
@@ -162,6 +155,8 @@ def kit_problems(kit):
                 dates = [f.get("id") for f in it["fields"] if isinstance(f, dict) and f.get("type") == "date"]
                 for f in it["fields"]:
                     out += _q_problems(f, "%s group %s" % (s["id"], g), docs, dates)
+                    if isinstance(f, dict) and "since" in f:     # K396d: a question added to every entry of the block
+                        out += _since_problems(f, kit, "%s group %s field %s" % (s["id"], g, f.get("id")))
                 if "person" in it:          # K396c: a block whose entries are numbered persons (child -> child-<n>)
                     from .cardfields import NUMBERED
                     if it["person"] not in NUMBERED:
@@ -184,6 +179,19 @@ def kit_problems(kit):
 
 
 FROM = ("client", "team")
+
+
+def _since_problems(it, kit, what, optional=True):
+    """K380f / K396d: «since» - the kit revision that added the block, the field or the document: a whole number from 1
+    to the kit's revision; on a question, an optional one only (a required answer is missing from an older file whatever
+    the reason)."""
+    sv, rv = it.get("since"), kit.get("revision")
+    if not (isinstance(sv, int) and not isinstance(sv, bool) and isinstance(rv, int) and 1 <= sv <= rv):
+        return ["%s: «since» is the kit revision that added it - a whole number up to the kit's revision" % what]
+    if optional and it.get("required"):
+        return ["%s: «since» goes on an optional block only - a required answer is missing from an older file "
+                "whatever the reason" % what]
+    return []
 
 
 def document_problems(kit):
@@ -210,6 +218,8 @@ def document_problems(kit):
             out.append("%s: «for» is a list of category ids" % w)
         if "lead" in d and not isinstance(d["lead"], bool):
             out.append("%s: «lead» is true or false" % w)
+        if "since" in d:            # K396d: a request list made before this revision lacks the line - 🟡, never red
+            out += _since_problems(d, kit, w, optional=False)
         if "from" in d and d["from"] not in FROM:
             out.append("%s: «from» is one of %s" % (w, ", ".join(FROM)))
         # K377 part 2: a criterion's document is named by the slots whose «proof» lists it - never a line of its own,
@@ -365,8 +375,9 @@ def _group_lines(g, fields, n, docs):
     return out
 
 
-def render(kit, cat, secs, today=None, only=None, heading=None):
-    """The questionnaire's text (LF line ends). `only`: the ids to write (an update); `heading`: the update's heading."""
+def render(kit, cat, secs, today=None, only=None, heading=None, entries=None):
+    """The questionnaire's text (LF line ends). `only`: the ids to write (an update); `heading`: the update's heading;
+    `entries` (an update, K396d): {group: {entry n: [field ids]}} - fields written under their entry's number."""
     docs = {d["id"]: d["label"] for d in kit.get("documents") or ()}
     rev = kit["revision"]
     day = today or datetime.date.today().isoformat()
@@ -409,6 +420,11 @@ def render(kit, cat, secs, today=None, only=None, heading=None):
                     body += [it["note"], ""]
             elif "group" in it:
                 if only is not None and it["group"] not in only:
+                    fmap = {f["id"]: f for f in it["fields"]}
+                    for n in sorted((entries or {}).get(it["group"]) or ()):
+                        body += ["#### %s %d" % (it["entry"], n), ""]
+                        for fid in entries[it["group"]][n]:
+                            body += _block("%s-%d-%s" % (it["group"], n, fid), dict(fmap[fid], who=s["who"]), docs)
                     continue
                 g = dict(it, who=s["who"])
                 body += ["### %s" % it["entry"], it["ask"] + (" (at least one)" if it.get("required") else ""), ""]
@@ -581,6 +597,8 @@ def validate(parsed, secs):
         if qid not in ans:
             lacks(qid, q)
         checks.append((qid, q, ans.get(qid), None))
+    firsts = {g: "%s-1-%s" % (g, next(iter(fields))) for g, (gq, fields) in groups.items()}
+    none_groups = {g for g, a in firsts.items() if (ans.get(a) or {}).get("text", "").lower() == "none"}
     for g, (gq, fields) in groups.items():
         got = entries.get(g) or {}
         if not got:
@@ -590,12 +608,19 @@ def validate(parsed, secs):
             for fid, f in fields.items():
                 aid = "%s-%d-%s" % (g, n, fid)
                 if aid not in ans:
+                    # 🔴 K396d: a question krokai's kit added to every entry of a block after this file was made («since»
+                    # on the field) - the entry was written before it was asked: 🟡, never «a copied block lost a field»
+                    # (exit 1 on every older file holding a child); a «none» block asks nothing more
+                    sv = f.get("since")
+                    if isinstance(sv, int) and not f.get("required") and isinstance(rev, int) and rev < sv:
+                        if g not in none_groups:
+                            later.append(aid)
+                        continue
                     defects.append((min(ans["%s-%d-%s" % (g, n, x)]["line"] for x in got[n]),
-                                    "%s %d: no [answer %s] - a copied block lost a field" % (gq["entry"], n, aid)))
+                                    "%s %d: no [answer %s] - a copied block lost a field (`krokai questionnaire make "
+                                    "--update` adds it at the end)" % (gq["entry"], n, aid)))
                 else:
                     checks.append((aid, f, ans[aid], (g, n)))
-    firsts = {g: "%s-1-%s" % (g, next(iter(fields))) for g, (gq, fields) in groups.items()}
-    none_groups = {g for g, a in firsts.items() if (ans.get(a) or {}).get("text", "").lower() == "none"}
     filled = {ent for _i, _q, a, ent in checks if ent and a and a.get("text")}
     values = {}
     for aid, q, a, ent in checks:
@@ -715,6 +740,24 @@ def stale_notes(text, cat):
     return out
 
 
+def _entry_gaps(ans, groups, lack):
+    """K396d: {group: {entry n: [field ids]}} - the fields an entry the file holds lacks (krokai's kit added a question
+    to every entry of its block later, or a copy lost one); a block the file lacks whole (`lack`) or answered «none»
+    adds nothing here."""
+    out = {}
+    for g, (_gq, fields) in groups.items():
+        if g in lack:
+            continue
+        if ((ans.get("%s-1-%s" % (g, next(iter(fields)))) or {}).get("text") or "").strip().lower() == "none":
+            continue
+        nums = sorted({int(m.group(2)) for m in (_ENTRY.match(a) for a in ans) if m and m.group(1) == g})
+        for n in nums:
+            miss = [fid for fid in fields if "%s-%d-%s" % (g, n, fid) not in ans]
+            if miss:
+                out.setdefault(g, {})[n] = miss
+    return out
+
+
 def make(cfg, category=None, path=None, update=False, folder=None, printer=print, today=None):
     """`krokai questionnaire make`: write the questionnaire of the matter's category; `update` appends the blocks
     the file lacks and leaves every byte it holds as it is. Exit 0 written, 1 refused, 2 a usage error."""
@@ -761,11 +804,13 @@ def make(cfg, category=None, path=None, update=False, folder=None, printer=print
         have = set(parsed["answers"])
         lack = [q for q in singles if q not in have] + [g for g in groups if not any(
             a.startswith(g + "-") and _ENTRY.match(a) and _ENTRY.match(a).group(1) == g for a in have)]
-        if not lack:
+        fill = _entry_gaps(parsed["answers"], groups, lack)
+        if not lack and not fill:
             printer("%s holds every question of intake kit revision %d for %s - nothing to add" % (rel, kit["revision"],
                                                                                                  cid))
             return 0
-        add = render(kit, cat, secs, today=today, only=set(lack), heading="Added by krokai")
+        add = render(kit, cat, secs, today=today, only=set(lack), heading="Added by krokai", entries=fill)
+        lack = lack + ["%s-%d-%s" % (g, n, f) for g in fill for n in sorted(fill[g]) for f in fill[g][n]]
         nl = b"\r\n" if b"\r\n" in old else b"\n"
         data = add.replace("\n", "\r\n") if nl == b"\r\n" else add
         lead = b"" if old.endswith((b"\n", b"\r")) else nl

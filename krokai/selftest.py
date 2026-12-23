@@ -38982,6 +38982,183 @@ def suite_k396c_card_persons(tmp):
        lines["G"])
 
 
+def suite_k396d_kit_dependents(tmp):
+    """K396d (2026-12-23, design K396b §9 item 2): the intake kit asks the spouse and each child entry for the A-number,
+    the USCIS online account, the passport used at the last arrival (number, country, last day) and the address, and
+    the request list asks for their passports, birth certificate, I-94 records, visas and notices (the Form I-485
+    instructions 09/18/26, read that day). «since» grows to a FIELD of a block and to a DOCUMENT: a questionnaire or a
+    request list made before revision 8 lacks them because krokai asked them later - 🟡, never a block or a line the
+    file lacks (exit 1, and `close --filing`'s gate), and `make --update` adds each under its entry's number. A file of
+    the new revision that lost one stays red. Every name and number here is invented."""
+    import contextlib
+    import copy
+    import json
+    from krokai import card as C
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai.config import load
+    kit = Q.load_kit()
+    NEWQ = ["spouse-a-number", "spouse-uscis-account", "spouse-passport-number", "spouse-passport-country",
+            "spouse-passport-expires", "spouse-address-now"]
+    CHF = ["a-number", "uscis-account", "passport-number", "passport-country", "passport-expires", "address-now"]
+    NEWD = ["spouse-passport", "spouse-birth-certificate", "child-passport", "family-i94", "family-us-visa",
+            "family-notices"]
+    items = {it.get("id"): it for s in kit["sections"] for it in s["items"] if "id" in it}
+    child = next(it for s in kit["sections"] for it in s["items"] if it.get("group") == "child")
+    cf = {f["id"]: f for f in child["fields"]}
+    ok("k396d P1: kit revision 8 - the 6 spouse questions and 6 child fields optional with «since» 8; A-number and "
+       "address bound to the person's card, the account and the passport answers unbound (K396d E2, E3)",
+       kit["revision"] >= 8 and not Q.kit_problems(kit)
+       and all(items[q].get("since") == 8 and not items[q].get("required") for q in NEWQ)
+       and all(cf[f].get("since") == 8 and not cf[f].get("required") for f in CHF)
+       and (items["spouse-a-number"].get("card"), items["spouse-a-number"].get("person")) == ("a-number", "spouse")
+       and (items["spouse-address-now"].get("card"), items["spouse-address-now"].get("person")) == ("address-now",
+                                                                                                  "spouse")
+       and cf["a-number"].get("card") == "a-number" and cf["address-now"].get("card") == "address-now"
+       and not [q for q in NEWQ[1:5] if "card" in items[q]] and not [f for f in CHF[1:5] if "card" in cf[f]],
+       (kit["revision"], Q.kit_problems(kit)[:3]))
+
+    def probs(edit):
+        k = copy.deepcopy(kit)
+        edit(k)
+        return Q.kit_problems(k)
+    p_req = probs(lambda k: next(it for s in k["sections"] for it in s["items"] if it.get("group") == "child")[
+        "fields"][-1].update(required=True))
+    p_high = probs(lambda k: next(it for s in k["sections"] for it in s["items"] if it.get("group") == "child")[
+        "fields"][-1].update(since=99))
+    p_doc = probs(lambda k: next(d for d in k["documents"] if d["id"] == "family-i94").update(since=0))
+    ok("k396d P2: «since» on a required field of a block, on a field past the kit's revision and a document's «since» 0 "
+       "are refused",
+       any("child field address-now: «since» goes on an optional block only" in x for x in p_req)
+       and any("child field address-now: «since» is the kit revision" in x for x in p_high)
+       and any("document family-i94: «since» is the kit revision" in x for x in p_doc), (p_req, p_high, p_doc))
+
+    eb, o1, niw = P.load("eb1a"), P.load("o1a"), P.load("eb2-niw")
+    old = copy.deepcopy(kit)                       # the kit as revision 7 held it: every «since» 8 item taken out
+    old["revision"] = 7
+    old["documents"] = [d for d in old["documents"] if d.get("since") != 8]
+    for v in (old.get("client_text") or {}).values():
+        if isinstance(v, dict) and isinstance(v.get("documents"), dict):
+            for d in NEWD:
+                v["documents"].pop(d, None)
+    for s in old["sections"]:
+        s["items"] = [it for it in s["items"] if it.get("since") != 8]
+        for it in s["items"]:
+            if "fields" in it:
+                it["fields"] = [f for f in it["fields"] if f.get("since") != 8]
+    new_text = Q.render(kit, eb, Q.build(kit, eb), today="2026-12-23")
+    child1 = new_text[new_text.index("#### Child 1"):new_text.index("\n## ", new_text.index("#### Child 1"))]
+    ok("k396d P3: a fresh questionnaire asks the 6 spouse questions and the 6 new fields inside Child 1's block",
+       all("[answer %s]" % q in new_text for q in NEWQ) and all("[answer child-1-%s]" % f in child1 for f in CHF)
+       and Q.kit_problems(old) == [], Q.kit_problems(old)[:2])
+
+    def matter(name, qtext=None, rtext=None):
+        m = os.path.join(tmp, "k396d", name)
+        os.makedirs(os.path.join(m, "client"), exist_ok=True)
+        with io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps({"sources": ["law"], "drafts": []}))
+        for rel, t in (("QUESTIONNAIRE.md", qtext), ("REQUESTS.md", rtext)):
+            if t is not None:
+                with io.open(os.path.join(m, "client", rel), "w", encoding="utf-8", newline="\n") as fh:
+                    fh.write(t)
+        return m
+
+    def fill(t, answers):
+        for aid, v in answers.items():
+            t = t.replace("[answer %s]\n\n[end %s]\nby:" % (aid, aid), "[answer %s]\n%s\n[end %s]\nby: S1" % (aid, v, aid))
+        return t
+    sess = "[session S1] spoke: client · typed: staff · channel: video · on: 2026-12-20 · language: ru\n"
+    t7 = Q.render(old, eb, Q.build(old, eb), today="2026-12-20")
+    blk = t7[t7.index("#### Child 1"):t7.index("by:", t7.index("[end child-1-birth-place]")) + 3]
+    t7 = t7.replace(blk, blk + "\n\n" + blk.replace("Child 1", "Child 2").replace("child-1-", "child-2-"))
+    t7 = fill(t7.replace("## Sessions\n\n", "## Sessions\n\n" + sess, 1),
+              {"marital": "married", "spouse-name": "QUILLA MARVENE", "child-1-name": "ЛИАРА ЗАРВЕЛОВА",
+               "child-1-birth-date": "2015-06-01", "child-2-name": "ТЕМИР ЗАРВЕЛОВ", "child-2-birth-date": "2018-09-09"})
+    mq = matter("old-q", qtext=t7)
+
+    def qstate(m):
+        code, rep, _rel, lines = Q.state(load(m))
+        return code, rep or {}, "\n".join(lines)
+    rc4, rep4, out4 = qstate(mq)
+    want_later = set(NEWQ) | {"child-%d-%s" % (n, f) for n in (1, 2) for f in CHF}
+    ok("k396d P4: a revision-7 questionnaire with two children - no «a copied block lost a field»; the 🟡 line names the "
+       "spouse's and each child's new questions; not exit 1",
+       rc4 != 1 and not rep4.get("defects") and set(rep4.get("later") or ()) == want_later
+       and "🟡 question blocks krokai's kit added after this file was made" in out4,
+       (rc4, rep4.get("defects"), sorted(set(rep4.get("later") or ()) ^ want_later)[:6]))
+    qp = os.path.join(mq, "client", "QUESTIONNAIRE.md")
+    before = open(qp, "rb").read()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rcu = Q.make(load(mq), update=True, printer=print, today="2026-12-23")
+    after = open(qp, "rb").read()
+    tail = after[len(before):].decode("utf-8")
+    rc5, rep5, out5 = qstate(mq)
+    pos = [tail.find(x) for x in ("#### Child 1", "[answer child-1-a-number]", "#### Child 2",
+                                  "[answer child-2-address-now]")]
+    ok("k396d P5: `questionnaire make --update` keeps every old byte, adds the spouse's 6 blocks and each child's 6 "
+       "fields under its own «#### Child n»; the file then reads with no 🟡 line and no defect",
+       rcu == 0 and after.startswith(before) and all("[answer %s]" % q in tail for q in NEWQ)
+       and -1 not in pos and pos == sorted(pos) and "[answer child-1-name]" not in tail
+       and not rep5.get("later") and not rep5.get("defects"), (rcu, buf.getvalue()[-300:], rep5.get("defects")))
+    tn = Q.render(old, eb, Q.build(old, eb), today="2026-12-20")
+    mn = matter("none-q", qtext=fill(tn.replace("## Sessions\n\n", "## Sessions\n\n" + sess, 1),
+                                     {"child-1-name": "none"}))
+    _rc6, rep6, _o6 = qstate(mn)
+    with contextlib.redirect_stdout(io.StringIO()):
+        Q.make(load(mn), update=True, printer=print, today="2026-12-23")
+    ok("k396d P6: a «none» child block asks nothing more - no child field in the 🟡 line, none added by --update",
+       not [x for x in rep6.get("later") or () if x.startswith("child-")] and not rep6.get("defects")
+       and "[answer child-1-a-number]" not in open(os.path.join(mn, "client", "QUESTIONNAIRE.md"),
+                                                    encoding="utf-8").read(), rep6.get("later"))
+    t8 = Q.render(kit, eb, Q.build(kit, eb), today="2026-12-23")
+    s0 = t8.index("child-1-a-number · ")
+    mr = matter("lost-q", qtext=t8[:s0] + t8[t8.index("by:", s0) + 4:])
+    _rc7, rep7, _o7 = qstate(mr)
+    ok("k396d P7: a revision-8 file whose Child 1 lost the A-number block - a defect naming --update, never 🟡",
+       any("no [answer child-1-a-number] - a copied block lost a field (`krokai questionnaire make --update`" in why
+           for _n, why in rep7.get("defects") or ()) and "child-1-a-number" not in (rep7.get("later") or ()),
+       (rep7.get("defects"), rep7.get("later")))
+
+    r7 = R.render(old, eb, R.lines_for(old, eb), today="2026-12-20")
+    md = matter("old-r", rtext=r7)
+    code8, rep8, _r8, lines8 = R.state(load(md))
+    rp = os.path.join(md, "client", "REQUESTS.md")
+    rb = open(rp, "rb").read()
+    with contextlib.redirect_stdout(io.StringIO()):
+        rcm = R.make(load(md), update=True, printer=print, today="2026-12-23")
+    ra = open(rp, "rb").read()
+    _c9, rep9, _r9, _l9 = R.state(load(md))
+    ok("k396d P8: a revision-7 request list - the 6 new lines 🟡, never «lines this file lacks», not exit 1; "
+       "`requests make --update` adds them after the old bytes",
+       code8 != 1 and sorted(rep8["later_blocks"]) == sorted(NEWD) and not rep8["missing_blocks"]
+       and any(x.startswith("🟡 lines krokai's kit added after this file was made") for x in lines8)
+       and rcm == 0 and ra.startswith(rb) and not rep9["later_blocks"] and not rep9["missing_blocks"],
+       (code8, rep8.get("later_blocks"), rep8.get("missing_blocks"), rep9.get("later_blocks")))
+    r8 = R.render(kit, eb, R.lines_for(kit, eb), today="2026-12-23")
+    s1 = r8.index("### spouse-passport ·")
+    mg = matter("lost-r", rtext=r8[:s1] + r8[r8.index("by:", s1) + 4:])
+    code10, rep10, _r10, _l10 = R.state(load(mg))
+    ok("k396d P9: a revision-8 request list that lost the spouse's passport line - «lines this file lacks», exit 1",
+       code10 == 1 and rep10["missing_blocks"] == ["spouse-passport"] and not rep10["later_blocks"],
+       (code10, rep10.get("missing_blocks"), rep10.get("later_blocks")))
+    ids = {c["id"]: [x["id"] for x in R.lines_for(kit, c) if x["kind"] == "document"] for c in (eb, o1, niw)}
+    ok("k396d P10: the family members' documents are request lines of eb1a and eb2-niw, never of o1a",
+       all(d in ids["eb1a"] and d in ids["eb2-niw"] and d not in ids["o1a"] for d in NEWD), ids["o1a"])
+    # word-shaped values (E-44): an A-number-shaped literal trips the tree's own publish scan
+    va, vc, vd = "the-spouse-a-number", "the-second-child-a-number", "Elm Street, Austin, TX"
+    with open(qp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(fill(after.decode("utf-8"), {"spouse-a-number": va, "child-2-a-number": vc,
+                                              "spouse-address-now": vd}))
+    rep11 = C.build(load(mq))
+    occ = [(o.get("person"), o.get("field"), o.get("raw")) for o in rep11.get("occurrences") or ()]
+    ok("k396d P11: the dependents' A-number and address answers join the spouse's and child-2's cards, never the "
+       "client's", ("spouse", "a-number", va) in occ and ("child-2", "a-number", vc) in occ
+       and ("spouse", "address-now", vd) in occ
+       and not [o for o in occ if o[0] == "client" and o[1] in ("a-number", "address-now")], occ)
+
+
 def suite_k411b_team_checks(tmp):
     """K411b (2026-12-17): the team's own checks and the client's language, both in casefile.json. «request_checks»
     sets, per request line, a day (`valid_through`, compared with the questionnaire answers that give the document's own
@@ -43581,6 +43758,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)
         suite_k396c_card_persons(tmp)
+        suite_k396d_kit_dependents(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
