@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `check-exhibits` names the exhibit files an online filing's upload asks otherwise of, in a section «FOR AN ONLINE
+  FILING»: a file over 12 000 000 bytes, and whether it is over 12 582 912 too (USCIS's tips page says «12MB» and not
+  which megabyte), a file whose own first bytes are no PDF, JPG or JPEG (a TIFF: «for some forms»), an encrypted or
+  password-protected PDF (an owner password counts) - each with its exhibit id, and a labelled copy beside its
+  original; a file with no exhibit id is looked at when it is a PDF or an image. The page's three sentences, its
+  address and dates are quoted. A reading list: no exit code moves, and nothing prints when no file is named.
+  `labels add` names a labelled copy over 12 000 000 bytes; `close` / `next` carry step [18] «exhibit files for an
+  online filing» (never the gate). krokai never splits, compresses or re-renders a file.
 - `check-exhibits` sets a petition's exhibit index beside its sections' evidence blocks: where the list groups exhibits
   under a heading, a bold row or a «Criterion» column that names a criterion of the matter's category - by its full
   regulation address, its id, a label of the category's data or a prong - a new «CRITERION GROUPS» section names each

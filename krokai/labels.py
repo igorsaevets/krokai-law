@@ -67,7 +67,7 @@ import re
 import shutil
 import time
 
-from . import __version__, _pdfengine, held, readers
+from . import __version__, _pdfengine, held, readers, uploads
 
 DPI = 100                   # render resolution of the pixel instrument and the free-spot test
 MARGIN = 18.0               # points between the label and the page edge (a quarter inch)
@@ -757,6 +757,9 @@ def cmd_add(jobs, out_dir, where, first_only, over_existing, printer=print, on_d
                                                  e["original"]["bytes"], e["original"]["sha256"][:12]))
         if e["skipped"]:
             printer("   🟡 not labelled - no free margin: page(s) %s" % _ranges(e["skipped"]))
+        big = uploads.copy_line(e)                       # K394e (K339's «12 MB warning», K394b D5): the copy is uploaded
+        if big:
+            printer(big)
     if done:
         printer("manifest: %s" % _write_manifest(out_dir, done))
         if on_done is not None:

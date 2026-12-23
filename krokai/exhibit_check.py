@@ -861,10 +861,100 @@ def _companions(on_disk, problems, derived):
     return out
 
 
+_NO_ID = {"NO-ID": "no exhibit id", "NOT-EXHIBIT": "a form or visa code, no exhibit id",
+          "ID-CONFLICT": "the record and the name read different ids"}
+
+
+def _upload_rows(exhibit_dirs, on_disk, derived, drop=(), others=()):
+    """🔴 K394e (K394b D5): the exhibit files `uploads.look` names for an online filing - each with its id, its path
+    inside its exhibit folder («shown») and, for a file the evidence record derives from an original (a labelled copy,
+    the file actually uploaded: +1 013 bytes on the copy measured by K394), that original («of», «kind»). A reading aid
+    named like the PDF beside it is counted, never named (`uploads.sidecars`). `others` - (kind, path) of the files
+    krokai reads no exhibit id for (NO-ID, NOT-EXHIBIT, ID-CONFLICT): on the real packages measured, 23 of the 70 files
+    over 12 582 912 bytes were such PDFs (a portfolio, a file named without its id), so a PDF or an image of them is
+    looked at too; any other file of them is counted (a note beside the package is no upload). Returns (rows,
+    reading aids skipped, files with no id that are no PDF or image)."""
+    from . import uploads as UP
+
+    def nk(p):
+        return os.path.normcase(os.path.abspath(p))
+    tops = sorted(((nk(d), d) for d in exhibit_dirs if os.path.isdir(d)), key=lambda t: -len(t[0]))
+
+    def shown(p):
+        k = nk(p)
+        for t, d in tops:
+            if k == t or k.startswith(t.rstrip(os.sep) + os.sep):
+                return (os.path.basename(os.path.normpath(d)) + "/" + os.path.relpath(p, d)).replace(os.sep, "/")
+        return os.path.basename(p)
+    ders, idof = {}, {}
+    for eid, ps in on_disk.items():
+        for p in ps:
+            idof.setdefault(nk(p), eid)
+    for p, r in ((derived or {}).get("derived") or {}).items():
+        ders[nk(p)] = (r["kind"], r["parent"])
+    paths = [(eid, p) for eid, ps in on_disk.items() for p in ps]
+    for c, t in sorted(((derived or {}).get("certificates") or {}).items()):
+        ders.setdefault(nk(c), ("certificate", t))
+        if nk(c) in drop and nk(t) in idof:
+            paths.append((idof[nk(t)], c))                 # a certificate with no id of its own: its translation's
+    aids = UP.sidecars([p for _e, p in paths])
+
+    def order(row):
+        eid, p = row
+        up = ders.get(nk(p))
+        return (id_key(eid), shown(up[1]) if up else shown(p), 1 if up else 0, shown(p))
+    rows, seen, skipped = [], set(), 0
+    for eid, p in sorted(paths, key=order):
+        if nk(p) in seen:
+            continue
+        seen.add(nk(p))
+        if p in aids:
+            skipped += 1
+            continue
+        f = UP.look(p)
+        if f is None:
+            continue
+        up = ders.get(nk(p))
+        f.update({"path": p, "shown": shown(p), "id": eid, "kind": up[0] if up else None,
+                  "of": shown(up[1]) if up else None})
+        rows.append(f)
+    plain = 0
+    for kind, p in sorted(others, key=lambda kp: shown(kp[1])):
+        if kind not in _NO_ID or nk(p) in seen or nk(p) in drop:
+            continue
+        seen.add(nk(p))
+        if UP.kind_of(p)[0] not in ("pdf", "jpeg", "tiff"):
+            plain += 1
+            continue
+        f = UP.look(p)
+        if f is None:
+            continue
+        up = ders.get(nk(p))
+        f.update({"path": p, "shown": shown(p), "id": _NO_ID[kind], "kind": up[0] if up else None,
+                  "of": shown(up[1]) if up else None})
+        rows.append(f)
+    return rows, skipped, plain
+
+
+def upload_findings(exhibit_dirs, series=None, recorded=None, derived=None):
+    """K394e: `_upload_rows` over exhibit folders alone, no petition read - `close` / `next` step [18] (`matter.py`)."""
+    on_disk, problems = {}, []
+    for d in exhibit_dirs:
+        if not os.path.isdir(d):
+            continue
+        files, probs = scan_exhibit_dir(d, series if series is not None else DEFAULT_SERIES)
+        files, probs, _clash = with_recorded(files, probs, recorded, d)
+        for eid, paths in files.items():
+            on_disk.setdefault(eid, []).extend(paths)
+        problems.extend(probs)
+    comp = _companions(on_disk, problems, derived)
+    return _upload_rows(exhibit_dirs, on_disk, derived, comp["drop"], problems)
+
+
 # ------------------------------------------------------------------------------- reconcile
 
 def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=None, recorded=None, derived=None,
-              index=None):
+              index=None, uploads=False):
     """Cross-check petition references against exhibit/form directories.
 
     Args:
@@ -883,6 +973,9 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             `check-exhibits` and step [17]: this module knows no category, no section and no evidence record); called
             after the EXHIBIT LIST section only when the documents print a list, its lines into the report, its data
             into «criterion_index». Without it (`check`'s own exhibit pass) no key and no line changes
+        uploads: K394e - `check-exhibits` passes True: the section «FOR AN ONLINE FILING» names each exhibit file
+            outside what USCIS's upload tips ask (`uploads.py`: size, type by its bytes, encryption) and the result
+            gains «uploads»; nothing is printed when no file is named. `check`'s own pass leaves it False
 
     Returns:
         dict with keys: cited_no_file, file_no_cite, duplicates, matched,
@@ -1412,6 +1505,14 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             say("* `%s`%s" % (b, hint))
         say("")
 
+    # --- K394e: the files an online filing's upload asks otherwise of (a reading list, never the exit code) ---
+    up_rows = None
+    if uploads:
+        from . import uploads as UP
+        up_rows, up_skipped, up_plain = _upload_rows(exhibit_dirs, on_disk, derived, comp["drop"], all_problems)
+        for ln in UP.section_lines(up_rows, up_skipped, up_plain):
+            say(ln)
+
     # --- numbering gaps ---
     say("## Numbering gaps by series")
     say("")
@@ -1456,6 +1557,8 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         say("| Forms matched | %d |" % len(form_matched))
         say("| Form cited, no file | %d |" % len(form_cited_no_file))
         say("| Form file, no citation | %d |" % len(form_file_no_cite))
+    if up_rows:
+        say("| Files outside the online upload's asks (a reading list) | %d |" % len(up_rows))
     say("")
 
     # --- write report ---
@@ -1496,4 +1599,6 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     }
     if index is not None:
         res["criterion_index"] = crit_index      # K394d2: what the index callable returned (None: no list)
+    if uploads:
+        res["uploads"] = up_rows                 # K394e: the files the online-filing section names ([] - none)
     return res

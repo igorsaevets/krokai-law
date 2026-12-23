@@ -29457,7 +29457,8 @@ IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "agent_rules", "cardfields", "citations", "config", "display", "eoir_index",
                     "held", "layout",
                     "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
-    ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar", "workbook")),
+    ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar", "uploads",
+                       "workbook")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
                         "register", "suggest", "translations", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "cardforms", "checkrecord", "coverage", "decision",
@@ -34340,10 +34341,13 @@ def suite_k403_exhibit_ids(tmp):
        "1 evidence quotation(s) passed" in out and "1 evidence quotation(s) passed" not in before,
        out[-1800:] + "\n--- before ---\n" + before[-900:])
     rc, out = run("check-exhibits", "--dir", m)
+    # K394e: this pin read everything after the heading, and the section «FOR AN ONLINE FILING» that follows it now
+    # names this exhibit by its id - a .txt is no file type the upload takes. Only the section itself is read here.
+    noid = out.split("## FILES WITHOUT RECOGNIZED EXHIBIT ID")[1].split("\n## ")[0] if (
+        "## FILES WITHOUT RECOGNIZED EXHIBIT ID" in out) else ""
     ok("k403 check-exhibits: A-1 is matched by the record - the file is not among the files without an id",
        "CITED-NO-FILE: referenced in petition, no file on disk — 0" in out and "exhibit ids the evidence record gives "
-       "its files: **1**" in out and "IMG_0001" not in out.split("FILES WITHOUT RECOGNIZED EXHIBIT ID")[-1],
-       out[-2500:])
+       "its files: **1**" in out and "IMG_0001" not in noid and "IMG_0001.txt` (A-1)" in out, out[-2500:])
     rc, out = run("evidence", "add", os.path.join(m, dip), "--exhibit", "A-3", "--apply", "--dir", m)
     rc2, out2 = run("check-exhibits", "--dir", m)
     rc3, out3 = run("evidence", "--dir", m)
@@ -34839,6 +34843,201 @@ def suite_k394d_criterion_index(tmp):
     hits = [s for s in strs if SL._STOP_RX.search(s.lower())]
     ok("k394d2 krokai's new words hold no `slots.STOP_WORDS` word (the USCIS sentence is the page's, in the data)",
        len(strs) > 40 and hits == [], str(hits))
+
+
+def suite_k394e_upload_files(tmp):
+    """K394e (2026-12-23, design K394b D5): `check-exhibits` names the exhibit files an online filing's upload asks
+    otherwise of - over «12MB» in either reading, not a PDF / JPG / JPEG by their own bytes, encrypted - and a labelled
+    copy beside its original; `labels add` names a copy over the limit; `close` / `next` carry step [18], never the
+    gate. The page's words have one home (`uploads.PAGE`). Every fixture is invented."""
+    import json
+    import subprocess as _sp
+    from krokai import exhibit_check as XC
+    from krokai import labels as LB
+    from krokai import uploads as UP
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def put(path, head, size=None):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with io.open(path, "wb") as fh:
+            fh.write(head)
+            if size is not None:
+                fh.truncate(size)
+        return path
+
+    def part(out, head):
+        i = out.find(head)
+        j = out.find("\n## ", i + 1) if i >= 0 else -1
+        return out[i:j if j > 0 else len(out)] if i >= 0 else ""
+
+    PDF = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+    d = os.path.join(tmp, "k394e")
+    # ---- (1) the two readings of «12MB»
+    got = [UP.size_reading(n) for n in (12000000, 12000001, 12582912, 12582913)]
+    ok("k394e size: 12 000 000 within both readings, 12 000 001 and 12 582 912 between them, 12 582 913 over both",
+       got == [None, "band", "band", "over"], str(got))
+    ok("k394e the page's words, address and dates have one home (uploads.PAGE)",
+       UP.PAGE["size"] == "Files must not be larger than 12MB."
+       and UP.PAGE["types"] == ("Files generally must be PDFs, JPGs, or JPEGs. For some forms, we also accept files in "
+                                "TIF or TIFF format.")
+       and UP.PAGE["encrypt"] == "Do not encrypt or password-protect your files."
+       and UP.PAGE["url"] == "https://www.uscis.gov/file-online/tips-for-filing-forms-online"
+       and UP.PAGE["page_date"] == "10/07/2026" and UP.PAGE["read"] == "2026-12-23"
+       and (UP.DECIMAL, UP.BINARY) == (12000000, 12582912), str(UP.PAGE))
+    # ---- (2) a file's type from its own first bytes, never from its name
+    kinds = {"a.jpg": (b"\x89PNG\r\n\x1a\n" + b"\0" * 64, "other", "a PNG image"),
+             "b.jpg": (b"\xff\xd8\xff\xe0" + b"\0" * 64, "jpeg", "a JPEG image"),
+             "c.tif": (b"II*\x00" + b"\0" * 64, "tiff", "a TIFF image"),
+             "d.pdf": (PDF, "pdf", "a PDF"),
+             "e.docx": (b"PK\x03\x04" + b"\0" * 64, "other", "a Word document (a ZIP package)"),
+             "f.pdf": (b"<!DOCTYPE html><html>a page saved under a .pdf name</html>", "other", None)}
+    seen = {}
+    for name, (head, _k, _w) in sorted(kinds.items()):
+        seen[name] = UP.kind_of(put(os.path.join(d, "kinds", name), head))
+    ok("k394e type from the bytes: a PNG named .jpg, a page saved as .pdf and a .docx are no upload type; JPEG, TIFF and "
+       "PDF read as what they are", all(seen[n][0] == k and (w is None or seen[n][1] == w)
+                                        for n, (_h, k, w) in kinds.items()), str(seen))
+    # ---- (3) encryption: the trailer's /Encrypt key by bytes; PyMuPDF where installed
+    enc = put(os.path.join(d, "enc", "locked.pdf"), PDF.replace(b"/Root 1 0 R", b"/Root 1 0 R /Encrypt 5 0 R"))
+    meta = put(os.path.join(d, "enc", "meta.pdf"), PDF.replace(b"/Type /Catalog", b"/Type /Catalog /EncryptMetadata x"))
+    plain = put(os.path.join(d, "enc", "plain.pdf"), PDF)
+    ok("k394e encryption by bytes: a trailer naming /Encrypt reads encrypted; /EncryptMetadata and a plain one do not",
+       (UP._bytes_test(enc), UP._bytes_test(meta), UP._bytes_test(plain)) == (True, False, False), "")
+    real_load = UP._pdfengine.load
+
+    def _gone():
+        raise ImportError("no engine (a fixture)")
+    UP._pdfengine.load = _gone
+    try:
+        noeng = (UP.encrypted(enc), UP.method())
+    finally:
+        UP._pdfengine.load = real_load
+    ok("k394e encryption without PyMuPDF: the byte test answers, and the section says which way it read",
+       noeng == ((True, UP.BYTES), UP.BYTES), str(noeng))
+    try:
+        fitz = real_load()
+    except ImportError:
+        fitz = None
+    if fitz is not None:
+        p = os.path.join(d, "enc", "owner-only.pdf")
+        doc = fitz.open()
+        doc.new_page()
+        doc.save(p, encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw="invented-owner", user_pw="")
+        doc.close()
+        ok("k394e encryption by PyMuPDF: an owner password alone (the file opens without asking) reads encrypted",
+           UP.encrypted(p) == (True, UP.ENGINE) and UP.encrypted(plain)[0] is False, str(UP.encrypted(p)))
+    # ---- (4) check-exhibits on a matter: the section, its counts, a reading aid and a note with no id counted
+    m = os.path.join(tmp, "k394e-m")
+    run("init", m)
+    ex = os.path.join(m, "exhibits", "client-documents")
+    put(os.path.join(ex, "Exhibit A-1 - Diploma.pdf"), PDF, 12000001)
+    put(os.path.join(ex, "Exhibit B-1 - Passport.pdf"), PDF)
+    put(os.path.join(ex, "Exhibit B-1 - Passport.md"), b"an OCR text of the passport page (invented)\n")
+    put(os.path.join(ex, "Exhibit E-10 - Statement.docx"), b"PK\x03\x04" + b"\0" * 64)
+    put(os.path.join(ex, "Exhibit B-2 - Bank statement.pdf"), PDF.replace(b"/Root 1 0 R", b"/Root 1 0 R /Encrypt 5 0 R"))
+    put(os.path.join(ex, "Portfolio.pdf"), PDF, 12582913)
+    put(os.path.join(ex, "notes for the team.md"), b"notes (invented)\n")
+    with io.open(os.path.join(m, "case", "petition.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# Petition\n\nThe diploma (Exhibit A-1), the passport (Exhibit B-1), a statement of an account "
+                 "(Exhibit B-2) and the statement (Exhibit E-10).\n")
+    rc, out = run("check-exhibits", "--dir", m)
+    sec = part(out, "## 🟡 FOR AN ONLINE FILING")
+    ok("k394e check-exhibits names the files outside the page's asks - a size between the readings, a .docx, an "
+       "encrypted PDF, a PDF with no id over both - counts a reading aid and a note with no id; its exit code stays 0",
+       rc == 0 and sec.splitlines()[:1] == ["## 🟡 FOR AN ONLINE FILING: exhibit files outside what USCIS's upload tips "
+                                            "ask — 4"]
+       and ("over 12 MB in both readings: 1 · between the readings: 1 · not a PDF, JPG or JPEG by its bytes: 1 · "
+            "encrypted: 1") in sec
+       and "(B-2) — encrypted or password-protected (read by " in sec
+       and ("* `exhibits/client-documents/Exhibit A-1 - Diploma.pdf` (A-1) — 12 000 001 bytes: over 12 000 000, not "
+            "over 12 582 912") in sec
+       and "(E-10) — its bytes are a Word document (a ZIP package) - not a PDF, JPG or JPEG" in sec
+       and ("* `exhibits/client-documents/Portfolio.pdf` (no exhibit id) — 12 582 913 bytes: over 12 MB in both "
+            "readings") in sec
+       and "not looked at: 1 reading aid(s)" in sec and "not looked at: 1 file(s) with no exhibit id" in sec
+       and "Passport" not in sec and "| Files outside the online upload's asks (a reading list) | 4 |" in out
+       and UP.PAGE["size"] in sec and UP.PAGE["url"] in sec, sec[:900] or out[-900:])
+    ok("k394e the section says what the page asks, never what USCIS will do with a file",
+       bool(sec) and not any(wd in sec.lower() for wd in ("reject", "refuse", "invalid", "not be accepted", "denied")),
+       sec[:300])
+    # ---- (5) A0a: nothing to name -> the report byte for byte as before; `check`'s pass gains no key
+    c = os.path.join(tmp, "k394e-clean")
+    put(os.path.join(c, "ex", "Exhibit A-1 - Diploma.pdf"), PDF, 12000000)
+    put(os.path.join(c, "ex", "Exhibit A-1 - Diploma.md"), b"its OCR text (invented)\n")
+    with io.open(os.path.join(c, "p.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("The diploma (Exhibit A-1).\n")
+    on = XC.reconcile([os.path.join(c, "p.md")], [os.path.join(c, "ex")], uploads=True)
+    off = XC.reconcile([os.path.join(c, "p.md")], [os.path.join(c, "ex")])
+    ok("k394e A0a: with no file to name the report is the same with and without the section; `check`'s pass gains no "
+       "key", on["report_lines"] == off["report_lines"] and on["uploads"] == [] and "uploads" not in off, "")
+    # ---- (6) the labelled copy beside its original; close / next step [18]
+    tp = os.path.join(m, "exhibits", "third-party")
+    put(os.path.join(tp, "Exhibit C-1 - Article.pdf"), PDF, 12000000)
+    put(os.path.join(m, "exhibits", "labelled", "Exhibit C-1 - Article.pdf"), PDF, 12000513)
+    r1 = run("evidence", "add", os.path.join(tp, "Exhibit C-1 - Article.pdf"), "--origin", "client", "--apply",
+             "--dir", m)
+    r2 = run("evidence", "derive", os.path.join(m, "exhibits", "labelled", "Exhibit C-1 - Article.pdf"), "--from",
+             os.path.join(tp, "Exhibit C-1 - Article.pdf"), "--kind", "label", "--apply", "--dir", m)
+    rc, out = run("check-exhibits", "--dir", m)
+    sec = part(out, "## 🟡 FOR AN ONLINE FILING")
+    ok("k394e a labelled copy (the file an online filing uploads) is named beside its original; the original within "
+       "the readings is not",
+       ("* `exhibits/labelled/Exhibit C-1 - Article.pdf` (C-1) — the labelled copy of `exhibits/third-party/Exhibit C-1 "
+        "- Article.pdf` — 12 000 513 bytes") in sec and "`exhibits/third-party/Exhibit C-1 - Article.pdf` (C-1)" not in sec,
+       "%s %s %s" % (r1[1][-200:], r2[1][-300:], sec[:900]))
+    rc_n, out_n = run("next", "--json", "--dir", m)
+    try:
+        items = {it["step"]: it for it in json.loads(out_n[out_n.find("{"):])["items"]}
+    except (ValueError, KeyError):
+        items = {}
+    it18 = items.get(18) or {}
+    rc_c, out_c = run("close", "--dir", m)
+    ok("k394e close / next step [18]: open, never blocking, who team, the count of files named; its line in close",
+       it18.get("id") == "check.upload_files" and it18.get("state") == "open" and it18.get("blocks_filing") is False
+       and it18.get("who") == ["team"] and it18.get("count") == 5
+       and "[18] exhibit files for an online filing: 5 outside what USCIS's upload tips ask" in out_c,
+       "%r %s" % (it18, out_c[-500:]))
+    cm = os.path.join(tmp, "k394e-cm")
+    run("init", cm)
+    put(os.path.join(cm, "exhibits", "client-documents", "Exhibit A-1 - Diploma.pdf"), PDF)
+    rc_n, out_n = run("next", "--json", "--dir", cm)
+    try:
+        steps = [it["step"] for it in json.loads(out_n[out_n.find("{"):])["items"]]
+    except (ValueError, KeyError):
+        steps = None
+    ok("k394e a matter whose files are within the page's asks has no step [18] (close and next as before)",
+       steps is not None and 18 not in steps and "[18]" not in run("close", "--dir", cm)[1], str(steps))
+    # ---- (7) labels add: the copy over the limit is named
+    lines = [UP.copy_line({"copy": {"bytes": n}, "original": {"bytes": n - 1013}})
+             for n in (12000000, 12000513, 12583925)]
+    ok("k394e labels add: a copy within the readings prints nothing; between them and over both, one line each",
+       lines[0] is None and "over 12 000 000, not over 12 582 912" in (lines[1] or "")
+       and "over 12 MB in both readings" in (lines[2] or "")
+       and "12 583 925 bytes (its original 12 582 912)" in (lines[2] or "")
+       and UP.PAGE["size"] in (lines[2] or ""), str(lines))
+    if fitz is not None:
+        src = os.path.join(d, "big", "Exhibit D-1 - Report.pdf")
+        os.makedirs(os.path.dirname(src), exist_ok=True)
+        doc = fitz.open()
+        doc.new_page()
+        x = doc.get_new_xref()
+        doc.update_object(x, "<< >>")
+        doc.update_stream(x, os.urandom(12600000), compress=False)
+        doc.xref_set_key(doc.pdf_catalog(), "KrokaiPad", "%d 0 R" % x)
+        doc.save(src)
+        doc.close()
+        said = []
+        code = LB.cmd_add([(src, "Exhibit D-1")], os.path.join(d, "big-out"), "bottom-right", False, False,
+                          printer=said.append)
+        ok("k394e labels add names a labelled copy over 12 MB, with the page's words",
+           code == 0 and any("for an online filing: the labelled copy is" in s and "over 12 MB in both readings" in s
+                             for s in said), "\n".join(said)[-600:])
 
 
 def suite_k391c_client_card(tmp):
@@ -42661,6 +42860,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k403_exhibit_ids(tmp)
         suite_k394c2_companions(tmp)
         suite_k394d_criterion_index(tmp)
+        suite_k394e_upload_files(tmp)
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)

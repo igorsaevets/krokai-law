@@ -2275,9 +2275,11 @@ def cmd_check_exhibits(a):
     if cfg is not None:
         from .exhibit_index import guarded
         index = lambda ctx: guarded(cfg, ctx)                     # noqa: E731
+    # K394e (design K394b D5): the exhibit files an online filing's upload asks otherwise of - size, type by its bytes,
+    # encryption - in a section of their own, a reading list that never moves the exit code below
     result = reconcile(petition, exhibits, form_dirs=forms, out=a.out,
                        recorded=recorded_ids(cfg) if cfg is not None else None,
-                       derived=companions(cfg) if cfg is not None else None, index=index)
+                       derived=companions(cfg) if cfg is not None else None, index=index, uploads=True)
     for line in result["report_lines"]:
         print(line)
     if result.get("refused"):

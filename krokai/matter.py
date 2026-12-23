@@ -85,6 +85,7 @@ STEPS = (
     (9, "check.quotations", "check", ("agent",), "quotations checked", "checkrecord.judge"),
     (7, "check.markers", "check", ("team",), "markers in filed documents", "markers.analyse"),
     (8, "check.placeholders", "check", ("team",), "placeholders in filed documents", "placeholders.scan"),
+    (18, "check.upload_files", "check", ("team",), "exhibit files for an online filing", "uploads.close_lines"),
 )
 
 # K401b: every top-level command by the stage of work it belongs to - the one table the command lists of `--help`,
@@ -830,6 +831,31 @@ def close_steps(cfg, filing=False, pr=print):
     except Exception as exc:                                          # noqa: BLE001
         S.begin(17)
         S("\n[17] exhibit index: could not be told (%s)  🟡" % type(exc).__name__)
+
+    # [18] K394e (design K394b D5 / D12 A3): the exhibit files an online filing's upload asks otherwise of - over
+    # «12MB», not a PDF / JPG / JPEG by their bytes, encrypted (`uploads.py`, the page's words in one home). A reading
+    # list under every profile, never the gate: a filing sent by mail uploads nothing, and no record says which route
+    # the filing takes (K336). No step at all when no exhibit file is named: a matter within the page's asks prints what
+    # it printed before.
+    begun = False
+    try:
+        from . import uploads as UP
+        from .evidence import companions, recorded_ids
+        from .exhibit_check import upload_findings
+        from .exhibit_index import matter_inputs
+        _pet, exh = matter_inputs(cfg, petition=False)
+        found = upload_findings(exh, recorded=recorded_ids(cfg), derived=companions(cfg))[0] if exh else []
+        lines = UP.close_lines(found)
+        if lines:
+            S.begin(18)
+            begun = True
+            S("\n" + "\n".join(lines))
+            S.who(["team"])
+            S.count(len(found))
+    except Exception as exc:                                          # noqa: BLE001
+        if not begun:
+            S.begin(18)
+        S("\n[18] exhibit files for an online filing: could not be told (%s)  🟡" % type(exc).__name__)
 
     info["category"] = cat_id
     return not any(s["gated"] for s in S.steps), clean, info, S.steps
