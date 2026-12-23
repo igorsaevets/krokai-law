@@ -27,7 +27,7 @@ import re
 import time
 from decimal import Decimal, InvalidOperation
 
-from .factbank import _ENTRY_RE, _FIELD_RE, fid, read_bank  # noqa: F401 - K403: the bank's reader, moved down a layer
+from .factbank import _ENTRY_RE, _FIELD_RE, fid, read_bank, row_slices  # noqa: F401 - K403: the bank's reader
 from .factbank import role_slices, slices_of
 from .normalize import normalise, strip_markdown
 
@@ -507,6 +507,120 @@ def _on_certificate(path, rel, pages, inside, printer):
     return False
 
 
+def cell_command(eid, a, file_rel=None):
+    """K382e: the `facts add` command a cell entry records - the one that reads its cells again."""
+    cmd = 'krokai facts add --exhibit %s --cell "%s"' % (eid, a.cell.strip())
+    for spec in getattr(a, "row_cell", None) or ():
+        cmd += ' --row-cell "%s"' % spec.strip()
+    for r in ("title", "header", "note"):
+        if getattr(a, "%s_cell" % r, None):
+            cmd += ' --%s-cell "%s"' % (r, getattr(a, "%s_cell" % r).strip())
+    if file_rel:
+        cmd += ' --file "%s"' % file_rel
+    return cmd
+
+
+def _cell_slices(a, path, rel, eid, printer):
+    """K382e (design K382b D4): (the --cell slice, {role: slice}, [other row cells' slices], [bank lines]) read from a
+    workbook's own cells - or an exit code after a refusal line. Each slice is ONE cell's stored characters."""
+    from . import salary
+    from . import workbook as W
+    if W.is_legacy(path):
+        printer("🔴 %s is a legacy Excel 97-2003 workbook (.xls): not read - krokai reads the cells of an .xlsx only. "
+                "Save the publisher's .xlsx when it offers one; a copy someone converted is not the publisher's file."
+                % rel)
+        return 3
+    if not W.is_workbook(path):
+        printer("🔴 --cell reads a workbook (.xlsx, .xlsm); %s is not one - slice it with --from / --to." % rel)
+        return 2
+    try:
+        book = W.Book(path)
+    except W.WorkbookError as exc:
+        printer("🔴 %s" % exc)
+        return 3
+    try:
+        if not getattr(a, "cell", None):
+            # measured on main 7e8519f: a workbook exhibit read «no text a fact can be sliced from (unreadable)» and
+            # the OCR advice - a spreadsheet is no scan
+            printer('🔴 %s is a workbook: krokai reads its CELLS, never a text made of them - name the cell the fact '
+                    'stands in: --cell "<sheet>!<column><row>" (its sheets: %s).' % (rel, ", ".join(book.names)))
+            return 3
+        try:
+            k, col, row, cl = W.read_cell(book, a.cell, "--cell")
+        except W.WorkbookError as exc:
+            printer("🔴 %s" % exc)
+            return 3
+        sheet = book.names[k]
+        mg = book.merge_of(k, col, row)
+        if mg and (mg[2] > 1 or mg[3] > 1):
+            printer("🔴 --cell %s!%s is the first cell of the merged range %s - a value spread over %d column(s) and "
+                    "%d row(s): krokai cannot tell which row or column it belongs to." % (sheet, cl.ref, mg[0], mg[2],
+                                                                                         mg[3]))
+            return 3
+        sl = W.fold(cl.text)
+        if not re.search(r"[^\W_]", sl) and not (getattr(a, "bound", None) and getattr(a, "note_cell", None)):
+            # OEWS prints «#» for a top-coded wage; the figure stands in the footnote, not in the cell
+            printer("🔴 --cell %s!%s stores «%s» - a mark, not a figure: the publisher's footnote says what it stands "
+                    "for. Bank the mark with --bound at-least and the footnote's cell with --note-cell, or name a cell "
+                    "that holds the figure." % (sheet, cl.ref, sl))
+            return 3
+        printer("cell    : %s!%s - the characters it stores (%s)" % (
+            sheet, cl.ref, {"n": "a number as stored, never as displayed", "s": "a shared string",
+                            "inline": "an inline string", "str": "a text"}.get(cl.kind, cl.kind)))
+        lines, rows, seen = ["- Cell: %s!%s" % (sheet, cl.ref)], [], {(k, col, row)}
+        for n, spec in enumerate(getattr(a, "row_cell", None) or (), 1):
+            try:
+                k2, c2, r2, cl2 = W.read_cell(book, spec, "--row-cell")
+            except W.WorkbookError as exc:
+                printer("🔴 %s" % exc)
+                return 3
+            if (k2, r2) != (k, row) or (k2, c2, r2) in seen:
+                printer("🔴 --row-cell %s is %s: the other cells of a row share its sheet and its row number (%s!row "
+                        "%d)." % (spec.strip(), "a cell already named" if (k2, c2, r2) in seen else
+                                  "not in the row of --cell %s!%s" % (sheet, cl.ref), sheet, row))
+                return 3
+            mg2 = book.merge_of(k2, c2, r2)
+            if mg2 and mg2[3] > 1:
+                printer("🔴 --row-cell %s is the first cell of the merged range %s, which spans %d rows - it belongs to "
+                        "no one row." % (spec.strip(), mg2[0], mg2[3]))
+                return 3
+            seen.add((k2, c2, r2))
+            rows.append(W.fold(cl2.text))
+            lines += ["- Row cell %d: %s!%s" % (n, sheet, cl2.ref), "- Row slice %d: %s" % (n, rows[-1])]
+            printer("row     : %s!%s «%s»" % (sheet, cl2.ref, rows[-1][:120]))
+        roles = {}
+        for r in salary.ROLES:
+            spec = getattr(a, "%s_cell" % r, None)
+            if not spec:
+                continue
+            try:
+                k3, c3, r3, cl3 = W.read_cell(book, spec, "--%s-cell" % r)
+            except W.WorkbookError as exc:
+                printer("🔴 %s" % exc)
+                return 3
+            if (k3, c3, r3) in seen:
+                printer("🔴 --%s-cell %s is a cell already named - each role is its own cell." % (r, spec.strip()))
+                return 3
+            if r == "header":
+                mg3 = book.merge_of(k3, c3, r3)
+                if (k3, c3) != (k, col):
+                    printer("🔴 --header-cell %s is not in the column of --cell %s!%s: the header a figure stands under "
+                            "is in its column (%s!%s)." % (spec.strip(), sheet, cl.ref, sheet, W.col_letters(col)))
+                    return 3
+                if mg3 and mg3[2] > 1:
+                    printer("🔴 --header-cell %s heads the merged range %s, %d columns wide - it names no one "
+                            "column the figure stands under: name the header cell of that column alone."
+                            % (spec.strip(), mg3[0], mg3[2]))
+                    return 3
+            seen.add((k3, c3, r3))
+            roles[r] = W.fold(cl3.text)
+            lines.append("- %s cell: %s!%s" % (r.capitalize(), book.names[k3], cl3.ref))
+            printer("%-8s: %s!%s «%s»" % (r, book.names[k3], cl3.ref, roles[r][:120]))
+        return sl, roles, rows, lines
+    finally:
+        book.close()
+
+
 def run_add(a, printer=print, cat=None):
     """`krokai facts add` - slice ONE fact from an exhibit. Dry-run unless --apply. The slicing, the anchor
     normalisation and the atomic write are `bank add`'s own (`bank_add._slice`): the same refusals, the same reasons.
@@ -525,10 +639,29 @@ def run_add(a, printer=print, cat=None):
         printer("🔴 --exhibit «%s» is not an exhibit id krokai reads (a series letter and a number: K-4, D-19a)."
                 % a.exhibit)
         return 2
-    nfrom, nto = _norm_anchor(a.from_), _norm_anchor(a.to)
-    if not nfrom or not nto:
-        printer("🔴 --from and --to must both carry words of the exhibit.")
+    cellmode = bool(getattr(a, "cell", None))                       # K382e: a workbook's cell instead of anchors
+    cells_given = [k for k in ("row_cell", "title_cell", "header_cell", "note_cell") if getattr(a, k, None)]
+    if cellmode and (a.from_ or a.to or a.to_nth):
+        printer("🔴 --cell or --from / --to: a workbook's cell, or a passage of a text - not both.")
         return 2
+    if cells_given and not cellmode:
+        printer("🔴 --%s goes with --cell (the cells of one workbook)." % cells_given[0].replace("_", "-"))
+        return 2
+    if cellmode:
+        from .factbank import ROLES as _ROLES
+        texts = [r for r in _ROLES if getattr(a, "%s_from" % r, None) or getattr(a, "%s_to" % r, None)]
+        if texts:
+            printer("🔴 --%s-from / --%s-to slice a text; with --cell, slice the %s's own cell: --%s-cell."
+                    % (texts[0], texts[0], texts[0], texts[0]))
+            return 2
+        nfrom = nto = ""
+    else:
+        nfrom, nto = _norm_anchor(a.from_ or ""), _norm_anchor(a.to or "")
+        if not nfrom or not nto:
+            printer("🔴 --from and --to must both carry words of the exhibit.")
+            if not a.from_ and not a.to:
+                printer('   A workbook (.xlsx) is sliced by its cell: --cell "<sheet>!<column><row>".')
+            return 2
     card = (getattr(a, "card", None) or "").strip().lower()
     if card or any(getattr(a, k, None) for k in ("card_from", "card_to", "card_to_nth", "card_zone")):
         # K391c: the passage also gives a client data card field its value - a span INSIDE the slice, by its own
@@ -612,82 +745,91 @@ def run_add(a, printer=print, cat=None):
     rc_src, inside = _source_refused(cfg, path, rel, printer)          # K378g: a certificate, krokai's own copy
     if rc_src:
         return rc_src
-    corpus = Corpus([], files=[path], derived_re=None, cache_dir=cfg.cache, quiet=True)
-    if path not in corpus.paths:
-        why = corpus.stub_why.get(path) or ("unreadable" if corpus.unreadable else "no text")
-        printer("🔴 %s has no text a fact can be sliced from (%s)." % (rel, why))
-        from .readers import OCR_HOW                               # K098c: the language and the mode
-        printer("   A picture or a scan without a text layer: %s." % OCR_HOW)
-        return 3
-    text = corpus.text_of(path)
-    printer("exhibit : %s -> %s" % (eid, rel))
-    span, rc = _slice(text, nfrom, nto, a.to_nth, printer)
-    if not span:
-        return rc
-    i, j = span
-    sl = text[i:j]
-    printer("slice   : %d characters" % len(sl))
-    if len(sl) > LONG_SLICE_WARN:
-        printer("   🟡 unusually long - a fact is held to the WHOLE slice, so a long one holds values of other "
-                "entities too; slice the sentence the fact stands in.")
-    printer("  «%s%s»" % (sl[:300], "…" if len(sl) > 300 else ""))
-    roles = {}
-    if getattr(a, "side", None) in salary.SIDES:
-        # 🔴 K382c (design K382b D3; the row probe on one synthetic table): krokai's text keeps no line or row break -
-        # an HTML table, a DOCX table and a PDF written row by row each read as ONE run, every row's cells in order;
-        # a PDF written column by column reads as columns. The one row boundary krokai can see is the next row's
-        # code: a benchmark's row slice holding two occupation codes runs across rows, and another row's code and
-        # figures would hold the sentence (the K382b2 probe: «$90.15» of a 10th-percentile row held percentile-90).
-        codes = sorted(set(salary.SOC_IN_TEXT.findall(sl)))
-        if a.side == "benchmark" and len(codes) > 1:
-            printer("🔴 the row slice holds %d occupation codes (%s): it runs across table rows, so another row's code "
-                    "and figures would hold the sentence. End it before the next row's code; slice the column header "
-                    "with --header-from / --header-to, the title with --title-..., the footnote with --note-..."
-                    % (len(codes), ", ".join(codes)))
+    from . import workbook as W
+    rows, cell_lines = [], []
+    if cellmode or W.is_workbook(path) or W.is_legacy(path):
+        got = _cell_slices(a, path, rel, eid, printer)
+        if isinstance(got, int):
+            return got
+        sl, roles, rows, cell_lines = got
+        page_label, layer = "-", "typeset"
+    else:
+        corpus = Corpus([], files=[path], derived_re=None, cache_dir=cfg.cache, quiet=True)
+        if path not in corpus.paths:
+            why = corpus.stub_why.get(path) or ("unreadable" if corpus.unreadable else "no text")
+            printer("🔴 %s has no text a fact can be sliced from (%s)." % (rel, why))
+            from .readers import OCR_HOW                               # K098c: the language and the mode
+            printer("   A picture or a scan without a text layer: %s." % OCR_HOW)
             return 3
-        # K382d: the same rule for a code of another system, counted in the declared code's own shape. NCO-2015's
-        # «2512.0204» is a code's shape alone - refused as SOC's is; four digits are a figure's shape too - named
-        # (yellow), never refused; a 1-3 digit group code has no shape krokai can tell from a figure - not counted.
-        oc = salary.occ_code_of(getattr(a, "occ_code", None))
-        many = salary.codes_in_row(oc, sl) if oc and a.side == "benchmark" else []
-        if len(many) > 1 and "." in oc[1]:
-            printer("🔴 the row slice holds %d %s occupation codes (%s): it runs across table rows, so another row's "
-                    "code and figures would hold the sentence. End it before the next row's code." % (
-                        len(many), oc[0], ", ".join(many)))
-            return 3
-        if len(many) > 1:
-            printer("   🟡 the row slice holds %d four-digit numbers of a %s code's shape (%s): if one is another row's "
-                    "code, the slice runs across rows and that row's figures would hold the sentence - end it before "
-                    "the next row's code" % (len(many), oc[0], ", ".join(many)))
-        for r in salary.ROLES:
-            rf = _norm_anchor(getattr(a, "%s_from" % r, None) or "")
-            rt = _norm_anchor(getattr(a, "%s_to" % r, None) or "")
-            if not (rf and rt):
-                continue
-            printer("%-8s: --%s-from / --%s-to, the same file" % (r, r, r))
-            rspan, rc = _slice(text, rf, rt, getattr(a, "%s_to_nth" % r, None), printer)
-            if not rspan:
-                return rc
-            roles[r] = text[rspan[0]:rspan[1]]
-            printer("  «%s%s» (%d characters)" % (roles[r][:300], "…" if len(roles[r]) > 300 else "", len(roles[r])))
-        many = salary.header_columns(roles.get("header"))
-        if many:
-            printer("🔴 the header slice names %s: it spans several columns, so it would hold a statistic the figure "
-                    "is not. Slice the one column header the figure stands under." % many)
-            return 3
-    pg = page_of(sl, path, corpus)
-    pages = {n for a_, b_ in (pg or {}).get("pdf_pages") or () for n in range(a_, b_ + 1)}
-    page_label = pg["label"] if pg else "-"
-    printer("page    : %s" % page_label)
-    if inside and _on_certificate(path, rel, pages, inside, printer):
-        return 2
-    layer = layer_of(corpus, path, pages)
-    if layer != "typeset":
-        printer("   🟡 %s" % layer)
-    pic = corpus.picture_pages(path)
-    if pic and pages & {n for n, _w in pic.get("flagged") or ()}:
-        printer("   🟡 the slice stands on a page whose words are in a PICTURE: the text layer holds only a label "
-                "there - the facts in the picture are not in this slice.")
+        text = corpus.text_of(path)
+        printer("exhibit : %s -> %s" % (eid, rel))
+        span, rc = _slice(text, nfrom, nto, a.to_nth, printer)
+        if not span:
+            return rc
+        i, j = span
+        sl = text[i:j]
+        printer("slice   : %d characters" % len(sl))
+        if len(sl) > LONG_SLICE_WARN:
+            printer("   🟡 unusually long - a fact is held to the WHOLE slice, so a long one holds values of other "
+                    "entities too; slice the sentence the fact stands in.")
+        printer("  «%s%s»" % (sl[:300], "…" if len(sl) > 300 else ""))
+        roles = {}
+        if getattr(a, "side", None) in salary.SIDES:
+            # 🔴 K382c (design K382b D3; the row probe on one synthetic table): krokai's text keeps no line or row break -
+            # an HTML table, a DOCX table and a PDF written row by row each read as ONE run, every row's cells in order;
+            # a PDF written column by column reads as columns. The one row boundary krokai can see is the next row's
+            # code: a benchmark's row slice holding two occupation codes runs across rows, and another row's code and
+            # figures would hold the sentence (the K382b2 probe: «$90.15» of a 10th-percentile row held percentile-90).
+            codes = sorted(set(salary.SOC_IN_TEXT.findall(sl)))
+            if a.side == "benchmark" and len(codes) > 1:
+                printer("🔴 the row slice holds %d occupation codes (%s): it runs across table rows, so another row's code "
+                        "and figures would hold the sentence. End it before the next row's code; slice the column header "
+                        "with --header-from / --header-to, the title with --title-..., the footnote with --note-..."
+                        % (len(codes), ", ".join(codes)))
+                return 3
+            # K382d: the same rule for a code of another system, counted in the declared code's own shape. NCO-2015's
+            # «2512.0204» is a code's shape alone - refused as SOC's is; four digits are a figure's shape too - named
+            # (yellow), never refused; a 1-3 digit group code has no shape krokai can tell from a figure - not counted.
+            oc = salary.occ_code_of(getattr(a, "occ_code", None))
+            many = salary.codes_in_row(oc, sl) if oc and a.side == "benchmark" else []
+            if len(many) > 1 and "." in oc[1]:
+                printer("🔴 the row slice holds %d %s occupation codes (%s): it runs across table rows, so another row's "
+                        "code and figures would hold the sentence. End it before the next row's code." % (
+                            len(many), oc[0], ", ".join(many)))
+                return 3
+            if len(many) > 1:
+                printer("   🟡 the row slice holds %d four-digit numbers of a %s code's shape (%s): if one is another row's "
+                        "code, the slice runs across rows and that row's figures would hold the sentence - end it before "
+                        "the next row's code" % (len(many), oc[0], ", ".join(many)))
+            for r in salary.ROLES:
+                rf = _norm_anchor(getattr(a, "%s_from" % r, None) or "")
+                rt = _norm_anchor(getattr(a, "%s_to" % r, None) or "")
+                if not (rf and rt):
+                    continue
+                printer("%-8s: --%s-from / --%s-to, the same file" % (r, r, r))
+                rspan, rc = _slice(text, rf, rt, getattr(a, "%s_to_nth" % r, None), printer)
+                if not rspan:
+                    return rc
+                roles[r] = text[rspan[0]:rspan[1]]
+                printer("  «%s%s» (%d characters)" % (roles[r][:300], "…" if len(roles[r]) > 300 else "", len(roles[r])))
+            many = salary.header_columns(roles.get("header"))
+            if many:
+                printer("🔴 the header slice names %s: it spans several columns, so it would hold a statistic the figure "
+                        "is not. Slice the one column header the figure stands under." % many)
+                return 3
+        pg = page_of(sl, path, corpus)
+        pages = {n for a_, b_ in (pg or {}).get("pdf_pages") or () for n in range(a_, b_ + 1)}
+        page_label = pg["label"] if pg else "-"
+        printer("page    : %s" % page_label)
+        if inside and _on_certificate(path, rel, pages, inside, printer):
+            return 2
+        layer = layer_of(corpus, path, pages)
+        if layer != "typeset":
+            printer("   🟡 %s" % layer)
+        pic = corpus.picture_pages(path)
+        if pic and pages & {n for n, _w in pic.get("flagged") or ()}:
+            printer("   🟡 the slice stands on a page whose words are in a PICTURE: the text layer holds only a label "
+                    "there - the facts in the picture are not in this slice.")
     held = SliceIndex([sl])
     if not (held.ym or held.years or held.values):
         printer("   🟡 the slice holds no date, amount or number - a sentence citing it is held to its names only.")
@@ -704,7 +846,8 @@ def run_add(a, printer=print, cat=None):
     elif side_lines:
         d = salary.side_of({"side": a.side, **{ln[2:].split(": ", 1)[0].lower(): ln.split(": ", 1)[1]
                                                for ln in side_lines[1:]}})
-        ent = dict({"slice": sl}, **{"%s slice" % r: v for r, v in roles.items()})
+        ent = dict({"slice": sl}, **{"%s slice" % r: v for r, v in roles.items()},
+                   **{"row slice %d" % n: v for n, v in enumerate(rows, 1)})
         miss = dict(salary.unsaid(ent, d))
         printer("side    : %s of a salary comparison - `check` sets it beside the other side when one sentence "
                 "cites both, each marker right after its figure: «$X [F-001] ... $Y [F-002]»" % a.side)
@@ -744,9 +887,10 @@ def run_add(a, printer=print, cat=None):
             return 3
     else:
         new = "F-%03d" % (max([int(x[2:]) for x in taken] or [0]) + 1)
-    cmd = add_command(eid, nfrom, nto, a.to_nth, rel if a.file else None)
+    cmd = (cell_command(eid, a, rel if a.file else None) if cell_lines
+           else add_command(eid, nfrom, nto, a.to_nth, rel if a.file else None))
     for r in salary.ROLES:                                          # K382c: the role anchors slice them again
-        if r in roles:
+        if r in roles and not cell_lines:
             cmd += ' --%s-from "%s" --%s-to "%s"' % (r, _norm_anchor(getattr(a, "%s_from" % r))[:60], r,
                                                      _norm_anchor(getattr(a, "%s_to" % r))[-60:])
             if getattr(a, "%s_to_nth" % r, None):
@@ -761,14 +905,15 @@ def run_add(a, printer=print, cat=None):
         if getattr(a, "card_zone", None):
             cmd += " --card-zone %s" % a.card_zone
     body = bank_body(bank_text, [entry_block(new, eid, rel, _sha(path), page_label, layer, cmd, sl,
-                                             list(side_lines or ()) + role_lines + card_lines)])
+                                             list(side_lines or ()) + cell_lines + role_lines + card_lines)])
     printer("entry   : %s -> %s" % (new, _rel(bank_path, cfg.root)))
     if not a.apply:
         printer("\nDRY RUN - nothing was written. Re-run with --apply to write.")
         return 0
     _write_atomic(bank_path, body)
     back = read_bank(bank_path) or {}
-    if back.get(new, {}).get("slice") != sl or role_slices(back.get(new, {})) != roles:
+    if back.get(new, {}).get("slice") != sl or role_slices(back.get(new, {})) != roles \
+            or row_slices(back.get(new, {})) != rows:
         printer("🔴 post-write re-read FAILED: %s is not in %s as written - inspect the file before writing again."
                 % (new, bank_path))
         return 1
@@ -875,6 +1020,8 @@ def _slice_state(cfg, e):
     p = cfg.abs(rel) if rel else None
     if not p or not os.path.isfile(p):
         return False, "its exhibit file is gone: %s" % (rel or "(no File line)")
+    if e.get("cell"):                                               # K382e: a workbook's cells, read again
+        return _cell_state(p, rel, e)
     try:
         text = corpus_text(p, cfg.cache)
     except Exception as exc:                                       # noqa: BLE001 - reported, never swallowed
@@ -887,6 +1034,36 @@ def _slice_state(cfg, e):
                            % (role, rel))
     if e.get("sha256") and _sha(p) != e["sha256"]:
         return True, "the file changed since banking (sha256), the slice is still in it"
+    return True, ""
+
+
+def _cell_state(p, rel, e):
+    """(still there, note) of a cell entry: each banked cell must still store its slice (`facts add --cell`)."""
+    from . import workbook as W
+    pairs = [(e["cell"], e.get("slice") or "", "")]
+    n = 1
+    while e.get("row cell %d" % n):
+        pairs.append((e["row cell %d" % n], e.get("row slice %d" % n) or "", "row "))
+        n += 1
+    pairs += [(e["%s cell" % r], e.get("%s slice" % r) or "", "%s " % r) for r in ("title", "header", "note")
+              if e.get("%s cell" % r)]
+    try:
+        book = W.Book(p)
+    except W.WorkbookError as exc:
+        return False, str(exc)
+    try:
+        for ref, want, what in pairs:
+            try:
+                _k, _c, _r, cl = W.read_cell(book, ref, "the %scell" % what)
+            except W.WorkbookError as exc:
+                return False, "%s - the file changed or the entry was edited by hand" % exc
+            if W.fold(cl.text) != want:
+                return False, ("the %scell %s no longer stores the slice in %s - the file changed or the entry was "
+                               "edited by hand" % (what, ref, rel))
+    finally:
+        book.close()
+    if e.get("sha256") and _sha(p) != e["sha256"]:
+        return True, "the file changed since banking (sha256), each cell still stores its slice"
     return True, ""
 
 

@@ -32,7 +32,7 @@ from __future__ import annotations
 import collections
 import re
 
-from .factbank import ROLES, role_slices
+from .factbank import ROLES, role_slices, row_slices
 from .normalize import normalise, strip_markdown
 
 SIDES = ("own", "benchmark")
@@ -338,7 +338,9 @@ def problems(a):
 
 def role_flags(a):
     """The K382c flags a salary side alone takes - the role anchors and --bound - as given (`facts add`'s args)."""
-    out = ["%s_%s" % (r, x) for r in ROLES for x in ("from", "to", "to_nth") if getattr(a, "%s_%s" % (r, x), None)]
+    out = ["%s_%s" % (r, x) for r in ROLES for x in ("from", "to", "to_nth", "cell")
+           if getattr(a, "%s_%s" % (r, x), None)]
+    out += ["row_cell"] if getattr(a, "row_cell", None) else []      # K382e: a workbook's role and row cells
     return out + (["bound"] if getattr(a, "bound", None) else [])
 
 
@@ -437,8 +439,8 @@ def said(attr, value, sl):
 
 def held_in(attr, e):
     """The texts an attribute is held to: the row (the entry's `>` slice) and its roles' slices the entry has."""
-    rs = role_slices(e)
-    return [(e or {}).get("slice") or ""] + [rs[r] for r in ROLE_OF.get(attr, ()) if r in rs]
+    rs = role_slices(e)                     # K382e: a workbook row's other cells (its code, its title) are the row too
+    return [(e or {}).get("slice") or ""] + row_slices(e) + [rs[r] for r in ROLE_OF.get(attr, ()) if r in rs]
 
 
 def unsaid(e, d):

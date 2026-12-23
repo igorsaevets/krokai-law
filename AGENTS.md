@@ -144,6 +144,13 @@ facts add --exhibit <id> --from <words> --to <words>
                            group never its member; --basis gross|net|ctc, held to the row, header
                            or note. A figure grouped «12,00,000» or «98 765» holds the same digits
                            written «1,200,000» / «98,765» - never multiplied out («12 lakh» = 12).
+                           A workbook (.xlsx) is sliced by CELL, never by --from / --to:
+                           --cell "<sheet>!<A1>" banks the characters the cell stores (132270,
+                           not the «$132,270» it shows); --row-cell the code and title cells of
+                           its row, --title-cell / --header-cell (its column) / --note-cell the
+                           roles - each its own slice, re-read by every `check`. A formula, a
+                           merged or empty cell, a footnote mark («#» - with --bound at-least
+                           and its footnote's --note-cell only) are refused; a .xls is not read.
                            --slot <criterion>/<slot>
                            --set <key>=<value> ... [--for F-n] banks a criterion's
                            evidence slot (the category from `petition init`, or

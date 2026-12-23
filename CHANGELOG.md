@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `facts add --cell <sheet>!<A1>`: a workbook exhibit (.xlsx, .xlsm) is sliced by CELL - the slice is the characters
+  the cell stores («132270», never the «$132,270» it displays), never a row krokai joined. `--row-cell` names the other
+  cells of the same row (the occupation's code, its title), `--title-cell` / `--header-cell` / `--note-cell` the roles
+  of a salary side, each its own slice; `check` reads every banked cell again (a cell that stores another value reads
+  SLICE_GONE, the cell named). Refused, with the reason: a formula (its stored value is what a program computed), an
+  empty cell or an error value, a cell inside a merged range, a header of another column or a merged header two columns
+  wide, a row cell of another row, a footnote mark («#») unless banked with `--bound at-least` and its footnote's cell.
+  Before (main 7e8519f), `facts add` on a workbook answered «no text a fact can be sliced from» and advised OCR; it now
+  names the cell route and the sheets. A legacy .xls reads «not read». The .xlsx reader moved from `facts_import` to a
+  new module `workbook` - `facts import` reads its tables through it, unchanged.
+
 - **A foreign wage benchmark in its own notation** (K382d; design K382b D6-D8, D15). `facts add`'s `--period` takes
   the publisher's label: a fiscal year «2023-24», a month «October 2023», months «July 2023 - June 2024»; held by its
   own words, never by an assessment year («AY 2024-25» names the year after the income); compared by months where both

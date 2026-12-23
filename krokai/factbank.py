@@ -50,7 +50,17 @@ def role_slices(e):
     return {r: e["%s slice" % r] for r in ROLES if (e or {}).get("%s slice" % r)}
 
 
+def row_slices(e):
+    """[slice] of one entry's other ROW cells (K382e: `--row-cell`, a workbook row's code or occupation cell - each
+    its own cell's stored characters, never joined), in the order banked; [] for any other entry."""
+    out, n = [], 1
+    while (e or {}).get("row slice %d" % n):
+        out.append(e["row slice %d" % n])
+        n += 1
+    return out
+
+
 def slices_of(e):
-    """Every slice of one entry, the row (its `>` slice) first: `check`'s number hold reads them all - a top-coded
-    figure stands only in the footnote, the year only in the title."""
-    return [s for s in [(e or {}).get("slice")] + list(role_slices(e).values()) if s]
+    """Every slice of one entry, the row (its `>` slice and its other row cells) first: `check`'s number hold reads them
+    all - a top-coded figure stands only in the footnote, the year only in the title."""
+    return [s for s in [(e or {}).get("slice")] + row_slices(e) + list(role_slices(e).values()) if s]

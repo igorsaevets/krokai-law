@@ -2532,12 +2532,21 @@ def build_parser():
         "add", help="write ONE fact entry - the passage is SLICED from the exhibit between two anchors, never typed. "
                     "Dry-run unless --apply"))
     q.add_argument("--exhibit", required=True, help="the exhibit id, e.g. K-4 - picks the file whose name carries it")
-    q.add_argument("--from", dest="from_", required=True, metavar="WORDS",
+    q.add_argument("--from", dest="from_", metavar="WORDS",
                    help="the passage's OPENING words, verbatim; must be unique in the exhibit")
-    q.add_argument("--to", dest="to", required=True, metavar="WORDS",
+    q.add_argument("--to", dest="to", metavar="WORDS",
                    help="the passage's CLOSING words, searched after the opening anchor")
     q.add_argument("--to-nth", dest="to_nth", type=int, default=None, metavar="N",
                    help="when the closing words repeat: which occurrence (1-based)")
+    # K382e (design K382b D4): a workbook exhibit is sliced by CELL - the characters the cell stores, never a row krokai
+    # joined, never a display-formatted figure
+    q.add_argument("--cell", metavar="SHEET!A1",
+                   help="instead of --from / --to, for a workbook (.xlsx, .xlsm): ONE cell, as <sheet>!<column><row> "
+                        "(\"'Table 8'!C4\") - the slice is the characters it stores; a formula, an empty cell or "
+                        "a cell inside a merged range is refused")
+    q.add_argument("--row-cell", dest="row_cell", action="append", metavar="SHEET!A1",
+                   help="a salary side with --cell: another cell of the same ROW (the occupation's code, its title) - "
+                        "repeat it; each its own slice")
     q.add_argument("--file", help="the exhibit file, when the id alone does not pick one (refused rather than "
                                   "guessed when 2+ different files carry it)")
     q.add_argument("--id", dest="entry_id", metavar="ID", help="explicit entry id (default: the next free F-nnn)")
@@ -2595,6 +2604,9 @@ def build_parser():
         q.add_argument("--%s-to" % role, dest="%s_to" % role, metavar="WORDS", help="its closing words")
         q.add_argument("--%s-to-nth" % role, dest="%s_to_nth" % role, type=int, metavar="N",
                        help="which occurrence of --%s-to after --%s-from (when it repeats)" % (role, role))
+        q.add_argument("--%s-cell" % role, dest="%s_cell" % role, metavar="SHEET!A1",
+                       help="with --cell: the workbook cell of %s%s" % (what.split(" - ")[0], " (in the figure's "
+                                                                       "column)" if role == "header" else ""))
     q.add_argument("--bound", choices=("at-least",), help="a salary side: the publisher prints the figure as a lower "
                                                           "bound («equal to or greater than»); absent = exact")
     # K377: a criterion's evidence slot, its attributes from the category's data

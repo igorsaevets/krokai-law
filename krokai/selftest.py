@@ -29453,7 +29453,7 @@ IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "agent_rules", "cardfields", "citations", "config", "display", "eoir_index",
                     "held", "layout",
                     "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
-    ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar")),
+    ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar", "workbook")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
                         "register", "suggest", "translations", "workspace")),
     ("judgement", ("address", "appendix", "bank", "bank_add", "cardforms", "checkrecord", "coverage", "decision",
@@ -40955,6 +40955,192 @@ def suite_k382d_foreign_notation(tmp):
         "«basis» row, the rows in their order", k382c_entries)
 
 
+def suite_k382e_workbook_cells(tmp):
+    """K382e (2026-12-22, design K382b D4): wage publishers ship their tables as workbooks and krokai read no cell -
+    measured on main 7e8519f: `facts add` on an .xlsx exhibit answered «no text a fact can be sliced from (unreadable)»
+    with the OCR advice, and the table reader showed a formula's cached figure and a merged header's empty half as if
+    typed. A cell is now a slice: `--cell <sheet>!<A1>` banks the characters the cell STORES («132270», never
+    «$132,270»), `--row-cell` the other cells of its row, `--title-cell` / `--header-cell` / `--note-cell` its roles;
+    a formula, an empty cell, a cell inside a merged range, a header of another column or a merged header, a row cell
+    of another row, a footnote mark without its footnote are refused; `check` re-reads each banked cell. The reader
+    moved from `facts_import` to `workbook` (one reader). Synthetic workbooks («synthetic - not publisher data»),
+    invented figures (E-1186)."""
+    import subprocess as _sp
+    import zipfile as _zf
+    from xml.sax.saxutils import escape as _esc
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    W, FB, S = _Lazy("workbook"), _Lazy("factbank"), _Lazy("salary")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k382e", "m")
+    mark = "synthetic - not publisher data"
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def xlsx(path, name, cells, merges=()):
+        """A one-sheet .xlsx from stdlib: cells {ref: (kind, text[, cached])} - s shared, is inline, n number,
+        f formula."""
+        shared, rows = [], {}
+        for ref, c in cells.items():
+            rows.setdefault(int("".join(ch for ch in ref if ch.isdigit())), []).append((ref, c))
+        out = []
+        for r in sorted(rows):
+            cs = []
+            for ref, c in sorted(rows[r]):
+                if c[0] == "s":
+                    shared.append(c[1])
+                    cs.append('<c r="%s" t="s"><v>%d</v></c>' % (ref, len(shared) - 1))
+                elif c[0] == "is":
+                    cs.append('<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, _esc(c[1])))
+                elif c[0] == "f":
+                    cs.append('<c r="%s"><f>%s</f><v>%s</v></c>' % (ref, _esc(c[1]), c[2]))
+                else:
+                    cs.append('<c r="%s"><v>%s</v></c>' % (ref, c[1]))
+            out.append('<row r="%d">%s</row>' % (r, "".join(cs)))
+        ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+        rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        mc = ('<mergeCells>%s</mergeCells>' % "".join('<mergeCell ref="%s"/>' % m for m in merges)) if merges else ""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with _zf.ZipFile(path, "w") as z:
+            z.writestr("xl/workbook.xml", '<workbook %s xmlns:r="%s"><sheets><sheet name="%s" sheetId="1" r:id="rId1"/>'
+                                          '</sheets></workbook>' % (ns, rel, _esc(name, {'"': "&quot;"})))
+            z.writestr("xl/_rels/workbook.xml.rels",
+                       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                       '<Relationship Id="rId1" Type="%s/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
+                       % rel)
+            z.writestr("xl/sharedStrings.xml", '<sst %s>%s</sst>' % (ns, "".join('<si><t>%s</t></si>' % _esc(s)
+                                                                                    for s in shared)))
+            z.writestr("xl/worksheets/sheet1.xml", '<worksheet %s><sheetData>%s</sheetData>%s</worksheet>'
+                       % (ns, "".join(out), mc))
+        return path
+
+    N = "national!"
+    oews = {"A1": ("s", "Synthetic national estimates, May 2024"), "C2": ("s", "Annual wages"),
+            "C3": ("s", "Annual mean wage"), "D3": ("s", "90th percentile"),
+            "A4": ("s", "15-1252"), "B4": ("is", "Software Developers"), "C4": ("n", "132270"), "D4": ("s", "#"),
+            "A5": ("s", "15-1253"), "C5": ("f", "C4-30000", "102270"),
+            "A7": ("s", "# = equal to or greater than $239,200 per year"), "A8": ("s", mark)}
+    _sp.run([sys.executable, "-m", "krokai", "init", root], cwd=repo, env=env, capture_output=True, timeout=240)
+    book = xlsx(os.path.join(root, "exhibits", "third-party", "B-1-wages.xlsx"), "national", oews, ("C2:D2",))
+    with io.open(os.path.join(root, "law", "synthetic-law.txt"), "w", encoding="utf-8") as fh:
+        fh.write("Synthetic law text for a self-test - not a real law. A petitioner may submit evidence.\n")
+
+    def add(*args):
+        p = _sp.run([sys.executable, "-m", "krokai", "facts", "add", "--exhibit", "B-1"] + list(args) + ["--dir", root],
+                    cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    # 1. the reader: a cell's STORED characters, the address grammar, the merge it lies in
+    def reader():
+        b = W.Book(book)
+        try:
+            k, col, row, cl = W.read_cell(b, N + "C4", "--cell")
+            got = (cl.text, cl.kind, W.split_ref("'Table 8 New'!$C$4"), b.merge_of(0, 3, 2))
+        finally:
+            b.close()
+        return got == ("132270", "n", ("Table 8 New", "C4", 2, 4), ("C2:D2", False, 2, 1)), repr(got)
+    chk("k382e reader: a number cell's stored characters, a quoted sheet's address, the merge a cell lies in", reader)
+
+    # 2. a refused cell names why: a formula, inside a merged range, empty
+    def refusals():
+        b = W.Book(book)
+        why = []
+        try:
+            for spec in (N + "C5", N + "D2", N + "B5", "C4", "Sheet9!C4"):
+                try:
+                    W.read_cell(b, spec, "--cell")
+                    why.append("READ " + spec)
+                except W.WorkbookError as exc:
+                    why.append(str(exc))
+        finally:
+            b.close()
+        want = ("holds a formula", "inside the merged range C2:D2", "stores nothing", "<sheet>!<column><row>",
+                "no sheet «Sheet9»")
+        return all(w in y for w, y in zip(want, why)), " | ".join(why)
+    chk("k382e reader: a formula, a cell inside a merged range, an empty cell, a bare address, a missing sheet - "
+        "each refused with its reason", refusals)
+
+    # 3. `facts import`'s table reader is the same reader, its rows unchanged
+    def grid():
+        from krokai import facts_import as FI
+        t = FI._xlsx(book)
+        return (t[0][0][0] == "Synthetic national estimates, May 2024" and ("row 4", ["15-1252", "Software Developers",
+                "132270", "#"]) in t[0][1] and "sheet «national» (1 of 1)" == t[0][2]), repr(t)[:300]
+    chk("k382e facts import's .xlsx reader reads its rows through the shared module, unchanged", grid)
+
+    # 4. text mode on a workbook names the cell route, never OCR
+    rc, out = add("--from", "15-1252", "--to", "132270")
+    ok("k382e a workbook sliced with --from / --to: refused, the cell route named, no OCR advice (measured: «no text» "
+       "+ OCR on 7e8519f)", rc == 3 and "is a workbook: krokai reads its CELLS" in out and "--cell" in out
+       and "OCR" not in out, out[-400:])
+
+    # 5. the green path: the figure's cell, its row's code and title, its header and title cells - each its own slice
+    cell_args = ["--cell", N + "C4", "--row-cell", N + "A4", "--row-cell", N + "B4", "--header-cell", N + "C3",
+                 "--title-cell", N + "A1", "--side", "benchmark", "--soc", "15-1252", "--occupation",
+                 "Software Developers", "--unit", "year", "--statistic", "mean", "--period", "2024"]
+    rc, out = add(*(cell_args + ["--apply"]))
+    bank = (FB.read_bank(os.path.join(root, "facts", "FACT-BANK.md")) or {}).get("F-001") or {}
+    ok("k382e --cell banks the cell's stored «132270», each row and role cell its own slice, never a joined row",
+       rc == 0 and bank.get("slice") == "132270" and bank.get("cell") == "national!C4"
+       and FB.row_slices(bank) == ["15-1252", "Software Developers"] and FB.role_slices(bank) ==
+       {"title": "Synthetic national estimates, May 2024", "header": "Annual mean wage"}
+       and '--cell "national!C4"' in (bank.get("sliced") or ""), "%s %r" % (out[-300:], bank))
+    ok("k382e a row cell holds the row's attributes: SOC, occupation, the statistic on its header, the period on its "
+       "title", not S.unsaid(bank, S.side_of(bank)), repr(S.unsaid(bank, S.side_of(bank))))
+
+    # 6. the row, the header, the mark: refusals by `facts add`
+    refused = [("--row-cell", N + "A5", "not in the row of --cell"), ("--header-cell", N + "D3",
+               "not in the column of --cell"), ("--header-cell", N + "C2", "2 columns wide")]
+    outs = [add("--cell", N + "C4", flag, spec, "--side", "benchmark") for flag, spec, _w in refused]
+    ok("k382e a row cell of another row, a header of another column, a merged header two columns wide: refused",
+       all(r == 3 and w in o for (r, o), (_f, _s, w) in zip(outs, refused)), " | ".join(o[-160:] for _r, o in outs))
+    rc1, out1 = add("--cell", N + "D4")
+    rc2, out2 = add("--cell", N + "D4", "--note-cell", N + "A7", "--bound", "at-least", "--side", "benchmark")
+    ok("k382e a footnote mark «#» banks only with --bound at-least and its footnote's cell (the figure stands there)",
+       rc1 == 3 and "a mark, not a figure" in out1 and rc2 == 0 and "«# = equal to or greater than $239,200" in out2,
+       out1[-200:] + " | " + out2[-200:])
+    rc, out = add("--cell", N + "C4", "--from", "x", "--to", "y")
+    rc_b, out_b = add("--from", "x", "--to", "y", "--title-cell", N + "A1")
+    ok("k382e --cell with --from / --to, a role cell without --cell: refused", rc == 2 and "not both" in out
+       and rc_b == 2 and "--title-cell goes with --cell" in out_b, out[-200:] + " | " + out_b[-200:])
+
+    # 7. `check`: a sentence held to the cell's stored value; a wrong figure named; a changed cell reads gone
+    with io.open(os.path.join(root, "case", "draft.md"), "w", encoding="utf-8") as fh:
+        fh.write("# Draft\n\nThe national mean wage of software developers was $132,270 a year [F-001].\n\n"
+                 "Software developers earned $132,700 a year [F-001].\n")
+
+    def check_facts():
+        p = _sp.run([sys.executable, "-m", "krokai", "check", "--dir", root], cwd=repo, env=env, capture_output=True,
+                    text=True, encoding="utf-8", errors="replace", timeout=240)
+        rep = sorted(os.listdir(os.path.join(root, "reports")))[-1]
+        with io.open(os.path.join(root, "reports", rep, "REPORT.md"), encoding="utf-8") as fh:
+            return [ln for ln in fh.read().splitlines() if "F-001" in ln and "draft.md" in ln]
+    lines = check_facts()
+    ok("k382e check: «$132,270» held by the cell's stored 132270, «$132,700» not in the slice",
+       any("SUPPORTED" in ln and "draft.md:3" in ln for ln in lines)
+       and any("NOT_IN_SLICE" in ln and "$132,700" in ln for ln in lines), " | ".join(lines))
+    changed = dict(oews, C4=("n", "132271"))
+    xlsx(book, "national", changed, ("C2:D2",))
+    lines = check_facts()
+    ok("k382e check: a banked cell that stores another value now reads gone, the cell named",
+       lines and all("SLICE_GONE" in ln for ln in lines) and any("national!C4 no longer stores the slice" in ln
+                                                                for ln in lines), " | ".join(lines))
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -41669,6 +41855,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k335b_confirmations_and_layout(tmp)
         suite_k382c_role_slices(tmp)
         suite_k382d_foreign_notation(tmp)
+        suite_k382e_workbook_cells(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

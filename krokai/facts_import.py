@@ -66,10 +66,6 @@ _KEY_RES = [(role, re.compile(r"(?<!\w)" + re.escape(w) + (r"(?!\w)" if w in _SH
 _PREP_RE = re.compile(r"\s(?:in|of|from|for|on|at|to|with|within|by|в|во|из|на|по|для|от)\s", re.I)
 _PAREN_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]")
 _PAGE_RE = re.compile(r"(\d+)(?:\s*[-–]\s*(\d+))?")
-_XML_CAP = 64 * 1024 * 1024
-_X = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
-_PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 OMIT_CAP = 5
 
 # the outcome of a row
@@ -178,87 +174,16 @@ def _markdown(path):
     return tables
 
 
-def _col(ref):
-    n = 0
-    for ch in ref:
-        if not ch.isalpha():
-            break
-        n = n * 26 + ord(ch.upper()) - 64
-    return n - 1
-
-
-def _num(v):
-    try:
-        f = float(v)
-    except ValueError:
-        return v
-    return str(int(f)) if f.is_integer() else v
-
-
 def _xlsx(path, sheet=None):
-    import zipfile
-    import xml.etree.ElementTree as ET
-    base = os.path.basename(path)
+    # K382e: the workbook reader moved to `workbook` (one reader: `facts add --cell` reads its cells too)
+    from . import workbook as W
     try:
-        z = zipfile.ZipFile(path)
-    except (zipfile.BadZipFile, OSError) as exc:
-        raise TableError("%s is not an .xlsx workbook krokai can open (%s)" % (base, exc))
-    with z:
-        names = set(z.namelist())
-
-        def xml(name):
-            if name not in names:
-                raise TableError("%s: the workbook has no %s" % (base, name))
-            if z.getinfo(name).file_size > _XML_CAP:
-                raise TableError("%s: %s is larger than krokai reads (%d MB)" % (base, name, _XML_CAP >> 20))
-            return ET.fromstring(z.read(name))
-        shared = []
-        if "xl/sharedStrings.xml" in names:
-            for si in xml("xl/sharedStrings.xml").findall(_X + "si"):
-                t = si.find(_X + "t")
-                shared.append((t.text or "") if t is not None else
-                              "".join(x.text or "" for x in si.findall(_X + "r/" + _X + "t")))
-        rels = {r.get("Id"): r.get("Target") or "" for r in xml("xl/_rels/workbook.xml.rels").findall(_PR + "Relationship")}
-        sheets = []
-        for s in xml("xl/workbook.xml").iter(_X + "sheet"):
-            tgt = rels.get(s.get(_R + "id"), "")
-            sheets.append((s.get("name") or "?", tgt.lstrip("/") if tgt.startswith("/") else "xl/" + tgt))
-        if not sheets:
-            raise TableError("%s: the workbook lists no sheet" % base)
-        k = 0
-        if sheet:
-            labels = [n for n, _t in sheets]
-            if str(sheet).isdigit() and 1 <= int(sheet) <= len(sheets):
-                k = int(sheet) - 1
-            elif sheet in labels:
-                k = labels.index(sheet)
-            else:
-                raise TableError("%s has no sheet «%s» - its sheets: %s" % (base, sheet, ", ".join(labels)))
-        grid, nrow = [], 0
-        for row in xml(sheets[k][1]).iter(_X + "row"):
-            nrow = int(row.get("r") or nrow + 1)
-            cells, ncol = {}, -1
-            for c in row.findall(_X + "c"):
-                ncol = _col(c.get("r")) if c.get("r") else ncol + 1
-                t = c.get("t")
-                if t == "inlineStr":
-                    v = "".join(x.text or "" for x in c.iter(_X + "t"))
-                else:
-                    ve = c.find(_X + "v")
-                    v = ve.text if ve is not None and ve.text is not None else ""
-                    if t == "s":
-                        v = shared[int(v)] if v.isdigit() and int(v) < len(shared) else ""
-                    elif t == "b":
-                        v = "TRUE" if v == "1" else "FALSE"
-                    elif t in (None, "n") and v:
-                        v = _num(v)
-                cells[ncol] = v
-            if any(str(v).strip() for v in cells.values()):
-                grid.append(("row %d" % nrow, [cells.get(i, "") for i in range(max(cells) + 1)]))
+        name, k, n, grid = W.read_grid(path, sheet)
+    except W.WorkbookError as exc:
+        raise TableError(str(exc))
     if not grid:
-        raise TableError("%s: sheet «%s» holds no rows" % (base, sheets[k][0]))
-    how = "sheet «%s» (%d of %d%s)" % (sheets[k][0], k + 1, len(sheets),
-                                       " - --sheet picks another" if len(sheets) > 1 else "")
+        raise TableError("%s: sheet «%s» holds no rows" % (os.path.basename(path), name))
+    how = "sheet «%s» (%d of %d%s)" % (name, k + 1, n, " - --sheet picks another" if n > 1 else "")
     return [(grid[0][1], grid[1:], how)]
 
 
