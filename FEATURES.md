@@ -1399,6 +1399,16 @@ that misses an item's date, a figure with no measure, two measures of one outlet
 petitioner or the employer. Everything named is 🟡: a listing for the drafter and the attorney, never the exit code
 and never a gate. The salary sides (`own|benchmark`) are unchanged.
 
+**Salary sources - first in a salary criterion's research printout (K382e3).** `agents --petition <category>
+--criterion <id>` for a criterion whose category data says `"compares": "salary"` opens with
+`petitions/_sources-salary.json`: where a person saves each publisher's file and the mistakes measured so far -
+BLS OEWS (the HTML tables lack percentile wages, «(XLSX)» serves a .zip: the archive route printed as ready
+commands), Rosstat's survey by occupation, PLFS's July-June reports, India's assessment year beside the Income Tax
+Act, 2025's tax year, «Rs.» printed by Pakistan's and Sri Lanka's statistics offices, gross / net / CTC. Each line
+ends with the pages it rests on and the day each was read, so a stale line names its own page; the whole block ends
+inside the first 2 000 characters an agent's tool shows. Data beside the category files - never in salary.py, never
+in a comparison view (`check`, `petition status`, `petition map`); help text, never a verdict or an exit code.
+
 **The exhibit id and the origin on the intake line (K403, K418).** `krokai evidence add <file> --exhibit A-1` records
 the exhibit id the petition cites the file by - on its intake line, or as an `exhibit` line for a file recorded
 already (`--exhibit none` takes it away). Every command that reads exhibit ids (`check`, `check-exhibits`, `facts add`,

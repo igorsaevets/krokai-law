@@ -21,14 +21,26 @@ with krokai's own parser, for every category and every criterion.
 law sentence printed here would be a second home for it beside the bank (whose entries are SLICED from the user's own
 copy). The mistakes are questions in krokai's own words. `GENERAL`'s one address was read off a downloaded copy: eCFR
 title 8 as of 2026-12-08, its sentence on eligibility at filing `krokai quote` VERIFIED (K267).
+
+🔴 ONE BLOCK OF PUBLISHER FACTS, AS DATED DATA (K382e3, design K382b D16). A criterion that compares two figures (the
+salary) gets, first, `petitions/_sources-<kind>.json`: where a person saves each publisher's file and the mistakes
+measured so far. Those are facts about publishers that change - a link, a survey period, a tax law - so each line
+carries the pages it rests on and the day each was read, and lives in data beside the category files, never here and
+never in salary.py (D13); no sentence of it reaches a comparison view (D11). Law addresses in it are listed in its
+«law», and the self-test holds every address the block prints to that list.
 """
+
+import io
+import json
+import os
+import re
 
 from . import aao
 from . import aao_index
 from . import criteria
 from . import petitions
 
-__all__ = ["GENERAL", "REVIEW", "render", "cli_protocol"]
+__all__ = ["GENERAL", "REVIEW", "SOURCES", "render", "cli_protocol", "sources", "sources_lines", "sources_problems"]
 
 # Law every petition rests on beyond its category: (label, address, the source to download it from).
 GENERAL = (("Eligibility at filing", "8 C.F.R. § 103.2(b)(1)", "8 C.F.R. part 103"),)
@@ -67,6 +79,102 @@ REVIEW = (
 
 def _applies(cat, scope):
     return scope == "all" or (scope == "prongs" and bool(cat.get("prongs")))
+
+
+# 🔴 K382e3 (design K382b D16): measured in K382a-K382d, agents read a BLS HTML table as the whole table (it leaves out
+# percentile wages), an Indian assessment year as the income's year, a net or CTC figure as gross, «Rs.» as India's
+# rupee wherever it stands, a July-June survey period as a calendar year - and none of it stood where an agent reads
+# before it works: the salary criterion's printout (44 lines on eb1a) named no source and put its one comparator
+# question at character 2 915, past the ~2 000 an agent's tool shows (ledger E-1574). The block comes first and must
+# end inside those 2 000 characters (a self-test counts Windows line ends too); the archive route K382e2 built
+# (`evidence derive --kind unpacked`) is printed in it as ready commands.
+SOURCES = "_sources-%s.json"
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}$")
+_URL = re.compile(r"https?://\S+$")
+
+
+def _crit(cat, crit_id):
+    return next((c for c in cat.get("criteria") or () if isinstance(c, dict) and c.get("id") == crit_id), None)
+
+
+def sources_path(kind, folder=None):
+    """The sources file of a `compares` kind in the shipped `petitions/` folder - the package's own copy or the
+    clone's (`petitions.directory`), never a path beside the caller (ledger E-1594)."""
+    return os.path.join(folder or petitions.directory(), SOURCES % kind)
+
+
+def sources_problems(data, kind=None):
+    """What is wrong with a sources file's shape, in plain words - an empty list when it is sound."""
+    if not isinstance(data, dict):
+        return ["not a JSON object"]
+    bad = []
+    if kind and data.get("compares") != kind:
+        bad.append("«compares» is %r, not %r" % (data.get("compares"), kind))
+    for key in ("title", "heading"):
+        if not isinstance(data.get(key), str) or not data[key].strip():
+            bad.append("no «%s»" % key)
+    if not isinstance(data.get("law"), list) or not all(isinstance(a, str) and a.strip() for a in data["law"]):
+        bad.append("«law» is not a list of addresses")
+    lines = data.get("lines")
+    if not isinstance(lines, list) or not lines:
+        return bad + ["no «lines»"]
+    for i, ln in enumerate(lines, 1):
+        if not isinstance(ln, dict) or not isinstance(ln.get("say"), str) or not ln["say"].strip():
+            bad.append("line %d: no «say»" % i)
+            continue
+        where = "line %d (%s)" % (i, ln.get("id") or "no id")
+        pages = ln.get("pages")
+        if not isinstance(pages, list) or not pages:
+            bad.append("%s: no page it rests on" % where)
+        elif not all(isinstance(p, dict) and _URL.match(str(p.get("url") or "")) and _DAY.match(str(p.get("read") or ""))
+                     for p in pages):
+            bad.append("%s: a page with no address or no day read" % where)
+        run = ln.get("run", [])
+        if not isinstance(run, list) or not all(isinstance(c, str) and c.startswith("krokai ") for c in run):
+            bad.append("%s: «run» holds something that is not a krokai command" % where)
+    return bad
+
+
+def sources(kind, folder=None):
+    """The sources data of a `compares` kind, or None when krokai ships none for it. ValueError on a file that cannot
+    be read or whose shape `sources_problems` rejects."""
+    p = sources_path(kind, folder)
+    if not os.path.isfile(p):
+        return None
+    try:
+        with io.open(p, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as e:
+        raise ValueError("%s could not be read (%s)" % (SOURCES % kind, e))
+    bad = sources_problems(data, kind)
+    if bad:
+        raise ValueError("%s is malformed: %s" % (SOURCES % kind, "; ".join(bad)))
+    return data
+
+
+def sources_lines(cat, crit_id, folder=None):
+    """The block `protocol_text` prints first for a criterion whose category data says "compares", or []: a heading
+    naming the criterion, then each publisher fact, its ready commands under it, and the pages it rests on with the
+    day each was read. Help text - never a verdict, never the exit code."""
+    crit = _crit(cat, crit_id)
+    kind = (crit or {}).get("compares")
+    if not kind:
+        return []
+    try:
+        data = sources(kind, folder)
+    except ValueError as e:
+        return ["%s sources for %s: 🔴 %s" % (kind, crit_id, e)]
+    if not data:
+        return []
+    out = ["%s for %s - %s: %s" % (data["title"], crit_id, crit.get("label") or crit_id, data["heading"])]
+    for ln in data["lines"]:
+        days = {}
+        for p in ln["pages"]:
+            days.setdefault(p["read"], []).append(p["url"])
+        out.append("- %s" % ln["say"])
+        out.extend("  %s" % c for c in ln.get("run") or ())
+        out.append("  %s" % "; ".join("read %s: %s" % (d, ", ".join(us)) for d, us in sorted(days.items())))
+    return out
 
 
 def _download(source):
@@ -203,11 +311,13 @@ def cli_protocol(pet, crit):
 def protocol_text(cat, crit=None):
     """The lines `agents --petition <category> [--criterion <id>]` prints. 🔴 K377 (C8): the criterion's evidence slots
     come FIRST - K376 printed them after the protocol, at character 5 468 of 7 563, and an agent's tool shows the first
-    ~2 000 characters of an output (ledger E-1574); a selftest pin holds every slot's command inside them."""
+    ~2 000 characters of an output (ledger E-1574); a selftest pin holds every slot's command inside them. K382e3: a
+    criterion that compares two figures takes no slots - its publisher sources block comes first instead (D16)."""
     out = []
     if crit:
         from .slots import protocol_lines
         out += protocol_lines(cat, crit)
+        out += sources_lines(cat, crit)
         if out:
             out.append("")
     return out + render(cat, crit)

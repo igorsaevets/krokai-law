@@ -1,0 +1,89 @@
+{
+ "_what": "krokai's salary sources help (K382e3, design K382b D16): the block `krokai agents --petition <category> --criterion <id>` prints FIRST for a criterion whose category data says \"compares\": \"salary\" - where a person saves each publisher's file and the mistakes measured so far (K382a-K382d). krokai's own words, never a verdict and never the law's words; each line names the pages it rests on and the day each was read, and goes stale with them - re-read the page, then change its day. «law» lists every law address a line prints. No sentence of this file goes into a comparison view (`check`, `petition status`, `petition map`: D11) or into salary.py (D13).",
+ "schema": 1,
+ "compares": "salary",
+ "title": "Salary sources",
+ "heading": "where to save each publisher's file, mistakes measured (help, not a verdict)",
+ "law": [
+  "8 C.F.R. § 103.2(b)(3)"
+ ],
+ "lines": [
+  {
+   "id": "bls-oews",
+   "say": "BLS OEWS: HTML tables lack percentile wages; «(XLSX)» is a .zip - save it from a browser into exhibits/third-party/:",
+   "run": [
+    "krokai evidence add <.zip> --origin agent --source \"<its address>\"",
+    "krokai evidence derive <.xlsx> --from <.zip> --kind unpacked",
+    "krokai facts add --exhibit <id> --cell \"<sheet>!<A1>\" --side benchmark"
+   ],
+   "pages": [
+    {
+     "url": "https://www.bls.gov/oes/tables.htm",
+     "read": "2026-12-22"
+    },
+    {
+     "url": "https://www.bls.gov/oes/oes_ques.htm",
+     "read": "2026-12-22"
+    }
+   ]
+  },
+  {
+   "id": "rosstat-occupations",
+   "say": "Rosstat by occupation: odd-year Octobers; means by ОКЗ group; 15+ staff, no small business; RAR (`--kind unpacked`: «not verified»); Russian: slice the certified translation (8 C.F.R. § 103.2(b)(3))",
+   "pages": [
+    {
+     "url": "https://rosstat.gov.ru/compendium/document/60671",
+     "read": "2026-12-23"
+    }
+   ]
+  },
+  {
+   "id": "plfs",
+   "say": "PLFS (India): reports to June 2024 cover July-June, calendar-year data come apart - bank the period printed (`--period`)",
+   "pages": [
+    {
+     "url": "https://www.mospi.gov.in/sites/default/files/publication_reports/PLFS_changes_in_2025_Final.pdf",
+     "read": "2026-12-23"
+    }
+   ]
+  },
+  {
+   "id": "india-tax-year",
+   "say": "India: an «assessment year» is the year AFTER the income (2025-26 income: AY 2026-27); the Income Tax Act, 2025 has no AY - its «tax year» is the financial year: bank the income's year",
+   "pages": [
+    {
+     "url": "https://incometaxindia.gov.in/w/what-is-the-period-for-which-a-person-s-income-is-taken-into-account-for-the-purpose-of-income-tax-",
+     "read": "2026-12-23"
+    },
+    {
+     "url": "https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/general-questions-0",
+     "read": "2026-12-23"
+    }
+   ]
+  },
+  {
+   "id": "rupee-mark",
+   "say": "«Rs.» is not only India's: Pakistan's and Sri Lanka's statistics offices print it; krokai reads it as INR - give `--currency PKR` or `LKR`",
+   "pages": [
+    {
+     "url": "https://www.pbs.gov.pk/wp-content/uploads/2020/07/LFS-2024-25-Annual-Report.pdf",
+     "read": "2026-12-23"
+    },
+    {
+     "url": "https://www.statistics.gov.lk/Resource/en/LabourForce/Annual_Reports/LFS2025.pdf",
+     "read": "2026-12-23"
+    }
+   ]
+  },
+  {
+   "id": "pay-basis",
+   "say": "Gross, net or CTC: bank the basis the slice states (`--basis`) - «на руки» is net, after all taxes (Habr Career)",
+   "pages": [
+    {
+     "url": "https://habr.com/ru/specials/994308",
+     "read": "2026-12-23"
+    }
+   ]
+  }
+ ]
+}

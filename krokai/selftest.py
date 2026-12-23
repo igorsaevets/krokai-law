@@ -22007,6 +22007,10 @@ def suite_k267_protocol(tmp):
         cat = petitions.load(cid)
         allowed = [a for _g, _l, a in petitions.items(cat)] + list(cat["fetch"]) + [cat["form"]]
         allowed += [x for g in (protocol.GENERAL if protocol else ()) for x in g[1:]]
+        # K382e3: a criterion that compares prints its sources block first - its law addresses are that file's «law»
+        kind = next((c.get("compares") for c in cat.get("criteria") or () if c.get("id") == crit), None)
+        if kind and protocol and hasattr(protocol, "sources"):
+            allowed += list((protocol.sources(kind) or {}).get("law") or ())
         t = re.sub(r"https?://\S+", " ", out)
         for a in sorted(set(allowed), key=len, reverse=True):
             t = t.replace(a, " ")
@@ -41336,6 +41340,173 @@ def suite_k382e2_archives(tmp):
     chk("k382e2 zip: only members of the file's own size are read", bounded)
 
 
+def suite_k382e3_salary_sources(tmp):
+    """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
+    on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
+    as the whole table, an Indian assessment year as the income's year, a net or CTC figure as gross, «Rs.» as India's
+    rupee wherever it stands, a July-June period as a calendar year. Now a criterion whose category data says «compares»
+    prints FIRST, inside the 2 000 characters an agent's tool shows (ledger E-1574; Windows line ends counted), the block
+    of `petitions/_sources-<kind>.json`: each publisher fact, its ready commands, the pages it rests on and the day each
+    was read. Read through the shipped folder (E-1594); no machine path (E-1616); no module but protocol.py reads it
+    (D11, D13). Help text - no pin here reads a verdict or an exit code from it."""
+    import contextlib
+    import glob as _glob
+    import json as _json
+    import shlex
+    from krokai import petitions
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    PR = _Lazy("protocol")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def run(argv):
+        from krokai.cli import main as cli_main
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                rc = cli_main(argv)
+        except SystemExit as e:
+            rc = e.code
+        return rc, buf.getvalue()
+
+    def block(out):
+        return out.split("\n\n", 1)[0]
+
+    cats = {c: petitions.load(c) for c in petitions.available()}
+    comp = [(c, cr["id"], cr.get("label") or cr["id"], cr["compares"]) for c, cat in sorted(cats.items())
+            for cr in cat.get("criteria") or () if cr.get("compares")]
+    outs = {(c, i): run(["agents", "--petition", c, "--criterion", i]) for c, i, _lab, _k in comp}
+
+    # 1. first, naming the criterion (the label stands in the first line, as `agents`' own pin reads it)
+    def first():
+        bad = [(c, i, rc, out[:120]) for (c, i, lab, k) in comp for rc, out in [outs[(c, i)]]
+               if rc != 0 or not out.startswith("%s for %s - %s: " % (PR.sources(k)["title"], i, lab))]
+        return (("eb1a", "high-salary") in outs and ("eb2-niw", "salary") in outs and not bad), (sorted(outs), bad)
+    chk("k382e3 agents: a criterion whose data says «compares» opens with its sources block naming the criterion - "
+        "eb1a high-salary and eb2-niw salary among them", first)
+
+    # 2. the whole block inside the first 2 000 characters, one character more per line for a Windows line end
+    def inside():
+        at = dict(("%s %s" % k, len(block(o)) + block(o).count("\n")) for k, (_rc, o) in outs.items())
+        return bool(at) and all(0 < v <= 2000 for v in at.values()), at
+    chk("k382e3 agents: the whole sources block ends inside the first 2 000 characters (Windows line ends counted)",
+        inside)
+
+    # 3. every line of the data prints with each page it rests on and the day each was read
+    def pages():
+        miss = []
+        for (c, i, _lab, k) in comp:
+            text = block(outs[(c, i)][1])
+            for ln in PR.sources(k)["lines"]:
+                at = text.find("- " + ln["say"])
+                nxt = text.find("\n- ", at + 1) if at >= 0 else -1
+                part = text[at:nxt if nxt > 0 else len(text)] if at >= 0 else ""
+                miss += [(c, i, ln.get("id"), p["url"][:50]) for p in ln["pages"]
+                         if not part or "read %s: " % p["read"] not in part or p["url"] not in part]
+        return bool(comp) and not miss, miss[:4]
+    chk("k382e3 agents: each publisher line prints with every page it rests on and the day each was read", pages)
+
+    # 4. the shipped file is sound and carries the measured mistakes; a line with no page, or a page with no day, is named
+    def shape():
+        data = PR.sources("salary")
+        nopage = dict(data, lines=[dict(data["lines"][0], pages=[])])
+        noday = dict(data, lines=[dict(data["lines"][0], pages=[{"url": "https://example.org/x"}])])
+        ids = set(ln.get("id") for ln in data["lines"])
+        want = {"bls-oews", "rosstat-occupations", "plfs", "india-tax-year", "rupee-mark", "pay-basis"}
+        return (not PR.sources_problems(data, "salary") and want <= ids
+                and any("no page it rests on" in w for w in PR.sources_problems(nopage, "salary"))
+                and any("no day read" in w for w in PR.sources_problems(noday, "salary")),
+                (PR.sources_problems(data, "salary"), sorted(want - ids), PR.sources_problems(nopage),
+                 PR.sources_problems(noday)))
+    chk("k382e3 data: the shipped sources file is sound and carries the measured mistakes; a line with no page, or a "
+        "page with no day read, is named", shape)
+
+    # 5. every command the block prints parses with krokai's own parser - the archive route among them
+    def commands():
+        from krokai.cli import build_parser
+        parser, bad, seen = build_parser(), [], set()
+        for (c, i, _lab, _k) in comp:
+            for line in block(outs[(c, i)][1]).splitlines():
+                s = line.strip()
+                if not s.startswith("krokai "):
+                    continue
+                argv = shlex.split(re.sub(r"<[^<>]*>", "X1", s))[1:]
+                try:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        parser.parse_args(argv)
+                except SystemExit:
+                    bad.append(s)
+                    continue
+                seen.add(" ".join(argv[:2]) + (" --kind unpacked" if "unpacked" in argv else "")
+                         + (" --cell" if "--cell" in argv else ""))
+        want = {"evidence add", "evidence derive --kind unpacked", "facts add --cell"}
+        return not bad and want <= seen, (bad[:3], sorted(seen))
+    chk("k382e3 agents: every command the sources block prints parses - evidence add, evidence derive --kind unpacked "
+        "and facts add --cell among them", commands)
+
+    # 6. none for a criterion without «compares», none in a category's own printout
+    def none_else():
+        urls = [p["url"] for ln in PR.sources("salary")["lines"] for p in ln["pages"]]
+        hit = []
+        for c, cat in sorted(cats.items()):
+            for i in [None] + [cr["id"] for cr in cat.get("criteria") or () if not cr.get("compares")]:
+                rc, out = run(["agents", "--petition", c] + (["--criterion", i] if i else []))
+                if rc != 0 or "Salary sources" in out or any(u in out for u in urls):
+                    hit.append((c, i, rc))
+        return not hit, hit[:4]
+    chk("k382e3 agents: no sources block for a criterion without «compares», nor in a category's own printout",
+        none_else)
+
+    # 7. read from the shipped petitions folder (`petitions.directory`), never a path beside the caller (E-1594)
+    def shipped():
+        alt = os.path.join(tmp, "k382e3", "petitions")
+        os.makedirs(alt, exist_ok=True)
+        syn = dict(PR.sources("salary"), title="Synthetic sources (synthetic - not publisher data)")
+        with io.open(os.path.join(alt, PR.SOURCES % "salary"), "w", encoding="utf-8") as fh:
+            _json.dump(syn, fh)
+        src, real = PR.sources_path("salary"), petitions.directory
+        petitions.directory = lambda: alt
+        try:
+            got = PR.sources_lines(cats["eb1a"], "high-salary")
+        finally:
+            petitions.directory = real
+        return (os.path.isfile(src) and os.path.dirname(src) == real() and "_sources-salary" not in petitions.available()
+                and bool(got) and got[0].startswith("Synthetic sources (synthetic - not publisher data) for high-salary")
+                ), (src, got[:1])
+    chk("k382e3 data: the sources file is read from the shipped petitions folder (E-1594) and stays out of the "
+        "category list", shipped)
+
+    # 8. no machine path in the file or in protocol.py (E-1616); no module but protocol.py reads it (D11, D13)
+    def isolated():
+        pkg = os.path.dirname(os.path.abspath(PR.__file__))
+        texts = {"data": io.open(PR.sources_path("salary"), encoding="utf-8").read(),
+                 "protocol.py": io.open(os.path.join(pkg, "protocol.py"), encoding="utf-8").read()}
+        machine = [k for k, t in texts.items() if re.search(r"(?<![A-Za-z])[A-Za-z]:[\\/]", t)]
+        readers = []
+        for f in sorted(_glob.glob(os.path.join(pkg, "*.py"))):
+            if os.path.basename(f) in ("protocol.py", "selftest.py"):
+                continue
+            t = io.open(f, encoding="utf-8").read()
+            if "_sources-" in t or "sources_lines" in t or "protocol.sources" in t:
+                readers.append(os.path.basename(f))
+        return not machine and not readers, (machine, readers)
+    chk("k382e3 data: no machine path in the sources file or protocol.py (E-1616); no module but protocol.py reads it "
+        "(no comparison view, no salary.py: D11, D13)", isolated)
+
+
 def suite_k398_first_walk(tmp):
     """K398 (2026-12-16): the first walk of a new petition matter, as both Fable reviewers of K397 met it - each message
     read against the one above it. (a) `check` with exhibits and a section but no law file ends with the law its
@@ -42052,6 +42223,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k382d_foreign_notation(tmp)
         suite_k382e_workbook_cells(tmp)
         suite_k382e2_archives(tmp)
+        suite_k382e3_salary_sources(tmp)
         suite_k398_first_walk(tmp)
         suite_k278_every_place(tmp)
         suite_k359_eoir_own_id(tmp)

@@ -412,7 +412,12 @@ agents --petition <category> --criterion <id>
                            printed from krokai's category data: which law to fetch,
                            the commands in their order (dates, the bank, the research
                            log, AAO decisions), the mistakes to look for in your own
-                           draft, when to stop. `--petition` alone lists the categories
+                           draft, when to stop. `--petition` alone lists the categories.
+                           A salary criterion opens with where to save each
+                           publisher's file and the mistakes measured so far (BLS,
+                           Rosstat, PLFS, India's tax years, «Rs.», gross / net /
+                           CTC), each with its page and the day it was read - help,
+                           never a verdict
 appendix                   build the legal appendix ("Нормативная база") from banked
                            entries with a FRESH check() at build time; excluded
                            entries are listed loudly, never silently dropped

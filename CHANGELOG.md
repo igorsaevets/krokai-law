@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `agents --petition <category> --criterion <id>`: a criterion that compares salaries (EB-1A, O-1A and O-1B high
+  salary, the NIW's salary) opens with its sources block - where a person saves each publisher's file and the
+  mistakes measured so far: BLS OEWS (the HTML tables lack percentile wages; «(XLSX)» is a .zip - `evidence add`,
+  `evidence derive --kind unpacked` and `facts add --cell` printed as ready commands), Rosstat's survey by
+  occupation (odd-year Octobers, ОКЗ groups, RAR files, Russian), PLFS's July-June reports, India's assessment year
+  and the Income Tax Act, 2025's tax year, «Rs.» printed outside India, gross / net / CTC. Each line ends with the
+  pages it rests on and the day each was read; the block ends inside the first 2 000 characters an agent's tool
+  shows. The text lives in `petitions/_sources-salary.json`, read from the shipped folder - never in salary.py or
+  a comparison view. Help text: never a verdict, never the exit code.
 - `evidence derive <file> --from <archive> --kind unpacked`: a file taken out of an archive the record holds - the
   .zip a publisher's «XLSX» link serves (BLS), the RAR of a wage survey (Rosstat). A zip member is checked by its bytes:
   a member of the file's size whose sha256 is the file's, named on the derive line; a workbook opened and saved again
