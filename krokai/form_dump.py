@@ -109,18 +109,8 @@ def _extract_fitz(path):
 
 # ------------------------------------------------------------------------------- pypdf engine
 
-def _extract_pypdf(path):
-    """Return {name -> value_str} for cross-check. No coordinates."""
-    try:
-        import pypdf
-    except ImportError:
-        return None
-    try:
-        r = pypdf.PdfReader(path)
-        fields = r.get_fields() or {}
-    except Exception as e:
-        return {"__error__": "%s: %s" % (type(e).__name__, str(e)[:200])}
-    page_of = {}
+def _annot_names(r):
+    """(full widget name, page) of every widget annotation of a pypdf reader, in page order - a name once per widget."""
     for pi, page in enumerate(r.pages, 1):
         annots = page.get("/Annots")
         if not annots:
@@ -151,8 +141,36 @@ def _extract_pypdf(path):
                 parent = pobj.get("/Parent")
                 seen += 1
             if names:
-                full = ".".join(reversed(names))
-                page_of.setdefault(full, pi)
+                yield ".".join(reversed(names)), pi
+
+
+def _pypdf_counts(path):
+    """K396e (D7 a): {widget name: how many widgets carry it} as pypdf sees the pages - None when pypdf cannot read."""
+    try:
+        import pypdf
+        counts = {}
+        for full, _pi in _annot_names(pypdf.PdfReader(path)):
+            if not _is_noise(full):
+                counts[full] = counts.get(full, 0) + 1
+        return counts
+    except Exception:
+        return None
+
+
+def _extract_pypdf(path):
+    """Return {name -> value_str} for cross-check. No coordinates."""
+    try:
+        import pypdf
+    except ImportError:
+        return None
+    try:
+        r = pypdf.PdfReader(path)
+        fields = r.get_fields() or {}
+    except Exception as e:
+        return {"__error__": "%s: %s" % (type(e).__name__, str(e)[:200])}
+    page_of = {}
+    for full, pi in _annot_names(r):
+        page_of.setdefault(full, pi)
     out = {}
     for name, f in fields.items():
         try:
@@ -274,7 +292,7 @@ def read_form(path):
     is missing or failed), "pypdf_error", "names" (the widget names on pages), "editions" (each page's «Form <id> Edition
     <mm/dd/yy>», or "" on a page that prints none), "error" (the file could not be opened)}."""
     out = {"engine": None, "pages": 0, "rows": [], "fitz": None, "pypdf": None, "pypdf_error": None, "names": [],
-           "editions": [], "error": None}
+           "counts": None, "editions": [], "error": None}
     try:
         fitz_rows, fitz_pages = _extract_fitz(path)
         pypdf_map = _extract_pypdf(path)
@@ -292,6 +310,15 @@ def read_form(path):
         else:
             out["pypdf"] = {n: v["value"] for n, v in pypdf_map.items() if not _is_noise(str(n))}
     out["names"] = sorted({r["name"] for r in rows if r["page"]})
+    # K396e (D7 a, K396b2 check 1): the names were a SET and the values a dict - two copies of one form in one file were
+    # recognised, and the later copy's box silently won. How many widgets carry each name, from the engine that sees
+    # each widget (PyMuPDF), else from pypdf's page annotations; None when neither can say.
+    if fitz_rows is not None:
+        out["counts"] = {}
+        for r in fitz_rows:
+            out["counts"][r["name"]] = out["counts"].get(r["name"], 0) + 1
+    else:
+        out["counts"] = _pypdf_counts(path) if pypdf_map is not None and "__error__" not in pypdf_map else None
     for t in texts or ():
         m = EDITION.search(" ".join((t or "").split()))
         out["editions"].append("Form %s Edition %s" % m.groups() if m else "")

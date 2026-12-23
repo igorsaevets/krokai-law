@@ -38982,6 +38982,206 @@ def suite_k396c_card_persons(tmp):
        lines["G"])
 
 
+def suite_k396e_forms_per_person(tmp):
+    """K396e (2026-12-23, design K396b2 D5-D8): whose form `card --forms` reads. A schema 2 map says who its «self» is
+    (subject beneficiary | filer, a role per field, resolved by a FIXED table); a filer's form belongs to the person whose
+    folder holds it (forms/spouse/, forms/child-1/); with several persons one outside such a folder is not read (4);
+    recognition hardened - a box seen twice, a page of another edition, two maps that fit, a blank form; forms that only
+    agree with each other are FORMS ONLY, never «in agreement». The I-765 08/21/25 map is generated from the blank form
+    read 2026-12-23. No official PDF is in the repo: every PDF here is generated, every name and number invented."""
+    import copy
+    import hashlib
+    import json
+    import shutil
+    from krokai import card as C
+    from krokai import cardforms as CFM
+    from krokai.config import load
+    maps, problems = CFM.load_maps()
+    i765 = [m for m in maps if m["form"] == "I-765" and m["edition"] == "08/21/25"]
+    mp = i765[0] if i765 else {"fields": [], "others": [], "widgets": [], "source": {}, "schema": 0}
+    fl = {f["card"]: f for f in mp["fields"]}
+    src = io.open(os.path.join(CFM.maps_dir(), mp.get("_file", "x")), encoding="utf-8").read() if i765 else ""
+    ok("k396e P1: the I-765 08/21/25 map loads beside the I-140's - schema 2, subject «filer», Part 2's name and date of "
+       "birth (item 16, a box named Line19_DOB) as «self», read from uscis.gov 2026-12-23; no acceptance in a map (D9)",
+       not problems and len(i765) == 1 and mp["schema"] == 2 and mp.get("subject") == "filer"
+       and sorted(fl) == ["birth-date", "name-family", "name-given", "name-middle"]
+       and all(f["role"] == "self" and f["part"] == "Part 2. Information About You" for f in mp["fields"])
+       and fl.get("birth-date", {}).get("widget") == "form1[0].Page3[0].Line19_DOB[0]"
+       and fl["birth-date"].get("format") == "mm/dd/yyyy" and fl["birth-date"]["item"].startswith("16. ")
+       and mp["source"].get("read") == "2026-12-23" and len(mp["source"].get("sha256", "")) == 64
+       and len(mp["widgets"]) == 154 and "accept" not in src.lower(), (problems, sorted(fl)))
+
+    def broken(fn):
+        b = copy.deepcopy(mp)
+        b.pop("_file", None)
+        fn(b)
+        return "; ".join(CFM.map_problems(b))
+    ok("k396e P2: map_problems knows schema 2 - a subject, and a role from the fixed list on every field",
+       broken(lambda b: None) == ""
+       and "«subject» is not beneficiary or filer" in broken(lambda b: b.pop("subject"))
+       and "role «sibling» is none of self, principal, current-spouse" in broken(
+           lambda b: b["fields"][0].update(role="sibling"))
+       and "states no «role»" in broken(lambda b: b["fields"][0].pop("role"))
+       and broken(lambda b: b.update(schema=3)) == "schema is not 1 or 2", broken(lambda b: b.pop("subject")))
+    ok("k396e P3: the role table - self is the form's person, principal the client, current-spouse the other spouse; "
+       "on a child's form the current spouse is nobody of the card",
+       [CFM.resolve(r, p) for r, p in (("self", "spouse"), ("principal", "child-1"), ("current-spouse", "client"),
+                                        ("current-spouse", "spouse"), ("current-spouse", "child-2"), ("x", "client"))]
+       == ["spouse", "client", "spouse", "client", None, None])
+    two = os.path.join(tmp, "k396e", "maps-two")
+    os.makedirs(two, exist_ok=True)
+    plain = {k: v for k, v in mp.items() if k != "_file"}
+    for fn in ("a.json", "b.json"):
+        with io.open(os.path.join(two, fn), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(plain))
+    tw, tp = CFM.load_maps(two)
+    ed = "Form I-765 Edition 08/21/25"
+    dup = CFM.recognize({"editions": [ed], "names": list(mp["widgets"])}, tw)
+    build2 = dict(plain, _file="c.json", widgets=plain["widgets"][1:] if plain["widgets"] else [])
+    own = CFM.recognize({"editions": [ed], "names": list(mp["widgets"])[1:]}, [i765[0] if i765 else plain, build2])
+    ok("k396e P4: two maps of one edition AND one box set are krokai's defect and read nothing; one edition in two PDF "
+       "builds is recognised by its own boxes (it used to take the first map by file name)",
+       any("a.json and b.json map one edition" in p for p in tp) and dup[0] is None
+       and "two of krokai's maps of «Form I-765 Edition 08/21/25» fit its boxes (a.json, b.json)" in (dup[1] or "")
+       and own[0] is build2, (tp, dup[1]))
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None or not i765:
+        print("note: k396e generated-form pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+    i140 = [m for m in maps if m["form"] == "I-140"][0]
+    S1, P1, P3 = "form1[0].#subform[1].", "form1[0].Page1[0].", "form1[0].Page3[0]."
+
+    def make_form(path, the_map, values, editions=None, twice=None):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        doc = fz.open()
+        lines = editions or ["Form %s   Edition   %s" % (the_map["form"], the_map["edition"])]
+        for n_, line in enumerate(lines):
+            pg = doc.new_page(width=800, height=900)
+            pg.insert_text((20, 890), line, fontsize=7)
+            for i, n in enumerate(the_map["widgets"] if n_ == 0 else ([twice[0]] if twice else [])):
+                wd = fz.Widget()
+                wd.field_name = n
+                wd.field_type = fz.PDF_WIDGET_TYPE_TEXT
+                col, row = divmod(i, 56)
+                wd.rect = fz.Rect(10 + col * 155, 10 + row * 15, 160 + col * 155, 22 + row * 15)
+                v = (twice[1] if n_ else values.get(n)) if twice and n_ else values.get(n)
+                if v:
+                    wd.field_value = v
+                pg.add_widget(wd)
+        doc.save(path)
+        doc.close()
+
+    def matter(name, spouse=False):
+        m = os.path.join(tmp, "k396e", name)
+        shutil.rmtree(m, ignore_errors=True)
+        os.makedirs(os.path.join(m, "client"))
+        with io.open(os.path.join(m, "casefile.json"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                                 "citation_packs": ["us-federal"], "exhibits": ["exhibits"],
+                                 "fact_bank": "facts/FACT-BANK.md"}))
+        ans = [("name-latin", "ZARVELOV TEMIR"), ("birth-date", "1985-03-14")]
+        ans += [("spouse-name", "MARVENE QUILLA"), ("spouse-birth-date", "1990-05-02")] if spouse else []
+        with io.open(os.path.join(m, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("# Client questionnaire\n\nkrokai client questionnaire · intake kit revision 8 · category eb1a\n\n"
+                     "[session S1] spoke: client · typed: staff · channel: video · on: 2026-12-10 · language: ru\n\n"
+                     + "".join("[answer %s]\n%s\n[end %s]\nby: S1\n\n" % (k, v, k) for k, v in ans))
+        return m
+
+    def card(m, forms="forms"):
+        rep = C.build(load(m), forms=os.path.join(m, forms))
+        return rep, C.render(rep).replace(chr(92), "/")
+    client765 = {P1 + "Line1a_FamilyName[0]": "ZARVELOV", P3 + "Line19_DOB[0]": "03/14/1985"}
+    spouse765 = {P1 + "Line1a_FamilyName[0]": "MARVENE", P3 + "Line19_DOB[0]": "05/02/1990"}
+    i140v = {S1 + "Pt3Line1a_FamilyName[0]": "ZARVELOV", S1 + "Line5_DateOfBirth[0]": "03/14/1985"}
+
+    mA = matter("A")
+    make_form(os.path.join(mA, "forms", "i-765.pdf"), mp, client765)
+    rA, oA = card(mA)
+    bd = [r for r in rA["fields"] if r["field"] == "birth-date"]
+    ok("k396e P5: a client-only matter reads a flat I-765 as the client's, as before - no person line, the date set beside "
+       "the answer with its format (item 16's own words), in agreement",
+       rA["exit"] == 0 and "persons" not in rA and bd and bd[0]["state"] == "agreement"
+       and "form I-765 08/21/25 forms/i-765.pdf, page 1 - Part 2, 16. Date of Birth (mm/dd/yyyy)" in oA
+       and "person client" not in oA and "1 of 1 filled form(s)" not in oA, (rA["exit"], oA[-1200:]))
+
+    mB = matter("B", spouse=True)
+    make_form(os.path.join(mB, "forms", "i-140.pdf"), i140, i140v)
+    make_form(os.path.join(mB, "forms", "spouse", "i-765.pdf"), mp, spouse765)
+    os.makedirs(os.path.join(mB, "forms", "child-1"))
+    rB, oB = card(mB)
+    rows = {(r.get("person"), r["field"]): r for r in rB["fields"]}
+    occ = {o["id"]: o for o in rB["occurrences"]}
+    sp = [occ[i] for i in rows.get(("spouse", "birth-date"), {}).get("occurrences", [])]
+    ok("k396e P6: the spouse's I-765 under forms/spouse/ joins the SPOUSE's rows - beside the spouse's answer, in "
+       "agreement; the client's rows hold the I-140 only; each form line names its person and how",
+       rB["exit"] == 0 and rows.get(("spouse", "birth-date"), {}).get("state") == "agreement"
+       and sorted(o["how"] for o in sp) == ["asserted", "form"]
+       and not any(occ[i]["raw"] == "05/02/1990" for i in rows.get(("client", "birth-date"), {}).get("occurrences", []))
+       and "forms/spouse/i-765.pdf: I-765 08/21/25" in oB and "person spouse (its folder spouse/)" in oB
+       and "person client (the map's subject, the beneficiary)" in oB, oB[-1500:])
+    ok("k396e P7: a person folder names its person - an empty forms/child-1/ is one line, never a form owed",
+       "forms/child-1/ (child-1): 0 PDF(s) in this folder" in oB and "forms/spouse/ (spouse): 1 PDF(s) in this folder"
+       in oB and "child-1" in rB.get("persons", []) and "no value for child-1 yet" in oB
+       and "must file" not in oB and "missing form" not in oB.lower(), oB[-1500:])
+    js = json.loads(json.dumps(rB))
+    f765 = os.path.join(mB, "forms", "spouse", "i-765.pdf")
+    ok("k396e P8: --json gives each file's sha256 and the maps it read with; a filer form's occurrence names its role",
+       js["inputs"]["forms"]["sha256"].get("forms/spouse/i-765.pdf") == hashlib.sha256(open(f765, "rb").read())
+       .hexdigest() and sorted((x["form"], x["schema"], x["subject"]) for x in js["inputs"]["forms"]["maps"])
+       == [("I-140", 1, "beneficiary"), ("I-765", 2, "filer")]
+       and all(o["source"].get("role") == "self" for o in sp if o["how"] == "form"), js["inputs"]["forms"])
+
+    make_form(os.path.join(mB, "forms", "loose-i765.pdf"), mp, spouse765)
+    make_form(os.path.join(mB, "forms", "spouse", "i-140-copy.pdf"), i140, i140v)
+    rC, oC = card(mB)
+    ok("k396e P9: with several persons a filer's form outside a person folder is not read (exit 4, the folders named); "
+       "a beneficiary's form is the client's wherever it lies",
+       rC["exit"] == 4 and "forms/loose-i765.pdf: not compared - krokai's map of I-765 08/21/25 reads the boxes of the "
+       "person whose folder holds the file, and this matter holds 3 persons (client, spouse, child-1)" in oC
+       and "(forms/client/, forms/spouse/, forms/child-1/)" in oC
+       and "person client (the map's subject, the beneficiary - it lies in spouse/)" in oC
+       and not any(o["source"].get("file") == "forms/loose-i765.pdf" for o in rC["occurrences"]), oC[-1800:])
+
+    mD = matter("D")
+    make_form(os.path.join(mD, "forms", "two-copies.pdf"), mp, client765, editions=[
+        "Form I-765   Edition   08/21/25", "Form I-765   Edition   08/21/25"], twice=(P3 + "Line19_DOB[0]", "07/07/1977"))
+    make_form(os.path.join(mD, "forms", "mixed.pdf"), mp, client765, editions=[
+        "Form I-765   Edition   08/21/25", "Form I-765   Edition   09/15/26"])
+    rD, oD = card(mD)
+    ok("k396e P10: a box seen twice in one file and a page of another edition - each not compared (exit 4), never a "
+       "last-wins value, USCIS's own sentence quoted",
+       rD["exit"] == 4 and "forms/two-copies.pdf: not compared - the file holds the box Line19_DOB[0] 2 times" in oD
+       and "forms/mixed.pdf: not compared - page 2 prints «Form I-765 Edition 09/15/26», page 1 «Form I-765 Edition "
+       "08/21/25»" in oD and "different form edition, we may reject your form" in oD
+       and not any(o["raw"] in ("07/07/1977", "03/14/1985") for o in rD["occurrences"] if o["how"] == "form"),
+       oD[-1500:])
+
+    mE = matter("E")
+    make_form(os.path.join(mE, "forms", "blank.pdf"), mp, {})
+    make_form(os.path.join(mE, "forms", "i-140.pdf"), i140, {S1 + "Pt3Line1a_FamilyName[0]": "ZARVELOV"})
+    make_form(os.path.join(mE, "forms", "i-765.pdf"), mp, {P1 + "Line1a_FamilyName[0]": "ZARVELOV"})
+    rE, oE = card(mE)
+    nf = [r for r in rE["fields"] if r["field"] == "name-family"]
+    ok("k396e P11: a blank recognised form is not compared; two forms that only agree with each other are FORMS ONLY - "
+       "never «in agreement», never counted: here nothing else was compared, exit 2, NOTHING COMPARED says why",
+       "forms/blank.pdf: I-765 08/21/25 (read by" in oE and "0 of the map's 4 box(es) read - a blank form, or a viewer "
+       "that wrote only the XFA data" in oE and rE["summary"]["forms_recognized"] == 3 and rE["summary"]["forms"] == 2
+       and nf and nf[0]["state"] == "forms-only" and rE["summary"]["compared"] == 0 and rE["exit"] == 2
+       and "FORMS ONLY - the forms agree with each other" in oE and ", 1 forms only" in oE
+       and "NOTHING COMPARED: 1 field(s) hold only filled forms that agree with each other" in oE, oE[:1800])
+    ok("k396e P12: a form box's format stands beside it once - added when the item's own words do not print it",
+       C._where({"how": "form", "source": {"form": "I-X", "edition": "01/01/26", "file": "f.pdf", "page": 1,
+                                           "part": "Part 1. Y", "item": "2. Date", "format": "mm/dd/yyyy"}})
+       .endswith("Part 1, 2. Date (mm/dd/yyyy)")
+       and C._where({"how": "form", "source": {"form": "I-X", "edition": "01/01/26", "file": "f.pdf", "page": 1,
+                                               "part": "Part 1. Y", "item": "2. Date (mm/dd/yyyy)",
+                                               "format": "mm/dd/yyyy"}}).count("mm/dd/yyyy") == 1)
+
+
 def suite_k396d_kit_dependents(tmp):
     """K396d (2026-12-23, design K396b §9 item 2): the intake kit asks the spouse and each child entry for the A-number,
     the USCIS online account, the passport used at the last arrival (number, country, last day) and the address, and
@@ -43759,6 +43959,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k391d_card_forms(tmp)
         suite_k396c_card_persons(tmp)
         suite_k396d_kit_dependents(tmp)
+        suite_k396e_forms_per_person(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

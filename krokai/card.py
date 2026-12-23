@@ -29,7 +29,10 @@ record's (stale); 2 nothing to compare; 3 a bound file could not be read; 4 a bo
 (K391d, `--forms <dir>`, cardforms.py): a form's box joins its field only through krokai's map of that form and
 edition; a form with no map is «not compared» (4), a mapped box the two PDF engines read differently is not read (3), a
 map krokai cannot load is its own defect (1). The employer and address relations and an acknowledgement of a
-difference wait (K391 part 2).
+difference wait (K391 part 2). WHOSE FORM (K396e, design K396b2 D5 / D8): a form's boxes belong to the person its map and
+its folder name (cardforms.read) - a spouse's I-765 under forms/spouse/ is set beside the spouse's answers, never the
+client's; a field whose only occurrences are forms that agree is FORMS ONLY - never «in agreement», never counted as
+compared: the forms agreeing with each other check nothing a person said or a document shows.
 
 PERSONS (K396c, design K396b D1-D4). A concurrent EB filing hands USCIS an I-485 for the principal and for the spouse
 and each child, and the principal's own forms carry their names and dates of birth too. Each occurrence belongs to one
@@ -417,15 +420,17 @@ def build(cfg, forms=None):
     live = E.fold(events, cfg.root)[0] if events else {}
     answers, q_in, others = _answers(cfg, kit, defects, unread)
     facts, b_in = _facts(cfg, defects, missing, unread, live)
-    fr = CFM.read(forms, lambda p: _rel(p, cfg.root)) if forms else None
+    known = {o.get("person", "client") for o in answers + facts} | {"client"}
+    fr = CFM.read(forms, lambda p: _rel(p, cfg.root), persons=known) if forms else None
     if fr:
         defects += fr["defects"]
         unread += fr["unread"]
         missing += fr["missing"]
     occ = answers + facts + (fr["occurrences"] if fr else [])
     for o in occ:
-        o.setdefault("person", "client")          # K396c: a form's boxes are the client's until a part maps persons
-    persons = sorted({o["person"] for o in occ} | {"client"}, key=CF.person_order)
+        o.setdefault("person", "client")          # K396e: a form's occurrence carries the person cardforms gave it
+    persons = sorted({o["person"] for o in occ} | {"client"} | set(fr["persons"] if fr else ()),
+                     key=CF.person_order)
     multi = len(persons) > 1
     fields = {}
     for o in occ:                                 # K396c (D1): a pair is made only inside one person
@@ -466,8 +471,11 @@ def build(cfg, forms=None):
                 flags.append({"occurrence": o["id"], "line": "«%s» is read as no date: a two-digit year, «present» or "
                               "«unknown», or words beside the date (bind the date's own words)" % o["raw"]})
         rels = {p["relation"] for p in pairs}
+        # K396e (D8, GR-17): forms agreeing with each other were «in agreement» and counted as compared - they check
+        # nothing a person said or a document shows; a difference among forms stays TO READ (an officer sees it).
+        only_forms = all(o["how"] == "form" for o in os_)
         state = ("single" if len(os_) < 2 else "to-read" if rels & set(READ)
-                 else "agreement" if rels & set(AGREE) else "side-by-side")
+                 else ("forms-only" if only_forms else "agreement") if rels & set(AGREE) else "side-by-side")
         row = {"person": person} if multi else {}
         row.update({"field": fid, "base": os_[0]["base"], "kind": kind, "what": CF.WHAT[os_[0]["base"]],
                     "occurrences": [o["id"] for o in os_], "pairs": pairs, "flags": flags, "state": state})
@@ -513,6 +521,11 @@ def build(cfg, forms=None):
         rep["coverage"]["forms"] = fr["coverage"]
         summary["forms"] = fr["compared"]
         summary["form_values"] = len(fr["occurrences"])
+        summary["forms_recognized"] = fr["recognized"]          # K396e (D7 d): «forms» counts those a value came from
+        summary["forms_only"] = sum(1 for r in rows if r["state"] == "forms-only")
+        for p in summary.get("by_person") or {}:
+            summary["by_person"][p]["forms_only"] = sum(1 for r in rows if r.get("person") == p
+                                                        and r["state"] == "forms-only")
     rep["exit"] = code_of(rep)
     return rep
 
@@ -539,9 +552,11 @@ def _where(o):
     s = o["source"]
     if o["how"] == "asserted":
         return "answer %s (questionnaire line %s; %s)" % (s["answer"], s["line"], s["said"])
-    if o["how"] == "form":
-        return "form %s %s %s, page %s - %s, %s" % (s["form"], s["edition"], s["file"], s["page"],
-                                                    s["part"].split(".")[0], s["item"])
+    if o["how"] == "form":                       # K396e (HY-22): the box's format stands beside it, once
+        fmt = s.get("format")
+        return "form %s %s %s, page %s - %s, %s%s" % (s["form"], s["edition"], s["file"], s["page"],
+                                                      s["part"].split(".")[0], s["item"],
+                                                      " (%s)" % fmt if fmt and fmt not in s["item"] else "")
     w = "%s %s %s" % (o["id"], s["exhibit"] or "-", s["file"])
     w += "" if s["page"] in ("-", "") else ", page %s" % s["page"]
     w += ", zone %s" % s["zone"] if s.get("zone") else ""
@@ -559,9 +574,13 @@ def _nothing(rep):
     """Why nothing was compared. K396c (K396b2 check 15): «each field holds one occurrence» was printed whenever the
     answers and the facts were there - also when fields held two occurrences set side by side (another script, a date
     krokai does not read), where it is false."""
-    if rep["coverage"]["absent"]:
-        return "; ".join(rep["coverage"]["absent"])
     sm = rep["summary"]
+    lead = ("%d field(s) hold only filled forms that agree with each other - no answer or document slice holds the "
+            "value (FORMS ONLY below)" % sm["forms_only"]) if sm.get("forms_only") else ""
+    if rep["coverage"]["absent"]:                 # K396e (D8, O47-22 / EM-24): forms agreeing compared nothing
+        return "; ".join(([lead] if lead else []) + rep["coverage"]["absent"])
+    if lead:
+        return lead + ("; %d side by side" % sm["side_by_side"] if sm["side_by_side"] else "")
     if not sm["side_by_side"]:
         return "each field holds one occurrence - bind a document's words to a field the client answered"
     return ("%d field(s) hold occurrences krokai does not compare (another script, or no date krokai reads) - set SIDE "
@@ -596,7 +615,9 @@ def render(rep, field=None, person=None):
                % (whose, sm["fields"], sm["occurrences"], sm["answers"], sm["slices"], forms))
     out.append("compared %d of %d field(s): %d to read, %d in agreement, %d side by side only (another script, or no "
                "date krokai reads), %d with one occurrence" % (sm["compared"], sm["fields"], sm["to_read"],
-                                                              sm["agreement"], sm["side_by_side"], sm["single"]))
+                                                              sm["agreement"], sm["side_by_side"], sm["single"])
+               + (", %d forms only (the forms agree; nothing else holds the value)" % sm["forms_only"]
+                  if sm.get("forms_only") else ""))
     out += list(HEAD)
     if rep["exit"] == 2:
         out.append("")
@@ -619,7 +640,9 @@ def render(rep, field=None, person=None):
                 % (p, b["fields"], b["occurrences"], b["compared"], b["to_read"], b["agreement"])]
         pr = [r for r in rows if r["person"] == p]
         out += _blocks(pr, occ) or ["  one occurrence per field, nothing to compare yet (COVERAGE names them)" if pr
-                                    else "  no field %s for %s" % (field, p)]
+                                    else "  no field %s for %s" % (field, p) if field
+                                    else "  no value for %s yet (a person folder under --forms names %s; COVERAGE says "
+                                         "what it holds)" % (p, p)]
     out += _tail(rep, field, person, multi)
     return "\n".join(out)
 
@@ -629,7 +652,9 @@ def _blocks(rows, occ):
     out = []
     for state, title in (("to-read", "TO READ - the occurrences differ; a person decides, krokai chose no value"),
                          ("agreement", "IN AGREEMENT"),
-                         ("side-by-side", "SIDE BY SIDE - not compared (another script, or no date krokai reads)")):
+                         ("side-by-side", "SIDE BY SIDE - not compared (another script, or no date krokai reads)"),
+                         ("forms-only", "FORMS ONLY - the forms agree with each other; no answer or document slice "
+                                        "holds this value")):
         block = [r for r in rows if r["state"] == state]
         if not block:
             continue

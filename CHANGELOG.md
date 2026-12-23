@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **`card --forms` knows whose form it reads; the I-765 08/21/25 is mapped.** Every filled form was read as the
+  client's: a spouse's I-765 put the spouse's name and date of birth beside the client's. A map of schema 2 says who its
+  «self» is (subject beneficiary | filer; each box's role self | principal | current-spouse, from a fixed table). A
+  filer's form belongs to the person whose folder holds it (`<dir>/spouse/`, `<dir>/child-1/`). With several persons, a
+  filer's form outside such a folder is not read (exit 4, the folders named), and krokai never attributes a form by the
+  name in its boxes. Recognition no longer guesses: a box carried twice in one file, a page of another edition (it was
+  a yellow line), or two maps that both fit means not compared. A blank form is not counted as compared. Fields held
+  only by forms that agree with each other are FORMS ONLY, never «in agreement». `--json` adds each file's sha256 and
+  the maps read with. The I-765 map was generated from the blank form read on uscis.gov on 2026-12-23 (Part 2's name and
+  date of birth). A client-only matter reads exactly as before, apart from the additive `--json` keys.
+
 - **The intake kit asks about the spouse and each child for a concurrent I-485** (kit revision 8). The questionnaire
   asks the spouse and every child entry for the A-number, the USCIS online account number, the passport or travel
   document used at the last arrival (its number, issuing country and last day) and the current physical address - the

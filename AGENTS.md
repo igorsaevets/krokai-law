@@ -250,11 +250,19 @@ requests make [--category <id>]
                            made them and whether a person who reads both checked them
                            Under a line whose files belong to support letters: «of these
                            N files, n are registered support statements (krokai letters)»,
-                           and how many belong to letters nobody registered - never a state
+                           and how many belong to letters nobody registered - never a state.
+                           A line the kit added after the file was made is a 🟡 line
+                           (`requests make --update` adds it), never the exit code
 card [--json] [--field <id>] [--forms <dir>] [--person <key>]
                            --forms sets a filled form's boxes beside them through krokai's
                            map of that form AND edition (I-140 06/07/24: Part 3's name and
-                           date of birth); no map -> «not compared», exit 4.
+                           date of birth; I-765 08/21/25: Part 2's); no map -> «not
+                           compared», exit 4. A filer's form (the I-765) is the person's
+                           whose folder holds it - <dir>/spouse/, <dir>/child-1/; with
+                           several persons one outside such a folder is not read (exit 4);
+                           a box twice in one file, a page of another edition -> not
+                           compared (4); forms agreeing only with each other: FORMS ONLY,
+                           never «in agreement».
                            the client data card: each field of the client's data (names,
                            birth, a passport's name / number / last day, a job's employer /
                            start / end) with every occurrence side by side - the
