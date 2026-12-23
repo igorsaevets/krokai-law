@@ -31,6 +31,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 - `close` / `next` step [17] «exhibit index»: gated under the filing profile only, on the certain class; for EB-1A and
   EB-1B with no criterion group, `close --filing` / `next` name it absent and quote USCIS's I-140 page («Please identify
   these regulatory criteria in an index ...», page of 02/18/2026) from the category's new «index» entry.
+- `petition map --json`: each row carries «exhibits_declared» - the exhibit ids the evidence blocks of the sections
+  arguing it declare (`petition choose`), in id order, a banked fact standing for the exhibit it was sliced from; null
+  when no petition workspace of the category was read, as «argued_in»; a banked fact whose entry names no exhibit is
+  listed apart («facts_no_exhibit», only when there is one). The exhibit index comparison reads the same join; the
+  console map and the format's number do not change. And the signer's page (SIGNER.md, `check --filing`) names the
+  exhibit index's state in one line of «What a person must still read», as `close --filing` step [17] computes it -
+  absent (EB-1A / EB-1B, in USCIS's words), not compared, exhibits the index leaves out of a criterion its sections
+  declare them under (five named), lines to read, or nothing differs; no line when step [17] prints none. How the files
+  travel to an online upload (step [18]) is never on the page. No exit code, result.json key or REPORT.md line moves.
 
 ## [0.36.0] - 2026-12-23
 

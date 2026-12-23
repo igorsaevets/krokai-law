@@ -106,7 +106,7 @@ def _requests(cfg, cid):
     return out
 
 
-def _workspace(cfg, cid):
+def _workspace(cfg, cid, bank=None):
     from .criteria import _Space
     sp = _Space(cfg)
     rc = sp.load(lambda *a, **k: None, need_category=False)
@@ -119,6 +119,9 @@ def _workspace(cfg, cid):
         out["sections"] = len(sp.secs)
         out["_argued"] = sp.argued() if out["read"] else {}
         out["_empty"] = sp.unwritten() if out["read"] else set()      # K335: declared, no letter text yet
+        # K394e3 (design K394e2 D10): what each section's evidence block declares - the join the exhibit index compares
+        # with the list, from its one home
+        out["_declared"] = sp.declared(bank or {}) if out["read"] else {}
     return out
 
 
@@ -219,7 +222,8 @@ def build(cfg, cid=None, folder=None):
     bank_rel = cfg.get("fact_bank")
     fbank = read_bank(cfg.abs(bank_rel)) if bank_rel else None
     live = _evidence_live(cfg)
-    qn, rq, ws = _questionnaire(cfg, c), _requests(cfg, c), _workspace(cfg, c)
+    qn, rq, ws = _questionnaire(cfg, c), _requests(cfg, c), _workspace(cfg, c, fbank)
+    from .exhibit_check import id_key
     reps = {}                    # K380e3: every slot report first - the letters register is read once for the map
     for i, g, lab, addrs in rows_ids:
         sl = S.slots_of(cat, i) if g == "criteria" and S._crit(cat, i) else []
@@ -233,6 +237,16 @@ def build(cfg, cid=None, folder=None):
         row = {"id": i, "group": g, "label": lab, "addresses": list(addrs),
                "argued_in": list(ws["_argued"].get(i, [])) if ws["read"] else None,
                "no_text_yet": [n for n in ws["_argued"].get(i, []) if n in ws["_empty"]] if ws["read"] else None}
+        # 🔴 K394e3 (design K394e2 D10): the exhibits those sections' evidence blocks declare - an agent rebuilt this join
+        # from the section files; null with no workspace of the category, as «argued_in» (AIP-180: a key's presence
+        # carries meaning, so it is always there)
+        row["exhibits_declared"] = None
+        if ws["read"]:
+            pairs = [p for n in ws["_argued"].get(i, []) for p in ws["_declared"].get(n, ())]
+            row["exhibits_declared"] = sorted({x for _f, x in pairs if x}, key=id_key)
+            lost = sorted({f for f, x in pairs if f and not x})
+            if lost:
+                row["facts_no_exhibit"] = lost
         qids = []
         if sl and S.anchor_of(sl):
             rep = reps[i]
@@ -484,6 +498,13 @@ ROW = (
     ("no_text_yet", ["array", "null"], True, "of those sections, the ones that hold no letter text yet - declared, "
                                             "not argued (K335); null when no petition workspace of this category was "
                                             "read"),
+    ("exhibits_declared", ["array", "null"], True, "the exhibit ids the evidence blocks of those sections name (`krokai "
+                                                  "petition choose`), in id order - a fact id the fact bank holds stands "
+                                                  "for the exhibit it was sliced from; [] when they declare none; null "
+                                                  "when no petition workspace of this category was read (K394e3)"),
+    ("facts_no_exhibit", "array", False, "only when there are some: the fact ids those blocks declare whose fact bank "
+                                         "entry names no exhibit - left out of «exhibits_declared», as the exhibit "
+                                         "index comparison leaves them (K394e3)"),
     ("slots", "string", True, "«data» - the row has evidence slots; «none» - krokai's data has no slots for it, "
                               "nothing was checked; «compares» - it compares two figures (`petition status <id>`)"),
     ("note", "string", False, "the sentence printed for a row without slots"),

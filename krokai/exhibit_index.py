@@ -30,7 +30,7 @@ from . import petitions
 from .criteria import _Space, ids as criterion_ids
 from .criteria_map import category_of
 from .exhibit_check import _covered, id_key, range_ids, reconcile, text_ids
-from .facts import exhibit_id, fid, read_bank
+from .facts import read_bank
 
 STEP = 17
 SHOW = 15                     # [17]: the certain lines it prints itself; `check-exhibits` prints every one
@@ -49,7 +49,6 @@ _PRONG_N = re.compile(r"(?<![a-z0-9])prong\s*(?:#|no\.?)?\s*(1|2|3|one|two|three
 _PRONG_ORD = re.compile(r"(?<![a-z0-9])(first|second|third)\s+prong(?![a-z0-9])")
 _ORD = {"1": 1, "one": 1, "i": 1, "first": 1, "2": 2, "two": 2, "ii": 2, "second": 2,
         "3": 3, "three": 3, "iii": 3, "third": 3}
-_FACT = re.compile(r"F-\d{1,4}$", re.I)
 
 # krokai's own words in the section (a pin holds them to `slots.STOP_WORDS`: no word here rates the evidence)
 WORDS = {
@@ -80,7 +79,21 @@ WORDS = {
     "s_all": "      every line: `krokai check-exhibits`",
     "s_read": "[17] exhibit index: %d line(s) to read - `krokai check-exhibits`  🟡",
     "s_ok": "[17] exhibit index: %d criterion group(s) compared with the sections' blocks - nothing differs  OK",
+    # K394e3 (design K394e2 D17): the signer's page (SIGNER.md, «What a person must still read») - one line per state
+    # [17] prints under the filing profile; no OK and no mark there (the page names no verdict about a record)
+    "g_absent": "* the exhibit index (`krokai close` step [17]): absent - no tier-A exhibit list has a group krokai maps "
+                "to an %s criterion; USCIS's I-140 page asks «%s» (page of %s, read %s)",
+    "g_partial": "* the exhibit index (`krokai close` step [17]): a partial list (%d of %d ids on disk) - not compared",
+    "g_nothing": "* the exhibit index (`krokai close` step [17]): %d criterion group(s); no section declares evidence - "
+                 "nothing to compare",
+    "g_red": "* the exhibit index (`krokai close` step [17]): %d exhibit(s) declared under a criterion whose group in the "
+             "list leaves them out - %s; `krokai close --filing` gates on them (every line: `krokai check-exhibits`)",
+    "g_read": "* the exhibit index (`krokai close` step [17]): %d line(s) to read - `krokai check-exhibits` lists each",
+    "g_ok": "* the exhibit index (`krokai close` step [17]): %d criterion group(s) compared with the sections' blocks - "
+            "nothing differs",
+    "g_error": "* the exhibit index (`krokai close` step [17]): could not be told (%s)",
 }
+G_SHOWN = 5                   # the signer's page names five ids per list and counts the rest (as `signer.SHOWN`)
 
 
 def _fold(s):
@@ -248,32 +261,29 @@ def section(cfg, ctx, cid=None, cat=None):
     for s in secs:
         for c in s["fields"].get("argues") or ():
             argues.setdefault(c, []).append(s["file"])
-    blocks = [s for s in secs if s["fields"].get("argues") and s["fields"].get("evidence")]
-    if not blocks:
-        L += [WORDS["nothing"], ""]
-        return L, data
-    data["compared"] = True
     try:
         bank = read_bank(cfg.abs(cfg["fact_bank"])) or {}
     except (KeyError, OSError, TypeError, ValueError):
         bank = {}
+    # K394e3: the join (which sections are blocks, what each token stands for) has one home - `petition map --json` reads
+    # the same `_Space.declared`
+    dec = sp.declared(bank) if loaded else {}
+    blocks = [s for s in secs if s["file"] in dec]
+    if not blocks:
+        L += [WORDS["nothing"], ""]
+        return L, data
+    data["compared"] = True
     series = ctx.get("series")
     decl, fact_lines = {}, []                                        # id -> [(section, criteria, fact id)]
     block_ids = {}
     for s in blocks:
         got = set()
-        for tok in s["fields"]["evidence"]:
-            f = fid(tok) if _FACT.match(tok) else None
-            if f and f in bank:
-                x = exhibit_id(bank[f].get("exhibit") or "")
-                if not x:
-                    fact_lines.append(WORDS["fact"] % (f, "`%s`" % s["file"]))
-                    continue
-            else:
-                f, x = None, exhibit_id(tok)
-            if x:
-                decl.setdefault(x, []).append((s["file"], list(s["fields"]["argues"]), f))
-                got.add(x)
+        for f, x in dec[s["file"]]:
+            if not x:
+                fact_lines.append(WORDS["fact"] % (f, "`%s`" % s["file"]))
+                continue
+            decl.setdefault(x, []).append((s["file"], list(s["fields"]["argues"]), f))
+            got.add(x)
         block_ids[s["file"]] = got
     cited = {}                                                       # id -> sections whose text cites it
     texts = {}
@@ -372,11 +382,16 @@ def guarded(cfg, ctx):
 
 
 # ------------------------------------------------------------------------------------------ S: close / next [17]
-def close_lines(cfg, filing=False):
+def close_lines(cfg, filing=False, signer=None):
     """Step [17] «exhibit index» (design K394d §3 S): None when nothing is printed - no category; or no list group that
     maps to a criterion, unless the category's page asks for the index («index» in its data: eb1a, eb1b) and the
     profile is filing. Else (lines, {"gate", "absent", "count"}): gated only under the filing profile and only on the
-    certain class (D-1)."""
+    certain class (D-1). `signer` (K394e3, design K394e2 D17): a list each state appends its one line for the signer's
+    page to (`WORDS["g_*"]`) - the return values stay as they were (a K394d2 pin compares them whole)."""
+
+    def say(key, *args):
+        if signer is not None:
+            signer.append(WORDS[key] % args)
     cid, _w = category_of(cfg)
     if not cid:
         return None
@@ -396,6 +411,7 @@ def close_lines(cfg, filing=False):
         if not (filing and idx):
             return None
         out = [WORDS["s_absent"] % (cid, idx.get("words"), idx.get("page_date"), idx.get("read"))]
+        say("g_absent", cid, idx.get("words"), idx.get("page_date"), idx.get("read"))
         per = {}
         for g in (data or {}).get("groups") or ():
             per[g["doc"]] = per.get(g["doc"], 0) + 1
@@ -404,11 +420,15 @@ def close_lines(cfg, filing=False):
             out.append(WORDS["s_groups"] % (doc, per[doc]))
         return out, {"absent": True}
     if data["partial"]:
+        say("g_partial", data["cover"], data["on_disk"])
         return [WORDS["s_partial"] % (data["cover"], data["on_disk"])], {}
     if not data["compared"]:
+        say("g_nothing", data["mapped"])
         return [WORDS["s_nothing"] % data["mapped"]], {}
     n = len(data["certain"])
     if n:
+        ids = list(data["certain"])
+        say("g_red", n, ", ".join(ids[:G_SHOWN]) + (" and %d more" % (n - G_SHOWN) if n > G_SHOWN else ""))
         out = [WORDS["s_red"] % (n, "🔴" if filing else "🟡")] + ["      " + ln for ln in data["certain_lines"][:SHOW]]
         if n > SHOW:
             out.append(WORDS["s_more"] % (n - SHOW))
@@ -416,5 +436,17 @@ def close_lines(cfg, filing=False):
         return out, {"gate": bool(filing), "count": n}
     m = len(data["read_lines"])
     if m:
+        say("g_read", m)
         return [WORDS["s_read"] % m], {"count": m}
+    say("g_ok", data["mapped"])
     return [WORDS["s_ok"] % data["mapped"]], {}
+
+
+def signer_lines(cfg):
+    """K394e3 (design K394e2 D17): step [17]'s state as `close --filing` computes it, as the one line the signer's page
+    carries (`signer._must_read`, through result «exhibit_index_lines» the check command fills) - [] when [17] prints
+    nothing. Step [18] (how the files travel to an online upload) is never on the page: Form I-140 Part 8 certifies the
+    information submitted, not a file's format, and krokai does not know the filing's route (K336)."""
+    out = []
+    close_lines(cfg, filing=True, signer=out)
+    return out

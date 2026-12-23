@@ -130,6 +130,11 @@ def _must_read(res, dec, judged):
         n = (f.get("look") or {}).get(k)
         if n:
             out.append("* %s: %d - %s" % (decision_mod.LABEL[k], n, _named(lf.get(k), n)))
+    # K394e3 (design K394e2 D17): the exhibit index against the sections' blocks - step [17]'s state, one line the check
+    # command computes under the filing profile (`exhibit_index.signer_lines`); an index that contradicts the sections is
+    # part of what is «submitted with» the petition the signer certifies (Form I-140 Part 8). Step [18] - how the files
+    # travel to an online upload - is never here (the filing's route is unknown to krokai, K336)
+    out += [ln for ln in res.get("exhibit_index_lines") or () if isinstance(ln, str)]
     return out
 
 

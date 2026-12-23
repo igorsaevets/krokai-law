@@ -35040,6 +35040,257 @@ def suite_k394e_upload_files(tmp):
                              for s in said), "\n".join(said)[-600:])
 
 
+def suite_k394e2_map_ids_signer(tmp):
+    """K394e3 (2026-12-23, design K394e2 D10 + D17): `petition map --json` rows carry the exhibit ids the sections'
+    evidence blocks declare («exhibits_declared»; «facts_no_exhibit» when a banked fact names no exhibit), from the one
+    home of the join the exhibit index compares (`criteria._Space.declared`) - an agent rebuilt that join from the
+    section files; under the filing profile SIGNER.md carries step [17]'s state in one line, and step [18] never stands
+    on it. Every fixture is invented."""
+    import contextlib
+    import copy
+    import json
+    import re as _re
+    from krokai import criteria as CR
+    from krokai import criteria_map as CM
+    from krokai import exhibit_index as XI
+    from krokai import facts as FA
+    from krokai import petitions as PT
+    from krokai import signer as SG
+    from krokai import slots as SL
+    from krokai.cli import main as cli_main
+    from krokai.config import load
+    rule = ("SOURCE: https://example.org/probe-rule (synthetic test text, not a law)\n\nProbe Rule.\n\nSection 1. A record "
+            "of a prize given for excellence in the field counts toward the first part of the test.\n")
+    q1 = "A record of a prize given for excellence in the field counts toward the first part of the test"
+
+    def run0(argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def run(m, argv):
+        return run0(argv + ["--dir", m])
+
+    def w(m, rel, text):
+        p = os.path.join(m, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def matter(name, cat=None, exhibits=(), choose=()):
+        m = os.path.join(tmp, name)
+        os.makedirs(m)
+        rcs = [run0(["init", m, "--no-claude-md"])[0]]
+        w(m, "law/probe-rule.txt", rule)
+        rcs.append(run(m, ["intake", "--existing", "law/probe-rule.txt", "--how", "typed", "--source",
+                           "https://example.org/probe-rule", "--apply"])[0])
+        w(m, "case/letter.md", "# Letter\n\nThe rule counts it: \"%s\" (Probe Rule, Section 1).\n" % q1)
+        for rel in exhibits:
+            w(m, "exhibits/client-documents/" + rel, "An invented record of %s, made for a probe of the exhibit index "
+                                                     "and the fact bank.\n" % rel.split(" ")[0])
+        if exhibits:
+            rcs.append(run(m, ["evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--apply"])[0])
+        if cat:
+            rcs.append(run(m, ["petition", "init", cat])[0])
+        for crit, ids in choose:
+            rcs.append(run(m, ["petition", "choose", crit, "--evidence"] + list(ids))[0])
+        return m, rcs
+
+    def page(m):
+        lc = json.load(io.open(os.path.join(m, ".krokai", "last_check.json"), encoding="utf-8"))
+        d = os.path.join(m, os.path.dirname(lc.get("result") or "x/x"))
+        got = []
+        for f in (SG.FILE, "REPORT.md", "result.json"):
+            p = os.path.join(d, f)
+            got.append(io.open(p, encoding="utf-8").read() if os.path.isfile(p) else "")
+        return got
+
+    def part(out, head):
+        i = out.find(head)
+        j = out.find("\n## ", i + 1) if i >= 0 else -1
+        return out[i:j if j > 0 else len(out)] if i >= 0 else ""
+
+    def ixline(pg):
+        return [ln for ln in part(pg, SG.HEADS[2]).splitlines()
+                if ln.startswith("* the exhibit index (`krokai close` step [17]):")]
+
+    def rows(m, *extra):
+        rc, out = run(m, ["petition", "map", "--json"] + list(extra))
+        try:
+            return rc, {r["id"]: r for r in json.loads(out[out.find("{"):])["rows"]}
+        except (ValueError, KeyError, TypeError):
+            return rc, {"_error": {"out": out[-600:]}}
+
+    # ---- an eb1a matter: three blocks, the third arguing nothing (its «argues:» line removed by hand)
+    m, rcs = matter("k394e2-f", "eb1a", ("A-1 prize.txt", "A-2 jury.txt", "B-1 invitation.txt", "B-2 record.txt",
+                                         "B-3 pay.txt", "E-1 passport.txt"),
+                    (("awards", ("A-1", "A-2", "B-3")), ("judging", ("B-1",)), ("membership", ("B-2",))))
+    secs = os.path.join(m, "case", "petition", "sections")
+    names = sorted(os.listdir(secs)) if os.path.isdir(secs) else []
+    if any(rcs) or names != ["01-awards.md", "02-judging.md", "03-membership.md"]:
+        ok("k394e2 fixture: init, intake, evidence add, petition init, three choose", False, "%r %r" % (rcs, names))
+        return
+    p3 = os.path.join(secs, "03-membership.md")
+    raw = io.open(p3, encoding="utf-8").read()
+    io.open(p3, "w", encoding="utf-8", newline="\n").write(_re.sub(r"(?m)^argues:.*\n", "", raw, count=1))
+    for name, txt in (("01-awards.md", "The prize (Exhibit A-1) and its jury (Exhibit A-2).\n"),
+                      ("02-judging.md", "The review (Exhibit B-1) and the passport (Exhibit E-1).\n")):
+        with io.open(os.path.join(secs, name), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n" + txt)
+    plain, rcp = matter("k394e2-plain")
+    # ---- P1: the map's rows; a matter with no workspace
+    rc1, R = rows(m)
+    rcn, N = rows(plain, "--category", "eb1a")
+    ok("k394e2 P1: `petition map --json` - each row's «exhibits_declared» holds what the blocks of its arguing sections "
+       "declare, in id order; [] for a criterion no section argues (a block arguing nothing counts for none); null in "
+       "every row of a matter with no workspace; no «facts_no_exhibit» when no fact lacks an exhibit",
+       rc1 == 0 and (R.get("awards") or {}).get("exhibits_declared") == ["A-1", "A-2", "B-3"]
+       and (R.get("judging") or {}).get("exhibits_declared") == ["B-1"]
+       and (R.get("membership") or {}).get("exhibits_declared") == []
+       and not any("facts_no_exhibit" in r for r in R.values())
+       and not any(rcp) and rcn == 0 and "_error" not in N and len(N) > 5
+       and all(r.get("exhibits_declared", 0) is None for r in N.values()),
+       "%r %r" % ({k: r.get("exhibits_declared") for k, r in R.items()}, {k: r.get("exhibits_declared", 0)
+                                                                         for k, r in N.items()}))
+    rcr, ref = run0(["agents", "--map-json"])
+    try:
+        item = json.loads(ref[ref.find("{"):])["properties"]["rows"]["items"]
+    except (ValueError, KeyError, TypeError):
+        item = {}
+    ok("k394e2 P1: `agents --map-json` describes both keys - «exhibits_declared» required (always there, null or a "
+       "list), «facts_no_exhibit» optional",
+       rcr == 0 and "exhibits_declared" in (item.get("required") or ())
+       and "facts_no_exhibit" not in (item.get("required") or ())
+       and {"exhibits_declared", "facts_no_exhibit"} <= set(item.get("properties") or {}), str(item)[:600])
+    # ---- P7: no exhibit list with a criterion group yet
+    idx = PT.load("eb1a")["index"]
+    rc7, _o7 = run(m, ["check", "--filing"])
+    pg7 = page(m)[0]
+    ok("k394e2 P7: an eb1a workspace and no tier-A exhibit list with a criterion group - SIGNER.md «What a person must "
+       "still read» names the index absent in one line, with USCIS's own words",
+       ixline(pg7) == [XI.WORDS["g_absent"] % ("eb1a", idx["words"], idx["page_date"], idx["read"])],
+       part(pg7, SG.HEADS[2])[-900:])
+    # ---- P5: the index's awards group leaves out B-3, which the awards block declares
+    w(m, "case/index.md", "# Exhibit index\n\n## Prizes or Awards\nExhibit A-1 - The Example Prize certificate\n"
+                          "Exhibit A-2 - The jury letter of the prize\n\n## Judging the Work of Others\nExhibit B-1 - "
+                          "Review invitation of a journal\nExhibit B-2 - Review record of a journal\n\n## High Salary\n"
+                          "Exhibit B-3 - Pay record of an employer\n\n## General\nExhibit E-1 - Passport biographic page\n")
+    rc5, _o5 = run(m, ["check", "--filing"])
+    pg5, rep5, rj5 = page(m)
+    real = XI.signer_lines
+    XI.signer_lines = lambda cfg: []
+    try:
+        rc5b, _o = run(m, ["check", "--filing"])
+        pg5b = page(m)[0]
+    finally:
+        XI.signer_lines = real
+    ok("k394e2 P5: an exhibit the awards block declares and the index's awards group leaves out - one line of «What a "
+       "person must still read» names it; the exit code, result.json and REPORT.md are what they are without the line",
+       ixline(pg5) == [XI.WORDS["g_red"] % (1, "B-3")] and rc5 == rc5b and rc5 in (0, 1, 3, 4) and not ixline(pg5b)
+       and "exhibit_index_lines" not in rj5 and "step [17]):" not in rep5, "%r %r %r" % (rc5, rc5b, ixline(pg5)))
+    # ---- P10: the computation raises
+    def boom(cfg):
+        raise RuntimeError("probe")
+    XI.signer_lines = boom
+    try:
+        rc10, _o = run(m, ["check", "--filing"])
+        pg10 = page(m)[0]
+    finally:
+        XI.signer_lines = real
+    ok("k394e2 P10: when the index's state cannot be computed the page says so in one line - the check's exit code is "
+       "the same", ixline(pg10) == [XI.WORDS["g_error"] % "RuntimeError"] and rc10 == rc5, part(pg10, SG.HEADS[2])[-600:])
+    # ---- P4: one home - an id `_Space.declared` adds reaches the map AND the index comparison
+    orig = CR._Space.declared
+
+    def plus(self, bank):
+        got = orig(self, bank)
+        if "01-awards.md" in got:
+            got["01-awards.md"] = list(got["01-awards.md"]) + [(None, "Z-9")]
+        return got
+    CR._Space.declared = plus
+    try:
+        rc4, R4 = rows(m)
+        rc4x, out4 = run(m, ["check-exhibits"])
+    finally:
+        CR._Space.declared = orig
+    sec4 = part(out4, "## CRITERION GROUPS")
+    ok("k394e2 P4: one home of the join - an id `_Space.declared` adds to the awards block stands in the map's awards row "
+       "and in the index comparison (certain: its group leaves it out); the fixture holds it nowhere else",
+       "Z-9" in ((R4.get("awards") or {}).get("exhibits_declared") or ()) and "* **Z-9**" in sec4
+       and "* **B-3**" in sec4 and "Z-9" not in json.dumps(R), sec4[-900:])
+    # ---- P2 / P3: a banked fact stands for its exhibit; a banked fact naming none is listed apart
+    rcf = [run(m, ["facts", "add", "--exhibit", x, "--from", "An invented record of " + x, "--to", "the fact bank.",
+                   "--apply"])[0] for x in ("A-1", "A-2")]
+    rcc, outc = run(m, ["petition", "choose", "original-contributions", "--evidence", "F-1", "F-2"])
+    rc2a, R2a = rows(m)
+    real_rb = FA.read_bank
+
+    def blank(*a, **k):
+        b = {i: dict(e) for i, e in (real_rb(*a, **k) or {}).items()}
+        if "F-002" in b:
+            b["F-002"]["exhibit"] = ""
+        return b
+    FA.read_bank = XI.read_bank = blank
+    try:
+        rc2b, R2b = rows(m)
+        mp = CM.build(load(m))[0]                               # (the map, None, 0)
+    finally:
+        FA.read_bank = XI.read_bank = real_rb
+    oa, ob = R2a.get("original-contributions") or {}, R2b.get("original-contributions") or {}
+    ok("k394e2 P2: a fact id the fact bank holds stands for the exhibit it was sliced from; a banked fact whose entry "
+       "names no exhibit is listed apart («facts_no_exhibit»), never as an exhibit id",
+       rcf == [0, 0] and rcc == 0 and oa.get("exhibits_declared") == ["A-1", "A-2"] and "facts_no_exhibit" not in oa
+       and ob.get("exhibits_declared") == ["A-1"] and ob.get("facts_no_exhibit") == ["F-002"],
+       "%r %r %r %r" % (rcf, outc[-300:], oa.get("exhibits_declared"), ob))
+    stripped = copy.deepcopy(mp) if isinstance(mp, dict) else {}
+    for r in stripped.get("rows") or ():
+        r.pop("exhibits_declared", None)
+        r.pop("facts_no_exhibit", None)
+    ok("k394e2 P3: the console map is the same with and without the two keys (`render` never reads them)",
+       isinstance(mp, dict) and any(r.get("facts_no_exhibit") for r in mp.get("rows") or ())
+       and CM.render(mp) == CM.render(stripped), repr(mp)[:300])
+    # ---- P9: an exhibit over the upload limit - [18] in `close`, nothing of it on the page
+    big = os.path.join(m, "exhibits", "client-documents", "A-3 big.pdf")
+    with io.open(big, "wb") as fh:
+        fh.write(b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n")
+        fh.truncate(12000001)
+    run(m, ["check", "--filing"])
+    pg9 = page(m)[0]
+    rc9, out9 = run(m, ["close", "--filing"])
+    ok("k394e2 P9: an exhibit of 12 000 001 bytes - `close` names step [18], the signer's page names no upload: how the "
+       "files travel is for whoever uploads, not what the signer certifies",
+       "[18]" in out9 and bool(ixline(pg9)) and not _re.search(r"(?i)upload|online filing|12 ?MB", pg9), out9[-600:])
+    # ---- P6: no category -> no line
+    rc6, _o = run(plain, ["check", "--filing"])
+    pg6 = page(plain)[0]
+    ok("k394e2 P6: a matter with no category - the signer's page carries no exhibit index line",
+       pg6.startswith("<!--") and "the exhibit index" not in pg6, pg6[:300])
+    # ---- P8: NIW, two prongs compared
+    n, rcn8 = matter("k394e2-n", "eb2-niw", ("A-1 study.txt", "A-2 progress.txt"),
+                     (("prong-1", ("A-1",)), ("prong-2", ("A-2",))))
+    w(n, "case/index.md", "# Index\n\n## Prong 1: Merit and Importance of the Endeavor\nExhibit A-1 - An invented "
+                          "study\n\n## Well Positioned to Advance the Endeavor\nExhibit A-2 - An invented record\n")
+    run(n, ["check", "--filing"])
+    got8 = ixline(page(n)[0])
+    ok("k394e2 P8: NIW, two prong groups compared with their blocks - the page says nothing differs, with no OK and no "
+       "mark", not any(rcn8) and got8 == [XI.WORDS["g_ok"] % 2] and not _re.search(r"\bOK\b|🟡|🔴|✅", got8[0]),
+       repr(got8))
+    # ---- P11: the words
+    g = {k: v for k, v in XI.WORDS.items() if k.startswith("g_")}
+    banned = _re.compile(r"(?i)\b(approved|cleared|accepted|the attorney decided|met|ready to file)\b")
+    ok("k394e2 P11: the page's index words - seven states, each a «* the exhibit index (`krokai close` step [17]):» "
+       "line; no word that rates evidence (slots.STOP_WORDS), none of the page's banned words, no «attorney», no OK or "
+       "mark", sorted(g) == ["g_absent", "g_error", "g_nothing", "g_ok", "g_partial", "g_read", "g_red"]
+       and all(v.startswith("* the exhibit index (`krokai close` step [17]): ") for v in g.values())
+       and not any(SL._STOP_RX.search(v.lower()) or banned.search(v) or _re.search(r"(?i)attorney|\bOK\b|🟡|🔴", v)
+                   for v in g.values()), str(g)[:300])
+
+
 def suite_k391c_client_card(tmp):
     """K391c (2026-12-17): the client data card - each field of the client's data with every occurrence the matter
     holds (the questionnaire's answers, the facts bound with `facts add --card`), side by side, each pair's relation
@@ -42861,6 +43112,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k394c2_companions(tmp)
         suite_k394d_criterion_index(tmp)
         suite_k394e_upload_files(tmp)
+        suite_k394e2_map_ids_signer(tmp)
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)

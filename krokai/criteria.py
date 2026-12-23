@@ -238,6 +238,28 @@ class _Space(object):
                 out.setdefault(c, []).append(s["file"])
         return out
 
+    def declared(self, bank):
+        """K394e3 (design K394e2 D10): {section file: [(fact id or None, exhibit id or None)]} for each section whose
+        block declares both «argues» and «evidence» - the one home of the join the exhibit index compares with the list
+        (`exhibit_index.section`) and `petition map --json` lists per criterion: a second copy of it would drift. A fact
+        id the fact bank holds stands for the exhibit it was sliced from (None when its entry names none); any other
+        token is read as an exhibit id; a token that is neither is left out (`petition status` names unknown ids)."""
+        from .facts import exhibit_id, fid
+        bank, out = bank or {}, {}
+        for s in self.secs:
+            if s.get("data") is None or not (s["fields"].get("argues") and s["fields"].get("evidence")):
+                continue
+            got = out.setdefault(s["file"], [])
+            for tok in s["fields"]["evidence"]:
+                f = fid(tok) if _FACT.match(tok) else None
+                if f and f in bank:
+                    got.append((f, exhibit_id(bank[f].get("exhibit") or "") or None))
+                    continue
+                x = exhibit_id(tok)
+                if x:
+                    got.append((None, x))
+        return out
+
     def save(self):
         W._write(self.mp, W._manifest_bytes(self.m))
 

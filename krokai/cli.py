@@ -471,6 +471,17 @@ def cmd_check(a):
         res["register_seen"] = signer_mod.seen_of(cfg.root)
     except Exception as exc:                                          # noqa: BLE001 - a view never costs the check
         res["register_seen"] = {"error": "%s: %s" % (type(exc).__name__, exc)}
+    # 🔴 K394e3 (design K394e2 D17): the exhibit index's state for the signer's page, as `close --filing`'s step [17]
+    # computes it - the one disagreement that gates `close --filing` never reached the page made for the signer. After
+    # the last decision block and outside the run's capture: a PDF library's log stays off the console (dropped, not
+    # counted - result.json's «pdf_library» was written before); no exit code, result.json key or REPORT.md line reads it
+    if profile == "filing":
+        from .exhibit_index import WORDS as _XW, signer_lines
+        try:
+            with engine_messages():
+                res["exhibit_index_lines"] = signer_lines(cfg)
+        except Exception as exc:                                      # noqa: BLE001 - a view never costs the check
+            res["exhibit_index_lines"] = [_XW["g_error"] % type(exc).__name__]
     try:
         signer_mod.write(res, cfg.root, out, inputs, res.get("reading_judged"))
     except Exception as exc:                                          # noqa: BLE001 - a page never costs the check
