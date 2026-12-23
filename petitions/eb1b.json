@@ -121,5 +121,12 @@
    "8 U.S.C. § 1153": "U.S. Code, 2025 edition (govinfo)",
    "6 USCIS-PM F.3": "USCIS Policy Manual web page, downloaded 2026-12-10"
   }
+ },
+ "index": {
+  "url": "https://www.uscis.gov/forms/all-forms/petition-filing-and-processing-procedures-for-form-i-140-immigrant-petition-for-alien-workers",
+  "page_date": "02/18/2026",
+  "read": "2026-12-23",
+  "words": "Please identify these regulatory criteria in an index and identify which evidentiary exhibits you are submitting to satisfy each regulatory requirement.",
+  "why": "the page asks it under E-11 and E-12 (and E-21 without a waiver), not under the NIW option: `close --filing` / `next` name step [17] absent when no list group names a criterion"
  }
 }

@@ -432,6 +432,94 @@ def introductions(text, series=None, listing=None):
     return out
 
 
+# 🔴 K394d2 (design K394d §3 G): THE GROUPS OF A LIST - which heading, bold row or table column each list row stands
+# under, so `check-exhibits` can set a petition's index beside its sections' evidence blocks (krokai/exhibit_index.py).
+# Pure text: what a group's title names (a criterion or none) is decided there, with the matter's category. Measured
+# on the real NIW letter's index (K394d §1): its groups are BOLD rows - «**Exhibit Z1 \- Published Material About ...**»
+# over plain rows «Exhibit G1 \- ...» - and `exhibit_list` reads such a line as a row (Z-1 stood in CITED-NO-FILE «in the
+# exhibit list»). So a bold-only row whose next row (blank lines skipped) is not bold-only is a group HEADING here - a
+# member of no group - and stays a row in every older section; a list whose rows are all bold stays rows.
+_GROUP_COL = re.compile(r"(?i)^\s*(?:criteri(?:on|a)|categor(?:y|ies)|section|tab|group|regulatory)\b")
+
+
+def _group_title(line):
+    t = re.sub(r"^#{1,6}\s*", "", _plain(line).strip()).strip()
+    return t.rstrip(" :").strip() or t
+
+
+def list_groups(text, series=None, listing=None, intro=None):
+    """K394d2 (G-1..G-3): `([(line, id, group title or None, group line or None)], {heading-row line: its id},
+    {group line: the group's raw text})` for the list rows `exhibit_list` reads in `text` (heading-rows left out). A
+    row's group is the last line above it that is a heading (markdown #, bold-only), a lead-in ending «:», a short line
+    or a heading-row - prose, blank, table and row lines leave it as it is (G-1); a table whose header has a «Criterion»
+    / «Category» / «Section» / «Tab» / «Group» / «Regulatory» column (never its id column) gives each row that cell's
+    text, an empty cell the row above's (G-2). A row K350 reads as an INTRODUCTION (right after argument prose -
+    `introductions`) takes no group: it is the argument citing its exhibit, not the index. Measured on the real NIW
+    letter read under eb1a (K394d2 arm A4): argument headings over one or two introduced rows («5. Judging the work of
+    others ...», 1 id) became criterion groups - the only group of a criterion would have made every other exhibit its
+    section declares «certain». `listing` / `intro`: `exhibit_list`'s and `introductions`' answers, when the caller has
+    them."""
+    entries, used = listing if listing is not None else exhibit_list(text, series)
+    if not entries:
+        return [], {}, {}
+    if intro is None:
+        intro = introductions(text, series, (entries, used))
+    lines = (text or "").splitlines()
+    role = [_line_role(ln, k + 1, used) for k, ln in enumerate(lines)]
+    bold = [bool(_BOLD_ONLY.fullmatch(ln.strip())) for ln in lines]
+    first = {}
+    for n, eid, _al in entries:
+        first.setdefault(n, eid)
+    heads = {}
+    for k in range(len(lines)):
+        if k + 1 in used and bold[k]:
+            j = k + 1
+            while j < len(lines) and role[j] == "blank":
+                j += 1
+            if j < len(lines) and j + 1 in used and not bold[j]:
+                heads[k + 1] = first.get(k + 1)
+    col = {}                                     # a table row's line -> (title, group line, raw cell)  (G-2)
+    k = 0
+    while k < len(lines):
+        if not lines[k].lstrip().startswith("|"):
+            k += 1
+            continue
+        j = k
+        while j < len(lines) and lines[j].lstrip().startswith("|"):
+            j += 1
+        cells = [lines[n].strip().strip("|").split("|") for n in range(k, j)]
+        hdr = [_plain(c).strip() for c in cells[0]]
+        idc = next((c for c, h in enumerate(hdr) if _ID_HEADER.match(h)), None)
+        gc = next((c for c, h in enumerate(hdr) if c != idc and _GROUP_COL.match(h)), None)
+        if gc is not None:
+            cur = None
+            for n in range(k + 1, j):
+                if _TABLE_SEP.match(lines[n]):
+                    continue
+                raw = cells[n - k][gc].strip() if gc < len(cells[n - k]) else ""
+                t = _plain(raw).strip()
+                if t and (cur is None or cur[0] != t):
+                    cur = (t, n + 1, raw)
+                if cur is not None:
+                    col[n + 1] = cur
+        k = j
+    raws, at, cur = {}, {}, None
+    for k, ln in enumerate(lines):
+        if k + 1 in heads or role[k] in ("head", "lead", "short"):
+            cur = (_group_title(ln), k + 1)
+            raws[k + 1] = ln.strip()
+        at[k + 1] = cur
+    for t, gl, raw in col.values():
+        raws[gl] = raw
+    out = []
+    for n, eid, _al in entries:
+        if n in heads:
+            continue
+        g = (col[n][0], col[n][1]) if n in col else None if n in intro else at.get(n)
+        out.append((n, eid, g[0] if g else None, g[1] if g else None))
+    return out, heads, raws
+
+
 def range_ids(text, series=None):
     """Every id a range names, both ends included: «Exhibits B-1 through B-5», «B-1 – B-5», «(K60-K66)» (🔴 K045 - the
     same letter on both ends, rising, at most RANGE_MAX apart; a part «V-67-1» or a date «A-12-2024» is not a range)."""
@@ -775,7 +863,8 @@ def _companions(on_disk, problems, derived):
 
 # ------------------------------------------------------------------------------- reconcile
 
-def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=None, recorded=None, derived=None):
+def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=None, recorded=None, derived=None,
+              index=None):
     """Cross-check petition references against exhibit/form directories.
 
     Args:
@@ -790,6 +879,10 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             `check-exhibits` alone: a labelled copy, a translation and its certificate are companions of their
             original's exhibit, out of DUPLICATE and of FILES WITHOUT RECOGNIZED EXHIBIT ID; without it (or with no
             derive line) every section reads as before
+        index: K394d2 - a callable `index(ctx) -> (lines, data)` (`exhibit_index.section`, injected by
+            `check-exhibits` and step [17]: this module knows no category, no section and no evidence record); called
+            after the EXHIBIT LIST section only when the documents print a list, its lines into the report, its data
+            into «criterion_index». Without it (`check`'s own exhibit pass) no key and no line changes
 
     Returns:
         dict with keys: cited_no_file, file_no_cite, duplicates, matched,
@@ -826,6 +919,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     unread = []
     listed, argued, aliases = {}, {}, {}
     introduced = {}                     # K350: document -> list rows that introduce their exhibit in the argument
+    grouped = {}                        # K394d2: document -> `list_groups`, read only when an index callable is given
 
     def _take(fp, fn):
         nonlocal docs_read
@@ -853,6 +947,8 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         entries, list_lines = exhibit_list(text, active)
         # 🔴 K350: a run of rows right after a paragraph of the argument introduces its exhibits there - cited AND listed
         intro = introductions(text, active, (entries, list_lines))
+        if index is not None and entries:
+            grouped[fn] = list_groups(text, active, (entries, list_lines), intro)
         # 🔴 K045d: an id the list names is a reference too - a cell «Y69» under a column headed «Exhibit» is read by
         # the list alone (the header is its context word), and its file was «listed» and «not cited» at once
         refs = {eid for eid, _m in found} | range_ids(text, active) | {e for _n, e, _a in entries}
@@ -1048,6 +1144,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
     argued_pool = set(argued) | {a for e in argued for a in aliases.get(e, ())}
     listed_not_cited, cited_not_listed, file_not_listed = [], [], []
     cover, partial = 0, False
+    crit_index = None
     if listed:
         listed_not_cited = sorted((e for e in listed if not _covered(e, argued_pool)
                                    and not any(_covered(a, argued_pool) for a in aliases.get(e, ()))), key=_idkey)
@@ -1090,6 +1187,14 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
             else:
                 say("*(none)*")
             say("")
+        # K394d2: the list's groups against the petition's sections - lines only where a group names a criterion
+        if index is not None:
+            got = index({"groups": grouped, "series": active, "aliases": aliases, "on_disk": set(on_disk),
+                         "cover": cover, "partial": partial})
+            if got:
+                for ln in got[0]:
+                    say(ln)
+                crit_index = got[1]
     else:
         say("## EXHIBIT LIST — none found")
         say("")
@@ -1359,7 +1464,7 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         os.makedirs(os.path.dirname(out) if os.path.dirname(out) else ".", exist_ok=True)
         io.open(out, "w", encoding="utf-8", newline="\n").write(report_text)
 
-    return {
+    res = {
         "cited_no_file": cited_no_file,
         "file_no_cite": file_no_cite,
         "duplicates": duplicates,
@@ -1389,3 +1494,6 @@ def reconcile(petition_paths, exhibit_dirs, form_dirs=None, series=None, out=Non
         "file_not_listed": file_not_listed,
         "list_partial": partial,                 # K045e: the list names under LIST_COVER_MIN of the ids on disk
     }
+    if index is not None:
+        res["criterion_index"] = crit_index      # K394d2: what the index callable returned (None: no list)
+    return res

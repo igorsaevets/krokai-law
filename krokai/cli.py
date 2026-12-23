@@ -2222,27 +2222,22 @@ def _exhibit_inputs(a):
     if petition and exhibits:
         return petition, exhibits, 0
     from .config import load
-    from .drafts import iter_drafts
+    from .exhibit_index import matter_inputs           # K394d2: one home, read by step [17] too
     cfg = load(getattr(a, "dir", None), required=False)
     if cfg is None:
         print("check-exhibits: no casefile.json in this folder or any parent - pass --petition <the filed document(s)> "
               "and --exhibits <the exhibit folder(s)>, or run it inside a matter (`krokai init`).")
         return None, None, 2
     said = []
+    mine_p, mine_x = matter_inputs(cfg, petition=not petition, exhibits=not exhibits)
     if not petition:
-        own = set()
-        for k in ("bank", "queue", "fabrication_register"):
-            try:
-                own.add(os.path.normcase(os.path.abspath(cfg.abs(cfg[k]))))
-            except (KeyError, TypeError, ValueError):
-                pass
-        petition = [p for t, p in iter_drafts(cfg) if t == "A" and os.path.normcase(os.path.abspath(p)) not in own]
+        petition = mine_p
         said.append("petition = the filed documents (tier A): %s" % (
             ", ".join(os.path.relpath(p, cfg.root) for p in petition[:6]) + (" and %d more" % (len(petition) - 6)
                                                                              if len(petition) > 6 else "")
             if petition else "none yet"))
     if not exhibits:
-        exhibits = [cfg.abs(x) for x in cfg["exhibits"] or () if x and os.path.isdir(cfg.abs(x))]
+        exhibits = mine_x
         said.append("exhibits = casefile.json «exhibits»: %s" % (
             ", ".join(os.path.relpath(x, cfg.root) for x in exhibits) if exhibits else "no such folder on disk"))
     print("check-exhibits, read from %s - %s" % (os.path.relpath(cfg.path, cfg.root), "; ".join(said)))
@@ -2274,9 +2269,15 @@ def cmd_check_exhibits(a):
     cfg = load(getattr(a, "dir", None), required=False)
     # K394c2 (M3): the files its record derives from an original - a labelled copy, a translation, its certificate -
     # are companions of that exhibit, not duplicates (`check`'s own exhibit pass needs only the ids: run._exhibit_refs)
+    # K394d2 (design K394d §3): inside a matter, the list's groups are set beside the petition's evidence blocks -
+    # a «CRITERION GROUPS» section only where a group names a criterion of the matter's category; no exit code moves
+    index = None
+    if cfg is not None:
+        from .exhibit_index import guarded
+        index = lambda ctx: guarded(cfg, ctx)                     # noqa: E731
     result = reconcile(petition, exhibits, form_dirs=forms, out=a.out,
                        recorded=recorded_ids(cfg) if cfg is not None else None,
-                       derived=companions(cfg) if cfg is not None else None)
+                       derived=companions(cfg) if cfg is not None else None, index=index)
     for line in result["report_lines"]:
         print(line)
     if result.get("refused"):

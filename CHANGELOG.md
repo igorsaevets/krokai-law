@@ -10,6 +10,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Added
+
+- `check-exhibits` sets a petition's exhibit index beside its sections' evidence blocks: where the list groups exhibits
+  under a heading, a bold row or a «Criterion» column that names a criterion of the matter's category - by its full
+  regulation address, its id, a label of the category's data or a prong - a new «CRITERION GROUPS» section names each
+  exhibit a block declares under a criterion whose group leaves it out (certain), and lines to read (a block arguing
+  two criteria, an exhibit listed under a criterion no block declares, a section's text against its own block). Rows
+  that follow argument prose take no group. A list with no such group prints nothing new; no exit code moves.
+- `close` / `next` step [17] «exhibit index»: gated under the filing profile only, on the certain class; for EB-1A and
+  EB-1B with no criterion group, `close --filing` / `next` name it absent and quote USCIS's I-140 page («Please identify
+  these regulatory criteria in an index ...», page of 02/18/2026) from the category's new «index» entry.
+
 ## [0.36.0] - 2026-12-23
 
 Take this update on every machine that reads PDFs with krokai: it requires the PDF engine pypdf 7.4.2 or newer.

@@ -81,6 +81,7 @@ STEPS = (
     (5, "law.bank_ledger", "law", ("team",), "bank ledger", "bank_add.revision_ledger"),
     (6, "law.inventory", "law", ("agent",), "corpus <-> bank", "coverage.corpus_bank_inventory"),
     (11, "petition.workspace", "petition", ("agent",), "petition workspace", "criteria.close_lines"),
+    (17, "petition.exhibit_index", "petition", ("team",), "exhibit index", "exhibit_index.close_lines"),
     (9, "check.quotations", "check", ("agent",), "quotations checked", "checkrecord.judge"),
     (7, "check.markers", "check", ("team",), "markers in filed documents", "markers.analyse"),
     (8, "check.placeholders", "check", ("team",), "placeholders in filed documents", "placeholders.scan"),
@@ -806,6 +807,29 @@ def close_steps(cfg, filing=False, pr=print):
         if not begun:
             S.begin(16)
         S("\n[16] letters register: could not be read (%s)  🟡" % type(exc).__name__)
+
+    # [17] K394d2 (design K394d §3 S): the exhibit index's criterion groups against the sections' evidence blocks
+    # (`exhibit_index.close_lines`, the comparison `check-exhibits` prints in full). Gated only under the filing profile
+    # and only on the certain class - an exhibit a block declares under a criterion whose every group in the list
+    # leaves it out; a wrong group mapping would block a filing, a missed one costs a line. No step at all with no
+    # category or no group that names a criterion - except «absent» under the filing profile for a category whose
+    # USCIS page asks for the index (eb1a, eb1b: «index» in its data): plain `close` prints what it printed before.
+    try:
+        from .exhibit_index import close_lines as index_lines
+        got = index_lines(cfg, filing=filing)
+        if got is not None:
+            S.begin(17)
+            S("\n%s" % "\n".join(got[0]))
+            S.who(["team"])
+            if got[1].get("count") is not None:
+                S.count(got[1]["count"])
+            if got[1].get("absent"):
+                S.absent()
+            if got[1].get("gate"):
+                S.gate()
+    except Exception as exc:                                          # noqa: BLE001
+        S.begin(17)
+        S("\n[17] exhibit index: could not be told (%s)  🟡" % type(exc).__name__)
 
     info["category"] = cat_id
     return not any(s["gated"] for s in S.steps), clean, info, S.steps

@@ -147,7 +147,8 @@ def problems(cat, packs=None):
         top = re.split(r"[.\[]", path)[0]
         leaf = path.rsplit(".", 1)[-1].split("[")[0]
         # K376: a slot's what / who / question is krokai's own prose for the drafter and the client - never the law
-        cap = LONG_CAP if top in ("_what", "no_comparable", "read") or (".slots[" in path and leaf in SLOT_PROSE) else (
+        cap = LONG_CAP if top in ("_what", "no_comparable", "read", "index") or (
+            ".slots[" in path and leaf in SLOT_PROSE) else (
             ADDRESS_CAP if top == "fetch" or path.endswith("address") else TEXT_CAP)
         if len(s) > cap:
             out.append("%s is %d characters (cap %d) - law text does not belong here" % (path, len(s), cap))
@@ -190,6 +191,18 @@ def problems(cat, packs=None):
             out.append("label %r is over %d words - a label names, it does not state" % (lab, LABEL_WORDS))
     if not isinstance(cat.get("fetch"), list) or not cat["fetch"]:
         out.append("fetch: the source addresses")
+    # K394d2 (design K394d §3 S-4): a category whose USCIS page asks for an exhibit index carries the page's own
+    # sentence, its address, its «Last Reviewed/Updated» day and the day krokai read it - `close --filing` / `next`
+    # quote it in step [17]; an «index» that says less is no index entry
+    if "index" in cat:
+        ix = cat["index"]
+        if not isinstance(ix, dict) or set(ix) != {"url", "page_date", "read", "words", "why"}:
+            out.append("index: {url, page_date, read, words, why}")
+        elif not (str(ix["url"]).startswith("https://www.uscis.gov/")
+                  and re.match(r"\d\d/\d\d/\d{4}$", str(ix["page_date"]))
+                  and re.match(r"\d{4}-\d\d-\d\d$", str(ix["read"]))
+                  and all(isinstance(ix[k], str) and ix[k].strip() for k in ("words", "why"))):
+            out.append("index: a uscis.gov address, the page's date MM/DD/YYYY, the day read YYYY-MM-DD, its words, why")
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
     if packs is not None and not out:

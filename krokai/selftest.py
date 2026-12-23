@@ -29471,8 +29471,8 @@ IMPORT_LAYERS = (
                            "install", "judge", "keys",
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
-    ("commands", ("__main__", "aao_index", "card", "cli", "criteria", "criteria_map", "matter", "protocol",
-                  "questionnaire", "request_list", "run")),
+    ("commands", ("__main__", "aao_index", "card", "cli", "criteria", "criteria_map", "exhibit_index", "matter",
+                  "protocol", "questionnaire", "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -34564,6 +34564,281 @@ def suite_k394c2_companions(tmp):
     r7 = rec(mv)
     ok("k394c2 a labelled copy moved with no `move` line: found by its bytes, as its recorded id is - still a companion",
        not r7["duplicates"] and "label `exhibits/labelled/moved/scan-0001.txt`" in rep(r7), part(rep(r7), "## DUPLICATE"))
+
+
+def suite_k394d_criterion_index(tmp):
+    """K394d2 (2026-12-23, design K394d §3): `check-exhibits` sets the exhibit index's criterion groups beside the
+    petition sections' evidence blocks («CRITERION GROUPS»), and `close` / `next` carry step [17]. A group maps to a
+    criterion only by its full address, an id as an id, a label of the category's data or a prong; the certain class
+    gates `close --filing` only. Every fixture is invented."""
+    import ast
+    import json
+    import re as _re
+    import subprocess as _sp
+    from krokai import evidence as EV
+    from krokai import exhibit_check as XC
+    from krokai import exhibit_index as XI
+    from krokai import matter as M
+    from krokai import petitions as PT
+    from krokai import slots as SL
+    from krokai.config import load
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+
+    def run(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args), cwd=root, env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, ((p.stdout or "") + (p.stderr or "")).replace(chr(92), "/")
+
+    def w(m, rel, text):
+        p = os.path.join(m, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def part(out, head):
+        i = out.find(head)
+        j = out.find("\n## ", i + 1) if i >= 0 else -1
+        return out[i:j if j > 0 else len(out)] if i >= 0 else ""
+
+    def rec(m, index=True):
+        cfg = load(m)
+        pet, exh = XI.matter_inputs(cfg)
+        return XC.reconcile(pet, exh, recorded=EV.recorded_ids(cfg), derived=EV.companions(cfg),
+                            index=(lambda ctx: XI.section(cfg, ctx)) if index else None)
+
+    def block(m, name, key, value):
+        p = os.path.join(m, "case", "petition", "sections", name)
+        data = io.open(p, encoding="utf-8").read()
+        io.open(p, "w", encoding="utf-8", newline="\n").write(
+            _re.sub(r"(?m)^%s:.*$" % key, "%s: %s" % (key, value), data, count=1))
+
+    eb1a, niw = PT.load("eb1a"), PT.load("eb2-niw")
+    # ---- (1) rules C: what a group's title names
+    cases = [(eb1a, "Recognition", set()), (niw, "Recognition", {"recognition"}),
+             (niw, "Broader Field Recognition", set()), (niw, "Evidence: `salary`", {"salary"}),
+             (niw, "Evidence: salary", set()),
+             (eb1a, "Published-Materials about the work", {"published-material"}),
+             (eb1a, "Unpublished material", set()), (eb1a, "8 CFR § 204.5(h)(3)(iv)", {"judging"}),
+             (eb1a, "Evidence under 8 C.F.R. 204.5(h)(3)", set()), (eb1a, "Criterion (iv)", set()),
+             (eb1a, "Criterion 4", set()), (niw, "Prong 2", {"prong-2"}), (niw, "The Second Prong", {"prong-2"}),
+             (eb1a, "Prong 2", set()), (niw, "Evidence of Eligibility as an Advanced-Degree Professional", {"base"}),
+             (niw, "Evidence under 8 CFR 204.5(k)(3)(ii)", set()), (eb1a, "Awards and Judging", {"judging"}),
+             (eb1a, "Tab 3: Awards", {"awards"})]
+    got = [(t, sorted(XI.criteria_of(t, c, t))) for c, t, _e in cases]
+    ok("k394d2 C: an address only as its full sequence, never a parent; an id as an id; a label of the data; a prong",
+       all(sorted(e) == g for (_c, _t, e), (_t2, g) in zip(cases, got)), str(got))
+    # ---- (2) rule G: a bold row over plain rows heads a group; an all-bold list stays rows
+    rows, heads, _raws = XC.list_groups("**Exhibit A1 - Published Material**\nExhibit B1 - An article of an example\n"
+                                        "\nExhibit B2 - Another article of an example\n")
+    ok("k394d2 G: a bold-only row whose next row is plain is a group heading, a member of no group",
+       heads == {1: "A-1"} and [(r[1], r[2], r[3]) for r in rows] == [
+           ("B-1", "Exhibit A1 - Published Material", 1), ("B-2", "Exhibit A1 - Published Material", 1)]
+       and XI.criteria_of(rows[0][2], eb1a) == {"published-material"}, "%r %r" % (rows, heads))
+    rows, heads, _raws = XC.list_groups("**Exhibit A-1 - Passport of an example**\n**Exhibit A-2 - Diploma of an "
+                                        "example**\n**Exhibit A-3 - Letter of an example**\n")
+    ok("k394d2 G: a list whose rows are all bold stays rows (no heading, no group)",
+       heads == {} and len(rows) == 3 and all(r[2] is None for r in rows), "%r %r" % (rows, heads))
+    rows, heads, _raws = XC.list_groups(
+        "## Judging\n\nThe beneficiary reviewed many papers for an example journal over three years, as the invitation "
+        "and the record below show.\n\nExhibit B-1 - Review invitation of a journal\nExhibit B-2 - Review record of a "
+        "journal\n\nThe reviews were done without pay, which the record of the journal also shows for each of the three "
+        "years.\n\n## Prizes or Awards\nExhibit A-1 - The prize certificate\nExhibit A-2 - The jury letter\nExhibit A-3 - "
+        "The prize rules\n")
+    ok("k394d2 G: rows right after argument prose (K350's introductions) take no group; rows under a heading do",
+       [(r[1], r[2]) for r in rows] == [("B-1", None), ("B-2", None), ("A-1", "Prizes or Awards"),
+                                       ("A-2", "Prizes or Awards"), ("A-3", "Prizes or Awards")], repr(rows))
+    # ---- (3) an EB-1A matter: the index as lines, then as a table
+    m = os.path.join(tmp, "k394d-m")
+    rc, out = run("init", m)
+    if rc != 0:
+        ok("k394d2 fixture: init", False, out[-1500:])
+        return
+    for rel, txt in (("A-1 prize.txt", "The Example Prize was given in 2021."), ("A-2 jury.txt", "A jury letter."),
+                     ("B-1 invitation.txt", "An invitation to review."), ("B-2 record.txt", "A record of reviews."),
+                     ("B-3 pay.txt", "A pay record of an invented employer."), ("E-1 passport.txt", "A passport.")):
+        w(m, "exhibits/client-documents/" + rel, txt + "\n")
+    outs = [run("evidence", "add", os.path.join(m, "exhibits"), "--origin", "client", "--apply", "--dir", m),
+            run("petition", "init", "eb1a", "--dir", m),
+            run("petition", "choose", "awards", "--evidence", "A-1", "A-2", "B-3", "--dir", m),
+            run("petition", "choose", "judging", "--evidence", "B-1", "--dir", m)]
+    secs = os.path.join(m, "case", "petition", "sections")
+    names = sorted(os.listdir(secs)) if os.path.isdir(secs) else []
+    if [rc for rc, _o in outs] != [0, 0, 0, 0] or names != ["01-awards.md", "02-judging.md"]:
+        ok("k394d2 fixture: evidence add, petition init, two choose", False, "%r %r" % (names, [o[-300:] for o in outs]))
+        return
+    for name, txt in (("01-awards.md", "The prize (Exhibit A-1) and its jury (Exhibit A-2).\n"),
+                      ("02-judging.md", "The review (Exhibit B-1) and the passport (Exhibit E-1).\n")):
+        with io.open(os.path.join(secs, name), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n" + txt)
+    lines_ix = ("# Exhibit index\n\n## Prizes or Awards\nExhibit A-1 - The Example Prize certificate\nExhibit A-2 - The "
+                "jury letter of the prize\n\n## Judging the Work of Others\nExhibit B-1 - Review invitation of a journal\n"
+                "Exhibit B-2 - Review record of a journal\n\n## High Salary\nExhibit B-3 - Pay record of an employer\n\n"
+                "## General\nExhibit E-1 - Passport biographic page\n")
+    table_ix = ("# Exhibit index\n\n| Exhibit | Description | Criterion |\n|---|---|---|\n| A-1 | The Example Prize "
+                "certificate | Prizes or Awards |\n| A-2 | The jury letter of the prize | Prizes or Awards |\n| B-1 | "
+                "Review invitation of a journal | Judging the Work of Others |\n| B-2 | Review record of a journal | "
+                "Judging the Work of Others |\n| B-3 | Pay record of an employer | High Salary |\n| E-1 | Passport "
+                "biographic page | General |\n")
+    w(m, "case/index.md", lines_ix)
+    rc, out = run("check-exhibits", "--dir", m)
+    sec = part(out, "## CRITERION GROUPS")
+    red = [ln for ln in sec.splitlines() if ln.startswith("* **B-3**")]
+    ok("k394d2 D-1: an exhibit a block declares under awards, absent from the awards group, is certain (🔴) - its one "
+       "line holds every store",
+       "## CRITERION GROUPS — 3 of the list's 4 group(s) name an eb1a criterion" in sec
+       and "**🔴 1 exhibit(s) declared under a criterion whose group in the list leaves them out**" in sec
+       and red == ["* **B-3** — declared under awards (`01-awards.md`) · cited in no section · the list: under "
+                   "high-salary - its group(s) for awards leave it out; `01-awards.md`'s block declares it, its text "
+                   "never cites it"], sec[:2500])
+    ok("k394d2 D-2: the reverse, a section's text against its block, a criterion no section argues - reading lines",
+       "* **B-2** — declared in no block · cited in no section · the list: under judging - no block arguing judging "
+       "declares it" in sec and "* **E-1** — declared in no block · cited in `02-judging.md` · the list: only under "
+       "«General» - `02-judging.md` cites it, its block does not declare it" in sec
+       and "* high-salary: the list groups 1 exhibit(s) under high-salary; no section argues high-salary" in sec
+       and "- no-criterion groups: 1 («General») - nothing is compared for them" in sec, sec[:2500])
+    ok("k394d2 check-exhibits: the certain class moves no exit code (0 with a 🔴 line)", rc == 0, out[-600:])
+    certain_lines = [ln for ln in sec.splitlines() if ln.startswith("* ")]
+    w(m, "case/index.md", table_ix)
+    rc_t, out_t = run("check-exhibits", "--dir", m)
+    sec_t = part(out_t, "## CRITERION GROUPS")
+    ok("k394d2 G-2: a table's «Criterion» column gives the same findings as the headings (TABLE = LINES)",
+       rc_t == 0 and [ln for ln in sec_t.splitlines() if ln.startswith("* ")] == certain_lines
+       and "awards ← «Prizes or Awards» (`index.md` line 5, 2 id(s))" in sec_t, sec_t[:2000])
+    w(m, "case/index.md", lines_ix)
+    with_i, without = rec(m), rec(m, index=False)
+    a = with_i["report_lines"]
+    i = a.index(next(ln for ln in a if ln.startswith("## CRITERION GROUPS")))
+    j = next(k for k in range(i + 1, len(a)) if a[k].startswith("## "))
+    ok("k394d2 A2 = A1 + the section: without the callable (`check`'s own pass) no key and no line changes",
+       "criterion_index" not in without and a[:i] + a[j:] == without["report_lines"]
+       and with_i["criterion_index"]["certain"] == ["B-3"], "%d %d" % (len(a), len(without["report_lines"])))
+    cfg = load(m)
+    ix = XI.close_lines(cfg, filing=True)
+    ix0 = XI.close_lines(cfg, filing=False)
+    ok("k394d2 [17]: gates under the filing profile only, on the certain class; the default names it 🟡",
+       ix is not None and ix[1].get("gate") is True and ix[0][0].endswith("leaves them out  🔴")
+       and ix0 is not None and not ix0[1].get("gate") and ix0[0][0].endswith("leaves them out  🟡")
+       and ix[0][-1] == "      every line: `krokai check-exhibits`", "%r %r" % (ix, ix0))
+    _ok, _clean, _info, steps = M.close_steps(cfg, filing=True, pr=lambda *a, **k: None)
+    st = [s for s in steps if s["n"] == 17]
+    rc, out = run("next", "--json", "--dir", m)
+    try:
+        it = [x for x in json.JSONDecoder().raw_decode(out[out.find("{"):])[0]["items"]
+              if x["id"] == "petition.exhibit_index"]
+    except ValueError:
+        it = []
+    ok("k394d2 next --json: «petition.exhibit_index» blocks filing, who the team; close_steps gates step 17",
+       len(st) == 1 and st[0]["gated"] and len(it) == 1 and it[0]["blocks_filing"] is True and it[0]["who"] == ["team"]
+       and it[0]["count"] == 1, "%r %r" % (st[:1], it))
+    rc, out = run("check", "--dir", m)
+    rep = ""
+    for dp, _dn, fs in os.walk(m):
+        for f in fs:
+            if f == "REPORT.md":
+                rep += io.open(os.path.join(dp, f), encoding="utf-8", errors="replace").read()
+    ok("k394d2 check: its output and REPORT.md hold no criterion section (its exhibit pass passes no callable)",
+       "CRITERION GROUPS" not in out and "CRITERION GROUPS" not in rep and "[17]" not in out, out[-600:])
+    # ---- (4) a block arguing two criteria; a fact id and a fact that names no exhibit; a `decide` «not argued»
+    block(m, "01-awards.md", "argues", "awards, judging")
+    d = rec(m)["criterion_index"]
+    ok("k394d2 D-2: a block arguing two criteria - an exhibit under one group only is read, under neither certain",
+       any(ln.startswith("* **A-1** — declared under awards, judging (`01-awards.md`)") and "a person decides whether "
+           "it serves judging" in ln for ln in d["read_lines"]) and d["certain"] == ["B-3"], str(d["read_lines"])[:1500])
+    block(m, "01-awards.md", "argues", "awards")
+    block(m, "01-awards.md", "evidence", "A-1, A-2, B-3, F-001, F-002")
+    real = XI.read_bank
+    XI.read_bank = lambda _p: {"F-001": {"exhibit": "B-2"}, "F-002": {}}
+    try:
+        d = rec(m)["criterion_index"]
+    finally:
+        XI.read_bank = real
+    ok("k394d2 a fact id stands for the exhibit the fact bank records; a fact that names none is named, never guessed",
+       d["certain"] == ["B-2", "B-3"] and any("awards (`01-awards.md`, as F-001)" in ln for ln in d["certain_lines"])
+       and "* F-002 (declared in `01-awards.md`): the fact bank names no exhibit for it - not compared"
+       in d["read_lines"], "%r %r" % (d["certain_lines"], d["read_lines"]))
+    block(m, "01-awards.md", "evidence", "A-1, A-2, B-3")
+    rc, out = run("decide", "criteria", "awards", "judging", "--not", "high-salary", "--by", "JD", "--typed-by",
+                  "team", "--apply", "--dir", m)
+    d = rec(m)["criterion_index"]
+    ok("k394d2 D-2: a group under a criterion `krokai decide` recorded as not argued",
+       rc == 0 and any(ln.startswith("* high-salary: the list groups 1 exhibit(s) under high-salary; `krokai decide` "
+                                     "recorded high-salary as not argued (register line ") for ln in d["read_lines"]),
+       out[-400:] + str(d["read_lines"])[-600:])
+    # ---- (5) no mapped group, a partial list, no workspace; [17] absent only for eb1a / eb1b under filing
+    q = os.path.join(tmp, "k394d-q")
+    rc, out = run("init", q)
+    rc2, out2 = run("questionnaire", "make", "--category", "eb1a", "--dir", q)
+    for rel in ("A-1 passport.txt", "A-2 diploma.txt"):
+        w(q, "exhibits/client-documents/" + rel, "An invented sample.\n")
+    w(q, "case/index.md", "# Index\n\n## Identity documents\nExhibit A-1 - Passport page\nExhibit A-2 - Diploma\n")
+    cq = load(q)
+    r = rec(q)
+    ab, ab0 = XI.close_lines(cq, filing=True), XI.close_lines(cq, filing=False)
+    ok("k394d2 no group names a criterion: zero lines in check-exhibits; [17] absent under filing only, quoting the page",
+       rc == 0 and rc2 == 0 and r["criterion_index"]["mapped"] == 0
+       and not any("CRITERION GROUPS" in ln for ln in r["report_lines"]) and ab0 is None and ab is not None
+       and ab[1] == {"absent": True}
+       and ab[0][0].startswith("[17] exhibit index: absent - no tier-A exhibit list has a group krokai maps to an "
+                               "eb1a criterion; USCIS's I-140 page asks «Please identify these regulatory criteria")
+       and "(page of 02/18/2026, read 2026-12-23)" in ab[0][0]
+       and ab[0][1] == "      the list in `index.md` has 1 group(s), none names a criterion by its address, id or "
+                       "label - `krokai check-exhibits`", "%r %r" % (ab, out2[-300:]))
+    ctx = {"groups": {"x.md": ([(3, "A-1", "Prizes or Awards", 2)], {}, {2: "## Prizes or Awards"})}, "aliases": {},
+           "series": None, "on_disk": {"A-1", "A-2", "A-3"}, "cover": 1, "partial": True}
+    lp, dp_ = XI.section(cq, ctx)
+    ctx["partial"] = False
+    ln_, dn = XI.section(cq, ctx)
+    ok("k394d2 a partial list reads one line; no workspace -> the groups and «nothing to compare»",
+       lp == ["## CRITERION GROUPS — not compared: a partial list (1 of 3 ids on disk)", ""]
+       and XI.WORDS["nothing"] in ln_ and dn["compared"] is False and dn["mapped"] == 1, "%r %r" % (lp, ln_))
+    o = os.path.join(tmp, "k394d-o")
+    run("init", o)
+    rc, out = run("questionnaire", "make", "--category", "o1a", "--dir", o)
+    w(o, "case/notes.md", "# Notes\n\n## Judging\nThe beneficiary reviewed papers for an example journal.\n")
+    co = load(o)
+    ok("k394d2 an O-1 matter with no exhibit ids: nothing compared, no step [17]",
+       rc == 0 and XI.close_lines(co, filing=True) is None and XI.close_lines(co, filing=False) is None, out[-300:])
+    # ---- (6) NIW, two prongs: compared, nothing differs; no index entry -> no absent step
+    n = os.path.join(tmp, "k394d-n")
+    run("init", n)
+    for rel in ("A-1 study.txt", "A-2 progress.txt"):
+        w(n, "exhibits/client-documents/" + rel, "An invented record.\n")
+    outs = [run("petition", "init", "eb2-niw", "--dir", n),
+            run("petition", "choose", "prong-1", "--evidence", "A-1", "--dir", n),
+            run("petition", "choose", "prong-2", "--evidence", "A-2", "--dir", n)]
+    w(n, "case/index.md", "# Index\n\n## Prong 1: Merit and Importance of the Endeavor\nExhibit A-1 - An invented "
+                          "study\n\n## Well Positioned to Advance the Endeavor\nExhibit A-2 - An invented record\n")
+    cn = load(n)
+    d = rec(n)["criterion_index"]
+    nl = XI.close_lines(cn, filing=True)
+    os.remove(os.path.join(n, "case", "index.md"))
+    ok("k394d2 NIW: two prong groups compared with two blocks - nothing differs; no index -> no step (no page entry)",
+       [o_[0] for o_ in outs] == [0, 0, 0] and d["mapped"] == 2 and d["compared"] and not d["certain"]
+       and not d["read_lines"] and nl is not None and nl[0] == [
+           "[17] exhibit index: 2 criterion group(s) compared with the sections' blocks - nothing differs  OK"]
+       and XI.close_lines(cn, filing=True) is None, "%r %r %r" % ([o_[1][-200:] for o_ in outs], d, nl))
+    # ---- (7) the category data; krokai's own words
+    have = {c: PT.load(c).get("index") for c in PT.available()}
+    keys = {"url", "page_date", "read", "words", "why"}
+    broken = dict(PT.load("eb1a"))
+    broken["index"] = {k: v for k, v in broken["index"].items() if k != "why"}
+    ok("k394d2 S-4: eb1a and eb1b carry the page's «index» entry, no other category does; `problems` checks its keys",
+       set(have["eb1a"] or ()) == keys and set(have["eb1b"] or ()) == keys
+       and all(have[c] is None for c in have if c not in ("eb1a", "eb1b"))
+       and have["eb1a"]["page_date"] == "02/18/2026" and all(PT.problems(PT.load(c)) == [] for c in have)
+       and PT.problems(broken) == ["index: {url, page_date, read, words, why}"], str(sorted(have)))
+    src = io.open(XI.__file__, encoding="utf-8").read()
+    tree = ast.parse(src)
+    docs = {id(nd.body[0].value) for nd in ast.walk(tree) if isinstance(nd, (ast.Module, ast.FunctionDef, ast.ClassDef))
+            and nd.body and isinstance(nd.body[0], ast.Expr) and isinstance(getattr(nd.body[0], "value", None),
+                                                                            ast.Constant)}
+    strs = [nd.value for nd in ast.walk(tree) if isinstance(nd, ast.Constant) and isinstance(nd.value, str)
+            and id(nd) not in docs]
+    hits = [s for s in strs if SL._STOP_RX.search(s.lower())]
+    ok("k394d2 krokai's new words hold no `slots.STOP_WORDS` word (the USCIS sentence is the page's, in the data)",
+       len(strs) > 40 and hits == [], str(hits))
 
 
 def suite_k391c_client_card(tmp):
@@ -42385,6 +42660,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k392_text_twins(tmp)
         suite_k403_exhibit_ids(tmp)
         suite_k394c2_companions(tmp)
+        suite_k394d_criterion_index(tmp)
         suite_k411b_team_checks(tmp)
         suite_k391c_client_card(tmp)
         suite_k391d_card_forms(tmp)
