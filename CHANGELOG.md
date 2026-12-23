@@ -10,7 +10,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.36.0] - 2026-12-23
+
+Take this update on every machine that reads PDFs with krokai: it requires the PDF engine pypdf 7.4.2 or newer.
+pypdf's maintainers published 20 security advisories - a crafted PDF can make pypdf use too much memory - for the
+releases 0.35.0 still allowed (pypdf 6.21.4 .. 7.4.1). What changes for you, in short:
+
+- 🔴 A pip install: `krokai upgrade` updates krokai and leaves the installed pypdf as it is - pip does not remember
+  the extras you installed. Run once: `python -m pip install -U "krokai[all]"`; then
+  `python -c "import pypdf; print(pypdf.__version__)"` prints 7.4.2 or newer.
+- pipx and uv tool installs: `pipx upgrade krokai` / `uv tool upgrade krokai` bring pypdf 7.4.2 along (measured on
+  installs that held pypdf 6.21.4).
+- `krokai decide` - a register of what a person tells krokai (which criteria the letter argues, which reading-list
+  entries a person read), and SIGNER.md beside REPORT.md: one page for whoever signs.
+- A salary benchmark held where its publisher prints each part: a workbook cell (`facts add --cell`), the
+  publisher's own notation (a fiscal year «2023-24», an ISCO-08 / OKZ / NCO-2015 code, gross / net / CTC), a file
+  unpacked from an archive (`evidence derive --kind unpacked`).
+- `check-exhibits` reads a labelled copy, a translation or an unpacked file the evidence record derives from an
+  original as that original's companion, not as a duplicate.
+
+How to take it: «Upgrading from 0.35.0» at the end of this section - then `check` once in each matter.
 
 ### Added
 
@@ -173,6 +192,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   exits 1 on them; `check`'s exit does not move.
 - `krokai decide` lists a criterion declared in a section holding only its block as `petition status` does
   («declared in 02-judging.md - no text yet»), no longer «argued in».
+
+### Security
+
+- **The PDF extras require pypdf 7.4.2 or newer** (K433; `pdf` and `all` were `pypdf>=6.21.4`). pypdf's maintainers
+  published 20 advisories for releases before 7.4.2 on the project's own advisory page - 19 medium, 1 low, the newest
+  GHSA-rv89-cpj4-746j («< 7.4.2», 2026-12-17). GitHub's reviewed database held one of them (GHSA-vxwm-8m4v-3m2w,
+  high there, «< 7.2.0», 26 days after the project published it), so Dependabot and a check of that database showed
+  one advisory where the old floor admitted twenty. Nineteen let a crafted PDF make pypdf use too much memory; one
+  concerns encrypted PDFs pypdf writes from a template (krokai uses pypdf only to read). pip keeps an installed copy
+  that satisfies a floor, so the floor is how `pip install -U "krokai[all]"` brings the fixed engine; `krokai
+  upgrade` in a pip install runs `pip install -U krokai` with no extras, which leaves pypdf where it is - see
+  «Upgrading from 0.35.0».
+
+### Upgrading from 0.35.0
+
+Measured on Windows on throwaway installs of 0.35.0 from PyPI with `[all]` and the PDF engine an earlier install
+left behind (pypdf 6.21.4), each with a matter 0.35.0 made, with pipx 1.22.0 and uv 0.14.0:
+
+- 🔴 Installed with pip: `python -m krokai upgrade` (or `pip install -U krokai`) takes 0.36.0 and leaves pypdf 6.21.4 -
+  pip does not remember the extras. Then run `python -m pip install -U "krokai[all]"` once: it installed pypdf 7.4.2.
+  `krokai upgrade` run through the install's `krokai.exe` still stops before pip, changes nothing and prints the
+  `python -m krokai upgrade` command.
+- Installed with pipx: `pipx upgrade krokai` took 0.36.0 and pypdf 7.4.2. 0.35.0's own `krokai upgrade` ends in
+  pipx's traceback (`PermissionError`, WinError 32), and the install reads 0.36.0 afterwards all the same.
+- Installed as a uv tool: `uv tool upgrade krokai`. 0.35.0's own `krokai upgrade` took 0.36.0 and pypdf 7.4.2 while
+  printing «Failed to install entrypoint»; `uv tool upgrade krokai` then had nothing to do. A uv install pinned to a
+  version stays on it; `uv tool install krokai@latest` takes the new release.
+- A matter 0.35.0 made: `krokai doctor` found its assistant block current in all three layouts; `evidence`,
+  `letters`, `check`, `check --filing` and `next` answered as under 0.35.0.
 
 ## [0.35.0] - 2026-12-22
 

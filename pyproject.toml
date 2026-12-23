@@ -85,13 +85,16 @@ dependencies = []
 # 0 alerts while the old floors admitted 73 reviewed advisories (GitHub Advisory Database, OSV agreeing).
 # PyMuPDF's one advisory (its command-line `__main__`, which krokai never runs) hit 1.26.5 and 1.26.6 only:
 # those two are skipped and the floor stays, because `_pdfengine.py` still serves 1.24's `fitz` name.
-# Re-check every floor against both databases before a release; the K003 rule above still holds (every
-# package named here is pure Python or ships an sdist).
+# Re-check every floor before a release against both databases AND the advisories the package's own
+# repository publishes; the K003 rule above still holds (every package named here is pure Python or ships an
+# sdist). K433 (2026-12-23): pypdf's maintainers had published 20 advisories for releases `pypdf>=6.21.4`
+# admitted (memory use on a crafted PDF; the newest «< 7.4.2») while the reviewed database held one of them
+# (GHSA-vxwm-8m4v-3m2w, 26 days after the repository) - a «known» advisory is one the repository published.
 [project.optional-dependencies]
-pdf = ["pypdf>=6.21.4", "pymupdf>=1.24,!=1.26.5,!=1.26.6"]
+pdf = ["pypdf>=7.4.2", "pymupdf>=1.24,!=1.26.5,!=1.26.6"]
 docx = ["mammoth>=1.11"]
 fetch = ["requests>=2.33"]
-all = ["pypdf>=6.21.4", "pymupdf>=1.24,!=1.26.5,!=1.26.6", "mammoth>=1.11", "requests>=2.33"]
+all = ["pypdf>=7.4.2", "pymupdf>=1.24,!=1.26.5,!=1.26.6", "mammoth>=1.11", "requests>=2.33"]
 
 [project.scripts]
 krokai = "krokai.cli:main"
