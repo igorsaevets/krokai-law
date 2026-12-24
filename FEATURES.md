@@ -1422,6 +1422,16 @@ criteria count (`at least 3 of 10`) reads the criteria group only. A slot's `sin
 the kit revision that added it: an older questionnaire or request list lacks that block as asked later, never as one
 a person deleted.
 
+**Membership per level and edition (K439e).** EB-1A's and O-1A's membership criterion holds four slots: the anchor
+`membership` (association, level, since, until, holder - vocabulary `membership-holders`, record - vocabulary
+`membership-records`; checks `before-filing`, `rests-on-letter`), `rules` (`per: anchor`: level, edition, period,
+prerequisites, routes, judges; check `parts` - the facts of one membership are parts of one document, so a needed
+value held by any of them counts for all, and the membership is named once for what none of them holds), `review`
+(`per: anchor`, `independent`: the body, its members, their standing, the route taken, the source's relation) and
+`association` (per name: field, scope, members). `VOCAB_READ` names a nomination, an invitation, an application or a
+licence recorded as the membership, and a membership held in an employer's or an institution's name. EB-2 NIW's
+anchor keeps the same shape with the new attributes optional.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

@@ -35,6 +35,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   in the category data: addresses read against the packs like every other address, krokai's own questions, never the
   law's words. A criterion with evidence slots now banks its facts BEFORE `petition choose` (step 3), and the AAO
   step says that an index row is never how the AAO decided and its count is no statistic.
+- **Membership: the admission rules per level and edition, who judged it, the association's profile.** EB-1A and O-1A
+  (8 C.F.R. § 204.5(h)(3)(ii); O-1A's (o)(3)(iii)(B)(2)): a membership is banked per level with its holder (the person,
+  an employer or an institution), what its document records (admitted, elected, nominated, a licence ...) and its end
+  day if it ended; its admission rules per membership (`--slot membership/rules --for F-n`) in the edition in force at
+  admission - a title page and an article may be two facts, their needed values read together; who judged the
+  admission (`membership/review`, an independent source named) and the association's own field, scope and size
+  (`membership/association`, per name). A nomination, an invitation, an application, a licence or an employer's
+  membership banked as the membership is named to read (🟡). The questionnaire asks one plain question naming
+  fellowships, past and paid memberships; the request list names the five documents (kit revision 11). A rules fact
+  banked per association name before reads «no For line» - no membership holds it silently. EB-2 NIW's membership
+  takes the three new attributes as optional (a slot two categories share keeps one shape).
 - **The one-time award has its own evidence slots.** EB-1A and O-1A: a single award offered instead of three criteria
   (8 C.F.R. § 204.5(h)(3), second sentence; O-1A's (o)(3)(iii)(A)) is banked with `facts add --slot one-time/award`
   (name, grantor, date, what it was for, how the person is named, what they received) and how others report it with

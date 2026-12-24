@@ -257,6 +257,20 @@
        "type": "date"
       },
       {
+       "id": "until",
+       "type": "date"
+      },
+      {
+       "id": "holder",
+       "type": "vocab",
+       "vocab": "membership-holders"
+      },
+      {
+       "id": "record",
+       "type": "vocab",
+       "vocab": "membership-records"
+      },
+      {
        "id": "language",
        "type": "lang"
       }

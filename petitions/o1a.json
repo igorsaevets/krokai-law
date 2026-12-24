@@ -438,10 +438,146 @@
       },
       {
        "id": "level",
-       "type": "text"
+       "type": "text",
+       "need": true
       },
       {
        "id": "since",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "until",
+       "type": "date"
+      },
+      {
+       "id": "holder",
+       "type": "vocab",
+       "vocab": "membership-holders",
+       "need": true
+      },
+      {
+       "id": "record",
+       "type": "vocab",
+       "vocab": "membership-records",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
+     "pm": "2 USCIS-PM M.4(C)(2)",
+     "gatherer": "the client lists them; the agent finds the document that names the person as a member",
+     "fact": "the document that shows the person is or was a member or a fellow at a level - a certificate, an election or admission letter or a members' list that names the person, the association or institution, the level and the day of admission; for a past membership, what shows when it ended",
+     "proof": [
+      "membership-record",
+      "membership-application"
+     ],
+     "decides": [
+      [
+       "whether the association is in the field the petition claims, and the person a member at that level by the petition's filing",
+       "the attorney"
+      ],
+      [
+       "what the record shows the admission at that level rested on, and who judged it",
+       "the attorney"
+      ]
+     ],
+     "question": "Each association you belong or belonged to and each fellowship you hold or held at an organization or institution, each level apart: its name, your level as printed, when you were admitted and when it ended, in your name or your employer's, how you got in (nominated, invited, applied, elected, moved up, exam, dues) and who decided, and the certificate or letter naming you. Paid ones too."
+    },
+    {
+     "id": "rules",
+     "kind": "companion",
+     "label": "The admission rules for that level, in force at admission",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "level",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "edition",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "prerequisites",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "routes",
+       "type": "text"
+      },
+      {
+       "id": "judges",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "parts"
+     ],
+     "pm": "2 USCIS-PM M.4(C)(2)",
+     "gatherer": "the team or the agent, from the association's own pages and documents - an archived copy for an earlier edition",
+     "fact": "the association or institution's rules for admitting a member or a fellow at that level, in the edition in force when the person was admitted - its bylaws, admission rules or nomination procedure: what they require, every route to that level they print (nomination, application, elevation), who judges the candidates, and how many are admitted where they print it",
+     "proof": [
+      "association-rules"
+     ],
+     "decides": [
+      [
+       "what the rules ask of a candidate at that level, read against the Policy Manual's factors (education or years of experience, a fee or a subscription, a requirement for employment)",
+       "the attorney"
+      ]
+     ],
+     "question": "For {association} ({level}): the rules or the nomination or fellowship papers you were sent for that level, if they are not published."
+    },
+    {
+     "id": "review",
+     "kind": "companion",
+     "label": "Who judged the admission",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "body",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "members",
+       "type": "text"
+      },
+      {
+       "id": "standing",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "route",
+       "type": "text"
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "date",
        "type": "date"
       },
       {
@@ -449,48 +585,60 @@
        "type": "lang"
       }
      ],
+     "checks": [
+      "independent"
+     ],
      "pm": "2 USCIS-PM M.4(C)(2)",
-     "gatherer": "the client lists them; the agent finds the document that names the person as a member",
-     "fact": "the document that shows the person is or was a member or a fellow - a certificate, a letter or a members' list that names the person, the association or institution and the level of membership",
+     "gatherer": "the team or the agent, from the association's record of that admission and the judges' own published pages",
+     "fact": "who decided the person's admission at that level - the council, committee or panel, its members as the record names them, what the record shows of their standing in the field, and the route the person took (nominated by members, applied, elected, elevated, invited)",
      "proof": [
-      "membership-record"
+      "review-record"
      ],
      "decides": [
       [
-       "what the association asks of a member at the person's level, and who judges the candidates",
-       "the attorney"
-      ],
-      [
-       "the membership rests on more than education, years of experience, a fee, a subscription or a job's requirement",
+       "whether those who judged the candidates are experts of the standing the regulation names, in their disciplines or fields",
        "the attorney"
       ]
      ],
-     "question": "For each association you are or were a member of, and each fellowship of an organization or institution you hold or held: its name, your level (for example member, senior member or fellow), when you were admitted, and the certificate or letter that names you."
+     "question": "For {association} ({level}): the letter, e-mail or list that names who nominated you and who reviewed your admission, if you have one."
     },
     {
-     "id": "rules",
+     "id": "association",
      "kind": "companion",
-     "label": "How members are admitted",
+     "label": "The association: its field, scope and size",
      "per": "association",
      "attrs": [
+      {
+       "id": "field",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "scope",
+       "type": "text"
+      },
+      {
+       "id": "members",
+       "type": "text"
+      },
       {
        "id": "language",
        "type": "lang"
       }
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
-     "gatherer": "the agent, from the association's own pages and documents",
-     "fact": "what the association states about admitting members at the person's level - its bylaws, admission rules or nomination procedure, and who reviews the candidates",
+     "gatherer": "the team or the agent, from the association's own pages about itself",
+     "fact": "what the association or institution states about itself - the field it serves, where it admits members or fellows from, and how many it has, as printed",
      "proof": [
-      "association-rules"
+      "association-profile"
      ],
      "decides": [
       [
-       "what the rules ask of a candidate at that level, and whether those who review the candidates are experts in the field",
+       "whether the association is in the field the petition claims",
        "the attorney"
       ]
      ],
-     "question": "For {association}: its rules for admitting members or fellows at your level (bylaws, criteria, the nomination or application procedure), who reviews the candidates, and where these rules are published."
+     "question": "For {association}: the address of its own web pages, if you know it."
     }
    ]
   },

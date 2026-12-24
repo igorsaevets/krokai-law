@@ -57,6 +57,13 @@ RELATION_SAYS = {"outlet": "the outlet's own statement about itself", "petitione
 AWARD_RECIPIENTS = ("person", "person-and-others", "team-lists-person", "team-only", "employer-or-product")
 AWARD_RESULTS = ("won", "placed", "finalist", "nominated", "honorable-mention", "fellowship", "grant", "participation",
                  "title", "other")
+# K439e (K439d D4): who holds a membership and what its document records - printed postures a person picks from the
+# document, never a finding (6 USCIS-PM F.2 and 2 USCIS-PM M.4: «Associations may have multiple levels of membership»;
+# four voices and the AAO decisions K439d re-opened found a nomination, a licence or an employer's membership offered
+# as the person's own)
+MEMBERSHIP_HOLDERS = ("person", "employer-or-institution", "other")
+MEMBERSHIP_RECORDS = ("admitted", "elected-or-elevated", "renewed-or-confirmed", "nominated", "invited", "applied",
+                      "certified-or-licensed", "other")
 NO_FIGURE = ("intended-audience",)            # a statement about whom the outlet is for: no count, no period to cover
 ITEM_FLAGS = ("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
@@ -256,7 +263,8 @@ TYPES = ("text", "date", "period", "vocab", "lang")
 VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELATIONS,
           # K377: what a document about a contribution IS - a kind of document, never how much it weighs
           "significance-kinds": ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other"),
-          "award-recipients": AWARD_RECIPIENTS, "award-results": AWARD_RESULTS}
+          "award-recipients": AWARD_RECIPIENTS, "award-results": AWARD_RESULTS,
+          "membership-holders": MEMBERSHIP_HOLDERS, "membership-records": MEMBERSHIP_RECORDS}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
 # K439c2 (K439b D5 a-b): a banked value that a person must read before filing - one 🟡 line each, never the exit code.
 # Re-opened by K439b: the Policy Manual's team-award sentence and «as opposed to the employer's receipt» (6 USCIS-PM
@@ -268,11 +276,22 @@ VOCAB_READ = {
                      "exists, is the copy to bank)" % _NOT_THE_PERSON,
         "employer-or-product": "given to an employer, a company or a product - %s" % _NOT_THE_PERSON},
     "award-results": {v: "not a win or a place - what the person received is the attorney's reading"
-                      for v in AWARD_RESULTS if v not in ("won", "placed")}}
+                      for v in AWARD_RESULTS if v not in ("won", "placed")},
+    # K439e (K439d D5 a): a nomination, an invitation, an application, a certification or a licence offered as the
+    # membership, and a membership held in an employer's or an institution's name
+    "membership-records": {v: "not an admission - whether the person is a member at that level is the attorney's "
+                              "reading" for v in ("nominated", "invited", "applied", "certified-or-licensed")},
+    "membership-holders": {"employer-or-institution": "held in the name of an employer or an institution - whether the "
+                                                      "person is a member at that level is the attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
-          "before-filing", "rests-on-letter")
+          "before-filing", "rests-on-letter",
+          # K439e (K439d D12, Codex P8): a companion bound by fact whose facts are PARTS of one document - a membership's
+          # rules banked from their title page (the edition) and from their article on that level (what it requires,
+          # who judges): its needed values are read across the facts of each anchor. Measured on two such parts: one
+          # «not banked» line per part, each naming what the other part held
+          "parts")
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
 # eligibility at the time of filing, (b)(12) evidence in a response to a request for evidence must establish eligibility
 # at the time the benefit request was filed - so the petition's own received day is the one, never a response's.
@@ -608,7 +627,9 @@ def plan_said(p, cat, sl):
             v = vals.get(at["id"])
             if not v:
                 if at.get("need"):
-                    out.append("   %-12s -   🟡 not given - `petition status` names it" % at["id"])
+                    out.append("   %-12s -   🟡 not given - `petition status` names it%s" % (at["id"], (
+                        " unless another fact for the same %s holds it" % anc["id"]) if "parts" in slot["checks"]
+                        else ""))
                 continue
             st, words = find(at, v, sl)
             note = ("   found: «%s»" % words if st else "   🟡 the slice does not say it - it rests on your word there"
@@ -739,6 +760,8 @@ def _slot_problems(s, n, anc):
         out.append("check before-filing reads an anchor's date attribute")
     if "rests-on-letter" in n["checks"] and n["kind"] != "anchor":
         out.append("check rests-on-letter names an anchor's facts")
+    if "parts" in n["checks"] and (n["kind"] != "companion" or n.get("per") != "anchor"):
+        out.append("check parts reads the facts bound to one anchor - a companion with per: anchor")
     # K439c6: the intake kit's revision that added an anchor's question - an older questionnaire or request list lacks
     # its block because krokai asked it later (a 🟡 line, `make --update` adds it), never a block a person deleted
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
@@ -808,10 +831,10 @@ def _translated(d, maps):
     return None
 
 
-def _look(d, attrs, where, named, maps):
+def _look(d, attrs, where, named, maps, need=True):
     """The named lines of one fact: needed values not banked, values not in the slice, a language with no
-    translation recorded."""
-    miss = [a["id"] for a in attrs if a.get("need") and not d["values"].get(a["id"])]
+    translation recorded. K439e: `need=False` - a part of a «parts» companion, its needed values read per anchor."""
+    miss = [a["id"] for a in attrs if a.get("need") and not d["values"].get(a["id"])] if need else []
     if miss:
         named.append("%s (%s): no %s banked - bank each from its copy, or record why the copy prints none"
                      % (d["id"], where, " / ".join(miss)))
@@ -1011,6 +1034,7 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
     named = rep["named"]
     anchors = rep["anchors"]
     ids = {i["id"] for i in anchors}
+    parts = "parts" in s["checks"]
     for c in facts:
         for f in c["for"]:
             if f not in ids:
@@ -1019,12 +1043,15 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
         if not c["for"]:
             named.append("%s (%s): no «For» line - a %s binds to its %s by fact (--for F-n)" % (
                 c["id"], c["exhibit"], s["id"], anc["id"]))
-        _look(c, attrs, c["exhibit"], named, maps)
+        # K439e: a part bound to a banked anchor has its needed values read with that anchor's other parts (below); a
+        # part bound to none (an old per-name fact, a «For» naming no anchor) is still read alone
+        _look(c, attrs, c["exhibit"], named, maps, need=not (parts and any(f in ids for f in c["for"])))
         # K439c2 (K439c M2): the slot's `independent` check ran in `_by_name` only - a companion bound by fact (an
         # award's coverage, K439b D3) read a grantor's own page as coverage, silently
         rel = c["values"].get("relation")
         if "independent" in s["checks"] and rel and rel != "independent":
             named.append("%s (%s): %s - not an independent source" % (c["id"], c["exhibit"], _says(rel, "source")))
+    need = [a["id"] for a in attrs if a.get("need")]
     for i in anchors:
         mine = [c for c in facts if i["id"] in c["for"]]
         info["by_anchor"].append((i, mine))
@@ -1032,7 +1059,16 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
             named.append("%s (%s): nothing is banked in «%s» for it (--slot %s/%s --for %s)" % (
                 i["id"], i["exhibit"], s["label"], rep["criterion"], s["id"], i["id"]))
             rep["questions"].append(_ask(s, [i], anc))
-        elif "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
+            continue
+        if parts:                       # K439e: {needed attribute: the parts that hold it} - `section_lines` reads it
+            pool = info.setdefault("pool", {})[i["id"]] = {a: [c["id"] for c in mine if c["values"].get(a)]
+                                                           for a in need}
+            miss = [a for a in need if not pool[a]]
+            if miss:
+                named.append("%s (%s): «%s» holds no %s in any of its facts (%s) - bank each from its copy, or record "
+                             "why the copy prints none" % (i["id"], i["exhibit"], s["label"], " / ".join(miss),
+                                                           ", ".join(c["id"] for c in mine)))
+        if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
 
@@ -1041,7 +1077,7 @@ def _says(rel, noun):
     return {"outlet": "the %s's own statement about itself" % noun}.get(rel) or RELATION_SAYS.get(rel, rel)
 
 
-def _shown(d, attrs, b=None):
+def _shown(d, attrs, b=None, pool=None):
     bits = []
     for a in attrs:
         v = d["values"].get(a["id"])
@@ -1053,7 +1089,8 @@ def _shown(d, attrs, b=None):
             bits.append(("%s %s" % (a.get("noun") or a["id"], v)) if a["type"] != "text" or a.get("noun")
                         else "%s «%s»" % (a["id"], v))
         elif a.get("need"):
-            bits.append("%s not banked" % a["id"])
+            held = (pool or {}).get(a["id"])          # K439e: another part of the same anchor holds it («parts»)
+            bits.append("%s in %s" % (a["id"], ", ".join(held)) if held else "%s not banked" % a["id"])
     if d.get("translation"):
         bits.append(d["translation"])
     return " · ".join(bits)
@@ -1118,9 +1155,10 @@ def section_lines(rep, notes=None, tail=()):
             else:
                 for i, mine in info.get("by_anchor") or ():
                     if mine:
+                        pool = (info.get("pool") or {}).get(i["id"])
                         for c in mine:
-                            out.append("       %s ← %s %s · %s%s" % (i["id"], c["id"], c["exhibit"], _shown(c, attrs),
-                                                                    nb(c)))
+                            out.append("       %s ← %s %s · %s%s" % (i["id"], c["id"], c["exhibit"],
+                                                                    _shown(c, attrs, pool=pool), nb(c)))
                     else:
                         out.append("       %s - empty - bank one: %s" % (i["id"], command(crit, s, anc, i["id"])))
                 if not info.get("by_anchor"):
@@ -1166,8 +1204,12 @@ def protocol_lines(cat, crit_id):
     for s in slots:
         out.append("- %s (%s): %s · %s" % (s["id"], _kind_words(s, anc), s["label"], s["pm"]))
         out.append("  %s" % command(crit_id, s, anc, optional=False))
-        if optional_sets(s, anc):
-            out.append("  optional: %s" % " ".join(optional_sets(s, anc)))
+    # K439e: each slot's optional values after EVERY command - with them between the commands, the membership
+    # criterion's fourth slot (the association's profile) stood at character 2 047 (selftest k377 agents)
+    opts = [(s["id"], optional_sets(s, anc)) for s in slots if optional_sets(s, anc)]
+    if opts:
+        out.append("Optional values of each slot (add them to its command):")
+        out += ["- %s: %s" % (sid, " ".join(o)) for sid, o in opts]
     out.append("What each slot holds, who gathers it, who decides:")
     for s in slots:
         out.append("- %s: %s · who gathers it: %s" % (s["id"], s["fact"], s["gatherer"]))

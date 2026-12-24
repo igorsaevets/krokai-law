@@ -32174,8 +32174,9 @@ def suite_k377p2_rest_and_proof(tmp):
             ("judging", "participation"), ("original-contributions", "contribution"),
             ("scholarly-articles", "article"), ("exhibitions", "exhibition"), ("leading-role", "role")))
         shown = {q["id"]: q.get("proof") for q in qs}
+        # K439e (K439d D4): the membership is shown by its record and by the application filed for that level
         return (ids == want and none == ["High salary", "Commercial success"]
-                and shown["crit-membership-membership"] == ["membership-record"], (ids, none))
+                and shown["crit-membership-membership"] == ["membership-record", "membership-application"], (ids, none))
     chk("k377p2 questionnaire: a fresh EB-1A matter is asked one question per anchor of every criterion but high "
         "salary and commercial success (the note names only those two); each question carries its slot's documents",
         _asked)
@@ -32288,8 +32289,10 @@ def suite_k377p2_rest_and_proof(tmp):
     chk("k377p2 files: the questionnaire names each criterion question's documents («shown by»); the request list "
         "lists them under each criterion line and still reads a path written there", lambda: (   # K439c6: 8 + one-time
             "shown by: %s" % kd["membership-record"]["label"] in qtext and rc_r == 0
-            and rtext.count(R.DOCS_HEAD) == 9 and "\n- for each association: %s" % kd["association-rules"]["label"]
-            in rtext and "linked, not taken in" in state, (state, out_r[-200:])))
+            and rtext.count(R.DOCS_HEAD) == 9 and "\n- for each membership: %s" % kd["association-rules"]["label"]
+            in rtext and "\n- for each association: %s" % kd["association-profile"]["label"] in rtext
+            and "linked, not taken in" in state, (state, out_r[-200:])))
+    # K439e (K439d D1, D2): the rules are read per membership (by fact), the association's own profile per name
 
     def _agents():
         # the installed copy has no clone around it: AGENTS.md is the package's data file (CI's installed legs)
@@ -32719,7 +32722,7 @@ def suite_k393_criteria_map(tmp):
             rc_eb == 0 and all(rc == 0 for rc, _o in setup)
             and "     award (anchor): 1 held - F-001 (A-1, 2019-06-03)" in lines_eb
             and "     grantor (companion, one dossier per grantor): held for Fernvale Society (F-002, A-2)" in lines_eb
-            and "     rules (companion, one dossier per association): empty for Quillmere Guild" in lines_eb
+            and "     association (companion, one dossier per association): empty for Quillmere Guild" in lines_eb
             and after(lines_eb, "  commercial-success - ") == "     " + M.NO_SLOTS
             and "it compares two figures" in after(lines_eb, "  high-salary - ")
             and after(lines_eb, "  judging - ") == "     participation (anchor): empty"
@@ -43545,9 +43548,9 @@ def suite_k439c6_onetime_award(tmp):
        [s["id"] for s in se] == ["award", "coverage"] and shape(se) == shape(so)
        and S.anchor_of(se)["checks"] == ["before-filing", "rests-on-letter"] and se[1]["checks"] == ["independent"]
        and {s["pm"] for s in se} == {"6 USCIS-PM F.2(B)(1)"} and {s["pm"] for s in so} == {"2 USCIS-PM M.4(C)(2)"}
-       and all((kd.get(d) or {}).get("criterion") and kd[d].get("since") == kit["revision"]
+       and all((kd.get(d) or {}).get("criterion") and kd[d].get("since") == 10
                for s in se + so for d in s["proof"])
-       and S.anchor_of(se)["since"] == kit["revision"] and not S.data_problems(eb) and not S.data_problems(o1)
+       and S.anchor_of(se)["since"] == 10 and not S.data_problems(eb) and not S.data_problems(o1)
        and ("slots", "one-time/award", "6 USCIS-PM F.2(B)(1)") in P.items(eb) and not others,
        (shape(se), shape(so), others))
 
@@ -43568,13 +43571,14 @@ def suite_k439c6_onetime_award(tmp):
     qs, _none = Q.criterion_items(eb)
     lines = R.lines_for(kit, eb)
     secs = Q.build(kit, eb)
-    old = Q.validate({"answers": {}, "sessions": {}, "problems": [], "revision": kit["revision"] - 1}, secs)
+    # K439e: the kit's revision 10 added the route (K439c6) - a literal, the kit has grown since
+    old = Q.validate({"answers": {}, "sessions": {}, "problems": [], "revision": 9}, secs)
     new = Q.validate({"answers": {}, "sessions": {}, "problems": [], "revision": kit["revision"]}, secs)
     ok("k439c6 asked: the questionnaire's last question and the request list's last line are the one-time award's, "
        "each «since» the kit revision; an older file lacks it as asked later (🟡), a current one as missing",
-       qs[-1]["id"] == "crit-one-time-award" and qs[-1].get("since") == kit["revision"]
+       qs[-1]["id"] == "crit-one-time-award" and qs[-1].get("since") == 10
        and qs[-1].get("proof") == ["one-time-award-record"]
-       and lines[-1]["id"] == "crit-one-time-award" and lines[-1].get("since") == kit["revision"]
+       and lines[-1]["id"] == "crit-one-time-award" and lines[-1].get("since") == 10
        and lines[-1]["doc_ids"] == ["one-time-award-record", "one-time-award-coverage"]
        and "crit-one-time-award" in old["later"] and "crit-one-time-award" not in old["missing"]
        and "crit-one-time-award" in new["missing"]
@@ -43636,6 +43640,186 @@ def suite_k439c6_onetime_award(tmp):
        and "A prize of the awards criterion offered here" in po and "Comparable evidence offered for it" not in po
        and "For this criterion also: stop when the award's own document names the person" in po,
        (pe[-1500:], po[-800:]))
+
+
+def suite_k439e_membership(tmp):
+    """K439e (2026-12-24, design K439d D1-D4, D6, D7, D9, D12): the membership criterion of EB-1A and O-1A holds the
+    membership per level (anchor: holder, record, level, since, until), its admission rules per membership in the
+    edition in force at admission (bound by fact, «parts»: the needed values are read across the parts of one
+    membership), who judged the admission (bound by fact, `independent`) and the association's own profile (by name);
+    kit revision 11 names the new documents; an older questionnaire or request list reads as before; an old per-name
+    rules fact reads «no For line» and no membership holds it silently."""
+    import copy
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def matter(name, files):
+        root = os.path.join(tmp, "k439e", name)
+        for d in ("exhibits", "case"):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"},
+                      fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", "eb1a")
+        return root
+
+    def add(root, ex, a, b, fid, slot, sets, for_=None):
+        args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", fid, "--slot", "membership/" + slot]
+        args += [x for s in sets for x in ("--set", s)] + (["--for", for_] if for_ else []) + ["--apply"]
+        return kro(root, *args)
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    ru = kit["client_text"]["ru"]["documents"]
+    se, so = S.slots_of(eb, "membership"), S.slots_of(o1, "membership")
+    new = ("membership-application", "review-record", "association-profile")
+
+    def shape(sl):
+        return [(s["id"], s["kind"], s.get("per"), s["checks"],
+                 [(a["id"], a["type"], a.get("vocab"), bool(a.get("need"))) for a in s["attrs"]]) for s in sl]
+    ok("k439e data: EB-1A and O-1A hold membership, rules (parts), review (independent) and association with one shape, "
+       "each its own chapter; the new documents are criterion documents «since» 11 with a Russian text; no problems",
+       [s["id"] for s in se] == ["membership", "rules", "review", "association"] and shape(se) == shape(so)
+       and se[0]["checks"] == ["before-filing", "rests-on-letter"] and se[1]["checks"] == ["parts"]
+       and se[2]["checks"] == ["independent"] and se[1]["per"] == se[2]["per"] == "anchor"
+       and se[3]["per"] == "association" and {s["pm"] for s in se} == {"6 USCIS-PM F.2(B)(1)"}
+       and {s["pm"] for s in so} == {"2 USCIS-PM M.4(C)(2)"}
+       and all((kd.get(d) or {}).get("criterion") for s in se + so for d in s["proof"])
+       and all(kd[d].get("since") == 11 and d in ru for d in new) and kit["revision"] >= 11
+       and not S.data_problems(eb) and not S.data_problems(o1) and not P.problems(eb) and not P.problems(o1),
+       (shape(se), shape(so)))
+
+    def bad(edit):
+        c = copy.deepcopy(eb)
+        edit(next(x for x in c["criteria"] if x["id"] == "membership")["slots"])
+        return S.data_problems(c)
+    b1 = bad(lambda sl: sl[0].__setitem__("checks", sl[0]["checks"] + ["parts"]))
+    b2 = bad(lambda sl: sl[3].__setitem__("checks", ["parts"]))
+    b3 = bad(lambda sl: sl[2]["decides"][0].__setitem__(0, "whether those who judged are national experts"))
+    b4 = bad(lambda sl: sl[1]["attrs"].insert(5, {"id": "admitted", "type": "text"}))
+    ok("k439e refused: «parts» on an anchor or on a companion bound by name, a stop-list word in the review's attorney "
+       "question, an eighth attribute of the rules",
+       any(p.startswith("membership/membership: check parts") for p in b1)
+       and any(p.startswith("membership/association: check parts") for p in b2)
+       and any(p.startswith("membership/review: «national»") for p in b3)
+       and "membership/rules: 8 attributes - 7 at most (a fact is one short slice)" in b4, (b1, b2, b3, b4))
+
+    qs, _n = Q.criterion_items(eb)
+    qo, _n2 = Q.criterion_items(o1)
+    qm = next(q for q in qs if q["id"] == "crit-membership-membership")
+    qn = next(q for q in qo if q["id"] == "crit-membership-membership")
+    line = next(x for x in R.lines_for(kit, eb) if x["id"] == "crit-membership-membership")
+    v10 = Q.validate({"answers": {}, "sessions": {}, "problems": [], "revision": 10}, Q.build(kit, eb))
+    ok("k439e asked: one plain question naming fellowships, past and paid memberships (O-1A in its own words), shown "
+       "by the record and the application; the request line names the five documents; nothing of it «since» 11",
+       qm["proof"] == ["membership-record", "membership-application"] and "fellowship" in qm["ask"]
+       and "past ones too" in qm["ask"] and "Paid ones too" in qm["ask"] and "fellowship" in qn["ask"]
+       and qn["ask"] != qm["ask"] and not qm.get("since") and not line.get("since")
+       and line["doc_ids"] == ["membership-record", "membership-application", "association-rules", "review-record",
+                               "association-profile"]
+       and not [x for x in v10["later"] if "membership" in x] and not Q.kit_problems(kit),
+       (qm, line.get("doc_ids"), v10["later"]))
+
+    m0 = matter("old-files", {})
+    kro(m0, "questionnaire", "make", "--category", "eb1a")
+    kro(m0, "requests", "make", "--category", "eb1a")
+    q1, r1 = kro(m0, "questionnaire"), kro(m0, "requests")
+    for f in ("client/QUESTIONNAIRE.md", "client/REQUESTS.md"):
+        p = os.path.join(m0, f)
+        t = io.open(p, encoding="utf-8").read()
+        io.open(p, "w", encoding="utf-8", newline="\n").write(t.replace("intake kit revision %d" % kit["revision"],
+                                                                        "intake kit revision 10"))
+    q2, r2 = kro(m0, "questionnaire"), kro(m0, "requests")
+
+    def mem(out):
+        return [ln for ln in out.splitlines() if "membership" in ln]
+    ok("k439e older files: a questionnaire and a request list of kit revision 10 read with the same exit codes and the "
+       "same membership lines as current ones - no new document read as missing",
+       q1[0] == q2[0] and r1[0] == r2[0] and "revision 10" in q2[1] and "revision 10" in r2[1]
+       and mem(q1[1]) == mem(q2[1]) and mem(r1[1]) == mem(r2[1]), (q1[0], q2[0], r1[0], r2[0], mem(r2[1])[:4]))
+
+    soc = "Sample Society of Bridge Engineers"
+    m1 = matter("parts", {
+        "A-1 Certificate.md": "%s\n\nThis certifies that Alex Sample was elected a Fellow of the Society on May 2, "
+                              "2019.\n" % soc,
+        "A-2 Nomination.md": "%s\n\nAlex Sample was nominated for Member status by Example Works on March 3, 2015.\n" % soc,
+        "B-1 Bylaws title.md": "Bylaws of the %s\n\nAs amended March 1, 2018\n" % soc,
+        "B-2 Bylaws article.md": "Article 4. Fellows\n\nA Fellow is a member nominated by two Fellows for contributions "
+                                 "to bridge engineering. The Fellows Committee judges each nomination.\n",
+        "B-3 Old bylaws title.md": "Bylaws of the %s\n\nAs amended June 5, 2014\n" % soc})
+    adds = [add(m1, "A-1", "This certifies", "May 2, 2019", "F-001", "membership",
+                ["association=" + soc, "level=Fellow", "since=2019-05-02", "holder=person", "record=elected-or-elevated"]),
+            add(m1, "B-1", "Bylaws of the", "March 1, 2018", "F-002", "rules", ["edition=As amended March 1, 2018"],
+                "F-001"),
+            add(m1, "B-2", "A Fellow is", "each nomination", "F-003", "rules",
+                ["level=Fellow", "prerequisites=nominated by two Fellows for contributions to bridge engineering",
+                 "judges=The Fellows Committee"], "F-001"),
+            add(m1, "A-2", "Alex Sample was nominated", "March 3, 2015", "F-004", "membership",
+                ["association=" + soc, "level=Member", "since=2015-03-03", "holder=employer-or-institution",
+                 "record=nominated"]),
+            add(m1, "B-3", "Bylaws of the", "June 5, 2014", "F-005", "rules", ["edition=As amended June 5, 2014"],
+                "F-004")]
+    rc, st = kro(m1, "petition", "status", "membership")
+    ok("k439e parts: two parts of one membership's rules hold its needed values together (each names where the other "
+       "part holds the rest); a membership whose parts lack some is named once, per membership; `facts add` says so",
+       rc == 0 and all(a[0] == 0 for a in adds)
+       and "unless another fact for the same membership holds it" in adds[1][1]
+       and "F-001 ← F-002 B-1 · level in F-003 · edition «As amended March 1, 2018» · prerequisites in F-003 · judges "
+           "in F-003" in st
+       and "F-001 ← F-003 B-2 · level «Fellow» · edition in F-002 ·" in st
+       and "F-004 (A-2): «The admission rules for that level, in force at admission» holds no level / prerequisites / "
+           "judges in any of its facts (F-005)" in st
+       and not [x for x in ("F-002 (B-1): no ", "F-003 (B-2): no ", "F-005 (B-3): no ") if x in st],
+       ([a[1][-300:] for a in adds if a[0]], st[-2500:]))
+    ok("k439e postures: a nomination recorded as the membership and a membership held in an employer's name are each "
+       "named to read (one 🟡 line), an election in the person's own name is not",
+       "F-004 (A-2): record «nominated» - not an admission - whether the person is a member at that level is the "
+       "attorney's reading" in st
+       and "F-004 (A-2): holder «employer-or-institution» - held in the name of an employer or an institution" in st
+       and "F-001 (A-1): record" not in st and "F-001 (A-1): holder" not in st, st[-1500:])
+
+    m2 = matter("legacy", {
+        "A-1 Certificate.md": "%s\n\nThis certifies that Alex Sample was elected a Fellow of the Society on May 2, "
+                              "2019.\n" % soc,
+        "B-1 Admission rules.md": "%s - Admission of Fellows\n\nA Fellow is a member nominated by two Fellows for "
+                                  "contributions to bridge engineering. The Fellows Committee judges each "
+                                  "nomination.\n" % soc})
+    old = [add(m2, "A-1", "This certifies", "May 2, 2019", "F-001", "membership",
+               ["association=" + soc, "level=Fellow", "since=2019-05-02"]),
+           add(m2, "B-1", "A Fellow is", "each nomination", "F-002", "rules", [], "F-001")]
+    bp = os.path.join(m2, "facts", "FACT-BANK.md")
+    bt = io.open(bp, encoding="utf-8").read()
+    io.open(bp, "w", encoding="utf-8", newline="\n").write(bt.replace("- For: F-001\n", "- Association: %s\n" % soc, 1))
+    rc2, st2 = kro(m2, "petition", "status", "membership")
+    rc3, _f = kro(m2, "facts")
+    ok("k439e legacy: a rules fact banked per association name before K439e (no «For» line) is named, read alone for "
+       "its needed values, and holds no membership's rules; the membership is told what it lacks; exit codes 0",
+       all(a[0] == 0 for a in old) and "- Association: %s" % soc in io.open(bp, encoding="utf-8").read()
+       and rc2 == 0 and rc3 == 0
+       and "F-002 (B-1): no «For» line - a rules binds to its membership by fact (--for F-n)" in st2
+       and "F-002 (B-1): no level / edition / prerequisites / judges banked" in st2
+       and "F-001 (A-1): nothing is banked in «The admission rules for that level, in force at admission» for it" in st2
+       and "F-001 (A-1): no holder / record banked" in st2, (rc2, rc3, st2[-2000:]))
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -44507,6 +44691,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439c4_awards_filed_letter(tmp)
         suite_k439c5_awards_protocol(tmp)
         suite_k439c6_onetime_award(tmp)
+        suite_k439e_membership(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
