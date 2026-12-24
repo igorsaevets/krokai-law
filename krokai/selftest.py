@@ -43424,11 +43424,15 @@ def suite_k439c5_awards_protocol(tmp):
         return next(c for c in cat["criteria"] if c["id"] == "awards").get("protocol") or {}
     pe, po = block(eb), block(o1)
     rows = [(cat["id"], a) for cat in (eb, o1) for g, _l, a in P.items(cat) if g == "protocol"]
+    # K439e3: membership carries a block too - every block's reading list is in the category's addresses (on purpose)
+    reads = [(cat["id"], it["address"]) for cat in (eb, o1)
+             for c in list(cat["criteria"]) + [(cat.get("threshold") or {}).get("one_time") or {}]
+             for it in ((c.get("protocol") or {}).get("read") or ())]
     ok("k439c5 data: the awards criterion of EB-1A and of O-1A carries read, bank, review and stop; both files pass "
        "their own checks with the packs, and every address it reads is an address the category names",
        all(set(b) == set(P.PROTOCOL) for b in (pe, po)) and not P.problems(eb, pk) and not P.problems(o1, pk)
-       and sorted(rows) == sorted([("eb1a", it["address"]) for it in pe["read"]]
-                                  + [("o1a", it["address"]) for it in po["read"]]), rows)
+       and all(("eb1a", it["address"]) in reads for it in pe["read"])
+       and all(("o1a", it["address"]) in reads for it in po["read"]) and sorted(rows) == sorted(reads), rows)
 
     def refused(edit):
         bad = copy.deepcopy(eb)
@@ -44036,6 +44040,136 @@ def suite_k439e2_membership_checks(tmp):
            "«The admission rules for that level, in force at admission» rests on its writer's word" in s3
        and "F-002 (C-1): the level" not in s3 and "F-002 (C-1): its period" not in s3
        and "F-001 (A-1): no fact of" not in s3, (rc5, s3[-2000:]))
+
+
+def suite_k439e3_membership_protocol(tmp):
+    """K439e3 (2026-12-24, design K439d D8 / D9): the membership criterion's own research protocol, from the category
+    data - EB-1A in 6 USCIS-PM F.2's words, O-1A in 2 USCIS-PM M.4's: what its research reads beyond its own address,
+    the passages to bank as entries of their own (the criterion's two clauses, the levels, each fellow example, the
+    factors that do not suffice by themselves; EB-1A also the note on a past membership - the M.4 copy read holds
+    none), its mistakes as questions and its stop rule; every slot's ready command still inside the first 2 000
+    characters; step 8 names `check --pm-history` (the Policy Manual's own list of updates) for every criterion; a
+    membership fact banked first is what `petition choose` takes."""
+    import json
+    import subprocess as _sp
+
+    from krokai import criteria as C
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    eb, o1, niw = P.load("eb1a"), P.load("o1a"), P.load("eb2-niw")
+    pk = load_packs(["us-federal", "us-immigration"])
+
+    def block(cat, cid="membership"):
+        return next((c for c in cat.get("criteria") or () if c.get("id") == cid), {}).get("protocol") or {}
+    pe, po = block(eb), block(o1)
+    rows = {cat["id"]: [a for g, _l, a in P.items(cat) if g == "protocol"] for cat in (eb, o1)}
+    ok("k439e3 data: the membership criterion of EB-1A and of O-1A carries read, bank, review and stop; both files pass "
+       "their own checks with the packs and every address it reads is one the category names; EB-2 NIW's membership "
+       "(the same evidence slot) carries no block",
+       all(set(b) == set(P.PROTOCOL) for b in (pe, po)) and not P.problems(eb, pk) and not P.problems(o1, pk)
+       and all(it["address"] in rows["eb1a"] for it in pe["read"])
+       and all(it["address"] in rows["o1a"] for it in po["read"]) and not block(niw), (sorted(pe), sorted(po), rows))
+
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", "membership"], cwd=repo,
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    out = p.stdout or ""
+    lines = out.splitlines()
+    rd = next((ln for ln in lines if ln.startswith("  Its research reads also: ")), "")
+    bk = next((ln for ln in lines if ln.startswith("  Bank each as an entry of its own, sliced from your copy: ")), "")
+    own, gen = out.find("  This criterion's own (krokai's category data):"), out.find("  Every criterion's:")
+    s9, sd = out.find("9. Stop researching"), out.find("  Stop drafting")
+    st = out.find("  For this criterion also: %s" % pe["stop"])
+    bare = next(i for i, g, _l, _a in C.ids(eb) if g == "criteria" and not block(eb, i))
+    quiet = "\n".join(PR.protocol_text(eb, bare))
+    ok("k439e3 eb1a printout: the reading list (step 2), the passages to bank (step 4), the criterion's own mistakes "
+       "before every criterion's (step 7) and its stop rule (step 9) - through the CLI; a criterion with no block prints "
+       "none of them",
+       p.returncode == 0 and all("%s (%s)" % (it["address"], it["label"]) in rd for it in pe["read"])
+       and all(s in bk for s in pe["bank"])
+       and all(out.count("  - %s: %s" % (n, q)) == 1 and own < out.find("  - %s: " % n) < gen for n, q in pe["review"])
+       and -1 < own < gen < out.find("  - Field drift: ") and -1 < s9 < st < sd
+       and not any("  - %s: " % n in quiet for n, _q in pe["review"]) and pe["stop"] not in quiet
+       and "  This criterion's own" not in quiet, (p.returncode, rd[:120], bk[:120], own, gen, s9, st, sd, bare))
+
+    to = "\n".join(PR.protocol_text(o1, "membership"))
+    te = "\n".join(PR.protocol_text(eb, "membership"))
+    note = "what does the guide's note on a past membership say in your copy?"
+    ok("k439e3 o1a words: O-1A reads its own addresses, banks the IEEE and the AAAI fellow examples, names its critical "
+       "or essential role and asks nothing of a note on a past membership - EB-1A asks it, banks it and names its "
+       "leading or critical role",
+       "8 C.F.R. § 214.2(o)(3)(iii)(C) (Comparable evidence)" in to
+       and "2 USCIS-PM M.4(C)(4) (Totality of the evidence)" in to
+       and "the guide's IEEE fellow example - an entry of its own" in to and "the guide's AAAI fellow example" in to
+       and note not in to and "the guide's note on a past membership" not in to
+       and "the judging criterion or the critical or essential role criterion argues" in to
+       and note in te and "the guide's note on a past membership - an entry of its own" in te
+       and "the judging criterion or the leading or critical role criterion argues" in te, to[-400:])
+
+    far = []
+    for cat in (eb, o1):
+        t = "\n".join(PR.protocol_text(cat, "membership")) + "\n"
+        pos, ends = 0, []
+        for ln in t.splitlines(True):
+            if ln.strip().startswith("krokai facts add"):
+                ends.append((pos + len(ln.rstrip("\n")), pos + len(ln.rstrip("\n")) + t[:pos].count("\n")))
+            pos += len(ln)
+        blk = t.find("  Its research reads also: ")
+        if (len(ends) != len(S.slots_of(cat, "membership")) or not ends or max(e[1] for e in ends) > 2000
+                or not max(e[0] for e in ends) < blk):
+            far.append((cat["id"], ends, blk))
+    ok("k439e3 first screen: every membership slot's ready command still ends inside the first 2 000 characters "
+       "(Windows line ends counted), and the criterion's own block stands after the last of them", not far, far)
+
+    miss = []
+    for cid in P.available():
+        cat = P.load(cid)
+        for crit in [None] + [t[0] for t in C.ids(cat)]:
+            t = "\n".join(PR.render(cat, crit)) + "\n"
+            a, h = t.find("    krokai check --aao\n"), t.find("    krokai check --pm-history\n")
+            if t.count("    krokai check --pm-history\n") != 1 or not -1 < a < h < t.find("    krokai coverage "):
+                miss.append((cid, crit))
+    ok("k439e3 pm-history: step 8 names `krokai check --pm-history` once, after `--aao` and before `coverage`, for every "
+       "category and every criterion, and says what it lists",
+       not miss and "with `--pm-history`, USCIS's list of Policy Manual updates is read" in te, miss[:4])
+
+    def kro(root, *args):
+        r = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    root = os.path.join(tmp, "k439e3", "m")
+    for d in ("exhibits", "case"):
+        os.makedirs(os.path.join(root, d), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case"}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    soc = "Sample Society of Bridge Engineers"
+    with io.open(os.path.join(root, "exhibits", "A-1 Certificate.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("%s\n\nThis certifies that Alex Sample was elected a Fellow of the Society on May 2, 2019.\n" % soc)
+    kro(root, "petition", "init", "eb1a")
+    r1 = kro(root, "facts", "add", "--exhibit", "A-1", "--from", "This certifies", "--to", "May 2, 2019", "--id", "F-001",
+             "--slot", "membership/membership", "--set", "association=" + soc, "--set", "level=Fellow", "--set",
+             "since=2019-05-02", "--set", "holder=person", "--set", "record=elected-or-elevated", "--apply")
+    sd_ = os.path.join(root, "case", "petition", "sections")
+
+    def secs():
+        return sorted(f for f in (os.listdir(sd_) if os.path.isdir(sd_) else ()) if f.endswith(".md"))
+    r2 = kro(root, "petition", "choose", "membership", "--evidence", "F-009")
+    s0 = secs()
+    r3 = kro(root, "petition", "choose", "membership", "--evidence", "F-001")
+    s1 = secs()
+    body = io.open(os.path.join(sd_, s1[0]), encoding="utf-8").read() if len(s1) == 1 else ""
+    ok("k439e3 bank first: both printouts say bank each slot's facts first; a membership fact banked first is what "
+       "`petition choose membership` takes (its section names F-001); an id the matter does not hold writes nothing",
+       "\n3. Bank each slot's facts FIRST" in te and "\n3. Bank each slot's facts FIRST" in to
+       and r1[0] == 0 and "F-001" in r1[1] and r2[0] == 1 and "Nothing written" in r2[1] and not s0
+       and r3[0] == 0 and len(s1) == 1 and "F-001" in body, (r1[0], r2[0], r2[1][-300:], r3, s0, s1))
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -44909,6 +45043,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439c6_onetime_award(tmp)
         suite_k439e_membership(tmp)
         suite_k439e2_membership_checks(tmp)
+        suite_k439e3_membership_protocol(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

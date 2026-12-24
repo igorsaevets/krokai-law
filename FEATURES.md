@@ -1440,6 +1440,13 @@ period that does not include it, one that holds only part of it, or no period on
 EB-1A's and O-1A's `rules` carry all three, `review` the last. Each is a 🟡 line of `petition status` and of the map's
 «named», never the exit code; on a companion keyed by name the data check refuses them (nothing there reads them).
 
+**Membership's own research protocol (K439e3).** EB-1A's and O-1A's `membership` carry a `protocol` block: the law
+its research reads beyond the criterion's address, the passages to bank one by one (each clause of the criterion, the
+guide's levels sentences, each fellow example, the list of factors that do not suffice by themselves - and, for
+EB-1A only, the guide's note on a past membership: the copy of 2 USCIS-PM M.4 read holds none), the criterion's own
+mistakes as questions and its stop rule. The block prints after the slots, so every slot's ready command keeps its
+place in the first 2 000 characters. Step 8 of every protocol names `check --pm-history`.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

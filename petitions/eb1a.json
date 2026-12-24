@@ -444,6 +444,90 @@
    "id": "membership",
    "label": "Membership",
    "address": "8 C.F.R. § 204.5(h)(3)(ii)",
+   "protocol": {
+    "read": [
+     {
+      "label": "Letters of support",
+      "address": "6 USCIS-PM F.2(B)(3)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(h)(4)"
+     },
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.2(B)(2)"
+     },
+     {
+      "label": "Sustained acclaim",
+      "address": "6 USCIS-PM F.2(A)(1)"
+     },
+     {
+      "label": "Definitions, for step two",
+      "address": "8 C.F.R. § 204.5(h)(2)"
+     }
+    ],
+    "bank": [
+     "the criterion's clause on what an association must require of its members - an entry of its own",
+     "the criterion's clause on who judges the members - an entry of its own",
+     "the guide's sentences on levels of membership - one entry for both",
+     "the guide's example of an engineering organization's fellow level - an entry of its own",
+     "the guide's example of a fellow of an artificial intelligence society - an entry of its own",
+     "the guide's list of factors that do not suffice by themselves - one entry for the whole list",
+     "the guide's note on a past membership - an entry of its own"
+    ],
+    "review": [
+     [
+      "Another level or edition",
+      "Are the rules banked for each membership those of the person's own level, in the edition in force on the day of admission - not the general membership's, another grade's, or today's page for an earlier admission - and if that edition cannot be had, does the request list record it as unavailable, with what stands in its place?"
+     ],
+     [
+      "A title taken as the test",
+      "Is the title of a level offered as the proof - a senior grade, a fellow title earned with a credential or a fee, a paid council seat - instead of what the rules of that level ask of a candidate and who judges it?"
+     ],
+     [
+      "Factors that are not enough",
+      "Does admission at that level rest only on years in the field, a degree, a fee or a subscription, or a job that requires it - what does the guide's list of factors say in your copy?"
+     ],
+     [
+      "Judges named, standing unshown",
+      "Does the record show who judged the admission and their standing in their field, from sources outside the association's own word and the petitioner - or only the name of a committee?"
+     ],
+     [
+      "The association's work judged",
+      "Is it the candidates for that level whom experts judge - or the association's own work, its accreditation or its publications, judged by others?"
+     ],
+     [
+      "Rules on an officer's letter",
+      "Do the rules and who judged rest on the association's own documents - its bylaws, admission rules, minutes or decision letter - or only on a letter from one of its officers or members?"
+     ],
+     [
+      "A step offered as membership",
+      "Is a nomination, an invitation, an application, a certification or a license offered as membership at a level, with no document that the person was admitted?"
+     ],
+     [
+      "A group that is no association",
+      "Is a team, a client cohort, an advisory board or a program that an employer or a sponsor runs offered as an association with members?"
+     ],
+     [
+      "An association outside the field",
+      "Does the association's own profile state the field the petition claims - not a neighbouring field, or every field?"
+     ],
+     [
+      "The admission day",
+      "Was the person admitted at that level before the petition was filed - and for a membership that has ended, does the section say when, and what does the guide's note on a past membership say in your copy?"
+     ],
+     [
+      "The route not shown",
+      "Does the record show the route the person took to that level - nominated, elected, elevated, invited, applied, founding - and the rules of that route?"
+     ],
+     [
+      "An office offered as membership",
+      "Is an office, a board seat or a committee seat offered as the membership - a role the judging criterion or the leading or critical role criterion argues, on its own evidence?"
+     ]
+    ],
+    "stop": "stop when every membership the section offers holds the record naming the person at that level with the admission day, the rules of that level in the edition then in force, the association's own profile, and who judged the admission with a record of their standing from outside the association and the petitioner - a membership that lacks one goes to the attorney as a gap, never written around."
+   },
    "slots": [
     {
      "id": "membership",

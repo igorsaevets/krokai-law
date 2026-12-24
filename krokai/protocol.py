@@ -293,10 +293,14 @@ def render(cat, cid=None):
     for _k, name, q, scope in REVIEW:
         if _applies(cat, scope):
             out.append("  - %s: %s" % (name, q))
+    # K439e3 (K439d D8): a criterion's research reads the Policy Manual's own list of updates too - a chapter USCIS
+    # changed after the copy on disk (the membership panel's voices asked for it; every category cites a chapter)
     out.append("8. Check the section - with `--aao` when it cites AAO decisions, uscis.gov is asked whether each is "
-               "at its address - then say what it argues now:")
+               "at its address; with `--pm-history`, USCIS's list of Policy Manual updates is read and the updates to "
+               "the chapters it cites dated after your copy are listed - then say what it argues now:")
     out.append("    krokai check")
     out.append("    krokai check --aao")
+    out.append("    krokai check --pm-history")
     out.append("    krokai coverage <section file>")
     out.append("    krokai petition confirm <section file>")
     out.append("9. Stop researching this criterion when its rule's words are banked (`petition status` prints them, "

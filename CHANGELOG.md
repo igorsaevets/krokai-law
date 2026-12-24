@@ -54,6 +54,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   letters register (an AAO decision found a membership unshown on an officer's letter with no bylaws). Never the exit
   code; a rules fact banked per name before is set beside no membership. A membership's judges' record given by the
   association itself reads «the grantor's statement about its own membership» (it said «award»).
+- **Membership has its own order of research.** EB-1A and O-1A: `krokai agents --petition eb1a|o1a --criterion
+  membership` prints, after every slot's ready command (still inside the first 2 000 characters), the criterion's own
+  reading list (letters of support, comparable evidence, the final merits; O-1A in 2 USCIS-PM M.4's terms), the
+  passages to bank as entries of their own (the criterion's two clauses, the guide's sentences on levels of
+  membership, each fellow example, its list of factors that do not suffice by themselves; EB-1A also its note on a
+  past membership), the criterion's own mistakes as questions (another level's rules, or today's for an earlier
+  admission; a title taken as the test; judges named with no record of their standing; the association's work judged
+  instead of its candidates; rules resting on an officer's letter; a nomination or a license offered as membership; a
+  group that is no association; an office offered as membership) and when to stop. Every criterion's step 8 now names
+  `krokai check --pm-history` (USCIS's list of Policy Manual updates for the chapters a section cites).
 - **The one-time award has its own evidence slots.** EB-1A and O-1A: a single award offered instead of three criteria
   (8 C.F.R. § 204.5(h)(3), second sentence; O-1A's (o)(3)(iii)(A)) is banked with `facts add --slot one-time/award`
   (name, grantor, date, what it was for, how the person is named, what they received) and how others report it with
