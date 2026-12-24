@@ -44,6 +44,69 @@
    "id": "awards",
    "label": "Prizes or awards",
    "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(1)",
+   "protocol": {
+    "read": [
+     {
+      "label": "The one-time route",
+      "address": "8 C.F.R. § 214.2(o)(3)(iii)(A)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 214.2(o)(3)(iii)(C)"
+     },
+     {
+      "label": "Comparable evidence guidance",
+      "address": "2 USCIS-PM M.4(C)(3)"
+     },
+     {
+      "label": "Establishing eligibility",
+      "address": "2 USCIS-PM M.4(C)(1)"
+     }
+    ],
+    "bank": [
+     "the awards criterion's list of considerations for whether an award was given for excellence, in the guide - one entry for the whole list",
+     "the guide's sentence on a team award - an entry of its own"
+    ],
+    "review": [
+     [
+      "Funding in place of a prize",
+      "Is a grant, an investment, a fellowship or a scholarship offered as a prize or award - and does the record show what it was given for, beside the money?"
+     ],
+     [
+      "The employer or product named",
+      "Does the award's own document name the person - or only the employer, the company or the product?"
+     ],
+     [
+      "A team without the person",
+      "For a team award, does a document list the person among its recipients - not only the team's name?"
+     ],
+     [
+      "A nomination as receipt",
+      "Is a nomination, a finalist or shortlist place, an honorable mention or attendance offered as receipt of the award?"
+     ],
+     [
+      "Borrowed fame",
+      "Is the fame of the grantor, of the event or of a past winner offered as the award's own, with nothing written about the award itself?"
+     ],
+     [
+      "Only the grantor's pages",
+      "Does everything said about the award come from its grantor or the petitioner, with no source outside them?"
+     ],
+     [
+      "Today's rules for an earlier year",
+      "Are the rules, the entrants and the winners those of the year the person received it - an archived copy of that year's page, never today's page in its place?"
+     ],
+     [
+      "The award's reach misread",
+      "Is an award open only to one town, one school or one employer offered without a record of its reach in the field?"
+     ],
+     [
+      "A receipt on a letter alone",
+      "Does the receipt rest on a support letter alone where the award's own document could show it?"
+     ]
+    ],
+    "stop": "stop when every award the section offers holds the document that names the person, what it was given for, that year's rules or list of winners and a source outside the grantor - an award that lacks one goes to the attorney as a gap, never written around."
+   },
    "slots": [
     {
      "id": "award",

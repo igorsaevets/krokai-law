@@ -193,10 +193,21 @@ def _download(source):
 
 
 def render(cat, cid=None):
-    """The protocol as lines. `cid` one of `criteria.ids(cat)`, or None for the category with a `<criterion>` slot."""
+    """The protocol as lines. `cid` one of `criteria.ids(cat)`, or None for the category with a `<criterion>` slot.
+    🔴 K439c5 (K439b D8): a criterion whose data carries `protocol` prints its own reading list (step 2), the passages
+    to bank as entries of their own (step 4), its own mistakes FIRST in step 7 and its own stop rule in step 9; a
+    criterion with evidence slots banks its facts BEFORE it declares the section (step 3 - `petition choose` takes the
+    fact ids, so an agent that chose first chose on exhibits alone). The words are the category file's, never typed
+    here; the generic steps stand for every criterion."""
     ids = criteria.ids(cat)
     one = next((t for t in ids if t[0] == cid), None) if cid else None
     c, crit = cat["id"], (cid or "<criterion>")
+    pro = ((_crit(cat, cid) or {}).get("protocol") if one and one[1] == "criteria" else None) or {}
+    if one:
+        from .slots import slots_of
+        slotted = bool(slots_of(cat, cid))
+    else:
+        slotted = False
     out = []
     if one:
         out.append("Research protocol for one criterion - %s (%s): %s, %s"
@@ -224,6 +235,9 @@ def render(cat, cid=None):
             guide = [(it.get("label"), it.get("address")) for it in (cat.get("threshold") or {}).get("guide") or ()]
             if guide:
                 out.append("  With it: %s." % "; ".join("%s (%s)" % (a, l) for l, a in guide))
+        if pro.get("read"):
+            out.append("  Its research reads also: %s." % "; ".join("%s (%s)" % (it["address"], it["label"])
+                                                                    for it in pro["read"]))
     for lab, addr, src in GENERAL:
         out.append("  Every petition also rests on %s (%s), in %s:" % (addr, lab, src))
         dl = _download(src)
@@ -231,13 +245,20 @@ def render(cat, cid=None):
             out.append("    %s" % dl[0])
             if dl[1]:
                 out.append("  (%s)" % dl[1])
-    out.append("3. Declare the section that argues it, on evidence the matter holds (exhibit or fact ids) - `init` "
-               "once per petition:")
+    if slotted:
+        out.append("3. Bank each slot's facts FIRST - the commands above, each prints its fact id - then declare the "
+                   "section that argues it on those fact ids and the exhibits they come from - `init` once per "
+                   "petition:")
+    else:
+        out.append("3. Declare the section that argues it, on evidence the matter holds (exhibit or fact ids) - `init` "
+                   "once per petition:")
     out.append("    krokai petition init %s" % c)
     out.append("    krokai petition choose %s --evidence <exhibit or fact ids> --section <section file>" % crit)
     out.append("4. The rule's words come from the bank, never from memory. Status prints the banked words, or a ready "
                "`krokai bank add` line that slices them from your copy - run it:")
     out.append("    krokai petition status %s" % crit)
+    if pro.get("bank"):
+        out.append("  Bank each as an entry of its own, sliced from your copy: %s." % "; ".join(pro["bank"]))
     out.append("5. Search for the law and decisions, and log every search - an empty one too: «nothing new» is a "
                "finding. Log the law searched, never the client's facts. A page that did not open is not «not "
                "found»: write its error, try another tool.")
@@ -251,11 +272,21 @@ def render(cat, cid=None):
                    "months " if found else ""))
     if found:
         out.append("    krokai aao find %s %s" % (c, crit))
+        # K439c5 (K439b D8 c): the index's row is a model's reading of what a decision discusses - it names a criterion
+        # the AAO reserved too, and how many rows a search returns says nothing about how such petitions fare
+        out.append("  A row says the decision discusses the criterion - never how the AAO decided it (a decision may "
+                   "reserve it); read the decision itself. The number of rows is no statistic; the months after the "
+                   "index ends are on uscis.gov only - `aao find` prints where it ends.")
     out.append("    krokai fetch-aao <ID>")
     out.append('    krokai quote "<the sentence>"')
     out.append("  Cite each as a NON-PRECEDENT decision, never as a precedent - %s (%s)"
                % (aao.LABEL, aao.LABEL_SOURCE))
     out.append("7. Review your own draft - the mistakes to look for:")
+    if pro.get("review"):
+        out.append("  This criterion's own (krokai's category data):")
+        for name, q in pro["review"]:
+            out.append("  - %s: %s" % (name, q))
+        out.append("  Every criterion's:")
     for _k, name, q, scope in REVIEW:
         if _applies(cat, scope):
             out.append("  - %s: %s" % (name, q))
@@ -268,6 +299,8 @@ def render(cat, cid=None):
     out.append("9. Stop researching this criterion when its rule's words are banked (`petition status` prints them, "
                "not a `bank add` line), every element the section argues rests on evidence the matter holds, and "
                "your last search found nothing the log does not already hold - log that search too.")
+    if pro.get("stop"):
+        out.append("  For this criterion also: %s" % pro["stop"])
     out.append("  Stop drafting and hand the gap to the attorney - never write around it - when a banked rule reads "
                "against the argument (`krokai coverage` names it), an element has no evidence in the matter, or a "
                "source cannot be quoted from a file on disk.")

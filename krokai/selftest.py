@@ -43389,6 +43389,117 @@ def suite_k439c4_awards_filed_letter(tmp):
        out5[-1200:])
 
 
+def suite_k439c5_awards_protocol(tmp):
+    """K439c5 (2026-12-24, design K439b D8): the awards criterion's own research protocol, from the category data - the
+    law its research reads beyond its own address (step 2), the passages to bank as entries of their own (step 4), its
+    own mistakes FIRST in step 7, its own stop rule in step 9; a criterion with evidence slots banks its facts before it
+    declares the section (step 3); the AAO step says what an index row is not. O-1A carries its own words (its rule has
+    no plural sentence read and no one-time level clause). Every other criterion prints none of it."""
+    import copy
+    import subprocess as _sp
+
+    from krokai import aao_index as AI
+    from krokai import criteria as C
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    pk = load_packs(["us-federal", "us-immigration"])
+
+    def block(cat):
+        return next(c for c in cat["criteria"] if c["id"] == "awards").get("protocol") or {}
+    pe, po = block(eb), block(o1)
+    rows = [(cat["id"], a) for cat in (eb, o1) for g, _l, a in P.items(cat) if g == "protocol"]
+    ok("k439c5 data: the awards criterion of EB-1A and of O-1A carries read, bank, review and stop; both files pass "
+       "their own checks with the packs, and every address it reads is an address the category names",
+       all(set(b) == set(P.PROTOCOL) for b in (pe, po)) and not P.problems(eb, pk) and not P.problems(o1, pk)
+       and sorted(rows) == sorted([("eb1a", it["address"]) for it in pe["read"]]
+                                  + [("o1a", it["address"]) for it in po["read"]]), rows)
+
+    def refused(edit):
+        bad = copy.deepcopy(eb)
+        edit(next(c for c in bad["criteria"] if c["id"] == "awards")["protocol"])
+        return P.problems(bad)
+
+    q1 = refused(lambda b: b["review"][0].__setitem__(1, "Is the «prize» a grant?"))
+    q2 = refused(lambda b: b["review"][0].__setitem__(1, "A grant is offered as a prize."))
+    q3 = refused(lambda b: b.__setitem__("notes", ["x"]))
+    q4 = refused(lambda b: b["read"].append({"label": "No address"}))
+    ok("k439c5 validator: a quotation mark, a question without «?», an unknown key and a read item without its "
+       "address are refused",
+       any("quote nothing" in p for p in q1) and any("asks no question" in p for p in q2)
+       and any("one or more of them" in p for p in q3) and any("a list of {label, address}" in p for p in q4),
+       (q1, q2, q3, q4))
+
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", "awards"], cwd=repo,
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    out = p.stdout or ""
+    lines = out.splitlines()
+    rd = next((ln for ln in lines if ln.startswith("  Its research reads also: ")), "")
+    bk = next((ln for ln in lines if ln.startswith("  Bank each as an entry of its own, sliced from your copy: ")), "")
+    own, gen = out.find("  This criterion's own (krokai's category data):"), out.find("  Every criterion's:")
+    s9, sd = out.find("9. Stop researching"), out.find("  Stop drafting")
+    st = out.find("  For this criterion also: %s" % pe["stop"])
+    ok("k439c5 eb1a printout: the reading list (step 2), the passages to bank (step 4), the criterion's own mistakes "
+       "before every criterion's (step 7) and its stop rule (step 9) - through the CLI",
+       p.returncode == 0 and all("%s (%s)" % (it["address"], it["label"]) in rd for it in pe["read"])
+       and all(s in bk for s in pe["bank"])
+       and all(out.count("  - %s: %s" % (n, q)) == 1 and own < out.find("  - %s: " % n) < gen for n, q in pe["review"])
+       and -1 < own < gen < out.find("  - Field drift: ") and -1 < s9 < st < sd,
+       (p.returncode, rd[:120], bk[:120], own, gen, s9, st, sd))
+
+    to = "\n".join(PR.protocol_text(o1, "awards"))
+    te = "\n".join(PR.protocol_text(eb, "awards"))
+    ok("k439c5 o1a words: O-1A reads its own addresses and asks no plural question and no one-time level - EB-1A asks "
+       "both",
+       "8 C.F.R. § 214.2(o)(3)(iii)(A) (The one-time route)" in to and "Three awards thought needed" not in to
+       and "one-time award's level" not in to and "  - The award's reach misread: " in to
+       and "  - Three awards thought needed: " in te and "one-time award's level" in te, to[-400:])
+
+    marks = ("  Its research reads also: ", "  This criterion's own", "  Every criterion's:", "  For this criterion also: ",
+             "  Bank each as an entry of its own")
+    leak, slotted, plain = [], 0, 0
+    for cid in P.available():
+        cat = P.load(cid)
+        found = AI.CATEGORY_FOLDER.get(cid) in AI.FOLDER_CATEGORY
+        for i, g, _l, _a in C.ids(cat):
+            t = "\n".join(PR.protocol_text(cat, i))
+            has = g == "criteria" and bool((next((c for c in cat["criteria"] if c["id"] == i), {})).get("protocol"))
+            if not has and any(m in t for m in marks):
+                leak.append(("block", cid, i))
+            if S.slots_of(cat, i):
+                slotted += 1
+                if "\n3. Bank each slot's facts FIRST" not in t or "\n3. Declare the section" in t:
+                    leak.append(("bank-first", cid, i))
+            else:
+                plain += 1
+                if "\n3. Declare the section" not in t or "3. Bank each slot's facts FIRST" in t:
+                    leak.append(("declare", cid, i))
+            row = t.find("\n  A row says the decision discusses the criterion")
+            if found != (row > -1) or (found and t.find("    krokai aao find %s %s\n" % (cid, i)) + len(
+                    "    krokai aao find %s %s" % (cid, i)) != row):
+                leak.append(("aao", cid, i))
+    ok("k439c5 no block: a criterion whose data carries no protocol block prints none of its lines",
+       not [x for x in leak if x[0] == "block"], leak[:4])
+    ok("k439c5 bank first: every criterion with evidence slots banks its facts before it declares the section; every "
+       "other one declares as before",
+       slotted and plain and not [x for x in leak if x[0] in ("bank-first", "declare")], (slotted, plain, leak[:4]))
+    ok("k439c5 aao caveat: right after `aao find`, an index row is never how the AAO decided - only where the category "
+       "has the index", not [x for x in leak if x[0] == "aao"], leak[:4])
+
+    seq = [te.find(m) for m in ("  Its research reads also: ", "\n3. Bank each slot's facts FIRST",
+                                "  Bank each as an entry of its own", "  A row says the decision discusses",
+                                "  This criterion's own", "  Every criterion's:", "  For this criterion also: ",
+                                "  Stop drafting")]
+    ok("k439c5 order: read, bank first, the passages, the AAO caveat, its own mistakes, every criterion's, its stop rule, "
+       "the hand-over", -1 not in seq and seq == sorted(seq), seq)
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -44256,6 +44367,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k396e_forms_per_person(tmp)
         suite_k439c2_awards_slots(tmp)
         suite_k439c4_awards_filed_letter(tmp)
+        suite_k439c5_awards_protocol(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

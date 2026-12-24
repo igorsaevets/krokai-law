@@ -27,6 +27,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   asks about team lists, nominations and finalist places; the request list asks for each grantor's own page about
   itself and, for each award, for that year's rules, its winners list and coverage by others (kit revision 9: an older
   list lacks those lines - `requests make --update`). Facts banked under `awards/grantor` before keep working.
+- **A criterion's own research protocol.** `krokai agents --petition eb1a --criterion awards` (and O-1A's) now prints
+  what the awards criterion's research reads beyond its own address, which passages to bank as entries of their own,
+  the criterion's own mistakes before every criterion's (funding offered as a prize, an award naming only the employer
+  or the product, a team list without the person, a nomination or a finalist place offered as receipt, the grantor's
+  fame offered as the award's, today's rules page for an earlier year ...) and when to stop - from a `protocol` block
+  in the category data: addresses read against the packs like every other address, krokai's own questions, never the
+  law's words. A criterion with evidence slots now banks its facts BEFORE `petition choose` (step 3), and the AAO
+  step says that an index row is never how the AAO decided and its count is no statistic.
 
 ### Fixed
 

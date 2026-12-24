@@ -41,6 +41,15 @@ TEXT_CAP = 60                 # id, title, form, label: law text does not fit
 ADDRESS_CAP = 120             # an address (a decision's name included) and a `fetch` source
 LONG_CAP = 400                # `_what`, `no_comparable`, the editions in `read`: prose about the file, never the law
 SLOT_PROSE = ("fact", "gatherer", "question", "decides")   # K376: the slot fields that are sentences
+# 🔴 K439c5 (K439b D8): a criterion's own research protocol - the law its research reads beyond its own address, the
+# passages to bank as entries of their own, the mistakes of THIS criterion and when to stop. The generic protocol
+# (`protocol.REVIEW`, code) had no per-criterion scope: an agent researching prizes or awards was never told that
+# funding, a nomination or a team announcement without the person is no receipt, nor when to stop. Data, so the
+# criterion's own rule's words (O-1A's awards rule has no «lesser») decide the category's questions; addresses only,
+# each read against the packs like every other address (`items`); the prose is krokai's questions, never the law's words
+PROTOCOL = ("read", "bank", "review", "stop")
+PROTOCOL_PROSE = ("bank", "review", "stop")
+_QUOTE_MARKS = re.compile("[\"«»“”]")
 GROUPS = ("statute", "standard", "base", "criteria", "comparable", "final_merits", "other")
 STATES = ("exists", "shared", "absent", "on disk", "not downloaded", "not checked")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}$")
@@ -113,6 +122,10 @@ def items(cat):
         for s in (c.get("slots") if isinstance(c, dict) and isinstance(c.get("slots"), list) else ()) or ():
             if isinstance(s, dict) and s.get("pm"):
                 add("slots", {"label": "%s/%s" % (c.get("id"), s.get("id")), "address": s["pm"]})
+    for c in cat.get("criteria") or ():                 # K439c5: a criterion's own reading list, read like the rest
+        pro = c.get("protocol") if isinstance(c, dict) else None
+        for it in (pro.get("read") if isinstance(pro, dict) and isinstance(pro.get("read"), list) else ()) or ():
+            add("protocol", it)
     return out
 
 
@@ -148,7 +161,7 @@ def problems(cat, packs=None):
         leaf = path.rsplit(".", 1)[-1].split("[")[0]
         # K376: a slot's what / who / question is krokai's own prose for the drafter and the client - never the law
         cap = LONG_CAP if top in ("_what", "no_comparable", "read", "index") or (
-            ".slots[" in path and leaf in SLOT_PROSE) else (
+            ".slots[" in path and leaf in SLOT_PROSE) or (".protocol." in path and leaf in PROTOCOL_PROSE) else (
             ADDRESS_CAP if top == "fetch" or path.endswith("address") else TEXT_CAP)
         if len(s) > cap:
             out.append("%s is %d characters (cap %d) - law text does not belong here" % (path, len(s), cap))
@@ -203,10 +216,48 @@ def problems(cat, packs=None):
                   and re.match(r"\d{4}-\d\d-\d\d$", str(ix["read"]))
                   and all(isinstance(ix[k], str) and ix[k].strip() for k in ("words", "why"))):
             out.append("index: a uscis.gov address, the page's date MM/DD/YYYY, the day read YYYY-MM-DD, its words, why")
+    for c in crit:                                                     # K439c5: a criterion's own protocol
+        if isinstance(c, dict) and "protocol" in c:
+            out.extend("%s: protocol %s" % (c.get("id"), p) for p in _protocol_problems(c["protocol"]))
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
     if packs is not None and not out:
         out.extend(_pack_problems(cat, packs))
+    return out
+
+
+def _protocol_problems(pro):
+    """What is wrong with a criterion's `protocol` block (K439c5) - [] when nothing. `read` a list of {label, address}
+    (`items` reads each against the packs); `bank` a list of sentences; `review` a list of [name, question] - a question
+    ends with «?»; `stop` one sentence. None of krokai's prose quotes: a quotation mark is how a law sentence would get
+    in (the bank is its one home)."""
+    if not isinstance(pro, dict) or not pro or any(k not in PROTOCOL for k in pro):
+        return ["is {%s} - one or more of them" % ", ".join(PROTOCOL)]
+    out = []
+    rd = pro.get("read", [])
+    if not isinstance(rd, list) or any(not isinstance(i, dict) or set(i) != {"label", "address"}
+                                       or not all(isinstance(i[k], str) and i[k] for k in i) for i in rd):
+        out.append("read: a list of {label, address}")
+    bk = pro.get("bank", [])
+    if not isinstance(bk, list) or any(not isinstance(s, str) or not s.strip() for s in bk):
+        out.append("bank: a list of sentences")
+    rv = pro.get("review", [])
+    if not isinstance(rv, list) or any(not isinstance(p, list) or len(p) != 2 or not all(isinstance(x, str) and x.strip()
+                                                                                       for x in p) for p in rv):
+        out.append("review: a list of [name, question] pairs")
+    else:
+        for name, q in rv:
+            if len(name) > TEXT_CAP:
+                out.append("review: the name «%s…» is over %d characters" % (name[:30], TEXT_CAP))
+            if not q.rstrip().endswith("?"):
+                out.append("review: «%s» asks no question - it ends with «?»" % name)
+    if "stop" in pro and not (isinstance(pro["stop"], str) and pro["stop"].strip()):
+        out.append("stop: one sentence")
+    prose = [s for s in (bk if isinstance(bk, list) else ()) if isinstance(s, str)] + [
+        x for p in (rv if isinstance(rv, list) else ()) if isinstance(p, list) for x in p if isinstance(x, str)] + [
+        pro["stop"] if isinstance(pro.get("stop"), str) else ""]
+    if any(_QUOTE_MARKS.search(s) for s in prose):
+        out.append("krokai's own words quote nothing - a law sentence lives in the bank")
     return out
 
 

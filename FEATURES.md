@@ -1414,6 +1414,15 @@ petition workspace - after it, or a date that day falls within, is named with 8 
 nothing until that draft records one, and an RFE response's or an earlier petition's day is never read -
 and `rests-on-letter` names an award sliced from a support statement a person registered (`krokai letters add`).
 
+**A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
+`read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
+like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's
+own mistakes, each a question; no quotation marks: a law sentence lives in the bank) and `stop` (when to stop).
+`agents --petition <category> --criterion <id>` prints them in steps 2, 4, 7 (before every criterion's questions) and
+9. EB-1A's and O-1A's awards carry one, each in its own rule's words (O-1A's asks no plural question). A criterion with
+evidence slots now banks its facts before `petition choose` (step 3), and the AAO step says that an index row is never
+how the AAO decided and its count is no statistic.
+
 **Salary sources - first in a salary criterion's research printout (K382e3).** `agents --petition <category>
 --criterion <id>` for a criterion whose category data says `"compares": "salary"` opens with
 `petitions/_sources-salary.json`: where a person saves each publisher's file and the mistakes measured so far -
