@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and O-1A published material is held per item, its passage and its outlet.** An item records its medium
+  and what it prints about how it was made (a paid piece, a press release, the person's own, a wire copy ...), and its
+  date is set beside the petition's received day. A new slot holds the passage that discusses the person - what it is
+  on and the work it names; an item sliced from headline to date with no passage is named. An outlet's figure records
+  what it counts (this edition, the whole site, every edition), who measured it, and whether it is another outlet's
+  figure banked for comparison; `petition status` names a figure whose measure belongs to another medium than the
+  item's (visits for a print piece), an outlet whose figures are all its own, one with only a statement of whom it is
+  for, and an independent figure with no provider - each a 🟡 line, never the exit code. An old `--side item|context`
+  fact is told what it lacks. The client's question asks for every piece and how it came about; the request list
+  asks for the same figures for other outlets (intake kit revision 12).
 - **EB-1A and O-1A prizes or awards are held per award.** The award's record now holds what it was given for, how it
   names its recipient (the person alone, with others, in a team's list - or only a team, an employer or a product) and
   what was received (won, placed, finalist, nominated, a fellowship, a grant ...). That year's call, rules and winners

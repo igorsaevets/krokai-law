@@ -25499,7 +25499,8 @@ def suite_k376_published_material_slots(tmp):
         sides = {c: [(x["kind"], (x.get("legacy") or {}).get("side")) for x in S.slots_of(P.load(c), "published-material")]
                  for c in ("eb1a", "o1a")}
         bad = S.data_problems({"criteria": [{"id": "x", "slots": [{"id": "a", "side": "item"}]}]})
-        return (all(v == [("anchor", "item"), ("companion", "context")] for v in sides.values())
+        # K439g (K439f D2): the passage on the person sits between them, bound by fact - it reads no old side
+        return (all(v == [("anchor", "item"), ("companion", None), ("companion", "context")] for v in sides.values())
                 and not any(P.problems(P.load(c)) for c in sides) and bool(bad), (sides, bad))
 
     def slot_text(out):
@@ -25616,23 +25617,27 @@ def suite_k376_published_material_slots(tmp):
         "source kind on a salary side",
         lambda: (all(r[0] == 2 for r in refusals.values()), {k: v[1][-160:] for k, v in refusals.items() if v[0] != 2}))
     chk("k376: before anything is banked, the slot report names the empty item side and prints the client's question",
-        lambda: ("nothing is banked in its anchor slot «article» yet" in pre[1] and "? For each article, book, broadcast" in pre[1]
+        lambda: ("nothing is banked in its anchor slot «article» yet" in pre[1] and "? List every article, interview, "
+                 "broadcast" in pre[1]                                       # K439g (K439f D10 a): the question reworded
                  and "6 USCIS-PM F.2(B)(1)" in pre[1], slot_text(pre[1])[:600]))
     chk("k376: check 1 - an article with no author banked is named; one with title, date and author is not",
-        lambda: ("F-002 (A-2): no author banked" in sl1 and "F-001 (A-1): no" not in sl1, sl1[-1200:]))
+        # K439g: an old --side item fact now also lacks medium / printed-as («no author / medium / printed-as»)
+        lambda: ("F-002 (A-2): no author" in sl1 and not _re.search(r"F-001 \(A-1\): no (title|date|author)", sl1),
+                 sl1[-1200:]))
     chk("k376: check 2 - a figure whose period misses the article's date is named, both dates; an audited count for "
         "2010 then covers the 2010 article and only the 2012 one stays named",
         lambda: ("no figure's period covers 2010-03-04 (F-001)" in sl1 and "covers 2012-06-01 (F-002)" in sl1
                  and add7[0] == 0 and "no figure's period covers 2010-03-04" not in sl2
                  and "covers 2012-06-01 (F-002)" in sl2, sl2[-900:]))
     chk("k376: check 3 - a figure with no measure is named (F-006); a figure with its measure is not",
-        lambda: ("F-006 (Lakeside Gazette): no measure banked" in sl1 and "F-004 (Riverside Ledger): no "
+        lambda: ("F-006 (Lakeside Gazette): no measure" in sl1 and "F-004 (Riverside Ledger): no "   # K439g: «/ counts»
                  "measure" not in sl1, sl1[-900:]))
     chk("k376: check 4 - the outlet's own figure is named as its statement about itself; the period it lacks too; "
         "an independent one is not",
         lambda: ("F-003 (Riverside Ledger): the outlet's own statement about itself - not an independent measure" in sl1
                  and "F-003 (Riverside Ledger): the period the figure is for is not stated" in sl1
-                 and "F-004 (Riverside Ledger): an independent" not in sl1, sl1[-900:]))
+                 # K439g (K439f D3): F-004 is named for its missing provider now - never as not independent
+                 and not _re.search(r"F-004 \(Riverside Ledger\): [^\n]*not an independent", sl1), sl1[-900:]))
     chk("k376: two measures of one outlet are set apart (unique visitors, visits) - never one count; the source label "
         "joins case-blind (F-004's «riverside ledger»)",
         lambda: ("its figures count unique-visitors (F-003), visits (F-004)" in sl1, sl1[-700:]))
@@ -25645,7 +25650,7 @@ def suite_k376_published_material_slots(tmp):
         lambda: (sl1 and not _re.search(r"\b(major|met|sufficient)\b", sl1 + sl2 + pre[1][pre[1].find("evidence slots"):]
                                         + pm[pm.find("Evidence slots"):], _re.I), ""))
     chk("k376: the overview lists the slot lines under «before filing» as 🟡 only - a slot never gates close --filing",
-        lambda: (rc2 == 1 and "🟡 published-material: F-002 (A-2): no author banked" in ov
+        lambda: (rc2 == 1 and "🟡 published-material: F-002 (A-2): no author" in ov      # K439g: «/ medium / printed-as»
                  and not _re.search(r"🔴 published-material: (F-0|Riverside|Lakeside|no item)", ov), ov[-1500:]))
     # K377: original contributions has slots now - F-002 (a K376 item naming it) is listed as banked before them
     chk("k376: one fact may serve several criteria - F-002 names original-contributions too, and that criterion's "
@@ -44172,6 +44177,249 @@ def suite_k439e3_membership_protocol(tmp):
        and r3[0] == 0 and len(s1) == 1 and "F-001" in body, (r1[0], r2[0], r2[1][-300:], r3, s0, s1))
 
 
+def suite_k439g_published_material(tmp):
+    """K439g (2026-12-24, design K439f D1-D5, D10, D11): EB-1A's and O-1A's published material in one shape. The item
+    says how it ran and what it prints about how it was made (`medium`, `printed-as`) and its date is set beside the
+    petition's received day; a companion bound by fact holds the passage on the person (`subject`, `work`); an outlet's
+    figures say what they count, who measured them and whose outlet they are (`counts`, `provider`, `peer`), and each
+    measure is set beside the medium of the items it serves (`fits-medium`). Measured on sample 08 (K439d2): items
+    sliced headline to date, an analytics figure naming no measurer and an outlet with no other outlet's figure read
+    complete. Every line is 🟡 - presence, never adequacy, never the exit code."""
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    files = {   # invented: no real person, outlet or case (sample 08 of K439d2 + what D2-D4 read)
+        "A-1 Ledger article.md": "The Riverside Ledger\n\nA Bridge Builder's Quiet Revolution\n\nBy Dana Example\n\n"
+                                 "March 4, 2010\n\nEngineer Alex Sample's lattice method cut the span's steel by a "
+                                 "third.\n",
+        "A-2 Ledger feature.md": "The Riverside Ledger\n\nSpans That Sing\n\nJune 1, 2012\n\nA feature on the lattice "
+                                 "method and Alex Sample, the engineer behind it.\n",
+        "A-3 Courier reprint.md": "Valley Courier\n\nA Bridge Builder's Quiet Revolution\n\nMarch 6, 2010\n\nEngineer Alex "
+                                  "Sample's lattice method cut the span's steel by a third.\n",
+        "A-5 Channel post.md": "Sample Channel\n\nLattice day\n\nBy Sample Channel staff\n\nMay 5, 2011\n\nA post on the "
+                               "lattice method of Alex Sample.\n",
+        "B-1 Editor letter.md": "Letter from the senior editor of The Riverside Ledger. Our website reaches 1.1 million "
+                                "unique users a year.\n",
+        "B-2 Traffic report.md": "Traffic overview for riversideledger.example. Total Visits 21.2K in September 2016.\n",
+        "B-3 Audit report.md": "The Daily Other: average paid circulation 50,000 copies in 2010, audited by Sample Audit "
+                               "Bureau.\n",
+        "B-4 Courier profile.md": "About the Valley Courier: a paper for the engineers and planners of the valley.\n",
+        "B-5 Channel count.md": "Sample Channel has 80,000 followers in 2011, as counted by Sample Metrics.\n",
+    }
+
+    def matter(name, cat="eb1a"):
+        root = os.path.join(tmp, "k439g", name)
+        for d in ("exhibits", "case"):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                       "filed": [{"date": "2012-01-01", "kind": "received"}]}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": "Alex Sample"}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", cat)
+        return root
+
+    def add(root, ex, a, b, fid, slot, sets, for_=None):
+        args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", fid, "--slot",
+                "published-material/" + slot]
+        for s in sets:
+            args += ["--set", s]
+        return kro(root, *(args + (["--for", for_] if for_ else []) + ["--apply"]))
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    cats = {c: P.load(c) for c in P.available()}
+
+    # ---- data: one shape in both categories, its own Policy Manual address in each; NIW declares no such slot
+    def shape(cat):
+        return [(s["id"], s["kind"], s.get("per"), [(a["id"], a.get("vocab"), bool(a.get("need"))) for a in s["attrs"]],
+                 s["checks"], s.get("proof")) for s in S.slots_of(cat, "published-material")]
+    bad = json.loads(json.dumps(eb))
+    pm_ = next(c for c in bad["criteria"] if c["id"] == "published-material")
+    pm_["slots"][0]["checks"] = ["fits-medium"]                       # on the anchor: refused
+    pm_["slots"][2]["attrs"] = [a for a in pm_["slots"][2]["attrs"] if a["id"] != "measure"]
+    probs = S.data_problems(bad)
+    held = [c for c in cats for cid, _d in S.holders(cats[c]) if cid == "published-material"
+            and S.slots_of(cats[c], cid)]
+    ok("k439g data: EB-1A's and O-1A's published material - the article (medium, printed-as; before-filing, "
+       "rests-on-letter), the passage bound by fact (subject, work), the outlet (counts, provider, peer; fits-medium; "
+       "audience-comparison) - one shape, each its own Policy Manual chapter; a fits-medium on the anchor or with no "
+       "measure is refused; no other category declares the slots",
+       shape(eb) == shape(o1) and [x[0] for x in shape(eb)] == ["article", "passage", "outlet"]
+       and shape(eb)[0][3][4:6] == [("medium", "published-media", True), ("printed-as", "published-labels", True)]
+       and shape(eb)[0][4] == ["before-filing", "rests-on-letter"]
+       and shape(eb)[1][1:3] == ("companion", "anchor") and shape(eb)[1][4] == ["rests-on-letter"]
+       and [a[0] for a in shape(eb)[2][3]] == ["measure", "period", "source-kind", "relation", "counts", "provider",
+                                               "peer"]
+       and "fits-medium" in shape(eb)[2][4] and shape(eb)[2][5] == ["audience-record", "audience-comparison"]
+       and S.slots_of(eb, "published-material")[1]["pm"] == "6 USCIS-PM F.2(B)(1)"
+       and S.slots_of(o1, "published-material")[1]["pm"] == "2 USCIS-PM M.4(C)(2)"
+       and not S.data_problems(eb) and not S.data_problems(o1) and sorted(held) == ["eb1a", "o1a"]
+       and "published-material/article: check fits-medium sets a measure here (vocab measures) beside the anchor's "
+           "medium (vocab published-media) - a companion keyed by name" in probs
+       and any(p.startswith("published-material/outlet: check fits-medium") for p in probs), (shape(eb), probs, held))
+
+    words = [w for v in ("published-media", "published-labels", "published-subjects", "figure-scopes")
+             for w in S.VOCAB_READ[v].values()] + [S.VOCAB_READ["measures"]["followers"]] + [
+        s[k] for c in (eb, o1) for s in S.slots_of(c, "published-material")
+        for k in ("label", "fact", "gatherer", "question")]
+    ok("k439g words: no reading line, label, fact or question of the slots characterizes evidence (STOP_WORDS); "
+       "«nothing-printed», «interview», «person» and «this-edition» print no line; the questionnaire takes the "
+       "article's question (cap %d)" % Q.ASK_CAP,
+       not [w for w in words if S._STOP_RX.search(w.lower())]
+       and not {"nothing-printed", "interview"} & set(S.VOCAB_READ["published-labels"])
+       and not {"person", "person-and-others", "team-names-person"} & set(S.VOCAB_READ["published-subjects"])
+       and "this-edition" not in S.VOCAB_READ["figure-scopes"]
+       and len(S.anchor_of(S.slots_of(eb, "published-material"))["question"]) <= Q.ASK_CAP,
+       [w for w in words if S._STOP_RX.search(w.lower())])
+
+    # ---- sample 08's shape: the old attributes only, banked with --slot
+    m8 = matter("s08")
+    for fid, ex, a, b, slot, sets in (
+            ("F-001", "A-1", "A Bridge Builder", "March 4, 2010", "article",
+             ["source=Riverside Ledger", "title=A Bridge Builder's Quiet Revolution", "date=2010-03-04",
+              "author=Dana Example"]),
+            ("F-002", "A-2", "Spans That Sing", "June 1, 2012", "article",
+             ["source=Riverside Ledger", "title=Spans That Sing", "date=2012-06-01"]),
+            ("F-005", "B-1", "Our website reaches", "users a year", "outlet",
+             ["source=Riverside Ledger", "measure=unique-visitors", "source-kind=publisher", "relation=outlet"]),
+            ("F-006", "B-2", "Total Visits", "September 2016", "outlet",
+             ["source=Riverside Ledger", "measure=visits", "period=2016-09", "source-kind=analytics",
+              "relation=independent"])):
+        add(m8, ex, a, b, fid, slot, sets)
+    rc8, st8 = kro(m8, "petition", "status", "published-material")
+    ok("k439g sample: sample 08's items read as told - no passage banked for F-001 / F-002, no medium / printed-as, "
+       "F-002 dated after the received day, the analytics figure with no provider, an outlet whose figures are all "
+       "its own; the exit code stays 0",
+       rc8 == 0 and "F-001 (A-1): nothing is banked in «The passage on the person» for it (--slot "
+       "published-material/passage --for F-001)" in st8 and "F-002 (A-2): nothing is banked in «The passage on the "
+       "person»" in st8 and "F-001 (A-1): no medium / printed-as banked" in st8
+       and "F-002 (A-2): dated 2012-06-01 - after 2012-01-01" in st8
+       and "F-006 (Riverside Ledger): an independent figure with no provider banked" in st8
+       and "Riverside Ledger: its figures are its own (F-005, F-006) - no other outlet's figure is banked beside them"
+       in st8 and "an old --side" not in st8, st8[-2500:])
+
+    # ---- the new attributes: postures, a passage, another outlet's figure, a statement of whom an outlet is for
+    mn = matter("new")
+    for fid, ex, a, b, slot, sets, for_ in (
+            ("F-001", "A-1", "A Bridge Builder", "March 4, 2010", "article",
+             ["source=Riverside Ledger", "title=A Bridge Builder's Quiet Revolution", "date=2010-03-04",
+              "author=Dana Example", "medium=print", "printed-as=nothing-printed"], None),
+            ("F-002", "A-2", "Spans That Sing", "behind it.", "article",
+             ["source=Riverside Ledger", "title=Spans That Sing", "date=2012-06-01", "medium=online",
+              "printed-as=nothing-printed"], None),
+            ("F-003", "A-3", "Valley Courier", "March 6, 2010", "article",
+             ["source=Valley Courier", "title=A Bridge Builder's Quiet Revolution", "date=2010-03-06",
+              "medium=print", "printed-as=wire-copy"], None),
+            ("F-004", "A-5", "Lattice day", "May 5, 2011", "article",
+             ["source=Sample Channel", "title=Lattice day", "date=2011-05-05", "author=Sample Channel staff",
+              "medium=social-post", "printed-as=nothing-printed"], None),
+            ("F-005", "B-1", "Our website reaches", "users a year", "outlet",
+             ["source=Riverside Ledger", "measure=unique-visitors", "source-kind=publisher", "relation=outlet",
+              "counts=whole-site"], None),
+            ("F-006", "B-3", "The Daily Other", "Sample Audit Bureau.", "outlet",
+             ["source=Riverside Ledger", "measure=circulation", "period=2010", "source-kind=audit",
+              "relation=independent", "counts=this-edition", "provider=Sample Audit Bureau",
+              "peer=The Daily Other"], None),
+            ("F-007", "B-4", "About the Valley", "of the valley.", "outlet",
+             ["source=Valley Courier", "measure=intended-audience", "source-kind=publisher", "relation=outlet",
+              "counts=this-edition"], None),
+            ("F-008", "B-5", "Sample Channel has", "Sample Metrics.", "outlet",
+             ["source=Sample Channel", "measure=followers", "period=2011", "source-kind=analytics",
+              "relation=independent", "counts=this-edition", "provider=Sample Metrics"], None),
+            ("F-009", "A-1", "Engineer Alex Sample", "a third.", "passage", ["subject=person", "work=lattice method"],
+             "F-001"),
+            ("F-010", "A-2", "A feature on", "behind it.", "passage", ["subject=broader-topic", "work=steel"],
+             "F-002")):
+        add(mn, ex, a, b, fid, slot, sets, for_)
+    rcn, stn = kro(mn, "petition", "status", "published-material")
+    ok("k439g medium: each figure's measure beside the medium of its outlet's items - unique visitors not of the "
+       "print item F-001, another outlet's circulation not of the online F-002, followers of the social post fit",
+       "F-005 (Riverside Ledger): unique-visitors - a measure of online or social-post items, not of F-001 (print)"
+       in stn and "F-006 (Riverside Ledger, the figure of «The Daily Other»): circulation - a measure of print or book "
+       "items, not of F-002 (online)" in stn and "F-008 (Sample Channel): followers - a measure" not in stn, stn[-3000:])
+    ok("k439g peer: another outlet's figure is named by its outlet and held to the items' dates apart from the "
+       "outlet's own; an outlet with a peer figure is not «all its own»; one-measure reads across both",
+       "Riverside Ledger: no figure of «The Daily Other» covers 2012-06-01 (F-002) - its figures are for 2010 (F-006)"
+       in stn and "Riverside Ledger: its figures are its own" not in stn
+       and "its figures count circulation (F-006), unique-visitors (F-005) - different measures" in stn, stn[-3000:])
+    want = ["F-003 (A-3): printed-as «wire-copy» - the same text from a wire service",
+            "F-004 (A-5): medium «social-post» - a post on a social media account",
+            "F-010 (A-2): subject «broader-topic» - a broader topic",
+            "F-010 (A-2): the work «steel» is not in its slice",
+            "F-005 (Riverside Ledger): counts «whole-site» - the figure counts more than the edition",
+            "F-008 (Sample Channel): measure «followers» - a count of the accounts that follow",
+            "F-003 (A-3): nothing is banked in «The passage on the person»"]
+    never = ["F-001 (A-1): nothing is banked in «The passage on the person»", "F-001 (A-1): printed-as"]
+    ok("k439g postures: what the item prints, what the passage discusses, what a figure counts and followers are "
+       "named as banked; the passage's work not in its slice rests on the person's word; a passage holds its item",
+       all(w in stn for w in want) and not any(w in stn for w in never),
+       ([w for w in want if w not in stn], [w for w in never if w in stn]))
+    ok("k439g statement: an outlet holding only a statement of whom it is for is named - no count banked; an "
+       "independent figure with its provider is not named for one",
+       "Valley Courier: only a statement of whom it is for (F-007) - no count of its readers, viewers or circulation "
+       "is banked" in stn and "F-008 (Sample Channel): an independent figure with no provider" not in stn
+       and "F-006 (Riverside Ledger, the figure of «The Daily Other»): an independent figure with no provider" not in
+       stn and rcn == 0, stn[-3000:])
+
+    # ---- the old shape: K376's --side item|context facts are told how to bank what they lack
+    ml = matter("legacy")
+    kro(ml, "facts", "add", "--exhibit", "A-1", "--from", "A Bridge Builder", "--to", "March 4, 2010", "--side", "item",
+        "--criterion", "published-material", "--source", "Riverside Ledger", "--title",
+        "A Bridge Builder's Quiet Revolution", "--date", "2010-03-04", "--author", "Dana Example", "--apply")
+    kro(ml, "facts", "add", "--exhibit", "B-2", "--from", "Total Visits", "--to", "September 2016", "--side", "context",
+        "--source", "Riverside Ledger", "--measure", "visits", "--period", "2016-09", "--source-kind", "analytics",
+        "--relation", "independent", "--apply")
+    rcl, stl = kro(ml, "petition", "status", "published-material")
+    ok("k439g legacy: an old --side item / --side context fact keeps its slot and is told what it lacks and where it "
+       "is banked whole (--slot)",
+       rcl == 0 and "F-001 (A-1): no medium / printed-as banked - bank each from its copy, or record why the copy prints "
+       "none (an old --side item fact: --slot published-material/article banks every value)" in stl
+       and "F-002 (Riverside Ledger): no counts banked - bank each from its copy, or record why the copy prints none "
+       "(an old --side context fact: --slot published-material/outlet banks every value)" in stl, stl[-1800:])
+
+    # ---- the client's documents: kit revision 12, the comparison figures, the article copy named once
+    mk = matter("kit")
+    rq = kro(mk, "requests", "make", "--category", "eb1a")
+    kq = kro(mk, "questionnaire", "make", "--category", "eb1a")
+    rtxt = io.open(os.path.join(mk, "client", "REQUESTS.md"), encoding="utf-8").read() if rq[0] == 0 else ""
+    qtxt = io.open(os.path.join(mk, "client", "QUESTIONNAIRE.md"), encoding="utf-8").read() if kq[0] == 0 else ""
+    blk = rtxt[rtxt.find("### crit-published-material-article"):]
+    blk = blk[:blk.find("[end crit-published-material-article]")]
+    kit = Q.load_kit()
+    old_q = ("For each article, book, broadcast or online piece about you and your work: the outlet, the title, the "
+             "date, the author, and a copy or its web address.")
+    new_q = S.anchor_of(S.slots_of(eb, "published-material"))["question"]
+    with io.open(os.path.join(mk, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(qtxt.replace(new_q, old_q))
+    rc_old, out_old = kro(mk, "questionnaire")
+    with io.open(os.path.join(mk, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(qtxt)
+    rc_new, out_new = kro(mk, "questionnaire")
+    ok("k439g kit: revision 12 names «The same figures for other outlets» for each outlet (its Russian words too); the "
+       "request line names the article's copy once; a questionnaire holding the old question reads as a current one",
+       kit["revision"] >= 12 and "for each outlet: The same figures for other outlets" in blk
+       and blk.count("A copy of the article") == 1 and "for each article:" not in blk
+       and "audience-comparison" in kit["client_text"]["ru"]["documents"] and new_q in qtxt and old_q not in qtxt
+       and rc_old == rc_new and "crit-published-material" not in out_old, (blk, rc_old, rc_new, out_old[-600:]))
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -45044,6 +45292,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439e_membership(tmp)
         suite_k439e2_membership_checks(tmp)
         suite_k439e3_membership_protocol(tmp)
+        suite_k439g_published_material(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

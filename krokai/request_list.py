@@ -212,7 +212,9 @@ def _named_docs(kit, anchor, slots):
             continue
         b = next((a for a in anchor.get("attrs") or () if a.get("id") == o.get("per")), None)
         per = (b.get("noun") or b["id"]) if b else anchor["id"]
-        out += [one(x, per) for x in o["proof"]]
+        # K439g: a published item's passage is shown by the item's own copy - a document the anchor names already is
+        # not named again «for each <anchor>»
+        out += [one(x, per) for x in o["proof"] if x not in (anchor.get("proof") or ())]
     return out
 
 

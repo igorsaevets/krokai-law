@@ -1447,6 +1447,23 @@ EB-1A only, the guide's note on a past membership: the copy of 2 USCIS-PM M.4 re
 mistakes as questions and its stop rule. The block prints after the slots, so every slot's ready command keeps its
 place in the first 2 000 characters. Step 8 of every protocol names `check --pm-history`.
 
+**Published material per item, passage and outlet (K439g).** EB-1A's and O-1A's published material holds three slots
+in one shape. The anchor `article` adds `medium` (vocabulary `published-media`: print, online, broadcast, book,
+social-post, other) and `printed-as` (`published-labels`: what the item prints about how it was made - nothing, a
+sponsored or paid piece, a press release, a contributor's or user's piece, the person's own, an interview, a wire
+copy), and checks `before-filing` and `rests-on-letter`. A new companion `passage` (`per: anchor`, `--for F-n`) holds
+the passage that discusses the person: `subject` (`published-subjects`) and `work`, the work it names, looked for in
+its slice - an item with no passage is named. The outlet adds `counts` (`figure-scopes`: the edition, site or program
+a figure counts), `provider` (who measured it) and `peer` (another outlet whose figure is banked in this outlet's
+dossier): a peer's figures are held to the items' dates apart from the outlet's own, and an outlet whose figures are
+all its own, one holding only a statement of whom it is for, and an independent figure with no provider are named.
+The check `fits-medium` sets each figure's measure beside the medium of the items it serves (`MEDIA_OF`: circulation
+and copies - print or a book; visits, unique visitors and page views - online or a post; followers - a post; viewers -
+broadcast, online or a post). `VOCAB_READ` names what a person must read (a paid piece, a press release, a brief
+mention, a whole-site figure, followers). An old `--side item|context` fact is told what it lacks and that `--slot`
+banks every value. The client's question lists every piece and asks how each came about; the request list names
+`audience-comparison` (kit revision 12) and the article's copy once.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

@@ -64,6 +64,25 @@ AWARD_RESULTS = ("won", "placed", "finalist", "nominated", "honorable-mention", 
 MEMBERSHIP_HOLDERS = ("person", "employer-or-institution", "other")
 MEMBERSHIP_RECORDS = ("admitted", "elected-or-elevated", "renewed-or-confirmed", "nominated", "invited", "applied",
                       "certified-or-licensed", "other")
+# K439g (K439f D1-D3): what a published item is and prints, what its passage on the person discusses, what a figure of
+# its outlet counts - postures a person picks from the copy, never a finding. Re-opened by K439f: the Policy Manual's
+# marketing / paid-for sentence and its four considerations (6 USCIS-PM F.2, 9 of 9 found), 2 USCIS-PM M.4's «brief
+# citation or passing reference», AAO OCT062026_01B2203 (an item marked «Advertisement»; online -> the website, print ->
+# the printed publication), FEB112026_04B2203 (a press release), MAR262026_02B2203 / MAR312026_01B2203 (no role named,
+# the business, briefly quoted). Sample 08 (K439d2): items sliced headline to date read complete.
+PUBLISHED_MEDIA = ("print", "online", "broadcast", "book", "social-post", "other")
+PUBLISHED_LABELS = ("nothing-printed", "sponsored-or-paid", "press-release", "contributor-or-user", "by-the-person",
+                    "interview", "wire-copy", "other")
+PUBLISHED_SUBJECTS = ("person", "person-and-others", "broader-topic", "team-names-person", "team-only", "brief-mention",
+                      "employer-or-product", "other")
+FIGURE_SCOPES = ("this-edition", "whole-site", "all-editions", "parent-brand", "other")
+# K439g (K439f D4): the media a measure counts - a measure missing here (readers, subscribers, intended-audience) fits
+# any medium, and an item of medium «other» or none is set beside nothing. K439f's examples (circulation for an online
+# item, visits for a print one, followers for anything but a post) read as «the medium the measure belongs to»
+MEDIA_OF = {"circulation": ("print", "book"), "copies": ("print", "book"),
+            "visits": ("online", "social-post"), "unique-visitors": ("online", "social-post"),
+            "page-views": ("online", "social-post"), "viewers": ("broadcast", "online", "social-post"),
+            "followers": ("social-post",)}
 NO_FIGURE = ("intended-audience",)            # a statement about whom the outlet is for: no count, no period to cover
 ITEM_FLAGS = ("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
@@ -264,7 +283,9 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           # K377: what a document about a contribution IS - a kind of document, never how much it weighs
           "significance-kinds": ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other"),
           "award-recipients": AWARD_RECIPIENTS, "award-results": AWARD_RESULTS,
-          "membership-holders": MEMBERSHIP_HOLDERS, "membership-records": MEMBERSHIP_RECORDS}
+          "membership-holders": MEMBERSHIP_HOLDERS, "membership-records": MEMBERSHIP_RECORDS,
+          "published-media": PUBLISHED_MEDIA, "published-labels": PUBLISHED_LABELS,
+          "published-subjects": PUBLISHED_SUBJECTS, "figure-scopes": FIGURE_SCOPES}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
 # K439c2 (K439b D5 a-b): a banked value that a person must read before filing - one 🟡 line each, never the exit code.
 # Re-opened by K439b: the Policy Manual's team-award sentence and «as opposed to the employer's receipt» (6 USCIS-PM
@@ -282,7 +303,33 @@ VOCAB_READ = {
     "membership-records": {v: "not an admission - whether the person is a member at that level is the attorney's "
                               "reading" for v in ("nominated", "invited", "applied", "certified-or-licensed")},
     "membership-holders": {"employer-or-institution": "held in the name of an employer or an institution - whether the "
-                                                      "person is a member at that level is the attorney's reading"}}
+                                                      "person is a member at that level is the attorney's reading"},
+    # K439g (K439f D1): what the item prints about how it was made - never «nothing-printed» (silence is no «not paid»)
+    "published-media": {"social-post": "a post on a social media account - what it is under the criterion's words is "
+                                       "the attorney's reading"},
+    "published-labels": {
+        "sponsored-or-paid": "the item prints that it was sponsored or paid for - whether paid content counts is the "
+                             "attorney's reading",
+        "press-release": "a press release - who wrote and sent it, and whether it counts, is the attorney's reading",
+        "contributor-or-user": "written by a contributor or a user of the outlet, not its staff - the attorney's reading",
+        "by-the-person": "written by the person - whether a piece by the person counts here is the attorney's reading",
+        "wire-copy": "the same text from a wire service or another outlet - which copies are one item is the attorney's "
+                     "reading",
+        "other": "another label the item prints - the attorney reads it"},
+    # K439g (K439f D2): a passage that does not discuss the person or the person's work
+    "published-subjects": {
+        "broader-topic": "a broader topic - how far the passage discusses the person is the attorney's reading",
+        "team-only": "names a team, not the person - whether the person is discussed is the attorney's reading",
+        "brief-mention": "a brief mention or citation of the person - the attorney's reading",
+        "employer-or-product": "on the employer, a company or a product - whether the person is discussed is the "
+                               "attorney's reading",
+        "other": "another subject - the attorney reads the passage"},
+    # K439g (K439f D3): a figure of more than the edition, site or program the item ran in
+    "figure-scopes": {v: "the figure counts more than the edition, site or program the item ran in - which figure is "
+                         "the item's is the attorney's reading" for v in FIGURE_SCOPES if v != "this-edition"},
+    # K439g (K439f D4; AAO APR162026_03B2203: followers on Instagram offered as the audience)
+    "measures": {"followers": "a count of the accounts that follow - not of those who read, watched or bought the item; "
+                              "what the figure shows is the attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -295,7 +342,10 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # K439e2 (K439d D5 d-e): a companion bound by fact set beside its anchor - the rules' period against the
           # membership's admission day (bylaws amended after the person was admitted read clean before), and the rules'
           # level beside the membership's (the Member level's rules filed for a Fellow); each a 🟡 line, never a verdict
-          "in-force", "same-level")
+          "in-force", "same-level",
+          # K439g (K439f D4): a companion keyed by name set beside its anchors - each figure's measure against the
+          # medium of the items it serves (MEDIA_OF); a 🟡 line naming the figure and the items, never a verdict
+          "fits-medium")
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
 # eligibility at the time of filing, (b)(12) evidence in a response to a request for evidence must establish eligibility
 # at the time the benefit request was filed - so the petition's own received day is the one, never a response's.
@@ -659,7 +709,11 @@ def placements(e, cat):
 
 
 def _fact(fid, e, attrs):
+    # K439g: «old» - an entry placed through its «Side» line (K376's `--side item|context`), which holds none of the
+    # attributes added since; `_look` says how to bank them
+    old = "" if (e.get("slot") or "").strip() else (e.get("side") or "").strip().lower()
     return {"id": fid, "exhibit": e.get("exhibit") or "?", "sha256": e.get("sha256") or "", "slice": e.get("slice") or "",
+            "old": old if old in SIDES else "",
             "values": {a["id"]: (e.get(_key(a["id"])) or "").strip() for a in attrs},
             "for": ["F-%03d" % int(x[2:]) for x in re.split(r"[,;\s]+", e.get("for") or "")
                     if re.match(r"^[Ff]-\d{1,4}$", x)]}
@@ -778,6 +832,12 @@ def _slot_problems(s, n, anc):
                                             and anc and any(a.get("id") == "level" and a.get("type") == "text"
                                                             for a in anc["attrs"])):
         out.append("check same-level sets a text level here beside the anchor's level - a companion with per: anchor")
+    if "fits-medium" in n["checks"] and not (n["kind"] == "companion" and n.get("per") not in (None, "anchor")
+                                             and (ids.get("measure") or {}).get("vocab") == "measures"
+                                             and anc and any(a.get("id") == "medium" and a.get("vocab") ==
+                                                             "published-media" for a in anc["attrs"])):
+        out.append("check fits-medium sets a measure here (vocab measures) beside the anchor's medium (vocab "
+                   "published-media) - a companion keyed by name")
     # K439c6: the intake kit's revision that added an anchor's question - an older questionnaire or request list lacks
     # its block because krokai asked it later (a 🟡 line, `make --update` adds it), never a block a person deleted
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
@@ -847,13 +907,16 @@ def _translated(d, maps):
     return None
 
 
-def _look(d, attrs, where, named, maps, need=True):
+def _look(d, attrs, where, named, maps, need=True, fix=None):
     """The named lines of one fact: needed values not banked, values not in the slice, a language with no
-    translation recorded. K439e: `need=False` - a part of a «parts» companion, its needed values read per anchor."""
+    translation recorded. K439e: `need=False` - a part of a «parts» companion, its needed values read per anchor.
+    K439g: `fix` - the «<criterion>/<slot>» an old `--side item|context` fact is banked again in (its flags hold none
+    of the attributes added since K376: principle 4, an old bank keeps working and is told what it lacks)."""
     miss = [a["id"] for a in attrs if a.get("need") and not d["values"].get(a["id"])] if need else []
     if miss:
-        named.append("%s (%s): no %s banked - bank each from its copy, or record why the copy prints none"
-                     % (d["id"], where, " / ".join(miss)))
+        named.append("%s (%s): no %s banked - bank each from its copy, or record why the copy prints none%s"
+                     % (d["id"], where, " / ".join(miss), (" (an old --side %s fact: --slot %s banks every value)"
+                                                           % (d["old"], fix)) if d.get("old") and fix else ""))
     for a in attrs:
         v = d["values"].get(a["id"])
         if v and find(a, v, d["slice"])[0] is False:
@@ -918,7 +981,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None):
     named = rep["named"]
     anchors = rep["anchors"] = held[anc["id"]]
     for d in anchors:
-        _look(d, anc["attrs"], d["exhibit"], named, maps)
+        _look(d, anc["attrs"], d["exhibit"], named, maps, fix="%s/%s" % (crit_id, anc["id"]))
         _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
     for s in slots:
@@ -1001,37 +1064,74 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
     anchors = rep["anchors"]
     noun = b.get("noun") or b["id"]
     keys = sorted({_fold(i["values"].get(b["id"])) for i in anchors if i["values"].get(b["id"])})
+    # K439g (K439f D3): a slot that declares «peer» holds other outlets' figures in an outlet's dossier (its own: no
+    # peer) - each peer's figures are held to the items' dates apart from the outlet's own, and named by their outlet;
+    # «provider» - who measured an independent figure. A slot without them (scholarly articles' audience) reads as before
+    peers = any(a["id"] == "peer" for a in s["attrs"])
+    provs = any(a["id"] == "provider" for a in s["attrs"])
+    peer_of = (lambda c: (c["values"].get("peer") or "") if peers else "")     # noqa: E731
     for k in keys:
         its = [i for i in anchors if _fold(i["values"].get(b["id"])) == k]
         cs = [c for c in facts if _fold(c["values"].get(b["id"])) == k]
         label = its[0]["values"][b["id"]]
         info["groups"].append({"key": k, "label": label, "anchors": its, "facts": cs})
         for c in cs:
-            _look(c, [a for a in attrs if a is not b], label, named, maps)
+            where = "%s, the figure of «%s»" % (label, peer_of(c)) if peer_of(c) else label
+            _look(c, [a for a in attrs if a is not b], where, named, maps, fix="%s/%s" % (crit_id, s["id"]))
             if "covers" in s["checks"] and c["values"].get("measure") not in NO_FIGURE and not c["values"].get("period"):
-                named.append("%s (%s): the period the figure is for is not stated (--set \"period=…\")" % (c["id"], label))
+                named.append("%s (%s): the period the figure is for is not stated (--set \"period=…\")" % (c["id"], where))
             rel = c["values"].get("relation")
             if "independent" in s["checks"] and rel and rel != "independent":
-                named.append("%s (%s): %s - not an independent measure" % (c["id"], label, _says(rel, noun)))
+                named.append("%s (%s): %s - not an independent measure" % (c["id"], where, _says(rel, noun)))
+            if provs and rel == "independent" and not c["values"].get("provider"):
+                named.append("%s (%s): an independent figure with no provider banked - who measured it is not stated "
+                             "(--set \"provider=<as printed>\")" % (c["id"], where))
         if not cs:
             named.append("%s: nothing is banked in «%s» for its %d %s(s) - the companion slot is empty"
                          % (label, s["label"], len(its), anc["id"]))
             rep["questions"].append(_ask(s, its, anc))
             continue
         figs = [c for c in cs if c["values"].get("measure") not in NO_FIGURE]
+        own = [c for c in figs if not peer_of(c)]
+        if peers:
+            if not figs:
+                named.append("%s: only a statement of whom it is for (%s) - no count of its readers, viewers or "
+                             "circulation is banked" % (label, ", ".join(c["id"] for c in cs)))
+            elif not own:
+                named.append("%s: its figures are other outlets' (%s) - none of its own is banked"
+                             % (label, ", ".join(c["id"] for c in figs)))
+            elif len(own) == len(figs):
+                named.append("%s: its figures are its own (%s) - no other outlet's figure is banked beside them "
+                             "(--set \"peer=<the other outlet>\")" % (label, ", ".join(c["id"] for c in own)))
         if "one-measure" in s["checks"]:
             ms = sorted({c["values"]["measure"] for c in figs if c["values"].get("measure")})
             if len(ms) > 1:
                 named.append("%s: its figures count %s - different measures, never one count" % (label, ", ".join(
                     "%s (%s)" % (m, ", ".join(c["id"] for c in figs if c["values"].get("measure") == m)) for m in ms)))
         if "covers" in s["checks"]:
-            dated = [(c, span(c["values"].get("period"))) for c in figs if span(c["values"].get("period"))]
-            for it in its:
-                d = _one(it["values"].get("date"))
-                if d and dated and not any(sp[0] <= d[0] and d[1] <= sp[1] for _c, sp in dated):
+            for p in [""] + sorted({peer_of(c) for c in figs} - {""}):
+                dated = [(c, span(c["values"].get("period"))) for c in figs
+                         if peer_of(c) == p and span(c["values"].get("period"))]
+                for it in its:
+                    d = _one(it["values"].get("date"))
+                    if not (d and dated and not any(sp[0] <= d[0] and d[1] <= sp[1] for _c, sp in dated)):
+                        continue
+                    were = ", ".join("%s (%s)" % (c["values"]["period"], c["id"]) for c, _sp in dated)
                     named.append("%s: no figure's period covers %s (%s) - the figures are for %s" % (
-                        label, it["values"]["date"], it["id"], ", ".join("%s (%s)" % (c["values"]["period"], c["id"])
-                                                                         for c, _sp in dated)))
+                        label, it["values"]["date"], it["id"], were) if not p else
+                        "%s: no figure of «%s» covers %s (%s) - its figures are for %s" % (
+                            label, p, it["values"]["date"], it["id"], were))
+        if "fits-medium" in s["checks"]:      # K439g (K439f D4): each figure's measure beside the items' medium
+            for c in figs:
+                fit = MEDIA_OF.get(c["values"].get("measure"))
+                off = [it for it in its if fit and it["values"].get("medium") not in (None, "", "other")
+                       and it["values"]["medium"] not in fit]
+                if off:
+                    named.append("%s (%s): %s - a measure of %s items, not of %s; which figure is each item's is the "
+                                 "attorney's reading" % (c["id"], "%s, the figure of «%s»" % (label, peer_of(c)) if
+                                                         peer_of(c) else label, c["values"]["measure"],
+                                                         " or ".join(fit), ", ".join("%s (%s)" % (
+                                                             it["id"], it["values"]["medium"]) for it in off)))
     import difflib
     names = {_fold(i["values"].get(b["id"])): i["values"].get(b["id"]) for i in anchors if i["values"].get(b["id"])}
     for k in sorted({_fold(c["values"].get(b["id"])) for c in facts} - set(names)):

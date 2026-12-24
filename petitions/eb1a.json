@@ -785,9 +785,25 @@
        "need": true
       },
       {
+       "id": "medium",
+       "type": "vocab",
+       "vocab": "published-media",
+       "need": true
+      },
+      {
+       "id": "printed-as",
+       "type": "vocab",
+       "vocab": "published-labels",
+       "need": true
+      },
+      {
        "id": "language",
        "type": "lang"
       }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent captures each copy",
@@ -801,7 +817,42 @@
        "the attorney"
       ]
      ],
-     "question": "For each article, book, broadcast or online piece about you and your work: the outlet, the title, the date, the author, and a copy or its web address."
+     "question": "List every article, interview, broadcast, podcast, book or web page where you or your work appeared - by others or by you, press releases, paid pieces, repeats of one story. For each: the outlet and its edition or website, title, date, author as printed, a copy or web address, and how it came about (a reporter came to you, an interview, you or your employer sent or paid for it, or unknown)."
+    },
+    {
+     "id": "passage",
+     "kind": "companion",
+     "label": "The passage on the person",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "subject",
+       "type": "vocab",
+       "vocab": "published-subjects",
+       "need": true
+      },
+      {
+       "id": "work",
+       "type": "text",
+       "need": true
+      }
+     ],
+     "checks": [
+      "rests-on-letter"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent, from the item's own text",
+     "fact": "the passage of the item that discusses the person or the person's work - its own words, never the headline or the byline",
+     "proof": [
+      "article-copy"
+     ],
+     "decides": [
+      [
+       "whether the passage discusses the person's work in the field the petition claims",
+       "the attorney"
+      ]
+     ],
+     "question": "For {title}: where in it are you or your work discussed - its page and its first words?"
     },
     {
      "id": "outlet",
@@ -832,18 +883,34 @@
        "type": "vocab",
        "vocab": "relations",
        "need": true
+      },
+      {
+       "id": "counts",
+       "type": "vocab",
+       "vocab": "figure-scopes",
+       "need": true
+      },
+      {
+       "id": "provider",
+       "type": "text"
+      },
+      {
+       "id": "peer",
+       "type": "text"
       }
      ],
      "checks": [
       "covers",
       "one-measure",
-      "independent"
+      "independent",
+      "fits-medium"
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from sources other than the outlet itself where they exist",
-     "fact": "who the outlet is for, or how many read, watch or buy it - by a stated measure, for a stated period, from a named source",
+     "fact": "who the outlet is for, or how many read, watch or buy it - by a stated measure, for a stated edition and period, from a named source; or another outlet's figure set beside it",
      "proof": [
-      "audience-record"
+      "audience-record",
+      "audience-comparison"
      ],
      "decides": [
       [
@@ -851,7 +918,7 @@
        "the attorney"
       ]
      ],
-     "question": "For {source}: any figure of its readers, visitors, viewers or circulation - who measured it, by which measure, and for which period (its items are dated {dates})?"
+     "question": "For {source}: do you know of any record of its readers, viewers or circulation that the outlet did not publish itself - an audit, a ranking, a government register? Name it; the team finds the figures (its items are dated {dates})."
     }
    ]
   },
