@@ -2642,8 +2642,9 @@ def build_parser():
                                                        "command")
     q.add_argument("--set", action="append", metavar="KEY=VALUE", help="--slot: one value of the slot, as the copy "
                                                                        "prints it (repeat it: --set \"date=2019-05-02\")")
-    q.add_argument("--for", dest="for_", metavar="F-N", help="--slot of a companion bound by fact: the anchor fact(s) "
-                                                             "it serves (F-007, a comma list)")
+    q.add_argument("--for", dest="for_", metavar="F-N", action="append",   # K439c2: repeatable, never last-one-wins
+                   help="--slot of a companion bound by fact: the anchor fact(s) it serves (F-007, a comma list; "
+                        "repeat it for more)")
     q.add_argument("--category", metavar="ID", help="--slot: the petition category when the matter has no petition "
                                                     "workspace (`krokai petition init <category>`)")
     # K391c: a client data card field's value - a span INSIDE the slice, located by its own anchors, never typed

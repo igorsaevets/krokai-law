@@ -62,12 +62,29 @@
       {
        "id": "grantor",
        "type": "text",
-       "need": true,
-       "noun": "grantor"
+       "noun": "grantor",
+       "need": true
       },
       {
        "id": "date",
        "type": "date",
+       "need": true
+      },
+      {
+       "id": "basis",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "recipient",
+       "type": "vocab",
+       "vocab": "award-recipients",
+       "need": true
+      },
+      {
+       "id": "result",
+       "type": "vocab",
+       "vocab": "award-results",
        "need": true
       },
       {
@@ -77,26 +94,26 @@
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent finds the document that names the person",
-     "fact": "the document that shows the person received the prize or award - a certificate, a letter or an announcement that names the person, with the award's name and date",
+     "fact": "the document that shows the person received the prize or award - a certificate, a letter or an announcement that names the person, with the award's name, who gave it, the date and what it was given for (for a team award, the list of the team's members)",
      "proof": [
       "award-record"
      ],
      "decides": [
       [
-       "the person received it for excellence in the field, and not the employer",
+       "the person is one of the award's recipients, a team award included, and not the employer",
        "the attorney"
       ],
       [
-       "how far the award is known in the field",
+       "what the award was given for, and how far it is known in the field",
        "the attorney"
       ]
      ],
-     "question": "For each prize or award you received: its name, who gave it, the date, what it was given for, and the certificate, letter or announcement that names you."
+     "question": "Every prize, medal, honor or competition result that names you (school and work too): its name, who gave it, the date, what it was for, how you are named (alone, with others, in a team list - or only your team, employer or product), what you got (won, placed, finalist, nominated, a fellowship, a grant), any prize money, the whole document, and that year's rules or winners list if you have them."
     },
     {
      "id": "grantor",
      "kind": "companion",
-     "label": "How the award is given",
+     "label": "Who gives the award",
      "per": "grantor",
      "attrs": [
       {
@@ -105,18 +122,107 @@
       }
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
-     "gatherer": "the agent, from the grantor's own pages and from other sources",
-     "fact": "what the grantor or another source says about the award - its rules, who may compete, how winners are chosen, how many receive it",
-     "proof": [
-      "award-rules"
-     ],
+     "gatherer": "the agent, from the grantor's own pages and other sources - about the grantor itself; each award's rules, entrants and winners go to «selection», per award",
+     "fact": "what the grantor is - the institution, association or company that gives the award, as its own pages or another source describe it",
      "decides": [
       [
-       "what the award's rules, field of competitors and number of winners show",
+       "who the grantor is in the field",
        "the attorney"
       ]
      ],
-     "question": "For {grantor}: the award's rules or call for entries, who could compete, how many received it, and where the results were announced (your awards from it are dated {dates})?"
+     "question": "For {grantor}: what it is (an institution, an association, a company) and where it describes itself (your awards from it are dated {dates})."
+    },
+    {
+     "id": "selection",
+     "kind": "companion",
+     "label": "How this award was given that year",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "criteria",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "open-to",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "entrants",
+       "type": "text"
+      },
+      {
+       "id": "winners",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "judges",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent or the team, from that year's call, rules and list of winners - the grantor's pages, an archived copy for an earlier year",
+     "fact": "what that year's call, rules or list of winners print about the award - how winners were chosen, who could compete and from where, how many entered and how many won, who judged (counts as printed, never estimated)",
+     "proof": [
+      "award-rules",
+      "award-results"
+     ],
+     "decides": [
+      [
+       "what the criteria, the field of competitors and the number of winners show about the award",
+       "the attorney"
+      ]
+     ],
+     "question": "For {name} ({date}): that year's call for entries, rules or list of winners, if you have them - do not guess numbers."
+    },
+    {
+     "id": "recognition",
+     "kind": "companion",
+     "label": "The award as others see it",
+     "per": "anchor",
+     "checks": [
+      "independent"
+     ],
+     "attrs": [
+      {
+       "id": "source",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent, from sources other than the grantor and the petitioner - the field's press, other organizations, lists of awards in the field",
+     "fact": "what a source outside the grantor writes about the award itself - an article, a listing or a page, with its source and date",
+     "proof": [
+      "award-coverage"
+     ],
+     "decides": [
+      [
+       "how far the award is known in the field, beyond its grantor",
+       "the attorney"
+      ]
+     ],
+     "question": "For {name}: any article, listing or page outside {grantor} that writes about this award, if you know of one."
     }
    ]
   },

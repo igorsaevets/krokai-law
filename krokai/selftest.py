@@ -43095,6 +43095,162 @@ def suite_k382e2_archives(tmp):
     chk("k382e2 zip: only members of the file's own size are read", bounded)
 
 
+def suite_k439c2_awards_slots(tmp):
+    """K439c2 (2026-12-24, design K439b D1-D7, engine facts K439c M1/M2/M9): EB-1A's prizes or awards per award. The
+    award's record holds what was given for what, to whom and as what result; that year's call, rules and winners are
+    the AWARD's (`selection`, by --for), never the grantor's; coverage by others is `recognition`, checked for
+    independence by fact (the check ran by name only); --for repeats; reading lines, never the exit code."""
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k439c2", "m")
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    eb, kit = P.load("eb1a"), Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    sl = {s["id"]: s for s in S.slots_of(eb, "awards")}
+    ok("k439c2 data: awards holds the award, its grantor (the issuer, no rules document), that year's «selection» and "
+       "«recognition» by fact (independent checked); the kit's two new documents since revision 9",
+       sorted(sl) == ["award", "grantor", "recognition", "selection"] and not S.data_problems(eb)
+       and [a["id"] for a in sl["award"]["attrs"]] == ["name", "grantor", "date", "basis", "recipient", "result",
+                                                       "language"]
+       and sl["selection"]["per"] == sl["recognition"]["per"] == "anchor" and "proof" not in sl["grantor"]
+       and sl["recognition"]["checks"] == ["independent"] and kit["revision"] >= 9 and not Q.kit_problems(kit)
+       and kd["award-results"].get("since") == 9 and kd["award-coverage"].get("since") == 9,
+       (sorted(sl), kit["revision"], S.data_problems(eb)[:2]))
+    aw = next(x for x in R.lines_for(kit, eb) if x["id"] == "crit-awards-award")
+    ok("k439c2 request list: the award record, then for each award that year's rules, its winners list and coverage by "
+       "others - never «for each grantor» (the rules are the award's)",
+       len(aw["docs"]) == 4 and aw["docs"][0].startswith(kd["award-record"]["label"] + " - ")
+       and [d.split(" - ")[0] for d in aw["docs"][1:]] == ["for each award: " + kd[k]["label"] for k in (
+           "award-rules", "award-results", "award-coverage")] and not any("for each grantor" in d for d in aw["docs"]),
+       aw["docs"])
+    qs, _none = Q.criterion_items(eb)
+    q = next(x for x in qs if x["id"] == "crit-awards-award")
+    ok("k439c2 questionnaire: the award question asks for team lists, the kind of result and the year's rules or "
+       "winners, shown by the award record", all(w in q["ask"] for w in ("in a team list", "finalist", "nominated",
+                                                                         "winners list"))
+       and q.get("proof") == ["award-record"], q)
+
+    os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    texts = (
+        ("A-1 Paper award.md", "Certificate. The Best Paper Award of the Signal Society is presented to Dana Example "
+                               "for the paper on sparse filters, May 2, 2019."),
+        ("A-2 Paper rules.md", "Best Paper Award 2019: papers are judged by a jury of five on originality; open to "
+                               "members of the Signal Society; 412 papers were entered and 3 received the award."),
+        ("A-3 Prize.md", "Certificate. The Young Researcher Prize of the Signal Society is presented to Dana Example "
+                         "for work on adaptive arrays, June 3, 2021."),
+        ("A-4 Prize rules.md", "Young Researcher Prize 2021: judged by the prize committee on published work; open to "
+                               "members under 35; 40 nominees and 1 winner."),
+        ("A-5 Team.md", "The Solver Society Team Trophy is awarded to the Blue Team of Acme Labs for the fastest "
+                        "solver, July 1, 2020."),
+        ("A-6 Product.md", "The Tech Review Product of the Year goes to the Acme Solver by Acme Labs for speed, "
+                           "August 9, 2022."),
+        ("A-7 Finalist.md", "The Data League names Dana Example a finalist of the Data Cup for an entry in streaming "
+                            "analytics, March 3, 2023."),
+        ("A-8 Diploma.md", "Diplom: the Orbit Prize of the Orbit Club is given to Dana Example, 5 May 2018."),
+        ("C-1 Society news.md", "Signal Society news: the Best Paper Award and the Young Researcher Prize honor work in "
+                                "the field each year."),
+        ("C-2 Field weekly.md", "Field Weekly lists the Best Paper Award of the Signal Society among the awards of the "
+                                "field, 2020."),
+        ("G-1 Old rules.md", "Signal Society rules for all its awards: every entry is judged by members."))
+    for f, t in texts:
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t + "\n")
+    kro("petition", "init", "eb1a")
+
+    def award(ex, a, b, name, grantor, date, basis, recipient, result, *more):
+        sets = ["name=" + name, "grantor=" + grantor, "date=" + date] + (["basis=" + basis] if basis else []) + [
+            "recipient=" + recipient, "result=" + result] + list(more)
+        return kro("facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--slot", "awards/award",
+                   *[x for s in sets for x in ("--set", s)], "--apply")
+
+    def comp(ex, a, b, slot, fors, *sets):
+        return kro("facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--slot", "awards/" + slot,
+                   *[x for f in fors for x in ("--for", f)], *[x for s in sets for x in ("--set", s)], "--apply")
+    runs = [
+        award("A-1", "The Best Paper", "May 2, 2019.", "Best Paper Award", "Signal Society", "2019-05-02",
+              "for the paper on sparse filters", "person", "won"),                                         # F-001
+        comp("A-2", "papers are judged", "received the award.", "selection", ["F-1"],
+             "criteria=judged by a jury of five on originality", "open-to=open to members of the Signal Society",
+             "entrants=412 papers were entered", "winners=3 received the award"),                         # F-002
+        award("A-3", "The Young", "June 3, 2021.", "Young Researcher Prize", "Signal Society", "2021-06-03",
+              "for work on adaptive arrays", "person", "won"),                                             # F-003
+        comp("A-4", "judged by", "1 winner.", "selection", ["F-3"],
+             "criteria=judged by the prize committee on published work", "open-to=open to members under 35",
+             "entrants=40 nominees", "winners=1 winner"),                                                 # F-004
+        award("A-5", "The Solver", "July 1, 2020.", "Team Trophy", "Solver Society", "2020-07-01",
+              "for the fastest solver", "team-only", "won"),                                               # F-005
+        award("A-6", "The Tech", "August 9, 2022.", "Product of the Year", "Tech Review", "2022-08-09", "for speed",
+              "employer-or-product", "won"),                                                               # F-006
+        award("A-7", "The Data", "March 3, 2023.", "Data Cup", "Data League", "2023-03-03",
+              "for an entry in streaming analytics", "person", "finalist"),                                # F-007
+        comp("C-1", "Signal Society news", "each year.", "recognition", ["F-1", "F-3"],
+             "source=Signal Society news", "relation=grantor"),                                           # F-008
+        comp("C-2", "Field Weekly", "2020.", "recognition", ["F-1"], "source=Field Weekly", "relation=independent",
+             "date=2020"),                                                                                 # F-009
+        kro("facts", "add", "--exhibit", "G-1", "--from", "Signal Society rules", "--to", "by members.", "--slot",
+            "awards/grantor", "--set", "grantor=Signal Society", "--apply"),                              # F-010
+        award("A-8", "Diplom", "2018.", "Orbit Prize", "Orbit Club", "2018-05-05", "", "person", "won",
+              "language=ru")]                                                                              # F-011
+    rc, out = kro("petition", "status", "awards")
+    named = [x.strip()[2:].strip() for x in out.splitlines() if x.strip().startswith("🟡")]
+    ok("k439c2 banking: eleven facts banked through the slot commands, two --for flags on one coverage fact included",
+       all(r[0] == 0 for r in runs) and rc in (0, 1), [(i, r[1][-300:]) for i, r in enumerate(runs) if r[0] != 0][:2])
+    ok("k439c2 two prizes of one grantor: each holds its own year's selection (F-001 <- F-002, F-003 <- F-004) - the "
+       "rules are the award's, never one grantor dossier",
+       "F-001 ← F-002 A-2" in out and "F-003 ← F-004 A-4" in out
+       and not any(n.startswith(("F-001 (A-1): nothing is banked in «How this award", "F-003 (A-3): nothing is "
+                                 "banked in «How this award")) for n in named), out[-2500:])
+    ok("k439c2 recipient: a team award that does not list the person and an employer's product award are each named "
+       "as banked - the attorney's reading, never a verdict",
+       any(n.startswith("F-005 (A-5): recipient «team-only» - a team or group award that does not list the person")
+           for n in named)
+       and any(n.startswith("F-006 (A-6): recipient «employer-or-product» - given to an employer") for n in named)
+       and not any(n.startswith(("F-001 (A-1): recipient", "F-007 (A-7): recipient")) for n in named), named)
+    ok("k439c2 result: a finalist place is named as not a win or a place; a win is not",
+       any(n.startswith("F-007 (A-7): result «finalist» - not a win or a place") for n in named)
+       and not any(n.startswith(("F-001 (A-1): result", "F-005 (A-5): result")) for n in named), named)
+    ok("k439c2 recognition by fact: the grantor's own page is named «not an independent source» (the check ran by name "
+       "only), and the award it alone covers reads «none from an independent source» - the award with Field Weekly "
+       "does not",
+       any(n.startswith("F-008 (C-1): the grantor's statement about its own award - not an independent source")
+           for n in named)
+       and any(n.startswith("F-003 (A-3): «The award as others see it» holds F-008 for it, none from an independent")
+               for n in named)
+       and not any(n.startswith("F-001 (A-1): «The award as others see it» holds") for n in named), named)
+    ok("k439c2 --for twice: one coverage fact serves both awards it names (a second flag no longer drops the first)",
+       "F-001 ← F-008 C-1" in out and "F-003 ← F-008 C-1" in out, out[-2500:])
+    ok("k439c2 an old matter: a fact under awards/grantor still reads in its grantor's group, never stray; each award "
+       "with no year's selection is named with its command",
+       "F-010 G-1" in out and not any("F-010" in n and "not in this category's data" in n for n in named)
+       and any(n.startswith("F-005 (A-5): nothing is banked in «How this award was given that year» for it "
+                            "(--slot awards/selection --for F-005)") for n in named), named)
+    ok("k439c2 a record with no «what it was given for» is named; a certificate in Russian with no translation "
+       "recorded is named (the anchor keeps the translation check)",
+       any(n.startswith("F-011 (A-8): no basis banked") for n in named)
+       and any(n.startswith("F-011 (A-8): in «ru» - no translation of its file is recorded") for n in named), named)
+    rc2, out2 = kro("petition", "status", "membership")
+    ok("k439c2 article: an empty companion slot names «an association», never «a association» (K439c M9)",
+       "no banked membership names an association yet" in out2 and "names a association" not in out2, out2[-800:])
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -43960,6 +44116,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k396c_card_persons(tmp)
         suite_k396d_kit_dependents(tmp)
         suite_k396e_forms_per_person(tmp)
+        suite_k439c2_awards_slots(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

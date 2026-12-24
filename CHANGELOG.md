@@ -14,6 +14,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A prizes or awards are held per award.** The award's record now holds what it was given for, how it names its
+  recipient (the person alone, with others, in a team's list - or only a team, an employer or a product) and what was
+  received (won, placed, finalist, nominated, a fellowship, a grant ...). That year's call, rules and winners belong to
+  the award (`awards/selection`, bound with `--for`), never to the grantor, whose slot now holds who the grantor is;
+  coverage by others is `awards/recognition`, checked for independence (relation `grantor` is new). `petition status
+  awards` names a team award that does not list the person, an employer's or a product's award, a result that is not a
+  win or a place, coverage only from the grantor, and an award with no year's selection - lines to read, never a
+  verdict or an exit code. The questionnaire asks about team lists, nominations and finalist places; the request list
+  asks, for each award, for that year's rules, its winners list and coverage by others (kit revision 9: an older list
+  lacks those lines - `requests make --update`). Facts banked under `awards/grantor` before keep working.
+
+### Fixed
+
+- **`facts add --for` repeats.** A second `--for` silently kept only the last flag; each flag now adds its fact ids (a
+  comma list still works). A companion bound by fact now runs the slot's `independent` check, as one bound by name did.
+  An empty membership companion reads «names an association», not «names a association».
+
 - **`card --forms` knows whose form it reads; the I-765 08/21/25 is mapped.** Every filled form was read as the
   client's: a spouse's I-765 put the spouse's name and date of birth beside the client's. A map of schema 2 says who its
   «self» is (subject beneficiary | filer; each box's role self | principal | current-spouse, from a fixed table). A

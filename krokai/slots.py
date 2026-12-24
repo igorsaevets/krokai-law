@@ -45,10 +45,18 @@ from .normalize import normalise, strip_markdown
 SIDES = ("item", "context")
 MEASURES = ("visits", "unique-visitors", "page-views", "circulation", "copies", "readers", "viewers", "subscribers",
             "followers", "intended-audience")
-RELATIONS = ("independent", "outlet", "petitioner", "employer")
+# K439c2 (K439b D3): «grantor» - an award's own grantor writing about its award, never coverage by others (the
+# `independent` check names it); appended last, so the older vocabulary's order and every banked value stand
+RELATIONS = ("independent", "outlet", "petitioner", "employer", "grantor")
 SOURCE_KINDS = ("audit", "analytics", "panel", "ranking", "government", "publisher", "survey")
 RELATION_SAYS = {"outlet": "the outlet's own statement about itself", "petitioner": "the petitioner's own statement",
-                 "employer": "the employer's statement", "independent": "an independent source"}
+                 "employer": "the employer's statement", "independent": "an independent source",
+                 "grantor": "the grantor's statement about its own award"}
+# K439c2 (K439b D4): how an award names its recipient and what was received - printed postures a person picks from the
+# document, never a finding (the Policy Manual's team-award sentence turns on whether the person is a recipient)
+AWARD_RECIPIENTS = ("person", "person-and-others", "team-lists-person", "team-only", "employer-or-product")
+AWARD_RESULTS = ("won", "placed", "finalist", "nominated", "honorable-mention", "fellowship", "grant", "participation",
+                 "title", "other")
 NO_FIGURE = ("intended-audience",)            # a statement about whom the outlet is for: no count, no period to cover
 ITEM_FLAGS = ("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
@@ -247,12 +255,27 @@ def said(attr, value, sl):
 TYPES = ("text", "date", "period", "vocab", "lang")
 VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELATIONS,
           # K377: what a document about a contribution IS - a kind of document, never how much it weighs
-          "significance-kinds": ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other")}
+          "significance-kinds": ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other"),
+          "award-recipients": AWARD_RECIPIENTS, "award-results": AWARD_RESULTS}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
+# K439c2 (K439b D5 a-b): a banked value that a person must read before filing - one 🟡 line each, never the exit code.
+# Re-opened by K439b: the Policy Manual's team-award sentence and «as opposed to the employer's receipt» (6 USCIS-PM
+# F.2), a nomination offered as the award (AAO DEC102025_03B2203), venture funding offered as one (AAO MAR312026_01B2203).
+_NOT_THE_PERSON = "whether the person is one of its recipients is the attorney's reading"
+VOCAB_READ = {
+    "award-recipients": {
+        "team-only": "a team or group award that does not list the person - %s (a team's list of members, if one "
+                     "exists, is the copy to bank)" % _NOT_THE_PERSON,
+        "employer-or-product": "given to an employer, a company or a product - %s" % _NOT_THE_PERSON},
+    "award-results": {v: "not a win or a place - what the person received is the attorney's reading"
+                      for v in AWARD_RESULTS if v not in ("won", "placed")}}
 CHECKS = ("covers", "one-measure", "independent")   # + always on: the empty slot, the orphan name, the translation
 KINDS = ("anchor", "companion")
 ATTR_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
-MAX_ATTRS = 6
+# K377 §2.3 set 6 («a fact is one short slice»); K439c2: the award's record names its award, grantor, date and what it
+# was given for in one sentence, and the two postures (recipient, result) and the language are never slice-tested -
+# 7 keeps the slice short (K439b D4; field and prize money are asked in the question, never sliced)
+MAX_ATTRS = 7
 # the keys the bank writes itself: an attribute whose line name equals one would be read as it (read_bank lowercases)
 RESERVED = ("exhibit", "file", "sha256", "page", "text layer", "sliced", "side", "criterion", "slot", "for")
 # 🔴 K377 (decision §2.7; 9 of 13 K372 answers raised UPL): words that characterize evidence - the attorney's decision.
@@ -492,7 +515,10 @@ def plan(a, cat, bank):
             "\n     %-12s %s%s" % (k, at["type"] + (" (%s)" % at["vocab"] if at.get("vocab") else ""),
                                    "   needed" if at.get("need") else "") for k, at in declared.items())))
     fors = []
-    for x in re.split(r"[,;\s]+", g("for_") or ""):
+    fv = g("for_")                  # K439c2 (K439c M1): --for repeats (argparse «append»); a second flag kept only the
+    if isinstance(fv, (list, tuple)):   # last one, silently - each flag may still hold a comma list
+        fv = ",".join(x for x in fv if x)
+    for x in re.split(r"[,;\s]+", fv or ""):
         if not x:
             continue
         if not re.match(r"^[Ff]-\d{1,4}$", x):
@@ -758,6 +784,11 @@ def _look(d, attrs, where, named, maps):
         if v and find(a, v, d["slice"])[0] is False:
             named.append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
                          % (d["id"], where, a["id"], v))
+    for a in attrs:                       # K439c2 (K439b D5 a-b): a posture to read before filing, printed as banked
+        v = d["values"].get(a["id"])
+        w = VOCAB_READ.get(a.get("vocab") or "", {}).get(v or "") if a.get("type") == "vocab" else None
+        if w:
+            named.append("%s (%s): %s «%s» - %s" % (d["id"], where, a["id"], v, w))
     own, of = maps[0], maps[1]
     ft = _translated(d, maps)
     if ft:                  # K378g (K378b D13): the leaf's one wording - its original, its certificate, what was stated
@@ -914,6 +945,11 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
             named.append("%s (%s): no «For» line - a %s binds to its %s by fact (--for F-n)" % (
                 c["id"], c["exhibit"], s["id"], anc["id"]))
         _look(c, attrs, c["exhibit"], named, maps)
+        # K439c2 (K439c M2): the slot's `independent` check ran in `_by_name` only - a companion bound by fact (an
+        # award's coverage, K439b D3) read a grantor's own page as coverage, silently
+        rel = c["values"].get("relation")
+        if "independent" in s["checks"] and rel and rel != "independent":
+            named.append("%s (%s): %s - not an independent source" % (c["id"], c["exhibit"], _says(rel, "source")))
     for i in anchors:
         mine = [c for c in facts if i["id"] in c["for"]]
         info["by_anchor"].append((i, mine))
@@ -921,6 +957,9 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
             named.append("%s (%s): nothing is banked in «%s» for it (--slot %s/%s --for %s)" % (
                 i["id"], i["exhibit"], s["label"], rep["criterion"], s["id"], i["id"]))
             rep["questions"].append(_ask(s, [i], anc))
+        elif "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
+            named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
+                i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
 
 
 def _says(rel, noun):
@@ -994,8 +1033,10 @@ def section_lines(rep, notes=None, tail=()):
                     if not g["facts"]:
                         out.append("         empty - bank one: %s" % command(crit, s, anc).replace(
                             _hint(b, s, anc), g["label"], 1))
-                if not info["groups"]:
-                    out.append("       empty - no banked %s names a %s yet" % (anc["id"], b.get("noun") or b["id"]))
+                if not info["groups"]:      # K439c2 (K439c M9): «names a association» - the article follows the noun
+                    nn = b.get("noun") or b["id"]
+                    out.append("       empty - no banked %s names %s %s yet" % (anc["id"], "an" if nn[:1] in "aeiou"
+                                                                             else "a", nn))
                 for o, near in info["orphans"]:
                     out.append("       %s - %s facts banked, but no %s of this criterion names it%s" % (
                         o, s["id"], anc["id"], " (a misspelt name? closest: %s)" % near if near else ""))
