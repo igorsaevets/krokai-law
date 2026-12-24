@@ -43261,6 +43261,134 @@ def suite_k439c2_awards_slots(tmp):
        "no banked membership names an association yet" in out2 and "names a association" not in out2, out2[-800:])
 
 
+def suite_k439c4_awards_filed_letter(tmp):
+    """K439c4 (2026-12-24, design K439b D5 e-f): two reading lines on an award, never the exit code. (e) An award dated
+    after the day the petition's OWN draft was received (casefile.json «filed», kind received) - or a date that day
+    falls within - is named; nothing while that draft records no received day, and never another draft's day (an
+    earlier petition; a response's evidence must show eligibility at the petition's filing, 8 C.F.R. § 103.2(b)(12)).
+    (f) An award sliced from a support statement a person registered in the letters register is named as resting on
+    its writer's word; a letter nobody registered keeps the register's own note. O-1A's awards carry the same checks."""
+    import copy
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k439c4", "m")
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    want = ["before-filing", "rests-on-letter"]
+    bad = copy.deepcopy(eb)
+    next(s for s in next(c for c in bad["criteria"] if c["id"] == "awards")["slots"]
+         if s["id"] == "selection")["checks"] = list(want)
+    probs = S.data_problems(bad)
+    ok("k439c4 data: the award anchor of EB-1A and of O-1A carries «before-filing» and «rests-on-letter»; on a "
+       "companion the data check refuses both",
+       S.anchor_of(S.slots_of(eb, "awards"))["checks"] == want == S.anchor_of(S.slots_of(o1, "awards"))["checks"]
+       and not S.data_problems(eb) and not S.data_problems(o1)
+       and "awards/selection: check before-filing reads an anchor's date attribute" in probs
+       and "awards/selection: check rests-on-letter names an anchor's facts" in probs, probs)
+
+    for d in ("exhibits", "case", "old"):
+        os.makedirs(os.path.join(root, d), exist_ok=True)
+
+    def casefile(filed):
+        drafts = [{"tier": "A", "label": "I-140 petition", "path": "case"},
+                  {"tier": "B", "label": "earlier petition", "path": "old",
+                   "filed": [{"date": "2026-01-05", "kind": "received"}]}]
+        if filed is not None:
+            drafts[0]["filed"] = filed
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": drafts, "citation_packs": ["us-federal"],
+                       "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    casefile(None)
+    texts = (
+        ("A-1 Medal.md", "Certificate. The Gold Medal of the Northfield Society is presented to Dana Example for the "
+                         "design of a soft gripper, May 2, 2019."),
+        ("A-2 Prize.md", "Certificate. The Silver Prize of the Northfield Society is presented to Dana Example for the "
+                         "design of a soft hand, March 10, 2027."),
+        ("A-3 Bronze.md", "Notice. The Northfield Society names Dana Example the winner of its Bronze Award for 2027 for "
+                          "the design of a soft arm."),
+        ("B-1 Letter.md", "Letter. I write in support. Dana Example won the Field Medal of the Harbor Guild in 2018 for "
+                          "the design of a soft wrist. Signed, the writer."),
+        ("B-2 Note.md", "Letter. Dana Example won the Field Cup of the Harbor Guild in 2017 for the design of a soft "
+                        "finger."))
+    for f, t in texts:
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t + "\n")
+    kro("petition", "init", "eb1a")
+
+    def award(ex, a, b, name, grantor, date, basis):
+        sets = ["name=" + name, "grantor=" + grantor, "date=" + date, "basis=" + basis, "recipient=person",
+                "result=won"]
+        return kro("facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--slot", "awards/award",
+                   *[x for s in sets for x in ("--set", s)], "--apply")
+    runs = [award("A-1", "Certificate.", "May 2, 2019.", "Gold Medal", "Northfield Society", "2019-05-02",
+                  "for the design of a soft gripper"),                                                    # F-001
+            award("A-2", "Certificate.", "March 10, 2027.", "Silver Prize", "Northfield Society", "2027-03-10",
+                  "for the design of a soft hand"),                                                       # F-002
+            award("A-3", "The Northfield", "soft arm.", "Bronze Award", "Northfield Society", "2027",
+                  "for the design of a soft arm"),                                                        # F-003
+            award("B-1", "Dana Example won", "soft wrist.", "Field Medal", "Harbor Guild", "2018",
+                  "for the design of a soft wrist"),                                                      # F-004
+            award("B-2", "Dana Example won", "soft finger.", "Field Cup", "Harbor Guild", "2017",
+                  "for the design of a soft finger"),                                                     # F-005
+            kro("letters", "add", "B-1", "--kind", "letter", "--by", "IS", "--apply")]
+    rc1, out1 = kro("petition", "status", "awards")
+    filed_rx = "casefile.json «filed»"
+    on_letter = ("F-004 (B-1): sliced from B-1, a support statement in the letters register (kind letter) - this award "
+                 "rests on its writer's word")
+    ok("k439c4 banking: five awards banked through the slot commands and B-1 registered as a letter",
+       all(r[0] == 0 for r in runs), [(i, r[1][-300:]) for i, r in enumerate(runs) if r[0] != 0][:2])
+    ok("k439c4 no received day on the petition's own draft: no award is set beside a filed day - never the earlier "
+       "petition's (2026-01-05), though F-002 and F-003 are dated after it",
+       filed_rx not in out1 and "2026-01-05" not in out1, out1[-1500:])
+    ok("k439c4 letter: the award sliced from a registered support letter is named as resting on its writer's word; "
+       "the letter nobody registered (B-2) is not, and no certificate is",
+       on_letter in out1 and "(B-2): sliced from B-2" not in out1
+       and not any("(%s): sliced from %s, a support" % (x, x) in out1 for x in ("A-1", "A-2", "A-3")), out1[-1500:])
+    casefile([{"date": "2027-01-10", "kind": "sent"}, {"date": "2027-01-15", "kind": "received"}])
+    rc2, out2 = kro("petition", "status", "awards")
+    after = ("F-002 (A-2): dated 2027-03-10 - after 2027-01-15, the day «I-140 petition» was received (casefile.json "
+             "«filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12))")
+    within = ("F-003 (A-3): dated 2027 - 2027-01-15, the day «I-140 petition» was received (casefile.json «filed»), "
+              "falls within it")
+    ok("k439c4 received 2027-01-15: an award dated after it and an award whose year holds it are each named against "
+       "that day (the sent day and the earlier petition's are not read); awards dated before it are not",
+       after in out2 and within in out2 and "2026-01-05" not in out2 and "2027-01-10" not in out2
+       and not any("F-00%d (" % n in ln and filed_rx in ln for ln in out2.splitlines() for n in (1, 4, 5)),
+       out2[-1800:])
+    ok("k439c4 reading lines only: the exit code of `petition status awards` is the same with and without them",
+       rc1 == rc2 and on_letter in out2, (rc1, rc2))
+    rc3, out3 = kro("petition", "map", "--json")
+    rc4, out4 = kro("petition", "map", "--category", "o1a", "--json")
+
+    def named(txt):
+        try:
+            return next(r for r in json.loads(txt)["rows"] if r["id"] == "awards").get("named") or []
+        except (ValueError, StopIteration, KeyError):
+            return ["<no map: %s>" % txt[-300:]]
+    n3, n4 = named(out3), named(out4)
+    ok("k439c4 map: the awards row's «named» holds both lines - for EB-1A and, from the same facts, for O-1A",
+       all(any(ln.startswith(w) for ln in n) for n in (n3, n4) for w in (after, within, on_letter)), (n3[:6], n4[:6]))
+    casefile([{"date": "2027-02-20", "kind": "received"}, {"date": "2027-01-15", "kind": "received"}])
+    rc5, out5 = kro("petition", "status", "awards")
+    ok("k439c4 two received days on the petition's draft: the first is the one (a line too many is read, one missing "
+       "is not), and the line says so",
+       "F-002 (A-2): dated 2027-03-10 - after 2027-01-15, the first of 2 days «I-140 petition» was received" in out5,
+       out5[-1200:])
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -44127,6 +44255,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k396d_kit_dependents(tmp)
         suite_k396e_forms_per_person(tmp)
         suite_k439c2_awards_slots(tmp)
+        suite_k439c4_awards_filed_letter(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

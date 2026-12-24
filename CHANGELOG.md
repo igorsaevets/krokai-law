@@ -21,10 +21,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   grantor is; coverage by others is `awards/recognition`, checked for independence (relation `grantor` is new). O-1A's
   awards hold the same slots in O-1A's words. `petition status awards` names a team award that does not list the
   person, an employer's or a product's award, a result that is not a win or a place, coverage only from the grantor,
-  and an award with no year's selection - lines to read, never a verdict or an exit code. The questionnaire asks about
-  team lists, nominations and finalist places; the request list asks for each grantor's own page about itself and, for
-  each award, for that year's rules, its winners list and coverage by others (kit revision 9: an older list lacks those
-  lines - `requests make --update`). Facts banked under `awards/grantor` before keep working.
+  an award with no year's selection, an award dated after the day the petition's own draft was received (casefile.json
+  «filed», kind `received` - nothing until one is recorded; never another draft's day) and an award sliced from a
+  support statement registered in `krokai letters` - lines to read, never a verdict or an exit code. The questionnaire
+  asks about team lists, nominations and finalist places; the request list asks for each grantor's own page about
+  itself and, for each award, for that year's rules, its winners list and coverage by others (kit revision 9: an older
+  list lacks those lines - `requests make --update`). Facts banked under `awards/grantor` before keep working.
 
 ### Fixed
 

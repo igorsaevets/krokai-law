@@ -88,6 +88,10 @@
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent finds the document that names the person",
      "fact": "the document that shows the person received the prize or award - a certificate, a letter or an announcement that names the person, with the award's name, who gave it, the date and what it was given for (for a team award, the list of the team's members)",

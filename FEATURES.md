@@ -1408,7 +1408,11 @@ printed); coverage by others is `awards/recognition --for F-n` (source, relation
 fact; `awards/grantor` holds who gives the award (the request list asks for its own page about itself). O-1A's awards
 hold the same slots in O-1A's words (2 USCIS-PM M.4(C)(2)). `petition status awards` and `petition map` name a team
 award that does not list the person, an employer's or a product's award, a result that is not a win or a place,
-coverage only from the grantor and an award with no year's selection. `--for` repeats.
+coverage only from the grantor and an award with no year's selection. `--for` repeats. Two checks of the award's own
+slot (K439c4): `before-filing` sets its date beside the first `received` day of the casefile draft that holds the
+petition workspace - after it, or a date that day falls within, is named with 8 C.F.R. § 103.2(b)(1) and (b)(12);
+nothing until that draft records one, and an RFE response's or an earlier petition's day is never read -
+and `rests-on-letter` names an award sliced from a support statement a person registered (`krokai letters add`).
 
 **Salary sources - first in a salary criterion's research printout (K382e3).** `agents --petition <category>
 --criterion <id>` for a criterion whose category data says `"compares": "salary"` opens with

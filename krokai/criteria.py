@@ -902,7 +902,8 @@ def status(cfg, criterion=None, printer=print, findings=None):
             if slots.slots_of(sp.cat, i):                  # K376: named, 🟡 only - never a gate of close --filing
                 if fbank is False:
                     fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
-                miss += slots.miss_items(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg)))
+                miss += slots.miss_items(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg),
+                                                      _registered_letters(cfg)))
         elif g in ("prongs", "base"):
             miss.append(("🔴", "%s (%s): argued in no section - it is not optional" % (i, lab)))
         elif g == "final_merits":
@@ -974,6 +975,37 @@ def _evidence_live(cfg):
         return {}
 
 
+def _filed_day(cfg):
+    """K439c4 (K439b D5 e): {"date", "label", "days"} - the first «received» day (`pmhistory.draft_dates`) of the
+    casefile draft that holds the petition workspace (`workspace_dir`: the first tier A folder), None when that draft
+    records none. Never another draft's: an RFE response or an I-485 records its own receipt, and evidence in a
+    response must show eligibility at the time the petition was filed (8 C.F.R. § 103.2(b)(12); Matter of Katigbak,
+    14 I&N Dec. 45 - read from the shelf's justice.gov copy 2026-12-24); the first day when one draft records several
+    (a line too many is read, a line missing is not)."""
+    from . import pmhistory
+    wdir = W.workspace_dir(cfg)
+    if not wdir:
+        return None
+    dates, _bad = pmhistory.draft_dates(cfg)
+    own = pmhistory._owner(wdir, dates)
+    days = sorted(it["date"] for it in (own or ("", []))[1] if it["kind"] == "received")
+    return {"date": days[0], "label": own[0], "days": len(days)} if days else None
+
+
+def _registered_letters(cfg):
+    """K439c4 (K439b D5 f): {exhibit id: kind} of the support statements a person registered and did not exclude -
+    the slot report names an anchor fact sliced from one (its slot's check «rests-on-letter»); {} with no register.
+    The register's damaged lines are `krokai letters`' to name; an unreadable register leaves this list empty and
+    `_letter_notes` names why (K380e3's contract: a register that cannot be read never stops the view - the k380e3
+    probe's RuntimeError stopped the whole selftest run when only OSError / ValueError were caught here)."""
+    from . import letter_register as LR
+    try:
+        entries, _problems, _exists = LR.load(cfg.root)
+    except Exception:                                                 # noqa: BLE001 - a view's list; named by _letter_notes
+        return {}
+    return {e: entries[e]["kind"].get("kind") or "?" for e in LR.registered(entries)}   # «kind» holds the event line
+
+
 def _letter_notes(cfg, reps):
     """K380e3 (design K380b D9): ({exhibit id: the letters register's note}, the exception's name or None) for the
     exhibits whose facts hold a slot in these `slots.report` dicts (`letter_register.slot_notes`) - the drafts' exhibit
@@ -1033,7 +1065,7 @@ def _one(cfg, sp, row, packs, printer):
     from .facts import read_bank as _read_facts
     fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
     if slots.slots_of(sp.cat, i):
-        rep = slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg))
+        rep = slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg), _registered_letters(cfg))
         notes, why = _letter_notes(cfg, [rep])                     # K380e3: the letters register beside each letter
         for line in slots.section_lines(rep, notes, _letter_tail(notes, why)):
             printer(line)

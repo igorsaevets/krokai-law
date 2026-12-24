@@ -269,7 +269,14 @@ VOCAB_READ = {
         "employer-or-product": "given to an employer, a company or a product - %s" % _NOT_THE_PERSON},
     "award-results": {v: "not a win or a place - what the person received is the attorney's reading"
                       for v in AWARD_RESULTS if v not in ("won", "placed")}}
-CHECKS = ("covers", "one-measure", "independent")   # + always on: the empty slot, the orphan name, the translation
+CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
+          # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
+          # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
+          "before-filing", "rests-on-letter")
+# K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
+# eligibility at the time of filing, (b)(12) evidence in a response to a request for evidence must establish eligibility
+# at the time the benefit request was filed - so the petition's own received day is the one, never a response's.
+FILED_AT = "eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12)"
 KINDS = ("anchor", "companion")
 ATTR_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 # K377 §2.3 set 6 («a fact is one short slice»); K439c2: the award's record names its award, grantor, date and what it
@@ -708,6 +715,10 @@ def _slot_problems(s, n, anc):
         out.append("check one-measure needs a measure attribute (vocab measures)")
     if "independent" in n["checks"] and (ids.get("relation") or {}).get("vocab") != "relations":
         out.append("check independent needs a relation attribute (vocab relations)")
+    if "before-filing" in n["checks"] and (n["kind"] != "anchor" or not any(a.get("type") == "date" for a in at)):
+        out.append("check before-filing reads an anchor's date attribute")
+    if "rests-on-letter" in n["checks"] and n["kind"] != "anchor":
+        out.append("check rests-on-letter names an anchor's facts")
     if n["kind"] == "anchor":
         if n.get("per"):
             out.append("an anchor binds to nothing - per belongs to a companion")
@@ -809,10 +820,13 @@ def _look(d, attrs, where, named, maps):
                          % (d["id"], d["exhibit"], lang, lang))
 
 
-def report(cfg, cat, crit_id, bank, live=None):
+def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None):
     """The slot report of one criterion: its slots, the facts that hold them, what is named (🟡 lines) and the
     client's questions. `bank` is `facts.read_bank`'s dict (or None); `live` the evidence manifest's live files
-    (`evidence.fold`), read by the caller - None reads as «no translation recorded»."""
+    (`evidence.fold`), read by the caller - None reads as «no translation recorded». K439c4: `filed` ({"date",
+    "label", "days"}: the petition's received day, `criteria._filed_day`) and `letters` ({exhibit id: kind}: the
+    support statements a person registered, `criteria._registered_letters`) - read by the caller, None reads as none;
+    an anchor whose checks name «before-filing» / «rests-on-letter» is set beside them."""
     slots = slots_of(cat, crit_id)
     rep = {"criterion": crit_id, "slots": slots, "anchors": [], "companions": {}, "named": [], "questions": [],
            "orphans": [], "pre": [], "stray": []}
@@ -841,6 +855,8 @@ def report(cfg, cat, crit_id, bank, live=None):
     anchors = rep["anchors"] = held[anc["id"]]
     for d in anchors:
         _look(d, anc["attrs"], d["exhibit"], named, maps)
+        _after_filing(d, anc, filed, named)
+        _on_letter(d, anc, letters, named)
     for s in slots:
         if s["kind"] != "companion":
             continue
@@ -862,6 +878,40 @@ def report(cfg, cat, crit_id, bank, live=None):
         named.append("nothing is banked in its anchor slot «%s» yet (%s)" % (anc["id"], command(crit_id, anc, anc)))
         rep["questions"].insert(0, anc["question"])
     return rep
+
+
+def _after_filing(d, anc, filed, named):
+    """K439c4 (K439b D5 e): an anchor dated after the petition's received day, or a date the day falls within - one
+    🟡 line, never the exit code; nothing with no received day recorded, no date banked, or a date wholly before."""
+    if not filed or "before-filing" not in anc["checks"]:
+        return
+    a = next((x for x in anc["attrs"] if x.get("type") == "date"), None)
+    sp = _one(d["values"].get(a["id"])) if a else None
+    day = _one(filed.get("date"))
+    if not sp or not day or sp[1] < day[0]:
+        return
+    the = ("the day «%s» was received" if (filed.get("days") or 1) == 1 else
+           "the first of %d days «%%s» was received" % filed["days"]) % filed.get("label")
+    v = d["values"][a["id"]]
+    if sp[0] > day[0]:
+        named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - whether it counts is the attorney's "
+                     "reading" % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
+    else:
+        named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within it: which came first is for the "
+                     "%s's own record to show (%s)" % (d["id"], d["exhibit"], v, filed["date"], the, anc["id"], FILED_AT))
+
+
+def _on_letter(d, anc, letters, named):
+    """K439c4 (K439b D5 f): an anchor fact sliced from a support statement a person registered in the letters register
+    - the thing counted rests on its writer's word (AAO DEC102025_03B2203, re-opened by K439b: producers' letters
+    recognizing the petitioner's participation did not show the award was received; 6 USCIS-PM F.2 n.21 looks to the
+    awarding organization's own announcement). A candidate the register does not hold keeps its «no register line»
+    note; an excluded entry is never passed in."""
+    kind = (letters or {}).get(d["exhibit"]) if "rests-on-letter" in anc["checks"] else None
+    if kind:
+        named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - this %s rests on "
+                     "its writer's word; whether the record holds the %s's own document is the attorney's reading"
+                     % (d["id"], d["exhibit"], d["exhibit"], kind, anc["id"], anc["id"]))
 
 
 def _dated(anc, values):
