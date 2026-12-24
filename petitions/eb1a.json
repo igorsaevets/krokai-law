@@ -754,6 +754,102 @@
    "id": "published-material",
    "label": "Published material",
    "address": "8 C.F.R. § 204.5(h)(3)(iii)",
+   "protocol": {
+    "read": [
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.2(B)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(h)(4)"
+     },
+     {
+      "label": "Definitions, for step two",
+      "address": "8 C.F.R. § 204.5(h)(2)"
+     },
+     {
+      "label": "Profession, for professional publications",
+      "address": "8 C.F.R. § 204.5(k)(2)"
+     }
+    ],
+    "bank": [
+     "the criterion's sentence on the title, date and author of the material and any necessary translation - an entry of its own",
+     "the guide's sentence on what USCIS determines first - an entry of its own",
+     "the guide's sentence on material about the employer or another organization - an entry of its own",
+     "the guide's sentence on marketing materials and content the person or the employer paid for - an entry of its own",
+     "the guide's sentence on material that covers a broader topic - an entry of its own",
+     "the guide's sentence on material about the work of a team - an entry of its own",
+     "the guide's sentences on what USCIS determines second and the factors it weighs - one entry for both"
+    ],
+    "review": [
+     [
+      "The headline, not the passage",
+      "Does each item rest on its own passage that discusses the person and the work - or only on its headline, its byline, a photo caption or a list of names?"
+     ],
+     [
+      "By the person, not about",
+      "Was any item written by the person - its byline names the person, or it is the person's own column or post - and offered as material about the person?"
+     ],
+     [
+      "A release or a paid placement",
+      "Is any item a press release, an advertisement, a sponsored or paid piece, or one the person, the employer or an agency sent in - and what does the guide's sentence on marketing materials say in your copy?"
+     ],
+     [
+      "One text, several copies",
+      "Do two items print the same text - a reprint, a syndicated copy, one release run by several outlets - and are they counted as separate items (`petition status` names a shared text)?"
+     ],
+     [
+      "The employer, a product or a team",
+      "Is an item about the employer, a product or a team - and for a team's work, does it name the person in connection with the work, or does other evidence show the person's role in it?"
+     ],
+     [
+      "A brief mention",
+      "Does an item name the person or the work only in passing - a quoted line, one sentence, a name among others - rather than discuss the work?"
+     ],
+     [
+      "The kind of outlet unshown",
+      "Is the kind of each outlet shown from records, not from its name or its own description - who it is written for and how many read, watch or buy it, as the guide's factor sentence weighs them, and for a professional publication what 8 C.F.R. § 204.5(k)(2) says in your copy?"
+     ],
+     [
+      "Another edition or medium",
+      "Is every figure about the outlet that of the edition, site or program that carried the item - not the parent brand, all its editions, the whole site, or a print run for an item that ran online only?"
+     ],
+     [
+      "The outlet's figure, repeated or rescaled",
+      "Does a figure of readers, viewers or circulation come only from the outlet or its media kit, or from a third party repeating the outlet's own figure - and was a figure divided or scaled to fit another period?"
+     ],
+     [
+      "No other outlet's figure",
+      "Does each outlet's figure stand beside the same measure for other outlets of the same field and place, for the same period - or alone?"
+     ],
+     [
+      "Followers as readers",
+      "Is a count of followers, subscribers or likes on a social account offered as an outlet's readers, or a post on the person's own account as an item in an outlet?"
+     ],
+     [
+      "An encyclopedia anyone edits",
+      "Is a page of an encyclopedia anyone can edit offered as an item, or as the source of an outlet's circulation, readers or viewers?"
+     ],
+     [
+      "The item's date",
+      "Does each item's date come from the item as printed - and for a web page, from a copy kept with its address and the time it was read (`krokai capture`), not from the day it was saved or printed?"
+     ],
+     [
+      "A transcript with no airing record",
+      "Is a broadcast offered by a transcript alone - with no recording, and no record from the station or the program of when and where it aired?"
+     ],
+     [
+      "A partial translation",
+      "Is every item not in English filed with a translation of the whole item and its translator's certificate - not an excerpt or a summary - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ],
+     [
+      "Step one only",
+      "Does the section stop at the items, or set the coverage beside the record as a whole - the span over which the items ran, a cluster just before filing, and how others at the top of the field are covered?"
+     ]
+    ],
+    "stop": "stop when each item the section offers holds its title, date and author as printed, the passage on the person, a full translation where it is not in English and a copy that shows where and when it ran, and each outlet a figure for its own edition beside the same figure for other outlets - an item or outlet that lacks one goes to the attorney as a gap, never written around."
+   },
    "slots": [
     {
      "id": "article",

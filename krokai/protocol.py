@@ -19,8 +19,9 @@ with krokai's own parser, for every category and every criterion.
 
 🔴 NO EXAMPLES AND NO LAW WORDS. An example quoted from memory is exactly the fabrication krokai exists to catch, and a
 law sentence printed here would be a second home for it beside the bank (whose entries are SLICED from the user's own
-copy). The mistakes are questions in krokai's own words. `GENERAL`'s one address was read off a downloaded copy: eCFR
-title 8 as of 2026-12-08, its sentence on eligibility at filing `krokai quote` VERIFIED (K267).
+copy). The mistakes are questions in krokai's own words. `GENERAL`'s addresses were read off downloaded copies: eCFR
+title 8 as of 2026-12-08, its sentence on eligibility at filing `krokai quote` VERIFIED (K267); its sentence on
+translations in the same copy, VERIFIED the same way (K439g3).
 
 🔴 ONE BLOCK OF PUBLISHER FACTS, AS DATED DATA (K382e3, design K382b D16). A criterion that compares two figures (the
 salary) gets, first, `petitions/_sources-<kind>.json`: where a person saves each publisher's file and the mistakes
@@ -42,19 +43,25 @@ from . import petitions
 
 __all__ = ["GENERAL", "REVIEW", "SOURCES", "render", "cli_protocol", "sources", "sources_lines", "sources_problems"]
 
-# Law every petition rests on beyond its category: (label, address, the source to download it from).
-GENERAL = (("Eligibility at filing", "8 C.F.R. § 103.2(b)(1)", "8 C.F.R. part 103"),)
+# Law every petition rests on beyond its category: (label, address, the source to download it from). 🔴 K439g3 (K439f
+# D8): the rule on translations joins it - a criterion's evidence in another language (a certificate, an article, a
+# society's rules) is filed with a translation, and the printout named no rule for it; the published-material panel
+# asked for it (K439f W-P7) beside the criterion's own «any necessary translation». One source, one download line
+GENERAL = (("Eligibility at filing", "8 C.F.R. § 103.2(b)(1)", "8 C.F.R. part 103"),
+           ("Full translations", "8 C.F.R. § 103.2(b)(3)", "8 C.F.R. part 103"))
 
 # The mistakes to look for in one's own draft: (key, name, the question, which categories it applies to).
 # «all» = every category; «prongs» = a category whose data carries prongs (the national interest waiver).
 REVIEW = (
     ("field", "Field drift", "Is the field named here - of the awards, the judging, the publications, the salary "
      "comparison - the field every other section names, not widened, narrowed or renamed mid-argument?", "all"),
-    ("comparator", "Comparator mismatch", "Is every figure compared with others in the same occupation (its SOC "
-     "code), by the same measure (the rate, the pay parts), for the same period, place and currency, against more "
-     "than an average, from a source that is not user-reported? A salary: bank each side with `krokai facts add "
-     "--side own|benchmark`, cite each side right after its figure - `krokai check` sets the sides side by side.",
-     "all"),
+    # 🔴 K439g3 (K439f D9): worded for any figure - the published-material panel's three voices read SOC codes and pay
+    # parts asked of a criterion that compares outlets' audiences; a salary is one case of it, named after the rest
+    ("comparator", "Comparator mismatch", "Is every figure set beside the same figure for others - the same measure, "
+     "for the same period and place, in the same unit or currency, against more than an average, from a source that "
+     "is not user-reported? A salary also: the same occupation (its SOC code), the same rate and pay parts - bank each "
+     "side with `krokai facts add --side own|benchmark`, cite each side right after its figure - `krokai check` sets "
+     "the sides side by side.", "all"),
     ("self-serving", "A self-serving source", "Is any source written, paid for or controlled by the petitioner - an "
      "own site or press release, a count from the petitioner's own account - offered as independent?", "all"),
     ("popularity", "Popularity without a comparator", "Does every count - stars, downloads, citations, views, "
@@ -241,8 +248,9 @@ def render(cat, cid=None):
         if pro.get("read"):
             out.append("  Its research reads also: %s." % "; ".join("%s (%s)" % (it["address"], it["label"])
                                                                     for it in pro["read"]))
-    for lab, addr, src in GENERAL:
-        out.append("  Every petition also rests on %s (%s), in %s:" % (addr, lab, src))
+    for src in sorted({s for _l, _a, s in GENERAL}, key=[s for _l, _a, s in GENERAL].index):   # K439g3: by source
+        out.append("  Every petition also rests on %s, in %s:" % (" and ".join(
+            "%s (%s)" % (addr, lab) for lab, addr, s in GENERAL if s == src), src))
         dl = _download(src)
         if dl:
             out.append("    %s" % dl[0])
@@ -271,15 +279,20 @@ def render(cat, cid=None):
     out.append("6. AAO decisions: find the file ids %son uscis.gov's «AAO Decisions» pages (the PDF's name is its id), "
                "download each, and quote only what krokai reads in the file - its text is an OCR layer, so check a "
                "digit or a name against the page image:" % (
-                   "in krokai's index (decisions whose row names the criterion, to its coverage end) and for later "
-                   "months " if found else ""))
+                   "in krokai's index (decisions whose row names the criterion) and, for what it lacks, " if found
+                   else ""))
     if found:
         out.append("    krokai aao find %s %s" % (c, crit))
         # K439c5 (K439b D8 c): the index's row is a model's reading of what a decision discusses - it names a criterion
-        # the AAO reserved too, and how many rows a search returns says nothing about how such petitions fare
+        # the AAO reserved too, and how many rows a search returns says nothing about how such petitions fare.
+        # 🔴 K439g3 (K439f D12, 4 voices of 4): the caveat named only the months after the index's end - yet it holds no
+        # row for some months inside its span (`aao find` only counted the older ones), and four sampled months held 17
+        # of uscis.gov's 405 (`aao_index.LATER`)
         out.append("  A row says the decision discusses the criterion - never how the AAO decided it (a decision may "
-                   "reserve it); read the decision itself. The number of rows is no statistic; the months after the "
-                   "index ends are on uscis.gov only - `aao find` prints where it ends.")
+                   "reserve it); read the decision itself. The number of rows is no statistic, and the index is not "
+                   "every decision: it holds no row for some months and none after it ends, and a month it holds may "
+                   "hold only part of uscis.gov's list - `aao find` names those months and prints a measurement; the "
+                   "rest is on uscis.gov only.")
     out.append("    krokai fetch-aao <ID>")
     out.append('    krokai quote "<the sentence>"')
     out.append("  Cite each as a NON-PRECEDENT decision, never as a precedent - %s (%s)"

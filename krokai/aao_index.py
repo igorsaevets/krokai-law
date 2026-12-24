@@ -369,14 +369,10 @@ def _footer(ix, category, printer):
         m.get("title", "?"), m.get("source", "?"), (m.get("revision") or "?")[:12], m.get("license", "?"),
         m.get("changed", "?")))
     printer("  Its authors: «%s» (%s)" % (m.get("authors", "?"), AUTHORS_SAY_SOURCE))
-    # The months with no row near the end are the ones that matter (the source stopped there); older single months
-    # with no row are counted, not listed.
-    recent = "%04d-%02d" % (int(last[:4]) - 3, int(last[5:]))
-    near = [g for g in gaps if g[1] >= recent]
-    older = sum(1 for g in gaps if g[1] < recent)
-    none = ", ".join(a if a == b else "%s .. %s" % (a, b) for a, b in near)
-    if older:
-        none += ("; " if none else "") + "%d earlier stretch%s of a month or more" % (older, "es" if older > 1 else "")
+    # 🔴 K439g3 (K439f D12, 4 voices of 4): every stretch with no row is NAMED. K270b named those near the end (the
+    # source stopped there) and counted the older ones - «2 earlier stretches» told no one which months to search on
+    # uscis.gov, and a month with no row is on uscis.gov only (eb2-niw: nine such stretches; a short line either way).
+    none = ", ".join(a if a == b else "%s .. %s" % (a, b) for a, b in gaps)
     printer("  Coverage: file ids dated %s .. %s (the source's scrape of %s)%s. The dates are the file ids' - the names "
             "uscis.gov gives the PDFs, not always the decision's own date. %s" % (
                 first, last, m.get("scraped", "?"), "; no row dated %s" % none if none else "", LATER))

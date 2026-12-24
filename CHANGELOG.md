@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **`agents --petition eb1a|o1a --criterion published-material` prints the criterion's own research protocol.** What
+  its research reads beyond its address, the guide's own sentences to bank one by one (EB-1A F.2's on the employer and
+  on marketing materials, O-1A M.4's on a brief citation), the mistakes to look for and when to stop. Every
+  printout now names 8 C.F.R. § 103.2(b)(3) (translations) beside § 103.2(b)(1); «Comparator mismatch» is worded for
+  any figure, a salary one case; the AAO step says the index lacks months inside its span, and `aao find` names every
+  stretch with no row.
 - **`petition status` names leads beside EB-1A's and O-1A's published items, and a translation's scope.** An item
   whose byline is the beneficiary's name (initials too), two items whose texts share a long run of words (a reprint, a
   release), an online item whose file has no `krokai capture` record, and a captured one whose banked date its page's

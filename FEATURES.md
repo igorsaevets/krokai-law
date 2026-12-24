@@ -1479,6 +1479,20 @@ from an original with a recorded translation (every slotted criterion), the list
 (scope stated full / PARTIAL / not stated, the method), and a translation stated PARTIAL is named beside 8 C.F.R.
 § 103.2(b)(3)'s «a full English language translation».
 
+**The published-material criterion's own research protocol, and three generic lines reworded (K439g3).**
+`agents --petition eb1a|o1a --criterion published-material` prints what this criterion's research reads beyond its
+own address (EB-1A: 6 USCIS-PM F.2(B)(2), 8 C.F.R. § 204.5(h)(4), (h)(2) and (k)(2) - the definition of a profession
+the AAO reads a professional publication by; O-1A: 2 USCIS-PM M.4(C)(4), 8 C.F.R. § 214.2(o)(3)(iii)(C) and (o)(3)(ii)),
+the passages to bank as entries of their own - each guide's own sentences: F.2's on the employer and on marketing
+materials, M.4's on a brief citation (neither guide holds the other's) - its mistakes as questions (the headline
+for the passage, a piece by the person, a release or a paid placement, one text in several outlets, another edition's
+figure, followers as readers, an encyclopedia anyone edits, a transcript with no airing record, a partial
+translation, step one only ...) and its stop rule. Every printout's step 2 names 8 C.F.R. § 103.2(b)(3) (translations)
+beside § 103.2(b)(1), with one download line for their one source; the generic «Comparator mismatch» asks the same
+measure, period and place of any figure, a salary's SOC code and pay parts as one case; step 6 says the AAO index
+holds no row for some months inside its span and may hold only part of a month, and `aao find`'s coverage line names
+every stretch with no row (it counted the older ones).
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

@@ -44619,6 +44619,156 @@ def suite_k439g2_published_leads(tmp):
        and lt["not_read"][0][1] == "no words krokai read", (rep["named"][:3], lt))
 
 
+def suite_k439g3_published_protocol(tmp):
+    """K439g3 (2026-12-24, design K439f D8 / D9 / D12): the published-material criterion's own research protocol - EB-1A
+    in 6 USCIS-PM F.2's words, O-1A in 2 USCIS-PM M.4's (M.4 holds a sentence on a brief citation and none on the
+    employer or on marketing materials; F.2 the other way round - both copies read, the live M.4 too); the rule on
+    translations beside the rule on eligibility at filing in every printout, one download line for their one source;
+    the generic comparator question worded for any figure, a salary one case of it; the AAO caveat naming the months
+    the index lacks, and `aao find` naming every stretch with no row."""
+    import datetime
+    import json
+    import subprocess as _sp
+    import types
+
+    from krokai import aao_index as X
+    from krokai import criteria as C
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    eb, o1, niw = P.load("eb1a"), P.load("o1a"), P.load("eb2-niw")
+    pk = load_packs(["us-federal", "us-immigration"])
+    cid = "published-material"
+
+    def block(cat):
+        return next((c for c in cat.get("criteria") or () if c.get("id") == cid), {}).get("protocol") or {}
+    pe, po = block(eb), block(o1)
+    gen = [a for _l, a, _s in PR.GENERAL]
+    bad = []
+    for cat, b in ((eb, pe), (o1, po)):
+        items = [a for _g, _l, a in P.items(cat)]
+        prose = list(b.get("bank") or ()) + [x for r in b.get("review") or () for x in r] + [b.get("stop") or ""]
+        named = [m.group(0) for s in prose for m in re.finditer(r"\d+ C\.F\.R\. § [0-9.]+(?:\([0-9a-z]+\))*", s)]
+        if (set(b) != set(P.PROTOCOL) or P.problems(cat, pk) or any(it["address"] not in items for it in b["read"])
+                or any(S._STOP_RX.search(s.lower()) for s in prose) or any(a not in items + gen for a in named)):
+            bad.append((cat["id"], sorted(b), P.problems(cat, pk)[:2], [a for a in named if a not in items + gen]))
+    ok("k439g3 data: published material in EB-1A and O-1A carries read, bank, review and stop; both files pass their "
+       "own checks with the packs; every address it reads is one the category names, every law address its questions "
+       "name is the category's or a general rule's; no word of the regulation's adjectives; EB-2 NIW holds no such "
+       "criterion", pe and po and not bad and not block(niw), bad)
+
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", cid], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    outs = {"eb1a": (p.returncode, p.stdout or ""), "o1a": (0, "\n".join(PR.protocol_text(o1, cid)) + "\n")}
+    miss = []
+    for k, b in (("eb1a", pe), ("o1a", po)):
+        rc, out = outs[k]
+        lines = out.splitlines()
+        rd = next((ln for ln in lines if ln.startswith("  Its research reads also: ")), "")
+        bk = next((ln for ln in lines if ln.startswith("  Bank each as an entry of its own, sliced from your copy: ")), "")
+        own, every = out.find("  This criterion's own (krokai's category data):"), out.find("  Every criterion's:")
+        s9, st, sd = out.find("9. Stop researching"), out.find("  For this criterion also: %s" % b.get("stop")), \
+            out.find("  Stop drafting")
+        if not (rc == 0 and b and all("%s (%s)" % (it["address"], it["label"]) in rd for it in b["read"])
+                and all(s in bk for s in b["bank"])
+                and all(out.count("  - %s: %s" % (n, q)) == 1 and own < out.find("  - %s: " % n) < every
+                        for n, q in b["review"])
+                and -1 < own < every < out.find("  - Field drift: ") and -1 < s9 < st < sd):
+            miss.append((k, rc, rd[:80], bk[:80], own, every, s9, st, sd))
+    ok("k439g3 printout: the reading list (step 2), the passages to bank (step 4), the criterion's own mistakes before "
+       "every criterion's (step 7) and its stop rule (step 9) - EB-1A through the CLI, O-1A from the same text",
+       not miss, miss)
+
+    te, to = outs["eb1a"][1], outs["o1a"][1]
+    emp, mkt = "the guide's sentence on material about the employer", "the guide's sentence on marketing materials"
+    brief = "the guide's sentence on a brief citation"
+    kk = "8 C.F.R. § 204.5(k)(2)"
+    ok("k439g3 category words: EB-1A banks the employer and marketing sentences, asks of marketing materials and reads "
+       "8 C.F.R. § 204.5(k)(2) for a professional publication; O-1A banks and asks the brief-citation sentence and "
+       "none of the three - each guide's own sentences",
+       emp in te and "%s and content the person or the employer paid for" % mkt in te and "%s say in your copy?" % mkt
+       in te and "%s (Profession, for professional publications)" % kk in te and brief not in te
+       and "%s or passing reference - an entry of its own" % brief in to and "%s say in your copy?" % brief in to
+       and emp not in to and mkt not in to and kk not in to
+       and "the criterion's clause on the title, date and author" in to
+       and "the criterion's sentence on the title, date and author" in te, (te[-600:], to[-600:]))
+
+    far = []
+    for cat in (eb, o1):
+        t = "\n".join(PR.protocol_text(cat, cid)) + "\n"
+        pos, ends = 0, []
+        for ln in t.splitlines(True):
+            if ln.strip().startswith("krokai facts add"):
+                ends.append((pos + len(ln.rstrip("\n")), pos + len(ln.rstrip("\n")) + t[:pos].count("\n")))
+            pos += len(ln)
+        blk = t.find("  Its research reads also: ")
+        if (len(ends) != len(S.slots_of(cat, cid)) or not ends or max(e[1] for e in ends) > 2000
+                or not max(e[0] for e in ends) < blk):
+            far.append((cat["id"], ends, blk))
+    ok("k439g3 first screen: every published-material slot's ready command still ends inside the first 2 000 "
+       "characters (Windows line ends counted), and the criterion's own block stands after the last of them", not far,
+       far)
+
+    every = []
+    for c in P.available():
+        cat = P.load(c)
+        for crit in [None] + [t[0] for t in C.ids(cat)]:
+            every.append((c, crit, "\n".join(PR.render(cat, crit)) + "\n"))
+    cmp_bad, gen_bad = [], []
+    for c, crit, t in every:
+        ln = [x for x in t.splitlines() if x.startswith("  - Comparator mismatch: ")]
+        q = ln[0] if len(ln) == 1 else ""
+        if not (q and -1 < q.find("the same measure, for the same period and place") < q.find(
+                "A salary also: the same occupation (its SOC code)") and "compared with others in the same occupation"
+                not in t):
+            cmp_bad.append((c, crit, q[:90]))
+        rests = [x for x in t.splitlines() if x.startswith("  Every petition also rests on ")]
+        if not (len(rests) == 1 and "8 C.F.R. § 103.2(b)(1) (Eligibility at filing)" in rests[0]
+                and "8 C.F.R. § 103.2(b)(3) (Full translations)" in rests[0] and t.count("title-8.xml?part=103") == 1):
+            gen_bad.append((c, crit, rests))
+    ok("k439g3 comparator: every category's and criterion's comparator question asks the same measure, period and place "
+       "of any figure first, the SOC code and pay parts as a salary's case; the occupation-first wording is gone",
+       every and not cmp_bad, cmp_bad[:3])
+    ok("k439g3 general: every printout names the rule on eligibility at filing AND the rule on translations in one "
+       "line, with one download line for their one source", every and not gen_bad, gen_bad[:3])
+
+    idx = {c for c in P.available() if X.CATEGORY_FOLDER.get(c) in X.FOLDER_CATEGORY}
+    cav = [(c, crit) for c, crit, t in every
+           if crit and (("it holds no row for some months and none after it ends" in t
+                         and "a month it holds may hold only part of uscis.gov's list" in t) != (c in idx)
+                        or "to its coverage end" in t or "the months after the index ends are" in t)]
+    ok("k439g3 aao caveat: step 6 of every criterion of a category krokai's index covers says the index lacks months "
+       "inside its span and may hold only part of a month; a category the index does not cover prints neither; the old "
+       "«to its coverage end» wording is gone", idx and not cav, (sorted(idx), cav[:3]))
+
+    d = datetime.date
+    fake = types.SimpleNamespace(rows=[(d(2090, 1, 5), "JAN052090_01B2203", "eb1a", {"awards"}),
+                                       (d(2090, 3, 5), "MAR052090_01B2203", "eb1a", {"awards"}),
+                                       (d(2099, 3, 5), "MAR052099_01B2203", "eb1a", {"awards"})],
+                                 meta={"scraped": "2099-04-01"})
+    got = []
+    X._footer(fake, "eb1a", got.append)
+    cov = next((ln for ln in got if ln.startswith("  Coverage: ")), "")
+    shipped = []
+    try:
+        ix = X.load()
+        _f, _l, gaps = X.coverage(ix, "eb1a")
+        X._footer(ix, "eb1a", shipped.append)
+        want = ", ".join(a if a == b else "%s .. %s" % (a, b) for a, b in gaps)
+    except X.Damaged as exc:
+        gaps, want = [], str(exc)
+    scov = next((ln for ln in shipped if ln.startswith("  Coverage: ")), "")
+    ok("k439g3 aao months: the coverage line names every stretch with no row - an old one too, never «N earlier "
+       "stretches» - on a made-up index and on the shipped one (the stretches its own coverage computes)",
+       "no row dated 2090-02, 2090-04 .. 2099-02." in cov and "earlier stretch" not in cov
+       and len(gaps) > 1 and "no row dated %s." % want in scov and "earlier stretch" not in scov, (cov, scov[:300]))
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -45493,6 +45643,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439e3_membership_protocol(tmp)
         suite_k439g_published_material(tmp)
         suite_k439g2_published_leads(tmp)
+        suite_k439g3_published_protocol(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
