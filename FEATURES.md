@@ -1399,15 +1399,16 @@ that misses an item's date, a figure with no measure, two measures of one outlet
 petitioner or the employer. Everything named is 🟡: a listing for the drafter and the attorney, never the exit code
 and never a gate. The salary sides (`own|benchmark`) are unchanged.
 
-**EB-1A prizes or awards, per award (K439c2).** The award's record holds its name, grantor, date, what it was given for,
+**EB-1A and O-1A prizes or awards, per award (K439c2).** The award's record holds its name, grantor, date, what it was given for,
 how it names its recipient (`person`, `person-and-others`, `team-lists-person`, `team-only`, `employer-or-product`) and
 what was received (`won`, `placed`, `finalist`, `nominated`, `honorable-mention`, `fellowship`, `grant`,
 `participation`, `title`, `other`) - postures a person picks from the document, never a finding. That year's call, rules
 and winners are the award's (`awards/selection --for F-n`: criteria, open to, entrants, winners, judges - counts as
 printed); coverage by others is `awards/recognition --for F-n` (source, relation, date), checked for independence by
-fact; `awards/grantor` holds who gives the award. `petition status awards` and `petition map` name a team award that
-does not list the person, an employer's or a product's award, a result that is not a win or a place, coverage only
-from the grantor and an award with no year's selection. `--for` repeats.
+fact; `awards/grantor` holds who gives the award (the request list asks for its own page about itself). O-1A's awards
+hold the same slots in O-1A's words (2 USCIS-PM M.4(C)(2)). `petition status awards` and `petition map` name a team
+award that does not list the person, an employer's or a product's award, a result that is not a win or a place,
+coverage only from the grantor and an award with no year's selection. `--for` repeats.
 
 **Salary sources - first in a salary criterion's research printout (K382e3).** `agents --petition <category>
 --criterion <id>` for a criterion whose category data says `"compares": "salary"` opens with

@@ -14,16 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
-- **EB-1A prizes or awards are held per award.** The award's record now holds what it was given for, how it names its
-  recipient (the person alone, with others, in a team's list - or only a team, an employer or a product) and what was
-  received (won, placed, finalist, nominated, a fellowship, a grant ...). That year's call, rules and winners belong to
-  the award (`awards/selection`, bound with `--for`), never to the grantor, whose slot now holds who the grantor is;
-  coverage by others is `awards/recognition`, checked for independence (relation `grantor` is new). `petition status
-  awards` names a team award that does not list the person, an employer's or a product's award, a result that is not a
-  win or a place, coverage only from the grantor, and an award with no year's selection - lines to read, never a
-  verdict or an exit code. The questionnaire asks about team lists, nominations and finalist places; the request list
-  asks, for each award, for that year's rules, its winners list and coverage by others (kit revision 9: an older list
-  lacks those lines - `requests make --update`). Facts banked under `awards/grantor` before keep working.
+- **EB-1A and O-1A prizes or awards are held per award.** The award's record now holds what it was given for, how it
+  names its recipient (the person alone, with others, in a team's list - or only a team, an employer or a product) and
+  what was received (won, placed, finalist, nominated, a fellowship, a grant ...). That year's call, rules and winners
+  belong to the award (`awards/selection`, bound with `--for`), never to the grantor, whose slot now holds who the
+  grantor is; coverage by others is `awards/recognition`, checked for independence (relation `grantor` is new). O-1A's
+  awards hold the same slots in O-1A's words. `petition status awards` names a team award that does not list the
+  person, an employer's or a product's award, a result that is not a win or a place, coverage only from the grantor,
+  and an award with no year's selection - lines to read, never a verdict or an exit code. The questionnaire asks about
+  team lists, nominations and finalist places; the request list asks for each grantor's own page about itself and, for
+  each award, for that year's rules, its winners list and coverage by others (kit revision 9: an older list lacks those
+  lines - `requests make --update`). Facts banked under `awards/grantor` before keep working.
 
 ### Fixed
 

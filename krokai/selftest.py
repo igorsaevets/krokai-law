@@ -37856,12 +37856,17 @@ def suite_k378g_fact_suffix(tmp):
         run(["evidence", "derive", os.path.join(tr, "%s-EN.txt" % eid), "--from", op, "--kind", "translation",
              "--language", "ru", "--apply", "--dir", root] + cert + extra)
     run(["petition", "init", "eb1a", "--dir", root])
+    # K439c2: an award holds what it was given for, whom it names and as what result - banked from the same slices
     adds = [("A-1", "The Gold Medal", "soft gripper", ["--slot", "awards/award", "--set", "name=Gold Medal",
-                                                        "--set", "grantor=Northfield Society", "--set", "date=2021"]),
+                                                        "--set", "grantor=Northfield Society", "--set", "date=2021",
+                                                        "--set", "basis=for the design of a soft gripper",
+                                                        "--set", "recipient=person", "--set", "result=won"]),
             ("A-2", "The engineer license", "May 12, 2028", []),
             ("A-3", "The Association confirms", "since 2020", ["--card", "work-1-start", "--card-from", "2020"]),
             ("A-4", "The Silver Medal", "soft hand", ["--slot", "awards/award", "--set", "name=Silver Medal",
-                                                      "--set", "grantor=Lakeview Society", "--set", "date=2022"])]
+                                                      "--set", "grantor=Lakeview Society", "--set", "date=2022",
+                                                      "--set", "basis=for the design of a soft hand",
+                                                      "--set", "recipient=person", "--set", "result=won"])]
     rcs = [run(["facts", "add", "--exhibit", eid, "--file", os.path.join(tr, "%s-EN.txt" % eid), "--from", a, "--to", b,
                 "--apply", "--dir", root] + more)[0] for eid, a, b, more in adds]
     w(os.path.join(root, "case", "petition.md"),
@@ -37899,8 +37904,9 @@ def suite_k378g_fact_suffix(tmp):
     rcs_, os_ = run(["petition", "status", "awards", "--dir", root])
     ok("k378g petition status: a slot fact from a translation carries the words; one with no certificate is a named "
        "line to read, a clean one is not",
-       "F-001 A-1 · name «Gold Medal» · grantor Northfield Society · date 2021 · sliced from a translation of "
-       "exhibits/client-documents/A-1-ru.txt; certificate: none recorded" in os_
+       "F-001 A-1 · name «Gold Medal» · grantor Northfield Society · date 2021 · basis «for the design of a soft "
+       "gripper» · recipient person · result won · sliced from a translation of exhibits/client-documents/A-1-ru.txt; "
+       "certificate: none recorded" in os_
        and "F-001 (A-1): sliced from a translation of exhibits/client-documents/A-1-ru.txt; certificate: none recorded"
            in os_
        and "sliced from a translation of exhibits/client-documents/A-4-ru.txt; certificate: "
@@ -37913,7 +37919,8 @@ def suite_k378g_fact_suffix(tmp):
         nm = []
     ok("k378g petition map: the named line reaches the map's «named» list (its count on the printed map)",
        any(x.startswith("F-001 (A-1): sliced from a translation") for x in nm)
-       and not any(x.startswith("F-004 (A-4)") for x in nm), (rcm, nm))
+       and not any(x.startswith("F-004 (A-4): sliced from") for x in nm), (rcm, nm))   # (K439c2: an award's own
+    #                                                   lines - that year's selection, coverage - are other named lines)
     rcd, od = run(["card", "--json", "--dir", root])
     try:
         via = [s["source"]["via"] for s in json.loads(od)["occurrences"]
@@ -39235,18 +39242,19 @@ def suite_k396d_kit_dependents(tmp):
        and any("document family-i94: «since» is the kit revision" in x for x in p_doc), (p_req, p_high, p_doc))
 
     eb, o1, niw = P.load("eb1a"), P.load("o1a"), P.load("eb2-niw")
-    old = copy.deepcopy(kit)                       # the kit as revision 7 held it: every «since» 8 item taken out
-    old["revision"] = 7
-    old["documents"] = [d for d in old["documents"] if d.get("since") != 8]
+    old = copy.deepcopy(kit)                       # the kit as revision 7 held it: every item newer than 7 taken out
+    old["revision"] = 7                            # (K439c2: the since-9 award documents too, not only since 8)
+    newer = {d["id"] for d in old["documents"] if (d.get("since") or 0) > 7}
+    old["documents"] = [d for d in old["documents"] if d["id"] not in newer]
     for v in (old.get("client_text") or {}).values():
         if isinstance(v, dict) and isinstance(v.get("documents"), dict):
-            for d in NEWD:
+            for d in set(NEWD) | newer:
                 v["documents"].pop(d, None)
     for s in old["sections"]:
-        s["items"] = [it for it in s["items"] if it.get("since") != 8]
+        s["items"] = [it for it in s["items"] if (it.get("since") or 0) <= 7]
         for it in s["items"]:
             if "fields" in it:
-                it["fields"] = [f for f in it["fields"] if f.get("since") != 8]
+                it["fields"] = [f for f in it["fields"] if (f.get("since") or 0) <= 7]
     new_text = Q.render(kit, eb, Q.build(kit, eb), today="2026-12-23")
     child1 = new_text[new_text.index("#### Child 1"):new_text.index("\n## ", new_text.index("#### Child 1"))]
     ok("k396d P3: a fresh questionnaire asks the 6 spouse questions and the 6 new fields inside Child 1's block",
@@ -43121,21 +43129,23 @@ def suite_k439c2_awards_slots(tmp):
     eb, kit = P.load("eb1a"), Q.load_kit()
     kd = {d["id"]: d for d in kit["documents"]}
     sl = {s["id"]: s for s in S.slots_of(eb, "awards")}
-    ok("k439c2 data: awards holds the award, its grantor (the issuer, no rules document), that year's «selection» and "
-       "«recognition» by fact (independent checked); the kit's two new documents since revision 9",
+    ok("k439c2 data: awards holds the award, its grantor (the issuer: its own page about itself, never the rules), that "
+       "year's «selection» and «recognition» by fact (independent checked); the kit's three new documents since "
+       "revision 9",
        sorted(sl) == ["award", "grantor", "recognition", "selection"] and not S.data_problems(eb)
        and [a["id"] for a in sl["award"]["attrs"]] == ["name", "grantor", "date", "basis", "recipient", "result",
                                                        "language"]
-       and sl["selection"]["per"] == sl["recognition"]["per"] == "anchor" and "proof" not in sl["grantor"]
+       and sl["selection"]["per"] == sl["recognition"]["per"] == "anchor" and sl["grantor"].get("proof") == [
+           "award-grantor"]
        and sl["recognition"]["checks"] == ["independent"] and kit["revision"] >= 9 and not Q.kit_problems(kit)
-       and kd["award-results"].get("since") == 9 and kd["award-coverage"].get("since") == 9,
+       and all(kd[k].get("since") == 9 for k in ("award-results", "award-coverage", "award-grantor")),
        (sorted(sl), kit["revision"], S.data_problems(eb)[:2]))
     aw = next(x for x in R.lines_for(kit, eb) if x["id"] == "crit-awards-award")
-    ok("k439c2 request list: the award record, then for each award that year's rules, its winners list and coverage by "
-       "others - never «for each grantor» (the rules are the award's)",
-       len(aw["docs"]) == 4 and aw["docs"][0].startswith(kd["award-record"]["label"] + " - ")
-       and [d.split(" - ")[0] for d in aw["docs"][1:]] == ["for each award: " + kd[k]["label"] for k in (
-           "award-rules", "award-results", "award-coverage")] and not any("for each grantor" in d for d in aw["docs"]),
+    ok("k439c2 request list: the award record, for each grantor its own page, then for each award that year's rules, "
+       "its winners list and coverage by others (the rules are the award's, never the grantor's)",
+       len(aw["docs"]) == 5 and aw["docs"][0].startswith(kd["award-record"]["label"] + " - ")
+       and [d.split(" - ")[0] for d in aw["docs"][1:]] == ["for each grantor: " + kd["award-grantor"]["label"]] + [
+           "for each award: " + kd[k]["label"] for k in ("award-rules", "award-results", "award-coverage")],
        aw["docs"])
     qs, _none = Q.criterion_items(eb)
     q = next(x for x in qs if x["id"] == "crit-awards-award")

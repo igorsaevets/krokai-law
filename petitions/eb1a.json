@@ -124,6 +124,9 @@
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from the grantor's own pages and other sources - about the grantor itself; each award's rules, entrants and winners go to «selection», per award",
      "fact": "what the grantor is - the institution, association or company that gives the award, as its own pages or another source describe it",
+     "proof": [
+      "award-grantor"
+     ],
      "decides": [
       [
        "who the grantor is in the field",
