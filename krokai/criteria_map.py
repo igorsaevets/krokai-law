@@ -194,7 +194,7 @@ def _cells(rep, notes=None):
         else:
             for a, mine in info.get("by_anchor") or ():
                 c["held"] += [_reg({"fact": f["id"], "exhibit": f["exhibit"], "for": a["id"]}, notes) for f in mine]
-                if not mine:
+                if not mine and a["id"] not in (info.get("not_asked") or {}):   # K439i: not asked for this anchor
                     c["empty_for"].append(a["id"])
         out["companions"].append(c)
     return out

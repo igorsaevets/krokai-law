@@ -32124,8 +32124,9 @@ def suite_k377_slot_engine(tmp):
                  {k: v[1][-200:] for k, v in refusals.items() if v[0] != 2}))
     chk("k377 status: a request bound by fact sits under its participation; a participation with none is named; a "
         "near name of a grantor is named «a misspelt name?»; presence, never adequacy, first and last", lambda: (
-            rca == 0 and rcj == 0 and "F-003 ← F-004 B-2" in ju and "F-005 (B-3): nothing is banked in «The request "
-            "to judge» for it" in ju and "a misspelt name? the closest grantor name is «IEEE Signal Society»" in aw
+            # K439i: the companion's label is «The invitation or appointment» (K439h D2) - changed on purpose
+            rca == 0 and rcj == 0 and "F-003 ← F-004 B-2" in ju and "F-005 (B-3): nothing is banked in «The invitation "
+            "or appointment» for it" in ju and "a misspelt name? the closest grantor name is «IEEE Signal Society»" in aw
             and sec(aw).splitlines()[1].strip().startswith("presence, never adequacy")
             and [ln for ln in sec(aw).splitlines() if ln.strip().startswith("presence, never adequacy")].__len__() == 2
             and "--slot awards/grantor --set \"grantor=IEEE Signal Society\"" in aw
@@ -44769,6 +44770,194 @@ def suite_k439g3_published_protocol(tmp):
        and len(gaps) > 1 and "no row dated %s." % want in scov and "earlier stretch" not in scov, (cov, scov[:300]))
 
 
+def suite_k439i_judging_postures(tmp):
+    """K439i (2026-12-24, design K439h D1, D2, D4-D8, D10): EB-1A's and O-1A's judging anchor in one shape - what the
+    act was (kind), what its record records (record), whose work (whose), the role only as printed - each posture's
+    reading line, the invitation companion not asked where the anchor holds the invitation itself or a count
+    (`not_for`), kit revision 13. Measured on sample 08 at f2988e0: an invitation, a committee page, a registry's count
+    and a food-festival tasting all read as «The judging done», seven empty-invitation lines and seven questions (one
+    asking for the invitation the anchor held), no reading line. Each line is 🟡, never a verdict or the exit code."""
+    import copy
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    files = {   # invented: no real person, journal, event or case (sample 08 of K439f2, shortened)
+        "A-1 Review confirmation.md": "Journal of Sample Engineering\n\nThank you for completing your review of "
+                                      "manuscript JSE-2019-0412. Your report was received on May 9, 2019.\n",
+        "A-2 Review invitation.md": "Journal of Sample Engineering\n\nApril 20, 2019\n\nDana Example invites you to "
+                                    "review manuscript JSE-2019-0412.\n",
+        "A-3 Second invitation.md": "Journal of Sample Engineering\n\nFebruary 3, 2021\n\nWe invite you to review "
+                                    "manuscript JSE-2021-0077.\n",
+        "A-4 Committee page.md": "Sample Bridge Conference 2024\n\nProgram Committee\n\nMembers: Alex Sample; Jordan "
+                                 "Placeholder\n",
+        "A-5 Contest letter.md": "Riverside Student Design Contest\n\nAlex Sample served as one of three judges and "
+                                 "scored the twelve student entries on October 15, 2022.\n",
+        "A-6 Review after filing.md": "Sample Structures Letters\n\nThank you for completing your review. It was "
+                                      "received on June 11, 2024.\n",
+        "A-7 Registry export.md": "Sample Review Registry\n\nReviews completed 2018-2024: 14 (Journal of Sample "
+                                  "Engineering)\n\nExported June 30, 2024\n"}
+    PA, RQ, JSE = "judging/participation", "judging/request", "body=Journal of Sample Engineering"
+    new = [("A-1", "Journal of Sample", "May 9, 2019.", PA, [JSE, "date=2019-05-09", "kind=journal-review",
+            "record=completed", "whose=peers"], []),
+           ("A-2", "Journal of Sample", "JSE-2019-0412.", RQ, ["date=2019-04-20", "sender=Dana Example",
+            "ref=JSE-2019-0412"], ["F-001"]),
+           ("A-3", "Journal of Sample", "JSE-2021-0077.", PA, [JSE, "date=2021-02-03", "kind=journal-review",
+            "record=invited"], []),
+           ("A-4", "Sample Bridge", "Placeholder", PA, ["body=Sample Bridge Conference 2024", "date=2024",
+            "kind=program-committee", "record=listed"], []),
+           ("A-5", "Riverside Student", "October 15, 2022.", PA, ["body=Riverside Student Design Contest",
+            "date=2022-10-15", "kind=competition-jury", "record=completed", "whose=students",
+            "role=one of three judges"], []),
+           ("A-6", "Sample Structures", "June 11, 2024.", PA, ["body=Sample Structures Letters", "date=2024-06-11",
+            "kind=journal-review", "record=completed", "whose=peers"], []),
+           ("A-7", "Sample Review", "June 30, 2024", PA, [JSE, "date=2024-06-30", "kind=journal-review",
+            "record=total", "whose=peers"], [])]
+    old = [("A-1", "Journal of Sample", "May 9, 2019.", PA, [JSE, "date=2019-05-09", "role=peer reviewer"], []),
+           ("A-3", "Journal of Sample", "JSE-2021-0077.", PA, [JSE, "date=2021-02-03", "role=peer reviewer"], [])]
+
+    def matter(name, adds, cat="eb1a"):
+        root = os.path.join(tmp, "k439i", name)
+        os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+        os.makedirs(os.path.join(root, "case"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                       "filed": {"date": "2024-03-01", "kind": "received"}}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": "Alex Sample"}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", cat)
+        codes = []
+        for n, (ex, a, b, slot, sets, fors) in enumerate(adds, 1):
+            args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", slot]
+            for s in sets:
+                args += ["--set", s]
+            for x in fors:
+                args += ["--for", x]
+            codes.append(kro(root, *(args + ["--apply"]))[0])
+        codes.append(kro(root, "letters", "add", "A-5", "--kind", "letter", "--by", "TS", "--apply")[0])
+        return root, codes
+
+    def named(out):
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    def asked(out):
+        return [ln.strip()[2:] for ln in out.splitlines() if ln.strip().startswith("? ")]
+
+    m, codes = matter("new", new)
+    rc, out = kro(m, "petition", "status", "judging")
+    nm, qs = named(out), asked(out)
+    ok("k439i facts: every new-shape fact banked (kind, record, whose, role as printed; the request's sender and ref)",
+       codes == [0] * 8, codes)
+    ok("k439i invited: an invitation banked as the act reads «not a record that the work was judged», and its own "
+       "invitation is not asked - no empty line, no question, «not asked: its record is «invited»» under the companion",
+       rc == 0 and "F-003 (A-3): record «invited» - not a record that the work was judged - whether the person judged "
+       "it is the attorney's reading" in nm and "F-003 - not asked: its record is «invited»" in out
+       and not any(n.startswith("F-003 (A-3): nothing is banked in") for n in nm)
+       and not any("dated 2021-02-03" in q for q in qs), (rc, nm, qs))
+    ok("k439i listed: a committee page reads as a listing - whether the person judged any work there",
+       "F-004 (A-4): record «listed» - a listing or a role on a committee, board, panel or program - whether the person "
+       "judged any work there is the attorney's reading" in nm, nm)
+    ok("k439i students: the students line and the letters register line on one act (rests-on-letter on the anchor)",
+       "F-005 (A-5): whose «students» - the work of students - whether students' work is the work of others in the "
+       "field is the attorney's reading" in nm and any(n.startswith("F-005 (A-5): sliced from A-5, a support statement "
+                                                                    "in the letters register (kind letter)") for n in nm), nm)
+    ok("k439i after filing: an act dated after the petition's received day is named (before-filing on the anchor)",
+       any(n.startswith("F-006 (A-6): dated 2024-06-11 - after 2024-03-01") for n in nm), nm)
+    ok("k439i total: a count of several acts reads as a total and asks for no invitation",
+       "F-007 (A-7): record «total» - a count of several acts, not one - which acts it counts, whether any is banked on "
+       "its own, and whether its day is the acts' or the count's is the attorney's reading" in nm
+       and "F-007 - not asked: its record is «total»" in out
+       and not any(n.startswith("F-007 (A-7): nothing is banked in") for n in nm), nm)
+    ok("k439i asked: a listing, a letter's act and an act after filing still ask for their invitation (5 -> 3 lines)",
+       sorted(n.split(" ")[0] for n in nm if "nothing is banked in «The invitation or appointment»" in n)
+       == ["F-004", "F-005", "F-006"] and len(qs) == 3 and not any("not in its slice" in n for n in nm)
+       and "F-001 ← F-002 A-2 · date 2019-04-20 · sender «Dana Example» · ref «JSE-2019-0412»" in out, (nm, qs))
+    rcm, mj = kro(m, "petition", "map", "--json")
+    try:
+        req = [c for r in json.loads(mj[mj.find("{"):]).get("rows", []) if r.get("id") == "judging"
+               for c in r.get("companions") or () if c.get("slot") == "request"]
+    except ValueError:
+        req = []
+    ok("k439i map: the map's request cell is empty for the acts it asks for only - never for F-003 or F-007",
+       rcm == 0 and len(req) == 1 and req[0].get("empty_for") == ["F-004", "F-005", "F-006"], (rcm, req, mj[:300]))
+    mo, codes_o = matter("old", old)
+    rco, outo = kro(mo, "petition", "status", "judging")
+    no = named(outo)
+    ok("k439i old bank: facts banked before the postures keep working and are told what they lack; their invitation "
+       "is still asked (no record value - nothing to skip)",
+       rco == 0 and codes_o == [0, 0, 0] and "F-001 (A-1): no kind / record banked - bank each from its copy, or record "
+       "why the copy prints none" in no and "F-002 (A-3): nothing is banked in «The invitation or appointment» for it "
+       "(--slot judging/request --for F-002)" in no, (rco, codes_o, no))
+
+    base = P.load("eb1a")
+
+    def nf_problems(slot_i, value):
+        c = copy.deepcopy(base)
+        j = next(x for x in c["criteria"] if x["id"] == "judging")
+        j["slots"][slot_i]["not_for"] = value
+        return [p for p in S.data_problems(c) if "not_for" in p]
+    bad = {"an attribute that is no vocab": nf_problems(1, {"role": ["invited"]}),
+           "a value outside the vocabulary": nf_problems(1, {"record": ["invitedd"]}),
+           "a list, not a mapping": nf_problems(1, ["invited"]),
+           "on the anchor": nf_problems(0, {"record": ["invited"]}),
+           "an empty list": nf_problems(1, {"record": []})}
+    ok("k439i not_for data: refused on an anchor, off a vocab attribute, outside its vocabulary, empty or not a "
+       "mapping; the shipped data clean in both categories",
+       all(len(v) == 1 for v in bad.values()) and not S.data_problems(base) and not S.data_problems(P.load("o1a")),
+       bad)
+    shapes = {}
+    for cat in ("eb1a", "o1a"):
+        j = next(x for x in P.load(cat)["criteria"] if x["id"] == "judging")
+        shapes[cat] = j
+    a1, a2 = shapes["eb1a"]["slots"][0], shapes["o1a"]["slots"][0]
+    ok("k439i o1a: the same seven attributes and not_for in both categories, each question in its guide's words "
+       "(O-1A: M.4's four examples), each «field» decides in its own regulation's words",
+       [(x["id"], x["type"], x.get("vocab")) for x in a1["attrs"]] == [(x["id"], x["type"], x.get("vocab"))
+                                                                       for x in a2["attrs"]]
+       and len(a1["attrs"]) == 7 and shapes["eb1a"]["slots"][1].get("not_for") == shapes["o1a"]["slots"][1].get(
+           "not_for") == {"record": ["invited", "agreed", "appointed", "total"]}
+       and "doctoral dissertation committee" in a2["question"] and "government research funding" in a2["question"]
+       and "admission or hiring committee" in a1["question"]
+       and "only invited, listed or appointed" in a1["question"] and "only invited, listed or appointed" in a2[
+           "question"] and "field of specialization to the one the petition claims" in a2["decides"][0][0]
+       and "allied field to the one the petition claims" in a1["decides"][0][0], (a1["question"], a2["question"]))
+    reads = S.VOCAB_READ
+    want = {"judging-records": [v for v in S.JUDGING_RECORDS if v != "completed"],
+            "judging-whose": ["students", "staff", "other"], "judging-kinds": ["admission-or-hiring", "other"]}
+    ok("k439i lines: a reading line for each posture K439h D7 names, each ending in the attorney's reading, none for "
+       "a completed record of peers' work",
+       all(sorted(reads.get(k, {})) == sorted(v) for k, v in want.items())
+       and all(w.endswith("the attorney's reading") or w.endswith("the attorney reads it")
+               for k in want for w in reads[k].values())
+       and not S._STOP_RX.search(" ".join(w for k in want for w in reads[k].values()).lower()),
+       {k: sorted(reads.get(k, {})) for k in want})
+    kit = Q.load_kit()                      # the package's own loader (E-1594: never the clone's path)
+    docs = {d["id"]: d for d in kit.get("documents", [])}
+    ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
+    ok("k439i kit: revision 13 - the record's form names a decision, a score sheet, a reviewer page and a copy the "
+       "body allows to share; the request names an appointment; both in Russian too",
+       kit.get("revision") == 13 and "score sheet" in docs["judging-record"]["form"]
+       and "an author's name may be hidden" in docs["judging-record"]["form"]
+       and "appointment" in docs["judging-request"]["label"] and "оценочный лист" in ru["judging-record"]["form"]
+       and "назначение" in ru["judging-request"]["label"], (kit.get("revision"), docs.get("judging-record")))
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -45644,6 +45833,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439g_published_material(tmp)
         suite_k439g2_published_leads(tmp)
         suite_k439g3_published_protocol(tmp)
+        suite_k439i_judging_postures(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

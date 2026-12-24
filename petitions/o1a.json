@@ -999,7 +999,7 @@
     {
      "id": "participation",
      "kind": "anchor",
-     "label": "The judging done",
+     "label": "A record of judging",
      "attrs": [
       {
        "id": "body",
@@ -1013,6 +1013,23 @@
        "need": true
       },
       {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "judging-kinds",
+       "need": true
+      },
+      {
+       "id": "record",
+       "type": "vocab",
+       "vocab": "judging-records",
+       "need": true
+      },
+      {
+       "id": "whose",
+       "type": "vocab",
+       "vocab": "judging-whose"
+      },
+      {
        "id": "role",
        "type": "text"
       },
@@ -1021,15 +1038,19 @@
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
      "pm": "2 USCIS-PM M.4(C)(2)",
-     "gatherer": "the client lists them; the agent finds the record that the judging was done",
-     "fact": "a record that the person judged the work of others - a completed review, a jury's or a committee's record, a confirmation from the journal, conference, funding program or body",
+     "gatherer": "the client lists them, an invitation or a seat alone too; the agent finds the record of each",
+     "fact": "one act of judging the work of others and its record as printed - or an invitation, a listing or a count, named as such",
      "proof": [
       "judging-record"
      ],
      "decides": [
       [
-       "the work judged is in the same or an allied field of specialization",
+       "whether the work judged is in the same or an allied field of specialization to the one the petition claims",
        "the attorney"
       ],
       [
@@ -1037,12 +1058,12 @@
        "the attorney"
       ]
      ],
-     "question": "For each time you judged the work of others (a peer review for a journal, abstracts or papers for a conference, a doctoral dissertation committee, a review for a government research funding program, a jury or a panel): the journal, conference, program or body, the date, your role, and the record that you did it."
+     "question": "Each time you judged others' work (a journal peer review, conference abstracts or papers, a doctoral dissertation committee, a government research funding review, a jury or panel) - or were only invited, listed or appointed with no work sent (say which): the journal, conference, program or body, the date, what you did, whose work, and what shows it was done. Such messages expire - send them soon."
     },
     {
      "id": "request",
      "kind": "companion",
-     "label": "The request to judge",
+     "label": "The invitation or appointment",
      "per": "anchor",
      "attrs": [
       {
@@ -1050,23 +1071,39 @@
        "type": "date"
       },
       {
+       "id": "sender",
+       "type": "text"
+      },
+      {
+       "id": "ref",
+       "type": "text"
+      },
+      {
        "id": "language",
        "type": "lang"
       }
      ],
+     "not_for": {
+      "record": [
+       "invited",
+       "agreed",
+       "appointed",
+       "total"
+      ]
+     },
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client forwards it; the agent banks it",
-     "fact": "the invitation or request the journal, conference, program or body sent the person to judge that work",
+     "fact": "the invitation, assignment or appointment the journal, conference, program or body sent the person for that act - its date, its sender and the manuscript, submission or program it names, as printed",
      "proof": [
       "judging-request"
      ],
      "decides": [
       [
-       "the request and the record are about the same judging",
+       "the invitation and the record are about the same act",
        "the attorney"
       ]
      ],
-     "question": "For your judging for {body} dated {date}: the invitation or request you received to do it."
+     "question": "For your judging for {body} dated {date}: the invitation, assignment or appointment you received for it, with its date and sender and any line saying why you were chosen - if there was none, say so."
     }
    ]
   },

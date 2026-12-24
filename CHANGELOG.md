@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and O-1A judging is held per act, with what its record records.** The judging anchor («A record of
+  judging») records the act's `kind`, its `record` (completed, invited, agreed, listed, appointed, total,
+  own-statement, other) and `whose` work, the role only as printed; `petition status judging` prints a line to read
+  for an invitation or a seat banked as the act, a total, students' or the person's own staff's work, an admission or
+  hiring role, and names an act dated after filing or sliced from a registered letter. The invitation companion is
+  not asked where the act's record is the invitation, an appointment or a total (new companion key `not_for`). Kit
+  revision 13. An older bank keeps working and is told it holds no kind / record.
 - **`agents --petition eb1a|o1a --criterion published-material` prints the criterion's own research protocol.** What
   its research reads beyond its address, the guide's own sentences to bank one by one (EB-1A F.2's on the employer and
   on marketing materials, O-1A M.4's on a brief citation), the mistakes to look for and when to stop. Every

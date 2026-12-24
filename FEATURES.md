@@ -1493,6 +1493,21 @@ measure, period and place of any figure, a salary's SOC code and pay parts as on
 holds no row for some months inside its span and may hold only part of a month, and `aao find`'s coverage line names
 every stretch with no row (it counted the older ones).
 
+**Judging per act, with what its record records (K439i).** EB-1A's and O-1A's judging anchor («A record of judging»)
+holds one act: its body, date, `kind` (journal-review, conference-review, program-committee, dissertation-committee,
+funding-panel, competition-jury, handling-editor, admission-or-hiring, other), `record` (completed, invited,
+agreed, listed, appointed, total, own-statement, other), `whose` work (peers, applicants, entrants,
+doctoral-candidates, students, staff, other) and the role only as printed - the kinds a person picks are never
+slice-tested. `petition status judging` prints a line to read for an invitation, an agreement to review or an appointment
+banked as the act, a listing, a total, the person's own statement, students' or the person's own staff's work, and an
+admission or hiring role - each naming the attorney's reading - and the anchor's checks before-filing and
+rests-on-letter. The companion «The invitation or appointment» (date, sender, ref) is not asked for an act whose
+record is the invitation, an appointment or a total: a new companion key `not_for` ({an anchor's vocab attribute:
+[its values]}, checked in the data) - no empty line, no question, «not asked: its record is «invited»» in its place,
+and the map's cell leaves it out. An older bank keeps working and is told it holds no kind / record. Intake kit
+revision 13: the record's form names a decision, a score sheet, a reviewer page's export and a copy the body allows
+to share.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

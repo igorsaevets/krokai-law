@@ -84,6 +84,14 @@ MEDIA_OF = {"circulation": ("print", "book"), "copies": ("print", "book"),
             "page-views": ("online", "social-post"), "viewers": ("broadcast", "online", "social-post"),
             "followers": ("social-post",)}
 NO_FIGURE = ("intended-audience",)            # a statement about whom the outlet is for: no count, no period to cover
+# K439i (K439h D6): what an act of judging was, what its record records and whose work was judged - postures a person
+# picks from the record, never a finding. Measured on sample 08 at f2988e0: an invitation, a committee page, a
+# registry's count and a food-festival tasting all banked as «The judging done», each with a role word typed by hand
+# and «not in its slice»; four voices and the AAO pages K439h re-opened (its record, section 2) name these grounds
+JUDGING_KINDS = ("journal-review", "conference-review", "program-committee", "dissertation-committee", "funding-panel",
+                 "competition-jury", "handling-editor", "admission-or-hiring", "other")
+JUDGING_RECORDS = ("completed", "invited", "agreed", "listed", "appointed", "total", "own-statement", "other")
+JUDGING_WHOSE = ("peers", "applicants", "entrants", "doctoral-candidates", "students", "staff", "other")
 ITEM_FLAGS = ("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
 SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statistic")
@@ -285,7 +293,8 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "award-recipients": AWARD_RECIPIENTS, "award-results": AWARD_RESULTS,
           "membership-holders": MEMBERSHIP_HOLDERS, "membership-records": MEMBERSHIP_RECORDS,
           "published-media": PUBLISHED_MEDIA, "published-labels": PUBLISHED_LABELS,
-          "published-subjects": PUBLISHED_SUBJECTS, "figure-scopes": FIGURE_SCOPES}
+          "published-subjects": PUBLISHED_SUBJECTS, "figure-scopes": FIGURE_SCOPES,
+          "judging-kinds": JUDGING_KINDS, "judging-records": JUDGING_RECORDS, "judging-whose": JUDGING_WHOSE}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
 # K439c2 (K439b D5 a-b): a banked value that a person must read before filing - one 🟡 line each, never the exit code.
 # Re-opened by K439b: the Policy Manual's team-award sentence and «as opposed to the employer's receipt» (6 USCIS-PM
@@ -329,7 +338,38 @@ VOCAB_READ = {
                          "the item's is the attorney's reading" for v in FIGURE_SCOPES if v != "this-edition"},
     # K439g (K439f D4; AAO APR162026_03B2203: followers on Instagram offered as the audience)
     "measures": {"followers": "a count of the accounts that follow - not of those who read, watched or bought the item; "
-                              "what the figure shows is the attorney's reading"}}
+                              "what the figure shows is the attorney's reading"},
+    # K439i (K439h D7; the pages re-opened by K439h, its record section 2)
+    "judging-records": dict(
+        # 6 USCIS-PM F.2(B)(1): its journal example asks for the request AND proof that the review was completed; USCIS's
+        # EB-1 page («asked to judge») reads to a client as if the invitation were the act
+        {v: "not a record that the work was judged - whether the person judged it is the attorney's reading"
+         for v in ("invited", "agreed", "appointed")},
+        # AAO MAY232017_01B2203 p.4 (listed on an editorial board, no manuscript reviewed); SEP032026_03B2203 p.8 (a
+        # speaker, presenter, announcer or host role with no ratings or judgment shown)
+        listed="a listing or a role on a committee, board, panel or program - whether the person judged any work there "
+               "is the attorney's reading",
+        # K439h D4: a service's or a body's count of several acts is one anchor - never a companion of each act
+        total="a count of several acts, not one - which acts it counts, whether any is banked on its own, and whether "
+              "its day is the acts' or the count's is the attorney's reading",
+        # K439h D5: who made the record - a CV, a profile or the person's statement is the person's own word
+        **{"own-statement": "the person's own statement (a CV, a profile, a declaration) - whether the body's own record "
+                            "of the judging is in the file is the attorney's reading",
+           "other": "another record - the attorney reads it"}),
+    "judging-whose": {
+        # AAO MAY052026_03B2203 p.3 («Students are not professionals and are not yet "in the field"»), MAR132026_04B2203 p.3
+        "students": "the work of students - whether students' work is the work of others in the field is the attorney's "
+                    "reading",
+        # AAO MAY172019_01B2203 p.3 (subordinates and co-workers), OCT052026_02B2203 p.5 («routine employment functions»)
+        "staff": "the work of the person's own staff, subordinates or coworkers - whether that was judging or the job's "
+                 "routine duties is the attorney's reading",
+        "other": "other people's work - whose it was is the attorney's reading"},
+    "judging-kinds": {
+        # AAO MAR242026_01B2203 p.4 (an admissions committee, the role undescribed), MAR262026_01B2203 p.6 (an
+        # association's admissions against the petition's field)
+        "admission-or-hiring": "admitting or hiring people - whose work was judged there, and in what field, is the "
+                               "attorney's reading",
+        "other": "another kind of judging - the attorney reads it"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -852,6 +892,18 @@ def _slot_problems(s, n, anc):
     if "captured" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("medium") or {}).get("vocab") ==
                                           "published-media" and any(a.get("type") == "date" for a in at)):
         out.append("check captured reads an anchor's medium (vocab published-media) and its date")
+    # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
+    # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
+    # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
+    # invitation the anchor itself holds
+    nf = s.get("not_for")
+    if nf is not None:
+        avoc = {a.get("id"): a for a in (anc or {}).get("attrs") or () if a.get("type") == "vocab"}
+        if not by_fact or not isinstance(nf, dict) or not nf or any(
+                k not in avoc or not isinstance(v, list) or not v
+                or any(x not in VOCABS.get(avoc[k].get("vocab"), ()) for x in v) for k, v in nf.items()):
+            out.append("not_for: {<a vocab attribute of the anchor>: [values of its vocabulary]} on a companion with "
+                       "per: anchor - it is not asked for an anchor holding one of them")
     # K439c6: the intake kit's revision that added an anchor's question - an older questionnaire or request list lacks
     # its block because krokai asked it later (a 🟡 line, `make --update` adds it), never a block a person deleted
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
@@ -1167,6 +1219,19 @@ def _dated(anc, values):
     return "undated"
 
 
+def not_asked(slot, d):
+    """K439i (K439h D2): (attribute, value) when the companion `slot` is not asked for the anchor fact `d` - its value
+    of a «not_for» attribute is one of the listed values - else None. A fact banked there anyway is read as any other."""
+    nf = slot.get("not_for")
+    if not isinstance(nf, dict):
+        return None
+    for k, vals in sorted(nf.items()):
+        v = (d.get("values") or {}).get(k)
+        if v and isinstance(vals, list) and v in vals:
+            return k, v
+    return None
+
+
 def _ask(slot, its, anc=None):
     def one(m):
         k = m.group(1)
@@ -1298,6 +1363,10 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None):
     for i in anchors:
         mine = [c for c in facts if i["id"] in c["for"]]
         info["by_anchor"].append((i, mine))
+        na = not_asked(s, i) if not mine else None
+        if na:                          # K439i (K439h D2): the anchor holds the invitation itself, or none is expected
+            info.setdefault("not_asked", {})[i["id"]] = na
+            continue
         if not mine:
             named.append("%s (%s): nothing is banked in «%s» for it (--slot %s/%s --for %s)" % (
                 i["id"], i["exhibit"], s["label"], rep["criterion"], s["id"], i["id"]))
@@ -1455,6 +1524,8 @@ def section_lines(rep, notes=None, tail=()):
                         for c in mine:
                             out.append("       %s ← %s %s · %s%s" % (i["id"], c["id"], c["exhibit"],
                                                                     _shown(c, attrs, pool=pool), nb(c)))
+                    elif (info.get("not_asked") or {}).get(i["id"]):     # K439i: no line, no question - its reason
+                        out.append("       %s - not asked: its %s is «%s»" % ((i["id"],) + info["not_asked"][i["id"]]))
                     else:
                         out.append("       %s - empty - bank one: %s" % (i["id"], command(crit, s, anc, i["id"])))
                 if not info.get("by_anchor"):
