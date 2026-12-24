@@ -32167,6 +32167,7 @@ def suite_k377p2_rest_and_proof(tmp):
 
     def _asked():
         qs, none = Q.criterion_items(eb)
+        qs = [q for q in qs if q["criterion"] != "one-time"]   # K439c6: the route's own question - its suite pins it
         ids = sorted(q["id"] for q in qs)
         want = sorted("crit-%s-%s" % p for p in (
             ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
@@ -32181,7 +32182,7 @@ def suite_k377p2_rest_and_proof(tmp):
 
     def _lines():
         ls = R.lines_for(kit, eb)
-        crit = [x for x in ls if x["kind"] == "criterion"]
+        crit = [x for x in ls if x["kind"] == "criterion" and not x["id"].startswith("crit-one-time-")]   # K439c6
         own = {x["id"] for x in ls if x["kind"] == "document"} & {d for d, v in kd.items() if v.get("criterion")}
         role = next(x for x in crit if x["id"] == "crit-leading-role-role")
         ex = next(x for x in crit if x["id"] == "crit-exhibitions-exhibition")
@@ -32207,10 +32208,10 @@ def suite_k377p2_rest_and_proof(tmp):
         "clean, at revision 3 or later", _kit)
 
     def _proof():
-        miss = sorted({(c, cr["id"], s["id"], d) for c, cat in cats.items() for cr in cat["criteria"]
-                       for s in S.slots_of(cat, cr["id"]) for d in s.get("proof") or ()
+        miss = sorted({(c, crid, s["id"], d) for c, cat in cats.items() for crid, _cr in S.holders(cat)
+                       for s in S.slots_of(cat, crid) for d in s.get("proof") or ()       # K439c6: one-time too
                        if not (kd.get(d) or {}).get("criterion")})
-        bare = sorted((cr["id"], s["id"]) for cr in eb["criteria"] for s in S.slots_of(eb, cr["id"])
+        bare = sorted((crid, s["id"]) for crid, _cr in S.holders(eb) for s in S.slots_of(eb, crid)
                       if not s.get("proof"))
 
         def mut(v):
@@ -32285,9 +32286,9 @@ def suite_k377p2_rest_and_proof(tmp):
     rc_c, out_c = kro("requests")
     state = next((ln for ln in out_c.splitlines() if "crit-exhibitions-exhibition" in ln), "")
     chk("k377p2 files: the questionnaire names each criterion question's documents («shown by»); the request list "
-        "lists them under each criterion line and still reads a path written there", lambda: (
+        "lists them under each criterion line and still reads a path written there", lambda: (   # K439c6: 8 + one-time
             "shown by: %s" % kd["membership-record"]["label"] in qtext and rc_r == 0
-            and rtext.count(R.DOCS_HEAD) == 8 and "\n- for each association: %s" % kd["association-rules"]["label"]
+            and rtext.count(R.DOCS_HEAD) == 9 and "\n- for each association: %s" % kd["association-rules"]["label"]
             in rtext and "linked, not taken in" in state, (state, out_r[-200:])))
 
     def _agents():
@@ -32361,10 +32362,10 @@ def suite_k377b_o1a_slots(tmp):
         """Every <criterion>/<slot> declared in two categories: (kind, per, attribute ids / types / vocabularies)."""
         seen, bad, n = {}, [], 0
         for cid, cat in sorted(cs.items()):
-            for cr in cat["criteria"]:
+            for crid, cr in S.holders(cat):                  # K439c6: the one-time route's slots are twins too
                 for s in cr.get("slots") or ():
                     shape = (s.get("kind"), s.get("per"), [(a["id"], a["type"], a.get("vocab")) for a in s["attrs"]])
-                    key = (cr["id"], s["id"])
+                    key = (crid, s["id"])
                     if key in seen:
                         n += 1
                         if seen[key][1] != shape:
@@ -32395,6 +32396,7 @@ def suite_k377b_o1a_slots(tmp):
 
     def _asked():
         qs, none = Q.criterion_items(o1)
+        qs = [q for q in qs if q["criterion"] != "one-time"]   # K439c6: the route's own question - its suite pins it
         ids = sorted(q["id"] for q in qs)
         want = sorted("crit-%s-%s" % p for p in (
             ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
@@ -32410,7 +32412,7 @@ def suite_k377b_o1a_slots(tmp):
 
     def _lines():
         ls = R.lines_for(kit, o1)
-        crit = [x for x in ls if x["kind"] == "criterion"]
+        crit = [x for x in ls if x["kind"] == "criterion" and not x["id"].startswith("crit-one-time-")]   # K439c6
         docs = [x["id"] for x in ls if x["kind"] == "document"]
         role = next(x for x in crit if x["id"] == "crit-critical-role-role")
         eb_docs = [x["id"] for x in R.lines_for(kit, eb) if x["kind"] == "document"]
@@ -32934,8 +32936,9 @@ def suite_k390b2_request_list(tmp):
 
     def _by_category():
         kit = Q.load_kit()
+        from krokai.slots import holders                   # K439c6: the one-time route's line counts too
         ids = {c: [x["id"] for x in R.lines_for(kit, P.load(c))] for c in ("eb1a", "o1a", "eb2-niw")}
-        crit = {c: sum(1 for cr in P.load(c).get("criteria") or () for s in slots_of(P.load(c), cr["id"])
+        crit = {c: sum(1 for crid, _cr in holders(P.load(c)) for s in slots_of(P.load(c), crid)
                        if s.get("question") and not s.get("per")) for c in ("eb1a", "o1a")}
         return (ids["eb1a"][0] == "i693" and "o1-advisory-opinion" not in ids["eb1a"]
                 and "eta9089-appendix-a" not in ids["eb1a"] and ids["o1a"][0] == "o1-advisory-opinion"
@@ -43469,7 +43472,7 @@ def suite_k439c5_awards_protocol(tmp):
         found = AI.CATEGORY_FOLDER.get(cid) in AI.FOLDER_CATEGORY
         for i, g, _l, _a in C.ids(cat):
             t = "\n".join(PR.protocol_text(cat, i))
-            has = g == "criteria" and bool((next((c for c in cat["criteria"] if c["id"] == i), {})).get("protocol"))
+            has = bool((S._crit(cat, i) or {}).get("protocol")) if g in ("criteria", "threshold") else False  # K439c6
             if not has and any(m in t for m in marks):
                 leak.append(("block", cid, i))
             if S.slots_of(cat, i):
@@ -43498,6 +43501,141 @@ def suite_k439c5_awards_protocol(tmp):
                                 "  Stop drafting")]
     ok("k439c5 order: read, bank first, the passages, the AAO caveat, its own mistakes, every criterion's, its stop rule, "
        "the hand-over", -1 not in seq and seq == sorted(seq), seq)
+
+
+def suite_k439c6_onetime_award(tmp):
+    """K439c6 (2026-12-24, design K439b D9): the one-time award of the regulation's second sentence (8 C.F.R. §
+    204.5(h)(3); O-1A's (o)(3)(iii)(A)) holds its evidence in its own slots under `threshold.one_time` - the award
+    (anchor) and how others report it (companion, `independent`) - in EB-1A and O-1A with one shape; they never count
+    toward «at_least»; the questionnaire asks one question and the request list names its documents, both marked
+    «since» the kit revision that added them (an older file: 🟡, never a block it lacks); `petition status one-time`,
+    `petition map` and `agents --criterion one-time` read them; the route carries its own protocol block."""
+    import copy
+    import json
+    import subprocess as _sp
+
+    from krokai import criteria as C
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k439c6", "m")
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    se, so = S.slots_of(eb, "one-time"), S.slots_of(o1, "one-time")
+
+    def shape(sl):
+        return [(s["id"], s["kind"], s.get("per"), [(a["id"], a["type"], a.get("vocab")) for a in s["attrs"]])
+                for s in sl]
+    others = [c for c in ("eb1b", "eb2-niw", "o1b-arts", "o1b-mptv") if S.slots_of(P.load(c), "one-time")
+              or "one-time" in [i for i, _c in S.holders(P.load(c))]]
+    ok("k439c6 data: EB-1A and O-1A hold the one-time award's slots (award, coverage) with one shape, the anchor's "
+       "checks, each its own chapter, kit documents of revision «since»; `items` reads their pm; no other category",
+       [s["id"] for s in se] == ["award", "coverage"] and shape(se) == shape(so)
+       and S.anchor_of(se)["checks"] == ["before-filing", "rests-on-letter"] and se[1]["checks"] == ["independent"]
+       and {s["pm"] for s in se} == {"6 USCIS-PM F.2(B)(1)"} and {s["pm"] for s in so} == {"2 USCIS-PM M.4(C)(2)"}
+       and all((kd.get(d) or {}).get("criterion") and kd[d].get("since") == kit["revision"]
+               for s in se + so for d in s["proof"])
+       and S.anchor_of(se)["since"] == kit["revision"] and not S.data_problems(eb) and not S.data_problems(o1)
+       and ("slots", "one-time/award", "6 USCIS-PM F.2(B)(1)") in P.items(eb) and not others,
+       (shape(se), shape(so), others))
+
+    def bad(edit):
+        c = copy.deepcopy(eb)
+        edit(c["threshold"]["one_time"])
+        return S.data_problems(c) + P.problems(c)
+    b1 = bad(lambda o: o["slots"][0].update(label="The major award"))
+    b2 = bad(lambda o: o["slots"][1].update(since=10))
+    b3 = bad(lambda o: o["slots"][0].update(since="10"))
+    b4 = bad(lambda o: o["protocol"]["review"][0].__setitem__(1, "Is it the «one»?"))
+    ok("k439c6 refused: a stop-list word in a one-time slot, «since» on a companion or as a string, a quotation mark "
+       "in the route's protocol block",
+       any(p.startswith("one-time/award: «major»") for p in b1) and any("one-time/coverage: since:" in p for p in b2)
+       and any("one-time/award: since:" in p for p in b3)
+       and any(p.startswith("one-time: protocol") and "quote nothing" in p for p in b4), (b1, b2, b3, b4))
+
+    qs, _none = Q.criterion_items(eb)
+    lines = R.lines_for(kit, eb)
+    secs = Q.build(kit, eb)
+    old = Q.validate({"answers": {}, "sessions": {}, "problems": [], "revision": kit["revision"] - 1}, secs)
+    new = Q.validate({"answers": {}, "sessions": {}, "problems": [], "revision": kit["revision"]}, secs)
+    ok("k439c6 asked: the questionnaire's last question and the request list's last line are the one-time award's, "
+       "each «since» the kit revision; an older file lacks it as asked later (🟡), a current one as missing",
+       qs[-1]["id"] == "crit-one-time-award" and qs[-1].get("since") == kit["revision"]
+       and qs[-1].get("proof") == ["one-time-award-record"]
+       and lines[-1]["id"] == "crit-one-time-award" and lines[-1].get("since") == kit["revision"]
+       and lines[-1]["doc_ids"] == ["one-time-award-record", "one-time-award-coverage"]
+       and "crit-one-time-award" in old["later"] and "crit-one-time-award" not in old["missing"]
+       and "crit-one-time-award" in new["missing"]
+       and not [q for q in Q.criterion_items(P.load("eb1b"))[0] if q["id"].startswith("crit-one-time")],
+       (qs[-1], lines[-1].get("since"), old["later"], new["missing"][:5]))
+
+    crit = [i for i, g, _l, _a in C.ids(eb) if g == "criteria"]
+    for d in ("exhibits", "case"):
+        os.makedirs(os.path.join(root, d), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case"}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    for f, t in (("A-1 Prize.md", "Announcement. The Harbor Prize in Physics for 2019 is awarded to Dana Example for "
+                                  "the theory of soft matter, October 7, 2019."),
+                 ("A-2 Press.md", "The Daily Courier, October 8, 2019. Dana Example has won the Harbor Prize in "
+                                  "Physics, the award reported each year in many countries.")):
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t + "\n")
+    kro("petition", "init", "eb1a")
+    sets = ["name=Harbor Prize in Physics", "grantor=Harbor", "date=2019-10-07", "basis=for the theory of soft matter",
+            "recipient=person", "result=won"]
+    r1 = kro("facts", "add", "--exhibit", "A-1", "--from", "Announcement.", "--to", "October 7, 2019.", "--slot",
+             "one-time/award", *[x for s in sets for x in ("--set", s)], "--apply")
+    r2 = kro("facts", "add", "--exhibit", "A-2", "--from", "The Daily Courier", "--to", "many countries.", "--slot",
+             "one-time/coverage", "--for", "F-001", "--set", "source=The Daily Courier", "--set",
+             "relation=independent", "--set", "date=2019-10-08", "--apply")
+    r3 = kro("petition", "choose", "one-time", "--evidence", "F-001")
+    rc4, st1 = kro("petition", "status", "one-time")
+    rc5, st = kro("petition", "status")
+    rc6, aw = kro("petition", "status", "awards")
+    ok("k439c6 bank: the award and its coverage banked through `--slot one-time/...`; `petition status one-time` holds "
+       "both under the route's slots; the awards criterion holds neither; the count stays 0 of the 10 criteria",
+       r1[0] == 0 and r2[0] == 0 and r3[0] == 0 and "The one-time award" in st1 and "The award as others report it"
+       in st1 and "F-001" in st1 and "F-002" in st1 and "F-001" not in aw.split("evidence slots")[-1]
+       and len(crit) == 10 == len(eb["criteria"]) and "criteria argued: 0 of 10 - at least 3" in st
+       and "one-time" not in crit,
+       ([r1[1][-300:], r2[1][-300:], r3[1][-200:]], st1[-1200:], st[-600:]))
+
+    rc7, mp = kro("petition", "map", "--category", "eb1a", "--json")
+    try:
+        row = next(r for r in json.loads(mp)["rows"] if r["id"] == "one-time")
+    except (ValueError, StopIteration, KeyError):
+        row = {}
+    ok("k439c6 map: the one-time row reads its slots from the data and names its question",
+       row.get("slots") == "data" and row.get("group") == "threshold"
+       and [q.get("id") for q in row.get("questions") or ()][:1] == ["crit-one-time-award"], (rc7, row, mp[-400:]))
+
+    def agents(cat):
+        p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", cat, "--criterion", "one-time"], cwd=repo,
+                    env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    rc8, pe = agents("eb1a")
+    rc9, po = agents("o1a")
+    ok("k439c6 protocol: `agents --criterion one-time` prints its slot commands, bank first, and the route's own "
+       "block - EB-1A's comparable-evidence question, never in O-1A's (not read in 2 USCIS-PM M.4)",
+       rc8 == 0 and rc9 == 0 and "--slot one-time/award" in pe and "3. Bank each slot's facts FIRST" in pe
+       and "This criterion's own" in pe and "Comparable evidence offered for it" in pe
+       and "A prize of the awards criterion offered here" in po and "Comparable evidence offered for it" not in po
+       and "For this criterion also: stop when the award's own document names the person" in po,
+       (pe[-1500:], po[-800:]))
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -44368,6 +44506,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439c2_awards_slots(tmp)
         suite_k439c4_awards_filed_letter(tmp)
         suite_k439c5_awards_protocol(tmp)
+        suite_k439c6_onetime_award(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

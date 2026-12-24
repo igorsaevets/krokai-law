@@ -30,7 +30,135 @@
   "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)",
   "one_time": {
    "label": "Major international award",
-   "address": "8 C.F.R. § 214.2(o)(3)(iii)(A)"
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(A)",
+   "protocol": {
+    "review": [
+     [
+      "A prize of the awards criterion offered here",
+      "Do the coverage facts show the award offered as the one-time achievement reported far beyond its field - or is it a prize that belongs under the awards criterion?"
+     ],
+     [
+      "Its reach shown only by its grantor",
+      "Do the coverage facts come only from the grantor or the petitioner, with no source outside them reporting the award?"
+     ],
+     [
+      "One award, two routes unclear",
+      "When the same award also stands under the awards criterion, does each section say which route it argues?"
+     ]
+    ],
+    "stop": "stop when the award's own document names the person, what it was given for and its date, and sources outside the grantor and the petitioner report the award - an award that lacks one goes to the attorney as a gap, never written around."
+   },
+   "slots": [
+    {
+     "id": "award",
+     "kind": "anchor",
+     "label": "The one-time award",
+     "attrs": [
+      {
+       "id": "name",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "grantor",
+       "type": "text",
+       "noun": "grantor",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "basis",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "recipient",
+       "type": "vocab",
+       "vocab": "award-recipients",
+       "need": true
+      },
+      {
+       "id": "result",
+       "type": "vocab",
+       "vocab": "award-results",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
+     "since": 10,
+     "pm": "2 USCIS-PM M.4(C)(2)",
+     "gatherer": "the client names it; the agent finds the document that names the person",
+     "fact": "the document that shows the person received the award the petition offers as its one-time achievement - a certificate, a letter or an announcement that names the person, with the award's name, who gave it, the date and what it was given for (for a shared award, the list of its recipients)",
+     "proof": [
+      "one-time-award-record"
+     ],
+     "decides": [
+      [
+       "whether this award is the one-time achievement the regulation names, or a prize for the awards criterion",
+       "the attorney"
+      ],
+      [
+       "the person is one of the award's recipients, a shared award included, and not the employer",
+       "the attorney"
+      ]
+     ],
+     "question": "Only if you received an award known far beyond your own field - written about around the world, as a Nobel Prize is: its name, who gave it, the date, what it was for, how you are named (alone, with others, in a list of recipients) and the whole document. Your other awards go in the question on prizes or awards."
+    },
+    {
+     "id": "coverage",
+     "kind": "companion",
+     "label": "The award as others report it",
+     "per": "anchor",
+     "checks": [
+      "independent"
+     ],
+     "attrs": [
+      {
+       "id": "source",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "2 USCIS-PM M.4(C)(2)",
+     "gatherer": "the agent, from sources other than the grantor and the petitioner - the general press, other organizations, reference works, in any country",
+     "fact": "what a source outside the grantor and the petitioner writes about the award itself - an article, a listing or a page, with its source and its date",
+     "proof": [
+      "one-time-award-coverage"
+     ],
+     "decides": [
+      [
+       "how far beyond its field and its country the award is reported",
+       "the attorney"
+      ]
+     ],
+     "question": "For {name}: any article, listing or page outside {grantor} that writes about this award, in any country, if you know of one."
+    }
+   ]
   },
   "guide": [
    {

@@ -227,13 +227,13 @@ def build(cfg, cid=None, folder=None):
     reps = {}                    # K380e3: every slot report first - the letters register is read once for the map
     filed, letters = _filed_day(cfg), _registered_letters(cfg)          # K439c4: read once, beside every report
     for i, g, lab, addrs in rows_ids:
-        sl = S.slots_of(cat, i) if g == "criteria" and S._crit(cat, i) else []
+        sl = S.slots_of(cat, i) if g in ("criteria", "threshold") and S._crit(cat, i) else []   # K439c6: one-time
         if sl and S.anchor_of(sl):
             reps[i] = S.report(cfg, cat, i, fbank, live, filed, letters)
     notes, why = _letter_notes(cfg, list(reps.values()))
     rows = []
     for i, g, lab, addrs in rows_ids:
-        crit = S._crit(cat, i) if g == "criteria" else None
+        crit = S._crit(cat, i) if g in ("criteria", "threshold") else None
         sl = S.slots_of(cat, i) if crit else []
         row = {"id": i, "group": g, "label": lab, "addresses": list(addrs),
                "argued_in": list(ws["_argued"].get(i, [])) if ws["read"] else None,

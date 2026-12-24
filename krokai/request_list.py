@@ -151,7 +151,7 @@ def _shows(kit, cat):
 def lines_for(kit, cat):
     """The request lines of one category, in file order: the kit's documents asked in this category (lead ones
     first), then one line per evidence slot that the questionnaire asks about (a «question» and no «per»)."""
-    from .slots import slots_of
+    from .slots import holders, slots_of
     cid = (cat or {}).get("id")
     shows = _shows(kit, cat)
     docs = []
@@ -165,21 +165,21 @@ def lines_for(kit, cat):
                      "rule": d.get("rule"), "shows": shows.get(d["id"], []), "gatherer": None,
                      "since": d.get("since")})
     out = [x for x in docs if x["lead"]] + [x for x in docs if not x["lead"]]
-    for c in (cat or {}).get("criteria") or ():
-        if not isinstance(c, dict) or not c.get("id"):
-            continue
-        sl = slots_of(cat, c["id"])
+    for crid, c in holders(cat):                      # K439c6: the criteria, then the one-time route's own slots
+        sl = slots_of(cat, crid)
         for s in sl:
             if not s.get("question") or s["kind"] != "anchor":
                 continue
-            qid = "crit-%s-%s" % (c["id"], s["id"])
+            qid = "crit-%s-%s" % (crid, s["id"])
             named = _named_docs(kit, s, sl)
-            label = "%s - %s" % (c.get("label") or c["id"], s.get("label") or s["id"])
+            label = "%s - %s" % (c.get("label") or crid, s.get("label") or s["id"])
             out.append({"id": qid, "label": label if named else "%s: the documents the answer to %s names"
                                                                    % (label, qid),
                         "kind": "criterion", "form": None, "when": None, "lead": False, "from": "team",
                         "rule": None, "shows": [qid], "gatherer": s.get("gatherer"), "docs": named,
                         "doc_ids": _named_ids(s, sl)})          # K411b: their words in the client's language
+            if s.get("since"):                         # K439c6: a line added after older lists were made - 🟡
+                out[-1]["since"] = s["since"]
     return out
 
 

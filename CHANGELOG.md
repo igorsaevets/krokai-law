@@ -35,6 +35,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   in the category data: addresses read against the packs like every other address, krokai's own questions, never the
   law's words. A criterion with evidence slots now banks its facts BEFORE `petition choose` (step 3), and the AAO
   step says that an index row is never how the AAO decided and its count is no statistic.
+- **The one-time award has its own evidence slots.** EB-1A and O-1A: a single award offered instead of three criteria
+  (8 C.F.R. § 204.5(h)(3), second sentence; O-1A's (o)(3)(iii)(A)) is banked with `facts add --slot one-time/award`
+  (name, grantor, date, what it was for, how the person is named, what they received) and how others report it with
+  `--slot one-time/coverage --for F-n` (a source outside the grantor and the petitioner); `petition status one-time`,
+  `petition map` and `agents --criterion one-time` read them, the latter with the route's own mistakes. It is never
+  counted toward the three criteria. The questionnaire asks one question for it and the request list names its two new
+  documents (kit revision 10): a questionnaire or request list made before reads that block as added later (🟡,
+  `make --update` adds it), never as one it lacks.
 
 ### Fixed
 

@@ -289,21 +289,21 @@ def client_text_problems(kit, docs):
 def criterion_items(cat):
     """(questions, labels): one question per ANCHOR slot that carries a «question» (a companion is asked once its
     anchor is banked - K376, K377), and the labels of the criteria with no such slot."""
-    from .slots import slots_of
+    from .slots import holders, slots_of
     out, none = [], []
-    for c in (cat or {}).get("criteria") or ():
-        if not isinstance(c, dict) or not c.get("id"):
-            continue
-        qs = [s for s in slots_of(cat, c["id"]) if s.get("question") and s["kind"] == "anchor"]
+    for cid, c in holders(cat):                       # K439c6: the criteria, then the one-time route's own slots
+        qs = [s for s in slots_of(cat, cid) if s.get("question") and s["kind"] == "anchor"]
         if not qs:
-            none.append(c.get("label") or c["id"])
+            none.append(c.get("label") or cid)
         for s in qs:
-            q = {"id": "crit-%s-%s" % (c["id"], s["id"]), "type": "text", "ask": s["question"],
-                 "criterion": c["id"], "slot": s["id"], "title": "%s - %s" % (c.get("label") or c["id"],
-                                                                             s.get("label") or s["id"]),
+            q = {"id": "crit-%s-%s" % (cid, s["id"]), "type": "text", "ask": s["question"],
+                 "criterion": cid, "slot": s["id"], "title": "%s - %s" % (c.get("label") or cid,
+                                                                         s.get("label") or s["id"]),
                  "why": s.get("pm")}
             if s.get("proof"):
                 q["proof"] = list(s["proof"])          # K377 part 2: «shown by» - the kit's documents the slot names
+            if s.get("since"):                         # K439c6: added after older files were made - 🟡, never missing
+                q["since"] = s["since"]
             out.append(q)
     return out, none
 

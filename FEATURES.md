@@ -1414,6 +1414,14 @@ petition workspace - after it, or a date that day falls within, is named with 8 
 nothing until that draft records one, and an RFE response's or an earlier petition's day is never read -
 and `rests-on-letter` names an award sliced from a support statement a person registered (`krokai letters add`).
 
+**The one-time award's own slots (K439c6).** `threshold.one_time` in the category data may carry `slots` (and a
+`protocol` block) like a criterion: the slot engine, `data_problems`, the questionnaire, the request list and the map
+walk the criteria and then the one-time route (`slots.holders`), by the id `one-time`. EB-1A and O-1A hold an anchor
+`award` (the award's own document) and a companion `coverage` (`per: anchor`, `independent`) with one shape; the
+criteria count (`at least 3 of 10`) reads the criteria group only. A slot's `since` (an anchor with a question) marks
+the kit revision that added it: an older questionnaire or request list lacks that block as asked later, never as one
+a person deleted.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

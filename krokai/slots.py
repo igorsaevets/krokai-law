@@ -344,8 +344,29 @@ def _normal(s):
     return d
 
 
+ONE_TIME = "one-time"
+
+
 def _crit(cat, crit_id):
+    """The data that holds a criterion's slots: its entry of «criteria», or - for «one-time» - `threshold.one_time`.
+    🔴 K439c6 (K439b D9): a single award of the regulation's second sentence (8 C.F.R. § 204.5(h)(3); O-1A's
+    (o)(3)(iii)(A)) had nowhere to hold its evidence but criterion (i), counted there as one of three. Its slots live
+    beside its address and never count toward «at_least» (`criteria._threshold` counts the criteria group only)."""
+    if crit_id == ONE_TIME:
+        th = (cat or {}).get("threshold")
+        one = th.get("one_time") if isinstance(th, dict) else None
+        return one if isinstance(one, dict) else None
     return next((c for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id") == crit_id), None)
+
+
+def holders(cat):
+    """[(id, data)] of every place that may hold slots, in the order the questionnaire and the request list ask them:
+    the criteria, then the one-time route when its data carries slots (K439c6) - the one walk the four readers share."""
+    out = [(c["id"], c) for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id")]
+    one = _crit(cat, ONE_TIME)
+    if one is not None and "slots" in one:
+        out.append((ONE_TIME, one))
+    return out
 
 
 def slots_of(cat, crit_id):
@@ -480,7 +501,7 @@ def plan(a, cat, bank):
         crit = _crit(cat, c)
         if crit is None:
             out.append("--slot %s: %s has no criterion «%s» - its criteria: %s" % (p, (cat or {}).get("id"), c, ", ".join(
-                x.get("id") for x in (cat or {}).get("criteria") or () if isinstance(x, dict))))
+                i for i, _c in holders(cat))))
             continue
         if crit.get("compares"):
             out.append("--slot %s: %s compares two figures - bank each with --side own|benchmark, never a slot" % (p, c))
@@ -624,10 +645,9 @@ def data_problems(cat):
     """What is wrong with a category's slot data (lines) - read by `petitions.problems` and the selftest sweep."""
     out = []
     v2 = False
-    for c in (cat or {}).get("criteria") or ():
-        if not isinstance(c, dict) or "slots" not in c:
+    for cid, c in holders(cat):
+        if "slots" not in c:
             continue
-        cid = c.get("id")
         raw = c.get("slots")
         if not isinstance(raw, list) or not raw:
             out.append("%s: «slots» is not a list of slots" % cid)
@@ -719,6 +739,11 @@ def _slot_problems(s, n, anc):
         out.append("check before-filing reads an anchor's date attribute")
     if "rests-on-letter" in n["checks"] and n["kind"] != "anchor":
         out.append("check rests-on-letter names an anchor's facts")
+    # K439c6: the intake kit's revision that added an anchor's question - an older questionnaire or request list lacks
+    # its block because krokai asked it later (a 🟡 line, `make --update` adds it), never a block a person deleted
+    if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
+                         or not isinstance(s["since"], int) or s["since"] < 1):
+        out.append("since: the kit revision (a whole number) that added an anchor's question")
     if n["kind"] == "anchor":
         if n.get("per"):
             out.append("an anchor binds to nothing - per belongs to a companion")

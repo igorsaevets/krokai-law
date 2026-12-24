@@ -202,7 +202,10 @@ def render(cat, cid=None):
     ids = criteria.ids(cat)
     one = next((t for t in ids if t[0] == cid), None) if cid else None
     c, crit = cat["id"], (cid or "<criterion>")
-    pro = ((_crit(cat, cid) or {}).get("protocol") if one and one[1] == "criteria" else None) or {}
+    # K439c6: the one-time route («threshold») carries its own block too - its data is `threshold.one_time`
+    one_time = (cat.get("threshold") or {}).get("one_time") if one and one[1] == "threshold" else None
+    pro = (((_crit(cat, cid) or {}) if one and one[1] == "criteria" else one_time if isinstance(one_time, dict)
+            else {}).get("protocol")) or {}
     if one:
         from .slots import slots_of
         slotted = bool(slots_of(cat, cid))

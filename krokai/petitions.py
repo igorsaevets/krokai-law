@@ -118,12 +118,14 @@ def items(cat):
             add(g, it)
     # 🔴 K377 (C14): a criterion's evidence slots cite the Policy Manual too - `library --category` and the pack check
     # walked every group but the slots, so a slot's `pm` address was never read against a copy or the packs
-    for c in cat.get("criteria") or ():
-        for s in (c.get("slots") if isinstance(c, dict) and isinstance(c.get("slots"), list) else ()) or ():
+    one = th.get("one_time") if isinstance(th.get("one_time"), dict) else {}
+    holders = [(c.get("id"), c) for c in cat.get("criteria") or () if isinstance(c, dict)] + [("one-time", one)]
+    for cid, c in holders:                              # K439c6: the one-time route's slots and protocol too
+        for s in (c.get("slots") if isinstance(c.get("slots"), list) else ()) or ():
             if isinstance(s, dict) and s.get("pm"):
-                add("slots", {"label": "%s/%s" % (c.get("id"), s.get("id")), "address": s["pm"]})
-    for c in cat.get("criteria") or ():                 # K439c5: a criterion's own reading list, read like the rest
-        pro = c.get("protocol") if isinstance(c, dict) else None
+                add("slots", {"label": "%s/%s" % (cid, s.get("id")), "address": s["pm"]})
+    for _cid, c in holders:                             # K439c5: a criterion's own reading list, read like the rest
+        pro = c.get("protocol")
         for it in (pro.get("read") if isinstance(pro, dict) and isinstance(pro.get("read"), list) else ()) or ():
             add("protocol", it)
     return out
@@ -216,8 +218,9 @@ def problems(cat, packs=None):
                   and re.match(r"\d{4}-\d\d-\d\d$", str(ix["read"]))
                   and all(isinstance(ix[k], str) and ix[k].strip() for k in ("words", "why"))):
             out.append("index: a uscis.gov address, the page's date MM/DD/YYYY, the day read YYYY-MM-DD, its words, why")
-    for c in crit:                                                     # K439c5: a criterion's own protocol
-        if isinstance(c, dict) and "protocol" in c:
+    one = th.get("one_time") if isinstance(th, dict) and isinstance(th.get("one_time"), dict) else {}
+    for c in crit + [dict(one, id="one-time")]:                        # K439c5: a criterion's own protocol (K439c6:
+        if isinstance(c, dict) and "protocol" in c:                    # the one-time route's too)
             out.extend("%s: protocol %s" % (c.get("id"), p) for p in _protocol_problems(c["protocol"]))
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
