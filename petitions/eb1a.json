@@ -803,7 +803,10 @@
      ],
      "checks": [
       "before-filing",
-      "rests-on-letter"
+      "rests-on-letter",
+      "byline",
+      "same-text",
+      "captured"
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent captures each copy",

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **`petition status` names leads beside EB-1A's and O-1A's published items, and a translation's scope.** An item
+  whose byline is the beneficiary's name (initials too), two items whose texts share a long run of words (a reprint, a
+  release), an online item whose file has no `krokai capture` record, and a captured one whose banked date its page's
+  markup does not state - each a 🟡 line ending in what to read, with what krokai searched printed below. For a fact
+  sliced from a non-English original, the listing shows the translation's recorded scope and method, and a
+  translation stated partial is named. None of it is a verdict or moves an exit code.
 - **EB-1A and O-1A published material is held per item, its passage and its outlet.** An item records its medium
   and what it prints about how it was made (a paid piece, a press release, the person's own, a wire copy ...), and its
   date is set beside the petition's received day. A new slot holds the passage that discusses the person - what it is

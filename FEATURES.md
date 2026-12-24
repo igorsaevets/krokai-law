@@ -1464,6 +1464,21 @@ mention, a whole-site figure, followers). An old `--side item|context` fact is t
 banks every value. The client's question lists every piece and asks how each came about; the request list names
 `audience-comparison` (kit revision 12) and the article's copy once.
 
+**Leads beside the published items, and a translation's scope beside a fact (K439g2).** The `article` anchor adds
+three checks, each a 🟡 lead ending in what to read and never the exit code; `petition status` prints what each
+searched («leads - what krokai searched»), so an absence reads against its search. `byline`: each banked author set
+beside casefile.json «beneficiary» by the letters register's name match (every word whole or as its initial: «A.
+Sample» for «Alex Sample»; another script or spelling is not matched) - «a name match - read both»; an empty
+«beneficiary» is said. `same-text`: the anchors' exhibit texts compared by the letters' long-run detector
+(`letters.text_pairs`: a run of 16+ shared words, or most of the shorter text in order) - a reprint, a release or a
+syndicated copy. `captured`: an online item or a post whose file has no `krokai capture` line (its own, or its
+original's through derive lines) rests on the copy saved; a captured one whose banked date is not a day its page's
+markup states is named with the page's dates by role. The caller reads the beneficiary and the texts
+(`criteria._slot_seen`); the engine reads the capture line from the evidence record. For a non-English fact sliced
+from an original with a recorded translation (every slotted criterion), the listing gives the register's own words
+(scope stated full / PARTIAL / not stated, the method), and a translation stated PARTIAL is named beside 8 C.F.R.
+§ 103.2(b)(3)'s «a full English language translation».
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

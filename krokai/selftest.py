@@ -44263,7 +44263,8 @@ def suite_k439g_published_material(tmp):
        "measure is refused; no other category declares the slots",
        shape(eb) == shape(o1) and [x[0] for x in shape(eb)] == ["article", "passage", "outlet"]
        and shape(eb)[0][3][4:6] == [("medium", "published-media", True), ("printed-as", "published-labels", True)]
-       and shape(eb)[0][4] == ["before-filing", "rests-on-letter"]
+       # K439g2 (K439f D6): the anchor's leads follow these two - byline, same-text, captured (suite_k439g2)
+       and shape(eb)[0][4][:2] == ["before-filing", "rests-on-letter"]
        and shape(eb)[1][1:3] == ("companion", "anchor") and shape(eb)[1][4] == ["rests-on-letter"]
        and [a[0] for a in shape(eb)[2][3]] == ["measure", "period", "source-kind", "relation", "counts", "provider",
                                                "peer"]
@@ -44418,6 +44419,204 @@ def suite_k439g_published_material(tmp):
        and blk.count("A copy of the article") == 1 and "for each article:" not in blk
        and "audience-comparison" in kit["client_text"]["ru"]["documents"] and new_q in qtxt and old_q not in qtxt
        and rc_old == rc_new and "crit-published-material" not in out_old, (blk, rc_old, rc_new, out_old[-600:]))
+
+
+def suite_k439g2_published_leads(tmp):
+    """K439g2 (2026-12-24, design K439f D6 a-c, D7): leads krokai computes beside EB-1A's and O-1A's published items -
+    the byline as the beneficiary (initials too), one text in two exhibits (the letters' long-run detector), a web item
+    with no capture record or a captured one whose banked date the page's markup does not state - and a translation's
+    scope beside a fact sliced from its original (every slotted criterion). Measured on sample 08 at b14a549: the
+    beneficiary's own column, another outlet's reprint, a page saved by hand and a translation stated PARTIAL all read
+    with no line. Each is 🟡, ends in what to read, names its search - never a verdict, never the exit code."""
+    import hashlib
+    import json
+    import subprocess as _sp
+
+    from krokai import evidence as EV
+    from krokai import letters as LT
+    from krokai import petitions as P
+    from krokai import slots as S
+    from krokai import translations as T
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    story = "Engineer Alex Sample's lattice method cut the span's steel by a third, the city's bridge office said.\n"
+    files = {   # invented: no real person, outlet or case (sample 08 of K439d2 + what D6 / D7 read)
+        "A-1 Ledger article.md": "The Riverside Ledger\n\nA Bridge Builder's Quiet Revolution\n\nBy Dana Example\n\n"
+                                 "March 4, 2010\n\n" + story,
+        "A-2 Ledger feature.md": "The Riverside Ledger\n\nSpans That Sing\n\nJune 1, 2012\n\nA feature on the lattice "
+                                 "method and Alex Sample, the engineer behind it.\n",
+        "A-3 Courier reprint.md": "Valley Courier\n\nA Bridge Builder's Quiet Revolution\n\nMarch 6, 2010\n\n" + story,
+        "A-4 Trade journal column.md": "Sample Trade Journal\n\nWhy Lattices Win\n\nBy Alex Sample\n\nApril 2, 2013\n\n"
+                                       "In this column I explain the method my team designed.\n",
+        "A-5 Blog post.md": "Spans Weekly\n\nNotes on Lattices\n\nBy A. Sample\n\nMay 5, 2011\n\nA short post on the "
+                            "lattice method.\n",
+        "A-6 Lattice day page.html": "<html><head><title>Lattice Day</title><script type=\"application/ld+json\">"
+                                     "{\"@type\": \"NewsArticle\", \"datePublished\": \"2011-07-09\"}</script></head>"
+                                     "<body><p>By Dana Example</p><p>Engineer Alex Sample showed the lattice method "
+                                     "to the planners on Lattice Day.</p></body></html>\n",
+        "A-7 Planners page.html": "<html><head><title>Planners</title></head><body><p>By Dana Example</p><p>The "
+                                  "planners met the engineer of the lattice method in August.</p></body></html>\n",
+        "C-1 Gazette piece.md": "Озёрная газета\n\nСтроитель мостов\n\nАвтор: Иван Пример\n\n2 мая 2011 г.\n\nСтатья о "
+                                "решётчатом методе инженера.\n",
+        "C-2 Region paper.md": "Областная газета\n\nМосты долины\n\nАвтор: Пётр Образец\n\n7 июня 2011 г.\n\nО методе "
+                               "инженера.\n",
+    }
+    trans = {"C-1": ("Gazette piece EN.md", "Lake Gazette\n\nThe Bridge Builder\n\n[First paragraph only.]\n",
+                     ["--scope", "partial", "--omitted", "all but the first paragraph"]),
+             "C-2": ("Region paper EN.md", "Regional Paper\n\nBridges of the Valley\n\nAbout the method.\n", [])}
+    pages = {"A-6 Lattice day page.html": [{"value": "2011-07-09", "date": "2011-07-09", "role": "published",
+                                            "where": "JSON-LD datePublished"}],
+             "A-7 Planners page.html": [{"value": "2011-08-02", "date": "2011-08-02", "role": "published",
+                                         "where": "<meta article:published_time>"}]}
+    item = ["medium=print", "printed-as=nothing-printed"]
+    adds = [("A-1", "A Bridge Builder", "March 4, 2010", ["source=Riverside Ledger", "title=A Bridge Builder's Quiet "
+             "Revolution", "date=2010-03-04", "author=Dana Example"] + item),
+            ("A-2", "Spans That Sing", "June 1, 2012", ["source=Riverside Ledger", "title=Spans That Sing",
+             "date=2012-06-01", "author=Dana Example", "medium=online", "printed-as=nothing-printed"]),
+            ("A-3", "Valley Courier", "March 6, 2010", ["source=Valley Courier", "title=A Bridge Builder's Quiet "
+             "Revolution", "date=2010-03-06", "author=Dana Example"] + item),
+            ("A-4", "Sample Trade Journal", "April 2, 2013", ["source=Sample Trade Journal", "title=Why Lattices Win",
+             "date=2013-04-02", "author=Alex Sample"] + item),
+            ("A-5", "Spans Weekly", "May 5, 2011", ["source=Spans Weekly", "title=Notes on Lattices", "date=2011-05-05",
+             "author=A. Sample"] + item),
+            ("A-6", "By Dana Example", "on Lattice Day.", ["source=Lattice Day page", "title=Lattice Day",
+             "date=2011-07-10", "author=Dana Example", "medium=online", "printed-as=nothing-printed"]),
+            ("A-7", "By Dana Example", "in August.", ["source=Planners page", "title=Planners", "date=2011-08",
+             "author=Dana Example", "medium=online", "printed-as=nothing-printed"]),
+            ("C-1", "Строитель мостов", "2 мая 2011 г.", ["source=Озёрная газета", "title=Строитель мостов",
+             "date=2011-05-02", "author=Иван Пример", "language=ru"] + item),
+            ("C-2", "Мосты долины", "7 июня 2011 г.", ["source=Областная газета", "title=Мосты долины",
+             "date=2011-06-07", "author=Пётр Образец", "language=ru"] + item)]
+
+    def matter(name, cat="eb1a", bene="Alex Sample"):
+        root = os.path.join(tmp, "k439g2", name)
+        for d in ("exhibits", "case", os.path.join("exhibits", "translations")):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": bene}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", cat)
+        for cid, (tf, tt, why) in trans.items():
+            org = next("exhibits/" + f for f in files if f.startswith(cid + " "))
+            with io.open(os.path.join(root, "exhibits", "translations", tf), "w", encoding="utf-8",
+                         newline="\n") as fh:
+                fh.write(tt)
+            org, der = os.path.join(root, org), os.path.join(root, "exhibits", "translations", tf)   # paths: the cwd's
+            kro(root, "evidence", "add", org, "--origin", "client", "--received", "2026-12-01", "--apply")
+            kro(root, "evidence", "derive", der, "--from", org, "--kind", "translation", "--language", "ru",
+                *(why + ["--apply"]))
+        for f, dates in pages.items():   # the line `krokai capture` writes (its own keys) - an invented page, no network
+            rel = "exhibits/" + f
+            p = os.path.join(root, rel)
+            data = open(p, "rb").read()
+            EV.append(root, [{"event": "add", "path": rel, "sha256": hashlib.sha256(data).hexdigest(),
+                              "size": len(data), "mtime_ns": os.stat(p).st_mtime_ns, "origin": "capture",
+                              "received": "2026-12-20", "source": "https://pages.example/" + f[:3], "at":
+                              "2026-12-20T10:00:00Z", "by": "selftest", "url": "https://pages.example/" + f[:3],
+                              "final_url": "https://pages.example/" + f[:3], "http_status": 200,
+                              "captured_at": "2026-12-20T10:00:00Z", "title": f, "page_dates": dates,
+                              "page_dates_note": None, "model_in_path": False}])
+        codes = []
+        for n, (ex, a, b, sets) in enumerate(adds, 1):
+            args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot",
+                    "published-material/article"]
+            for s in sets:
+                args += ["--set", s]
+            codes.append(kro(root, *(args + ["--apply"]))[0])
+        return root, codes
+
+    def named(out):
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    # ---- data: the three checks on the article anchor in both categories; refused where nothing reads them
+    bad = json.loads(json.dumps(eb))
+    pm_ = next(c for c in bad["criteria"] if c["id"] == "published-material")
+    pm_["slots"][1]["checks"] = ["rests-on-letter", "same-text", "captured"]          # on a companion: refused
+    pm_["slots"][0]["attrs"] = [a for a in pm_["slots"][0]["attrs"] if a["id"] != "author"]
+    probs = S.data_problems(bad)
+    want = ["before-filing", "rests-on-letter", "byline", "same-text", "captured"]
+    ok("k439g2 data: EB-1A's and O-1A's article anchor names byline, same-text, captured after its two; byline with no "
+       "author, same-text or captured on a companion are refused",
+       S.anchor_of(S.slots_of(eb, "published-material"))["checks"] == want
+       and S.anchor_of(S.slots_of(o1, "published-material"))["checks"] == want
+       and not S.data_problems(eb) and not S.data_problems(o1)
+       and any("check byline sets an anchor's author" in p for p in probs)
+       and any("check same-text compares the texts of an anchor's exhibits" in p for p in probs)
+       and any("check captured reads an anchor's medium" in p for p in probs), probs)
+
+    m, codes = matter("eb")
+    rc, out = kro(m, "petition", "status", "published-material")
+    nm = named(out)
+    by = [n for n in nm if "names the beneficiary" in n]
+    ok("k439g2 byline: F-004 «Alex Sample» and F-005 «A. Sample» (an initial) name casefile.json «beneficiary», each "
+       "ending «a name match - read both»; F-001 «Dana Example» is no lead; the search names the spelling it read",
+       codes == [0] * 9 and len(by) == 2 and by[0].startswith("F-004 (A-4): its byline «Alex Sample»")
+       and by[1].startswith("F-005 (A-5): its byline «A. Sample»") and all(n.endswith("a name match - read both")
+                                                                         for n in by)
+       and "the bylines of 9 item(s) for casefile.json «beneficiary» («Alex Sample»" in out, (codes, by, out[-1500:]))
+    tx = [n for n in nm if "their texts" in n]
+    ok("k439g2 same-text: A-1 and A-3 (one story, two outlets) are one lead - «hold N% of the shorter text's words in "
+       "the same order», ending «read both»; no other pair; the search names the texts read and the run length",
+       len(tx) == 1 and tx[0].startswith("F-001 (A-1) and F-003 (A-3): their texts hold ")
+       and tx[0].endswith("- read both") and "a name match" not in tx[0]
+       and "the texts of 9 item exhibit(s) for runs of %d+ shared words" % LT.RUN_FIRE in out, (tx, out[-1500:]))
+    cap = [n for n in nm if "capture record" in n or "the page's own markup" in n]
+    ok("k439g2 captured: F-002 (online, no capture line) rests on the copy saved; F-006's banked 2011-07-10 is not the "
+       "day its page's markup states (published 2011-07-09); F-007 (2011-08, the page says 2011-08-02) and the print "
+       "items read no lead",
+       len(cap) == 2 and cap[0].startswith("F-002 (A-2, medium online): its file has no capture record")
+       and cap[1].startswith("F-006 (A-6): dated 2011-07-10 - the page's own markup states published 2011-07-09 "
+                             "(JSON-LD datePublished)") and "which day the item ran is the attorney's reading" in cap[1]
+       and not any(n.startswith(("F-007", "F-001 (A-1, medium")) for n in cap), (cap, out[-1500:]))
+    ok("k439g2 capture line through derive lines: a file derived from a capture (its filing copy) finds the capture's "
+       "line; a file with none, or a derive of a file krokai did not capture, finds none",
+       (S._capture_of("b", {"x": {"sha256": "b", "event": "derive", "of": "a"},
+                            "y": {"sha256": "a", "origin": "capture"}}) or {}).get("sha256") == "a"
+       and S._capture_of("b", {"x": {"sha256": "b", "event": "derive", "of": "a"}, "y": {"sha256": "a",
+                                                                                  "origin": "client"}}) is None
+       and S._capture_of("", {}) is None)
+    tr = [n for n in nm if "its translation" in n]
+    c2 = next((ln for ln in out.splitlines() if ln.strip().startswith("F-009 C-2")), "")
+    ok("k439g2 translation: C-1's translation stated PARTIAL is named with the register's words and the rule's «a full "
+       "English language translation»; C-2's (scope not stated) shows its words in the listing, no line",
+       len(tr) == 1 and tr[0].startswith("F-008 (C-1): in «ru» - its translation exhibits/translations/Gazette piece "
+                                         "EN.md: scope stated PARTIAL - leaves out «all but the first paragraph»")
+       and "8 C.F.R. § 103.2(b)(3) asks for «a full English language translation»" in tr[0]
+       and "translation recorded: exhibits/translations/Region paper EN.md (scope not stated, method not stated)" in c2
+       and S.FULL in " ".join(T.RULE.split()), (tr, c2))
+    m2, _c = matter("o1", "o1a")
+    rc2, out2 = kro(m2, "petition", "status", "published-material")
+    ok("k439g2 one shape: O-1A names the same leads and searches; both views exit 0 - a lead never moves the exit code",
+       named(out2) == nm and rc == 0 and rc2 == 0
+       and [ln for ln in out2.splitlines() if "leads - what krokai searched" in ln] ==
+       [ln for ln in out.splitlines() if "leads - what krokai searched" in ln], (rc, rc2, out2[-800:]))
+    m3, _c = matter("nobene", bene="")
+    rc3, out3 = kro(m3, "petition", "status", "published-material")
+    ok("k439g2 empty beneficiary: no byline lead, and the search says the bylines were set beside no name",
+       not [n for n in named(out3) if "names the beneficiary" in n]
+       and "the bylines of 9 item(s) were set beside no name: casefile.json «beneficiary» is empty" in out3,
+       out3[-1200:])
+    rep = S.report(None, eb, "published-material", None, {})
+    lt = LT.text_pairs([("A-9", os.path.join(m, "exhibits", "no such file.md"))])
+    ok("k439g2 the caller's part: a report with nothing read (seen None) prints no lead and no search line; a file the "
+       "reader gives no words for is named «not read», never a stop",
+       rep["searched"] == [] and not [n for n in rep["named"] if "names the beneficiary" in n or "their texts" in n]
+       and lt["read"] == 0 and lt["pairs"] == [] and lt["not_read"] and lt["not_read"][0][0] == "A-9"
+       and lt["not_read"][0][1] == "no words krokai read", (rep["named"][:3], lt))
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -45293,6 +45492,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439e2_membership_checks(tmp)
         suite_k439e3_membership_protocol(tmp)
         suite_k439g_published_material(tmp)
+        suite_k439g2_published_leads(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

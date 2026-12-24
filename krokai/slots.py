@@ -345,7 +345,14 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           "in-force", "same-level",
           # K439g (K439f D4): a companion keyed by name set beside its anchors - each figure's measure against the
           # medium of the items it serves (MEDIA_OF); a 🟡 line naming the figure and the items, never a verdict
-          "fits-medium")
+          "fits-medium",
+          # K439g2 (K439f D6): an anchor's leads, each a name match or a shared run to read, never a verdict - its
+          # byline against casefile.json «beneficiary», its exhibit's text against the other anchors' (the letters'
+          # long-run detector), a web item's capture record. Measured on sample 08 at b14a549: the beneficiary's own
+          # column, a reprint of another outlet's story and a page saved by hand all read with no line
+          "byline", "same-text", "captured")
+WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
+FULL = "a full English language translation"   # K439g2: 8 C.F.R. § 103.2(b)(3)'s words (`translations.RULE` holds them)
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
 # eligibility at the time of filing, (b)(12) evidence in a response to a request for evidence must establish eligibility
 # at the time the benefit request was filed - so the petition's own received day is the one, never a response's.
@@ -838,6 +845,13 @@ def _slot_problems(s, n, anc):
                                                              "published-media" for a in anc["attrs"])):
         out.append("check fits-medium sets a measure here (vocab measures) beside the anchor's medium (vocab "
                    "published-media) - a companion keyed by name")
+    if "byline" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("author") or {}).get("type") == "text"):
+        out.append("check byline sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
+    if "same-text" in n["checks"] and n["kind"] != "anchor":
+        out.append("check same-text compares the texts of an anchor's exhibits")
+    if "captured" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("medium") or {}).get("vocab") ==
+                                          "published-media" and any(a.get("type") == "date" for a in at)):
+        out.append("check captured reads an anchor's medium (vocab published-media) and its date")
     # K439c6: the intake kit's revision that added an anchor's question - an older questionnaire or request list lacks
     # its block because krokai asked it later (a 🟡 line, `make --update` adds it), never a block a person deleted
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
@@ -940,23 +954,38 @@ def _look(d, attrs, where, named, maps, need=True, fix=None):
         if d["sha256"] in own or ft:
             pass                                               # sliced from the translation itself: named above
         elif of.get(d["sha256"]):
-            d["translation"] = "translation recorded: %s" % ", ".join(of[d["sha256"]])
+            # 🔴 K439g2 (K439f D7): «translation recorded: <path>» read the same for a translation a person stated
+            # PARTIAL as for a full one (measured on sample 08's C-1 at b14a549) - the register's own words now stand
+            # beside each path (`translations.made_cell`: scope stated full / PARTIAL / not stated, the method), and a
+            # PARTIAL one is named: the words this fact rests on may be what it leaves out. «Not stated» is words only,
+            # as on every surface since K378f
+            mine = [e for e in (maps[2] if len(maps) > 2 else {}).values() if e.get("event") == "derive"
+                    and e.get("kind") == "translation" and e.get("of") == d["sha256"]]
+            d["translation"] = "translation recorded: %s" % ("; ".join("%s (%s)" % (e.get("path"), T.made_cell(e))
+                                                                       for e in mine) or ", ".join(of[d["sha256"]]))
+            for e in mine:
+                if str(e.get("scope") or "").strip() == "partial":
+                    named.append("%s (%s): in «%s» - its translation %s: %s - %s asks for «%s»; whether the words "
+                                 "this fact rests on stand in it is a person's reading" % (
+                                     d["id"], d["exhibit"], lang, e.get("path"), T.made_cell(e), T.RULE_CITE, FULL))
         else:
             named.append("%s (%s): in «%s» - no translation of its file is recorded (krokai evidence derive "
                          "<translation> --from <its file> --kind translation --language %s)"
                          % (d["id"], d["exhibit"], lang, lang))
 
 
-def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None):
+def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=None):
     """The slot report of one criterion: its slots, the facts that hold them, what is named (🟡 lines) and the
     client's questions. `bank` is `facts.read_bank`'s dict (or None); `live` the evidence manifest's live files
     (`evidence.fold`), read by the caller - None reads as «no translation recorded». K439c4: `filed` ({"date",
     "label", "days"}: the petition's received day, `criteria._filed_day`) and `letters` ({exhibit id: kind}: the
     support statements a person registered, `criteria._registered_letters`) - read by the caller, None reads as none;
-    an anchor whose checks name «before-filing» / «rests-on-letter» is set beside them."""
+    an anchor whose checks name «before-filing» / «rests-on-letter» is set beside them. K439g2: `seen`
+    (`criteria._slot_seen`: casefile.json «beneficiary» matched against each byline, the anchors' exhibit texts
+    compared) - None: the caller read neither, and the byline / same-text leads say nothing."""
     slots = slots_of(cat, crit_id)
     rep = {"criterion": crit_id, "slots": slots, "anchors": [], "companions": {}, "named": [], "questions": [],
-           "orphans": [], "pre": [], "stray": []}
+           "orphans": [], "pre": [], "stray": [], "searched": []}
     if not slots:
         return rep
     anc = anchor_of(slots)
@@ -984,6 +1013,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None):
         _look(d, anc["attrs"], d["exhibit"], named, maps, fix="%s/%s" % (crit_id, anc["id"]))
         _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
+    _leads(rep, anc, anchors, seen, maps)
     for s in slots:
         if s["kind"] != "companion":
             continue
@@ -1039,6 +1069,93 @@ def _on_letter(d, anc, letters, named):
         named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - this %s rests on "
                      "its writer's word; whether the record holds the %s's own document is the attorney's reading"
                      % (d["id"], d["exhibit"], d["exhibit"], kind, anc["id"], anc["id"]))
+
+
+def _capture_of(sha, live, hops=4):
+    """K439g2 (K439f D6 c): the `krokai capture` line a fact's file came from - its own (origin capture), or its
+    original's through derive lines (the capture's filing copy, an excerpt of it); None when neither is."""
+    by_sha = {e.get("sha256"): e for e in (live or {}).values() if e.get("sha256")}
+    e = by_sha.get(sha) if sha else None
+    for _ in range(hops):
+        if e is None:
+            return None
+        if e.get("origin") == "capture":
+            return e
+        e = by_sha.get(e.get("of")) if e.get("event") == "derive" and e.get("of") else None
+    return None
+
+
+def _leads(rep, anc, anchors, seen, maps):
+    """K439g2 (K439f D6 a-c): leads beside the items - the byline as the beneficiary, one text in two exhibits, a web
+    item's capture record. The caller reads casefile.json «beneficiary», matches the bylines and compares the texts
+    (`criteria._slot_seen`): this layer imports neither the letters register nor the letters' detector (a K194 cycle -
+    both import this module). The capture line is the evidence record's own (`maps[2]`). Each lead is a 🟡 line ending
+    in what to read; what was searched goes to rep["searched"], printed under them - a lead is never a verdict, and
+    none moves an exit code."""
+    chk, named = anc["checks"], rep["named"]
+    end = (seen or {}).get("end") or "read both"
+    exs = {}
+    for d in anchors:
+        exs.setdefault(d["exhibit"], []).append(d["id"])
+    if "byline" in chk and seen is not None and "bene" in seen:
+        withau = [d for d in anchors if d["values"].get("author")]
+        if not seen["bene"]:
+            if withau:
+                rep["searched"].append("the bylines of %d item(s) were set beside no name: casefile.json «beneficiary» is "
+                                "empty" % len(withau))
+        else:
+            rep["searched"].append("the bylines of %d item(s) for casefile.json «beneficiary» (%s; each word whole or as "
+                            "its initial - another script or spelling is not matched)" % (
+                                len(withau), ", ".join("«%s»" % b for b in seen["bene"])))
+            for d in withau:
+                b = (seen.get("bylines") or {}).get(d["id"])
+                if b:
+                    named.append("%s (%s): its byline «%s» names the beneficiary («%s», casefile.json «beneficiary») "
+                                 "- whether a piece by the person counts here is the attorney's reading - %s"
+                                 % (d["id"], d["exhibit"], d["values"]["author"], b, end))
+    t = (seen or {}).get("texts")
+    if "same-text" in chk and t is not None:
+        nr = t.get("not_read") or []
+        rep["searched"].append("the texts of %d item exhibit(s) for runs of %d+ shared words%s%s" % (
+            t.get("read", 0), t.get("fire") or 0, (" (%d not read: %s)" % (len(nr), ", ".join(
+                "%s - %s" % x for x in nr[:4]))) if nr else "", (" (%s)" % t["error"]) if t.get("error") else ""))
+        for p in t.get("pairs") or ():
+            both = "%s (%s) and %s (%s)" % ("/".join(exs.get(p["a"], ["?"])), p["a"], "/".join(exs.get(p["b"], ["?"])),
+                                            p["b"])
+            how = ("hold %d%% of the shorter text's words in the same order" % round(100 * p["order"])
+                   if p["order"] >= (t.get("same") or 1) else
+                   "share a run of %d words («%s»)" % (p["longest"], p["run"]))
+            named.append("%s: their texts %s - a reprint, a press release or a syndicated copy prints another's words; "
+                         "whether each counts as an item of its own is the attorney's reading - read both" % (both, how))
+    if "captured" in chk:
+        live = maps[2] if len(maps) > 2 else {}
+        web = [d for d in anchors if d["values"].get("medium") in WEB_MEDIA]
+        if web:
+            rep["searched"].append("the evidence record for a `krokai capture` line under %d web item(s) (medium %s)" % (
+                len(web), " / ".join(WEB_MEDIA)))
+        da = next((a for a in anc["attrs"] if a.get("type") == "date"), None)
+        for d in web:
+            cap = _capture_of(d["sha256"], live)
+            if cap is None:
+                named.append("%s (%s, medium %s): its file has no capture record - its address and the day it was "
+                             "read rest on the copy you saved (`krokai capture <its address>` keeps the page with "
+                             "both; a page saved from a browser: `krokai evidence add <file> --origin agent`)"
+                             % (d["id"], d["exhibit"], d["values"]["medium"]))
+                continue
+            v = d["values"].get(da["id"]) if da else ""
+            sp = _one(v)
+            if not sp:
+                continue                                       # no date banked: the needed-values line names it
+            own = cap.get("page_dates") or []
+            days = [_one(x.get("date")) for x in own]
+            if any(x and sp[0] <= x[0] <= sp[1] for x in days):
+                continue
+            states = ", ".join("%s %s (%s)" % (x.get("role"), x.get("value"), x.get("where")) for x in own) or (
+                "no date of its own%s" % ((" - %s" % cap["page_dates_note"]) if cap.get("page_dates_note") else ""))
+            named.append("%s (%s): dated %s - the page's own markup states %s (`krokai capture` of %s, %s) - which day "
+                         "the item ran is the attorney's reading" % (d["id"], d["exhibit"], v, states,
+                                                                    cap.get("final_url") or cap.get("url") or "?",
+                                                                    cap.get("captured_at") or cap.get("at") or "?"))
 
 
 def _dated(anc, values):
@@ -1347,6 +1464,8 @@ def section_lines(rep, notes=None, tail=()):
     if rep["named"]:
         out.append("   named - to read before filing (krokai lists; it never weighs the evidence):")
         out += ["     🟡 %s" % n for n in rep["named"]]
+    if rep.get("searched"):                    # K439g2 (K439f D6): a lead, or its absence, reads against its search
+        out.append("   leads - what krokai searched: %s" % "; ".join(rep["searched"]))
     if rep["questions"]:
         out.append("   questions for the client (krokai's words; an answer is a lead - bank the copy it points to):")
         out += ["     ? %s" % q for q in rep["questions"]]

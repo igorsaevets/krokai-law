@@ -303,6 +303,37 @@ def pair_stats(A, B, stretches):
             "order": round(max(best or [0]) / n, 3)}
 
 
+def text_pairs(items, cache_dir=None):
+    """K439g2 (K439f D6 b): the same detector over any exhibits' texts - `items` [(exhibit id, path)], each file read
+    whole (`readers.read_any`) and through `body`. Returns {"pairs": [{a, b, longest, run, cover, order}], "read": the
+    files compared, "not_read": [(id, why)], "fire": RUN_FIRE, "same": SAME_SHARE}: one line per pair of ids, named on
+    the letters' own rule (a run of RUN_FIRE+ words, COVER_FIRE of the smaller text under runs of COUNT_MIN+, or
+    SAME_SHARE of its words in order). Measured on sample 08 (K439g2): an outlet's story and another outlet's reprint of
+    it - a 20-word shared run - read with no line in `petition status`; the letters' scan reads only letter exhibits."""
+    from .readers import read_any
+    files, not_read = [], []
+    for eid, p in items:
+        try:
+            f = body(read_any(p, cache_dir))
+        except Exception as exc:                        # noqa: BLE001 - a reader's failure is a fact about the file
+            not_read.append((eid, "the reader failed (%s)" % type(exc).__name__))
+            continue
+        if not f["low"]:
+            not_read.append((eid, "no words krokai read"))
+            continue
+        f.update(id=eid, path=p)
+        files.append(f)
+    best = {}
+    for (i, j), stretches in runs(files).items():
+        st = pair_stats(files[i], files[j], stretches)
+        if st["order"] >= SAME_SHARE or st["longest"] >= RUN_FIRE or st["cover"] >= COVER_FIRE:
+            a, b = sorted((files[i]["id"], files[j]["id"]), key=_idkey)
+            if (a, b) not in best or (st["order"], st["longest"]) > (best[(a, b)]["order"], best[(a, b)]["longest"]):
+                best[(a, b)] = dict(st, a=a, b=b)
+    return {"pairs": [best[k] for k in sorted(best, key=lambda k: (_idkey(k[0]), _idkey(k[1])))], "read": len(files),
+            "not_read": not_read, "fire": RUN_FIRE, "same": SAME_SHARE}
+
+
 # ------------------------------------------------------------------------------------------------ the check
 def _why_not(p, corp, indexed, nread, other):
     """Why a letter's file gave no words - "" when it did. `other`: `exhibit_quote.text_split`'s - K280's one rule."""

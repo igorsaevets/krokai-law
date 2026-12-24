@@ -778,7 +778,10 @@
      ],
      "checks": [
       "before-filing",
-      "rests-on-letter"
+      "rests-on-letter",
+      "byline",
+      "same-text",
+      "captured"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent captures each copy",

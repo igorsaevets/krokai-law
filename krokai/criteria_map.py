@@ -204,7 +204,7 @@ def build(cfg, cid=None, folder=None):
     """The map as a dict (`--json` prints it whole), or (None, why, exit code) when there is no category to map."""
     from . import __version__
     from . import questionnaire as Q
-    from .criteria import _evidence_live, _filed_day, _letter_notes, _registered_letters, ids
+    from .criteria import _evidence_live, _filed_day, _letter_notes, _registered_letters, _slot_seen, ids
     from .petitions import load
     from .sentinel import SENTINEL
     c, where = category_of(cfg, cid)
@@ -229,7 +229,7 @@ def build(cfg, cid=None, folder=None):
     for i, g, lab, addrs in rows_ids:
         sl = S.slots_of(cat, i) if g in ("criteria", "threshold") and S._crit(cat, i) else []   # K439c6: one-time
         if sl and S.anchor_of(sl):
-            reps[i] = S.report(cfg, cat, i, fbank, live, filed, letters)
+            reps[i] = S.report(cfg, cat, i, fbank, live, filed, letters, _slot_seen(cfg, cat, i, fbank))   # K439g2
     notes, why = _letter_notes(cfg, list(reps.values()))
     rows = []
     for i, g, lab, addrs in rows_ids:

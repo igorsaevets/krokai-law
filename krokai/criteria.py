@@ -903,7 +903,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
                 if fbank is False:
                     fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
                 miss += slots.miss_items(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg),
-                                                      _registered_letters(cfg)))
+                                                      _registered_letters(cfg), _slot_seen(cfg, sp.cat, i, fbank)))
         elif g in ("prongs", "base"):
             miss.append(("🔴", "%s (%s): argued in no section - it is not optional" % (i, lab)))
         elif g == "final_merits":
@@ -1006,6 +1006,45 @@ def _registered_letters(cfg):
     return {e: entries[e]["kind"].get("kind") or "?" for e in LR.registered(entries)}   # «kind» holds the event line
 
 
+def _slot_seen(cfg, cat, crit_id, bank):
+    """K439g2 (K439f D6 a-b): what the slot report sets beside its anchors that this layer reads for it - casefile.json
+    «beneficiary» matched against each banked byline (`letter_register`'s name match: every word whole or as its
+    initial, «A. Sample» for «Alex Sample»), and the anchors' exhibit texts compared for long shared runs
+    (`letters.text_pairs`, K268b's detector). None when the criterion's anchor names neither check («byline»,
+    «same-text» in its slot data). A view's lines: a reader's failure is named in them, never a stop (E-1645)."""
+    from . import slots as S
+    sl = S.slots_of(cat, crit_id)
+    anc = S.anchor_of(sl) if sl else None
+    chk = set((anc or {}).get("checks") or ())
+    if not anc or not chk & {"byline", "same-text"}:
+        return None
+    from . import letter_register as LR
+    mine = [(f, e) for f, e in sorted((bank or {}).items()) if (crit_id, anc["id"]) in S.placements(e, cat)]
+    seen = {"end": LR.LEAD_END}
+    if "byline" in chk:
+        from .facts_import import beneficiary_names
+        seen["bene"], seen["bylines"] = beneficiary_names(cfg), {}
+        for f, e in mine:
+            au = (e.get("author") or "").strip()
+            for b in seen["bene"] if au else ():
+                if LR._name_hit(LR._name_words(b), LR._tokens(au)):
+                    seen["bylines"][f] = b
+                    break
+    if "same-text" in chk:
+        items = []
+        for _f, e in mine:
+            rel = (e.get("file") or "").strip()
+            it = ((e.get("exhibit") or "?").strip(), cfg.abs(rel) if rel else "")
+            if it[1] and os.path.isfile(it[1]) and it not in items:
+                items.append(it)
+        try:
+            from .letters import text_pairs
+            seen["texts"] = text_pairs(items, cfg.cache)
+        except Exception as exc:                                       # noqa: BLE001 - a view's lead, named in its line
+            seen["texts"] = {"pairs": [], "read": 0, "not_read": [], "error": type(exc).__name__}
+    return seen
+
+
 def _letter_notes(cfg, reps):
     """K380e3 (design K380b D9): ({exhibit id: the letters register's note}, the exception's name or None) for the
     exhibits whose facts hold a slot in these `slots.report` dicts (`letter_register.slot_notes`) - the drafts' exhibit
@@ -1065,7 +1104,8 @@ def _one(cfg, sp, row, packs, printer):
     from .facts import read_bank as _read_facts
     fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
     if slots.slots_of(sp.cat, i):
-        rep = slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg), _registered_letters(cfg))
+        rep = slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg), _registered_letters(cfg),
+                           _slot_seen(cfg, sp.cat, i, fbank))
         notes, why = _letter_notes(cfg, [rep])                     # K380e3: the letters register beside each letter
         for line in slots.section_lines(rep, notes, _letter_tail(notes, why)):
             printer(line)
