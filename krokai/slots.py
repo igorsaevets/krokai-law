@@ -51,7 +51,7 @@ RELATIONS = ("independent", "outlet", "petitioner", "employer", "grantor")
 SOURCE_KINDS = ("audit", "analytics", "panel", "ranking", "government", "publisher", "survey")
 RELATION_SAYS = {"outlet": "the outlet's own statement about itself", "petitioner": "the petitioner's own statement",
                  "employer": "the employer's statement", "independent": "an independent source",
-                 "grantor": "the grantor's statement about its own award"}
+                 "grantor": "the grantor's statement about its own {anchor}"}   # K439e2: the anchor's id, `_says`
 # K439c2 (K439b D4): how an award names its recipient and what was received - printed postures a person picks from the
 # document, never a finding (the Policy Manual's team-award sentence turns on whether the person is a recipient)
 AWARD_RECIPIENTS = ("person", "person-and-others", "team-lists-person", "team-only", "employer-or-product")
@@ -291,7 +291,11 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # rules banked from their title page (the edition) and from their article on that level (what it requires,
           # who judges): its needed values are read across the facts of each anchor. Measured on two such parts: one
           # «not banked» line per part, each naming what the other part held
-          "parts")
+          "parts",
+          # K439e2 (K439d D5 d-e): a companion bound by fact set beside its anchor - the rules' period against the
+          # membership's admission day (bylaws amended after the person was admitted read clean before), and the rules'
+          # level beside the membership's (the Member level's rules filed for a Fellow); each a 🟡 line, never a verdict
+          "in-force", "same-level")
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
 # eligibility at the time of filing, (b)(12) evidence in a response to a request for evidence must establish eligibility
 # at the time the benefit request was filed - so the petition's own received day is the one, never a response's.
@@ -758,10 +762,22 @@ def _slot_problems(s, n, anc):
         out.append("check independent needs a relation attribute (vocab relations)")
     if "before-filing" in n["checks"] and (n["kind"] != "anchor" or not any(a.get("type") == "date" for a in at)):
         out.append("check before-filing reads an anchor's date attribute")
-    if "rests-on-letter" in n["checks"] and n["kind"] != "anchor":
-        out.append("check rests-on-letter names an anchor's facts")
-    if "parts" in n["checks"] and (n["kind"] != "companion" or n.get("per") != "anchor"):
+    # K439e2 (K439d D5 c): a companion bound by fact reads it too - a membership's rules or its judges' record sliced
+    # from an officer's letter (AAO MAR312026_01B2203: no bylaws or official documents, only a letter); a companion
+    # keyed by name is still refused (nothing there reads it)
+    by_fact = n["kind"] == "companion" and n.get("per") == "anchor"
+    if "rests-on-letter" in n["checks"] and n["kind"] != "anchor" and not by_fact:
+        out.append("check rests-on-letter names an anchor's facts or a companion's bound to one (per: anchor)")
+    if "parts" in n["checks"] and not by_fact:
         out.append("check parts reads the facts bound to one anchor - a companion with per: anchor")
+    if "in-force" in n["checks"] and not (by_fact and (ids.get("period") or {}).get("type") == "period"
+                                          and anc and any(a.get("type") == "date" for a in anc["attrs"])):
+        out.append("check in-force sets a period attribute here beside the anchor's first date - a companion with "
+                   "per: anchor")
+    if "same-level" in n["checks"] and not (by_fact and (ids.get("level") or {}).get("type") == "text"
+                                            and anc and any(a.get("id") == "level" and a.get("type") == "text"
+                                                            for a in anc["attrs"])):
+        out.append("check same-level sets a text level here beside the anchor's level - a companion with per: anchor")
     # K439c6: the intake kit's revision that added an anchor's question - an older questionnaire or request list lacks
     # its block because krokai asked it later (a 🟡 line, `make --update` adds it), never a block a person deleted
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
@@ -915,7 +931,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None):
         if b:
             _by_name(rep, s, anc, b, facts, attrs, maps, info)
         else:
-            _by_fact(rep, s, anc, facts, attrs, maps, info)
+            _by_fact(rep, s, anc, facts, attrs, maps, info, letters)
     for fid, ex in rep["pre"]:
         named.append("%s (%s): banked for %s before its slots existed (no «Slot» line) - re-bank it with %s"
                      % (fid, ex, crit_id, "--slot %s/%s" % (crit_id, anc["id"])))
@@ -1030,11 +1046,12 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
     rep["orphans"] += [o for o, _n in info["orphans"]]
 
 
-def _by_fact(rep, s, anc, facts, attrs, maps, info):
+def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None):
     named = rep["named"]
     anchors = rep["anchors"]
     ids = {i["id"] for i in anchors}
     parts = "parts" in s["checks"]
+    on_letter = "rests-on-letter" in s["checks"]
     for c in facts:
         for f in c["for"]:
             if f not in ids:
@@ -1050,8 +1067,17 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
         # award's coverage, K439b D3) read a grantor's own page as coverage, silently
         rel = c["values"].get("relation")
         if "independent" in s["checks"] and rel and rel != "independent":
-            named.append("%s (%s): %s - not an independent source" % (c["id"], c["exhibit"], _says(rel, "source")))
+            # K439e2: the grantor's words name the anchor - a membership's review read «about its own award» (K439e)
+            named.append("%s (%s): %s - not an independent source" % (c["id"], c["exhibit"],
+                                                                      _says(rel, "source", anc["id"])))
+        kind = (letters or {}).get(c["exhibit"]) if on_letter else None
+        if kind:                        # K439e2 (K439d D5 c): an anchor's line (`_on_letter`) for a companion's fact
+            named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - what it holds "
+                         "in «%s»%s rests on its writer's word; whether the record holds the issuing body's own document "
+                         "is the attorney's reading" % (c["id"], c["exhibit"], c["exhibit"], kind, s["label"],
+                                                        " for %s" % ", ".join(c["for"]) if c["for"] else ""))
     need = [a["id"] for a in attrs if a.get("need")]
+    day_attr = next((a for a in anc["attrs"] if a.get("type") == "date"), None)
     for i in anchors:
         mine = [c for c in facts if i["id"] in c["for"]]
         info["by_anchor"].append((i, mine))
@@ -1068,13 +1094,66 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info):
                 named.append("%s (%s): «%s» holds no %s in any of its facts (%s) - bank each from its copy, or record "
                              "why the copy prints none" % (i["id"], i["exhibit"], s["label"], " / ".join(miss),
                                                            ", ".join(c["id"] for c in mine)))
+        if "in-force" in s["checks"]:
+            _in_force(named, s, i, mine, day_attr)
+        if "same-level" in s["checks"]:
+            _same_level(named, s, anc, i, mine)
         if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
 
 
-def _says(rel, noun):
-    return {"outlet": "the %s's own statement about itself" % noun}.get(rel) or RELATION_SAYS.get(rel, rel)
+def _in_force(named, s, i, mine, day_attr):
+    """K439e2 (K439d D5 d): the periods a companion's facts hold for one anchor, set beside the anchor's first date (a
+    membership's «since»): a period that does not hold that day, or holds only part of it, is named, and so is an
+    anchor none of whose facts holds a period. Every part's period is read - measured: the title page held the edition
+    and a history page its period, two facts of one membership. What applied is the attorney's reading, never krokai's."""
+    did = day_attr["id"] if day_attr else "date"
+    v = i["values"].get(did) or ""
+    day = _one(v)
+    when = "%s's %s %s" % (i["id"], did, v) if v else "%s's %s (not banked)" % (i["id"], did)
+    held = [(c, c["values"]["period"]) for c in mine if c["values"].get("period")]
+    if not held:
+        named.append("%s (%s): no fact of «%s» holds a period (%s) - whether that edition was in force on %s is not "
+                     "shown; bank the period its document or an archived copy prints (--set \"period=%s\")"
+                     % (i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine), when,
+                        _hint({"type": "period"})))
+        return
+    for c, p in held:
+        sp = span(p)
+        if sp is None:                  # `facts add` refuses one; an older or hand-edited bank can still hold it
+            named.append("%s (%s): its period «%s» is not a span krokai reads (2016, 2016-09, 2015-2017, "
+                         "2016-01..2016-06) - nothing is set beside %s" % (c["id"], c["exhibit"], p, when))
+        elif not day or (sp[0] <= day[0] and day[1] <= sp[1]):
+            continue
+        elif day[1] < sp[0] or sp[1] < day[0]:
+            named.append("%s (%s): its period %s does not include %s - another edition than the one in force then? "
+                         "which edition applied is the attorney's reading" % (c["id"], c["exhibit"], p, when))
+        else:
+            named.append("%s (%s): its period %s holds only part of %s - which edition applied on the day is for the "
+                         "record to show" % (c["id"], c["exhibit"], p, when))
+
+
+def _same_level(named, s, anc, i, mine):
+    """K439e2 (K439d D5 e): each companion fact's level beside its anchor's, read after case and spaces (`_fold`):
+    a level printed otherwise is named with both texts - «fellow» beside «Fellow» is not; nothing when either holds
+    none (an empty needed value is named elsewhere)."""
+    lv = i["values"].get("level")
+    if not lv:
+        return
+    for c in mine:
+        cl = c["values"].get("level")
+        if cl and _fold(cl) != _fold(lv):
+            named.append("%s (%s): the level «%s» - not «%s», the level of %s (the %s it binds to): %s of another "
+                         "level? which level they are for is the attorney's reading"
+                         % (c["id"], c["exhibit"], cl, lv, i["id"], anc["id"], s["id"]))
+
+
+def _says(rel, noun, anchor="award"):
+    # K439e2: the words name the anchor - «about its own award» was printed for a membership's judges (K439e); the
+    # vocabulary's wording carries the place, so no line here branches on a value (k377 grep: «grantor» is a slot id too)
+    w = {"outlet": "the %s's own statement about itself" % noun}.get(rel) or RELATION_SAYS.get(rel, rel)
+    return w.replace("{anchor}", anchor or "award")
 
 
 def _shown(d, attrs, b=None, pool=None):

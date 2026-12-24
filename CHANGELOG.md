@@ -46,6 +46,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   fellowships, past and paid memberships; the request list names the five documents (kit revision 11). A rules fact
   banked per association name before reads «no For line» - no membership holds it silently. EB-2 NIW's membership
   takes the three new attributes as optional (a slot two categories share keeps one shape).
+- **Membership: rules of another edition or level, and rules or judges resting on a letter, are named.** EB-1A and
+  O-1A: `petition status membership` and `petition map` set each membership's admission rules beside it - a period the
+  rules' facts hold that does not include the membership's admission day (or holds only part of it), rules none of
+  whose facts holds a period, and a rules level other than the membership's (case and spaces aside; both printed) are
+  each named to read (🟡); so are rules or a judges' record sliced from a support statement a person registered in the
+  letters register (an AAO decision found a membership unshown on an officer's letter with no bylaws). Never the exit
+  code; a rules fact banked per name before is set beside no membership. A membership's judges' record given by the
+  association itself reads «the grantor's statement about its own membership» (it said «award»).
 - **The one-time award has its own evidence slots.** EB-1A and O-1A: a single award offered instead of three criteria
   (8 C.F.R. § 204.5(h)(3), second sentence; O-1A's (o)(3)(iii)(A)) is banked with `facts add --slot one-time/award`
   (name, grantor, date, what it was for, how the person is named, what they received) and how others report it with

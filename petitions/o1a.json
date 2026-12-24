@@ -530,7 +530,10 @@
       }
      ],
      "checks": [
-      "parts"
+      "parts",
+      "in-force",
+      "same-level",
+      "rests-on-letter"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the team or the agent, from the association's own pages and documents - an archived copy for an earlier edition",
@@ -586,7 +589,8 @@
       }
      ],
      "checks": [
-      "independent"
+      "independent",
+      "rests-on-letter"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the team or the agent, from the association's record of that admission and the judges' own published pages",

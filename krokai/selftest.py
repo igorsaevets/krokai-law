@@ -43294,15 +43294,18 @@ def suite_k439c4_awards_filed_letter(tmp):
     eb, o1 = P.load("eb1a"), P.load("o1a")
     want = ["before-filing", "rests-on-letter"]
     bad = copy.deepcopy(eb)
+    # K439e2 (K439d D5 c): a companion bound by fact (per: anchor - the award's «selection») may read rests-on-letter
+    # now; the refusal is pinned on a companion keyed by name (the grantor's dossier), where nothing reads it
     next(s for s in next(c for c in bad["criteria"] if c["id"] == "awards")["slots"]
-         if s["id"] == "selection")["checks"] = list(want)
+         if s["id"] == "grantor")["checks"] = list(want)
     probs = S.data_problems(bad)
     ok("k439c4 data: the award anchor of EB-1A and of O-1A carries «before-filing» and «rests-on-letter»; on a "
-       "companion the data check refuses both",
+       "companion keyed by name the data check refuses both",
        S.anchor_of(S.slots_of(eb, "awards"))["checks"] == want == S.anchor_of(S.slots_of(o1, "awards"))["checks"]
        and not S.data_problems(eb) and not S.data_problems(o1)
-       and "awards/selection: check before-filing reads an anchor's date attribute" in probs
-       and "awards/selection: check rests-on-letter names an anchor's facts" in probs, probs)
+       and "awards/grantor: check before-filing reads an anchor's date attribute" in probs
+       and "awards/grantor: check rests-on-letter names an anchor's facts or a companion's bound to one (per: anchor)"
+       in probs, probs)
 
     for d in ("exhibits", "case", "old"):
         os.makedirs(os.path.join(root, d), exist_ok=True)
@@ -43700,8 +43703,10 @@ def suite_k439e_membership(tmp):
     ok("k439e data: EB-1A and O-1A hold membership, rules (parts), review (independent) and association with one shape, "
        "each its own chapter; the new documents are criterion documents «since» 11 with a Russian text; no problems",
        [s["id"] for s in se] == ["membership", "rules", "review", "association"] and shape(se) == shape(so)
-       and se[0]["checks"] == ["before-filing", "rests-on-letter"] and se[1]["checks"] == ["parts"]
-       and se[2]["checks"] == ["independent"] and se[1]["per"] == se[2]["per"] == "anchor"
+       and se[0]["checks"] == ["before-filing", "rests-on-letter"]
+       # K439e2 (K439d D5 c-e): the rules and the review carry their reading lines' checks after the K439e ones
+       and se[1]["checks"][:1] == ["parts"] and se[2]["checks"][:1] == ["independent"]
+       and se[1]["per"] == se[2]["per"] == "anchor"
        and se[3]["per"] == "association" and {s["pm"] for s in se} == {"6 USCIS-PM F.2(B)(1)"}
        and {s["pm"] for s in so} == {"2 USCIS-PM M.4(C)(2)"}
        and all((kd.get(d) or {}).get("criterion") for s in se + so for d in s["proof"])
@@ -43820,6 +43825,217 @@ def suite_k439e_membership(tmp):
        and "F-002 (B-1): no level / edition / prerequisites / judges banked" in st2
        and "F-001 (A-1): nothing is banked in «The admission rules for that level, in force at admission» for it" in st2
        and "F-001 (A-1): no holder / record banked" in st2, (rc2, rc3, st2[-2000:]))
+
+
+def suite_k439e2_membership_checks(tmp):
+    """K439e2 (2026-12-24, design K439d D5 c-e): three reading lines on EB-1A's and O-1A's membership, each a 🟡 line in
+    `petition status membership` and the map, never the exit code. (c) A membership's rules or its judges' record
+    sliced from a support statement a person registered rest on its writer's word (AAO MAR312026_01B2203: no bylaws or
+    official documents, only a letter); a letter nobody registered is not named so. (d) `in-force`: each period the
+    rules' parts hold, set beside the membership's «since» - a period that does not hold that day, or holds only part
+    of it, is named, and so is a membership none of whose rules facts holds a period. (e) `same-level`: the rules'
+    level beside the membership's after case and spaces. A rules fact with no «For» line (banked before K439e) is set
+    beside no membership. The grantor's line names the anchor («its own membership», not «its own award»)."""
+    import copy
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def matter(name, files):
+        root = os.path.join(tmp, "k439e2", name)
+        for d in ("exhibits", "case"):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case"}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"},
+                      fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", "eb1a")
+        return root
+
+    def add(root, ex, a, b, fid, slot, sets, for_=None):
+        args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", fid, "--slot", "membership/" + slot]
+        for s in sets:
+            args += ["--set", s]
+        return kro(root, *(args + (["--for", for_] if for_ else []) + ["--apply"]))
+
+    eb, o1, niw = P.load("eb1a"), P.load("o1a"), P.load("eb2-niw")
+
+    def checks(cat, sid):
+        return next((s["checks"] for s in S.slots_of(cat, "membership") if s["id"] == sid), None)
+    ok("k439e2 data: EB-1A's and O-1A's membership rules carry parts, in-force, same-level and rests-on-letter, the "
+       "review independent and rests-on-letter; EB-2 NIW's membership has no rules slot; no data problem",
+       all(checks(c, "rules") == ["parts", "in-force", "same-level", "rests-on-letter"]
+           and checks(c, "review") == ["independent", "rests-on-letter"] for c in (eb, o1))
+       and checks(niw, "rules") is None and not S.data_problems(eb) and not S.data_problems(o1),
+       [(checks(c, "rules"), checks(c, "review")) for c in (eb, o1, niw)])
+    bad = copy.deepcopy(eb)
+    sl = {s["id"]: s for s in next(c for c in bad["criteria"] if c["id"] == "membership")["slots"]}
+    sl["association"]["checks"] = ["in-force", "rests-on-letter"]
+    sl["review"]["checks"] = ["independent", "same-level"]
+    sl["membership"]["checks"] = ["before-filing", "rests-on-letter", "in-force"]
+    probs = S.data_problems(bad)
+    ok("k439e2 refused: in-force and rests-on-letter on a companion keyed by name, same-level on a slot with no level, "
+       "in-force on the anchor - each named by the data check",
+       "membership/association: check in-force sets a period attribute here beside the anchor's first date - a "
+       "companion with per: anchor" in probs
+       and "membership/association: check rests-on-letter names an anchor's facts or a companion's bound to one (per: "
+       "anchor)" in probs
+       and "membership/review: check same-level sets a text level here beside the anchor's level - a companion with "
+       "per: anchor" in probs
+       and "membership/membership: check in-force sets a period attribute here beside the anchor's first date - a "
+       "companion with per: anchor" in probs, probs)
+
+    soc = "Sample Society of Bridge Engineers"
+    cert = "%s\n\nThis certifies that Alex Sample was elected a Fellow of the Society on May 2, 2019.\n" % soc
+    letter = ("Letter. I write in support of Alex Sample. As Secretary of the %s I state that a Fellow is a member "
+              "nominated by two Fellows for contributions to bridge engineering. The Fellows Committee of five past "
+              "presidents judged the nomination in 2019. Signed, the writer.\n" % soc)
+    mem = ["association=" + soc, "level=Fellow", "since=2019-05-02", "holder=person", "record=elected-or-elevated"]
+    m1 = matter("letters", {"A-1 Certificate.md": cert, "C-1 Letter.md": letter,
+                            "C-2 Note.md": "Letter. I write in support. The Fellows Committee judges each nomination of "
+                                           "a Fellow, as I saw on the Society's council. Signed, a member.\n"})
+    runs = [add(m1, "A-1", "This certifies", "May 2, 2019", "F-001", "membership", mem),
+            add(m1, "C-1", "a Fellow is", "in 2019", "F-002", "rules",
+                ["level=Fellow", "edition=as the Secretary states it", "period=2019",
+                 "prerequisites=nominated by two Fellows", "judges=The Fellows Committee"], "F-001"),
+            add(m1, "C-1", "The Fellows Committee", "in 2019", "F-003", "review",
+                ["body=The Fellows Committee", "standing=five past presidents", "relation=grantor"], "F-001"),
+            add(m1, "C-2", "The Fellows Committee", "council", "F-004", "rules", ["judges=The Fellows Committee"],
+                "F-001")]
+    rcA, outA = kro(m1, "petition", "status", "membership")
+    runs.append(kro(m1, "letters", "add", "C-1", "--kind", "letter", "--by", "IS", "--apply"))
+    rcB, outB = kro(m1, "petition", "status", "membership")
+    l_rules = ("F-002 (C-1): sliced from C-1, a support statement in the letters register (kind letter) - what it holds "
+               "in «The admission rules for that level, in force at admission» for F-001 rests on its writer's word; "
+               "whether the record holds the issuing body's own document is the attorney's reading")
+    l_review = ("F-003 (C-1): sliced from C-1, a support statement in the letters register (kind letter) - what it holds "
+                "in «Who judged the admission» for F-001 rests on its writer's word")
+    ok("k439e2 letters banking: the membership, two rules parts and the review banked; C-1 registered as a letter",
+       all(r[0] == 0 for r in runs), [(i, r[1][-300:]) for i, r in enumerate(runs) if r[0] != 0][:2])
+    ok("k439e2 letter: the rules and the review sliced from a registered support statement are each named as resting "
+       "on its writer's word; the letter nobody registered (C-2) is not, and before C-1 was registered neither was",
+       l_rules in outB and l_review in outB and "(C-2): sliced from C-2" not in outB
+       and "a support statement in the letters register" not in outA, outB[-2200:])
+    ok("k439e2 letter: reading lines only - the exit code of `petition status membership` is the same before and after "
+       "the registration", rcA == rcB, (rcA, rcB))
+    ok("k439e2 grantor: a membership's judges' record given by the association itself reads «about its own membership», "
+       "never «about its own award»",
+       "F-003 (C-1): the grantor's statement about its own membership - not an independent source" in outB
+       and "about its own award" not in outB, outB[-1500:])
+
+    m2 = matter("periods", {
+        "A-1 Certificate.md": cert,
+        "A-2 Certificate.md": "Harbor Institute of Design\n\nThis certifies that Alex Sample was elected a Fellow of the "
+                              "Institute on October 3, 2016.\n",
+        "A-3 Certificate.md": "Coast Guild of Surveyors\n\nThis certifies that Alex Sample was admitted a Senior Member of "
+                              "the Guild in 2012.\n",
+        "A-4 Certificate.md": "River Academy of Planning\n\nThis certifies that Alex Sample was admitted a Member of the "
+                              "Academy in 2020.\n",
+        "B-1 Bylaws title page.md": "Bylaws of the %s\n\nAs amended March 1, 2018\n" % soc,
+        "B-2 Bylaws article 4.md": "Article 4. fellow\n\nA fellow is a member nominated by two Fellows for contributions "
+                                   "to bridge engineering. The Fellows Committee judges each nomination.\n",
+        "B-3 Bylaws history.md": "History of the Bylaws\n\nThe Bylaws as amended March 1, 2018 were in force from March "
+                                 "1, 2018 to June 30, 2021.\n",
+        "B-4 Institute rules.md": "Rules of the Harbor Institute of Design, revised 2019, in force 2019-2022\n\nA Member "
+                                  "is a person with five years of practice in design. The Admissions Board judges each "
+                                  "application.\n",
+        "B-5 Guild rules.md": "Rules of the Coast Guild of Surveyors, edition 2011\n\nA Senior Member is a member of ten "
+                              "years' standing in surveying. The Council judges each application.\n",
+        "B-6 Academy rules.md": "Rules of the River Academy of Planning, edition of June 2020, in force from June 2020 to "
+                                "2021\n\nA Member is a planner of three years' practice. The Board judges each "
+                                "application.\n"})
+    runs = [add(m2, "A-1", "This certifies", "May 2, 2019", "F-001", "membership", mem),
+            add(m2, "B-1", "Bylaws of the", "March 1, 2018", "F-002", "rules", ["edition=As amended March 1, 2018"],
+                "F-001"),
+            add(m2, "B-2", "A fellow is", "each nomination", "F-003", "rules",
+                ["level=fellow", "prerequisites=nominated by two Fellows for contributions to bridge engineering",
+                 "judges=The Fellows Committee"], "F-001"),
+            add(m2, "B-3", "The Bylaws as", "June 30, 2021", "F-004", "rules", ["period=2018-03-01..2021-06-30"],
+                "F-001"),
+            add(m2, "A-2", "This certifies", "October 3, 2016", "F-005", "membership",
+                ["association=Harbor Institute of Design", "level=Fellow", "since=2016-10-03", "holder=person",
+                 "record=elected-or-elevated"]),
+            add(m2, "B-4", "Rules of the", "each application", "F-006", "rules",
+                ["level=Member", "edition=revised 2019", "period=2019-2022",
+                 "prerequisites=five years of practice in design", "judges=The Admissions Board"], "F-005"),
+            add(m2, "A-3", "This certifies", "in 2012", "F-007", "membership",
+                ["association=Coast Guild of Surveyors", "level=Senior Member", "since=2012", "holder=person",
+                 "record=admitted"]),
+            add(m2, "B-5", "Rules of the", "each application", "F-008", "rules",
+                ["level=Senior Member", "edition=edition 2011",
+                 "prerequisites=a member of ten years' standing in surveying", "judges=The Council"], "F-007"),
+            add(m2, "A-4", "This certifies", "in 2020", "F-009", "membership",
+                ["association=River Academy of Planning", "level=Member", "since=2020", "holder=person",
+                 "record=admitted"]),
+            add(m2, "B-6", "Rules of the", "each application", "F-010", "rules",
+                ["level=member", "edition=edition of June 2020", "period=2020-06..2021",
+                 "prerequisites=a planner of three years' practice", "judges=The Board"], "F-009")]
+    rc2, st = kro(m2, "petition", "status", "membership")
+    not_in = ("F-006 (B-4): its period 2019-2022 does not include F-005's since 2016-10-03 - another edition than the one "
+              "in force then? which edition applied is the attorney's reading")
+    part = ("F-010 (B-6): its period 2020-06..2021 holds only part of F-009's since 2020 - which edition applied on the "
+            "day is for the record to show")
+    none = ("F-007 (A-3): no fact of «The admission rules for that level, in force at admission» holds a period (F-008) - "
+            "whether that edition was in force on F-007's since 2012 is not shown")
+    lvl = ("F-006 (B-4): the level «Member» - not «Fellow», the level of F-005 (the membership it binds to): rules of "
+           "another level? which level they are for is the attorney's reading")
+    ok("k439e2 periods banking: four memberships and their rules parts banked through the slot commands",
+       all(r[0] == 0 for r in runs), [(i, r[1][-300:]) for i, r in enumerate(runs) if r[0] != 0][:2])
+    ok("k439e2 in-force: a period that does not hold the admission day, one that holds only part of it (a year), and "
+       "rules with no period on any part are each named; a period on ANOTHER part than the edition's that holds the "
+       "day is not (F-004 for F-001)",
+       not_in in st and part in st and none in st
+       and "F-004 (B-3): its period" not in st and "F-001 (A-1): no fact of" not in st, st[-2500:])
+    ok("k439e2 same-level: a rules level other than the membership's is named with both texts; one that differs only "
+       "by case (fellow / Fellow, member / Member) is not",
+       lvl in st and "F-003 (B-2): the level" not in st and "F-010 (B-6): the level" not in st, st[-2500:])
+    rc3, mp = kro(m2, "petition", "map", "--json")
+    rc4, mo = kro(m2, "petition", "map", "--category", "o1a", "--json")
+
+    def named(txt):
+        try:
+            return next(r for r in json.loads(txt)["rows"] if r["id"] == "membership").get("named") or []
+        except (ValueError, StopIteration, KeyError):
+            return ["<no map: %s>" % txt[-300:]]
+    n3, n4 = named(mp), named(mo)
+    ok("k439e2 map: the membership row's «named» holds the in-force, same-level and no-period lines - for EB-1A and, "
+       "from the same facts, for O-1A; `petition status` and both maps exit 0",
+       rc2 == 0 and rc3 == 0 and rc4 == 0
+       and all(any(ln.startswith(w[:60]) for ln in n) for n in (n3, n4) for w in (not_in, part, none, lvl)),
+       (rc2, rc3, rc4, n3[:5], n4[:5]))
+
+    m3 = matter("legacy", {"A-1 Certificate.md": cert, "C-1 Letter.md": letter})
+    runs = [add(m3, "A-1", "This certifies", "May 2, 2019", "F-001", "membership", mem),
+            add(m3, "C-1", "a Fellow is", "in 2019", "F-002", "rules",
+                ["level=Member", "period=2010-2012", "judges=The Fellows Committee"], "F-001"),
+            kro(m3, "letters", "add", "C-1", "--kind", "letter", "--by", "IS", "--apply")]
+    bp = os.path.join(m3, "facts", "FACT-BANK.md")
+    bt = io.open(bp, encoding="utf-8").read()
+    io.open(bp, "w", encoding="utf-8", newline="\n").write(bt.replace("- For: F-001\n", "- Association: %s\n" % soc, 1))
+    rc5, s3 = kro(m3, "petition", "status", "membership")
+    ok("k439e2 legacy: a rules fact with no «For» line (banked per name before K439e) is set beside no membership - no "
+       "in-force or same-level line; its letter is still named, without a membership; exit 0",
+       all(r[0] == 0 for r in runs) and rc5 == 0 and "- Association: %s" % soc in io.open(bp, encoding="utf-8").read()
+       and "F-002 (C-1): no «For» line" in s3
+       and "F-002 (C-1): sliced from C-1, a support statement in the letters register (kind letter) - what it holds in "
+           "«The admission rules for that level, in force at admission» rests on its writer's word" in s3
+       and "F-002 (C-1): the level" not in s3 and "F-002 (C-1): its period" not in s3
+       and "F-001 (A-1): no fact of" not in s3, (rc5, s3[-2000:]))
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -44692,6 +44908,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439c5_awards_protocol(tmp)
         suite_k439c6_onetime_award(tmp)
         suite_k439e_membership(tmp)
+        suite_k439e2_membership_checks(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

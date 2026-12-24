@@ -1432,6 +1432,14 @@ value held by any of them counts for all, and the membership is named once for w
 licence recorded as the membership, and a membership held in an employer's or an institution's name. EB-2 NIW's
 anchor keeps the same shape with the new attributes optional.
 
+**Membership's reading lines (K439e2).** Three slot checks set a companion bound by fact beside its anchor:
+`in-force` (each period a fact of the companion holds, against the anchor's first date - a membership's `since`: a
+period that does not include it, one that holds only part of it, or no period on any of the anchor's facts),
+`same-level` (the companion's `level` beside the anchor's, after case, spaces and markdown) and `rests-on-letter`
+(a fact sliced from a support statement the letters register holds - on a companion bound by fact as on an anchor).
+EB-1A's and O-1A's `rules` carry all three, `review` the last. Each is a 🟡 line of `petition status` and of the map's
+«named», never the exit code; on a companion keyed by name the data check refuses them (nothing there reads them).
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's
