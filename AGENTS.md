@@ -130,7 +130,18 @@ facts add --exhibit <id> --from <words> --to <words>
                            --statistic, --source-kind) banks a side of a salary
                            comparison, each value held to the slice; `check` and
                            `petition status` set the two sides side by side - what differs
-                           or is not stated, never a verdict. A wage table's title, column
+                           or is not stated, never a verdict. The own side's record is a
+                           slot of its criterion: --side own --slot high-salary/pay-record
+                           (EB-2: salary/pay-record) --set kind=<tax-form|pay-statement|
+                           contract|offer|...> --set payer=<as printed> --set date=YYYY-MM-DD
+                           banks the figure, which document it is, who paid and its date in
+                           ONE fact; a record behind an amount (a bonus or commission plan,
+                           an equity grant or valuation, an hours record) is --slot
+                           <criterion>/support --for F-n; a benchmark never takes a slot.
+                           `petition status` names a record dated after the received day, a
+                           figure resting on the person's own words or a letter, pay from a
+                           company the person owns, a record paying another name, an own side
+                           with no record - lines to read. A wage table's title, column
                            header and footnote slice apart from the row (--title-from /
                            --title-to, --header-..., --note-..., the same file): statistic
                            and unit held on the header, period and place on the title, pay

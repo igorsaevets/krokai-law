@@ -1662,6 +1662,20 @@ surveys»), a kind it has no search words for says so, and `aao find` is offered
 Equal titles with no code read «not stated», «C$» is no US dollar, the console counts comparisons and sentences apart.
 Never a verdict, never the exit code.
 
+**The own pay's record, and a record behind it (K439u2-b, K439u2-c).** A salary criterion's one slot is the own
+side's record: `facts add --side own --slot high-salary/pay-record` (EB-2: `salary/pay-record`) banks the figure and
+its record in one fact - which document it is (a tax form or return, a pay statement, a contract or an offer, a
+payroll record, a letter, the person's own words), who paid as stated, the name it pays and its date - and `--slot
+<criterion>/support --for F-n` banks a record behind an amount (a bonus or commission plan, an equity grant or
+valuation, an hours or day-rate record). A benchmark never takes a slot. `petition status` and `check` name a record
+dated after the received day, a figure resting on the person's own words or a letter, pay from a company the person
+owns, a record paying another name and an own side banked with no record; a SOC group (a code ending in 0) beside a
+code inside it reads «a group and a code inside it» (the 2018 SOC User Guide). EB-1A, EB-2, O-1A and both O-1B
+categories hold the slot in one shape, each beside its own guide's section; each salary criterion's research protocol
+names that guide's sentences - EB-2's the sentence F.5 prints in its list of the exceptional ability criteria, read in
+a copy krokai fetched. The intake kit (revision 19) asks who paid, for what and which records show it, and the request
+list asks for the pay records. Lines to read - never a verdict, never the exit code.
+
 **The exhibit id and the origin on the intake line (K403, K418).** `krokai evidence add <file> --exhibit A-1` records
 the exhibit id the petition cites the file by - on its intake line, or as an `exhibit` line for a file recorded
 already (`--exhibit none` takes it away). Every command that reads exhibit ids (`check`, `check-exhibits`, `facts add`,

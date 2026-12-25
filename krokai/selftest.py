@@ -48179,10 +48179,12 @@ def suite_k439u2b_salary_slot(tmp):
         return [(s["kind"], s.get("per"), [(a["id"], a["type"], a.get("vocab"), bool(a.get("need")))
                                            for a in s["attrs"]]) for s in S.slots_of(cat, crit)]
     chk("k439u2b data: eb1a's and o1a's high-salary and eb2-niw's salary hold ONE shape - the pay record (an anchor) "
-        "and a record behind it bound by fact; the O-1B files hold no slots yet; every category's data reads clean",
+        "and a record behind it bound by fact; the O-1B files hold the same two slots (K439u2-c); every category's "
+        "data reads clean",
         lambda: (shape(eb, "high-salary") == shape(cats["o1a"], "high-salary") == shape(cats["eb2-niw"], "salary")
                  and [s["id"] for s in S.slots_of(cats["eb2-niw"], "salary")] == ["pay-record", "support"]
-                 and not S.slots_of(cats["o1b-arts"], "high-salary") and not S.slots_of(cats["o1b-mptv"], "high-salary")
+                 and shape(cats["o1b-arts"], "high-salary") == shape(cats["o1b-mptv"], "high-salary") == shape(eb,
+                                                                                               "high-salary")
                  and not any(S.data_problems(c) for c in cats.values()), shape(cats["eb2-niw"], "salary")))
 
     def narrow():
@@ -48207,7 +48209,11 @@ def suite_k439u2b_salary_slot(tmp):
         _p, b2 = S.plan(Args(slot="high-salary/pay-record", set=["kind=tax-form", "payer=X", "date=2031"]), eb, {})
         _p, b3 = S.plan(Args(slot="high-salary/support", side="own", for_="F-001", set=["kind=plan"]), eb,
                         {"F-001": {"slot": "high-salary/pay-record", "side": "own"}})
-        _p, b4 = S.plan(Args(slot="high-salary/pay-record", side="own", set=["kind=tax-form"]), cats["o1b-arts"], {})
+        # K439u2-c: the O-1B files hold the slots now - K382's refusal (a salary criterion with no slots) is held
+        # on a copy of o1b-arts whose high salary has none
+        nos = copy.deepcopy(cats["o1b-arts"])
+        next(cr for cr in nos["criteria"] if cr["id"] == "high-salary").pop("slots")
+        _p, b4 = S.plan(Args(slot="high-salary/pay-record", side="own", set=["kind=tax-form"]), nos, {})
         return (own is not None and own["own"] and not b0
                 and b1 == ["--slot high-salary/pay-record: a benchmark never takes a slot - bank it with --side "
                            "benchmark and no --slot"]
@@ -48339,6 +48345,134 @@ def suite_k439u2b_salary_slot(tmp):
             (rc1, rc2, rc3, o1[-600:], ent[:500], o3[-900:])))
     shutil.rmtree(os.path.join(tmp, "k439u2b"), ignore_errors=True)
 
+
+def suite_k439u2c_salary_finish(tmp):
+    """K439u2-c (2026-12-25, design K439t2 D14 / D16): the finish. EB-2's salary protocol pointed at F.5 without
+    having read it (no copy was on disk) - its bank line now names the sentence F.5 prints in its list of the
+    exceptional ability criteria (6 USCIS-PM F.5(B)(2), read in a copy krokai fetched and verified by a `bank add` dry
+    run); the two O-1B categories had no slot for the pay's record, so an O-1B matter could not say who paid or when -
+    they hold the twins of EB-1A's two slots now, beside their guide's O-1B part (2 USCIS-PM M.4(D)(2): its Criterion
+    6 speaks of MPTV too, and MPTV's own (E)(2) reads «the evidentiary criteria described above»); AGENTS.md tells an
+    agent how to bank the record. Invented values only."""
+    import copy
+    import re as _rx
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+    from krokai._datadir import data_file
+    from krokai.citations import load_packs, available_packs
+    packs = load_packs(available_packs())
+    cats = {c: P.load(c) for c in ("eb1a", "eb2-niw", "o1b-arts", "o1b-mptv")}
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    class Args(object):
+        def __init__(self, **kw):
+            self.__dict__.update(kw)
+
+        def __getattr__(self, k):
+            return None
+
+    def crit(cid, name):
+        return next(cr for cr in cats[cid]["criteria"] if cr["id"] == name)
+
+    # --- 1. F.5: the bank line names F.5's own sentence, the conditional form is gone everywhere
+    bank = crit("eb2-niw", "salary")["protocol"]["bank"]
+    chk("k439u2c F.5: EB-2's salary protocol banks the guide's sentence in its list of the exceptional ability "
+        "criteria (pay relative to others working in the field), in krokai's words; no salary protocol says «where "
+        "your copy» any more; the slot's guide section stays F.5(B)(2), where the sentence stands", lambda: (
+            len(bank) == 2 and "in its list of the exceptional ability criteria" in bank[1]
+            and "relative to others working in the field" in bank[1]
+            and not any("where your copy" in b for c in cats.values() for cr in c["criteria"]
+                        for b in (cr.get("protocol") or {}).get("bank", ()))
+            and {s["pm"] for s in S.slots_of(cats["eb2-niw"], "salary")} == {"6 USCIS-PM F.5(B)(2)"}
+            and not P.problems(cats["eb2-niw"], packs), bank))
+
+    # --- 2. the O-1B data: slot_schema 2, the twins beside M.4(D)(2), no other criterion slotted
+    def o1b():
+        bad = []
+        twin = [dict((k, v) for k, v in s.items() if k != "pm") for s in S.slots_of(cats["eb1a"], "high-salary")]
+        for c in ("o1b-arts", "o1b-mptv"):
+            sl = S.slots_of(cats[c], "high-salary")
+            if cats[c].get("slot_schema") != 2:
+                bad.append((c, "slot_schema"))
+            if [dict((k, v) for k, v in s.items() if k != "pm") for s in sl] != twin:
+                bad.append((c, "not the twins"))
+            if {s["pm"] for s in sl} != {"2 USCIS-PM M.4(D)(2)"}:
+                bad.append((c, "pm"))
+            if [cr["id"] for cr in cats[c]["criteria"] if cr.get("slots")] != ["high-salary"]:
+                bad.append((c, "other criteria slotted"))
+            if P.problems(cats[c], packs) or S.data_problems(cats[c]):
+                bad.append((c, P.problems(cats[c], packs)[:2]))
+        return not bad, bad
+    chk("k439u2c O-1B data: both O-1B files say slot_schema 2 and hold EB-1A's two salary slots (the pay record, a "
+        "record behind it) beside 2 USCIS-PM M.4(D)(2); no other criterion of theirs takes a slot; their data reads "
+        "clean against every pack", o1b)
+
+    # --- 3. `facts add --slot` in an O-1B matter: the record takes --side own, a benchmark is refused as in EB-1A
+    def plans():
+        own, b0 = S.plan(Args(slot="high-salary/pay-record", side="own", unit="project", pay="total",
+                              set=["kind=contract", "payer=Example Studio", "date=2031-03-01"]), cats["o1b-mptv"], {})
+        _p, b1 = S.plan(Args(slot="high-salary/pay-record", side="benchmark",
+                             set=["kind=contract", "payer=X", "date=2031"]), cats["o1b-arts"], {})
+        return (own is not None and own["own"] and not b0
+                and b1 == ["--slot high-salary/pay-record: a benchmark never takes a slot - bank it with --side "
+                           "benchmark and no --slot"], (own, b0, b1))
+    chk("k439u2c O-1B plan: an O-1B pay record takes --side own and the side's flags; a benchmark with --slot is "
+        "refused in EB-1A's words", plans)
+
+    # --- 4. the agents printout: sources first, then the slots with the O-1B section beside each (P1, K382e3)
+    def order():
+        bad = []
+        for c in ("o1b-arts", "o1b-mptv"):
+            text = "\n".join(PR.protocol_text(cats[c], "high-salary"))
+            end = text.find("\n\n")
+            cmds = [m.end() for m in _rx.finditer(r"krokai facts add [^\n]*--slot high-salary/(?:pay-record|support) "
+                                                  r"[^\n]*--apply", text)]
+            if not ("--slot" not in text[:end] and text[end + 2:].startswith("Evidence slots for high-salary")
+                    and len(cmds) == 2 and all(end < x <= end + 2 + 2000 for x in cmds)
+                    and "The record of the pay · 2 USCIS-PM M.4(D)(2)" in text):
+                bad.append((c, end, cmds, text[end:end + 160]))
+        return not bad, bad
+    chk("k439u2c O-1B agents: each O-1B high salary prints its sources block first, then its slots - both commands "
+        "inside the 2 000 characters after the block, M.4(D)(2) beside the pay record", order)
+
+    # --- 5. the kit: an O-1B matter is asked the pay record's question and asked for the pay records
+    def kit():
+        k = Q.load_kit()
+        docs = {d["id"]: d for d in k["documents"]}
+        pay = ("pay-tax-records", "pay-statements", "pay-contract", "pay-translation", "pay-plan", "pay-equity",
+               "pay-hours")
+        bad = []
+        for c in ("o1b-arts", "o1b-mptv"):
+            qs, none = Q.criterion_items(cats[c])
+            text = R.render(k, cats[c], R.lines_for(k, cats[c]), today="2031-01-01")
+            if "crit-high-salary-pay-record" not in [q["id"] for q in qs] or "High salary" in none:
+                bad.append((c, "question", none))
+            if "### crit-high-salary-pay-record" not in text or not all(docs[d]["label"] in text for d in pay):
+                bad.append((c, "request list"))
+        return not bad, bad
+    chk("k439u2c O-1B kit: both O-1B questionnaires ask the pay record's question and both request lists ask for the "
+        "seven pay documents (the tax forms, pay statements, the contract, a translation, a plan, equity, hours)", kit)
+
+    # --- 6. AGENTS.md (E-1594: read through data_file, the installed legs have no clone around the package)
+    def agents_md():
+        t = io.open(data_file("AGENTS.md"), encoding="utf-8").read()
+        flat = " ".join(t.split())
+        want = ("--side own --slot high-salary/pay-record", "(EB-2: salary/pay-record)",
+                "--slot <criterion>/support --for F-n", "a benchmark never takes a slot")
+        return all(w in flat for w in want), [w for w in want if w not in flat]
+    chk("k439u2c AGENTS.md: the facts add block tells an agent to bank the own pay WITH its record (--side own --slot "
+        "high-salary/pay-record, EB-2 salary/pay-record), a record behind an amount as the support, and that a "
+        "benchmark never takes a slot", agents_md)
 
 def _suite_names():
     """K402: the suites main() runs, in its order - read from main()'s own code with `ast`, never a second copy of the
@@ -48571,6 +48705,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439r2_leading_role(tmp)
         suite_k439u_salary_layer(tmp)
         suite_k439u2b_salary_slot(tmp)
+        suite_k439u2c_salary_finish(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

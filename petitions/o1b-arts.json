@@ -1,6 +1,7 @@
 {
  "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
  "schema": 1,
+ "slot_schema": 2,
  "id": "o1b-arts",
  "title": "O-1B - extraordinary ability in the arts",
  "form": "I-129",
@@ -70,6 +71,117 @@
    "address": "8 C.F.R. § 214.2(o)(3)(iv)(B)(6)",
    "compares": "salary",
    "guide": "2 USCIS-PM M.4",
+   "slots": [
+    {
+     "id": "pay-record",
+     "kind": "anchor",
+     "label": "The record of the pay",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "pay-records",
+       "need": true
+      },
+      {
+       "id": "payer",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "from",
+       "type": "vocab",
+       "vocab": "pay-from"
+      },
+      {
+       "id": "credit",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "listed"
+     ],
+     "pm": "2 USCIS-PM M.4(D)(2)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "a record of the pay as it prints it - which document it is (a tax form, a pay statement, a contract or an offer, a payroll record), who paid, the name it pays and its date, with the amount beside them, each passage sliced on its own; the side's own values (the occupation, the unit, the parts of the pay, the period) go on the side's flags",
+     "proof": [
+      "pay-tax-records",
+      "pay-statements",
+      "pay-contract",
+      "pay-translation"
+     ],
+     "decides": [
+      [
+       "what the records show the person was paid, by whom, for what work and for which period",
+       "the attorney"
+      ],
+      [
+       "how the person's pay reads beside the field's figures the comparison sets against it",
+       "the attorney"
+      ]
+     ],
+     "question": "For each payer whose pay you want considered: who paid you, for what work and where; the dates and how often you were paid; which amounts were regular pay, a bonus, a commission, shares or benefits, and which were only promised; whether you owned or controlled the payer; which records show each amount (tax forms, pay statements, a contract); and any record you cannot get, with the reason.",
+     "since": 19
+    },
+    {
+     "id": "support",
+     "kind": "companion",
+     "label": "A record behind the pay",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "pay-support",
+       "need": true
+      },
+      {
+       "id": "issuer",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "letters-only"
+     ],
+     "pm": "2 USCIS-PM M.4(D)(2)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "a record behind an amount of the pay, dated as printed: a bonus or commission plan and the decision paid under it, an equity grant, vesting record or valuation, an hours, day-rate or project record, a written reason to pay above the usual range, an offer's acceptance - who issued it, each passage sliced on its own",
+     "proof": [
+      "pay-plan",
+      "pay-equity",
+      "pay-hours",
+      "pay-translation"
+     ],
+     "decides": [
+      [
+       "what each record shows about an amount of the pay - its part, its period and its value",
+       "the attorney"
+      ]
+     ],
+     "question": "For the pay from {payer}: any record behind an amount - a bonus or commission plan and the decision paid under it, an equity grant, vesting or valuation record, an hours, day-rate or project record, a written reason for paying above the usual range - who issued each and its date."
+    }
+   ],
    "protocol": {
     "read": [
      {

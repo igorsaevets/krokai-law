@@ -23,8 +23,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   name, and an own side banked with no record; a bonus plan, an hours record, a share valuation or a pay-band reason
   banks as `high-salary/support --for F-n`. A benchmark never takes a slot. The intake kit (revision 19) asks who
   paid, for what, how often and which records show it, and the request list asks for the pay records; each salary
-  criterion carries a research protocol from its own guide; `agents` prints the sources block first and the slots
-  after it; a SOC group (a code ending in 0) beside a code inside it reads «a group and a code inside it».
+  criterion carries a research protocol from its own guide (EB-2's names the sentence F.5 prints on the criterion);
+  `agents` prints the sources block first and the slots after it; a SOC group (a code ending in 0) beside a code
+  inside it reads «a group and a code inside it». Both O-1B categories (arts, MPTV) hold the same two slots, beside
+  their guide's O-1B part (2 USCIS-PM M.4(D)(2)); AGENTS.md and FEATURES say how to bank the record.
 - **EB-1A and its twins' high salary, part 1: the salary comparison names what it did not see, and each category
   reads its own guide.** An own pay that no sentence sets beside a banked benchmark is listed - cited alone (its file
   and line) or banked and cited nowhere - in the console, REPORT.md «Salary comparisons» and `petition status`
