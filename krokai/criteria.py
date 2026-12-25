@@ -1035,7 +1035,11 @@ def _slot_seen(cfg, cat, crit_id, bank):
     if "listed" in chk:
         from .facts_import import beneficiary_names
         bene = beneficiary_names(cfg)
-        seen["listed"] = {"bene": bene, "how": {f: _listed_how(bene, (e.get("author") or "").strip()) for f, e in mine}}
+        # K439o2 (K439n2 D8): the slot's own attribute - an article's author, a display's printed credit
+        ids = {a.get("id"): a for a in anc.get("attrs") or ()}
+        attr = "author" if (ids.get("author") or {}).get("type") == "text" else "credit"
+        how = _credit_how if attr == "credit" else _listed_how
+        seen["listed"] = {"bene": bene, "attr": attr, "how": {f: how(bene, (e.get(attr) or "").strip()) for f, e in mine}}
     if "same-text" in chk:
         items = []
         for _f, e in mine:
@@ -1082,6 +1086,27 @@ def _listed_how(bene, author):
     if mine and theirs and not mine & theirs:
         return ("script", bene[0] if bene else "", tuple(sorted(mine)), tuple(sorted(theirs)))
     return ("none", bene[0] if bene else "", (), ())
+
+
+_LIST_RX = re.compile(r"[,;&+/]|(?<![^\W\d_])(?:and|with|et al|others)(?![^\W\d_])", re.I)
+_BRACKETS_RX = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+
+
+def _credit_how(bene, credit):
+    """K439o2 (K439n2 D8): how casefile.json «beneficiary» stands in a display's printed credit - `_listed_how`'s
+    answer, and «list» for a whole match beside other names: outside the matched name and outside brackets the credit
+    holds a list mark (a comma, a semicolon, «&», «+», «/», «and», «with», «et al», «others») - a team, a studio and its
+    lead, co-creators. «Sample, Alex» (one name, reversed) and «Alex Sample (American, b. 1985)» stay silent."""
+    got = _listed_how(bene, credit)
+    if got[0] != "whole":
+        return got
+    from . import letter_register as LR
+    hit = LR._name_hit(LR._name_words(got[1]), LR._tokens(credit))
+    rest = (credit[:hit[0]] + " " + credit[hit[1]:]) if hit else credit
+    prev = None
+    while prev != rest:
+        prev, rest = rest, _BRACKETS_RX.sub(" ", rest)
+    return ("list", got[1], (), ()) if _LIST_RX.search(rest) else got
 
 
 def _letter_notes(cfg, reps):

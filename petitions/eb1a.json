@@ -1862,7 +1862,10 @@
      ],
      "checks": [
       "before-filing",
-      "rests-on-letter"
+      "rests-on-letter",
+      "listed",
+      "captured",
+      "same-show"
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent obtains the catalogue, checklist, program or the venue's own page for each show and captures a web page with krokai capture",
@@ -1999,7 +2002,90 @@
      ],
      "question": "For {venue} ({dates}): any other record of the same showing - the catalogue or checklist, the program, a dated installation photograph with the wall text, the venue's confirmation, a review - who issued each, its date, and what it says you did."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.2(B)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(h)(4)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's two questions at the first step for this criterion - whether the work displayed is the person's work product, and whether the venues, virtual or otherwise, where it was displayed were artistic exhibitions or showcases - one entry for the two",
+     "the guide's sentences on what an exhibition is - a public showing - and on the regulation's plain language, which limits this criterion to artistic exhibitions or showcases - one entry for the two",
+     "the guide's sentence on non-artistic exhibitions or showcases, considered only as part of a properly supported claim of comparable evidence - an entry of its own",
+     "the guide's sentence on what a display at an artistic exhibition alone, regardless of its caliber, does at the first step - an entry of its own",
+     "the guide's sentence on presenting a single piece of evidence in one evidentiary category - an entry of its own"
+    ],
+    "review": [
+     [
+      "Not the person's own work",
+      "Is each work shown the person's own work product - and where the credit printed beside it names a company, a studio or a team, or names no one, or another person made or curated it, does the record show what the person made?"
+     ],
+     [
+      "Not a public showing",
+      "Was each display a public showing - not a work held in a collection or in storage, a sale, a loan, or a private, invitation-only event?"
+     ],
+     [
+      "Not yet open at filing",
+      "Had each show opened by the day the petition was received - not an invitation, an acceptance or an announcement of a show still to come, and not a show that opened later - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "The dates the venue gives",
+      "Do the venue's own pages or records give each show's dates, and does the run the section states match them - never the day a page was read or saved?"
+     ],
+     [
+      "A fair, a conference, a shop or a talk",
+      "Is a trade fair, a conference, a shop, a restaurant or a talk argued as an artistic exhibition or showcase - does the section say why, under the guide's sentence on non-artistic showcases and 8 C.F.R. § 204.5(h)(4), and is a talk or a poster read under the scholarly-articles criterion too?"
+     ],
+     [
+      "A performance or a screening",
+      "Where a performance or a screening is argued, which decisions' own words does the section rest on, read in your own copies of them?"
+     ],
+     [
+      "One show twice",
+      "Is one show counted twice - a review, a press release or a second record of a show banked as a display of its own, or one show banked from two documents?"
+     ],
+     [
+      "A list or a letter alone",
+      "Does a display rest on the client's own list or on a letter alone, where the venue's own record of the show could show it?"
+     ],
+     [
+      "Online and not captured",
+      "Is each online showcase and each venue web page kept as a capture, with its address and the day it was read, and filed as its filing copy?"
+     ],
+     [
+      "Caliber argued at step one",
+      "Does the section argue a venue's renown, its jury or its attendance at the first step - and what does the guide's sentence on a display alone, regardless of its caliber, say in your copy?"
+     ],
+     [
+      "Outside the field",
+      "Is each work shown in the field the petition names - by its own subject, not only by the venue's?"
+     ],
+     [
+      "A translation of part",
+      "Is every record not in English filed with a translation of all of it and the translator's certificate - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ],
+     [
+      "Read from a photograph",
+      "Is anything the section takes from a photograph - the work, the wall text, a date, a sign - decided on the image itself, never from a text layer?"
+     ],
+     [
+      "Decisions after the index",
+      "Does the section rest only on decisions `krokai aao find` lists - has uscis.gov's own AAO listing been read for decisions issued after its index ends?"
+     ],
+     [
+      "This criterion for another",
+      "Is a display offered for another criterion too - a prize at a juried show under the awards criterion, a review under published material, jurying or curating under judging or the role criterion, an acquisition under original contributions, sales or receipts under commercial success - and what does each ask in your copy that this one does not?"
+     ]
+    ],
+    "stop": "stop when every display argued is banked with its run, its credit, its kind and its record, every venue is described by its own pages for the shows' dates, every web page is captured, and every reading line `petition status` prints has been read; a gap goes to the attorney, never written around."
+   }
   },
   {
    "id": "leading-role",

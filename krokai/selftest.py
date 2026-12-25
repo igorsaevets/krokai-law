@@ -46267,7 +46267,7 @@ def suite_k439o_exhibitions(tmp):
         return (not o_has and anc["kind"] == "anchor"
                 and date_e["type"] == "period" and date_e.get("need") is True
                 and {a["id"] for a in anc["attrs"] if a.get("need")} == {"venue", "date", "credit", "kind", "record"}
-                and anc["checks"] == ["before-filing", "rests-on-letter"]
+                and anc["checks"] == ["before-filing", "rests-on-letter", "listed", "captured", "same-show"]
                 and anc["proof"] == ["exhibition-record", "exhibition-translation", "name-link", "exhibition-view"]
                 and pro["kind"] == "companion" and pro.get("per") == "venue"
                 and pro["checks"] == ["covers"] and pro["proof"] == ["exhibition-venue-profile"]
@@ -46472,6 +46472,386 @@ def suite_k439o_exhibitions(tmp):
     chk("k439o back-compat: a single-day value banked under the `period`-type `date` attribute (the K377 shape) still "
         "reads - `span` returns the one-day tuple, the slice finds «March 3, 2022», and the wholly-before pin says "
         "nothing", _back_compat)
+
+    def _vocab_values():                                           # K439o2: the six new vocabularies, each tuple whole
+        return (S.DISPLAY_KINDS == ("exhibition", "art-fair", "festival-or-biennale", "screening", "performance",
+                                    "online-showcase", "collection-display", "trade-fair", "conference-or-talk",
+                                    "retail-or-hospitality", "other", "unstated")
+                and S.DISPLAY_RECORDS == ("catalogue", "checklist", "program", "venue-page", "press-release",
+                                          "invitation", "acceptance", "venue-letter", "review", "installation-view",
+                                          "collection-record", "loan-or-sale", "space-contract", "own-list", "other")
+                and S.DISPLAY_VENUES == ("museum", "gallery", "art-center", "art-fair", "festival-or-biennale",
+                                         "theater-or-concert-hall", "cinema", "online-platform", "trade-expo",
+                                         "conference", "retail-or-hospitality", "school-or-university", "company-own",
+                                         "other", "unstated")
+                and S.ORGANIZER_TIES == ("employer", "self", "other", "none")
+                and S.VENUE_SELECTIONS == ("jury", "curator", "invitation", "open-call", "paid-space", "none",
+                                           "unstated")
+                and S.DISPLAY_PARTS == ("sole-creator", "co-creator", "team-member", "designer", "maker", "performer",
+                                        "curator", "company-exhibitor", "unstated"),
+                (S.DISPLAY_KINDS, S.DISPLAY_RECORDS, S.DISPLAY_VENUES, S.ORGANIZER_TIES, S.VENUE_SELECTIONS,
+                 S.DISPLAY_PARTS))
+    chk("k439o vocabulary values: each of the six new vocabularies holds exactly the values the design named, in the "
+        "order the design named them (a value gone or reordered reds this pin)", _vocab_values)
+
+    def _vocab_read_keys():                                     # K439o2: each new vocabulary's VOCAB_READ key set, in
+        v = S.VOCAB_READ                                        # the set the design named (an absent key means silent)
+        return (set(v.get("display-kinds", {})) == {"screening", "performance", "trade-fair", "conference-or-talk",
+                                                    "retail-or-hospitality", "collection-display", "online-showcase",
+                                                    "other", "unstated"}
+                and set(v.get("display-records", {})) == {"invitation", "acceptance", "press-release", "venue-letter",
+                                                          "collection-record", "review", "own-list", "loan-or-sale",
+                                                          "space-contract", "installation-view", "other"}
+                and set(v.get("display-venues", {})) == {"trade-expo", "conference", "retail-or-hospitality",
+                                                         "school-or-university", "company-own", "online-platform",
+                                                         "other", "unstated"}
+                and set(v.get("organizer-ties", {})) == {"employer", "self", "other"}
+                and set(v.get("venue-selections", {})) == {"paid-space"}
+                and set(v.get("display-parts", {})) == {"team-member", "curator", "company-exhibitor", "maker",
+                                                        "unstated"},
+                {k: sorted(v.get(k, {})) for k in NEW_VOCABS})
+    chk("k439o vocabulary read keys: each new vocabulary's VOCAB_READ key set is exactly the set the design named; "
+        "venue-selections carries one key only, «paid-space» (the other six values are silent - the attorney reads "
+        "them)", _vocab_read_keys)
+
+
+def suite_k439o2_exhibitions(tmp):
+    """K439o2 (2026-12-25, design K439n2 D8-D10, D14): EB-1A's artistic exhibitions (vii) part 2 - the anchor's new
+    checks «listed», «captured», «same-show»; `_credit_how` adding «list» to `_listed_how` for a whole match beside
+    other names outside brackets (a comma, a semicolon, «&», «+», «/», «and», «with», «et al», «others»); `_slot_problems`
+    refusing each new check in its own words; `_credit_lines` writing the display's 🟡 line per credit kind («list»,
+    «initial», «script», «none», «empty»), silent on a whole-and-alone match; `_leads` writing a capture line for an
+    anchor whose values name a web display (`WEB_VALUES` carries «display-kinds»'s «online-showcase» and
+    «display-records»'s «venue-page»), skipped on a run - a show's page dates its notice, never its run; `_same_show_lines`
+    writing one 🟡 line per pair of anchors whose venue names fold to one and whose runs overlap, or whose works fold
+    to one. No line is a verdict or an exit code."""
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import criteria as CR
+    from krokai import petitions as P
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cid = "exhibitions"
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def chk(name, fn):                    # each pin red on its own (E-1153): a raise reds its pin, never the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def named(out):                       # the 🟡 lines of a status / agents output, stripped of the marker
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    def _data():                                   # pin 1: the anchor's five checks, the protocol, every category clean
+        eb = P.load("eb1a")
+        pk = load_packs(["us-federal", "us-immigration"])
+        c = next(x for x in eb["criteria"] if x["id"] == cid)
+        anc = next(s for s in c["slots"] if s["id"] == "exhibition")
+        pps = P._protocol_problems(c["protocol"])
+        return (anc["checks"] == ["before-filing", "rests-on-letter", "listed", "captured", "same-show"]
+                and pps == []
+                and not P.problems(eb, pk)
+                and not any(S.data_problems(P.load(x)) for x in P.available()),
+                (anc["checks"], pps))
+    chk("k439o2 data: the exhibitions anchor carries the five checks «before-filing, rests-on-letter, listed, "
+        "captured, same-show»; its protocol passes `_protocol_problems`; every category passes `data_problems`",
+        _data)
+
+    def _validator():                              # pin 2: three refusals, one message each
+        eb = P.load("eb1a")
+        c0 = next(x for x in eb["criteria"] if x["id"] == cid)
+
+        # 2a: «listed» on a companion (no author / credit text attr) and on the anchor with its credit attr removed
+        eb_a = json.loads(json.dumps(eb))
+        c_a = next(x for x in eb_a["criteria"] if x["id"] == cid)
+        pro_a = next(s for s in c_a["slots"] if s["id"] == "profile")
+        pro_a["checks"] = list(pro_a["checks"]) + ["listed"]
+        anc_a = next(s for s in c_a["slots"] if s["id"] == "exhibition")
+        anc_a["attrs"] = [a for a in anc_a["attrs"] if a["id"] != "credit"]
+        pa = S.data_problems(eb_a)
+
+        # 2b: «captured» on the anchor with no WEB_VALUES vocab (kind + record removed)
+        eb_b = json.loads(json.dumps(eb))
+        c_b = next(x for x in eb_b["criteria"] if x["id"] == cid)
+        anc_b = next(s for s in c_b["slots"] if s["id"] == "exhibition")
+        anc_b["attrs"] = [a for a in anc_b["attrs"] if a["id"] not in ("kind", "record")]
+        pb = S.data_problems(eb_b)
+
+        # 2c: «same-show» on a companion (no text «work» attr), and on the anchor with its «work» attr removed
+        eb_c = json.loads(json.dumps(eb))
+        c_c = next(x for x in eb_c["criteria"] if x["id"] == cid)
+        pro_c = next(s for s in c_c["slots"] if s["id"] == "profile")
+        pro_c["checks"] = list(pro_c["checks"]) + ["same-show"]
+        anc_c = next(s for s in c_c["slots"] if s["id"] == "exhibition")
+        anc_c["attrs"] = [a for a in anc_c["attrs"] if a["id"] != "work"]
+        pc = S.data_problems(eb_c)
+
+        okA = any("check listed sets an anchor's author or credit (a text attribute)" in p for p in pa)
+        okB = any("check captured reads an anchor's medium or another vocabulary with web values (" in p for p in pb)
+        okC = (any("check same-show sets an anchor's venue" in p and "its work" in p for p in pc)
+               and sum(1 for p in pc if "check same-show sets an anchor's venue" in p) == 2)
+        # the live data (no mutation) is silent
+        clean = not any("check " + c in p for p in S.data_problems(eb) for c in ("listed ", "captured ", "same-show "))
+        return (okA and okB and okC and clean, (pa[:4], pb[:4], pc[:4]))
+    chk("k439o2 validator: `data_problems` refuses «listed» on a slot with no text author or credit, «captured» on a "
+        "slot with no vocabulary in WEB_VALUES and its date, and «same-show» on a companion or on an anchor with no "
+        "text «work»", _validator)
+
+    def _credit_how_cases():                       # pin 3: _credit_how's ten returns the design named
+        h = CR._credit_how
+        bene = ["Alex Sample"]
+        got = [h(bene, "Alex Sample")[0],
+               h(bene, "Sample Studio LLC")[0],
+               h(["Alex Sample"], "А. Сэмпл")[0],
+               h(bene, "A. Sample")[0],
+               h(bene, "Example Studio: Morgan Example (lead), Alex Sample and seven others")[0],
+               h(bene, "Sample, Alex")[0],
+               h(bene, "Alex Sample (American, b. 1985)")[0],
+               h(bene, "Alex Sample (Sample Studio LLC)")[0],
+               h(bene, "Alex Sample and Jordan Example")[0],
+               h(bene, "")[0]]
+        want = ["whole", "none", "script", "initial", "list", "whole", "whole", "whole", "list", "empty"]
+        return got == want, got
+    chk("k439o2 _credit_how: ten credits read as the design named them - «whole» for the name alone, for a reversed "
+        "whole name, with a parenthetical and with a studio in brackets; «list» for a studio-plus-lead and for a bare "
+        "«and»; «none» for a company; «initial», «script», «empty» as `_listed_how`'s", _credit_how_cases)
+
+    # pins 4, 5 and 9 share a status matter: the credit axis (whole, none, list, script, empty) and the web axis (no
+    # web values, online-showcase, venue-page, both) in six facts of their own venues and works - no same-show pair
+    files1 = {
+        "A-1 Alpha.md": "Alpha Gallery - Spring 2022\n\nSelected artists: Alex Sample - Work One.\n",
+        "A-2 Beta.md": "Beta Studio - June 2022\n\nSample Studio LLC presents Work Two.\n",
+        "A-3 Gamma.md": "Gamma Center - Summer 2022\n\nExample Studio: Morgan Example (lead), Alex Sample and seven "
+                        "others. Work Three.\n",
+        "A-4 Delta.md": "Delta Platform - online, Fall 2022\n\nА. Сэмпл - Work Four, online showcase.\n",
+        "A-5 Epsilon.md": "Epsilon House - Winter 2022\n\nWork Five - a venue page entry.\n",
+        "A-6 Zeta.md": "Zeta Online - Winter 2023\n\nAlex Sample - Work Six, shown online.\n"}
+    adds1 = [("A-1", "Alpha Gallery", "Work One.",                              # F-001 whole-and-alone, print - silent
+             ["venue=Alpha Gallery", "date=2022-01-10..2022-02-20", "work=Work One", "credit=Alex Sample",
+              "kind=exhibition", "record=catalogue"]),
+             ("A-2", "Beta Studio", "Work Two.",                                             # F-002 «none» - a company
+             ["venue=Beta Studio", "date=2022-03-01..2022-04-10", "work=Work Two", "credit=Sample Studio LLC",
+              "kind=exhibition", "record=catalogue"]),
+             ("A-3", "Gamma Center", "Work Three.",                             # F-003 «list» - a studio and its lead
+             ["venue=Gamma Center", "date=2022-05-01..2022-06-10", "work=Work Three",
+              "credit=Example Studio: Morgan Example (lead), Alex Sample and seven others",
+              "kind=exhibition", "record=catalogue"]),
+             ("A-4", "Delta Platform", "Work Four",                                           # F-004 «script» + web K
+             ["venue=Delta Platform", "date=2022-07-01..2022-08-10", "work=Work Four", "credit=А. Сэмпл",
+              "kind=online-showcase", "record=catalogue"]),
+             ("A-5", "Epsilon House", "Work Five",                                            # F-005 «empty» + web R
+             ["venue=Epsilon House", "date=2022-09-01..2022-10-10", "work=Work Five",
+              "kind=exhibition", "record=venue-page"]),
+             ("A-6", "Zeta Online", "Work Six",                                   # F-006 whole-and-alone + both web
+             ["venue=Zeta Online", "date=2022-11-01..2022-12-10", "work=Work Six", "credit=Alex Sample",
+              "kind=online-showcase", "record=venue-page"])]
+
+    def build(name, files, adds, bene):
+        root = os.path.join(tmp, "k439o2", name)
+        os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+        os.makedirs(os.path.join(root, "case"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                       "filed": {"date": "2024-03-01", "kind": "received"}}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": bene}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", "eb1a")
+        runs = []
+        for n, (ex, a, b, sets) in enumerate(adds, 1):
+            args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n,
+                    "--slot", "exhibitions/exhibition"]
+            for s in sets:
+                args += ["--set", s]
+            runs.append(kro(root, *(args + ["--apply"])))
+        return root, runs
+
+    m1_root, m1_runs = build("m1", files1, adds1, "Alex Sample")
+    m1_rc, m1_out = kro(m1_root, "petition", "status", cid)
+
+    def _status_credits():                         # pin 4: credit axis of the status matter
+        n = named(m1_out)
+        want = ["F-002 (A-2): its credit «Sample Studio LLC» does not name casefile.json «beneficiary» («Alex Sample») "
+                "whole or by its initials - a company, a studio or a team may be credited in the person's place; "
+                + S._OWN_WORK + ": read the credit in its slice; " + S.LISTED_LINK,
+                "F-003 (A-3): its credit «Example Studio: Morgan Example (lead), Alex Sample and seven others» names "
+                "casefile.json «beneficiary» «Alex Sample» beside other names (a team, a studio, co-creators) - "
+                + S._OWN_WORK + "; another record of the display may state the person's part (`--set part=...`)",
+                "F-004 (A-4): its credit «А. Сэмпл» stands in another script (cyrillic) than casefile.json "
+                "«beneficiary» (latin: «Alex Sample») - krokai compares no name across scripts; whether the name "
+                "printed is the person's is the attorney's reading; " + S.LISTED_LINK,
+                "F-005 (A-5): no credit banked - the name printed beside the work is not set beside casefile.json "
+                "«beneficiary» (`--set \"credit=<as printed>\"`; a display that prints no name beside the work is "
+                "the attorney's reading); " + S.LISTED_LINK]
+        silent = not [x for x in n if (x.startswith("F-001") or x.startswith("F-006")) and "credit" in x]
+        searched = ("the credits of 6 item(s) for casefile.json «beneficiary» («Alex Sample»" in m1_out)
+        return (all(w in n for w in want) and silent and searched and all(r[0] == 0 for r in m1_runs) and m1_rc == 0,
+                [x[:140] for x in n if "credit" in x or "no credit" in x])
+    chk("k439o2 status credits: a company («none»), a team-and-lead («list»), a cyrillic initial («script») and no "
+        "credit banked («empty») each print the display's 🟡 line (LISTED_LINK, _OWN_WORK as named); a whole-and-alone "
+        "match is silent; «the credits of 6 item(s) for casefile.json «beneficiary»» stands once", _status_credits)
+
+    def _captured():                               # pin 5: captured in status output + the unit RUN rule
+        n = named(m1_out)
+        w1 = [x for x in n if x.startswith("F-004") and "its file has no capture record" in x
+              and "kind online-showcase" in x and "record venue-page" not in x]
+        w2 = [x for x in n if x.startswith("F-005") and "its file has no capture record" in x
+              and "record venue-page" in x and "kind online-showcase" not in x]
+        w3 = [x for x in n if x.startswith("F-006") and "its file has no capture record" in x
+              and "kind online-showcase, record venue-page" in x]
+        silent = not [x for x in n if (x.startswith("F-001") or x.startswith("F-002") or x.startswith("F-003"))
+                      and "capture" in x]
+        searched = "the evidence record for a `krokai capture` line under 3 web item(s)" in m1_out
+
+        # unit calls to _leads: a RUN whose page dates fall outside fires NO «page's own markup» line; a one-day
+        # banked value outside the page dates fires it
+        anc = S.anchor_of(S.slots_of(P.load("eb1a"), cid))
+        live_run = {"e1": {"sha256": "aaa", "origin": "capture", "final_url": "http://example.test/one",
+                          "captured_at": "2026-11-01",
+                          "page_dates": [{"role": "published", "value": "2026-10-15", "where": "meta",
+                                          "date": "2026-10-15"}]}}
+        a_run = [{"id": "F-010", "exhibit": "A-10", "sha256": "aaa",
+                  "values": {"venue": "V", "date": "2022-03-03..2022-04-15", "work": "W", "credit": "C",
+                             "kind": "online-showcase", "record": "catalogue"}}]
+        rep_run = {"named": [], "searched": []}
+        S._leads(rep_run, anc, a_run, None, [None, None, live_run])
+        no_markup_on_run = not [x for x in rep_run["named"] if "the page's own markup" in x]
+
+        live_one = {"e1": {"sha256": "bbb", "origin": "capture", "final_url": "http://example.test/one",
+                           "captured_at": "2026-11-01",
+                           "page_dates": [{"role": "published", "value": "2026-10-15", "where": "meta",
+                                           "date": "2026-10-15"}]}}
+        a_one = [{"id": "F-011", "exhibit": "A-11", "sha256": "bbb",
+                  "values": {"venue": "V", "date": "2024-03-01", "work": "W", "credit": "C",
+                             "kind": "online-showcase", "record": "catalogue"}}]
+        rep_one = {"named": [], "searched": []}
+        S._leads(rep_one, anc, a_one, None, [None, None, live_one])
+        markup_on_one = any("the page's own markup states published 2026-10-15" in x for x in rep_one["named"])
+
+        return (bool(w1) and bool(w2) and bool(w3) and silent and searched
+                and no_markup_on_run and markup_on_one,
+                (w1[:1], w2[:1], w3[:1], [x[:120] for x in rep_run["named"]], [x[:160] for x in rep_one["named"]]))
+    chk("k439o2 captured: status prints «its file has no capture record» for kind online-showcase, for record "
+        "venue-page and for both (never for a print display); the unit `_leads` fires no «page's own markup» line "
+        "for a RUN whose page dates fall outside - it fires it for a one-day value outside them",
+        _captured)
+
+    def _same_show():                              # pin 6: _same_show_lines unit cases
+        anc = S.anchor_of(S.slots_of(P.load("eb1a"), cid))
+
+        def run(pairs):
+            rep = {"named": [], "searched": []}
+            S._same_show_lines(rep, anc, pairs)
+            return rep["named"]
+
+        v = "Example Gallery"
+        v2 = "Other Gallery"
+        a_overlap = run([{"id": "F-001", "exhibit": "A-1",
+                          "values": {"venue": v, "date": "2022-03-03..2022-04-15", "work": "Alpha"}},
+                         {"id": "F-002", "exhibit": "A-2",
+                          "values": {"venue": v, "date": "2022-04-01..2022-05-10", "work": "Beta"}}])
+        a_two_venues = run([{"id": "F-001", "exhibit": "A-1",
+                             "values": {"venue": v, "date": "2022-03-03..2022-04-15", "work": "Alpha"}},
+                            {"id": "F-002", "exhibit": "A-2",
+                             "values": {"venue": v2, "date": "2023-06-01..2023-07-15", "work": "Alpha"}}])
+        a_apart = run([{"id": "F-001", "exhibit": "A-1",
+                        "values": {"venue": v, "date": "2022-03-03..2022-04-15", "work": "Alpha"}},
+                       {"id": "F-002", "exhibit": "A-2",
+                        "values": {"venue": v, "date": "2023-06-01..2023-07-15", "work": "Alpha"}}])
+        a_venue_apart_diff = run([{"id": "F-001", "exhibit": "A-1",
+                                   "values": {"venue": v, "date": "2022-03-03..2022-04-15", "work": "Alpha"}},
+                                  {"id": "F-002", "exhibit": "A-2",
+                                   "values": {"venue": v, "date": "2023-06-01..2023-07-15", "work": "Beta"}}])
+        a_no_run_diff = run([{"id": "F-001", "exhibit": "A-1",
+                              "values": {"venue": v, "date": "2022-03-03..2022-04-15", "work": "Alpha"}},
+                             {"id": "F-002", "exhibit": "A-2",
+                              "values": {"venue": v, "date": "", "work": "Beta"}}])
+        a_fold = run([{"id": "F-001", "exhibit": "A-1",
+                       "values": {"venue": "Example  gallery", "date": "2022-03-03..2022-04-15", "work": "Alpha"}},
+                      {"id": "F-002", "exhibit": "A-2",
+                       "values": {"venue": "Example Gallery", "date": "2022-04-01..2022-05-10", "work": "Beta"}}])
+
+        return (len(a_overlap) == 1 and "the same venue «%s» and runs that overlap" % v in a_overlap[0]
+                and S.SAME_SHOW_END in a_overlap[0]
+                and len(a_two_venues) == 1 and "the same work «Alpha»" in a_two_venues[0]
+                and "at the same venue" not in a_two_venues[0]
+                and len(a_apart) == 1 and "the same work «Alpha» at the same venue «%s»" % v in a_apart[0]
+                and len(a_venue_apart_diff) == 0
+                and len(a_no_run_diff) == 0
+                and len(a_fold) == 1 and "the same venue" in a_fold[0],
+                (a_overlap, a_two_venues, a_apart, a_venue_apart_diff, a_no_run_diff, a_fold))
+    chk("k439o2 same-show: a shared venue with overlapping runs, a shared work at two venues, and a shared work at "
+        "the same venue runs apart each print one lead ending in `SAME_SHOW_END`; a shared venue runs apart with "
+        "different works, and a pair without a run with different works, print none; venue names fold case and spaces",
+        _same_show)
+
+    def _agents():                                 # pin 7: `agents` prints exhibitions' review list and the stop line
+        p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", cid],
+                    cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        te = p.stdout or ""
+        q = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion",
+                     "scholarly-articles"],
+                    cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        ta = q.stdout or ""
+        return (p.returncode == 0 and q.returncode == 0
+                and "For this criterion also: stop when every display argued" in te
+                and "- Not the person's own work:" in te
+                and "- Online and not captured:" in te
+                and "The name printed otherwise" in ta
+                and "stop when every article argued" in ta,
+                (p.returncode, te.count("- "), ta.count("- ")))
+    chk("k439o2 agents: `agents --petition eb1a --criterion exhibitions` prints its own review items (including "
+        "«Not the person's own work:», «Online and not captured:») and the stop line «stop when every display "
+        "argued»; scholarly-articles keeps its «The name printed otherwise» question", _agents)
+
+    # pins 8 shares another small matter with a pair that fires same-show (same work at two venues; wholly-before
+    # runs so before-filing says nothing); the «no-pair» matter is m1 above
+    files2 = {
+        "A-7 Pair.md": "Pair Venue - Spring 2022\n\nAlex Sample - Shared Work.\n",
+        "A-8 Pair.md": "Second Pair Venue - Summer 2022\n\nAlex Sample - Shared Work (again).\n"}
+    adds2 = [("A-7", "Pair Venue", "Shared Work.",
+              ["venue=Pair Venue", "date=2022-01-10..2022-02-20", "work=Shared Work", "credit=Alex Sample",
+               "kind=exhibition", "record=catalogue"]),
+             ("A-8", "Second Pair Venue", "again)",
+              ["venue=Second Pair Venue", "date=2022-05-01..2022-06-10", "work=Shared Work", "credit=Alex Sample",
+               "kind=exhibition", "record=catalogue"])]
+    m2_root, _m2_runs = build("m2", files2, adds2, "Alex Sample")
+    m2_rc, m2_out = kro(m2_root, "petition", "status", cid)
+
+    def _exit_stability():                         # pin 8: the pair matter prints same-show, both matters exit alike
+        has_pair = S.SAME_SHOW_END in m2_out and "the same work «Shared Work»" in m2_out
+        no_pair = S.SAME_SHOW_END not in m1_out
+        return (has_pair and no_pair and m1_rc == m2_rc and m1_rc == 0,
+                (m1_rc, m2_rc, has_pair, no_pair))
+    chk("k439o2 exit stability: a matter with a shared-work pair prints a same-show line and `SAME_SHOW_END`; the "
+        "matter without one is silent; both exit the same (the line never moves the exit code)", _exit_stability)
+
+    def _words():                                  # pin 9: new lines have no STOP_RX hit and no verdict word
+        new = [x for x in named(m1_out) + named(m2_out)
+               if "credit" in x or "no credit" in x or "capture record" in x or S.SAME_SHOW_END in x
+               or "page's own markup" in x]
+        stop = [x for x in new if S._STOP_RX.search(x.lower())]
+        lead = [x for x in new if banned.search(x)]
+        return not stop and not lead and bool(new), (len(new), stop[:1], lead[:1])
+    chk("k439o2 words: the new credit, captured and same-show lines carry no STOP_RX hit and no verdict word "
+        "(required / must / eligible / cleared / ready to file) - the attorney reads, krokai never grades", _words)
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -47356,6 +47736,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439m_articles(tmp)
         suite_k439m2_articles(tmp)
         suite_k439o_exhibitions(tmp)
+        suite_k439o2_exhibitions(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

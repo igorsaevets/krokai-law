@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A exhibitions, part 2: the credit beside the beneficiary, a web display not captured, one show twice, the
+  protocol.** `petition status exhibitions` sets each display's printed credit beside casefile.json «beneficiary» (check
+  `listed`, now on an author or a credit): silent when the credit names the person whole and alone; a 🟡 line when it
+  names the person beside other names (a team, a studio and its lead, co-creators), only by an initial, in another
+  script, not at all (a company's or a studio's name) or no credit is banked. An online showcase or a venue's own web
+  page whose file has no `krokai capture` line is named (check `captured`, now keyed on a web value of the anchor's
+  vocabularies; a run is never compared with the page's own dates). Two displays whose venues fold to one and whose runs
+  overlap, or whose works fold to one, are one lead (new check `same-show`). `agents --petition eb1a --criterion
+  exhibitions` prints the criterion's own reads, passages to bank, mistakes to look for and when to stop. Each
+  line is 🟡, never a verdict or the exit code; scholarly articles' and published material's lines are unchanged.
 - **EB-1A exhibitions, part 1: the display as printed, the venue's own description, another record of each display.**
   The anchor `exhibitions/exhibition` holds the venue, its run (`date` is a period now: one day, or
   «2022-03-03..2022-04-15» - an old one-day bank reads as before), the work's own title, the credit printed beside it,

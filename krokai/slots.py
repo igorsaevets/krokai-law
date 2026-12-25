@@ -720,9 +720,19 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # silent on a whole match, a 🟡 line when a word matches only as its initial, the name stands in another
           # script, no word of it stands there or no author is banked (M.4: «the beneficiary must be a listed author»).
           # Measured on a copy of sample 08 at cc354ee: A-5's «A. Sample» among fourteen authors, A-6's «А. Сэмпл» and a
-          # co-author banked as the author all read with no line
-          "listed")
+          # co-author banked as the author all read with no line. K439o2 (K439n2 D8): a display's printed credit too -
+          # the guide's first step-one question (whether the work displayed is the person's work product); measured on
+          # a copy of sample 08 at f21f8b6: a company's credit, a team's and one in another script read with no line
+          "listed",
+          # K439o2 (K439n2 D10): two anchors whose venue names fold to one and whose runs overlap, or whose works fold to
+          # one - a 🟡 lead per pair, never a verdict. Measured on sample 08 at f21f8b6: a review banked as a second
+          # display (A-1 + A-10) and one work in a show and in a collection (A-2 + A-7) read as four displays
+          "same-show")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
+# K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
+# own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
+# DEC122024_03B2203 p.4). Measured on a copy of sample 08 at f21f8b6: A-4's online showcase read with no line
+WEB_VALUES = {"published-media": WEB_MEDIA, "display-kinds": ("online-showcase",), "display-records": ("venue-page",)}
 FULL = "a full English language translation"   # K439g2: 8 C.F.R. § 103.2(b)(3)'s words (`translations.RULE` holds them)
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
 # eligibility at the time of filing, (b)(12) evidence in a response to a request for evidence must establish eligibility
@@ -1276,13 +1286,20 @@ def _slot_problems(s, n, anc):
                    "published-media) - a companion keyed by name")
     if "byline" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("author") or {}).get("type") == "text"):
         out.append("check byline sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
-    if "listed" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("author") or {}).get("type") == "text"):
-        out.append("check listed sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
+    if "listed" in n["checks"] and not (n["kind"] == "anchor" and "text" in ((ids.get("author") or {}).get("type"),
+                                                                           (ids.get("credit") or {}).get("type"))):
+        out.append("check listed sets an anchor's author or credit (a text attribute) beside casefile.json «beneficiary»")
     if "same-text" in n["checks"] and n["kind"] != "anchor":
         out.append("check same-text compares the texts of an anchor's exhibits")
-    if "captured" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("medium") or {}).get("vocab") ==
-                                          "published-media" and any(a.get("type") == "date" for a in at)):
-        out.append("check captured reads an anchor's medium (vocab published-media) and its date")
+    if "captured" in n["checks"] and not (n["kind"] == "anchor" and any(a.get("vocab") in WEB_VALUES for a in at)
+                                          and any(a.get("type") in ("date", "period") for a in at)):
+        out.append("check captured reads an anchor's medium or another vocabulary with web values (%s) and its date or "
+                   "run" % ", ".join(sorted(WEB_VALUES)))
+    if "same-show" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("work") or {}).get("type") == "text"
+                                           and any(a.get("noun") and a.get("type") == "text" for a in at)
+                                           and any(a.get("type") in ("date", "period") for a in at)):
+        out.append("check same-show sets an anchor's venue (its by-name text attribute), its run and its work (a text "
+                   "attribute «work») beside the other anchors'")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -1577,6 +1594,9 @@ def _listed_lines(rep, anchors, lst):
     named, bene, how = rep["named"], lst.get("bene") or [], lst.get("how") or {}
     if not anchors:
         return
+    if lst.get("attr") == "credit":
+        _credit_lines(rep, anchors, bene, how)
+        return
     if not bene:
         rep["searched"].append("the authors of %d item(s) were set beside no name: casefile.json «beneficiary» is "
                                "empty" % len(anchors))
@@ -1605,6 +1625,96 @@ def _listed_lines(rep, anchors, lst):
             named.append("%s (%s): no author banked - the name printed among its authors is not set beside "
                          "casefile.json «beneficiary» (`--set \"author=<as printed>\"`); %s" % (
                              d["id"], d["exhibit"], LISTED_LINK))
+
+
+# K439o2 (K439n2 D8): the words of a display's printed credit - the guide's first step-one question (6 USCIS-PM
+# F.2(B)(1): whether the work displayed is the person's work product), never M.4's listed-author one
+_OWN_WORK = ("whether the work shown is the person's own work product is the attorney's reading (6 USCIS-PM F.2(B)(1), "
+             "the first question at step one)")
+
+
+def _credit_lines(rep, anchors, bene, how):
+    """K439o2 (K439n2 D8): the «listed» lines of a display's credit (`criteria._credit_how` matched them) - silent when
+    the credit names casefile.json «beneficiary» whole and alone; a 🟡 line, never a verdict, for a credit that names
+    the person beside other names (a list outside brackets), by an initial only, in another script, not at all (a
+    company's or a studio's name), or no credit banked."""
+    named = rep["named"]
+    if not bene:
+        rep["searched"].append("the credits of %d item(s) were set beside no name: casefile.json «beneficiary» is "
+                               "empty" % len(anchors))
+        return
+    rep["searched"].append("the credits of %d item(s) for casefile.json «beneficiary» (%s; a credit naming the person "
+                           "whole and alone is silent - beside other names, by an initial only, in another script, not "
+                           "at all or not banked is named)" % (len(anchors), ", ".join("«%s»" % b for b in bene)))
+    for d in anchors:
+        k, b, mine, theirs = how.get(d["id"]) or ("whole", "", (), ())
+        cr = d["values"].get("credit") or ""
+        if k == "list":
+            named.append("%s (%s): its credit «%s» names casefile.json «beneficiary» «%s» beside other names (a team, "
+                         "a studio, co-creators) - %s; another record of the display may state the person's part "
+                         "(`--set part=...`)" % (d["id"], d["exhibit"], cr, b, _OWN_WORK))
+        elif k == "initial":
+            named.append("%s (%s): its credit «%s» matches casefile.json «beneficiary» «%s» only by an initial - whether "
+                         "the name printed is the person's is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], cr, b, LISTED_LINK))
+        elif k == "script":
+            named.append("%s (%s): its credit «%s» stands in another script (%s) than casefile.json «beneficiary» (%s: "
+                         "%s) - krokai compares no name across scripts; whether the name printed is the person's is "
+                         "the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], cr, " / ".join(s.lower() for s in mine),
+                             " / ".join(s.lower() for s in theirs), ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "none":
+            named.append("%s (%s): its credit «%s» does not name casefile.json «beneficiary» (%s) whole or by its "
+                         "initials - a company, a studio or a team may be credited in the person's place; %s: read the "
+                         "credit in its slice; %s" % (d["id"], d["exhibit"], cr, ", ".join("«%s»" % x for x in bene),
+                                                      _OWN_WORK, LISTED_LINK))
+        elif k == "empty":
+            named.append("%s (%s): no credit banked - the name printed beside the work is not set beside casefile.json "
+                         "«beneficiary» (`--set \"credit=<as printed>\"`; a display that prints no name beside the work "
+                         "is the attorney's reading); %s" % (d["id"], d["exhibit"], LISTED_LINK))
+
+
+SAME_SHOW_END = "one show or one work in two facts - a work may travel to two shows; one show counts once - read both"
+
+
+def _same_show_lines(rep, anc, anchors):
+    """K439o2 (K439n2 D10): one 🟡 lead per pair of anchors whose venue names fold to one and whose runs overlap, or
+    whose works fold to one (case and spaces aside, `_fold`) - a review banked as a second display, a work that
+    travelled, one show banked from two documents. A pair with no run banked is not compared by run. Never a verdict
+    and never the exit code: which display a record belongs to is the attorney's reading."""
+    ven = next((a["id"] for a in anc["attrs"] if a.get("noun") and a.get("type") == "text"), None)
+    run = next((a for a in anc["attrs"] if a.get("type") in ("date", "period")), None)
+    rows = []
+    for d in anchors:
+        v = d["values"]
+        rv = (v.get(run["id"]) or "") if run else ""
+        sp = (span(rv) if run["type"] == "period" else _one(rv)) if rv else None
+        rows.append((d, _fold(v.get(ven)) if ven else "", rv, sp, _fold(v.get("work"))))
+    for i, (a, va, ra, sa, wa) in enumerate(rows):
+        for b, vb, rb, sb, wb in rows[i + 1:]:
+            venue = bool(va) and va == vb
+            overlap = venue and sa is not None and sb is not None and sa[0] <= sb[1] and sb[0] <= sa[1]
+            work = bool(wa) and wa == wb
+            if not (overlap or work):
+                continue
+            dates = "(%s, %s)" % (ra or "no run banked", rb or "no run banked")
+            if work and venue:
+                what = "the same work «%s» at the same venue «%s» %s" % (a["values"]["work"], a["values"][ven], dates)
+            elif work:
+                what = "the same work «%s» %s" % (a["values"]["work"], dates)
+            else:
+                what = "the same venue «%s» and runs that overlap %s" % (a["values"][ven], dates)
+            rep["named"].append("%s (%s) and %s (%s): %s - %s" % (a["id"], a["exhibit"], b["id"], b["exhibit"], what,
+                                                                  SAME_SHOW_END))
+    rep["searched"].append("the venues and runs, and the works, of %d item(s) for one show or one work banked twice "
+                           "(case and spaces aside - another spelling or language is not matched)" % len(anchors))
+
+
+def _web_of(anc, d):
+    """K439o2 (K439n2 D9): [(attribute id, value)] of an anchor fact's values that name a web display - each vocabulary's
+    web values (WEB_VALUES); [] when none."""
+    return [(a["id"], d["values"].get(a["id"])) for a in anc["attrs"]
+            if a.get("vocab") in WEB_VALUES and d["values"].get(a["id"]) in WEB_VALUES[a["vocab"]]]
 
 
 def _leads(rep, anc, anchors, seen, maps):
@@ -1655,25 +1765,30 @@ def _leads(rep, anc, anchors, seen, maps):
             named.append("%s: their texts %s - one text in two exhibits (a reprint, a press release, a syndicated copy, "
                          "a preprint and its published version); whether each counts on its own is the attorney's "
                          "reading - read both" % (both, how))
+    if "same-show" in chk:
+        _same_show_lines(rep, anc, anchors)
     if "captured" in chk:
         live = maps[2] if len(maps) > 2 else {}
-        web = [d for d in anchors if d["values"].get("medium") in WEB_MEDIA]
+        web = [d for d in anchors if _web_of(anc, d)]
         if web:
-            rep["searched"].append("the evidence record for a `krokai capture` line under %d web item(s) (medium %s)" % (
-                len(web), " / ".join(WEB_MEDIA)))
-        da = next((a for a in anc["attrs"] if a.get("type") == "date"), None)
+            rep["searched"].append("the evidence record for a `krokai capture` line under %d web item(s) (%s)" % (
+                len(web), "; ".join("%s %s" % (a["id"], " / ".join(WEB_VALUES[a["vocab"]])) for a in anc["attrs"]
+                                    if a.get("vocab") in WEB_VALUES)))
+        da = next((a for a in anc["attrs"] if a.get("type") in ("date", "period")), None)
         for d in web:
             cap = _capture_of(d["sha256"], live)
             if cap is None:
-                named.append("%s (%s, medium %s): its file has no capture record - its address and the day it was "
+                named.append("%s (%s, %s): its file has no capture record - its address and the day it was "
                              "read rest on the copy you saved (`krokai capture <its address>` keeps the page with "
                              "both; a page saved from a browser: `krokai evidence add <file> --origin agent`)"
-                             % (d["id"], d["exhibit"], d["values"]["medium"]))
+                             % (d["id"], d["exhibit"], ", ".join("%s %s" % x for x in _web_of(anc, d))))
                 continue
             v = d["values"].get(da["id"]) if da else ""
-            sp = _one(v)
+            sp = span(v) if da and da.get("type") == "period" else _one(v)
             if not sp:
                 continue                                       # no date banked: the needed-values line names it
+            if da.get("type") == "period" and sp[0] != sp[1]:
+                continue                       # K439o2 (D9): a run - a show's page dates its notice, never its run
             own = cap.get("page_dates") or []
             days = [_one(x.get("date")) for x in own]
             if any(x and sp[0] <= x[0] <= sp[1] for x in days):

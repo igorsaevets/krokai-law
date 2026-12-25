@@ -1587,6 +1587,27 @@ matter only, part translations, venue proof from a database, a general outlet ca
 printed otherwise, citations or a journal's figures as authorship, a slice that stops before its condition, a
 retraction, the same work twice and this criterion offered for another.
 
+**Artistic exhibitions: the display as printed, the venue, its records, the credit (K439o, K439o2).** EB-1A's anchor
+`exhibitions/exhibition` holds the venue, its run (`date`, a period: one day or «2022-03-03..2022-04-15»), the work,
+the credit printed beside it, the occasion (`kind`, display-kinds) and what the record is (`record`, display-records),
+with the companions «The venue's own description» (keyed by the venue) and «Another record of the display» (bound by
+fact). Its checks: before-filing (a run read as its first and last day), rests-on-letter, `listed` - the printed credit
+beside casefile.json «beneficiary»: silent when it names the person whole and alone, a 🟡 line for a credit that names
+the person beside other names (a list outside brackets: a team, a studio and its lead, co-creators), only by an initial,
+in another script, not at all (a company's or a studio's name) or not banked, worded by the guide's first question at
+step one (whether the work displayed is the person's work product) -, `captured` - an online showcase or a venue's own
+web page whose file has no `krokai capture` line (a run is never compared with the page's own dates: a show's page
+dates its notice), as an online article is (AAO DEC122024_03B2203 reads gallery websites) - and `same-show`: two
+displays whose venues fold to one and whose runs overlap, or whose works fold to one, are one 🟡 lead (a review banked as
+a second display, a work in a show and in a collection). Each line is a reading line, never a verdict or the exit code.
+The criterion's research protocol (`agents --petition eb1a --criterion exhibitions`) reads step two and comparable
+evidence, banks the criterion's words, the guide's two step-one questions, its public-showing and artistic sentences,
+the non-artistic sentence, a display alone regardless of caliber and the single-piece sentence, and reviews the
+mistakes: not the person's own work, not a public showing, not yet open at filing, the venue's own dates, a fair, a
+conference, a shop or a talk argued as artistic, performances and screenings, one show twice, a list or a letter alone,
+online and not captured, caliber at step one, the field, part translations, a photograph read as text, decisions after
+`aao find`'s index, and this criterion offered for another.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's
