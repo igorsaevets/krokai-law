@@ -1271,17 +1271,42 @@
        "need": true
       },
       {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "contribution-kinds",
+       "need": true
+      },
+      {
        "id": "date",
-       "type": "date"
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "part",
+       "type": "vocab",
+       "vocab": "contribution-parts",
+       "need": true
+      },
+      {
+       "id": "holder",
+       "type": "text"
+      },
+      {
+       "id": "field",
+       "type": "text"
       },
       {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client names them; the agent finds the document that shows each",
-     "fact": "the person's own work as a document shows it - a method, a paper, a patent, a product - its title and date as printed",
+     "fact": "the person's own work as its own record prints it - a paper, a patent, software, a dataset, a method, a product, a design, a business model, an artistic or athletic work - its title or number, its date, the person's name and part, and who holds it",
      "proof": [
       "contribution-record"
      ],
@@ -1291,16 +1316,20 @@
        "the attorney"
       ],
       [
+       "the person's own part in it",
+       "the attorney"
+      ],
+      [
        "what the work changed in the field",
        "the attorney"
       ]
      ],
-     "question": "For each piece of your own work that others in your field use or build on (a method, a paper, a patent, a product): its title, its date, and the document that shows it is yours."
+     "question": "Each piece of your own work you know people outside your employer, school or clients used, built on, licensed, bought or cited - work done as part of your job too, and papers or patents about one method or result as one: its title or number as printed, its date, how your name and role appear on it, who owns it, and the document. The team decides which to argue."
     },
     {
      "id": "significance",
      "kind": "companion",
-     "label": "What others say of it",
+     "label": "A record of its use or reception",
      "per": "anchor",
      "attrs": [
       {
@@ -1310,23 +1339,54 @@
        "need": true
       },
       {
+       "id": "issuer",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "use",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "scale",
+       "type": "text"
+      },
+      {
        "id": "date",
-       "type": "date"
+       "type": "date",
+       "need": true
       },
       {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "independent",
+      "rests-on-letter",
+      "letters-only"
+     ],
+     "echo": [
+      "original contributions",
+      "major significance"
+     ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent obtains each document",
-     "fact": "a document about the contribution's use or reception - a letter from an expert, a citation report, a license or adoption, press coverage, funding",
+     "fact": "a document about the work, dated as printed: who issued it and their connection to the person, what it prints that others did with the work - used, built on, licensed, bought, cited, adopted or funded it - and any number it prints; a letter, a citation record, a license, an adoption record, press, a grant",
      "proof": [
       "significance-record"
      ],
      "decides": [
       [
-       "what the documents show about the contribution's use in the field",
+       "what the documents show others did with the work, and who they are",
        "the attorney"
       ],
       [
@@ -1334,7 +1394,7 @@
        "the attorney"
       ]
      ],
-     "question": "For «{title}»: letters from experts, citation counts, licenses, adoptions, press or funding that speak of it - who wrote or issued each, and when."
+     "question": "For «{title}»: each document dated before filing showing what others did with it, ideally from outside your employer, school, clients and co-authors - who issued it, their tie to you, its date, what it says they did, any number as printed; with a license or grant, what shows the work was then used or paid for. Letters come from their signers: name who might write and how they know it."
     }
    ]
   },

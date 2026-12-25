@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and O-1A original contributions: the work, the person's part, and who issued each record of it.** The
+  anchor («The contribution») records the work's `kind` (paper, patent, patent-pending, software, dataset, method ...),
+  its `date`, the person's `part` as the record prints it, its `holder` and `field`; the companion («A record of its
+  use or reception», per contribution) records each document's `issuer`, `relation` (new: co-author, client, licensee,
+  funder), the `use` it prints and any figure (`scale`). `petition status original-contributions` names a document
+  dated after the received day with the contribution it is banked for («a later document may record earlier facts»),
+  each issuer that is not independent, a contribution whose records are all letters, a letter holding the criterion's
+  own words, and a line to read for a license, internal use, a press release, a grant for work to come, citations
+  and a journal's standing. A fact banked before keeps listing and is told the values it lacks. Each line is 🟡,
+  never a verdict or the exit code.
 - **EB-1A and O-1A judging: the body's own description, and the criterion's own research protocol.** A new companion
   «The body's own description» (`judging/profile`, keyed by the act's body: field, whom it serves, how it chooses its
   reviewers or judges, the period its page describes) is set beside every act of that body; a page for a later year

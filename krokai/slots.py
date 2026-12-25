@@ -47,11 +47,16 @@ MEASURES = ("visits", "unique-visitors", "page-views", "circulation", "copies", 
             "followers", "intended-audience")
 # K439c2 (K439b D3): «grantor» - an award's own grantor writing about its award, never coverage by others (the
 # `independent` check names it); appended last, so the older vocabulary's order and every banked value stand
-RELATIONS = ("independent", "outlet", "petitioner", "employer", "grantor")
+# K439k (K439j D2): who issued a document about a contribution - a co-author, a client, a licensee, a funder (6 USCIS-PM
+# F.2(B)(3): letters from those «well beyond the circle»; AAO MAR262026_02B2203 p.7, NOV172026_04B2203 p.7: letters from
+# the schools where she trained or worked), appended after «grantor» so every banked value stands
+RELATIONS = ("independent", "outlet", "petitioner", "employer", "grantor", "co-author", "client", "licensee", "funder")
 SOURCE_KINDS = ("audit", "analytics", "panel", "ranking", "government", "publisher", "survey")
 RELATION_SAYS = {"outlet": "the outlet's own statement about itself", "petitioner": "the petitioner's own statement",
                  "employer": "the employer's statement", "independent": "an independent source",
-                 "grantor": "the grantor's statement about its own {anchor}"}   # K439e2: the anchor's id, `_says`
+                 "grantor": "the grantor's statement about its own {anchor}",   # K439e2: the anchor's id, `_says`
+                 "co-author": "a co-author's statement", "client": "a client's statement",
+                 "licensee": "the licensee's statement", "funder": "the funder's statement"}
 # K439c2 (K439b D4): how an award names its recipient and what was received - printed postures a person picks from the
 # document, never a finding (the Policy Manual's team-award sentence turns on whether the person is a recipient)
 AWARD_RECIPIENTS = ("person", "person-and-others", "team-lists-person", "team-only", "employer-or-product")
@@ -92,6 +97,18 @@ JUDGING_KINDS = ("journal-review", "conference-review", "program-committee", "di
                  "competition-jury", "handling-editor", "admission-or-hiring", "other")
 JUDGING_RECORDS = ("completed", "invited", "agreed", "listed", "appointed", "total", "own-statement", "other")
 JUDGING_WHOSE = ("peers", "applicants", "entrants", "doctoral-candidates", "students", "staff", "other")
+# K439k (K439j D1, D4): what a contribution is and how the person's name and part stand on its record; what a document
+# about it is - postures a person picks from the record, never a finding. Measured on sample 08 at a10c491: a paper, a
+# patent with its assignee and a software release all read as «title · date», and a license, a university's press
+# release, a grant for work to come and a department's own memorandum all as «license-or-adoption», «media-coverage»
+# or «funding», none with its issuer. The six first values stand in their old order (every banked value reads)
+CONTRIBUTION_KINDS = ("paper", "preprint", "patent", "patent-pending", "software", "dataset", "method", "product",
+                      "design", "business-model", "artistic-work", "athletic-work", "other")
+CONTRIBUTION_PARTS = ("sole-author", "lead-author", "co-author", "sole-inventor", "co-inventor", "developer",
+                      "team-member", "unnamed", "other")
+SIGNIFICANCE_KINDS = ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other", "license",
+                      "adoption", "commercial-use", "internal-use", "press-release", "future-work",
+                      "standard-or-textbook", "repository", "agency-letter", "journal-standing")
 ITEM_FLAGS = ("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
 SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statistic")
@@ -288,8 +305,9 @@ def said(attr, value, sl):
 # ============================================================================================ the registries (K377)
 TYPES = ("text", "date", "period", "vocab", "lang")
 VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELATIONS,
-          # K377: what a document about a contribution IS - a kind of document, never how much it weighs
-          "significance-kinds": ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other"),
+          # K377: what a document about a contribution IS - a kind of document, never how much it weighs (K439k: widened)
+          "significance-kinds": SIGNIFICANCE_KINDS,
+          "contribution-kinds": CONTRIBUTION_KINDS, "contribution-parts": CONTRIBUTION_PARTS,
           "award-recipients": AWARD_RECIPIENTS, "award-results": AWARD_RESULTS,
           "membership-holders": MEMBERSHIP_HOLDERS, "membership-records": MEMBERSHIP_RECORDS,
           "published-media": PUBLISHED_MEDIA, "published-labels": PUBLISHED_LABELS,
@@ -369,7 +387,43 @@ VOCAB_READ = {
         # association's admissions against the petition's field)
         "admission-or-hiring": "admitting or hiring people - whose work was judged there, and in what field, is the "
                                "attorney's reading",
-        "other": "another kind of judging - the attorney reads it"}}
+        "other": "another kind of judging - the attorney reads it"},
+    # K439k (K439j D4; the pages re-opened by K439j, its record section 2)
+    "contribution-kinds": {
+        # 6 USCIS-PM F.2(B)(1) and 2 USCIS-PM M.4(C)(2) on a pending patent: «generally requires» / «will likely require»
+        # more evidence, such as detailed reference letters - the line names neither guide's verb
+        "patent-pending": "a patent applied for and not yet granted - the Policy Manual looks beyond the application for "
+                          "evidence that the work is original; what this record shows is the attorney's reading"},
+    "contribution-parts": {
+        # the two determinations (F.2 / M.4): the person made the contribution - a team's work names whose part?
+        "team-member": "one of a team that made the work - the person's own part in it is the attorney's reading",
+        "unnamed": "the record does not print the person's name - whose work it is is the attorney's reading",
+        "other": "another part the record prints - the attorney reads it"},
+    "significance-kinds": {
+        # F.2(B)(1): work that attracted attention or commercialization - a license grants a right; what followed it?
+        "license": "a right granted - whether the work was then used, sold or paid for under it is the attorney's "
+                   "reading",
+        # AAO NOV172026_04B2203 p.7: letters from the schools where she trained or worked do not show the wider
+        # implementation beyond those institutions
+        "internal-use": "use inside the person's own employer, school or clients - whether the work was taken up beyond "
+                        "them is the attorney's reading",
+        # as published material's press-release line (K439g): who wrote and sent it
+        "press-release": "a press release - who wrote and sent it, and whether it counts, is the attorney's reading",
+        # AAO MAR252026_01B2203 p.6: research proposed and yet to be undertaken cannot be weighed
+        "future-work": "funding or a plan for work still to be done - what it shows of work already done is the "
+                       "attorney's reading",
+        # F.2 / M.4: funded, patented or published work «will not necessarily establish, on its own»
+        "funding": "funding of the work - what others did with the work beyond funding it is the attorney's reading",
+        # the K377 value, kept for every banked fact: the two it joins are kinds of their own since K439k
+        "license-or-adoption": "a license or an adoption, not said which (license / adoption) - what it shows is the "
+                               "attorney's reading",
+        # F.2(B)(1) «highly cited relative to others' work in that field»; AAO MAR252026_05B2203 (a career's figures),
+        # MAR252026_01B2203 p.6 and NOV192026_01B2203 p.7 (self-citations not shown)
+        "citations": "a citation figure - which works it counts, whether it leaves out self-citations and what it is "
+                     "set beside is the attorney's reading",
+        # F.2(B)(2) weighs a venue at the final merits; M.4(C)(2) lists a journal's standing among O-1A's examples
+        "journal-standing": "the standing of the journal or venue that printed the work - what it says of this work, and "
+                            "at which step, is the attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -390,7 +444,11 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # byline against casefile.json «beneficiary», its exhibit's text against the other anchors' (the letters'
           # long-run detector), a web item's capture record. Measured on sample 08 at b14a549: the beneficiary's own
           # column, a reprint of another outlet's story and a page saved by hand all read with no line
-          "byline", "same-text", "captured")
+          "byline", "same-text", "captured",
+          # K439k (K439j D10): a companion bound by fact set beside each anchor - every fact of it a letter (a support
+          # statement a person registered, or a vocabulary value «letter»): AAO MAR262026_02B2203 p.7 gives solicited
+          # letters less weight than preexisting, independent evidence; the guides ask letters to be corroborated
+          "letters-only")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 FULL = "a full English language translation"   # K439g2: 8 C.F.R. § 103.2(b)(3)'s words (`translations.RULE` holds them)
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
@@ -861,12 +919,26 @@ def _slot_problems(s, n, anc):
         out.append("check one-measure needs a measure attribute (vocab measures)")
     if "independent" in n["checks"] and (ids.get("relation") or {}).get("vocab") != "relations":
         out.append("check independent needs a relation attribute (vocab relations)")
-    if "before-filing" in n["checks"] and (n["kind"] != "anchor" or not any(a.get("type") == "date" for a in at)):
-        out.append("check before-filing reads an anchor's date attribute")
     # K439e2 (K439d D5 c): a companion bound by fact reads it too - a membership's rules or its judges' record sliced
     # from an officer's letter (AAO MAR312026_01B2203: no bylaws or official documents, only a letter); a companion
     # keyed by name is still refused (nothing there reads it)
     by_fact = n["kind"] == "companion" and n.get("per") == "anchor"
+    # K439k (K439j D5): a companion bound by fact dates itself too - a licensee's letter written after the petition was
+    # received (sample 08's A-9, silent at a10c491); a companion keyed by name is still refused
+    if "before-filing" in n["checks"] and n["kind"] != "anchor" and not by_fact:
+        out.append("check before-filing reads an anchor's date attribute")
+    elif "before-filing" in n["checks"] and not any(a.get("type") == "date" for a in at):
+        out.append("check before-filing reads a date attribute of this slot")
+    if "letters-only" in n["checks"] and not by_fact:
+        out.append("check letters-only reads the facts bound to one anchor - a companion with per: anchor")
+    # K439k (K439j D10): the criterion's own words a letter may repeat (6 USCIS-PM F.2(B)(3): letters that merely
+    # reiterate USCIS' definitions) - phrases of the law's wording, so never scanned for STOP_WORDS (they are the words
+    # a letter is named for repeating); a fact read as a letter whose slice holds one is named
+    ec = s.get("echo")
+    if ec is not None and (not by_fact or not isinstance(ec, list) or not ec or len(ec) > 6 or any(
+            not isinstance(p, str) or not 3 <= len(p.strip()) <= 80 for p in ec)):
+        out.append("echo: up to 6 of the criterion's own phrases (3-80 characters each) on a companion with per: "
+                   "anchor - a letter's slice holding one is named")
     if "rests-on-letter" in n["checks"] and n["kind"] != "anchor" and not by_fact:
         out.append("check rests-on-letter names an anchor's facts or a companion's bound to one (per: anchor)")
     if "parts" in n["checks"] and not by_fact:
@@ -1076,7 +1148,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         if b:
             _by_name(rep, s, anc, b, facts, attrs, maps, info)
         else:
-            _by_fact(rep, s, anc, facts, attrs, maps, info, letters)
+            _by_fact(rep, s, anc, facts, attrs, maps, info, letters, filed)
     for fid, ex in rep["pre"]:
         named.append("%s (%s): banked for %s before its slots existed (no «Slot» line) - re-bank it with %s"
                      % (fid, ex, crit_id, "--slot %s/%s" % (crit_id, anc["id"])))
@@ -1089,12 +1161,16 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     return rep
 
 
-def _after_filing(d, anc, filed, named):
+def _after_filing(d, anc, filed, named, slot=None):
     """K439c4 (K439b D5 e): an anchor dated after the petition's received day, or a date the day falls within - one
-    🟡 line, never the exit code; nothing with no received day recorded, no date banked, or a date wholly before."""
-    if not filed or "before-filing" not in anc["checks"]:
+    🟡 line, never the exit code; nothing with no received day recorded, no date banked, or a date wholly before.
+    K439k (K439j D5): `slot` - a companion bound by fact, dated by its own date attribute: the line names the anchor
+    its fact is banked for, and that a later document may record earlier facts (8 C.F.R. § 103.2(b)(1), (b)(12) look
+    to the facts at filing; which facts a document dates is not its own day)."""
+    s = slot or anc
+    if not filed or "before-filing" not in s["checks"]:
         return
-    a = next((x for x in anc["attrs"] if x.get("type") == "date"), None)
+    a = next((x for x in s["attrs"] if x.get("type") == "date"), None)
     sp = _one(d["values"].get(a["id"])) if a else None
     day = _one(filed.get("date"))
     if not sp or not day or sp[1] < day[0]:
@@ -1102,6 +1178,17 @@ def _after_filing(d, anc, filed, named):
     the = ("the day «%s» was received" if (filed.get("days") or 1) == 1 else
            "the first of %d days «%%s» was received" % filed["days"]) % filed.get("label")
     v = d["values"][a["id"]]
+    if slot is not None:
+        of = ("a record about %s, the %s it is banked for" % (", ".join(d.get("for") or ()), anc["id"])
+              if d.get("for") else "a record banked for no %s" % anc["id"])
+        if sp[0] > day[0]:
+            named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - %s: a later document may "
+                         "record earlier facts - which facts it dates, and whether they count, is the attorney's reading"
+                         % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT, of))
+        else:
+            named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within it: which came first is for "
+                         "the document to show - %s (%s)" % (d["id"], d["exhibit"], v, filed["date"], the, of, FILED_AT))
+        return
     if sp[0] > day[0]:
         named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - whether it counts is the attorney's "
                      "reading" % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
@@ -1361,12 +1448,26 @@ def _described(named, label, its, cs):
                      "attorney's reading" % (label, ", ".join(other), were))
 
 
-def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None):
+def _is_letter(c, attrs, letters):
+    """K439k (K439j D10): a fact read as a letter - sliced from a support statement a person registered, or holding a
+    vocabulary value «letter» (significance-kinds' own word); never a guess from its text."""
+    return bool((letters or {}).get(c["exhibit"])) or any(
+        a.get("type") == "vocab" and c["values"].get(a["id"]) == "letter" for a in attrs)
+
+
+def _echoes(c, phrases):
+    """K439k (K439j D10): the criterion's own phrases its slice holds, folded as `find` folds a value."""
+    text = _fold(c.get("slice") or "")
+    return [p for p in phrases if re.search(r"(?<!\w)%s(?!\w)" % re.escape(_fold(p)), text)]
+
+
+def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None):
     named = rep["named"]
     anchors = rep["anchors"]
     ids = {i["id"] for i in anchors}
     parts = "parts" in s["checks"]
     on_letter = "rests-on-letter" in s["checks"]
+    echo = [p for p in s.get("echo") or () if isinstance(p, str) and p.strip()]
     for c in facts:
         for f in c["for"]:
             if f not in ids:
@@ -1391,6 +1492,13 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None):
                          "in «%s»%s rests on its writer's word; whether the record holds the issuing body's own document "
                          "is the attorney's reading" % (c["id"], c["exhibit"], c["exhibit"], kind, s["label"],
                                                         " for %s" % ", ".join(c["for"]) if c["for"] else ""))
+        if "before-filing" in s["checks"]:          # K439k (K439j D5): the companion's own date
+            _after_filing(c, anc, filed, named, slot=s)
+        said = _echoes(c, echo) if echo and _is_letter(c, attrs, letters) else []
+        if said:                                    # K439k (K439j D10): F.2(B)(3) «merely reiterate USCIS' definitions»
+            named.append("%s (%s): a letter whose slice holds the criterion's own words (%s) - what it says others did "
+                         "with the work, beyond those words, is the attorney's reading"
+                         % (c["id"], c["exhibit"], ", ".join("«%s»" % p for p in said)))
     need = [a["id"] for a in attrs if a.get("need")]
     day_attr = next((a for a in anc["attrs"] if a.get("type") == "date"), None)
     for i in anchors:
@@ -1420,6 +1528,11 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None):
         if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
+        if "letters-only" in s["checks"] and all(_is_letter(c, attrs, letters) for c in mine):
+            # K439k (K439j D10): AAO MAR262026_02B2203 p.7 - solicited letters, preexisting independent evidence
+            named.append("%s (%s): every record banked for it in «%s» is a letter (%s) - no document made apart from "
+                         "the petition is banked beside them; what they show is the attorney's reading" % (
+                             i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
 
 
 def _in_force(named, s, i, mine, day_attr):

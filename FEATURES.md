@@ -1523,6 +1523,22 @@ as the act, a role that judged nothing, whose work, a count in place of acts, th
 record of different acts, a letter as the record, the dates, and how the person was chosen. Intake kit revision 14:
 the criterion document `judging-body` (since 14), with its Russian words.
 
+**Original contributions: the work, the person's part, who issued each record (K439k).** EB-1A's and O-1A's anchor
+«The contribution» holds the work as its own record prints it: `title`, `kind` (contribution-kinds: paper, preprint,
+patent, patent-pending, software, dataset, method, product, design, business-model, artistic-work, athletic-work,
+other), `date`, the person's `part` (contribution-parts: sole-author, lead-author, co-author, sole-inventor,
+co-inventor, developer, team-member, unnamed, other), its `holder` (an assignee) and `field`. The companion «A record
+of its use or reception» (bound to each contribution by `--for`) holds the document's `doc-kind` (significance-kinds,
+widened: license, adoption, commercial-use, internal-use, press-release, future-work, standard-or-textbook, repository,
+agency-letter, journal-standing beside the six of K377), its `issuer`, `relation` (relations, widened: co-author,
+client, licensee, funder), the `use` it prints, any figure (`scale`) and its `date`. Checks: `before-filing` now dates
+a companion bound by fact too (the line names the contribution its record is banked for and that a later document may
+record earlier facts - which facts it dates is the attorney's reading); `independent` per record and per contribution;
+`rests-on-letter`; `letters-only` (a contribution whose every record is a letter - a registered support statement or
+doc-kind letter); the slot key `echo` (the criterion's own phrases - a letter whose slice holds one is named). Reading
+lines for patent-pending, team-member, unnamed, a license, internal use, a press release, work to come, funding,
+citations and a journal's standing. O-1A holds the same shape in M.4's words; EB-1B and NIW are unchanged.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

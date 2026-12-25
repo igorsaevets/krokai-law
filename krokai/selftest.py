@@ -37483,19 +37483,23 @@ def suite_k380e3_letters_slots(tmp):
     must(m, ["letters", "exclude", "B-6", "--why", "a meeting note", "--by", "IS", "--apply"])
     v1 = views(m)
     want_b2 = "register: signer recorded · CV B-5 · 1 tie"
+    # K439k: the companion's needed values added since (issuer, relation, use, date - «not banked» here) stand between
+    # the doc-kind and the register's note; the note still ends the line
     ok("k380e3 registered: the B-2 line of `petition status original-contributions` ends with what the register holds "
        "(signer recorded, the CV, one tie) - and the foot naming `krokai letters <id>` prints once",
-       v1["line"].get("B-2", "").endswith("· doc-kind letter · " + want_b2) and v1["status"].count(LR.SLOT_FOOT) == 1,
-       (v1["line"], v1["status"][-1200:]))
+       v1["line"].get("B-2", "").endswith(" · " + want_b2) and "· doc-kind letter ·" in v1["line"].get("B-2", "")
+       and v1["status"].count(LR.SLOT_FOOT) == 1, (v1["line"], v1["status"][-1200:]))
     ok("k380e3 not registered: a letter by its fact's doc-kind (B-3) and one captioned only (B-4, doc-kind other) end "
        "«no register line»",
-       v1["line"].get("B-3", "").endswith("· doc-kind letter · no register line")
-       and v1["line"].get("B-4", "").endswith("· doc-kind other · no register line"), v1["line"])
+       v1["line"].get("B-3", "").endswith(" · no register line") and "· doc-kind letter ·" in v1["line"].get("B-3", "")
+       and v1["line"].get("B-4", "").endswith(" · no register line")
+       and "· doc-kind other ·" in v1["line"].get("B-4", ""), v1["line"])
     ok("k380e3 excluded: B-6 ends «register: excluded as not a support statement - IS (line N)»",
-       re.search(r"· doc-kind letter · register: excluded as not a support statement - IS \(line \d+\)$",
+       re.search(r"· doc-kind letter · (?:.* · )?register: excluded as not a support statement - IS \(line \d+\)$",
                  v1["line"].get("B-6", "")) is not None, v1["line"].get("B-6"))
     ok("k380e3 not a letter: the citation report (B-7) and the paper in the anchor (A-1) carry no note",
-       v1["line"].get("B-7", "").endswith("· doc-kind citations") and "register" not in v1["line"].get("A-1", "x")
+       "· doc-kind citations" in v1["line"].get("B-7", "") and "register" not in v1["line"].get("B-7", "register")
+       and "register" not in v1["line"].get("A-1", "x")
        and "register" not in v1["cells"]["B-7"] and "register" not in v1["cells"]["A-1"], v1["line"])
     ok("k380e3 anchor: the employer letter holding the leading-role anchor (C-1) reads «register: no signer recorded · "
        "no tie stated»", v1["line"].get("C-1", "").endswith("· register: no signer recorded · no tie stated"),
@@ -45137,6 +45141,205 @@ def suite_k439i2_judging_profile(tmp):
            "judging-body") or {}).get("form", "") and "K439i2" in (kit["client_text"]["ru"].get("note") or ""), jb)
 
 
+def suite_k439k_contributions(tmp):
+    """K439k (2026-12-25, design K439j D1, D2, D4-D6, D9, D10): EB-1A's and O-1A's original-contributions slots in one
+    shape - the work's kind, the person's part, its holder and field on the anchor; each document's issuer, relation
+    (+ co-author, client, licensee, funder), what it prints others did and any figure; the companion dated against the
+    received day (before-filing on a companion bound by fact), «none from an independent source» on the new
+    relations, «every record banked for it is a letter» and a letter in the criterion's own words («echo»). Measured
+    on sample 08 at a10c491: a licensee's letter dated after the received day, a co-author's letter in the rule's
+    words, a license with no use shown, the employer's release and memorandum, a grant for work to come - all silent,
+    no document named its issuer. Each line is 🟡, never a verdict or the exit code."""
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    files = {   # invented: no real person, journal, company, patent or grant (unit 5's sample 08, shortened)
+        "A-1 Paper.md": "A Sample Method for Damping Lattice Spans\n\nAlex Sample and Jordan Placeholder\n\nPublished "
+                        "June 15, 2018.\n",
+        "A-2 Patent.md": "Patent for the Damper Bracket Assembly\n\nInventor: Alex Sample\nAssignee: Example "
+                         "University\nGranted: April 6, 2021\n",
+        "A-3 Co-author letter.md": "October 15, 2023\n\nDr. Alex Sample's original contributions are of major "
+                                   "significance in the field. The method is widely used.\n\nJordan Placeholder\n",
+        "A-4 Licensee letter.md": "May 10, 2024\n\nSince 2023 our company has built the damper bracket into forty "
+                                  "tower cranes.\n\nChief Engineer, Example Robotics Inc.\n",
+        "A-5 License.md": "This agreement, effective September 1, 2022, grants Example Robotics Inc. a non-exclusive "
+                          "license under the bracket patent.\n",
+        "A-6 Agency letter.md": "November 2, 2023\n\nThe Sample Transport Agency has used the damping method in four "
+                                "bridge studies.\n\nRiley Example\n"}
+    OC, SG = "original-contributions/contribution", "original-contributions/significance"
+    new = [("A-1", "A Sample Method", "June 15, 2018.", OC, ["title=A Sample Method for Damping Lattice Spans",
+            "kind=paper", "date=2018-06-15", "part=co-author"], []),
+           ("A-2", "Patent for the", "April 6, 2021", OC, ["title=Damper Bracket Assembly", "kind=patent",
+            "date=2021-04-06", "part=sole-inventor", "holder=Example University"], []),
+           ("A-3", "October 15, 2023", "Jordan Placeholder", SG, ["doc-kind=letter", "issuer=Jordan Placeholder",
+            "relation=co-author", "use=widely used", "date=2023-10-15"], ["F-001"]),
+           ("A-4", "May 10, 2024", "Example Robotics Inc.", SG, ["doc-kind=letter", "issuer=Example Robotics Inc.",
+            "relation=licensee", "use=built the damper bracket", "scale=forty tower cranes", "date=2024-05-10"],
+            ["F-002"]),
+           ("A-5", "This agreement", "bracket patent.", SG, ["doc-kind=license", "issuer=Example Robotics Inc.",
+            "relation=licensee", "use=a non-exclusive license", "date=2022-09-01"], ["F-002"]),
+           ("A-6", "November 2, 2023", "Riley Example", SG, ["doc-kind=agency-letter", "issuer=Riley Example",
+            "relation=independent", "use=has used the damping method", "scale=four bridge studies",
+            "date=2023-11-02"], ["F-001"])]
+    old = [("A-1", "A Sample Method", "June 15, 2018.", OC, ["title=A Sample Method for Damping Lattice Spans",
+            "date=2018-06-15"], []),
+           ("A-3", "October 15, 2023", "Jordan Placeholder", SG, ["doc-kind=letter", "date=2023-10-15"], ["F-001"])]
+
+    def matter(name, adds, cat="eb1a", register=("A-6",)):
+        root = os.path.join(tmp, "k439k", name)
+        os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+        os.makedirs(os.path.join(root, "case"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                       "filed": {"date": "2024-03-01", "kind": "received"}}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": "Alex Sample"}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", cat)
+        codes = []
+        for n, (ex, a, b, slot, sets, fors) in enumerate(adds, 1):
+            args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", slot]
+            for s in sets:
+                args += ["--set", s]
+            for x in fors:
+                args += ["--for", x]
+            codes.append(kro(root, *(args + ["--apply"]))[0])
+        for ex in register:
+            codes.append(kro(root, "letters", "add", ex, "--kind", "letter", "--by", "TS", "--apply")[0])
+        return root, codes
+
+    def named(out):
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    se, so = S.slots_of(eb, "original-contributions"), S.slots_of(o1, "original-contributions")
+
+    def shape(sl):
+        return [(s["id"], s["kind"], s.get("per"), [(a["id"], a["type"], a.get("vocab"), bool(a.get("need")))
+                                                    for a in s["attrs"]], s["checks"], s.get("echo")) for s in sl]
+    held = [c for c in P.available() if S.slots_of(P.load(c), "original-contributions")]
+    ok("k439k data: EB-1A and O-1A hold one shape - the anchor's title, kind, date, part, holder, field, language "
+       "(before-filing, rests-on-letter); the companion's doc-kind, issuer, relation, use, scale, date, language "
+       "(before-filing, independent, rests-on-letter, letters-only, echo) - each its own chapter, no other category",
+       shape(se) == shape(so) and [a["id"] for a in se[0]["attrs"]] == ["title", "kind", "date", "part", "holder",
+                                                                     "field", "language"]
+       and [a["id"] for a in se[1]["attrs"]] == ["doc-kind", "issuer", "relation", "use", "scale", "date", "language"]
+       and se[0]["checks"] == ["before-filing", "rests-on-letter"]
+       and se[1]["checks"] == ["before-filing", "independent", "rests-on-letter", "letters-only"]
+       and se[1]["echo"] == ["original contributions", "major significance"]
+       and {s["pm"] for s in se} == {"6 USCIS-PM F.2(B)(1)"} and {s["pm"] for s in so} == {"2 USCIS-PM M.4(C)(2)"}
+       and not S.data_problems(eb) and not S.data_problems(o1) and sorted(held) == ["eb1a", "o1a"],
+       (shape(se), held))
+    ok("k439k vocabularies: the six significance kinds and five relations of before stand first, in their order; the "
+       "new relations say whose statement",
+       S.SIGNIFICANCE_KINDS[:6] == ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other")
+       and S.RELATIONS[:5] == ("independent", "outlet", "petitioner", "employer", "grantor")
+       and S.RELATIONS[5:] == ("co-author", "client", "licensee", "funder")
+       and all(S.RELATION_SAYS.get(r, "").endswith("statement") for r in S.RELATIONS[5:])
+       and S.VOCABS["contribution-kinds"] == S.CONTRIBUTION_KINDS and "patent-pending" in S.CONTRIBUTION_KINDS,
+       (S.RELATIONS, S.SIGNIFICANCE_KINDS))
+    reads = {k: S.VOCAB_READ[k] for k in ("contribution-kinds", "contribution-parts", "significance-kinds")}
+    words = [w for v in reads.values() for w in v.values()] + [x for s in se + so for x in (
+        s["label"], s["fact"], s["question"], s["gatherer"])] + [d[0] for s in se + so for d in s["decides"]]
+    k411 = _re.compile(r"\b(required|must|eligib\w*|accepted|approved?|sufficient)\b", _re.I)
+    signer = _re.compile(r"(?i)\b(approved|cleared|accepted|the attorney decided|met|ready to file)\b")
+    ok("k439k words: each reading line ends in the attorney's reading; no line, label, fact or question characterizes "
+       "evidence (STOP_WORDS) or says required, accepted or met; no line for a paper, a patent, a preprint or a sole "
+       "author; each question within the questionnaire's cap",
+       all(w.endswith("the attorney's reading") or w.endswith("the attorney reads it")
+           for v in reads.values() for w in v.values())
+       and not [w for w in words if S._STOP_RX.search(w.lower()) or k411.search(w) or signer.search(w)]
+       and not {"paper", "patent", "preprint"} & set(reads["contribution-kinds"])
+       and not {"sole-author", "lead-author", "co-author"} & set(reads["contribution-parts"])
+       and sorted(reads["significance-kinds"]) == ["citations", "funding", "future-work", "internal-use",
+                                                  "journal-standing", "license", "license-or-adoption",
+                                                  "press-release"]
+       and all(len(s["question"]) <= Q.ASK_CAP for s in se + so),
+       [w[:60] for w in words if S._STOP_RX.search(w.lower()) or k411.search(w) or signer.search(w)])
+    bad = json.loads(json.dumps(eb))
+    for c in bad["criteria"]:
+        if c["id"] == "original-contributions":
+            c["slots"][0]["checks"] = ["before-filing", "letters-only"]
+            c["slots"][0]["echo"] = ["original contributions"]
+        if c["id"] == "published-material":
+            c["slots"][2]["checks"] = list(c["slots"][2]["checks"]) + ["before-filing"]
+    probs = S.data_problems(bad)
+    ok("k439k data checks: before-filing on a companion keyed by name, letters-only and echo on an anchor are refused; "
+       "the companion bound by fact dates itself",
+       "published-material/outlet: check before-filing reads an anchor's date attribute" in probs
+       and "original-contributions/contribution: check letters-only reads the facts bound to one anchor - a companion "
+           "with per: anchor" in probs
+       and any(p.startswith("original-contributions/contribution: echo: ") for p in probs)
+       and not any(p.startswith("original-contributions/significance") for p in probs), probs)
+
+    m, codes = matter("new", new)
+    rc, out = kro(m, "petition", "status", "original-contributions")
+    nm = named(out)
+    ok("k439k facts: every new-shape fact banked (kind, part, holder; issuer, relation, use, scale) and the status "
+       "exits 0 - each line is 🟡, never the exit code", codes == [0] * 7 and rc == 0, (codes, rc, out[-600:]))
+    ok("k439k before filing: the licensee's letter dated after the received day is named with the contribution it is "
+       "banked for, and that a later document may record earlier facts",
+       any(x.startswith("F-004 (A-4): dated 2024-05-10 - after 2024-03-01") and "a record about F-002, the contribution "
+           "it is banked for: a later document may record earlier facts - which facts it dates, and whether they "
+           "count, is the attorney's reading" in x for x in nm)
+       and not any(x.startswith("F-003 (A-3): dated") or x.startswith("F-006 (A-6): dated") for x in nm), nm)
+    ok("k439k relations: a co-author's and a licensee's statement are named as not independent; the patent whose two "
+       "records are its licensee's reads «none from an independent source»; the paper with an independent record "
+       "does not",
+       "F-003 (A-3): a co-author's statement - not an independent source" in nm
+       and "F-004 (A-4): the licensee's statement - not an independent source" in nm
+       and "F-002 (A-2): «A record of its use or reception» holds F-004, F-005 for it, none from an independent "
+           "source" in nm
+       and not any(x.startswith("F-001 (A-1): «A record of its use or reception» holds") for x in nm), nm)
+    ok("k439k letters only: the paper whose two records are a letter and a registered agency's letter is named; the "
+       "patent with a license beside its letter is not",
+       "F-001 (A-1): every record banked for it in «A record of its use or reception» is a letter (F-003, F-006) - no "
+       "document made apart from the petition is banked beside them; what they show is the attorney's reading" in nm
+       and not any(x.startswith("F-002 (A-2): every record") for x in nm), nm)
+    ok("k439k echo: the co-author's letter holding the criterion's own words is named with them; the license, holding "
+       "none, and the agency's letter, holding none, are not",
+       "F-003 (A-3): a letter whose slice holds the criterion's own words («original contributions», «major "
+       "significance») - what it says others did with the work, beyond those words, is the attorney's reading" in nm
+       and not any("criterion's own words" in x for x in nm if not x.startswith("F-003")), nm)
+    ok("k439k reading lines: the license reads «a right granted»; the paper and the patent, the sole inventor and the "
+       "co-author print no posture line",
+       "F-005 (A-5): doc-kind «license» - a right granted - whether the work was then used, sold or paid for under it "
+       "is the attorney's reading" in nm
+       and not any(x.startswith("F-001 (A-1): kind") or x.startswith("F-002 (A-2): kind")
+                   or x.startswith("F-002 (A-2): part") for x in nm), nm)
+    m2, codes2 = matter("old", old, register=())
+    rc2, out2 = kro(m2, "petition", "status", "original-contributions")
+    nm2 = named(out2)
+    ok("k439k old bank: facts banked with the old attributes still list and are told the needed values they lack",
+       codes2 == [0, 0] and rc2 == 0 and "F-001 A-1 · title «A Sample Method for Damping Lattice Spans»" in out2
+       and "F-001 (A-1): no kind / part banked - bank each from its copy, or record why the copy prints none" in nm2
+       and "F-002 (A-3): no issuer / relation / use banked - bank each from its copy, or record why the copy prints "
+           "none" in nm2, (codes2, rc2, nm2))
+    m3, codes3 = matter("o1a", new, cat="o1a")
+    rc3, out3 = kro(m3, "petition", "status", "original-contributions")
+    ok("k439k O-1A: the same bank under o1a reads the same lines, in M.4's chapter",
+       codes3 == [0] * 7 and rc3 == 0 and sorted(named(out3)) == sorted(nm) and "2 USCIS-PM M.4(C)(2)" in out3
+       and "6 USCIS-PM F.2(B)(1)" not in out3.split("evidence slots", 1)[-1].split("named - to read", 1)[0],
+       (codes3, rc3, sorted(set(named(out3)) ^ set(nm))))
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -46014,6 +46217,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439g3_published_protocol(tmp)
         suite_k439i_judging_postures(tmp)
         suite_k439i2_judging_profile(tmp)
+        suite_k439k_contributions(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
