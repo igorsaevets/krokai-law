@@ -303,9 +303,16 @@ def render(cat, cid=None):
         for name, q in pro["review"]:
             out.append("  - %s: %s" % (name, q))
         out.append("  Every criterion's:")
+    # 🔴 K439r2 (K439q2 D9): a generic line a criterion's own subject contradicts is left out by its data («leave_out»,
+    # REVIEW keys) and named once - the role criterion printed «Impact inside the employer only» though a role inside
+    # the organization is its subject (agents --petition eb1a --criterion leading-role at f392be4)
+    left = set(pro.get("leave_out") or ())
     for _k, name, q, scope in REVIEW:
-        if _applies(cat, scope):
+        if _applies(cat, scope) and _k not in left:
             out.append("  - %s: %s" % (name, q))
+    gone = [name for _k, name, _q, scope in REVIEW if _k in left and _applies(cat, scope)]
+    if gone:
+        out.append("  Left out for this criterion by krokai's category data: %s." % "; ".join(gone))
     # K439e3 (K439d D8): a criterion's research reads the Policy Manual's own list of updates too - a chapter USCIS
     # changed after the copy on disk (the membership panel's voices asked for it; every category cites a chapter)
     out.append("8. Check the section - with `--aao` when it cites AAO decisions, uscis.gov is asked whether each is "

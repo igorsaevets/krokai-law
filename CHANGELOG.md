@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A leading or critical role and O-1A critical role, part 2: one role banked twice, the role's unit, the name
+  printed, each criterion's own research protocol.** Two roles whose organization names fold to one (case,
+  punctuation and a company suffix - Inc., LLC, Ltd., GmbH, Corp., ООО - aside) and whose dates overlap are one 🟡 lead
+  per pair (one role from two records or under two spellings, or two roles held at once - never merged; a role with no
+  start pairs on the name alone). A role's unit that no reputation fact of its organization speaks of is named, beside
+  the units they do name. The name a role's record prints is set beside casefile.json «beneficiary» in a role's words
+  (beside other names, by an initial only, in another script, not at all, not banked) - a display's credit keeps its
+  own words. `agents --petition eb1a --criterion leading-role` and O-1A's `critical-role` print their own reads,
+  passages to bank and mistakes (one role twice, a title without duties, the unit or the whole organization, the
+  organization's own words, a role begun after filing, a letter's writer and duties, a role not on the client data card
+  ...) and leave the generic «Impact inside the employer only» out: a criterion's `protocol` block may now carry
+  `leave_out` (the generic lines' keys), and the printout names what it left out.
 - **EB-1A leading or critical role and O-1A critical role, part 1: the role's start and end, its other records,
   what others say of the organization.** The role anchor holds the organization, the unit it was for, the title, the
   name as the record prints it, since (needed) and until - an ongoing role is banked with no until, and a role begun

@@ -1825,7 +1825,9 @@
      ],
      "checks": [
       "before-filing",
-      "rests-on-letter"
+      "rests-on-letter",
+      "listed",
+      "same-role"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent finds the letter or record that names the role",
@@ -1946,7 +1948,8 @@
       }
      ],
      "checks": [
-      "independent"
+      "independent",
+      "same-unit"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the agent, from sources outside the organization - rankings, press about it, grant and funding records; its own pages only as what it says of itself (relation outlet, employer or petitioner)",
@@ -1962,7 +1965,88 @@
      ],
      "question": "For {organization}: what sources outside it say about it - its customers, how long it has existed, rankings, government research grants, funding rounds and who invested (for a startup), press about it - and, listed apart, its own pages, which are its own words about itself."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Totality of the evidence",
+      "address": "2 USCIS-PM M.4(C)(4)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 214.2(o)(3)(iii)(C)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's sentence on a role integral to the entity - an entry of its own",
+     "the guide's sentence on a leadership role in an organization - an entry of its own",
+     "the guide's sentence on the beneficiary's duties and performance, not the title of the role - an entry of its own",
+     "the guide's sentence that the organization need not have directly employed the beneficiary - an entry of its own"
+    ],
+    "review": [
+     [
+      "One role twice",
+      "Is one role counted twice - two records of it banked as two roles, or one organization under two spellings (with and without Inc., in another script) - and where `petition status` names a pair, which facts are one role?"
+     ],
+     [
+      "A title without duties",
+      "Does a role rest on its title alone - does a record of the organization state the duties, whom the beneficiary reported to and who reported to the beneficiary - and what does the guide's sentence on duties and performance, not the title, say in your copy?"
+     ],
+     [
+      "The unit or the whole organization",
+      "Where a role was for a division, a department, a laboratory or a committee, is the standing argued that unit's or the whole organization's - and does a source speak of the unit itself?"
+     ],
+     [
+      "The organization's own words",
+      "Is the organization's own site, about page, press release or pitch deck offered as its standing - are sources outside it banked for that?"
+     ],
+     [
+      "A funding figure alone",
+      "Is a funding round or a grant argued as the organization's standing without what organizations at that stage raise - does the record hold that comparison?"
+     ],
+     [
+      "An offer, or a role begun after filing",
+      "Had each role begun by the day the petition was received - not an offer, an invitation or an appointment still to start - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "Not employed by it",
+      "Where the beneficiary was not the organization's employee - an advisor, a contractor, a member of its committee - does the record show the role and who speaks for the organization about it, and what does the guide's sentence on direct employment say in your copy?"
+     ],
+     [
+      "A letter without the duties",
+      "Does each letter name its writer and the writer's title and describe the duties the beneficiary performed and what they meant for the organization's work - not only the title?"
+     ],
+     [
+      "An event or a project as the organization",
+      "Is a conference, a festival, a production or a single project argued as the organization or establishment - which decisions' own words does the section rest on, read in your own copies of them?"
+     ],
+     [
+      "One organization",
+      "Does the section rest on a role for one organization only - and how do the guide's first question and the regulation's plural words read in your copies?"
+     ],
+     [
+      "A letter not registered",
+      "Is each letter a role rests on registered in the letters register (`krokai letters add <id>`), so that `petition status` reads its facts as a letter?"
+     ],
+     [
+      "A role not on the card",
+      "Is each role's organization, start and end bound to the client data card - the role's fact with `--card work-N-employer --card-from <its words>`, and a fact of its own for `work-N-start` and `work-N-end` (one card field per fact) - so `krokai card` sets them beside the questionnaire's answers?"
+     ],
+     [
+      "A translation of part",
+      "Is every record not in English filed with a translation of all of it and the translator's certificate - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ],
+     [
+      "This criterion for another",
+      "Is a role offered for another criterion too - a committee or a board seat under membership or judging, a founder's work under original contributions, its pay under high salary - and what does each ask in your copy that this one does not?"
+     ]
+    ],
+    "stop": "stop when every role argued is banked with its organization, its unit where it was for one, its title, its start and its end or that it continues, and its other records, each organization's standing rests on sources outside it, and every reading line `petition status` prints has been read; a gap goes to the attorney, never written around.",
+    "leave_out": [
+     "employer"
+    ]
+   }
   },
   {
    "id": "high-salary",

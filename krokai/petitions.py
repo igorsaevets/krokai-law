@@ -49,6 +49,9 @@ SLOT_PROSE = ("fact", "gatherer", "question", "decides")   # K376: the slot fiel
 # each read against the packs like every other address (`items`); the prose is krokai's questions, never the law's words
 PROTOCOL = ("read", "bank", "review", "stop")
 PROTOCOL_PROSE = ("bank", "review", "stop")
+# K439r2 (K439q2 D9): optional - the generic review lines (`protocol.REVIEW` keys) a criterion's own subject contradicts,
+# left out of its printout; a self-test holds each shipped key to REVIEW (this module imports no protocol: K194's layers)
+PROTOCOL_LEAVE = "leave_out"
 _QUOTE_MARKS = re.compile("[\"«»“”]")
 GROUPS = ("statute", "standard", "base", "criteria", "comparable", "final_merits", "other")
 STATES = ("exists", "shared", "absent", "on disk", "not downloaded", "not checked")
@@ -234,9 +237,13 @@ def _protocol_problems(pro):
     (`items` reads each against the packs); `bank` a list of sentences; `review` a list of [name, question] - a question
     ends with «?»; `stop` one sentence. None of krokai's prose quotes: a quotation mark is how a law sentence would get
     in (the bank is its one home)."""
-    if not isinstance(pro, dict) or not pro or any(k not in PROTOCOL for k in pro):
+    if not isinstance(pro, dict) or not pro or any(k not in PROTOCOL + (PROTOCOL_LEAVE,) for k in pro):
         return ["is {%s} - one or more of them" % ", ".join(PROTOCOL)]
     out = []
+    lo = pro.get(PROTOCOL_LEAVE)
+    if lo is not None and (not isinstance(lo, list) or not lo or any(
+            not isinstance(k, str) or not re.match(r"^[a-z][a-z-]{1,30}$", k) for k in lo)):
+        out.append("leave_out: a list of the generic review lines' keys (`protocol.REVIEW`)")
     rd = pro.get("read", [])
     if not isinstance(rd, list) or any(not isinstance(i, dict) or set(i) != {"label", "address"}
                                        or not all(isinstance(i[k], str) and i[k] for k in i) for i in rd):

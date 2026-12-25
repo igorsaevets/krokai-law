@@ -22064,7 +22064,14 @@ def suite_k267_protocol(tmp):
     names = ["Field drift", "Comparator mismatch", "A self-serving source", "Popularity without a comparator",
              "Impact inside the employer only", "The event in place of the achievement", "Letters as the cornerstone",
              "Facts that came after filing", "A non-precedent decision cited as binding", "Law words not from the bank"]
-    rev = [(cid, crit) for (cid, crit), (_rc, out) in every if any(out.count("  - %s: " % n) != 1 for n in names)]
+    # K439r2 changed this on purpose (K439q2 D9): a criterion's data may leave a generic line out («leave_out», its
+    # protocol.REVIEW keys) - there it prints no time; everywhere else once
+    def _left(cid, crit):
+        c = next((x for x in petitions.load(cid).get("criteria") or () if x.get("id") == crit), None) if crit else None
+        keys = set(((c or {}).get("protocol") or {}).get("leave_out") or ())
+        return {n for k, n, _q, _s in (protocol.REVIEW if protocol else ()) if k in keys}
+    rev = [(cid, crit) for (cid, crit), (_rc, out) in every
+           if any(out.count("  - %s: " % n) != (0 if n in _left(cid, crit) else 1) for n in names)]
     ok("k267 every review question prints once for every category - field, comparator, self-serving source, popularity, "
        "employer-only impact, the event for the achievement, letters, facts after filing, non-precedent, law words",
        every and not rev, rev[:4])
@@ -46551,12 +46558,13 @@ def suite_k439r_leading_role(tmp):
             role, rec, rep = sl.get("role"), sl.get("record"), sl.get("reputation")
             out.append([a["id"] for a in role["attrs"]] == ["organization", "unit", "title", "credit", "since",
                                                             "until", "language"]
-                       and role["checks"] == ["before-filing", "rests-on-letter"]
+                       # K439r2 changed these on purpose: the role checks listed and same-role, reputation same-unit
+                       and role["checks"] == ["before-filing", "rests-on-letter", "listed", "same-role"]
                        and [a["id"] for a in rec["attrs"]] == ["kind", "issuer", "from", "shows", "date", "language"]
                        and rec["per"] == "anchor" and len(rec["echo"]) == 6
                        and rec["checks"] == ["before-filing", "rests-on-letter", "letters-only"]
                        and [a["id"] for a in rep["attrs"]] == ["kind", "source", "relation", "unit", "date", "language"]
-                       and rep["checks"] == ["independent"] and "outside the organization" in rep["gatherer"])
+                       and rep["checks"] == ["independent", "same-unit"] and "outside the organization" in rep["gatherer"])
         o1_text = json.dumps(next(c for c in o1["criteria"] if c["id"] == "critical-role"))
         return all(out) and "204.5(g)" not in o1_text and not S.data_problems(eb) and not S.data_problems(o1), out
     chk("k439r data: both role anchors hold since + until (no period), a record companion per role with six echo "
@@ -46631,6 +46639,254 @@ def suite_k439r_leading_role(tmp):
                 and docs["role-record"]["label"].startswith("The organization's own dated letter")), sorted(set(proofs))
     chk("k439r kit: revision 18 - role-appointment and role-translation since 18, every role and reputation proof a "
         "kit document with its Russian entry", _kit)
+
+
+def suite_k439r2_leading_role(tmp):
+    """K439r2 (2026-12-25, design K439q2 D1 «listed», D7, D8, D9, D11; part 2 of D17): EB-1A's leading or critical
+    role and O-1A's critical-role twin - «listed» on the role anchor with lines in a role's own words (part 1 measured
+    a display's words on ten roles, ledger E-1648); the anchor check «same-role» (two roles whose organization names
+    fold to one - case, punctuation and a company suffix aside - and whose since..until overlap: a lead per pair, never
+    a merge); «same-unit» on the reputation companion (a role's unit that no reputation fact of its organization speaks
+    of); each criterion's own research protocol, the generic «employer» line left out by its data («leave_out») and
+    named once; the card fields in a review question. No line is a verdict or an exit code."""
+    import json
+    import subprocess as _sp
+    import types
+
+    from krokai import criteria as CR
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def chk(name, fn):                    # each pin red on its own (E-1153): a raise reds its pin, never the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def named(out):                       # the 🟡 lines of a status output, stripped of the marker
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    def crit_of(cat, cid):
+        return next(c for c in cat["criteria"] if c["id"] == cid)
+
+    def _data():                                       # pin 1: the checks, the two blocks, every file clean
+        pk = load_packs(["us-federal", "us-immigration"])
+        out = []
+        for cat, cid in ((eb, "leading-role"), (o1, "critical-role")):
+            c = crit_of(cat, cid)
+            sl = {s["id"]: s for s in c["slots"]}
+            pro = c.get("protocol") or {}
+            prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [
+                pro.get("stop") or ""]
+            addrs = [a for _g, _l, a in P.items(cat)]
+            out.append((cid, sl["role"]["checks"] == ["before-filing", "rests-on-letter", "listed", "same-role"],
+                        sl["reputation"]["checks"] == ["independent", "same-unit"],
+                        set(pro) == set(P.PROTOCOL) | {P.PROTOCOL_LEAVE}, pro.get("leave_out") == ["employer"],
+                        not P._protocol_problems(pro), not any(S._STOP_RX.search(s.lower()) for s in prose),
+                        all(it["address"] in addrs for it in pro.get("read") or ()),
+                        not P.problems(cat, pk), not S.data_problems(cat)))
+        eb_reads = [it["address"] for it in crit_of(eb, "leading-role")["protocol"]["read"]]
+        return (all(all(x[1:]) for x in out) and "204.5(g)" not in json.dumps(crit_of(o1, "critical-role"))
+                and "8 C.F.R. § 204.5(g)(1)" in eb_reads), out
+    chk("k439r2 data: both role anchors check listed and same-role, both reputations same-unit; each criterion's "
+        "protocol holds read, bank, review, stop and leave_out [employer], its prose no STOP_WORD, every read address "
+        "one the category names - EB-1A's (g)(1), never O-1A's; both files clean with the packs", _data)
+
+    def _shapes():                                     # pin 2: the new checks refused where nothing reads them
+        def probs(slot_id, add):
+            cat = json.loads(json.dumps(eb))
+            s = next(x for x in crit_of(cat, "leading-role")["slots"] if x["id"] == slot_id)
+            s["checks"] = list(s["checks"]) + [add]
+            return S.data_problems(cat)
+        a, b = probs("role", "same-unit"), probs("record", "same-role")
+        lo = [P._protocol_problems({"stop": "x.", "leave_out": v}) for v in ("employer", [], ["Employer!"])]
+        fine = P._protocol_problems({"stop": "x.", "leave_out": ["employer"]})
+        keys = {k for k, _n, _q, _s in PR.REVIEW}
+        shipped = [(cid, k) for cid in P.available() for c in P.load(cid).get("criteria") or ()
+                   for k in ((c.get("protocol") or {}).get("leave_out") or ()) if k not in keys]
+        return (any("check same-unit sets the unit this companion's facts speak of" in p for p in a)
+                and any("check same-role sets an anchor's organization" in p for p in b)
+                and all(any(p.startswith("leave_out:") for p in x) for x in lo) and fine == [] and not shipped,
+                (a[:2], b[:2], lo, fine, shipped))
+    chk("k439r2 shapes: same-unit on an anchor and same-role on a companion bound by fact are refused; leave_out is a "
+        "list of review keys; every shipped leave_out key is a key of protocol.REVIEW", _shapes)
+
+    # pins 3-5 share one status matter (casefile.json «beneficiary» Dana Example): the name axis (whole, list, initial,
+    # script, none, empty), two same-role pairs (a suffix and case; ООО and no date) and two roles that do not pair (an
+    # earlier role of one organization, an association of a like name), three units (none named, one inside, another)
+    files = {
+        "A-1 Acme letter.md": "Acme Robotics Inc. - Human Resources\n\nDana Example has been Head of Research at Acme "
+                              "Robotics Inc. since March 4, 2019.\n",
+        "A-2 Acme chart.md": "ACME Robotics - research chart, 2021\n\nHead of Research: Dana Example, Morgan Example "
+                             "(co-heads)\n",
+        "A-3 Acme early.md": "Acme Robotics, Inc. - 2015 to 2017\n\nD. Example was an engineer from 2015 to 2017.\n",
+        "A-4 Primer.md": "ООО «Пример», Москва\n\nДана Экзампл работала в компании.\n",
+        "A-5 Primer note.md": "Пример - a note\n\nSomeone Else led the Пример team.\n",
+        "A-6 Board.md": "Acme Robotics Association - board\n\nDana Example sits on the board since 2020.\n",
+        "A-7 Lab.md": "Acme University - Robotics Lab\n\nDana Example directs the Robotics Lab from 2018 to 2023.\n",
+        "A-8 Ranking.md": "Example Rankings 2023\n\nNo. 40: Acme University\n",
+        "A-9 Beta.md": "Beta Corp - Vision Group\n\nDana Example leads the Vision Group since 2019.\n",
+        "A-10 Beta press.md": "Tech Press on Beta Corp\n\nThe Vision Group of Beta Corp won an industry prize.\n",
+        "A-11 Gamma.md": "Gamma Labs - AI Team\n\nDana Example led the AI Team from 2020.\n",
+        "A-12 Gamma press.md": "Gamma Labs hardware news\n\nThe Hardware Division of Gamma Labs grew.\n"}
+    ro, rp = "leading-role/role", "leading-role/reputation"
+    adds = [("A-1", "Acme Robotics Inc. - Human", "since March 4, 2019.", ro,
+             ["organization=Acme Robotics Inc.", "title=Head of Research", "credit=Dana Example", "since=2019-03-04"]),
+            ("A-2", "ACME Robotics", "(co-heads)", ro,
+             ["organization=ACME Robotics", "title=Head of Research", "credit=Dana Example, Morgan Example",
+              "since=2021"]),
+            ("A-3", "Acme Robotics, Inc.", "from 2015 to 2017.", ro,
+             ["organization=Acme Robotics, Inc.", "title=engineer", "credit=D. Example", "since=2015", "until=2017"]),
+            ("A-4", "ООО «Пример», Москва", "в компании.", ro,
+             ["organization=ООО «Пример»", "credit=Дана Экзампл", "language=ru"]),
+            ("A-5", "Пример - a note", "the Пример team.", ro, ["organization=Пример", "credit=Someone Else"]),
+            ("A-6", "Acme Robotics Association", "since 2020.", ro,
+             ["organization=Acme Robotics Association", "title=board member", "since=2020"]),
+            ("A-7", "Acme University", "to 2023.", ro,
+             ["organization=Acme University", "unit=Robotics Lab", "title=Director", "credit=Dana Example",
+              "since=2018", "until=2023"]),
+            ("A-8", "Example Rankings", "Acme University", rp,
+             ["organization=Acme University", "kind=ranking", "source=Example Rankings", "relation=independent"]),
+            ("A-9", "Beta Corp - Vision", "since 2019.", ro,
+             ["organization=Beta Corp", "unit=Vision Group", "credit=Dana Example", "since=2019"]),
+            ("A-10", "Tech Press", "industry prize.", rp,
+             ["organization=Beta Corp", "kind=media", "source=Tech Press", "relation=independent",
+              "unit=The Vision Group"]),
+            ("A-11", "Gamma Labs - AI", "from 2020.", ro,
+             ["organization=Gamma Labs", "unit=AI Team", "credit=Dana Example", "since=2020"]),
+            ("A-12", "Gamma Labs hardware", "Gamma Labs grew.", rp,
+             ["organization=Gamma Labs", "kind=media", "source=Gamma Labs hardware news", "relation=independent",
+              "unit=Hardware Division"])]
+    root = os.path.join(tmp, "k439r2", "m1")
+    os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+    os.makedirs(os.path.join(root, "case"), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                   "filed": {"date": "2024-03-01", "kind": "received"}}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                   "beneficiary": "Dana Example"}, fh)
+    for f, t in files.items():
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+    kro(root, "petition", "init", "eb1a")
+    runs = []
+    for n, (ex, a, b, slot, sets) in enumerate(adds, 1):
+        args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", slot]
+        for s in sets:
+            args += ["--set", s]
+        runs.append(kro(root, *(args + ["--apply"])))
+    rc, out = kro(root, "petition", "status", "leading-role")
+    nm = named(out)
+    lab = next(s for s in S.slots_of(eb, "leading-role") if s["id"] == "reputation")["label"]
+
+    def _listed():                                     # pin 3: the name axis in a role's words, no display word
+        want = ["F-002 (A-2): the name printed «Dana Example, Morgan Example» holds casefile.json «beneficiary» «Dana "
+                "Example» beside other names (a role held with others, a team, a board) - whose role the record "
+                "names, and the person's part in it, is the attorney's reading: read the record in its slice",
+                "F-003 (A-3): the name printed «D. Example» matches casefile.json «beneficiary» «Dana Example» only by "
+                "an initial - whether the name printed is the person's is the attorney's reading; " + S.LISTED_LINK,
+                "F-004 (A-4): the name printed «Дана Экзампл» stands in another script (cyrillic) than casefile.json "
+                "«beneficiary» (latin: «Dana Example») - krokai compares no name across scripts; whether the name "
+                "printed is the person's is the attorney's reading; " + S.LISTED_LINK,
+                "F-005 (A-5): the name printed «Someone Else» does not name casefile.json «beneficiary» («Dana "
+                "Example») whole or by its initials - whether the role its record names is the person's is the "
+                "attorney's reading: read the name in its slice; " + S.LISTED_LINK,
+                "F-006 (A-6): no credit banked - the person's name as the role's record prints it is not set beside "
+                "casefile.json «beneficiary» (`--set \"credit=<as printed>\"`; a record that names the role and no "
+                "person is the attorney's reading); " + S.LISTED_LINK]
+        miss = [w for w in want if w not in nm]
+        quiet = [f for f in ("F-001 (A-1): the name", "F-007 (A-7): the name", "F-009 (A-9): the name",
+                             "F-011 (A-11): the name") if any(x.startswith(f) for x in nm)]
+        display = [x for x in nm if "beside the work" in x or "co-creators" in x or S._OWN_WORK in x]
+        return (rc == 0 and not miss and not quiet and not display and all(r[0] == 0 for r in runs),
+                (rc, miss[:2], quiet, display[:2], [r[1][-200:] for r in runs if r[0]][:2]))
+    chk("k439r2 listed: a role's name printed beside other names, by an initial, in another script, not at all or not "
+        "banked - each in a role's words, a whole and alone name silent, no display word on a role", _listed)
+
+    def _same_role():                                  # pin 4: two pairs, no pair across years or a like name
+        end = " - one role in two facts, or two roles held at once: one role counts once - read both"
+        want = ["F-001 (A-1) and F-002 (A-2): «Acme Robotics Inc.» and «ACME Robotics» - one name, case, punctuation "
+                "and a company suffix aside, dates that overlap («Head of Research», since 2019-03-04, no until; «Head "
+                "of Research», since 2021, no until)" + end,
+                "F-004 (A-4) and F-005 (A-5): «ООО «Пример»» and «Пример» - one name, case, punctuation and a company "
+                "suffix aside, paired on the name alone (no since banked; no since banked)" + end]
+        miss = [w for w in want if w not in nm]
+        extra = [x for x in nm if "one role in two facts" in x and x not in want]
+        return not miss and not extra, (miss, extra)
+    chk("k439r2 same-role: one role under two spellings (a suffix and case) and ООО beside the bare name read as a pair "
+        "each; an earlier role at one organization and an association of a like name pair with nothing", _same_role)
+
+    def _same_unit():                                  # pin 5: a unit no fact speaks of, another unit, one inside
+        tail = ": whether the standing banked is the unit's or the whole organization's is the attorney's reading"
+        want = ["F-007 (A-7): its unit «Robotics Lab» - no fact in «%s» for Acme University speaks of it (F-008 names "
+                "no unit)" % lab + tail,
+                "F-011 (A-11): its unit «AI Team» - no fact in «%s» for Gamma Labs speaks of it (they speak of "
+                "«Hardware Division» (F-012))" % lab + tail]
+        miss = [w for w in want if w not in nm]
+        quiet = [x for x in nm if x.startswith("F-009 (A-9): its unit")]
+        searched = ("the units of 3 role(s) beside the units their organizations' facts in «%s» speak of" % lab) in out
+        return not miss and not quiet and searched, (miss, quiet, searched)
+    chk("k439r2 same-unit: a role's unit beside a reputation that names no unit and one that names another unit is "
+        "named; a unit standing inside the one a fact names is silent", _same_unit)
+
+    def _o1a():                                        # pin 6: O-1A's twin reads the same engine (S.report, its data)
+        bank = {
+            "F-001": {"exhibit": "A-1", "slot": "critical-role/role", "criterion": "critical-role",
+                      "organization": "Acme Robotics Inc.", "unit": "Robotics Lab", "since": "2019",
+                      "credit": "D. Example", "slice": "Acme Robotics Inc. - Robotics Lab, from 2019: D. Example."},
+            "F-002": {"exhibit": "A-2", "slot": "critical-role/role", "criterion": "critical-role",
+                      "organization": "Acme Robotics", "since": "2020", "until": "2022",
+                      "slice": "Acme Robotics, 2020 to 2022."},
+            "F-003": {"exhibit": "A-3", "slot": "critical-role/reputation", "criterion": "critical-role",
+                      "organization": "Acme Robotics Inc.", "kind": "media", "source": "Tech Press",
+                      "relation": "independent", "slice": "Tech Press on Acme Robotics Inc."}}
+        bene = ["Dana Example"]
+        how = {f: CR._credit_how(bene, e.get("credit") or "") for f, e in bank.items() if e["slot"].endswith("/role")}
+        rep = S.report(types.SimpleNamespace(root=""), o1, "critical-role", bank,
+                       seen={"listed": {"bene": bene, "attr": "credit", "how": how}})
+        want = ["F-001 (A-1) and F-002 (A-2): «Acme Robotics Inc.» and «Acme Robotics» - one name, case, punctuation "
+                "and a company suffix aside, dates that overlap",
+                "F-001 (A-1): the name printed «D. Example» matches casefile.json «beneficiary» «Dana Example» only by "
+                "an initial", "F-002 (A-2): no credit banked - the person's name as the role's record prints it",
+                "F-001 (A-1): its unit «Robotics Lab» - no fact in"]
+        miss = [w for w in want if not any(x.startswith(w) for x in rep["named"])]
+        return not miss, (miss, rep["named"][:8])
+    chk("k439r2 O-1A: critical-role's twin reads same-role, a role-worded listed line and same-unit", _o1a)
+
+    def _protocols():                                  # pin 7: each criterion's own block, the employer line left out
+        res = []
+        note = "  Left out for this criterion by krokai's category data: Impact inside the employer only."
+        for cat, cid in ((eb, "leading-role"), (o1, "critical-role")):
+            t = "\n".join(PR.render(cat, cid))
+            pro = crit_of(cat, cid)["protocol"]
+            own, every = t.find("  This criterion's own (krokai's category data):"), t.find("  Every criterion's:")
+            res.append((cid, "  - Impact inside the employer only: " not in t, t.count(note) == 1,
+                        -1 < own < every < t.find(note),
+                        all(t.count("  - %s: %s" % (n, q)) == 1 and own < t.find("  - %s: " % n) < every
+                            for n, q in pro["review"]),
+                        all("%s (%s)" % (it["address"], it["label"]) in t for it in pro["read"]),
+                        "--card work-N-employer --card-from <its words>" in t,
+                        ("204.5(g)" in t) == (cid == "leading-role")))
+        other = "\n".join(PR.render(eb, "exhibitions"))
+        return (all(all(x[1:]) for x in res) and "  - Impact inside the employer only: " in other
+                and note not in other), res
+    chk("k439r2 protocols: each role criterion prints its own reads, mistakes and card question, leaves the generic "
+        "employer line out and names it once; another criterion still prints it", _protocols)
 
 
 def suite_k439o2_exhibitions(tmp):
@@ -47856,6 +48112,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439o_exhibitions(tmp)
         suite_k439o2_exhibitions(tmp)
         suite_k439r_leading_role(tmp)
+        suite_k439r2_leading_role(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

@@ -1608,10 +1608,34 @@ conference, a shop or a talk argued as artistic, performances and screenings, on
 online and not captured, caliber at step one, the field, part translations, a photograph read as text, decisions after
 `aao find`'s index, and this criterion offered for another.
 
+**A leading or critical role: the role's dates, its records, the organization's standing (K439r, K439r2).** EB-1A's
+anchor `leading-role/role` (and O-1A's `critical-role/role`, the same shape) holds the organization, the unit the role
+was for (a division, a department, a laboratory, a committee), the title, the person's name as the record prints it,
+`since` (needed) and `until` (empty: the role continues); an older bank's `period` is read as since / until and named.
+Its companions: «Another record of the role» (bound by fact: the record's kind, who issued it, what it shows, its date;
+reading lines for an offer, the person's own words, a record the person signed, a title with no duties, a colleague's or
+a partner's record; a letter that repeats the guide's phrases is named) and «What others say about the organization»
+(keyed by the organization: kind, source, relation, unit, date - an organization's own pages read as not independent).
+Its checks: before-filing (on the start), rests-on-letter, `listed` - the name printed beside casefile.json
+«beneficiary», in a role's words (beside other names, by an initial only, in another script, not at all, not banked) -,
+`same-role` - two roles whose organization names fold to one (case, punctuation and a company suffix - Inc., LLC, Ltd.,
+GmbH, Corp., ООО - aside) and whose since..until overlap are one 🟡 lead (one role banked from two records or under two
+spellings, or two roles at once; never merged; a role with no start pairs on the name alone) - and, on the reputation,
+`same-unit`: a role's unit that no reputation fact of its organization speaks of is named (they speak of another unit,
+or of none). Each is a reading line, never a verdict or the exit code. The research protocol (`agents --petition eb1a
+--criterion leading-role`, O-1A's `critical-role`) reads letters from employers (EB-1A only), step two or the totality
+and comparable evidence, banks the guide's sentences in each category's own words, and reviews one role twice, a title
+without duties, the unit or the whole organization, the organization's own words, a funding figure alone, an offer or a
+role begun after filing, the letter's writer and duties, an event or a project as the organization, one organization,
+a letter not registered, a role not on the client data card (`--card work-N-employer`, one field per fact), part
+translations and this criterion offered for another; it leaves the generic «Impact inside the employer only» out.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's
-own mistakes, each a question; no quotation marks: a law sentence lives in the bank) and `stop` (when to stop).
+own mistakes, each a question; no quotation marks: a law sentence lives in the bank) and `stop` (when to stop);
+optional `leave_out` (K439r2) - the generic review lines its own subject contradicts, by their keys, left out of its
+printout and named once (the role criteria leave out the employer-only line).
 `agents --petition <category> --criterion <id>` prints them in steps 2, 4, 7 (before every criterion's questions) and
 9. EB-1A's and O-1A's awards carry one, each in its own rule's words (O-1A's asks no plural question). A criterion with
 evidence slots now banks its facts before `petition choose` (step 3), and the AAO step says that an index row is never

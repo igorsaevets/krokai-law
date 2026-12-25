@@ -2131,7 +2131,9 @@
      ],
      "checks": [
       "before-filing",
-      "rests-on-letter"
+      "rests-on-letter",
+      "listed",
+      "same-role"
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent finds the organization's own record that names the role",
@@ -2252,7 +2254,8 @@
       }
      ],
      "checks": [
-      "independent"
+      "independent",
+      "same-unit"
      ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from sources outside the organization - rankings, press about it, grant and funding records; its own pages only as what it says of itself (relation outlet, employer or petitioner)",
@@ -2268,7 +2271,89 @@
      ],
      "question": "For {organization}: what sources outside it say about it - rankings, press about it, grants or funding it received with their dates, its customers, its size and how long it has existed - and, listed apart, its own pages, which are its own words about itself."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Letters from employers",
+      "address": "8 C.F.R. § 204.5(g)(1)"
+     },
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.2(B)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(h)(4)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's first question for this criterion - whether the person has performed in the role for an organization, an establishment, or a division or department of one - an entry of its own",
+     "the guide's sentence on a title with appropriate matching duties - an entry of its own",
+     "the guide's sentence on the person's performance in the role, not its title - an entry of its own",
+     "the guide's sentence that evidence of experience consists of letters from employers, and 8 C.F.R. § 204.5(g)(1)'s words on what such a letter gives - an entry each",
+     "the guide's examples for this criterion - senior faculty or research positions, a principal or named investigator for an award-funded department, institution or business, a member of a key committee, a founder or co-founder of, or a contributor of intellectual property to, a startup business, a role explained in detail by the director or a principal investigator - one entry for the examples"
+    ],
+    "review": [
+     [
+      "One role twice",
+      "Is one role counted twice - two records of it banked as two roles, or one organization under two spellings (with and without Inc., in another script) - and where `petition status` names a pair, which facts are one role?"
+     ],
+     [
+      "A title without duties",
+      "Does a role rest on its title alone - does a record of the organization state the duties, whom the person reported to and who reported to the person - and what does the guide's sentence on a title with matching duties say in your copy?"
+     ],
+     [
+      "The unit or the whole organization",
+      "Where a role was for a division, a department, a laboratory or a committee, is the standing argued that unit's or the whole organization's - and does a source speak of the unit itself?"
+     ],
+     [
+      "The organization's own words",
+      "Is the organization's own site, about page, press release or pitch deck offered as its standing - are sources outside it banked for that?"
+     ],
+     [
+      "A funding figure alone",
+      "Is a funding round or a grant argued as the organization's standing without what organizations at that stage raise - does the record hold that comparison?"
+     ],
+     [
+      "An offer, or a role begun after filing",
+      "Had each role begun by the day the petition was received - not an offer, an invitation or an appointment still to start - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "A letter without its writer or the duties",
+      "Does each letter from an employer give the writer's name, address and title and describe the duties the person performed - and what does 8 C.F.R. § 204.5(g)(1) say in your copy?"
+     ],
+     [
+      "An event or a project as the organization",
+      "Is a conference, a festival, a production or a single project argued as the organization or establishment - which decisions' own words does the section rest on, read in your own copies of them?"
+     ],
+     [
+      "One organization",
+      "Does the section rest on a role for one organization only - and how do the guide's first question and the regulation's plural words read in your copies?"
+     ],
+     [
+      "A letter not registered",
+      "Is each letter a role rests on registered in the letters register (`krokai letters add <id>`), so that `petition status` reads its facts as a letter?"
+     ],
+     [
+      "A role not on the card",
+      "Is each role's organization, start and end bound to the client data card - the role's fact with `--card work-N-employer --card-from <its words>`, and a fact of its own for `work-N-start` and `work-N-end` (one card field per fact) - so `krokai card` sets them beside the questionnaire's answers?"
+     ],
+     [
+      "A translation of part",
+      "Is every record not in English filed with a translation of all of it and the translator's certificate - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ],
+     [
+      "This criterion for another",
+      "Is a role offered for another criterion too - a committee or a board seat under membership or judging, a founder's work under original contributions, its pay under high salary - and what does each ask in your copy that this one does not?"
+     ]
+    ],
+    "stop": "stop when every role argued is banked with its organization, its unit where it was for one, its title, its start and its end or that it continues, and its other records, each organization's standing rests on sources outside it, and every reading line `petition status` prints has been read; a gap goes to the attorney, never written around.",
+    "leave_out": [
+     "employer"
+    ]
+   }
   },
   {
    "id": "high-salary",

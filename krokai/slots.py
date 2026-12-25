@@ -765,7 +765,17 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # K439o2 (K439n2 D10): two anchors whose venue names fold to one and whose runs overlap, or whose works fold to
           # one - a 🟡 lead per pair, never a verdict. Measured on sample 08 at f21f8b6: a review banked as a second
           # display (A-1 + A-10) and one work in a show and in a collection (A-2 + A-7) read as four displays
-          "same-show")
+          "same-show",
+          # K439r2 (K439q2 D7): two anchors whose organization names fold to one (case, punctuation and a company
+          # suffix aside) and whose since..until overlap - a 🟡 lead per pair, never a merge. Measured on a copy of
+          # sample 08 at f392be4: one role banked at «Example Robotics Inc.» (A-1, A-2) and at «Example Robotics» (A-12)
+          # read as three roles under two organizations, with no line
+          "same-role",
+          # K439r2 (K439q2 D8): a companion keyed by name set beside each anchor's unit - a role for a division whose
+          # organization's reputation facts speak of no such unit; never a verdict on which reputation counts.
+          # Measured on the same copy: a role for «Example Robotics Lab» beside a university ranking that names no unit
+          # read with no line
+          "same-unit")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1350,6 +1360,20 @@ def _slot_problems(s, n, anc):
                                            and any(a.get("type") in ("date", "period") for a in at)):
         out.append("check same-show sets an anchor's venue (its by-name text attribute), its run and its work (a text "
                    "attribute «work») beside the other anchors'")
+    # K439r2 (K439q2 D7): the anchor's by-name text attribute, its start (its first date) and its end (a date «until»)
+    if "same-role" in n["checks"] and not (n["kind"] == "anchor"
+                                           and any(a.get("noun") and a.get("type") == "text" for a in at)
+                                           and any(a.get("type") == "date" for a in at)
+                                           and (ids.get("until") or {}).get("type") == "date"):
+        out.append("check same-role sets an anchor's organization (its by-name text attribute), its start (its first "
+                   "date) and its end (a date «until») beside the other anchors'")
+    # K439r2 (K439q2 D8): a companion keyed by name - the part of its body its facts speak of beside each anchor's
+    if "same-unit" in n["checks"] and not (n["kind"] == "companion" and n.get("per") not in (None, "anchor")
+                                           and (ids.get("unit") or {}).get("type") == "text"
+                                           and anc and any(a.get("id") == "unit" and a.get("type") == "text"
+                                                           for a in anc["attrs"])):
+        out.append("check same-unit sets the unit this companion's facts speak of (a text attribute «unit») beside "
+                   "each anchor's unit - a companion keyed by name")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -1641,7 +1665,7 @@ LISTED_LINK = ("a name-link record ties a printed name to the person (the reques
                "make`)")
 
 
-def _listed_lines(rep, anchors, lst):
+def _listed_lines(rep, anchors, lst, anc=None):
     """K439m2 (K439l2 D8): the «listed» lines - each anchor's banked author beside casefile.json «beneficiary»
     (`criteria._listed_how` matched them). Silent on a whole match; a 🟡 line, never a verdict, for a word matched only
     as its initial, another script, no word of the name, or no author banked - each naming the request list's name-link
@@ -1650,7 +1674,13 @@ def _listed_lines(rep, anchors, lst):
     if not anchors:
         return
     if lst.get("attr") == "credit":
-        _credit_lines(rep, anchors, bene, how)
+        # K439r2 (ledger E-1648): a display's credit stands beside a work - its lines speak of the work shown; an
+        # anchor with no «work» (a role) gets lines in its own words. K439r measured the display's words («the name
+        # printed beside the work», «a studio, co-creators») on ten roles of a copy of sample 08
+        if anc is None or any(a.get("id") == "work" for a in anc["attrs"]):
+            _credit_lines(rep, anchors, bene, how)
+        else:
+            _named_lines(rep, anc, anchors, bene, how)
         return
     if not bene:
         rep["searched"].append("the authors of %d item(s) were set beside no name: casefile.json «beneficiary» is "
@@ -1729,6 +1759,49 @@ def _credit_lines(rep, anchors, bene, how):
                          "is the attorney's reading); %s" % (d["id"], d["exhibit"], LISTED_LINK))
 
 
+def _named_lines(rep, anc, anchors, bene, how):
+    """K439r2 (K439q2 D1): the «listed» lines of an anchor whose record prints the person's name with no work beside
+    it (a role: its letter, its appointment, its chart) - `_credit_lines`' matches in the anchor's own words (ledger
+    E-1648): silent when the name printed is casefile.json «beneficiary» whole and alone; a 🟡 line, never a verdict,
+    beside other names, by an initial only, in another script, not at all, or not banked."""
+    named, noun = rep["named"], anc["id"]
+    if not bene:
+        rep["searched"].append("the names printed in the records of %d %s(s) were set beside no name: casefile.json "
+                               "«beneficiary» is empty" % (len(anchors), noun))
+        return
+    rep["searched"].append("the names printed in the records of %d %s(s) for casefile.json «beneficiary» (%s; a name "
+                           "that is the person's whole and alone is silent - beside other names, by an initial only, "
+                           "in another script, not at all or not banked is named)" % (
+                               len(anchors), noun, ", ".join("«%s»" % b for b in bene)))
+    for d in anchors:
+        k, b, mine, theirs = how.get(d["id"]) or ("whole", "", (), ())
+        cr = d["values"].get("credit") or ""
+        if k == "list":
+            named.append("%s (%s): the name printed «%s» holds casefile.json «beneficiary» «%s» beside other names (a "
+                         "%s held with others, a team, a board) - whose %s the record names, and the person's part in "
+                         "it, is the attorney's reading: read the record in its slice" % (
+                             d["id"], d["exhibit"], cr, b, noun, noun))
+        elif k == "initial":
+            named.append("%s (%s): the name printed «%s» matches casefile.json «beneficiary» «%s» only by an initial - "
+                         "whether the name printed is the person's is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], cr, b, LISTED_LINK))
+        elif k == "script":
+            named.append("%s (%s): the name printed «%s» stands in another script (%s) than casefile.json «beneficiary» "
+                         "(%s: %s) - krokai compares no name across scripts; whether the name printed is the person's "
+                         "is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], cr, " / ".join(s.lower() for s in mine),
+                             " / ".join(s.lower() for s in theirs), ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "none":
+            named.append("%s (%s): the name printed «%s» does not name casefile.json «beneficiary» (%s) whole or by its "
+                         "initials - whether the %s its record names is the person's is the attorney's reading: read "
+                         "the name in its slice; %s" % (d["id"], d["exhibit"], cr,
+                                                        ", ".join("«%s»" % x for x in bene), noun, LISTED_LINK))
+        elif k == "empty":
+            named.append("%s (%s): no credit banked - the person's name as the %s's record prints it is not set beside "
+                         "casefile.json «beneficiary» (`--set \"credit=<as printed>\"`; a record that names the %s and "
+                         "no person is the attorney's reading); %s" % (d["id"], d["exhibit"], noun, noun, LISTED_LINK))
+
+
 SAME_SHOW_END = "one show or one work in two facts - a work may travel to two shows; one show counts once - read both"
 
 
@@ -1763,6 +1836,64 @@ def _same_show_lines(rep, anc, anchors):
                                                                   SAME_SHOW_END))
     rep["searched"].append("the venues and runs, and the works, of %d item(s) for one show or one work banked twice "
                            "(case and spaces aside - another spelling or language is not matched)" % len(anchors))
+
+
+# K439r2 (K439q2 D7): the company suffixes the same-role lead sets aside - at a name's end, ООО (and its spelled-out
+# form) at its start; a short list on purpose: «Example Robotics Inc.» and «Example Robotics» are one name to read,
+# never one organization krokai decides
+ORG_SUFFIXES = ("inc", "incorporated", "llc", "l l c", "ltd", "limited", "gmbh", "corp", "corporation", "ооо",
+                "общество с ограниченной ответственностью")
+
+
+def _org_fold(s):
+    """An organization's name for the same-role lead: `_fold`, punctuation as spaces, then one company suffix
+    (ORG_SUFFIXES) at its end - or ООО at its start - set aside while a word stays; another spelling or language is not
+    matched."""
+    t = re.sub(r"[\W_]+", " ", _fold(s)).strip()
+    prev = None
+    while prev != t:
+        prev = t
+        for suf in ORG_SUFFIXES:
+            if t.endswith(" " + suf):
+                t = t[:-len(suf) - 1].strip()
+            if t.startswith(suf + " "):
+                t = t[len(suf) + 1:].strip()
+    return t
+
+
+def _same_role_lines(rep, anc, anchors):
+    """K439r2 (K439q2 D7): one 🟡 lead per pair of anchors whose organization names fold to one (`_org_fold`) and whose
+    since..until overlap - an empty until still runs; an anchor with no start banked pairs on the name alone. One role
+    banked from two records or under two spellings, or two roles held at once: which it is stays the attorney's
+    reading, and the facts are never merged. Never a verdict and never the exit code."""
+    org = next((a["id"] for a in anc["attrs"] if a.get("noun") and a.get("type") == "text"), None)
+    st = next((a["id"] for a in anc["attrs"] if a.get("type") == "date"), None)
+    noun, rows = anc["id"], []
+    for d in anchors:
+        v = d["values"]
+        s = _one(v.get(st) or "") if st else None
+        u = (v.get("until") or "").strip()
+        e = _one(u) if u else None
+        run = (s[0], e[1] if e else None) if s else None
+        when = ("%s %s, %s" % (st, v[st], "until %s" % u if u else "no until")) if s else "no %s banked" % st
+        title = (v.get("title") or "").strip()
+        rows.append((d, _org_fold(v.get(org)) if org else "", run, ("«%s», %s" % (title, when)) if title else when))
+    for i, (a, ka, ra, wa) in enumerate(rows):
+        for b, kb, rb, wb in rows[i + 1:]:
+            if not ka or ka != kb:
+                continue
+            if ra and rb and not (ra[0] <= (rb[1] or datetime.date.max) and rb[0] <= (ra[1] or datetime.date.max)):
+                continue
+            na, nb = a["values"][org], b["values"][org]
+            what = ("the same organization «%s»" % na if _fold(na) == _fold(nb) else
+                    "«%s» and «%s» - one name, case, punctuation and a company suffix aside" % (na, nb))
+            dates = "dates that overlap" if ra and rb else "paired on the name alone"
+            rep["named"].append("%s (%s) and %s (%s): %s, %s (%s; %s) - one %s in two facts, or two %ss held at once: "
+                                "one %s counts once - read both" % (a["id"], a["exhibit"], b["id"], b["exhibit"], what,
+                                                                    dates, wa, wb, noun, noun, noun))
+    rep["searched"].append("the organizations and dates of %d %s(s) for one %s banked twice (an organization's name with "
+                           "case, punctuation and a company suffix - Inc., LLC, Ltd., GmbH, Corp., ООО - aside; another "
+                           "spelling or language is not matched)" % (len(anchors), noun, noun))
 
 
 def _web_of(anc, d):
@@ -1802,7 +1933,7 @@ def _leads(rep, anc, anchors, seen, maps):
                                  % (d["id"], d["exhibit"], d["values"]["author"], b, end))
     lst = (seen or {}).get("listed")
     if "listed" in chk and lst is not None:
-        _listed_lines(rep, anchors, lst)
+        _listed_lines(rep, anchors, lst, anc)
     t = (seen or {}).get("texts")
     if "same-text" in chk and t is not None:
         nr = t.get("not_read") or []
@@ -1822,6 +1953,8 @@ def _leads(rep, anc, anchors, seen, maps):
                          "reading - read both" % (both, how))
     if "same-show" in chk:
         _same_show_lines(rep, anc, anchors)
+    if "same-role" in chk:
+        _same_role_lines(rep, anc, anchors)
     if "captured" in chk:
         live = maps[2] if len(maps) > 2 else {}
         web = [d for d in anchors if _web_of(anc, d)]
@@ -1931,6 +2064,8 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
                          % (label, s["label"], len(its), anc["id"]))
             rep["questions"].append(_ask(s, its, anc))
             continue
+        if "same-unit" in s["checks"]:      # K439r2 (K439q2 D8): each anchor's unit beside the units its facts name
+            _same_unit_lines(named, s, label, its, cs, noun)
         figs = [c for c in cs if c["values"].get("measure") not in NO_FIGURE]
         own = [c for c in figs if not peer_of(c)]
         if peers:
@@ -1977,6 +2112,13 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
                                                          peer_of(c) else label, c["values"]["measure"],
                                                          " or ".join(fit), ", ".join("%s (%s)" % (
                                                              it["id"], it["values"]["medium"]) for it in off)))
+    if "same-unit" in s["checks"]:
+        units = sum(1 for g in info["groups"] if g["facts"] for i in g["anchors"]
+                    if (i["values"].get("unit") or "").strip())
+        if units:
+            rep["searched"].append("the units of %d %s(s) beside the units their %ss' facts in «%s» speak of (case and "
+                                   "spaces aside, one standing inside the other as whole words - another spelling or "
+                                   "language is not matched)" % (units, anc["id"], noun, s["label"]))
     import difflib
     names = {_fold(i["values"].get(b["id"])): i["values"].get(b["id"]) for i in anchors if i["values"].get(b["id"])}
     for k in sorted({_fold(c["values"].get(b["id"])) for c in facts} - set(names)):
@@ -1989,6 +2131,33 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
             named.append("«%s»: %s facts are banked under this name, and no %s names it - a misspelt name? the closest "
                          "%s name is «%s»" % (shown, s["id"], anc["id"], noun, names[near[0]]))
     rep["orphans"] += [o for o, _n in info["orphans"]]
+
+
+def _unit_in(u, v):
+    """K439r2: True when unit `u` and the unit `v` a fact speaks of are one - case and spaces aside, equal, or one
+    standing inside the other as whole words («Robotics Lab» in «the Example Robotics Lab»)."""
+    fu, fv = _fold(u), _fold(v)
+    if not fu or not fv:
+        return False
+    return fu == fv or any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(x), y) for x, y in ((fu, fv), (fv, fu)))
+
+
+def _same_unit_lines(named, s, label, its, cs, noun):
+    """K439r2 (K439q2 D8): a 🟡 line for each anchor whose unit (a division, a department, a laboratory, a committee)
+    no fact of this by-name companion speaks of - they speak of other units, or of none (the whole body). Whether the
+    standing banked is the unit's or the whole body's stays the attorney's reading; never a verdict on which counts."""
+    for it in its:
+        u = (it["values"].get("unit") or "").strip()
+        if not u or any(_unit_in(u, c["values"].get("unit")) for c in cs):
+            continue
+        spoke = ["«%s» (%s)" % (c["values"]["unit"].strip(), c["id"]) for c in cs
+                 if (c["values"].get("unit") or "").strip()]
+        bare = [c["id"] for c in cs if not (c["values"].get("unit") or "").strip()]
+        what = (["they speak of %s" % ", ".join(spoke)] if spoke else []) + (
+            ["%s %s no unit" % (", ".join(bare), "names" if len(bare) == 1 else "name")] if bare else [])
+        named.append("%s (%s): its unit «%s» - no fact in «%s» for %s speaks of it (%s): whether the standing banked is "
+                     "the unit's or the whole %s's is the attorney's reading" % (
+                         it["id"], it["exhibit"], u, s["label"], label, "; ".join(what), noun))
 
 
 def _described(named, label, its, cs, noun="body"):
