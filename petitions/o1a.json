@@ -1559,13 +1559,17 @@
      "checks": [
       "before-filing",
       "rests-on-letter",
-      "same-text"
+      "same-text",
+      "listed"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent captures each copy",
      "fact": "an article or other piece the person wrote or co-wrote, as the journal or other media printed or posted it - its kind (a journal article, a published conference presentation, a chapter, a preprint, a column) and where it stands (published, in press, retracted), sliced through its author list and any contribution note",
      "proof": [
-      "article-copy"
+      "scholarly-article-copy",
+      "article-translation",
+      "article-publisher-page",
+      "name-link"
      ],
      "decides": [
       [
@@ -1626,7 +1630,7 @@
      "gatherer": "the agent: the publication's own pages (krokai capture) or an archived copy for the year",
      "fact": "what the journal, proceedings, book, magazine, website or server states about itself - its aims and scope, whom it is written for, how it decides what to print and who publishes it, as printed, for the years its page describes",
      "proof": [
-      "judging-body"
+      "venue-profile"
      ],
      "decides": [
       [
@@ -1697,7 +1701,85 @@
      ],
      "question": "For {venue} (your pieces in it are dated {dates}): any figure of its readers or circulation you already know of - who measured it, by which measure, for which period. Do not look for more: we look for figures from sources other than the publication itself."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Totality of the evidence",
+      "address": "2 USCIS-PM M.4(C)(4)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 214.2(o)(3)(iii)(C)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's sentences on what a scholarly article is, in academic and in non-academic arenas - one entry for the sentences",
+     "the guide's sentence on the factors for this criterion - the intended audience, and the relative circulation, readership or viewership - an entry of its own",
+     "the guide's footnote on conference presentations that a conference peer reviews and publishes in a professional journal (proceedings) - an entry of its own",
+     "the guide's sentences on the beneficiary as a listed author, not necessarily the sole or first one, on citations, and on a publication's reputation in the field - one entry for the three"
+    ],
+    "review": [
+     [
+      "Not an article in a publication",
+      "Is each piece an article that appeared in a publication - not a talk or its slides, a poster, a course paper, or a thesis posted to a repository - and where a presentation is offered, does the section say why it is offered as comparable evidence, and what does 8 C.F.R. § 214.2(o)(3)(iii)(C) say in your copy?"
+     ],
+     [
+      "Out after filing",
+      "Had each article appeared in its publication by the day the petition was received - not in press, submitted or under review then - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "Front matter only",
+      "Does the record hold each article's own text - every page, not only its cover, its title page, its abstract or an acknowledgement that names the person?"
+     ],
+     [
+      "A translation of part",
+      "Is every article not in English filed with a translation of all of it and the translator's certificate - not of its abstract or of the passage the section relies on - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ],
+     [
+      "Where it appeared",
+      "Does the record show each article in that publication - its own pages with the volume and issue, or the publisher's page for it - or only a database's or a search engine's record of it?"
+     ],
+     [
+      "A general outlet called professional",
+      "Is a piece in a magazine, a newspaper or a general website argued as in a professional publication - is it written for learned persons in the field, with its references, and where the outlet's readers are general, does the section give its circulation or readership beside other media in the field, from a source other than the outlet?"
+     ],
+     [
+      "Outside the field",
+      "Is each article in the field the petition names - by its own subject, not only by its venue's - or in a neighbouring one the section folds in?"
+     ],
+     [
+      "The name printed otherwise",
+      "Does every article print the person's name as the petition gives it - and where it prints initials, another script or an earlier name, does the record hold a document that ties that name to the person?"
+     ],
+     [
+      "Citations or a journal's figures as authorship",
+      "Does the section argue citations, an impact factor or a journal's rank as this criterion's proof - what does the guide say of citations and of a publication's reputation for this criterion in your copy - and is one paper's citation count given as its journal's impact factor?"
+     ],
+     [
+      "A slice that stops before its condition",
+      "Does a banked slice end before a sentence that limits it - a volume's note on how its papers were chosen (from abstracts, by invitation), or a correction or retraction printed beside the article?"
+     ],
+     [
+      "A correction or a retraction",
+      "Is any article corrected, retracted, withdrawn or under an expression of concern - has the publisher's notice, its date and its words, been read, and is each publisher's page captured again before filing?"
+     ],
+     [
+      "The same work twice",
+      "Is one work counted twice - a preprint and its published version, a reprint, a conference paper and its journal version?"
+     ],
+     [
+      "This criterion for another",
+      "Is an article's publication offered as showing original contributions too - and what does the contributions criterion ask in your copy that this one does not?"
+     ],
+     [
+      "The regulation's words for the outlet",
+      "Where the section argues a trade publication, does it cite the regulation's own words for the outlet (8 C.F.R. § 214.2(o)(3)(iii)(B)(6)) or only the guide's - and which words does each source use in your copy?"
+     ]
+    ],
+    "stop": "stop when every article argued is banked with its kind, its status and its author as printed, every publication is described by its own pages for the articles' years - and, where its readers are general, has figures from a source other than the outlet - and every reading line `petition status` prints has been read; a gap goes to the attorney, never written around."
+   }
   },
   {
    "id": "critical-role",

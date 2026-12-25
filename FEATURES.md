@@ -1569,6 +1569,24 @@ is not asked for a venue whose every article holds one of the kinds its data lis
 chapter, book, preprint, abstract, talk, thesis, report) - `petition status` prints «not asked: F-002's kind is «preprint»», the map
 leaves it out of the empty slots, and a fact banked there is read as any other.
 
+**Scholarly articles: the person among the authors, (vi)'s documents, the protocol (K439m2).** The anchor's check
+`listed` sets each banked author beside casefile.json «beneficiary» with the letters register's name match (every word
+whole or as its initial, each spelling of a list tried): a whole match is silent; a word matched only as its initial,
+another script (krokai transliterates nothing), no word of the name or no author banked is a 🟡 line naming the request
+list's name-link record (M.4: a listed author, not necessarily the sole or first). The intake kit's revision 16 gives
+(vi) its own documents - every page of the article (AAO NOV172026_01B2203: cover pages and an acknowledgement only), a
+translation of the whole article (8 C.F.R. § 103.2(b)(3); AAO MAR252026_03B2203: the abstract alone translated), the
+publisher's page for the article (where it appeared - never a database printout alone - and any correction, expression
+of concern, retraction or withdrawal notice), a name-link record, and the publication's own pages for its description.
+`krokai requests` names, for a list made at an older revision, the documents the kit added to its lines since. The
+criterion's research protocol (`agents --petition eb1a|o1a --criterion scholarly-articles`) reads step two (EB-1A) or
+the totality (O-1A) and comparable evidence, banks the criterion's words, the guide's definition, its factor sentence,
+the proceedings footnote and (EB-1A) publication alone at step one or (O-1A) the listed-author sentences, and reviews
+the mistakes the AAO decisions on disk show: talks, posters and theses as articles, pieces out after filing, front
+matter only, part translations, venue proof from a database, a general outlet called professional, the field, the name
+printed otherwise, citations or a journal's figures as authorship, a slice that stops before its condition, a
+retraction, the same work twice and this criterion offered for another.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

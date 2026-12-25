@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and O-1A scholarly articles, part 2: the person among the authors, the documents, the research protocol.**
+  `petition status scholarly-articles` sets each article's banked author beside casefile.json «beneficiary» (check
+  `listed`, the other way round from published material's byline): silent on a whole match, a 🟡 line when a word
+  matches only as its initial («A. Sample»), the name stands in another script, no word of it stands there or no author
+  is banked - each naming a name-link record. The intake kit's revision 16 adds (vi)'s own documents: every page of the
+  article, a translation of the whole article, the publisher's page for it (where it appeared, and any notice of a
+  correction, an expression of concern, a retraction or a withdrawal), a name-link record, and the publication's own
+  pages, which replace judging's document on the venue's description. `krokai requests` tells a list made before a kit
+  revision which documents the kit added to its lines since (🟡, never the exit code). `agents --petition eb1a|o1a
+  --criterion scholarly-articles` prints the criterion's own reads, passages to bank, mistakes (thirteen for EB-1A,
+  fourteen for O-1A) and stop rule in each guide's words.
 - **EB-1A and O-1A scholarly articles: the piece's kind and where it stands, and the publication's own description.**
   The anchor `scholarly-articles/article` takes `kind` (research, review, proceedings, chapter, book, column,
   commentary, blog-post, preprint, abstract, talk, thesis, report, other) and `status` (published, in-press,

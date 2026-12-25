@@ -1010,13 +1010,15 @@ def _slot_seen(cfg, cat, crit_id, bank):
     """K439g2 (K439f D6 a-b): what the slot report sets beside its anchors that this layer reads for it - casefile.json
     «beneficiary» matched against each banked byline (`letter_register`'s name match: every word whole or as its
     initial, «A. Sample» for «Alex Sample»), and the anchors' exhibit texts compared for long shared runs
-    (`letters.text_pairs`, K268b's detector). None when the criterion's anchor names neither check («byline»,
-    «same-text» in its slot data). A view's lines: a reader's failure is named in them, never a stop (E-1645)."""
+    (`letters.text_pairs`, K268b's detector). None when the criterion's anchor names none of its checks («byline»,
+    «same-text», «listed» in its slot data). A view's lines: a reader's failure is named in them, never a stop (E-1645).
+    K439m2 (K439l2 D8): «listed» - the same name match the other way round: how casefile.json «beneficiary» stands in
+    each banked author (`_listed_how`)."""
     from . import slots as S
     sl = S.slots_of(cat, crit_id)
     anc = S.anchor_of(sl) if sl else None
     chk = set((anc or {}).get("checks") or ())
-    if not anc or not chk & {"byline", "same-text"}:
+    if not anc or not chk & {"byline", "same-text", "listed"}:
         return None
     from . import letter_register as LR
     mine = [(f, e) for f, e in sorted((bank or {}).items()) if (crit_id, anc["id"]) in S.placements(e, cat)]
@@ -1030,6 +1032,10 @@ def _slot_seen(cfg, cat, crit_id, bank):
                 if LR._name_hit(LR._name_words(b), LR._tokens(au)):
                     seen["bylines"][f] = b
                     break
+    if "listed" in chk:
+        from .facts_import import beneficiary_names
+        bene = beneficiary_names(cfg)
+        seen["listed"] = {"bene": bene, "how": {f: _listed_how(bene, (e.get("author") or "").strip()) for f, e in mine}}
     if "same-text" in chk:
         items = []
         for _f, e in mine:
@@ -1043,6 +1049,39 @@ def _slot_seen(cfg, cat, crit_id, bank):
         except Exception as exc:                                       # noqa: BLE001 - a view's lead, named in its line
             seen["texts"] = {"pairs": [], "read": 0, "not_read": [], "error": type(exc).__name__}
     return seen
+
+
+def _listed_how(bene, author):
+    """K439m2 (K439l2 D8): how casefile.json «beneficiary» stands in one banked author - («whole» | «initial» |
+    «script» | «none» | «empty», the spelling it was set beside, the author's scripts, the spellings' scripts). The name
+    match is `letter_register`'s (every word whole or as its initial), never a new one; «whole» when every word of one
+    spelling stands whole inside the match, «initial» when a word stands only as its initial («A. Sample» for «Alex
+    Sample»); with no match, «script» when the author's letters are of another script than every spelling's
+    (`card.scripts` - krokai transliterates nothing), else «none»."""
+    from . import letter_register as LR
+    from .card import scripts
+    if not author:
+        return ("empty", "", (), ())
+    toks = LR._tokens(author)
+    got = None
+    for b in bene:
+        words = LR._name_words(b)
+        hit = LR._name_hit(words, toks)
+        if not hit:
+            continue
+        inside = {t for t, s, e in toks if s >= hit[0] and e <= hit[1]}
+        if all(w in inside for w in words):
+            return ("whole", b, (), ())
+        got = got or ("initial", b, (), ())
+    if got:
+        return got
+    mine = scripts(author)
+    theirs = set()
+    for b in bene:
+        theirs |= scripts(b)
+    if mine and theirs and not mine & theirs:
+        return ("script", bene[0] if bene else "", tuple(sorted(mine)), tuple(sorted(theirs)))
+    return ("none", bene[0] if bene else "", (), ())
 
 
 def _letter_notes(cfg, reps):

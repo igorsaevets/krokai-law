@@ -577,7 +577,13 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # K439k3 (K439k2 D3): a count bound by fact with nothing set beside it - F.2(B)(1) [130] «highly cited
           # relative to others' work in that field», M.4 [121] «relative to other works in that field». Measured on
           # sample 08 at 1eba390: A-4's 212 citations, set beside no field's figure, read no line about it
-          "compared")
+          "compared",
+          # K439m2 (K439l2 D8): an anchor's author beside casefile.json «beneficiary» - the other way round from «byline»:
+          # silent on a whole match, a 🟡 line when a word matches only as its initial, the name stands in another
+          # script, no word of it stands there or no author is banked (M.4: «the beneficiary must be a listed author»).
+          # Measured on a copy of sample 08 at cc354ee: A-5's «A. Sample» among fourteen authors, A-6's «А. Сэмпл» and a
+          # co-author banked as the author all read with no line
+          "listed")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 FULL = "a full English language translation"   # K439g2: 8 C.F.R. § 103.2(b)(3)'s words (`translations.RULE` holds them)
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
@@ -1090,6 +1096,8 @@ def _slot_problems(s, n, anc):
                    "published-media) - a companion keyed by name")
     if "byline" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("author") or {}).get("type") == "text"):
         out.append("check byline sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
+    if "listed" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("author") or {}).get("type") == "text"):
+        out.append("check listed sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
     if "same-text" in n["checks"] and n["kind"] != "anchor":
         out.append("check same-text compares the texts of an anchor's exhibits")
     if "captured" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("medium") or {}).get("vocab") ==
@@ -1362,6 +1370,48 @@ def _capture_of(sha, live, hops=4):
     return None
 
 
+LISTED_LINK = ("a name-link record ties a printed name to the person (the request list names it: `krokai requests "
+               "make`)")
+
+
+def _listed_lines(rep, anchors, lst):
+    """K439m2 (K439l2 D8): the «listed» lines - each anchor's banked author beside casefile.json «beneficiary»
+    (`criteria._listed_how` matched them). Silent on a whole match; a 🟡 line, never a verdict, for a word matched only
+    as its initial, another script, no word of the name, or no author banked - each naming the request list's name-link
+    record. What was searched goes to rep["searched"]."""
+    named, bene, how = rep["named"], lst.get("bene") or [], lst.get("how") or {}
+    if not anchors:
+        return
+    if not bene:
+        rep["searched"].append("the authors of %d item(s) were set beside no name: casefile.json «beneficiary» is "
+                               "empty" % len(anchors))
+        return
+    rep["searched"].append("the authors of %d item(s) for casefile.json «beneficiary» (%s; a whole match is silent - a "
+                           "word matched only as its initial, another script, no word of the name or no author banked "
+                           "is named)" % (len(anchors), ", ".join("«%s»" % b for b in bene)))
+    for d in anchors:
+        k, b, mine, theirs = how.get(d["id"]) or ("whole", "", (), ())
+        au = d["values"].get("author") or ""
+        if k == "initial":
+            named.append("%s (%s): its author «%s» matches casefile.json «beneficiary» «%s» only by an initial - whether "
+                         "the name printed is the person's is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], au, b, LISTED_LINK))
+        elif k == "script":
+            named.append("%s (%s): its author «%s» stands in another script (%s) than casefile.json «beneficiary» (%s: "
+                         "%s) - krokai compares no name across scripts; whether the name printed is the person's is "
+                         "the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], au, " / ".join(s.lower() for s in mine),
+                             " / ".join(s.lower() for s in theirs), ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "none":
+            named.append("%s (%s): its author «%s» holds no word of casefile.json «beneficiary» (%s) - whether the "
+                         "person is among the article's authors is the attorney's reading: read the author list in its "
+                         "slice; %s" % (d["id"], d["exhibit"], au, ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "empty":
+            named.append("%s (%s): no author banked - the name printed among its authors is not set beside "
+                         "casefile.json «beneficiary» (`--set \"author=<as printed>\"`); %s" % (
+                             d["id"], d["exhibit"], LISTED_LINK))
+
+
 def _leads(rep, anc, anchors, seen, maps):
     """K439g2 (K439f D6 a-c): leads beside the items - the byline as the beneficiary, one text in two exhibits, a web
     item's capture record. The caller reads casefile.json «beneficiary», matches the bylines and compares the texts
@@ -1390,6 +1440,9 @@ def _leads(rep, anc, anchors, seen, maps):
                     named.append("%s (%s): its byline «%s» names the beneficiary («%s», casefile.json «beneficiary») "
                                  "- whether a piece by the person counts here is the attorney's reading - %s"
                                  % (d["id"], d["exhibit"], d["values"]["author"], b, end))
+    lst = (seen or {}).get("listed")
+    if "listed" in chk and lst is not None:
+        _listed_lines(rep, anchors, lst)
     t = (seen or {}).get("texts")
     if "same-text" in chk and t is not None:
         nr = t.get("not_read") or []

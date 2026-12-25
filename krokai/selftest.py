@@ -43770,12 +43770,27 @@ def suite_k439e_membership(tmp):
                                                                         "intake kit revision 10"))
     q2, r2 = kro(m0, "questionnaire"), kro(m0, "requests")
 
-    def mem(out):
-        return [ln for ln in out.splitlines() if "membership" in ln]
+    def mem(out, later=False):
+        # K439m2 changed this on purpose: a list of an older revision now names, in a 🟡 block of its own, the documents
+        # the kit added to its lines since (never «missing», never the exit code) - that block is read apart
+        keep, block, inside = [], [], False
+        for ln in out.splitlines():
+            if ln.startswith("🟡 documents krokai's kit added to a line"):
+                inside = True
+                continue
+            if inside and ln.startswith("   "):
+                block.append(ln)
+                continue
+            inside = False
+            keep.append(ln)
+        return [ln for ln in (block if later else keep) if "membership" in ln]
     ok("k439e older files: a questionnaire and a request list of kit revision 10 read with the same exit codes and the "
-       "same membership lines as current ones - no new document read as missing",
+       "same membership lines as current ones - no new document read as missing (the documents added since are named "
+       "apart, K439m2)",
        q1[0] == q2[0] and r1[0] == r2[0] and "revision 10" in q2[1] and "revision 10" in r2[1]
-       and mem(q1[1]) == mem(q2[1]) and mem(r1[1]) == mem(r2[1]), (q1[0], q2[0], r1[0], r2[0], mem(r2[1])[:4]))
+       and mem(q1[1]) == mem(q2[1]) and mem(r1[1]) == mem(r2[1]) and not mem(r1[1], True)
+       and any("The nomination or application filed for that level" in x for x in mem(r2[1], True)),
+       (q1[0], q2[0], r1[0], r2[0], mem(r2[1])[:4], mem(r2[1], True)[:2]))
 
     soc = "Sample Society of Bridge Engineers"
     m1 = matter("parts", {
@@ -45633,14 +45648,15 @@ def suite_k439k3_contribution_count(tmp):
         rq = os.path.join(m, "client", "REQUESTS.md")
         rc5, _o5 = kro(m, "requests", "make", "--category", "eb1a")
         text = io.open(rq, encoding="utf-8").read() if os.path.isfile(rq) else ""
-        return (kit.get("revision") == 15 and cc.get("criterion") is True and cc.get("since") == 15
+        return (kit.get("revision") >= 15 and cc.get("criterion") is True and cc.get("since") == 15   # K439m2: >= on purpose
                 and order.index("contribution-count") == order.index("significance-record") + 1
                 and "self-citations of all its authors are left out" in cc.get("form", "")
                 and "самоцитирования всех её авторов" in (ru["documents"].get("contribution-count") or {}).get("form", "")
                 and "citation records" not in docs["significance-record"]["label"] and "K439k3" in ru.get("note", "")
                 and any(x.startswith("for each contribution: %s - " % cc.get("label")) for x in line)
                 and not [x for x in line if k411.search(x)]
-                and rc5 == 0 and cc.get("label", "?") in text and "intake kit revision 15 · category eb1a" in text,
+                and rc5 == 0 and cc.get("label", "?") in text
+                and "intake kit revision %s · category eb1a" % kit.get("revision") in text,   # K439m2: on purpose
                 (kit.get("revision"), cc, line[-2:], rc5))
     chk("k439k3 kit: revision 15 - contribution-count, a criterion document added at 15 after the record of use, its "
         "form asks whose self-citations are left out and the field's figure for those years; its words in Russian; "
@@ -45702,7 +45718,8 @@ def suite_k439m_articles(tmp):
                  and [shape(s) for s in se] == [shape(s) for s in so]
                  and [a["id"] for a in by["article"]["attrs"]] == ["venue", "title", "date", "author", "kind",
                                                                    "status", "language"]
-                 and by["article"]["checks"] == ["before-filing", "rests-on-letter", "same-text"]
+                 # K439m2 changed this on purpose: «listed» (K439l2 D8) joined the anchor's checks
+                 and by["article"]["checks"] == ["before-filing", "rests-on-letter", "same-text", "listed"]
                  and [a["id"] for a in by["profile"]["attrs"]] == ["kind", "publisher", "ties", "serves", "review",
                                                                    "period", "language"]
                  and by["profile"]["per"] == "venue" and by["profile"]["checks"] == ["covers"]
@@ -45936,6 +45953,250 @@ def suite_k439m_articles(tmp):
                                                           "exactly as printed", "in press", "retracted",
                                                           "every page"))
                  and "professional journal or other media" in so[0]["question"], qi.get("crit-%s-article" % cid)))
+
+
+def suite_k439m2_articles(tmp):
+    """K439m2 (2026-12-25, design K439l2 D8-D10): authorship of scholarly articles, part 2 - the check «listed» (the
+    anchor's author beside casefile.json «beneficiary», the other way round from published material's byline: silent on
+    a whole match, a 🟡 line for a word matched only as its initial, another script, no word of the name or no author
+    banked, each naming the request list's name-link record); the intake kit's revision 16 for (vi) (every page of the
+    article, a full translation, the publisher's page, a name-link record, the publication's own pages - replacing part
+    1's interim judging-body); an older request list told the documents added to its lines since; the criterion's own
+    research protocol in each guide's words. Measured on a copy of sample 08 at cc354ee: A-5's «A. Sample» among
+    fourteen authors, A-6's «А. Сэмпл» and a co-author banked as the author read with no line, the request list named
+    judging's document for the venue, and `agents` printed only the generic steps. No line is a verdict or an exit
+    code."""
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import criteria as CR
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import questionnaire as Q
+    from krokai import request_list as RL
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cid = "scholarly-articles"
+    ART = ["scholarly-article-copy", "article-translation", "article-publisher-page", "name-link"]
+    NEW = ART + ["venue-profile"]
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def chk(name, fn):                    # each pin red on its own (E-1153): a raise reds its pin, never the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def _data():
+        eb, o1 = P.load("eb1a"), P.load("o1a")
+        pk = load_packs(["us-federal", "us-immigration"])
+        se, so = ({s["id"]: s for s in S.slots_of(c, cid)} for c in (eb, o1))
+        pe = S.anchor_of(S.slots_of(eb, "published-material"))
+        shapes = [[(s["id"], s.get("checks"), s.get("proof")) for s in S.slots_of(c, cid)] for c in (eb, o1)]
+        return (all(x["article"]["checks"][-1] == "listed" and x["article"]["proof"] == ART
+                    and x["profile"]["proof"] == ["venue-profile"] and x["audience"]["proof"] == ["audience-record"]
+                    for x in (se, so))
+                and shapes[0] == shapes[1] and "byline" in pe["checks"] and "listed" not in pe["checks"]
+                and not P.problems(eb, pk) and not P.problems(o1, pk)
+                and not any(S.data_problems(P.load(c)) for c in P.available()), (shapes[0], pe["checks"]))
+    chk("k439m2 data: EB-1A's and O-1A's article takes «listed» and the kit's four (vi) documents, the publication's own "
+        "pages describe the venue (no judging-body), one shape in both; published material keeps its byline, without "
+        "«listed»; every category passes its own checks with the packs", _data)
+
+    def _validator():
+        eb = P.load("eb1a")
+        c = next(x for x in eb["criteria"] if x["id"] == cid)
+        pro = next(s for s in c["slots"] if s["id"] == "profile")
+        pro["checks"] = list(pro["checks"]) + ["listed"]
+        art = next(s for s in c["slots"] if s["id"] == "article")
+        art["attrs"] = [a for a in art["attrs"] if a["id"] != "author"]
+        art["checks"] = list(dict.fromkeys(list(art["checks"]) + ["listed"]))   # the validator's pin, not the data's
+        probs = S.data_problems(eb)
+        hit = [p for p in probs if "check listed sets an anchor's author" in p]
+        return len(hit) == 2, probs[:4]
+    chk("k439m2 validator: «listed» on a companion, or on an anchor with no text author, is refused by the data's own "
+        "check", _validator)
+
+    files = {
+        "A-1 Article.md": "Journal of Sample Engineering, Vol. 12 (2018)\n\nA Sample Method for Damping Lattice Spans\n\n"
+                          "Alex Sample and Jordan Placeholder\n\npublished June 15, 2018.\n",
+        "A-2 Benchmark.md": "Sample Review of Structural Dynamics, Vol. 7 (2020)\n\nA Benchmark of Damping Methods\n\n"
+                            "P. Example, Q. Example, A. Sample, V. Example\n\nPublished October 1, 2020.\n",
+        "A-3 Russian.md": "Вестник примерной инженерии, 2019, № 4\n\nМетод демпфирования\n\nА. Сэмпл\n\n"
+                          "Опубликовано 25 декабря 2019 г.\n"}
+    AR = "%s/article" % cid
+    adds = [("A-1", "Journal of Sample Engineering", "published June 15, 2018.",
+             ["venue=Journal of Sample Engineering", "date=2018-06-15", "author=Alex Sample", "kind=research",
+              "status=published"]),                                                                    # F-001 whole
+            ("A-2", "Sample Review of Structural Dynamics", "Published October 1, 2020.",
+             ["venue=Sample Review of Structural Dynamics", "date=2020-10-01", "author=A. Sample", "kind=research",
+              "status=published"]),                                                                    # F-002 initial
+            ("A-3", "Вестник примерной инженерии", "Опубликовано 25 декабря 2019 г.",
+             ["venue=Вестник примерной инженерии", "date=2019-12-25", "author=А. Сэмпл", "language=ru",
+              "kind=research", "status=published"]),                                                   # F-003 script
+            ("A-1", "Journal of Sample Engineering", "published June 15, 2018.",
+             ["venue=Journal of Sample Engineering", "date=2018-06-15", "author=Jordan Placeholder", "kind=research",
+              "status=published"]),                                                                    # F-004 none
+            ("A-1", "Journal of Sample Engineering", "published June 15, 2018.",
+             ["venue=Journal of Sample Engineering", "date=2018-06-15", "kind=research",
+              "status=published"])]                                                                    # F-005 empty
+
+    def matter(name, bene):
+        root = os.path.join(tmp, "k439m2", name)
+        os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+        os.makedirs(os.path.join(root, "case"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                       "filed": {"date": "2024-03-01", "kind": "received"}}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": bene}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", "eb1a")
+        for n, (ex, a, b, sets) in enumerate(adds, 1):
+            args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", AR]
+            for s in sets:
+                args += ["--set", s]
+            kro(root, *(args + ["--apply"]))
+        return root
+
+    def named(out):
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    m1, m2 = matter("m1", "Alex Sample"), matter("m2", "")
+    r1, o1 = kro(m1, "petition", "status", cid)
+    r2, o2 = kro(m2, "petition", "status", cid)
+
+    def _lines():                         # built inside its pin: a line gone reds this pin, never the suite (E-1153)
+        n = named(o1)
+        want = ["F-002 (A-2): its author «A. Sample» matches casefile.json «beneficiary» «Alex Sample» only by an "
+                "initial - whether the name printed is the person's is the attorney's reading; " + S.LISTED_LINK,
+                "F-003 (A-3): its author «А. Сэмпл» stands in another script (cyrillic) than casefile.json «beneficiary» "
+                "(latin: «Alex Sample») - krokai compares no name across scripts; whether the name printed is the "
+                "person's is the attorney's reading; " + S.LISTED_LINK,
+                "F-004 (A-1): its author «Jordan Placeholder» holds no word of casefile.json «beneficiary» («Alex "
+                "Sample») - whether the person is among the article's authors is the attorney's reading: read the "
+                "author list in its slice; " + S.LISTED_LINK,
+                "F-005 (A-1): no author banked - the name printed among its authors is not set beside casefile.json "
+                "«beneficiary» (`--set \"author=<as printed>\"`); " + S.LISTED_LINK]
+        return (all(w in n for w in want) and not [x for x in n if x.startswith("F-001") and "author" in x]
+                and "the authors of 5 item(s) for casefile.json «beneficiary» («Alex Sample»" in o1,
+                [x for x in n if "beneficiary" in x])
+    chk("k439m2 lines: an initial only, another script, no word of the name and no author banked are each named with "
+        "the name-link record; the whole match is silent", _lines)
+
+    def _noname():
+        n = named(o2)
+        return ("the authors of 5 item(s) were set beside no name: casefile.json «beneficiary» is empty" in o2
+                and not [x for x in n if S.LISTED_LINK in x] and r1 == r2, (r1, r2, [x for x in n if "author" in x]))
+    chk("k439m2 no name: with casefile.json «beneficiary» empty the authors are set beside no name, said once; the "
+        "lines never move the exit code", _noname)
+
+    def _spellings():
+        h = CR._listed_how
+        got = [h(["Alex Sample", "Алекс Сэмпл"], "А. Сэмпл")[0], h(["Alex Sample"], "Alex Sample")[0],
+               h(["Alex Sample"], "Sample, Alex")[0], h(["Alex Sample"], "Sample A")[0],
+               h(["Alex Sample"], "Alexandra Samples")[0], h(["Alex Sample"], "")[0], h(["Alex Sample"], "А. Сэмпл")[0],
+               h(["Alex Sample"], "P. Example, Q. Example, A. Sample, V. Example")[0]]
+        return got == ["initial", "whole", "whole", "initial", "none", "empty", "script", "initial"], got
+    chk("k439m2 spellings: each spelling in casefile.json «beneficiary» is tried - a Cyrillic spelling reads «А. Сэмпл» "
+        "by its initial; a reversed whole name is silent; a longer word is no match", _spellings)
+
+    def _words():
+        lines = [x for x in named(o1) if S.LISTED_LINK in x]
+        return ("krokai requests make" in S.LISTED_LINK and not [x for x in lines if banned.search(x)]
+                and not [x for x in lines if S._STOP_RX.search(x.lower())], lines)
+    chk("k439m2 words: the «listed» lines name the attorney's reading and the request list, and characterize nothing",
+        _words)
+
+    rc, _ro = kro(m1, "requests", "make", "--category", "eb1a")
+    qc, _qo = kro(m1, "questionnaire", "make", "--category", "eb1a")
+    rq = os.path.join(m1, "client", "REQUESTS.md")
+    rtext = io.open(rq, encoding="utf-8").read() if os.path.isfile(rq) else ""
+
+    def _kit():
+        kit = Q.load_kit()
+        docs, order = {d["id"]: d for d in kit["documents"]}, [d["id"] for d in kit["documents"]]
+        ru = kit["client_text"]["ru"]
+        i = order.index("contribution-count")
+        o1a = P.load("o1a")
+        so = S.slots_of(o1a, cid)
+        line = RL._named_docs(kit, S.anchor_of(so), so)
+        blk = rtext.split("### crit-scholarly-articles-article", 1)[-1].split("\n### ", 1)[0]
+        return (kit["revision"] >= 16 and order[i + 1:i + 6] == NEW
+                and all(docs[d].get("criterion") is True and docs[d].get("since") == 16 for d in NEW)
+                and all((ru["documents"].get(d) or {}).get("label") and ru["documents"][d].get("form") for d in NEW)
+                and "K439m2" in ru.get("note", "") and rc == 0
+                and all(("- %s - " % docs[d]["label"]) in blk for d in ART)
+                and ("- for each publication: %s - " % docs["venue-profile"]["label"]) in blk
+                and docs["judging-body"]["label"] not in blk
+                and any(x.startswith("for each publication: %s - " % docs["venue-profile"]["label"]) for x in line)
+                and not [x for x in line if banned.search(x)], (order[i + 1:i + 6], rc, blk[:300]))
+    chk("k439m2 kit: revision 16 - five (vi) documents since 16 after contribution-count, each in Russian; the request "
+        "list names the article's four and, for each publication, its own pages - never judging's document", _kit)
+
+    def _older():
+        kit = Q.load_kit()
+        old = os.path.join(tmp, "k439m2", "m1", "client", "REQUESTS-old.md")
+        with io.open(old, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(rtext.replace("intake kit revision %s ·" % kit["revision"], "intake kit revision 15 ·", 1))
+        ca, oa = kro(m1, "requests")
+        cb, ob = kro(m1, "requests", "--file", old)
+        labels = "; ".join(d["label"] for d in kit["documents"] if d["id"] in NEW)
+        head = "🟡 documents krokai's kit added to a line after this file was made (intake kit revision 15)"
+        return (head in ob and ("crit-scholarly-articles-article: " in ob) and labels.split("; ")[0] in ob
+                and all(d["label"] in ob.split(head, 1)[-1] for d in kit["documents"] if d["id"] in NEW)
+                and head.split(" (")[0] not in oa and ca == cb, (ca, cb, ob[:600]))
+    chk("k439m2 older list: a list made at revision 15 is told each document the kit added to its lines since, never "
+        "the exit code; today's list is not", _older)
+
+    def _protocol():
+        eb, o1a = P.load("eb1a"), P.load("o1a")
+        p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", cid], cwd=repo,
+                    env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        te, to = p.stdout or "", "\n".join(PR.protocol_text(o1a, cid)) + "\n"
+        ne = [r[0] for r in next(c for c in eb["criteria"] if c["id"] == cid)["protocol"]["review"]]
+        no = [r[0] for r in next(c for c in o1a["criteria"] if c["id"] == cid)["protocol"]["review"]]
+
+        def names(t):
+            part = t.split("This criterion's own (krokai's category data):", 1)[-1].split("Every criterion's:", 1)[0]
+            return [ln.strip()[2:].split(":", 1)[0] for ln in part.splitlines() if ln.strip().startswith("- ")]
+        return (p.returncode == 0 and names(te) == ne and names(to) == no and len(ne) == 13 and len(no) == 14
+                and no[-1] == "The regulation's words for the outlet" and no[-1] not in ne
+                and "The name printed otherwise" in ne and "Out after filing" in ne
+                and "Its research reads also: 6 USCIS-PM F.2(B)(2) (Step two: final merits); 8 C.F.R. § 204.5(h)(4) "
+                    "(Comparable evidence)." in te
+                and "the guide's footnote on conference presentations" in te and "listed author" not in te
+                and "listed author" in to and "it holds no row for some months" in te and "aao find" not in to
+                and "For this criterion also: stop when every article argued" in te and "6 USCIS-PM F.2(B)(2)" in
+                te.split("Citations or a journal's figures as authorship:", 1)[-1].split("\n", 1)[0],
+                (names(te), names(to)))
+    chk("k439m2 protocol: `agents` prints the criterion's own reads, passages to bank, thirteen mistakes for EB-1A and "
+        "fourteen for O-1A in each guide's words, its stop, and EB-1A's AAO-index months line", _protocol)
+
+    def _questionnaire():
+        qp = os.path.join(m1, "client", "QUESTIONNAIRE.md")
+        qt = io.open(qp, encoding="utf-8").read() if os.path.isfile(qp) else ""
+        kit = Q.load_kit()
+        docs = {d["id"]: d["label"] for d in kit["documents"]}
+        shown = [ln for ln in qt.splitlines() if ("shown by: %s" % docs["scholarly-article-copy"]) in ln]
+        return (qc == 0 and len(shown) == 1 and all(docs[d] in shown[0] for d in ART), shown)
+    chk("k439m2 questionnaire: the article's question is shown by the four (vi) documents of revision 16",
+        _questionnaire)
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -46818,6 +47079,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439k_contributions(tmp)
         suite_k439k3_contribution_count(tmp)
         suite_k439m_articles(tmp)
+        suite_k439m2_articles(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

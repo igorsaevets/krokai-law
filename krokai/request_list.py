@@ -699,6 +699,19 @@ def report(cfg, parsed, kit, cat):
     later_blocks = [ln["id"] for ln in absent if isinstance(ln.get("since"), int) and isinstance(rev, int)
                     and rev < ln["since"]]
     missing_blocks = [ln["id"] for ln in absent if ln["id"] not in later_blocks]
+    # 🔴 K439m2 (K439l2 D9): a criterion line names the kit's documents from its slots' «proof»; a document the kit added
+    # to a line after this file was made stood nowhere in it - the line's id is the same, so no block was missing:
+    # measured on sample 08's copy, a revision-15 list kept the scholarly articles' venue described through judging's
+    # document and named no publisher's page. 🟡, never the exit code; a file naming no revision is not read for it
+    kd = {d.get("id"): d for d in kit.get("documents") or () if isinstance(d, dict)}
+    later_docs = []
+    for ln in lines:
+        if ln["kind"] != "criterion" or ln["id"] not in ans or not isinstance(rev, int):
+            continue
+        new = [kd[d]["label"] for d in ln.get("doc_ids") or ()
+               if d in kd and isinstance(kd[d].get("since"), int) and rev < kd[d]["since"]]
+        if new:
+            later_docs.append((ln["id"], new))
     events, bad = E.read(root)
     live, deleted, fold_bad = E.fold(events or [], root)
     record_problems = ["line %d: %s" % (n, why) for n, why in sorted(bad + fold_bad)]
@@ -886,7 +899,7 @@ def report(cfg, parsed, kit, cat):
     counts = {s: sum(1 for it in items if it["state"] == s) for s in
               ("missing", "linked", "incomplete", "unconfirmed", "defect", "received") + WORDS}
     return {"category": cat["id"], "lines": items, "defects": sorted(set(defects)), "missing_blocks": missing_blocks,
-            "later_blocks": later_blocks,
+            "later_blocks": later_blocks, "later_docs": later_docs,
             "look": look, "unlinked": unlinked, "record": events is not None, "record_problems": record_problems,
             "counts": counts, "questionnaire": written is not None, "ladder": ladder, "client_language": lang}
 
@@ -1068,7 +1081,12 @@ def report_lines(rep):
         out.append("🟡 lines krokai's kit added after this file was made (intake kit revision %s): %s - `krokai requests "
                    "make --update` adds them at the end; never the exit code"
                    % (rep.get("revision") or "?", ", ".join(rep["later_blocks"])))
-    opened = [it for it in rep["lines"] if it["state"] in ("missing", "linked", "incomplete", "unconfirmed")]
+    if rep.get("later_docs"):                              # K439m2: documents the kit added to a line since
+        out.append("🟡 documents krokai's kit added to a line after this file was made (intake kit revision %s) - the "
+                   "file does not name them; `krokai requests make --file <a new file>` lists every line as the kit "
+                   "has it now; never the exit code:" % (rep.get("revision") or "?"))
+        out += ["   %s: %s" % (lid, "; ".join(labels)) for lid, labels in rep["later_docs"]]
+    opened =[it for it in rep["lines"] if it["state"] in ("missing", "linked", "incomplete", "unconfirmed")]
     lang = rep.get("client_language") or {}
     if opened:
         out.append("❗ %d open:" % len(opened))
