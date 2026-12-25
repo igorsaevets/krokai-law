@@ -109,7 +109,13 @@ CONTRIBUTION_PARTS = ("sole-author", "lead-author", "co-author", "sole-inventor"
 SIGNIFICANCE_KINDS = ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other", "license",
                       "adoption", "commercial-use", "internal-use", "press-release", "future-work",
                       "standard-or-textbook", "repository", "agency-letter", "journal-standing")
-ITEM_FLAGS = ("criterion", "source", "title", "date", "author", "language")
+# K439k3 (K439k2 D3): what a count about a contribution counts, and whether it leaves out self-citations - postures a
+# person picks from the record. Measured on sample 08 at 1eba390: a profile export's «All citations: 212 h-index: 9»
+# banked for one paper read one line, the same line a one-work report that leaves out self-citations would read.
+# «not-citations»: a download or user count, for which a self-citation line would name a question no one asks
+COUNT_SCOPES = ("work", "all-works", "venue", "other")
+SELF_CITATIONS = ("excluded", "shown", "not-stated", "not-citations")
+ITEM_FLAGS =("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
 SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statistic")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
@@ -308,6 +314,8 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           # K377: what a document about a contribution IS - a kind of document, never how much it weighs (K439k: widened)
           "significance-kinds": SIGNIFICANCE_KINDS,
           "contribution-kinds": CONTRIBUTION_KINDS, "contribution-parts": CONTRIBUTION_PARTS,
+          # K439k3: a count about a contribution - its scope and its self-citations
+          "count-scopes": COUNT_SCOPES, "self-citations": SELF_CITATIONS,
           "award-recipients": AWARD_RECIPIENTS, "award-results": AWARD_RESULTS,
           "membership-holders": MEMBERSHIP_HOLDERS, "membership-records": MEMBERSHIP_RECORDS,
           "published-media": PUBLISHED_MEDIA, "published-labels": PUBLISHED_LABELS,
@@ -418,12 +426,29 @@ VOCAB_READ = {
         "license-or-adoption": "a license or an adoption, not said which (license / adoption) - what it shows is the "
                                "attorney's reading",
         # F.2(B)(1) «highly cited relative to others' work in that field»; AAO MAR252026_05B2203 (a career's figures),
-        # MAR252026_01B2203 p.6 and NOV192026_01B2203 p.7 (self-citations not shown)
-        "citations": "a citation figure - which works it counts, whether it leaves out self-citations and what it is "
-                     "set beside is the attorney's reading",
+        # MAR252026_01B2203 p.6 and NOV192026_01B2203 p.7 (self-citations not shown).
+        # K439k3: since the count slot, its scope, counter, self-citations and comparison are values of their own there
+        "citations": "a citation figure - bank it in the count slot (--slot original-contributions/count --for <the "
+                     "work>): its scope, who counted, its self-citations and what it is set beside stand beside it; "
+                     "what it shows is the attorney's reading",
         # F.2(B)(2) weighs a venue at the final merits; M.4(C)(2) lists a journal's standing among O-1A's examples
         "journal-standing": "the standing of the journal or venue that printed the work - what it says of this work, and "
-                            "at which step, is the attorney's reading"}}
+                            "at which step, is the attorney's reading"},
+    # K439k3 (K439k2 D3; the guides re-read by K439k2, its record section 2)
+    "count-scopes": {
+        # AAO MAR252026_05B2203 (a career's citation figures offered for one contribution); F.2(B)(2) [252] reads «the
+        # total rate of citations to the person's body of published work» among the final merits' examples
+        "all-works": "a figure of all the person's works (a career total, an h-index), not of this work alone - which "
+                     "part of it is this work's, and at which step it is read, is the attorney's reading",
+        # F.2(B)(2) [250]: a journal's impact factor among the final merits' examples
+        "venue": "a figure of the journal or venue that printed the work (an impact factor, a ranking), not of the work "
+                 "- what it says of this work, and at which step, is the attorney's reading",
+        "other": "another scope the record prints - the attorney reads it"},
+    "self-citations": {
+        # AAO MAR252026_01B2203 p.6 and NOV192026_01B2203 p.7: citation figures that did not show how many were the
+        # person's or the co-authors' own
+        "not-stated": "the record does not say whether the figure leaves out self-citations - how many are the "
+                      "person's or the co-authors' own is the attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -448,7 +473,11 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # K439k (K439j D10): a companion bound by fact set beside each anchor - every fact of it a letter (a support
           # statement a person registered, or a vocabulary value «letter»): AAO MAR262026_02B2203 p.7 gives solicited
           # letters less weight than preexisting, independent evidence; the guides ask letters to be corroborated
-          "letters-only")
+          "letters-only",
+          # K439k3 (K439k2 D3): a count bound by fact with nothing set beside it - F.2(B)(1) [130] «highly cited
+          # relative to others' work in that field», M.4 [121] «relative to other works in that field». Measured on
+          # sample 08 at 1eba390: A-4's 212 citations, set beside no field's figure, read no line about it
+          "compared")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 FULL = "a full English language translation"   # K439g2: 8 C.F.R. § 103.2(b)(3)'s words (`translations.RULE` holds them)
 # K439c4: the rule's address beside the filed-day line (the law's words live in the bank). Read live 2026-12-24: (b)(1)
@@ -931,6 +960,8 @@ def _slot_problems(s, n, anc):
         out.append("check before-filing reads a date attribute of this slot")
     if "letters-only" in n["checks"] and not by_fact:
         out.append("check letters-only reads the facts bound to one anchor - a companion with per: anchor")
+    if "compared" in n["checks"] and not (by_fact and (ids.get("against") or {}).get("type") == "text"):
+        out.append("check compared reads a text attribute «against» of a companion with per: anchor")
     # K439k (K439j D10): the criterion's own words a letter may repeat (6 USCIS-PM F.2(B)(3): letters that merely
     # reiterate USCIS' definitions) - phrases of the law's wording, so never scanned for STOP_WORDS (they are the words
     # a letter is named for repeating); a fact read as a letter whose slice holds one is named
@@ -1148,7 +1179,10 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         if b:
             _by_name(rep, s, anc, b, facts, attrs, maps, info)
         else:
-            _by_fact(rep, s, anc, facts, attrs, maps, info, letters, filed)
+            # K439k3: the other companions bound by fact - the letters-only line reads them (`_by_fact`)
+            others = [c for t in slots if t["kind"] == "companion" and t["id"] != s["id"] and not bind_of(t, anc)
+                      for c in held[t["id"]]]
+            _by_fact(rep, s, anc, facts, attrs, maps, info, letters, filed, others)
     for fid, ex in rep["pre"]:
         named.append("%s (%s): banked for %s before its slots existed (no «Slot» line) - re-bank it with %s"
                      % (fid, ex, crit_id, "--slot %s/%s" % (crit_id, anc["id"])))
@@ -1461,7 +1495,11 @@ def _echoes(c, phrases):
     return [p for p in phrases if re.search(r"(?<!\w)%s(?!\w)" % re.escape(_fold(p)), text)]
 
 
-def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None):
+def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, others=None):
+    """K439k3: `others` - the facts of the criterion's OTHER companions bound by fact (`report` reads them): the
+    letters-only line says no document made apart from the petition is banked beside the letters, so it reads them
+    too - measured on sample 08's copy once the count slot existed: a work whose records of use are letters and whose
+    citation report is banked in the count slot read that line falsely."""
     named = rep["named"]
     anchors = rep["anchors"]
     ids = {i["id"] for i in anchors}
@@ -1479,6 +1517,11 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None):
         # K439e: a part bound to a banked anchor has its needed values read with that anchor's other parts (below); a
         # part bound to none (an old per-name fact, a «For» naming no anchor) is still read alone
         _look(c, attrs, c["exhibit"], named, maps, need=not (parts and any(f in ids for f in c["for"])))
+        if "compared" in s["checks"] and not c["values"].get("against"):
+            # K439k3 (K439k2 D3): F.2(B)(1) [130] / M.4 [121] weigh citations relative to others' work in the field
+            named.append("%s (%s): «%s» holds no comparison (against) - what the figure shows beside others' work in "
+                         "the field, for the same years, is the attorney's reading" % (c["id"], c["exhibit"],
+                                                                                     s["label"]))
         # K439c2 (K439c M2): the slot's `independent` check ran in `_by_name` only - a companion bound by fact (an
         # award's coverage, K439b D3) read a grantor's own page as coverage, silently
         rel = c["values"].get("relation")
@@ -1528,8 +1571,11 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None):
         if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
-        if "letters-only" in s["checks"] and all(_is_letter(c, attrs, letters) for c in mine):
-            # K439k (K439j D10): AAO MAR262026_02B2203 p.7 - solicited letters, preexisting independent evidence
+        apart = [o for o in others or () if i["id"] in o["for"] and not _is_letter(o, (), letters)]
+        if "letters-only" in s["checks"] and not apart and all(_is_letter(c, attrs, letters) for c in mine):
+            # K439k (K439j D10): AAO MAR262026_02B2203 p.7 - solicited letters, preexisting independent evidence.
+            # K439k3: `apart` - a fact of another companion bound to this anchor that is not a registered statement
+            # (a count's report) is a document made apart from the petition; the line is silent beside one
             named.append("%s (%s): every record banked for it in «%s» is a letter (%s) - no document made apart from "
                          "the petition is banked beside them; what they show is the attorney's reading" % (
                              i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))

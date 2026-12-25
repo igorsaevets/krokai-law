@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and O-1A original contributions: a count about the work, and the criterion's own research protocol.** A new
+  companion «A count about the work» (`original-contributions/count`, per contribution) records a citation, download
+  or user figure as its record prints it: `value`, `scope` (work, all-works, venue, other), `provider`, `self`
+  (self-citations excluded, shown, not-stated, or not-citations for a download or user count), `against` (what it is
+  set beside) and `date`. `petition status original-contributions` names a figure of all the person's works or of the
+  venue, self-citations not stated and a count set beside nothing («compared»); a patent, a method or a product is not
+  asked for a count; a contribution whose records of use are letters is no longer told «no document made apart from
+  the petition» when a count is banked for it. `agents --petition eb1a|o1a --criterion original-contributions` prints
+  the criterion's reading list, passages to bank, mistakes and stop rule in each guide's words. Intake kit revision 15:
+  contribution-count, a criterion document with its Russian words. A fact banked before keeps listing; each line is
+  🟡, never a verdict or the exit code.
 - **EB-1A and O-1A original contributions: the work, the person's part, and who issued each record of it.** The
   anchor («The contribution») records the work's `kind` (paper, patent, patent-pending, software, dataset, method ...),
   its `date`, the person's `part` as the record prints it, its `holder` and `field`; the companion («A record of its

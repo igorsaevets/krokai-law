@@ -1395,8 +1395,154 @@
       ]
      ],
      "question": "For «{title}»: each document dated before filing showing what others did with it, ideally from outside your employer, school, clients and co-authors - who issued it, their tie to you, its date, what it says they did, any number as printed; with a license or grant, what shows the work was then used or paid for. Letters come from their signers: name who might write and how they know it."
+    },
+    {
+     "id": "count",
+     "kind": "companion",
+     "label": "A count about the work",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "value",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "scope",
+       "type": "vocab",
+       "vocab": "count-scopes",
+       "need": true
+      },
+      {
+       "id": "provider",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "self",
+       "type": "vocab",
+       "vocab": "self-citations",
+       "need": true
+      },
+      {
+       "id": "against",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "compared"
+     ],
+     "not_for": {
+      "kind": [
+       "patent",
+       "patent-pending",
+       "method",
+       "product",
+       "design",
+       "business-model",
+       "artistic-work",
+       "athletic-work",
+       "other"
+      ]
+     },
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client sends any export they have; the agent runs a dated report of its own for each work",
+     "fact": "a count about the work as its record prints it - citations, downloads or users: the figure, what it counts (this work, all the person's works or the venue), who counted, whether self-citations are left out, what it is set beside, and the day counted",
+     "proof": [
+      "contribution-count"
+     ],
+     "decides": [
+      [
+       "what the figure shows beside others' work in the field",
+       "the attorney"
+      ],
+      [
+       "whether a figure of all the person's works or of the venue is read here or at step two",
+       "the attorney"
+      ]
+     ],
+     "question": "For «{title}»: any count of its citations, downloads or users you have - its source and date, whether it leaves out self-citations, and what it is compared with (a field's average or percentile for that year); the team runs a dated report of its own."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Letters of support",
+      "address": "6 USCIS-PM F.2(B)(3)"
+     },
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.2(B)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(h)(4)"
+     },
+     {
+      "label": "Definitions, for step two",
+      "address": "8 C.F.R. § 204.5(h)(2)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's two determinations - whether the contributions are original, then their significance to the field - one entry for both",
+     "the guide's examples of relevant evidence - one entry for the whole list",
+     "the guide's sentence on work that was funded, patented or published - an entry of its own",
+     "the guide's sentences on research that drew commentary from others in the field and was cited relative to others' work in that field, and on a patented technology that drew attention or commercialization - one entry for both",
+     "the guide's sentence on a patent still pending - an entry of its own",
+     "the guide's sentences on detailed letters from experts with documentation that corroborates them, and on what a letter should describe - one entry for both",
+     "the letters-of-support section's sentences on letters as the cornerstone of a claim, on letters that only repeat the definitions, and on recognition beyond the person's own acquaintances - one entry for the three"
+    ],
+    "review": [
+     [
+      "Existence offered as effect",
+      "Does a record show only that the work exists - published, patented, funded or released - where the section claims what others did with it, and what does the guide's sentence on funded, patented or published work say in your copy?"
+     ],
+     [
+      "Whose part in the work",
+      "Does each record name the person and the person's own part - an author or inventor line, a contribution statement - or only a team, a lab or an employer, and does the section claim more of the work than the record gives the person?"
+     ],
+     [
+      "The field of each record",
+      "Is the field each record names - its journal's, its patent's class, its users' - the field the petition claims, or a neighbouring one the section folds in?"
+     ],
+     [
+      "Inside the person's circle",
+      "Is the use or reception shown only by the person's employer, school, clients, co-authors, licensees or funders - and where is the record of others in the field, outside that circle, who used, built on or cited the work?"
+     ],
+     [
+      "Letters in place of records",
+      "Does a contribution rest on letters alone, on letters that repeat the criterion's words, or on letters that say the work matters without saying what the writer or others did with it - and what do the guide's sentences on letters, and its section on letters of support, say in your copy?"
+     ],
+     [
+      "A count without its frame",
+      "Is each citation or download figure dated, with who counted it and whether self-citations are left out, and set beside the same figure for others' work in the field and years - and is a figure of all the person's works (an h-index) or of the journal (an impact factor) read as this work's, where the guide lists such figures among step two's examples?"
+     ],
+     [
+      "A right, a sale or a grant with no use",
+      "Does a license, a sale or a grant stand without a record that the work was then used, sold or paid for, is a grant for work still to be done offered for work already done, or is the employer's own press release offered as others' reception?"
+     ],
+     [
+      "The dates",
+      "Is each record dated before the petition was received - and where one is dated later, does it say which earlier facts it records, and what do 8 C.F.R. § 103.2(b)(1) and (b)(12) say in your copy?"
+     ],
+     [
+      "Translations",
+      "Is every record not in English filed with a translation of the whole record and its translator's certificate - not an excerpt of the passage the section relies on?"
+     ]
+    ],
+    "stop": "stop when each contribution argued holds a record naming the person's part, and records dated before the petition was received of what others outside the person's employer, school, clients and co-authors did with it - each count with its counter, scope, self-citations and comparison, each letter registered, a full translation where not in English - a gap goes to the attorney, never written around."
+   }
   },
   {
    "id": "scholarly-articles",

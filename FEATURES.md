@@ -1539,6 +1539,21 @@ doc-kind letter); the slot key `echo` (the criterion's own phrases - a letter wh
 lines for patent-pending, team-member, unnamed, a license, internal use, a press release, work to come, funding,
 citations and a journal's standing. O-1A holds the same shape in M.4's words; EB-1B and NIW are unchanged.
 
+**Original contributions: a count about the work (K439k3).** The companion «A count about the work»
+(`original-contributions/count`, bound to each contribution by `--for`) holds a citation, download or user figure as
+its record prints it: `value`, `scope` (count-scopes: work, all-works, venue, other), `provider` (who counted), `self`
+(self-citations: excluded, shown, not-stated, not-citations - a download or user count), `against` (the figure it is
+set beside - a field's average or percentile for the same years) and `date`. Check `compared` (a companion bound by
+fact with a text attribute `against`): a count with nothing set beside it is named - 6 USCIS-PM F.2(B)(1) and 2
+USCIS-PM M.4(C)(2) weigh citations relative to others' work in the field. Reading lines for a figure of all the
+person's works, of the venue, another scope and self-citations not stated; a record of use banked as `citations`
+points to the count slot. `not_for` on the anchor's kind: a patent, a pending patent, a method, a product, a design, a
+business model, an artistic or athletic work and other are not asked for one. The letters-only line now reads the
+anchor's other companions bound by fact - only a registered statement counts as a letter there, so a banked count
+report silences it. The criterion carries its own research protocol (EB-1A in F.2's words with the letters-of-support
+section; O-1A in M.4's, the citation sentence in its own wording and an artistic or athletic work's question), and the
+intake kit's revision 15 adds the criterion document contribution-count (since 15), in Russian too.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

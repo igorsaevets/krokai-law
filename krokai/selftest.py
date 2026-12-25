@@ -45136,7 +45136,8 @@ def suite_k439i2_judging_profile(tmp):
     jb = docs.get("judging-body") or {}
     ok("k439i2 kit: revision 14 - judging-body, a criterion document added at 14 (an older request list names it 🟡), "
        "its form asks for an archived copy for an earlier year's act; its words in Russian too",
-       kit.get("revision") == 14 and jb.get("criterion") is True and jb.get("since") == 14
+       # K439k3: >= - revision 15 added contribution-count; judging-body's «since» stays 14
+       kit.get("revision") >= 14 and jb.get("criterion") is True and jb.get("since") == 14
        and "archived copy of that year's page" in jb.get("form", "") and "архивная копия" in (ru.get(
            "judging-body") or {}).get("form", "") and "K439i2" in (kit["client_text"]["ru"].get("note") or ""), jb)
 
@@ -45338,6 +45339,311 @@ def suite_k439k_contributions(tmp):
        codes3 == [0] * 7 and rc3 == 0 and sorted(named(out3)) == sorted(nm) and "2 USCIS-PM M.4(C)(2)" in out3
        and "6 USCIS-PM F.2(B)(1)" not in out3.split("evidence slots", 1)[-1].split("named - to read", 1)[0],
        (codes3, rc3, sorted(set(named(out3)) ^ set(nm))))
+
+
+def suite_k439k3_contribution_count(tmp):
+    """K439k3 (2026-12-25, design K439j D3 / D7 / D8 as decided by K439k2): a count about an original contribution -
+    its figure, what it counts (this work, all the person's works, the venue), who counted, whether it leaves out
+    self-citations, what it is set beside and its day - a companion bound by fact, not asked for a patent, a method or
+    a product; the check «compared» (6 USCIS-PM F.2(B)(1): highly cited relative to others' work in the field; 2
+    USCIS-PM M.4: relative to other works in that field); the letters-only line read across the anchor's other
+    companions; the criterion's own research protocol in each guide's words; the intake kit's revision 15. Measured on
+    sample 08 at 1eba390: a profile export's career total banked for one paper read one line, the line a one-work
+    report that leaves out self-citations and names the field's average would read; the criterion printed only the
+    generic protocol. Each line is 🟡, never a verdict or the exit code."""
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import questionnaire as Q
+    from krokai import request_list as RL
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cid = "original-contributions"
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def chk(name, fn):                    # each pin red on its own (E-1153): a raise reds its pin, never the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    files = {   # invented: no real person, journal, company, patent, database or repository
+        "A-1 Paper.md": "A Sample Method for Damping Lattice Spans\n\nAlex Sample and Jordan Placeholder\n\nPublished "
+                        "June 15, 2018.\n",
+        "A-2 Patent.md": "Patent for the Damper Bracket Assembly\n\nInventor: Alex Sample\nAssignee: Example "
+                         "University\nGranted: April 6, 2021\n",
+        "A-3 Software.md": "SampleSim - a structural simulation package\n\nDeveloper: Alex Sample\n\nReleased March 3, "
+                           "2020.\n",
+        "A-4 Co-author letter.md": "October 15, 2023\n\nThe method is widely used in damping studies.\n\nJordan "
+                                   "Placeholder\n",
+        "A-5 Profile export.md": "Sample Scholar profile\n\nAll citations: 212 h-index: 9\nA Sample Method for Damping "
+                                 "Lattice Spans (2018) - cited by 148\n\nExported February 15, 2024\n",
+        "A-6 Citation report.md": "Sample Citation Report - one work\n\nA Sample Method for Damping Lattice Spans: 131 "
+                                  "citations, self-citations excluded.\nField average for 2018 papers in structural "
+                                  "engineering: 9.4 citations.\n\nGenerated February 28, 2024 by Sample Citation Index\n",
+        "A-7 Patent citations.md": "Sample Patent Index\n\nDamper Bracket Assembly: cited by 6 later patents\n\nCounted "
+                                   "May 1, 2024\n",
+        "A-8 User letter.md": "January 5, 2024\n\nOur lab runs SampleSim for every bridge model.\n\nRiley Example\n"}
+    OC, SG, CT = ("%s/contribution" % cid, "%s/significance" % cid, "%s/count" % cid)
+    paper = ("A-1", "A Sample Method", "June 15, 2018.", OC, ["title=A Sample Method for Damping Lattice Spans",
+             "kind=paper", "date=2018-06-15", "part=co-author"], [])
+    patent = ("A-2", "Patent for the", "April 6, 2021", OC, ["title=Damper Bracket Assembly", "kind=patent",
+              "date=2021-04-06", "part=sole-inventor", "holder=Example University"], [])
+    new = [paper, patent,                                                                            # F-001, F-002
+           ("A-3", "SampleSim", "2020.", OC, ["title=SampleSim", "kind=software", "date=2020-03-03",
+            "part=developer"], []),                                                                  # F-003
+           ("A-4", "October 15, 2023", "Jordan Placeholder", SG, ["doc-kind=letter", "issuer=Jordan Placeholder",
+            "relation=co-author", "use=widely used", "date=2023-10-15"], ["F-001"]),                  # F-004
+           ("A-5", "Sample Scholar", "February 15, 2024", CT, ["value=212", "scope=all-works",
+            "provider=Sample Scholar", "self=not-stated", "date=2024-02-15"], ["F-001"]),            # F-005
+           ("A-6", "Sample Citation Report", "Sample Citation Index", CT, ["value=131 citations", "scope=work",
+            "provider=Sample Citation Index", "self=excluded",
+            "against=Field average for 2018 papers in structural engineering: 9.4 citations", "date=2024-02-28"],
+            ["F-001"]),                                                                              # F-006
+           ("A-7", "Sample Patent Index", "May 1, 2024", CT, ["value=cited by 6 later patents", "scope=work",
+            "provider=Sample Patent Index", "self=not-stated", "date=2024-05-01"], ["F-002"]),       # F-007
+           ("A-8", "January 5, 2024", "Riley Example", SG, ["doc-kind=letter", "issuer=Riley Example",
+            "relation=client", "use=runs SampleSim", "date=2024-01-05"], ["F-003"])]                 # F-008
+    # a bank made before the count slot (K439k's shape): the citation export banked as a record of use
+    old = [paper, patent,
+           ("A-5", "Sample Scholar", "February 15, 2024", SG, ["doc-kind=citations", "issuer=Sample Scholar",
+            "relation=independent", "use=cited by 148", "date=2024-02-15"], ["F-001"])]              # F-003
+
+    def matter(name, adds, cat="eb1a"):
+        root = os.path.join(tmp, "k439k3", name)
+        os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+        os.makedirs(os.path.join(root, "case"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                       "filed": {"date": "2024-03-01", "kind": "received"}}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": "Alex Sample"}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", cat)
+        codes = []
+        for n, (ex, a, b, slot, sets, fors) in enumerate(adds, 1):
+            args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", slot]
+            for s in sets:
+                args += ["--set", s]
+            for x in fors:
+                args += ["--for", x]
+            codes.append(kro(root, *(args + ["--apply"]))[0])
+        return root, codes
+
+    def named(out):
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    def asked(out):
+        return [ln.strip()[2:] for ln in out.splitlines() if ln.strip().startswith("? ")]
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    se, so = S.slots_of(eb, cid), S.slots_of(o1, cid)
+    ce = next((s for s in se if s["id"] == "count"), {})
+    co = next((s for s in so if s["id"] == "count"), {})
+
+    def shape(s):
+        return (s.get("kind"), s.get("per"), [(a["id"], a["type"], a.get("vocab"), bool(a.get("need")))
+                                              for a in s.get("attrs") or ()], s.get("checks"), s.get("not_for"),
+                s.get("proof"), s.get("label"), s.get("question"))
+    chk("k439k3 data: EB-1A and O-1A hold the count companion after the record of use in one shape - value, scope, "
+        "provider, self, against, date, language (before-filing, compared), proof contribution-count, not asked for "
+        "a patent, a method or a product, each in its guide's chapter",
+        lambda: ([s["id"] for s in se] == ["contribution", "significance", "count"] and shape(ce) == shape(co)
+                 and [a["id"] for a in ce["attrs"]] == ["value", "scope", "provider", "self", "against", "date",
+                                                        "language"]
+                 and [a["id"] for a in ce["attrs"] if a.get("need")] == ["value", "scope", "provider", "self", "date"]
+                 and ce["checks"] == ["before-filing", "compared"] and ce["proof"] == ["contribution-count"]
+                 and ce.get("per") == "anchor" and set(ce["not_for"]) == {"kind"}
+                 and {"patent", "patent-pending", "method", "product"} <= set(ce["not_for"]["kind"])
+                 and not {"paper", "preprint", "software", "dataset"} & set(ce["not_for"]["kind"])
+                 and ce["pm"] == "6 USCIS-PM F.2(B)(1)" and co["pm"] == "2 USCIS-PM M.4(C)(2)"
+                 and "step two" in ce["decides"][1][0] and "totality of the evidence" in co["decides"][1][0]
+                 and not S.data_problems(eb) and not S.data_problems(o1), (shape(ce), shape(co))))
+
+    k411 = _re.compile(r"\b(required|must|eligib\w*|accepted|approved?|sufficient)\b", _re.I)
+    signer = _re.compile(r"(?i)\b(approved|cleared|accepted|the attorney decided|met|ready to file)\b")
+    reads = {k: S.VOCAB_READ.get(k) or {} for k in ("count-scopes", "self-citations")}
+    cit = (S.VOCAB_READ.get("significance-kinds") or {}).get("citations", "")
+    chk("k439k3 vocabularies: four scopes, four self-citation states (a download or user count is «not-citations», no "
+        "line); a line for a figure of all the person's works, of the venue, of another scope and for self-citations "
+        "not stated, each ending in the attorney's reading; no word characterizes evidence or says required or met",
+        lambda: (S.COUNT_SCOPES == ("work", "all-works", "venue", "other")
+                 and S.SELF_CITATIONS == ("excluded", "shown", "not-stated", "not-citations")
+                 and S.VOCABS.get("count-scopes") == S.COUNT_SCOPES
+                 and S.VOCABS.get("self-citations") == S.SELF_CITATIONS
+                 and sorted(reads["count-scopes"]) == ["all-works", "other", "venue"]
+                 and sorted(reads["self-citations"]) == ["not-stated"]
+                 and all(w.endswith("the attorney's reading") or w.endswith("the attorney reads it")
+                         for v in reads.values() for w in v.values())
+                 and not [w for w in [w for v in reads.values() for w in v.values()] + [cit] + [x for s in (ce, co)
+                          for x in (s["label"], s["fact"], s["question"], s["gatherer"])] + [d[0] for s in (ce, co)
+                                                                                           for d in s["decides"]]
+                          if S._STOP_RX.search(w.lower()) or k411.search(w) or signer.search(w)]
+                 and len(ce["question"]) <= Q.ASK_CAP, reads))
+    chk("k439k3 citations line: a record of use banked as «citations» points to the count slot by its command and "
+        "still ends in the attorney's reading",
+        lambda: ("bank it in the count slot (--slot original-contributions/count --for <the work>)" in cit
+                 and cit.endswith("the attorney's reading"), cit))
+
+    def _bad_checks():
+        bad = json.loads(json.dumps(eb))
+        for c in bad["criteria"]:
+            if c["id"] == cid:
+                c["slots"][0]["checks"] = list(c["slots"][0]["checks"]) + ["compared"]
+                c["slots"][2]["attrs"] = [a for a in c["slots"][2]["attrs"] if a["id"] != "against"]
+                c["slots"][2]["not_for"] = {"kind": ["patent", "poem"]}
+        probs = S.data_problems(bad)
+        return ("%s/contribution: check compared reads a text attribute «against» of a companion with per: anchor"
+                % cid in probs
+                and "%s/count: check compared reads a text attribute «against» of a companion with per: anchor"
+                % cid in probs
+                and any(p.startswith("%s/count: not_for: " % cid) for p in probs)
+                and not any(p.startswith("%s/significance" % cid) for p in probs), probs)
+    chk("k439k3 data checks: «compared» on an anchor or on a count with no «against» is refused, and so is a not_for "
+        "value outside the anchor's vocabulary", _bad_checks)
+
+    m, codes = matter("new", new)
+    rc, out = kro(m, "petition", "status", cid)
+    nm, qs = named(out), asked(out)
+    allw = ("F-005 (A-5): scope «all-works» - a figure of all the person's works (a career total, an h-index), not of "
+            "this work alone - which part of it is this work's, and at which step it is read, is the attorney's reading")
+    nost = ("F-005 (A-5): self «not-stated» - the record does not say whether the figure leaves out self-citations - how "
+            "many are the person's or the co-authors' own is the attorney's reading")
+    noc = ("F-005 (A-5): «A count about the work» holds no comparison (against) - what the figure shows beside others' "
+           "work in the field, for the same years, is the attorney's reading")
+    chk("k439k3 facts: every count banked (a value, its scope, who counted, its self-citations, what it is set beside) "
+        "and the status exits 0", lambda: (codes == [0] * 8 and rc == 0, (codes, rc, out[-600:])))
+    chk("k439k3 three lines: a career total banked for one paper reads a figure of all works, self-citations not "
+        "stated and no comparison; a one-work report that leaves out self-citations and names the field's average "
+        "reads none of them", lambda: (
+            allw in nm and nost in nm and noc in nm
+            and not any(x.startswith(p) for x in nm for p in ("F-006 (A-6): scope", "F-006 (A-6): self",
+                                                              "F-006 (A-6): «A count about the work» holds no",
+                                                              "F-006 (A-6): no ")), nm))
+    chk("k439k3 asked: software with no count is named and asked for one with its title; a patent with a count "
+        "banked anyway is read as any other - its lines, no «not asked»", lambda: (
+            "F-003 (A-3): nothing is banked in «A count about the work» for it (--slot original-contributions/count "
+            "--for F-003)" in nm
+            and any(q.startswith("For «SampleSim»: any count of its citations, downloads or users you have") for q in qs)
+            and "F-002 - not asked" not in out and "F-002 ← F-007 A-7 · value «cited by 6 later patents»" in out
+            and not any(q.startswith("For «A Sample Method for Damping Lattice Spans»: any count") for q in qs),
+            (nm, qs)))
+    chk("k439k3 before filing: a count dated after the received day is named with the contribution it is banked for",
+        lambda: (any(x.startswith("F-007 (A-7): dated 2024-05-01 - after 2024-03-01") and "a record about F-002, the "
+                     "contribution it is banked for: a later document may record earlier facts" in x for x in nm)
+                 and not any(x.startswith("F-005 (A-5): dated") or x.startswith("F-006 (A-6): dated") for x in nm),
+                 nm))
+    chk("k439k3 letters only across companions: software whose one record of use is a letter is named; the paper "
+        "whose record of use is a letter but whose count reports are banked is not", lambda: (
+            "F-003 (A-3): every record banked for it in «A record of its use or reception» is a letter (F-008) - no "
+            "document made apart from the petition is banked beside them; what they show is the attorney's "
+            "reading" in nm and not any(x.startswith("F-001 (A-1): every record") for x in nm), nm))
+
+    m2, codes2 = matter("old", old)
+    rc2, out2 = kro(m2, "petition", "status", cid)
+    nm2, qs2 = named(out2), asked(out2)
+    chk("k439k3 old bank: a bank made before the count slot still lists; its citations record points to the count "
+        "slot; the paper is asked for a count with its title, the patent is not asked («not asked: its kind is "
+        "«patent»»)", lambda: (
+            codes2 == [0, 0, 0] and rc2 == 0
+            and "F-003 (A-5): doc-kind «citations» - %s" % cit in nm2
+            and "F-001 (A-1): nothing is banked in «A count about the work» for it (--slot original-contributions/count "
+                "--for F-001)" in nm2
+            and any(q.startswith("For «A Sample Method for Damping Lattice Spans»: any count") for q in qs2)
+            and "F-002 - not asked: its kind is «patent»" in out2
+            and not any(x.startswith("F-002 (A-2): nothing is banked in «A count about the work»") for x in nm2)
+            and not any(q.startswith("For «Damper Bracket Assembly»: any count") for q in qs2), (codes2, rc2, nm2, qs2)))
+
+    m3, codes3 = matter("o1a", new, cat="o1a")
+    rc3, out3 = kro(m3, "petition", "status", cid)
+    chk("k439k3 O-1A: the same bank under o1a reads the same lines, in M.4's chapter", lambda: (
+        codes3 == [0] * 8 and rc3 == 0 and sorted(named(out3)) == sorted(nm) and "2 USCIS-PM M.4(C)(2)" in out3
+        and "6 USCIS-PM F.2(B)(1)" not in out3.split("evidence slots", 1)[-1].split("named - to read", 1)[0],
+        (codes3, rc3, sorted(set(named(out3)) ^ set(nm)))))
+
+    def block(cat):
+        return next((c for c in cat.get("criteria") or () if c.get("id") == cid), {}).get("protocol") or {}
+    pe, po = block(eb), block(o1)
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", cid], cwd=repo, env=env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    outs = {"eb1a": (p.returncode, p.stdout or ""), "o1a": (0, "\n".join(PR.protocol_text(o1, cid)) + "\n")}
+
+    def _printout():
+        miss = []
+        for k, b in (("eb1a", pe), ("o1a", po)):
+            rc4, t = outs[k]
+            lines = t.splitlines()
+            rd = next((ln for ln in lines if ln.startswith("  Its research reads also: ")), "")
+            bk = next((ln for ln in lines if ln.startswith("  Bank each as an entry of its own, sliced from your copy: ")),
+                      "")
+            own, every = t.find("  This criterion's own (krokai's category data):"), t.find("  Every criterion's:")
+            s9, st, sd = t.find("9. Stop researching"), t.find("  For this criterion also: %s" % b.get("stop")), \
+                t.find("  Stop drafting")
+            # E-1574: the slot commands inside the first 2 000 characters an agent's tool shows, Windows line ends
+            head = t.replace("\n", "\r\n")[:2000]
+            if not (rc4 == 0 and b and all("%s (%s)" % (it["address"], it["label"]) in rd for it in b["read"])
+                    and all(s in bk for s in b["bank"])
+                    and all(t.count("  - %s: %s" % (n, q)) == 1 and own < t.find("  - %s: " % n) < every
+                            for n, q in b["review"])
+                    and -1 < own < every and -1 < s9 < st < sd
+                    and _re.search(r"krokai facts add [^\n]*--slot %s/count [^\n]*--apply" % cid, head)):
+                miss.append((k, rc4, rd[:80], bk[:80], own, every, s9, st, sd))
+        return not miss, miss
+    chk("k439k3 printout: the criterion's reading list, passages to bank, own mistakes before every criterion's and "
+        "its stop rule - EB-1A through the CLI, O-1A from the same text; the count slot's command inside the first "
+        "2 000 characters", _printout)
+    chk("k439k3 each guide's words: EB-1A reads the letters-of-support section and banks 8 passages, asks 9 questions; "
+        "O-1A banks 7 (the citation sentence in M.4's «other works», no letters-of-support entry) and asks 10 (+ an "
+        "artistic or athletic work)", lambda: (
+            len(pe.get("bank") or ()) == 8 and len(pe.get("review") or ()) == 9
+            and len(po.get("bank") or ()) == 7 and len(po.get("review") or ()) == 10
+            and "6 USCIS-PM F.2(B)(3)" in [it["address"] for it in pe["read"]]
+            and not any("F.2" in it["address"] for it in po["read"])
+            and any("letters-of-support section" in s for s in pe["bank"])
+            and not any("letters-of-support" in s for s in po["bank"])
+            and any("cited relative to other works in that field" in s for s in po["bank"])
+            and any("cited relative to others' work in that field" in s for s in pe["bank"])
+            and "An artistic or athletic work" in [n for n, _q in po["review"]]
+            and "An artistic or athletic work" not in [n for n, _q in pe["review"]]
+            and any(n == "A count without its frame" for n, _q in pe["review"]), (pe.get("read"), po.get("read"))))
+
+    def _kit():
+        kit = Q.load_kit()                  # the package's own loader (E-1594: never the clone's path)
+        order = [d.get("id") for d in kit.get("documents", [])]
+        docs = {d.get("id"): d for d in kit.get("documents", [])}
+        cc = docs.get("contribution-count") or {}
+        ru = kit["client_text"]["ru"]
+        line = RL._named_docs(kit, S.anchor_of(se), se)
+        rq = os.path.join(m, "client", "REQUESTS.md")
+        rc5, _o5 = kro(m, "requests", "make", "--category", "eb1a")
+        text = io.open(rq, encoding="utf-8").read() if os.path.isfile(rq) else ""
+        return (kit.get("revision") == 15 and cc.get("criterion") is True and cc.get("since") == 15
+                and order.index("contribution-count") == order.index("significance-record") + 1
+                and "self-citations of all its authors are left out" in cc.get("form", "")
+                and "самоцитирования всех её авторов" in (ru["documents"].get("contribution-count") or {}).get("form", "")
+                and "citation records" not in docs["significance-record"]["label"] and "K439k3" in ru.get("note", "")
+                and any(x.startswith("for each contribution: %s - " % cc.get("label")) for x in line)
+                and not [x for x in line if k411.search(x)]
+                and rc5 == 0 and cc.get("label", "?") in text and "intake kit revision 15 · category eb1a" in text,
+                (kit.get("revision"), cc, line[-2:], rc5))
+    chk("k439k3 kit: revision 15 - contribution-count, a criterion document added at 15 after the record of use, its "
+        "form asks whose self-citations are left out and the field's figure for those years; its words in Russian; "
+        "the request list names it «for each contribution»", _kit)
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -46218,6 +46524,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439i_judging_postures(tmp)
         suite_k439i2_judging_profile(tmp)
         suite_k439k_contributions(tmp)
+        suite_k439k3_contribution_count(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
