@@ -32194,10 +32194,16 @@ def suite_k377p2_rest_and_proof(tmp):
         role = next(x for x in crit if x["id"] == "crit-leading-role-role")
         ex = next(x for x in crit if x["id"] == "crit-exhibitions-exhibition")
         aw = next(x for x in crit if x["id"] == "crit-awards-award")
+        # K439o changed this on purpose: the (vii) anchor gained its three further anchor documents (translation,
+        # name-link, exhibition-view) and two companion slots (profile per venue, record per anchor), so its line
+        # now opens with the anchor's four documents and carries one «for each venue:» + two «for each exhibition:»
         return (len(crit) == 8 and all(x["docs"] for x in crit) and not own
                 and role["docs"][0].startswith(kd["role-record"]["label"] + " - ")
                 and role["docs"][1].startswith("for each organization: " + kd["organization-record"]["label"])
-                and aw["docs"][1].startswith("for each grantor: ") and len(ex["docs"]) == 1
+                and aw["docs"][1].startswith("for each grantor: ")
+                and ex["docs"][0].startswith(kd["exhibition-record"]["label"] + " - ")
+                and any(d.startswith("for each venue: ") for d in ex["docs"])
+                and sum(1 for d in ex["docs"] if d.startswith("for each exhibition: ")) == 2
                 and "the documents the answer" not in role["label"], [x["docs"] for x in crit][:3])
     chk("k377p2 request list: one line per anchor of the eight criteria, each naming its anchor's documents, then each "
         "companion's «for each <name>», from the kit; no criterion document stands as a line of its own", _lines)
@@ -32268,14 +32274,18 @@ def suite_k377p2_rest_and_proof(tmp):
     rcl, lr = kro("petition", "status", "leading-role")
     rce, ex = kro("petition", "status", "exhibitions")
     rcm, mb = kro("petition", "status", "membership")
+    # K439o changed this on purpose: (vii) gained two companion slots («profile» per venue, «record» per fact) and the
+    # output now names each - the spirit of the pin stays: the anchor is held and the two companion slots print their
+    # «empty - bank one:» ready commands (the profile's venue header names the exhibition's fact id and date)
     chk("k377p2 status: a role and its organization's press joined by name (dated by the role's period, a near name "
-        "named «a misspelt name?»), an exhibition held with no companion, an empty membership named with its ready "
-        "command", lambda: (
+        "named «a misspelt name?»), an exhibition held with its two companion slots still empty, an empty membership "
+        "named with its ready command", lambda: (
             all(r[0] == 0 for r in runs) and rcl == 0 and rce == 0 and rcm == 0
             and "Acme Robotics - 1 role(s): F-001 2019-2023" in lr
             and "a misspelt name? the closest organization name is «Acme Robotics»" in lr
             and "For Acme Robotics: what shows its standing" in lr
-            and "F-003 X-1" in ex and "companion" not in ex[ex.find("evidence slots ("):]
+            and "F-003 X-1" in ex and "City Gallery - 1 exhibition(s): F-003 2021-03-03" in ex
+            and ex.count("empty - bank one: krokai facts add") >= 2
             and "nothing is banked in its anchor slot «membership» yet" in mb and "--slot membership/membership" in mb,
             [r[1][-300:] for r in runs if r[0]] + [lr[lr.find("evidence slots ("):][:600]]))
 
@@ -45264,12 +45274,14 @@ def suite_k439k_contributions(tmp):
        and {s["pm"] for s in se} == {"6 USCIS-PM F.2(B)(1)"} and {s["pm"] for s in so} == {"2 USCIS-PM M.4(C)(2)"}
        and not S.data_problems(eb) and not S.data_problems(o1) and sorted(held) == ["eb1a", "o1a"],
        (shape(se), held))
+    # K439o changed this on purpose: «organizer» joined RELATIONS as the fifth «new» relation (K439n2 D15, the venue
+    # profile's `ties` vocabulary and RELATION_SAYS); its line ends «of its {anchor}», not «statement»
     ok("k439k vocabularies: the six significance kinds and five relations of before stand first, in their order; the "
-       "new relations say whose statement",
+       "first four new relations say whose statement; «organizer» joins them",
        S.SIGNIFICANCE_KINDS[:6] == ("letter", "citations", "license-or-adoption", "media-coverage", "funding", "other")
        and S.RELATIONS[:5] == ("independent", "outlet", "petitioner", "employer", "grantor")
-       and S.RELATIONS[5:] == ("co-author", "client", "licensee", "funder")
-       and all(S.RELATION_SAYS.get(r, "").endswith("statement") for r in S.RELATIONS[5:])
+       and S.RELATIONS[5:] == ("co-author", "client", "licensee", "funder", "organizer")
+       and all(S.RELATION_SAYS.get(r, "").endswith("statement") for r in S.RELATIONS[5:9])
        and S.VOCABS["contribution-kinds"] == S.CONTRIBUTION_KINDS and "patent-pending" in S.CONTRIBUTION_KINDS,
        (S.RELATIONS, S.SIGNIFICANCE_KINDS))
     reads = {k: S.VOCAB_READ[k] for k in ("contribution-kinds", "contribution-parts", "significance-kinds")}
@@ -46199,6 +46211,269 @@ def suite_k439m2_articles(tmp):
         _questionnaire)
 
 
+def suite_k439o_exhibitions(tmp):
+    """K439o (2026-12-25, design K439n2 D1-D7, D11-D13, D15, part 1 of D18): EB-1A's and O-1A's artistic exhibitions
+    criterion (vii) - the display anchor with its venue, run (period), work, credit, kind and record; the by-name
+    profile companion per venue (check «covers»); the by-fact record companion per anchor (checks before-filing,
+    independent, rests-on-letter, letters-only); six new vocabularies (display-kinds, display-records,
+    display-venues, organizer-ties, venue-selections, display-parts) each with a reading block, the fifth «new»
+    relation «organizer» joining `RELATIONS`; `S.find` reads a day-precise one-year range printed as «March 3 -
+    April 15, 2022», «March 3-15, 2022», «3-15 March 2022» or «3 March - 15 April 2022» (a Russian run stays
+    unread); `_bad_value` and `_hint` for the period type widened past a figure's span, listing «2022-03-03..
+    2022-04-15»; `_slot_problems` accepts a period attribute under before-filing on an anchor and under
+    before-filing on a by-fact companion, still refuses it on a by-name companion with the byte-identical line;
+    `_after_filing` reads an anchor date through `span()` - a one-day value reads «falls within it», a run that
+    straddles the received day reads «falls within this run: the days the record must show are the ones on or
+    before»; and an old one-day banked value still reads unchanged (K377 part 2's single-day fact). No line is a
+    verdict or an exit code."""
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cid = "exhibitions"
+    NEW_VOCABS = ("display-kinds", "display-records", "display-venues", "organizer-ties", "venue-selections",
+                  "display-parts")
+    # a lead a VOCAB_READ line must never carry (the attorney reads; krokai never grades)
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def chk(name, fn):                    # each pin red on its own (E-1153): a raise reds its pin, never the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def _data():
+        eb, o1 = P.load("eb1a"), P.load("o1a")
+        pk = load_packs(["us-federal", "us-immigration"])
+        se = {s["id"]: s for s in S.slots_of(eb, cid)}
+        # (vii) is EB-1A only - O-1A's arts path is O-1B, so O-1A has no «artistic exhibitions» criterion
+        o_has = cid in {c["id"] for c in o1.get("criteria", [])}
+        anc, pro, rec = se["exhibition"], se["profile"], se["record"]
+        date_e = next(a for a in anc["attrs"] if a["id"] == "date")
+        return (not o_has and anc["kind"] == "anchor"
+                and date_e["type"] == "period" and date_e.get("need") is True
+                and {a["id"] for a in anc["attrs"] if a.get("need")} == {"venue", "date", "credit", "kind", "record"}
+                and anc["checks"] == ["before-filing", "rests-on-letter"]
+                and anc["proof"] == ["exhibition-record", "exhibition-translation", "name-link", "exhibition-view"]
+                and pro["kind"] == "companion" and pro.get("per") == "venue"
+                and pro["checks"] == ["covers"] and pro["proof"] == ["exhibition-venue-profile"]
+                and {a["id"] for a in pro["attrs"] if a.get("need")} == {"kind", "serves"}
+                and rec["kind"] == "companion" and rec.get("per") == "anchor"
+                and rec["checks"] == ["before-filing", "independent", "rests-on-letter", "letters-only"]
+                and rec["proof"] == ["exhibition-confirmation", "exhibition-terms"]
+                and not P.problems(eb, pk) and not P.problems(o1, pk)
+                and not any(S.data_problems(P.load(c)) for c in P.available()),
+                ([a["id"] for a in anc["attrs"]], [a["id"] for a in pro["attrs"]], [a["id"] for a in rec["attrs"]],
+                 o_has, list(se.keys())))
+    chk("k439o data: EB-1A's exhibitions criterion has the display anchor with a period date, the by-name profile "
+        "per venue with «covers», the by-fact record per anchor with before-filing + independent + rests-on-letter "
+        "+ letters-only; O-1A has no exhibitions criterion (its arts path is O-1B); every category passes its own "
+        "checks with the packs", _data)
+
+    def _vocabs():
+        rel = S.RELATIONS
+        rs = S.RELATION_SAYS
+        got = {v: v in S.VOCABS and isinstance(S.VOCABS[v], tuple) and len(S.VOCABS[v]) > 0 for v in NEW_VOCABS}
+        return (all(got.values())
+                and "organizer" in rel[5:] and rel.index("organizer") == 9
+                and rs.get("organizer") == "the organizer's own record of its {anchor}"
+                and "trade-fair" in S.DISPLAY_KINDS and "conference-or-talk" in S.DISPLAY_KINDS
+                and "retail-or-hospitality" in S.DISPLAY_KINDS
+                and "catalogue" in S.DISPLAY_RECORDS and "installation-view" in S.DISPLAY_RECORDS
+                and "own-list" in S.DISPLAY_RECORDS
+                and "trade-expo" in S.DISPLAY_VENUES and "company-own" in S.DISPLAY_VENUES
+                and S.ORGANIZER_TIES == ("employer", "self", "other", "none")
+                and "paid-space" in S.VENUE_SELECTIONS
+                and "unstated" in S.DISPLAY_PARTS and "team-member" in S.DISPLAY_PARTS,
+                (got, rel[5:], rs.get("organizer")))
+    chk("k439o vocabularies: the six display vocabularies are in VOCABS; «organizer» joins RELATIONS as its tenth "
+        "entry with RELATION_SAYS saying «the organizer's own record of its {anchor}»; each tuple carries the values "
+        "the design named", _vocabs)
+
+    def _reading():
+        v = S.VOCAB_READ
+        miss = [x for x in NEW_VOCABS if not isinstance(v.get(x), dict) or not v[x]]
+        # the AAO leads each VOCAB_READ cites: K439n2 D2 and the K439o web pass (D18 L14-L18, Jan032008_01B2203 p.10
+        # for the collection-record line, MAR162026_02B2203 for the visual / performing split)
+        all_text = "\n".join("\n".join(v[x].values()) for x in NEW_VOCABS)
+        aao = ("Jan032008_01B2203", "AUG102026_01B2203", "OCT142026_02B2203", "JUN052026_01B2203",
+               "APR072025_02B2203", "MAR162026_02B2203")
+        tf = v["display-kinds"]["trade-fair"]
+        return (not miss and all(aao_id in all_text for aao_id in aao)
+                and "non-artistic exhibitions or showcases" in tf
+                and "6 USCIS-PM F.2(B)(1)" in tf and "8 C.F.R. § 204.5(h)(4)" in tf,
+                (miss, [a for a in aao if a not in all_text], tf[:160]))
+    # a reading line opens the door - a line that says a lead is «required», «eligible», «cleared» or «ready to file»
+    # would close it; and none of S's STOP_WORDS stand there (STOP_WORDS is the voice scan for a draft: a slot's own
+    # reading line is a different speaker)
+    def _words():
+        v = S.VOCAB_READ
+        all_lines = []
+        for x in NEW_VOCABS:
+            all_lines += list(v[x].values())
+        bad_lead = [ln for ln in all_lines if banned.search(ln)]
+        bad_stop = [ln for ln in all_lines if S._STOP_RX.search(ln.lower())]
+        return (not bad_lead and not bad_stop
+                and all('"' not in ln for ln in all_lines),
+                (len(all_lines), bad_lead[:2], bad_stop[:2]))
+    chk("k439o reading: each new vocabulary carries reading lines that cite the K439n2 AAO leads; a trade-fair reads "
+        "as non-artistic (F.2(B)(1) line)", _reading)
+    chk("k439o words: no new reading line carries a lead («required», «eligible», «cleared», «ready to file»), the "
+        "voice scan's STOP_WORDS, or a straight quotation mark", _words)
+
+    def _find_period():
+        at = {"type": "period"}
+        cases = [
+            ("range two months, English",
+             "2022-03-03..2022-04-15", "Opening at Example Public Gallery\n\nMarch 3 - April 15, 2022\n\nBlue Field.",
+             True),
+            ("range two months, day-first",
+             "2022-03-03..2022-04-15", "Example Public Gallery, 3 March - 15 April 2022. Blue Field.", True),
+            ("range same month, English",
+             "2022-03-03..2022-03-15", "Example Public Gallery\n\nMarch 3-15, 2022\n\nBlue Field.", True),
+            ("range same month, day-first",
+             "2022-03-03..2022-03-15", "Example Public Gallery, 3-15 March 2022. Blue Field.", True),
+            ("Russian range stays unread",
+             "2019-05-05..2019-05-25", "Пример галерея, 5-25 мая 2019 г. Синий пейзаж.", False),
+            ("one-day value reads in its old form",
+             "2022-03-03", "Example Public Gallery, March 3, 2022. Blue Field.", True)]
+        got = [S.find(at, v, sl)[0] for _, v, sl, _ in cases]
+        want = [c[-1] for c in cases]
+        return got == want, [(c[0], g) for c, g in zip(cases, got) if g != c[-1]] or got
+    chk("k439o find period: a day-precise range in one year is matched as printed in four English forms; a Russian "
+        "range stays unread (no non-English month name); a one-day value is matched in its old form", _find_period)
+
+    def _bad_hint():
+        bv = S._bad_value({"type": "period"}, "not-a-span")
+        ht = S._hint({"type": "period"})
+        return ("a span - 2016, 2016-09, 2016-09-14, 2015-2017 or 2022-03-03..2022-04-15" in bv
+                and "the span the figure is for" not in bv
+                and ht == "<2016|2016-09|2016-09-14|2015-2017|2022-03-03..2022-04-15>",
+                (bv, ht))
+    chk("k439o period hint: `_bad_value` and `_hint` for the period type list «2022-03-03..2022-04-15» and no longer "
+        "say «the span the figure is for» (E-1648: a borrowed type lost its first criterion's noun)", _bad_hint)
+
+    def _slot_problems_fn():
+        eb = P.load("eb1a")
+        c = next(x for x in eb["criteria"] if x["id"] == cid)
+        slots = {s["id"]: s for s in c["slots"]}
+        anc = slots["exhibition"]
+        rec = slots["record"]
+        pro = slots["profile"]
+        pro_bad = json.loads(json.dumps(pro))
+        pro_bad["checks"] = list(pro_bad["checks"]) + ["before-filing"]
+        p_anc = S._slot_problems(anc, anc, anc)
+        p_rec = S._slot_problems(rec, rec, anc)
+        p_pro = S._slot_problems(pro_bad, pro_bad, anc)
+        return (not [x for x in p_anc if "before-filing" in x]
+                and not [x for x in p_rec if "before-filing" in x]
+                and "check before-filing reads an anchor's date attribute" in p_pro,
+                (p_anc, p_rec, p_pro))
+    chk("k439o slot_problems: the (vii) anchor's period-type `date` and the by-fact record's date are accepted by "
+        "before-filing; a by-name profile with before-filing is refused with the byte-identical line «check "
+        "before-filing reads an anchor's date attribute»", _slot_problems_fn)
+
+    files = {
+        "A-1 Range Catalogue.md": "Spring Show at Example Public Gallery\n\nMarch 3 - April 15, 2022\n\nWorks by "
+                                  "Jamie Example: Blue Field.\n",
+        "A-2 Falls Within.md": "Example Public Gallery\n\nFebruary 15 - March 15, 2024\n\nBlue Field by Jamie "
+                               "Example.\n",
+        "A-3 After Filing.md": "Example Public Gallery\n\nMay 20 - June 10, 2024\n\nBlue Field by Jamie Example.\n",
+        "A-4 One Day On Filed.md": "Catalogue: Example Public Gallery, March 1, 2024. Blue Field by Jamie Example.\n",
+        "A-5 Old One Day.md": "Catalogue: Example Public Gallery, March 3, 2022. Blue Field by Jamie Example.\n",
+        "A-6 Profile.md": "Example Public Gallery - About this venue - 2026\n\nWe show contemporary visual art. Our "
+                          "exhibitions committee selects the works we show.\n"}
+    adds = [("A-1", "Spring", "Blue Field.",
+             ["venue=Example Public Gallery", "date=2022-03-03..2022-04-15", "work=Blue Field", "credit=Jamie Example",
+              "kind=exhibition", "record=catalogue"]),                                                 # F-001 before
+            ("A-2", "Example Public Gallery", "Blue Field by Jamie Example.",
+             ["venue=Example Public Gallery", "date=2024-02-15..2024-03-15", "work=Blue Field", "credit=Jamie Example",
+              "kind=exhibition", "record=catalogue"]),                                                 # F-002 within
+            ("A-3", "Example Public Gallery", "Blue Field by Jamie Example.",
+             ["venue=Example Public Gallery", "date=2024-05-20..2024-06-10", "work=Blue Field", "credit=Jamie Example",
+              "kind=exhibition", "record=catalogue"]),                                                 # F-003 after
+            ("A-4", "Catalogue:", "Blue Field by Jamie Example.",
+             ["venue=Example Public Gallery", "date=2024-03-01", "work=Blue Field", "credit=Jamie Example",
+              "kind=exhibition", "record=catalogue"]),                                                 # F-004 one-day
+            ("A-5", "Catalogue:", "Blue Field by Jamie Example.",
+             ["venue=Example Public Gallery", "date=2022-03-03", "work=Blue Field", "credit=Jamie Example",
+              "kind=exhibition", "record=catalogue"]),                                                 # F-005 old
+            ("A-6", "Example Public Gallery", "we show.",
+             ["venue=Example Public Gallery", "kind=gallery", "serves=contemporary visual art",
+              "period=2026"])]                                                                         # F-006 profile
+
+    root = os.path.join(tmp, "k439o", "m1")
+    os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+    os.makedirs(os.path.join(root, "case"), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                   "filed": {"date": "2024-03-01", "kind": "received"}}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                   "beneficiary": "Jamie Example"}, fh)
+    for f, t in files.items():
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+    kro(root, "petition", "init", "eb1a")
+    runs = []
+    for n, (ex, a, b, sets) in enumerate(adds, 1):
+        slot = "exhibitions/profile" if ex == "A-6" else "exhibitions/exhibition"
+        args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", slot]
+        for s in sets:
+            args += ["--set", s]
+        runs.append(kro(root, *(args + ["--apply"])))
+    rce, ex_out = kro(root, "petition", "status", cid)
+
+    def _status():
+        # the filing day is 2024-03-01; four lines of `_after_filing` + one profile «today's page for an earlier
+        # date» + one silent «wholly before» pair
+        blk = ex_out[ex_out.find("named - to read"):ex_out.find("questions for the client")]
+        return (all(r[0] == 0 for r in runs) and rce == 0
+                and "F-001 (A-1): dated 2022-03-03..2022-04-15" not in blk                    # wholly before - silent
+                and "F-005 (A-5): dated 2022-03-03" not in blk                                # wholly before - silent
+                and "F-002 (A-2): dated 2024-02-15..2024-03-15" in blk
+                and "falls within this run: the days the exhibition's own record must show are the ones on or "
+                    "before 2024-03-01" in blk
+                and "F-003 (A-3): dated 2024-05-20..2024-06-10 - after 2024-03-01" in blk
+                and "F-004 (A-4): dated 2024-03-01" in blk
+                and "falls within it: which came first is for the exhibition's own record to show" in blk
+                and "today's page for an earlier" in blk,
+                (rce, [r[1][-240:] for r in runs if r[0]], blk[:1600]))
+    chk("k439o status: a run wholly before the received day is silent; a run that straddles it reads «falls within "
+        "this run: the days the exhibition's own record must show are the ones on or before 2024-03-01»; a run after "
+        "it reads «after»; a one-day value on the day reads «falls within it»; a 2026 profile for a 2022 show reads "
+        "«today's page for an earlier»", _status)
+
+    def _back_compat():
+        # the old K377 shape: `date=2022-03-03` single-day under a `period`-type attr parses through `span()`, the
+        # slice finds «March 3, 2022», and _after_filing names the one-day, wholly-before case silently
+        s = S.span("2022-03-03")
+        ok_span = s == (("2022", "03", "03"), ("2022", "03", "03")) or (s and s[0] == s[1])
+        f1 = S.find({"type": "period"}, "2022-03-03", "Catalogue: Example Public Gallery, March 3, 2022. Blue Field.")
+        return (ok_span and f1[0] is True
+                and runs[4][0] == 0                                    # F-005 banked with single-day under the period
+                and "F-005 (A-5)" not in ex_out.split("named - to read", 1)[-1].split("questions for the client", 1)[0]
+                or "F-005 (A-5): dated 2022-03-03" not in ex_out,
+                (s, f1, runs[4][1][-200:]))
+    chk("k439o back-compat: a single-day value banked under the `period`-type `date` attribute (the K377 shape) still "
+        "reads - `span` returns the one-day tuple, the slice finds «March 3, 2022», and the wholly-before pin says "
+        "nothing", _back_compat)
+
+
 def suite_k382e3_salary_sources(tmp):
     """K382e3 (2026-12-23, design K382b D16): the salary criterion's research printout named no salary source - 44 lines
     on eb1a, its one comparator question at character 2 915 - while K382a-K382d measured agents reading a BLS HTML table
@@ -47080,6 +47355,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439k3_contribution_count(tmp)
         suite_k439m_articles(tmp)
         suite_k439m2_articles(tmp)
+        suite_k439o_exhibitions(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

@@ -50,13 +50,19 @@ MEASURES = ("visits", "unique-visitors", "page-views", "circulation", "copies", 
 # K439k (K439j D2): who issued a document about a contribution - a co-author, a client, a licensee, a funder (6 USCIS-PM
 # F.2(B)(3): letters from those «well beyond the circle»; AAO MAR262026_02B2203 p.7, NOV172026_04B2203 p.7: letters from
 # the schools where she trained or worked), appended after «grantor» so every banked value stands
-RELATIONS = ("independent", "outlet", "petitioner", "employer", "grantor", "co-author", "client", "licensee", "funder")
+# K439o (K439n2 D15): «organizer» - the venue's or organizer's own record of the display it mounted (a catalogue, a
+# program, a venue page, a confirmation) is neither a grantor's nor an outlet's statement (ledger E-1648: a borrowed
+# relation keeps its first criterion's noun); appended last, so the older vocabulary's order and every banked value
+# stand. The `_says` line for an organizer reads «the organizer's own record of its {anchor}», as in «grantor»
+RELATIONS = ("independent", "outlet", "petitioner", "employer", "grantor", "co-author", "client", "licensee", "funder",
+             "organizer")
 SOURCE_KINDS = ("audit", "analytics", "panel", "ranking", "government", "publisher", "survey")
 RELATION_SAYS = {"outlet": "the outlet's own statement about itself", "petitioner": "the petitioner's own statement",
                  "employer": "the employer's statement", "independent": "an independent source",
                  "grantor": "the grantor's statement about its own {anchor}",   # K439e2: the anchor's id, `_says`
                  "co-author": "a co-author's statement", "client": "a client's statement",
-                 "licensee": "the licensee's statement", "funder": "the funder's statement"}
+                 "licensee": "the licensee's statement", "funder": "the funder's statement",
+                 "organizer": "the organizer's own record of its {anchor}"}         # K439o: the display's organizer
 # K439c2 (K439b D4): how an award names its recipient and what was received - printed postures a person picks from the
 # document, never a finding (the Policy Manual's team-award sentence turns on whether the person is a recipient)
 AWARD_RECIPIENTS = ("person", "person-and-others", "team-lists-person", "team-only", "employer-or-product")
@@ -128,6 +134,33 @@ VENUE_KINDS = ("journal", "proceedings", "book", "magazine", "newspaper", "websi
                "unstated")
 VENUE_REVIEWS = ("peer", "editors", "abstracts", "invitation", "none", "unstated")
 PUBLISHER_TIES = ("employer", "self", "other", "none")
+# K439o (K439n2 D2, D3, D5, D6): what a display IS and prints, what its record is, where it took place, who runs it and
+# how it chose the work, what the person's part was - postures a person picks from the copy, never a finding. Measured
+# on sample 08 of unit 7 (invented exhibits: a trade fair, a talk, a collection record, an invitation, a review, the
+# client's own list) and the AAO decisions K439n re-opened: the guide reads non-artistic exhibitions or showcases only
+# as part of a comparable-evidence claim (6 USCIS-PM F.2(B)(1); 8 C.F.R. § 204.5(h)(4)) - whether an occasion is one is
+# the attorney's reading; performances and screenings were read under (vii) in both directions (AUG102026_01B2203,
+# OCT142026_02B2203, JUN052026_01B2203 on one side, APR072025_02B2203 on the other); a private collection was read as
+# no public showing (Jan032008_01B2203)
+DISPLAY_KINDS = ("exhibition", "art-fair", "festival-or-biennale", "screening", "performance", "online-showcase",
+                 "collection-display", "trade-fair", "conference-or-talk", "retail-or-hospitality", "other", "unstated")
+# K439o (K439n2 D3): what a record about a display IS - its own words a person picks from the file
+DISPLAY_RECORDS = ("catalogue", "checklist", "program", "venue-page", "press-release", "invitation", "acceptance",
+                   "venue-letter", "review", "installation-view", "collection-record", "loan-or-sale", "space-contract",
+                   "own-list", "other")
+# K439o (K439n2 D5): what the venue IS - a museum, a gallery, a trade expo, a school, a company's own hall
+DISPLAY_VENUES = ("museum", "gallery", "art-center", "art-fair", "festival-or-biennale", "theater-or-concert-hall",
+                  "cinema", "online-platform", "trade-expo", "conference", "retail-or-hospitality",
+                  "school-or-university", "company-own", "other", "unstated")
+# K439o (K439n2 D5): how the organizer of the display stands to the person; the empty value «none» is unprinted
+ORGANIZER_TIES = ("employer", "self", "other", "none")
+# K439o (K439n2 D5): how the venue chose the work shown - a jury, a curator, an invitation, an open call, a space the
+# exhibitor pays for (never one is «selected by jury» or «curated» in the engine's words)
+VENUE_SELECTIONS = ("jury", "curator", "invitation", "open-call", "paid-space", "none", "unstated")
+# K439o (K439n2 D6): what the person's part in the displayed work was - a maker, a performer, a team-member, a curator,
+# a company exhibiting its product; the engine never reads whether the work is the person's own
+DISPLAY_PARTS = ("sole-creator", "co-creator", "team-member", "designer", "maker", "performer", "curator",
+                 "company-exhibitor", "unstated")
 ITEM_FLAGS =("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
 SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statistic")
@@ -336,8 +369,16 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "judging-kinds": JUDGING_KINDS, "judging-records": JUDGING_RECORDS, "judging-whose": JUDGING_WHOSE,
           # K439m: a piece of authorship and the venue that printed it
           "article-kinds": ARTICLE_KINDS, "article-statuses": ARTICLE_STATUSES, "venue-kinds": VENUE_KINDS,
-          "venue-reviews": VENUE_REVIEWS, "publisher-ties": PUBLISHER_TIES}
+          "venue-reviews": VENUE_REVIEWS, "publisher-ties": PUBLISHER_TIES,
+          # K439o: a display and its venue - what each is, what records it, who runs it and how it chose the work
+          "display-kinds": DISPLAY_KINDS, "display-records": DISPLAY_RECORDS, "display-venues": DISPLAY_VENUES,
+          "organizer-ties": ORGANIZER_TIES, "venue-selections": VENUE_SELECTIONS, "display-parts": DISPLAY_PARTS}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
+# K439o (K439n2 D2): the guide's own reading of a non-artistic occasion, set beside a trade fair, a talk, a shop -
+# what the occasion was stays the attorney's reading (6 USCIS-PM F.2(B)(1); 8 C.F.R. § 204.5(h)(4))
+_NON_ARTISTIC = ("the guide reads non-artistic exhibitions or showcases only as part of a properly supported claim of "
+                 "comparable evidence (6 USCIS-PM F.2(B)(1); 8 C.F.R. § 204.5(h)(4)) - what the occasion was is the "
+                 "attorney's reading")
 # K439c2 (K439b D5 a-b): a banked value that a person must read before filing - one 🟡 line each, never the exit code.
 # Re-opened by K439b: the Policy Manual's team-award sentence and «as opposed to the employer's receipt» (6 USCIS-PM
 # F.2), a nomination offered as the award (AAO DEC102025_03B2203), venture funding offered as one (AAO MAR312026_01B2203).
@@ -548,7 +589,104 @@ VOCAB_READ = {
                     "the attorney's reading",
         "self": "published by the person - what the publication is under the regulation's words is the attorney's "
                 "reading",
-        "other": "another tie to the person - the attorney reads it"}}
+        "other": "another tie to the person - the attorney reads it"},
+    # K439o (K439n2 D2): the display's kind - the occasion the record describes, never its format or how it chose
+    "display-kinds": {
+        # performances and screenings were read under (vii) in both directions: AUG102026_01B2203, OCT142026_02B2203
+        # and JUN052026_01B2203 read them under it, APR072025_02B2203 read the criterion as visual (K439n2 L15-L18);
+        # MAR162026_02B2203 pp.9-10 (K439o's web pass) reads (vii) as implicitly for the visual arts and (x) as
+        # expressly for the performing arts - its id stands beside APR072025's
+        "screening": "a screening - the AAO has read this criterion for screenings in both directions "
+                     "(AUG102026_01B2203, OCT142026_02B2203, JUN052026_01B2203; APR072025_02B2203, "
+                     "MAR162026_02B2203) - the attorney reads it",
+        "performance": "a performance - the AAO has read this criterion for performances in both directions "
+                       "(AUG102026_01B2203, OCT142026_02B2203, JUN052026_01B2203; APR072025_02B2203, "
+                       "MAR162026_02B2203) - the attorney reads it",
+        # the line says what the guide reads of a non-artistic occasion, never that this one is - a line «read under
+        # (h)(4)» would choose the comparable-evidence route for the attorney (K439n2 D2, D16)
+        "trade-fair": "a trade fair or expo - " + _NON_ARTISTIC,
+        "conference-or-talk": "a conference, a talk or a poster - " + _NON_ARTISTIC + "; a talk or a poster is read "
+                              "under the scholarly-articles criterion too",
+        "retail-or-hospitality": "a display at a shop, a restaurant, a hotel or another place of commerce - "
+                                 + _NON_ARTISTIC,
+        # AAO Jan032008_01B2203 p.10 (K439n2 L20): a private collection was read as no public showing
+        "collection-display": "on view in a collection's galleries - when it was on view, and whether it was open to "
+                              "the public, is the record's to show (the attorney reads it)",
+        "online-showcase": "a showcase hosted on an online platform - what the platform is, and who chose the work, "
+                           "is the attorney's reading",
+        "other": "another kind of display - the attorney reads it",
+        "unstated": "the kind of display is not stated - what it was is the attorney's reading"},
+    # K439o (K439n2 D3): what the record IS - the organizer's own record (a catalogue, a program, a venue page,
+    # a press release), a reviewer's record (a review), a document of a transaction (a loan, a sale, a contract),
+    # a picture (an installation view), the client's own list. Each line names what the record does NOT show by itself
+    "display-records": {
+        # a proposal to show the work is not a record that it was shown
+        "invitation": "an invitation to show the work - that the show opened, and when, is another record's to show",
+        "acceptance": "a selection or an acceptance of the work - that the work was then shown is another record's "
+                      "to show",
+        # a press release carries its own date; the attorney reads it against the run's
+        "press-release": "the venue's announcement - its own date reads beside the run: a release before the opening "
+                         "announces the show, not that it opened (the attorney reads it)",
+        # a venue letter is a writer's word; the register of letters holds it when it is a support statement
+        "venue-letter": "a letter from the venue or the organizer - whether the venue's own records of the show "
+                        "stand beside it is the attorney's reading",
+        # AAO Jan032008_01B2203 p.10 (K439n2 L20): a private collection was read as no public showing
+        "collection-record": "a collection's record speaks of the day it was read - a work not on view that day may "
+                             "have been shown before, and a holding alone is not a public showing (AAO "
+                             "Jan032008_01B2203 p.10) - when and where it was on view is another record's",
+        # a review records someone's response to a display: it binds to a display, it is not a display of its own
+        "review": "a review of a display - bank it on the display it describes (`--for`), never as a display of its "
+                  "own; a review about the person is the published-material criterion's own anchor",
+        # the client's own list: no record outside the client holds it until a venue's or the organizer's record does
+        "own-list": "the client's own list - what it names rests on the client's word until a record of the venue or "
+                    "the show holds it",
+        # a transaction record: a loan, a consignment, a sale - the work changed hands, that it was shown is another's
+        "loan-or-sale": "a loan, a consignment or a sale - that the work was shown, and when, is another record's "
+                        "to show",
+        # a booth or a hall rented by the exhibitor: the organizer's selection is the money paid, not the work
+        "space-contract": "a contract for a booth or a space - who paid for the space is not who chose the work; "
+                          "what the occasion was is the attorney's reading",
+        # a picture: no text krokai checked, read on the image
+        "installation-view": "a picture of the display - what it shows (the work, the wall text, a date) is read on "
+                             "the image itself",
+        "other": "another kind of record - the attorney reads it"},
+    # K439o (K439n2 D5): what the venue IS; a trade expo, a conference and a shop take D2's line on non-artistic
+    # occasions
+    "display-venues": {
+        "trade-expo": "a trade expo or convention - " + _NON_ARTISTIC,
+        "conference": "a conference or symposium - " + _NON_ARTISTIC,
+        "retail-or-hospitality": "a shop, a restaurant, a hotel or another place of commerce - " + _NON_ARTISTIC,
+        "school-or-university": "a school, a university or a college venue - what it was under the regulation's "
+                                "words is the attorney's reading",
+        "company-own": "a space the business owns or controls - what it was under the regulation's words is the "
+                       "attorney's reading",
+        "online-platform": "an online platform - what the platform is, and who chose the work, is the attorney's "
+                           "reading",
+        "other": "another kind of venue - the attorney reads it",
+        "unstated": "the kind of venue is not stated - what it was is the attorney's reading"},
+    # K439o (K439n2 D5): how the venue's organizer stands to the person. A venue run by the person or the person's
+    # employer is NOT independent of them - the words are for a person to read, never a verdict
+    "organizer-ties": {
+        "employer": "run by the person's employer - what the venue is under the regulation's words is the attorney's "
+                    "reading",
+        "self": "run by the person - what the venue is under the regulation's words is the attorney's reading",
+        "other": "another tie - the attorney reads it"},
+    # K439o (K439n2 D5): how the venue chose what to show - a line for a space the exhibitor pays for only: the
+    # criterion's words ask for no jury or curator (K439n2 L6), so the other ways of choosing print no line
+    "venue-selections": {
+        "paid-space": "a space the exhibitor pays for (a booth, a rented hall) - who chose the work shown is the "
+                      "attorney's reading"},
+    # K439o (K439n2 D6): what the person's part in the displayed work was. The engine never reads whether the work is
+    # the person's own work - it names the part, the attorney reads it
+    "display-parts": {
+        "team-member": "a team member - whether the work is the person's own work product is the attorney's reading",
+        "curator": "the curator, not a maker of the work - whether the work is the person's own work product is the "
+                   "attorney's reading",
+        "company-exhibitor": "exhibited by the company, not by the person as its maker - whether the work is the "
+                             "person's own work product is the attorney's reading",
+        "maker": "a maker or co-maker - whether the work is the person's own work product is the attorney's reading",
+        "unstated": "the person's part is not stated - whether the work is the person's own work product is the "
+                    "attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -713,9 +851,37 @@ def _ends(v):
     return [m.group(1), m.group(2)] if m else ([p.strip() for p in s.split("..", 1)] if ".." in s else [s])
 
 
+def _range_rx(ends):
+    """K439o (K439n2 D11): a range of two YYYY-MM-DD ends inside one year, as printed on a run: «March 3 - April 15,
+    2022», «March 3-15, 2022», «3-15 March 2022», «3 March - 15 April 2022». A hyphen or an en dash; whitespace or
+    none; English month names only (`_MONTHS` is `calendar.month_name`, locale-independent English). A Russian or
+    another non-English date is not matched here: at main the single-day path does not read non-English names either -
+    extending ranges without extending single days would break the engine's language rule. Year-only or month-only
+    ends -> no forms, the per-end loop runs instead (a span of several years or months is never one run on a page).
+    Measured on sample 08 of unit 7 (invented exhibits): five runs printed in these forms read as resting on the user's
+    word before K439o; a run across two years prints both ends whole and the per-end loop reads it; a Russian run
+    («5-25 мая 2019 г.») stays unread, as a Russian day does"""
+    if len(ends) != 2:
+        return []
+    a, b = _ONE_RE.match(ends[0]), _ONE_RE.match(ends[1])
+    if not (a and b and a.group(2) and a.group(3) and b.group(2) and b.group(3) and a.group(1) == b.group(1)):
+        return []
+    y, m1, d1, m2, d2 = a.group(1), int(a.group(2)), int(a.group(3)), int(b.group(2)), int(b.group(3))
+    mo1, mo2 = _MONTHS[m1 - 1], _MONTHS[m2 - 1]
+    sep = r"\s*[-–]\s*"                         # hyphen or en dash, optional spaces
+    yr = r"(?:,\s*|\s+)%s(?!\d)" % y                 # «, 2022» or « 2022» after the day (not 2022x)
+    if m1 == m2:                                     # «March 3-15, 2022», «3-15 March 2022»
+        return [r"\b%s\s+%d%s%d%s" % (mo1, d1, sep, d2, yr),
+                r"(?<!\d)%d%s%d\s+%s%s" % (d1, sep, d2, mo1, yr)]
+    return [r"\b%s\s+%d%s%s\s+%d%s" % (mo1, d1, sep, mo2, d2, yr),              # «March 3 - April 15, 2022»
+            r"(?<!\d)%d\s+%s%s%d\s+%s%s" % (d1, mo1, sep, d2, mo2, yr)]         # «3 March - 15 April 2022»
+
+
 def find(attr, value, sl):
     """(True | False | None, the words found): is the declared value in the slice - None when its type cannot be held
-    (a language, a vocabulary with no per-value words, a NAME that joins facts: a label, never a claim of the copy)."""
+    (a language, a vocabulary with no per-value words, a NAME that joins facts: a label, never a claim of the copy).
+    K439o (K439n2 D11): a `period` whose two ends are days in one year is also looked for as the run those days print
+    - one match of «March 3 - April 15, 2022» (and three other forms) counts for both ends."""
     t, v = attr.get("type"), (value or "").strip()
     if not v or t == "lang" or attr.get("noun"):
         return None, ""
@@ -724,6 +890,13 @@ def find(attr, value, sl):
         m = re.search(r"(?<!\w)%s(?!\w)" % re.escape(_fold(v)), text)
         return m is not None, m.group(0) if m else ""
     if t in ("date", "period"):
+        if t == "period":
+            ends = _ends(v)
+            forms = _range_rx(ends)
+            for rx in forms:
+                m = re.search(rx, text, re.IGNORECASE)
+                if m:
+                    return True, m.group(0)
         got = []
         for p in ([v] if t == "date" else _ends(v)):
             m = next((x for x in (re.search(rx, text) for rx in _date_rx(p)) if x), None)
@@ -744,8 +917,11 @@ def _bad_value(attr, v):
     t = attr.get("type")
     if t == "date" and not _ONE_RE.match(v):
         return "«%s»: a date as YYYY-MM-DD (or YYYY-MM, YYYY when the copy prints no more)" % v
+    # K439o (K439n2 D11): `period` is any span - a figure's, a role's, a display's run - so its words stop naming a
+    # figure (ledger E-1648: a borrowed type kept its first criterion's noun); a day-precise range of one year is
+    # listed too (find()'s _range_rx reads it as printed)
     if t == "period" and span(v) is None:
-        return "«%s»: the span the figure is for - 2016, 2016-09, 2016-09-14, 2015-2017 or 2016-01..2016-06" % v
+        return "«%s»: a span - 2016, 2016-09, 2016-09-14, 2015-2017 or 2022-03-03..2022-04-15" % v
     if t == "vocab" and v not in VOCABS.get(attr.get("vocab"), ()):
         return "«%s»: one of %s" % (v, ", ".join(VOCABS.get(attr.get("vocab"), ())))
     if t == "lang" and not LANG_RE.match(v):
@@ -761,8 +937,9 @@ def _hint(attr, slot=None, anchor=None):
     t = attr.get("type")
     if t == "date":
         return "YYYY-MM-DD"
+    # K439o (K439n2 D11): the period's placeholder names any span, not a figure's; a day-precise range is listed too
     if t == "period":
-        return "<2016|2016-09|2015-2017>"
+        return "<2016|2016-09|2016-09-14|2015-2017|2022-03-03..2022-04-15>"
     if t == "vocab":
         return "<%s>" % "|".join(VOCABS.get(attr.get("vocab"), ()))
     if t == "lang":
@@ -1060,9 +1237,12 @@ def _slot_problems(s, n, anc):
     by_fact = n["kind"] == "companion" and n.get("per") == "anchor"
     # K439k (K439j D5): a companion bound by fact dates itself too - a licensee's letter written after the petition was
     # received (sample 08's A-9, silent at a10c491); a companion keyed by name is still refused
+    # K439o (K439n2 D7): a period attribute is a date too (an exhibition anchor dated by its run, «2022-03-03..
+    # 2022-04-15»); `_after_filing` reads both through `span()`. The by-name refusal line is kept byte-identical -
+    # two selftest pins read «reads an anchor's date attribute»
     if "before-filing" in n["checks"] and n["kind"] != "anchor" and not by_fact:
         out.append("check before-filing reads an anchor's date attribute")
-    elif "before-filing" in n["checks"] and not any(a.get("type") == "date" for a in at):
+    elif "before-filing" in n["checks"] and not any(a.get("type") in ("date", "period") for a in at):
         out.append("check before-filing reads a date attribute of this slot")
     if "letters-only" in n["checks"] and not by_fact:
         out.append("check letters-only reads the facts bound to one anchor - a companion with per: anchor")
@@ -1312,18 +1492,25 @@ def _after_filing(d, anc, filed, named, slot=None):
     🟡 line, never the exit code; nothing with no received day recorded, no date banked, or a date wholly before.
     K439k (K439j D5): `slot` - a companion bound by fact, dated by its own date attribute: the line names the anchor
     its fact is banked for, and that a later document may record earlier facts (8 C.F.R. § 103.2(b)(1), (b)(12) look
-    to the facts at filing; which facts a document dates is not its own day)."""
+    to the facts at filing; which facts a document dates is not its own day).
+    K439o (K439n2 D7): the date attribute is read with `span()` - a `period` ran through here as `None` and skipped the
+    check; a range dated «March 3-April 15, 2022» whose first day is before the received day and last day after (the
+    received day falls within the run) is a 🟡 line too - the days the record must show are the ones on or before the
+    received day. `_one(v) is not None` = one value (yr / yr-mo / yr-mo-d): keep the one-day wording; else a run."""
     s = slot or anc
     if not filed or "before-filing" not in s["checks"]:
         return
-    a = next((x for x in s["attrs"] if x.get("type") == "date"), None)
-    sp = _one(d["values"].get(a["id"])) if a else None
+    a = next((x for x in s["attrs"] if x.get("type") in ("date", "period")), None)
+    if a is None:
+        return
+    v = d["values"].get(a["id"])
+    sp = span(v) if v else None
     day = _one(filed.get("date"))
     if not sp or not day or sp[1] < day[0]:
         return
     the = ("the day «%s» was received" if (filed.get("days") or 1) == 1 else
            "the first of %d days «%%s» was received" % filed["days"]) % filed.get("label")
-    v = d["values"][a["id"]]
+    one_value = _one(v) is not None
     if slot is not None:
         of = ("a record about %s, the %s it is banked for" % (", ".join(d.get("for") or ()), anc["id"])
               if d.get("for") else "a record banked for no %s" % anc["id"])
@@ -1331,16 +1518,24 @@ def _after_filing(d, anc, filed, named, slot=None):
             named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - %s: a later document may "
                          "record earlier facts - which facts it dates, and whether they count, is the attorney's reading"
                          % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT, of))
-        else:
+        elif one_value:
             named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within it: which came first is for "
                          "the document to show - %s (%s)" % (d["id"], d["exhibit"], v, filed["date"], the, of, FILED_AT))
+        else:
+            named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within this run: the days the "
+                         "record must show are the ones on or before %s - %s (%s)" % (
+                             d["id"], d["exhibit"], v, filed["date"], the, filed["date"], of, FILED_AT))
         return
     if sp[0] > day[0]:
         named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - whether it counts is the attorney's "
                      "reading" % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
-    else:
+    elif one_value:
         named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within it: which came first is for the "
                      "%s's own record to show (%s)" % (d["id"], d["exhibit"], v, filed["date"], the, anc["id"], FILED_AT))
+    else:
+        named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within this run: the days the %s's own "
+                     "record must show are the ones on or before %s (%s)" % (
+                         d["id"], d["exhibit"], v, filed["date"], the, anc["id"], filed["date"], FILED_AT))
 
 
 def _on_letter(d, anc, letters, named):
@@ -1586,11 +1781,14 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
         if "covers" in s["checks"] and not figured:
             _described(named, label, its, cs, noun)
         elif "covers" in s["checks"]:
+            # K439o (K439n2 D7): the anchor's date reads through `span()` - an anchor dated by a range («March 3-April
+            # 15, 2022» for an exhibition) must also be «covered» by a figure's period; a bare `_one()` dropped the
+            # run silently. For a single-value date `span()` returns the same (first, last) tuple
             for p in [""] + sorted({peer_of(c) for c in figs} - {""}):
                 dated = [(c, span(c["values"].get("period"))) for c in figs
                          if peer_of(c) == p and span(c["values"].get("period"))]
                 for it in its:
-                    d = _one(it["values"].get("date"))
+                    d = span(it["values"].get("date"))
                     if not (d and dated and not any(sp[0] <= d[0] and d[1] <= sp[1] for _c, sp in dated)):
                         continue
                     were = ", ".join("%s (%s)" % (c["values"]["period"], c["id"]) for c, _sp in dated)
@@ -1629,14 +1827,16 @@ def _described(named, label, its, cs, noun="body"):
     earlier date - a page read now says what the body is now), one for the rest. What the body was on an act's day is
     the attorney's reading, never krokai's; nothing when no description holds a period (that is named per fact).
     K439m (ledger E-1648: a borrowed check keeps its first criterion's noun): `noun` - the name the companion is keyed
-    by («body», «publication»); «an earlier date», never «an earlier act», so an article's venue reads in its words."""
+    by («body», «publication»); «an earlier date», never «an earlier act», so an article's venue reads in its words.
+    K439o (K439n2 D7): the anchor's date reads through `span()` - a run («March 3-April 15, 2022») reads as (first,
+    last) not as None; for a single-value date `span()` returns the same tuple `_one()` did."""
     dated = [(c, span(c["values"].get("period"))) for c in cs if span(c["values"].get("period"))]
     if not dated:
         return
     were = ", ".join("%s (%s)" % (c["values"]["period"], c["id"]) for c, _sp in dated)
     later, other = [], []
     for it in its:
-        d = _one(it["values"].get("date"))
+        d = span(it["values"].get("date"))
         if not d or any(sp[0] <= d[0] and d[1] <= sp[1] for _c, sp in dated):
             continue
         (later if all(d[1] < sp[0] for _c, sp in dated) else other).append("%s (%s)" % (it["id"], it["values"]["date"]))

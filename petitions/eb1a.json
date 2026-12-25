@@ -1826,11 +1826,12 @@
       {
        "id": "venue",
        "type": "text",
-       "need": true
+       "need": true,
+       "noun": "venue"
       },
       {
        "id": "date",
-       "type": "date",
+       "type": "period",
        "need": true
       },
       {
@@ -1838,19 +1839,43 @@
        "type": "text"
       },
       {
+       "id": "credit",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "display-kinds",
+       "need": true
+      },
+      {
+       "id": "record",
+       "type": "vocab",
+       "vocab": "display-records",
+       "need": true
+      },
+      {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
      "pm": "6 USCIS-PM F.2(B)(1)",
-     "gatherer": "the client lists them; the agent finds the catalogue, program or announcement that names the person's work",
-     "fact": "a record of the display that names the person and the work shown - a catalogue, a program, an invitation, a press release or a review of the exhibition or showcase",
+     "gatherer": "the client lists them; the agent obtains the catalogue, checklist, program or the venue's own page for each show and captures a web page with krokai capture",
+     "fact": "a record of one display of the person's work - the venue, the run as printed (one day or a range), the work's own title, the name or credit printed beside it, the occasion (a show, a fair, a festival, a screening, a performance, an online showcase, a collection on view, a talk) and what the record is (a catalogue, a checklist, a program, the venue's page, a press release, an invitation)",
      "proof": [
-      "exhibition-record"
+      "exhibition-record",
+      "exhibition-translation",
+      "name-link",
+      "exhibition-view"
      ],
      "decides": [
       [
-       "the work shown is the person's own work",
+       "the work shown is the person's own work product",
        "the attorney"
       ],
       [
@@ -1858,7 +1883,121 @@
        "the attorney"
       ]
      ],
-     "question": "For each exhibition or showcase where your work was shown: its name and place (or web address), the dates, the works shown, and the catalogue, program, invitation or review that names you and your work."
+     "question": "Each place your own work was shown or performed (a show, fair, festival, screening, performance, online showcase, collection on view, shop, talk): its name, city or web address, the dates it ran, each work's title, the name or credit printed beside it, what you did, the document recording it. List apart invitations to shows not yet opened, works held but not on view, sales, loans. We sort them."
+    },
+    {
+     "id": "profile",
+     "kind": "companion",
+     "label": "The venue's own description",
+     "per": "venue",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "display-venues",
+       "need": true
+      },
+      {
+       "id": "operator",
+       "type": "text"
+      },
+      {
+       "id": "ties",
+       "type": "vocab",
+       "vocab": "organizer-ties"
+      },
+      {
+       "id": "serves",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "selection",
+       "type": "vocab",
+       "vocab": "venue-selections"
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "covers"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent: the venue's own pages (krokai capture) or an archived copy for the dates of the shows",
+     "fact": "what the museum, gallery, fair, festival, theater, platform or other venue states about itself - what it shows and for whom, who runs it and how it chooses the works it shows, as printed, for the dates its page describes",
+     "proof": [
+      "exhibition-venue-profile"
+     ],
+     "decides": [
+      [
+       "what the venue is under the regulation's words, at the dates of the shows",
+       "the attorney"
+      ]
+     ],
+     "question": "For {venue}: its web address and its own pages about itself for {dates} - what it says it shows and for whom, who runs it, how it chooses the works it shows (a jury, a curator, an invitation, an open call, a space paid for) - and whether it is connected with your employer or with you. If you do not have them, say so: we capture them."
+    },
+    {
+     "id": "record",
+     "kind": "companion",
+     "label": "Another record of the display",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "display-records",
+       "need": true
+      },
+      {
+       "id": "issuer",
+       "type": "text"
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "part",
+       "type": "vocab",
+       "vocab": "display-parts"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "independent",
+      "rests-on-letter",
+      "letters-only"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent obtains each document and captures a web page with krokai capture",
+     "fact": "another document of the same display, dated as printed: who issued it and their tie to the venue or the person, what it records - the work shown, the run, the person's part (the maker, one of a team, the curator) - a catalogue, a checklist, a program, a dated installation view, the venue's confirmation, a review",
+     "proof": [
+      "exhibition-confirmation",
+      "exhibition-terms"
+     ],
+     "decides": [
+      [
+       "what the records show was displayed, when, and whose work it was",
+       "the attorney"
+      ]
+     ],
+     "question": "For {venue} ({dates}): any other record of the same showing - the catalogue or checklist, the program, a dated installation photograph with the wall text, the venue's confirmation, a review - who issued each, its date, and what it says you did."
     }
    ]
   },

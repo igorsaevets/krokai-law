@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A exhibitions, part 1: the display as printed, the venue's own description, another record of each display.**
+  The anchor `exhibitions/exhibition` holds the venue, its run (`date` is a period now: one day, or
+  «2022-03-03..2022-04-15» - an old one-day bank reads as before), the work's own title, the credit printed beside it,
+  the occasion (`kind`: exhibition, art-fair, festival-or-biennale, screening, performance, online-showcase,
+  collection-display, trade-fair, conference-or-talk, retail-or-hospitality) and what the record is (`record`:
+  catalogue, checklist, program, venue-page, press-release, invitation, acceptance, venue-letter, review,
+  installation-view, collection-record, loan-or-sale, space-contract, own-list). `petition status exhibitions` names an
+  invitation, an acceptance, a press release, a collection record, a review, a sale or a loan, a paid space, the
+  client's own list, a trade fair, a talk or a shop by a reading line, and a run after or around the received day. A
+  run printed «March 3 - April 15, 2022» (or three other English forms) reads as said; a description's period must
+  cover the whole run. New companions: «The venue's own description» (`exhibitions/profile`, one per venue) and
+  «Another record of the display» (`exhibitions/record`; relation `organizer` is new). The intake kit's revision 17
+  relabels the exhibition record and adds a translation, dated installation views, the venue's confirmation, the call
+  and its terms, and the venue's own pages. Each line is 🟡, never a verdict or the exit code.
 - **EB-1A and O-1A scholarly articles, part 2: the person among the authors, the documents, the research protocol.**
   `petition status scholarly-articles` sets each article's banked author beside casefile.json «beneficiary» (check
   `listed`, the other way round from published material's byline): silent on a whole match, a 🟡 line when a word
