@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and its twins' high salary, part 2: the own pay's record.** An own side is banked WITH its record in one
+  `facts add --side own ... --slot high-salary/pay-record --set kind=... --set payer=... --set date=...` (EB-2:
+  `salary/pay-record`): which document it is (offer, contract, pay statement, tax form or return, payroll, letter,
+  the person's own statement ...), who paid (as stated: employer, client, own company), the name it pays. `petition
+  status` and `check` name a record dated after the received day (asking what it shows of the pay before it), a
+  figure resting on the person's own words or a letter, pay from a company the person owns, a record paying another
+  name, and an own side banked with no record; a bonus plan, an hours record, a share valuation or a pay-band reason
+  banks as `high-salary/support --for F-n`. A benchmark never takes a slot. The intake kit (revision 19) asks who
+  paid, for what, how often and which records show it, and the request list asks for the pay records; each salary
+  criterion carries a research protocol from its own guide; `agents` prints the sources block first and the slots
+  after it; a SOC group (a code ending in 0) beside a code inside it reads «a group and a code inside it».
 - **EB-1A and its twins' high salary, part 1: the salary comparison names what it did not see, and each category
   reads its own guide.** An own pay that no sentence sets beside a banked benchmark is listed - cited alone (its file
   and line) or banked and cited nowhere - in the console, REPORT.md «Salary comparisons» and `petition status`

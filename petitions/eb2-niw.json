@@ -231,7 +231,168 @@
    "label": "Salary showing ability",
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(D)",
    "compares": "salary",
-   "guide": "6 USCIS-PM F.5"
+   "guide": "6 USCIS-PM F.5",
+   "slots": [
+    {
+     "id": "pay-record",
+     "kind": "anchor",
+     "label": "The record of the pay",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "pay-records",
+       "need": true
+      },
+      {
+       "id": "payer",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "from",
+       "type": "vocab",
+       "vocab": "pay-from"
+      },
+      {
+       "id": "credit",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "listed"
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "a record of the pay as it prints it - which document it is (a tax form, a pay statement, a contract or an offer, a payroll record), who paid, the name it pays and its date, with the amount beside them, each passage sliced on its own; the side's own values (the occupation, the unit, the parts of the pay, the period) go on the side's flags",
+     "proof": [
+      "pay-tax-records",
+      "pay-statements",
+      "pay-contract",
+      "pay-translation"
+     ],
+     "decides": [
+      [
+       "what the records show the person was paid, by whom, for what work and for which period",
+       "the attorney"
+      ],
+      [
+       "how the person's pay reads beside the field's figures the comparison sets against it",
+       "the attorney"
+      ]
+     ],
+     "question": "For each payer whose pay you want considered: who paid you, for what work and where; the dates and how often you were paid; which amounts were regular pay, a bonus, a commission, shares or benefits, and which were only promised; whether you owned or controlled the payer; which records show each amount (tax forms, pay statements, a contract); and any record you cannot get, with the reason.",
+     "since": 19
+    },
+    {
+     "id": "support",
+     "kind": "companion",
+     "label": "A record behind the pay",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "pay-support",
+       "need": true
+      },
+      {
+       "id": "issuer",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "letters-only"
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "a record behind an amount of the pay, dated as printed: a bonus or commission plan and the decision paid under it, an equity grant, vesting record or valuation, an hours, day-rate or project record, a written reason to pay above the usual range, an offer's acceptance - who issued it, each passage sliced on its own",
+     "proof": [
+      "pay-plan",
+      "pay-equity",
+      "pay-hours",
+      "pay-translation"
+     ],
+     "decides": [
+      [
+       "what each record shows about an amount of the pay - its part, its period and its value",
+       "the attorney"
+      ]
+     ],
+     "question": "For the pay from {payer}: any record behind an amount - a bonus or commission plan and the decision paid under it, an equity grant, vesting or valuation record, an hours, day-rate or project record, a written reason for paying above the usual range - who issued each and its date."
+    }
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(k)(3)(iii)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "where your copy of 6 USCIS-PM F.5 speaks of this criterion, its sentence - an entry of its own"
+    ],
+    "review": [
+     [
+      "Paid, or promised",
+      "Does the record show pay the person has commanded, as this criterion's words put it, rather than pay offered for later work - and how do those words read in your copy of the regulation?"
+     ],
+     [
+      "The same parts",
+      "Does each comparison set the same parts of pay beside each other - base pay beside base pay, a total beside a total - with shares or a bonus counted once, and does `petition status` name a part one side declares and the other does not?"
+     ],
+     [
+      "A record after filing",
+      "Is each pay record dated on or before the day the petition was received, and where one is dated after it, what does it show of the pay before that day - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "Who paid, and whom",
+      "Who paid each amount - an employer, a client, a company the person owns or controls - and does each record pay the person by name, or a company in the person's place?"
+     ],
+     [
+      "The payer's own figures",
+      "Is a benchmark taken from the payer's own records or from one employer's pay data - and how do the decisions you rely on, read in your own copies, take such figures?"
+     ],
+     [
+      "The occupation's level",
+      "Does the benchmark's occupation match the person's work, its level and its duties - and is a group's figure (a SOC code ending in 0) set beside one occupation's?"
+     ],
+     [
+      "A figure on a letter",
+      "Does a figure rest on the person's own words or on a letter alone - are the tax forms, pay statements or the contract banked beside it?"
+     ],
+     [
+      "A translation of part",
+      "Is every pay record not in English filed with a translation of all of it and the translator's certificate - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ]
+    ],
+    "stop": "stop when every own pay is banked with its record - which document, who paid, the name it pays and its date - each comparison sets the same parts of pay over the same period beside a figure of the same occupation and place, and every reading line `petition status` prints has been read; a gap goes to the attorney, never written around.",
+    "leave_out": [
+     "employer"
+    ]
+   }
   },
   {
    "id": "membership",

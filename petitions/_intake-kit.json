@@ -1,7 +1,7 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 18,
+ "revision": 19,
  "_since": "K380f: «since» on an OPTIONAL question or group - the kit revision that added it. A questionnaire made before that revision lacks the block because krokai asked it later, not because a person deleted it: `krokai questionnaire` names it (🟡, `make --update` adds it) and never counts it as a block the file lacks. A required question takes no «since»: its answer is missing from an older file whatever the reason. K396d: «since» also on an optional FIELD of a block (a question added to every entry: an entry written before lacks it - 🟡, `make --update` adds it under that entry's number) and on a DOCUMENT (a request list made before lacks its line - 🟡, `requests make --update` adds it).",
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
@@ -167,7 +167,21 @@
   {"id": "license-record", "label": "The license or certificate, and the issuer's record of it where the issuer keeps one", "criterion": true,
    "form": "the whole document, with its date and number as it shows them"},
   {"id": "recognition-record", "label": "The certificate, letter, award or other record of the recognition, from the one who gave it", "criterion": true,
-   "form": "the whole document, with its date; a letter written for the petition is listed apart from records made at the time"}
+   "form": "the whole document, with its date; a letter written for the petition is listed apart from records made at the time"},
+  {"id": "pay-tax-records", "label": "The tax forms as issued for each year of the pay (a W-2, a 1099 or the country's own) and the filed tax return with its schedules", "criterion": true, "since": 19,
+   "form": "as issued or filed: every page; the return with each schedule that reports the pay, and the tax authority's own transcript or receipt where it issues one"},
+  {"id": "pay-statements", "label": "Pay statements (pay slips) for the period of the pay", "criterion": true, "since": 19,
+   "form": "each statement as issued, with the payer's name, the period it covers, the gross pay and each part of it (base pay, a bonus, a commission)"},
+  {"id": "pay-contract", "label": "The signed offer or employment contract, its amendments and the person's acceptance", "criterion": true, "since": 19,
+   "form": "every page, signed and dated by both sides; each amendment that changes the pay, with its date; an offer the person did not take up, listed apart"},
+  {"id": "pay-translation", "label": "A translation of the whole pay record", "criterion": true, "since": 19,
+   "form": "for a record not in English: a translation of every page - its text, not only the amount - with the translator's certificate"},
+  {"id": "pay-plan", "label": "A bonus or commission plan and the decision paid under it", "criterion": true, "since": 19,
+   "form": "the plan as in force for the year of the pay, and the payer's dated decision or statement of what was paid under it"},
+  {"id": "pay-equity", "label": "Equity grant, vesting and exercise records, and any valuation of the shares", "criterion": true, "since": 19,
+   "form": "the grant agreement, the vesting schedule and each vesting or exercise record with its date; a valuation with its date and who made it"},
+  {"id": "pay-hours", "label": "Hours, day-rate or project-rate records", "criterion": true, "since": 19,
+   "form": "time sheets, invoices or the payer's own records of the hours, days or projects the pay is for, with their dates"}
  ],
  "sections": [
   {
@@ -405,7 +419,7 @@
  ],
  "client_text": {
   "_what": "K411b: each document's «label» and «form» in a language the client reads - `krokai requests` prints them beside each open line when casefile.json «client_language» names the language. The English line is the one the team works from; «note» says who made the text and whether a person who reads both languages has checked it - change it when one has.",
-  "ru": {"note": "a model's translation (krokai K411b, 2026-12-17; the family members' documents K396d, 2026-12-23; the documents of the award and membership slots, K439c2-K439e, 2026-12-24; of the published material, K439g, 2026-12-24; of the judging slots, K439i and K439i2, 2026-12-24 and 2026-12-25; of the original contributions slots, K439k3, 2026-12-25; of the scholarly articles slots, K439m2, 2026-12-25; of the exhibitions slots, K439o, 2026-12-25; of the role slots, K439r, 2026-12-25) - no person who reads both languages has checked it yet",
+  "ru": {"note": "a model's translation (krokai K411b, 2026-12-17; the family members' documents K396d, 2026-12-23; the documents of the award and membership slots, K439c2-K439e, 2026-12-24; of the published material, K439g, 2026-12-24; of the judging slots, K439i and K439i2, 2026-12-24 and 2026-12-25; of the original contributions slots, K439k3, 2026-12-25; of the scholarly articles slots, K439m2, 2026-12-25; of the exhibitions slots, K439o, 2026-12-25; of the role slots, K439r, 2026-12-25; of the salary slots, K439u2-b, 2026-12-25) - no person who reads both languages has checked it yet",
    "documents": {
     "passport": {"label": "Заграничный паспорт", "form": "каждая страница, на которой что-нибудь есть: страница с фотографией, визы, штампы, отметки"},
     "internal-passport": {"label": "Внутренний паспорт", "form": "страницы с именем, сведениями о рождении и регистрацией"},
@@ -474,7 +488,14 @@
     "credential-record": {"label": "Диплом, учёная степень или сертификат и приложение к нему с оценками или списком курсов", "form": "все страницы, с обеих сторон; диплом, уже записанный в строке диплома, записывают и здесь"},
     "experience-letter": {"label": "Письмо от каждого нынешнего или прежнего работодателя с должностью человека, периодом работы и тем, была ли занятость полной", "form": "на бланке работодателя, с подписью и датой, с именем, адресом и должностью автора и описанием обязанностей"},
     "license-record": {"label": "Лицензия или сертификат и запись о них у выдавшей организации, если она такие записи ведёт", "form": "весь документ - с датой и номером так, как они в нём указаны"},
-    "recognition-record": {"label": "Сертификат, письмо, награда или другой документ о признании - от того, кто его выразил", "form": "весь документ, с датой; письмо, написанное для петиции, указывают отдельно от документов, созданных в то время"}
+    "recognition-record": {"label": "Сертификат, письмо, награда или другой документ о признании - от того, кто его выразил", "form": "весь документ, с датой; письмо, написанное для петиции, указывают отдельно от документов, созданных в то время"},
+    "pay-tax-records": {"label": "Налоговые формы в том виде, в каком их выдали, за каждый год оплаты (W-2, 1099 или формы своей страны), и поданная налоговая декларация со всеми приложениями", "form": "в том виде, в каком их выдали или подали: все страницы; декларация - с каждым приложением, где указан доход, и выписка или квитанция налогового органа, если он их выдаёт"},
+    "pay-statements": {"label": "Расчётные листки за период оплаты", "form": "каждый листок в том виде, в каком его выдали, - с названием плательщика, периодом, начисленной суммой и каждой её частью (оклад, премия, комиссионные)"},
+    "pay-contract": {"label": "Подписанное предложение о работе или трудовой договор, изменения к нему и согласие человека", "form": "все страницы, с подписями и датами обеих сторон; каждое изменение, которое меняет оплату, - с его датой; предложение, которое человек не принял, - отдельно"},
+    "pay-translation": {"label": "Перевод всего документа об оплате", "form": "для документа не на английском языке: перевод каждой страницы - её текста, а не только суммы - с сертификатом переводчика"},
+    "pay-plan": {"label": "Положение о премиях или комиссионных и решение о выплате по нему", "form": "положение в редакции, действовавшей в год оплаты, и датированное решение или справка плательщика о том, что по нему выплачено"},
+    "pay-equity": {"label": "Документы о предоставлении акций или опционов, их наделении и исполнении и оценка акций, если она есть", "form": "договор о предоставлении, график наделения и каждый документ о наделении или исполнении - с датой; оценка - с датой и тем, кто её сделал"},
+    "pay-hours": {"label": "Табели учёта рабочего времени, записи о дневной ставке или ставке за проект", "form": "табели, счета или собственные записи плательщика о часах, днях или проектах, за которые идёт оплата, - с датами"}
    }}
  }
 }

@@ -69,7 +69,63 @@
    "label": "High salary",
    "address": "8 C.F.R. § 214.2(o)(3)(iv)(B)(6)",
    "compares": "salary",
-   "guide": "2 USCIS-PM M.4"
+   "guide": "2 USCIS-PM M.4",
+   "protocol": {
+    "read": [
+     {
+      "label": "Totality of the evidence",
+      "address": "2 USCIS-PM M.4(D)(4)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 214.2(o)(3)(iv)(C)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's sentence on the evidence that the beneficiary's salary or other remuneration is high relative to others working in the field - an entry of its own",
+     "the guide's sentence on assertions regarding future compensation - an entry of its own",
+     "the guide's sentences on hourly wage data in this part - one entry"
+    ],
+    "review": [
+     [
+      "The same parts",
+      "Does each comparison set the same parts of pay beside each other - base pay beside base pay, a total beside a total - with shares or a bonus counted once, and does `petition status` name a part one side declares and the other does not?"
+     ],
+     [
+      "A record after filing",
+      "Is each pay record dated on or before the day the petition was received, and where one is dated after it, what does it show of the pay before that day - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "Who paid, and whom",
+      "Who paid each amount - an employer, a client, a company the person owns or controls - and does each record pay the person by name, or a company in the person's place?"
+     ],
+     [
+      "The payer's own figures",
+      "Is a benchmark taken from the payer's own records or from one employer's pay data - and how do the decisions you rely on, read in your own copies, take such figures?"
+     ],
+     [
+      "The occupation's level",
+      "Does the benchmark's occupation match the person's work, its level and its duties - and is a group's figure (a SOC code ending in 0) set beside one occupation's?"
+     ],
+     [
+      "Hours behind a rate",
+      "Where the pay is a day or project rate, do records show the hours or days behind it - and what do the guide's sentences on hourly wage data say in your copy?"
+     ],
+     [
+      "A figure on a letter",
+      "Does a figure rest on the person's own words or on a letter alone - are the tax forms, pay statements or the contract banked beside it?"
+     ],
+     [
+      "A translation of part",
+      "Is every pay record not in English filed with a translation of all of it and the translator's certificate - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ]
+    ],
+    "stop": "stop when every own pay is banked with its record - which document, who paid, the name it pays and its date - each comparison sets the same parts of pay over the same period beside a figure of the same occupation and place, and every reading line `petition status` prints has been read; a gap goes to the attorney, never written around.",
+    "leave_out": [
+     "employer"
+    ]
+   }
   }
  ],
  "comparable": [

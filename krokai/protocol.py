@@ -372,12 +372,15 @@ def protocol_text(cat, crit=None):
     """The lines `agents --petition <category> [--criterion <id>]` prints. 🔴 K377 (C8): the criterion's evidence slots
     come FIRST - K376 printed them after the protocol, at character 5 468 of 7 563, and an agent's tool shows the first
     ~2 000 characters of an output (ledger E-1574); a selftest pin holds every slot's command inside them. K382e3: a
-    criterion that compares two figures takes no slots - its publisher sources block comes first instead (D16)."""
+    criterion that compares two figures prints its publisher sources block first (D16). K439u2-b (K439u2 P1): such a
+    criterion's slots (the own side's record) print after that block and a blank line - measured at 3aec34e, eb1a's
+    block alone is 1 972 characters (1 987 with Windows line ends); a pin holds each slot command inside the 2 000
+    characters after it, and `petition status` prints the empty anchor's command."""
     out = []
     if crit:
         from .slots import protocol_lines
-        out += protocol_lines(cat, crit)
-        out += sources_lines(cat, crit)
+        slot_lines, src = protocol_lines(cat, crit), sources_lines(cat, crit)
+        out += (src + [""] + slot_lines) if src and slot_lines else (slot_lines + src)
         if out:
             out.append("")
     return out + render(cat, crit)

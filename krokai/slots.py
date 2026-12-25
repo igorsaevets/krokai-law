@@ -21,8 +21,9 @@ adequacy: a later gate over slots (phase 8) is a completeness gate, never a meri
 K376's grammar still reads: `side: item|context` is the anchor / companion of a category file written before K377, and
 the bank's old `- Side: item|context` entries are placed through a slot's `legacy` field. `--side item|context` writes
 K376's lines unchanged; `--slot <criterion>/<slot> --set <attr>=<value>` writes `- Slot:` + `- Criterion:` (derived) +
-`- For:` + one line per value. The salary sides (`--side own|benchmark`) are `salary.py`'s, and a criterion that
-`compares` never takes slots.
+`- For:` + one line per value. The salary sides (`--side own|benchmark`) are `salary.py`'s; a criterion that `compares`
+takes one anchor - the own side's record, banked with `--side own` in the same `facts add` - and companions bound by
+fact (K439u2-b), never a benchmark.
 
 This module is in the judgement layer and never imports `petitions` (K194): the command loads the category and passes it
 down. K376's own words, kept: the outlet checks (K372 §4.5) - a figure's period covers its item's date; the figure's
@@ -173,6 +174,21 @@ ROLE_SHOWS = ("duties", "reporting", "authority", "outcome", "peers", "title-and
 # K439r (K439q2 D5): what a source says about the organization - the shipped reputation slot held only a language and
 # sent agents to the organization's own pages, so an «About us» page took the organization off the review list
 REPUTATION_KINDS = ("ranking", "media", "grant", "funding", "customers", "size-or-age", "recognition", "other")
+# K439u2-b (K439t2 D1, D5): what a record of the person's own pay IS, who paid it (as a person states it) and what a
+# record behind an amount is. The AAO decisions K439t2 re-opened turn on a W-2 read apart from the person's own
+# sentence, an offer apart from a pay statement, a company the person owns apart from an employer, and a bonus plan,
+# an hours record or a share valuation behind a figure; an own side carried none of it
+PAY_RECORDS = ("offer", "contract", "pay-statement", "tax-form", "tax-return", "payroll", "letter", "resolution",
+               "grant", "invoice", "own-statement", "other")
+PAY_FROM = ("employer", "client", "own-company", "other")
+PAY_SUPPORT = ("plan", "payroll", "hours", "valuation", "justification", "acceptance", "other")
+# K439u2-b (K439u2 P3, P4): the comparison flags an own side takes beside --slot <a salary criterion>/<its anchor> -
+# `salary.problems` validates them (it refuses --statistic and a survey's --source-kind on an own side)
+OWN_FLAGS = ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency", "prospective")
+# K439u2-b: the bank lines a salary side writes (`salary.ATTRS`, read back lowercased) - a slot of a salary criterion
+# never declares one (this layer never imports salary.py; a selftest pin holds the two equal)
+SIDE_KEYS = ("occupation", "soc", "occ code", "unit", "pay", "basis", "period", "prospective", "place", "currency",
+             "statistic", "source kind", "bound")
 ITEM_FLAGS =("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
 SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statistic")
@@ -387,7 +403,9 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "organizer-ties": ORGANIZER_TIES, "venue-selections": VENUE_SELECTIONS, "display-parts": DISPLAY_PARTS,
           # K439r: a role's other records and what is said of its organization
           "role-records": ROLE_RECORDS, "role-issuers": ROLE_ISSUERS, "role-shows": ROLE_SHOWS,
-          "reputation-kinds": REPUTATION_KINDS}
+          "reputation-kinds": REPUTATION_KINDS,
+          # K439u2-b: the record of an own pay, who paid it, and a record behind an amount
+          "pay-records": PAY_RECORDS, "pay-from": PAY_FROM, "pay-support": PAY_SUPPORT}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
 # K439o (K439n2 D2): the guide's own reading of a non-artistic occasion, set beside a trade fair, a talk, a shop -
 # what the occasion was stays the attorney's reading (6 USCIS-PM F.2(B)(1); 8 C.F.R. § 204.5(h)(4))
@@ -724,7 +742,17 @@ VOCAB_READ = {
         # K439q2 L4 / L16: one decision's record set its funding beside what companies at that stage raise, another
         # held none
         "funding": "a funding figure: set it beside what organizations at that stage raise, if the record holds that "
-                   "comparison - the attorney's reading"}}
+                   "comparison - the attorney's reading"},
+    # K439u2-b (K439t2 D3, D4): a figure resting on the person's own words or on a letter, and pay from a company the
+    # person owns (AAO decisions K439t2 L4, L12) - the line names what the record is, never whether it counts
+    "pay-records": {
+        "own-statement": "the person's own words about the pay - the pay's own records (a tax form, a pay statement, "
+                         "a contract) are what a person adds beside it",
+        "letter": "a letter about the pay, not the pay's own record - a tax form, a pay statement or a contract is what "
+                  "a person adds beside it"},
+    "pay-from": {
+        "own-company": "paid by a company the person owns or controls (as stated) - who set the pay is the record's "
+                       "question"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -881,7 +909,14 @@ def holders(cat):
 def slots_of(cat, crit_id):
     """The criterion's slots from the category data ([] when it has none), each in K377's grammar (`_normal`)."""
     c = _crit(cat, crit_id)
-    return [n for n in (_normal(s) for s in (c or {}).get("slots") or ()) if n] if c else []
+    out = [n for n in (_normal(s) for s in (c or {}).get("slots") or ()) if n] if c else []
+    if c and c.get("compares"):
+        # K439u2-b (K439u2 P3): a salary criterion's anchor is the own side's record - its fact IS the own side, so
+        # its command carries --side own and the readers set the side's lines beside the slot's
+        for n in out:
+            if n["kind"] == "anchor":
+                n["own_side"] = True
+    return out
 
 
 def anchor_of(slots):
@@ -1021,13 +1056,22 @@ def command(crit_id, slot, anchor, for_id=None, optional=True):
     after it in parentheses (`optional=False`: the command alone)."""
     bits = ['krokai facts add --exhibit <id> --from "<its first words>" --to "<its last words>" --slot %s/%s'
             % (crit_id, slot["id"])]
+    if slot.get("own_side"):            # K439u2-b (K439u2 P3): the record and the own side are one fact
+        bits.append("--side own")
     if slot.get("per") == "anchor":
         bits.append("--for %s" % (for_id or "<the F-number of its %s>" % anchor["id"]))
     b = bind_of(slot, anchor)
     bits += ['--set "%s=%s"' % (at["id"], _hint(at, slot, anchor)) for at in attrs_of(slot, anchor)
              if at.get("need") or at is b]
-    opt = optional_sets(slot, anchor)
+    opt = optional_sets(slot, anchor) + ([own_flags_words()] if slot.get("own_side") else [])
     return " ".join(bits + ["--apply"]) + (" (optional: %s)" % " ".join(opt) if optional and opt else "")
+
+
+def own_flags_words():
+    """K439u2-b (K439u2 P3): the own side's comparison flags beside a salary criterion's anchor command - listed apart,
+    by name as `facts add --help` prints them, so the command itself parses (K267)."""
+    return "the own side's flags (`krokai facts add --help`): %s" % " ".join("--" + f.replace("_", "-")
+                                                                           for f in OWN_FLAGS)
 
 
 # ============================================================================================ facts add --slot
@@ -1036,11 +1080,15 @@ def plan(a, cat, bank):
     {"slots": [(criterion, slot id)], "values": [(attr id, value)], "for": [fact ids]} - None when anything is wrong."""
     g = lambda k: getattr(a, k, None)                                          # noqa: E731
     out, pairs = [], []
+    raw = [p.strip().lower() for p in re.split(r"[,;]", g("slot") or "") if p.strip()]
+    # K439u2-b (K439u2 P4): a salary criterion's anchor IS the own side - its fact takes the side's flags; any other
+    # slot (that criterion's companions included) still refuses them
+    own = own_slot(cat, g("slot"))
+    allowed = ("side", "period", "source_kind", "prospective") + SALARY_FLAGS if own else ()
     for k in ("side", "criterion") + tuple(sorted(set(ITEM_FLAGS[1:] + CONTEXT_FLAGS))) + SALARY_FLAGS + ("prospective",):
-        if g(k):
+        if g(k) and k not in allowed:
             out.append("--%s does not go with --slot: each value is a --set <key>=<value> of the slot"
                        % k.replace("_", "-"))
-    raw = [p.strip().lower() for p in re.split(r"[,;]", g("slot") or "") if p.strip()]
     if not raw:
         out.append("--slot: <criterion>/<slot>, e.g. awards/award (`krokai agents --petition <category> --criterion "
                    "<id>` prints each slot's command)")
@@ -1051,9 +1099,21 @@ def plan(a, cat, bank):
             out.append("--slot %s: %s has no criterion «%s» - its criteria: %s" % (p, (cat or {}).get("id"), c, ", ".join(
                 i for i, _c in holders(cat))))
             continue
-        if crit.get("compares"):
+        if crit.get("compares") and not slots_of(cat, c):
             out.append("--slot %s: %s compares two figures - bank each with --side own|benchmark, never a slot" % (p, c))
             continue
+        if _own_anchor(cat, p):
+            if len(raw) > 1:
+                out.append("--slot %s goes alone: the own side's record is one fact of the salary comparison" % p)
+                continue
+            if g("side") == "benchmark":
+                out.append("--slot %s: a benchmark never takes a slot - bank it with --side benchmark and no --slot"
+                           % p)
+                continue
+            if g("side") != "own":
+                out.append("--slot %s is the own side's record: give --side own with it (and the side's flags) - the "
+                           "record and the side are one fact" % p)
+                continue
         sl = slots_of(cat, c)
         slot = next((x for x in sl if x["id"] == s), None)
         if not sl:
@@ -1123,7 +1183,21 @@ def plan(a, cat, bank):
     if out:
         return None, out
     return {"slots": [(c, s["id"]) for c, s, _a in pairs], "values": [(k, vals[k]) for k in declared if k in vals],
-            "for": fors}, []
+            "for": fors, "own": own}, []
+
+
+def own_slot(cat, value):
+    """K439u2-b: True when every slot of a --slot value names a salary criterion's anchor (the own side's record) -
+    `facts add` then checks the side's flags (`salary.problems`) and writes the side's lines beside the slot's."""
+    raw = [p.strip().lower() for p in re.split(r"[,;]", value or "") if p.strip()]
+    return bool(raw) and all(_own_anchor(cat, p) for p in raw)
+
+
+def _own_anchor(cat, p):
+    """K439u2-b: True when `p` («<criterion>/<slot>») names the anchor of a criterion that compares two figures."""
+    c, _, s = (p or "").strip().lower().partition("/")
+    crit = _crit(cat, c)
+    return bool(crit and crit.get("compares") and (anchor_of(slots_of(cat, c)) or {}).get("id") == s)
 
 
 def plan_lines(p):
@@ -1218,8 +1292,6 @@ def data_problems(cat):
         if not isinstance(raw, list) or not raw:
             out.append("%s: «slots» is not a list of slots" % cid)
             continue
-        if c.get("compares"):
-            out.append("%s compares two figures (salary) - such a criterion takes no slots" % cid)
         norm = []
         for s in raw:
             miss = [k for k in ("id", "label", "pm", "gatherer", "fact", "decides", "question")
@@ -1244,6 +1316,19 @@ def data_problems(cat):
         if len(anchors) != 1:
             out.append("%s: a criterion's slots hold exactly one anchor (the thing it counts)" % cid)
         anc = anchors[0] if anchors else None
+        if c.get("compares"):
+            # K439u2-b (K439t2 D1, lifted narrowly): a salary criterion holds one anchor - the own side's record, whose
+            # fact IS the own side - and companions bound by fact; a companion keyed by name would need a second fact
+            # of the side, and a slot attribute named as a side's line would read the side's value as its own (two
+            # homes of one value)
+            if any(n["kind"] == "companion" and n.get("per") != "anchor" for _s, n in norm):
+                out.append("%s compares two figures (salary): its slots hold one anchor - the own side's record - and "
+                           "companions bound by fact (per: anchor)" % cid)
+            for _s, n in norm:
+                for a in n["attrs"]:
+                    if _key(a.get("id") or "") in SIDE_KEYS:
+                        out.append("%s/%s: attribute «%s» is a salary side's own line - the side keeps it"
+                                   % (cid, n["id"], a.get("id")))
         for s, n in norm:
             out += ["%s/%s: %s" % (cid, n["id"], p) for p in _slot_problems(s, n, anc)]
         legs = [(n.get("legacy") or {}).get("side") for _s, n in norm if n.get("legacy")]
@@ -1523,7 +1608,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     compared) - None: the caller read neither, and the byline / same-text leads say nothing."""
     slots = slots_of(cat, crit_id)
     rep = {"criterion": crit_id, "slots": slots, "anchors": [], "companions": {}, "named": [], "questions": [],
-           "orphans": [], "pre": [], "stray": [], "searched": []}
+           "orphans": [], "pre": [], "stray": [], "searched": [], "unrecorded": []}
     if not slots:
         return rep
     anc = anchor_of(slots)
@@ -1538,6 +1623,10 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         if not here:
             if crit_id in criteria_of(e.get("criterion")):
                 rep["pre"].append((fid, e.get("exhibit") or "?"))
+            # K439u2-b (K439u2 P2): an own side banked before its record had a slot writes no «Criterion» line and
+            # was placed nowhere - the anchor read «nothing banked» beside banked own sides
+            elif anc.get("own_side") and (e.get("side") or "").strip().lower() == "own":
+                rep["unrecorded"].append((fid, e.get("exhibit") or "?"))
             continue
         for sid in here:
             if sid not in by_id:
@@ -1574,6 +1663,10 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     for fid, ex in rep["pre"]:
         named.append("%s (%s): banked for %s before its slots existed (no «Slot» line) - re-bank it with %s"
                      % (fid, ex, crit_id, "--slot %s/%s" % (crit_id, anc["id"])))
+    for fid, ex in rep["unrecorded"]:
+        named.append("%s (%s): an own side banked with no pay record (no «Slot» line) - re-bank it with --side own and "
+                     "its flags, --slot %s/%s, to record which document it is, who paid and its date"
+                     % (fid, ex, crit_id, anc["id"]))
     for fid, ex, sid in rep["stray"]:
         named.append("%s (%s): its «Slot» %s/%s is not in this category's data - krokai reads nothing of it here"
                      % (fid, ex, crit_id, sid))
@@ -1622,6 +1715,19 @@ def _after_filing(d, anc, filed, named, slot=None):
                          "record must show are the ones on or before %s - %s (%s)" % (
                              d["id"], d["exhibit"], v, filed["date"], the, filed["date"], of, FILED_AT))
         return
+    if _pays(anc):
+        # K439u2-b (K439t2 D2): a pay record dated after the received day - in the decisions K439t2 re-opened (L6, L7)
+        # later pay statements were refused and a later contract credited beside the other evidence: the line asks
+        # what the record shows of the pay before that day, never whether it counts (ledger E-1648: its own words)
+        if sp[0] > day[0]:
+            named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - a pay record dated after that "
+                         "day: what it shows of the pay before it is the attorney's reading"
+                         % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
+        else:
+            named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within it: whether it records pay "
+                         "before that day is for the record itself to show (%s)"
+                         % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
+        return
     if sp[0] > day[0]:
         named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - whether it counts is the attorney's "
                      "reading" % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
@@ -1632,6 +1738,11 @@ def _after_filing(d, anc, filed, named, slot=None):
         named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within this run: the days the %s's own "
                      "record must show are the ones on or before %s (%s)" % (
                          d["id"], d["exhibit"], v, filed["date"], the, anc["id"], filed["date"], FILED_AT))
+
+
+def _pays(anc):
+    """K439u2-b: the pay record's shape - an anchor with a «payer» attribute; its lines speak of pay (ledger E-1648)."""
+    return any(a.get("id") == "payer" for a in (anc or {}).get("attrs") or ())
 
 
 def _on_letter(d, anc, letters, named):
@@ -1765,18 +1876,32 @@ def _named_lines(rep, anc, anchors, bene, how):
     E-1648): silent when the name printed is casefile.json «beneficiary» whole and alone; a 🟡 line, never a verdict,
     beside other names, by an initial only, in another script, not at all, or not banked."""
     named, noun = rep["named"], anc["id"]
+    # K439u2-b (K439t2 D4, ledger E-1648): a pay record's credit is the name it PAYS - an LLC or a corporation can stand
+    # in the person's place (K439t2 L4); the role's words («whose role the record names») would misname it
+    paid = _pays(anc)
+    what = ("the names %d pay record(s) pay" % len(anchors) if paid else
+            "the names printed in the records of %d %s(s)" % (len(anchors), noun))
     if not bene:
-        rep["searched"].append("the names printed in the records of %d %s(s) were set beside no name: casefile.json "
-                               "«beneficiary» is empty" % (len(anchors), noun))
+        rep["searched"].append("%s were set beside no name: casefile.json «beneficiary» is empty" % what)
         return
-    rep["searched"].append("the names printed in the records of %d %s(s) for casefile.json «beneficiary» (%s; a name "
-                           "that is the person's whole and alone is silent - beside other names, by an initial only, "
-                           "in another script, not at all or not banked is named)" % (
-                               len(anchors), noun, ", ".join("«%s»" % b for b in bene)))
+    rep["searched"].append("%s for casefile.json «beneficiary» (%s; a name that is the person's whole and alone is "
+                           "silent - beside other names, by an initial only, in another script, not at all or not "
+                           "banked is named)" % (what, ", ".join("«%s»" % b for b in bene)))
     for d in anchors:
         k, b, mine, theirs = how.get(d["id"]) or ("whole", "", (), ())
         cr = d["values"].get("credit") or ""
-        if k == "list":
+        if paid and k in ("list", "none", "empty"):
+            named.append({
+                "list": "%s (%s): the name the record pays «%s» holds casefile.json «beneficiary» «%s» beside other "
+                        "names - whom the record pays, and the person's share of it, is the attorney's reading: read "
+                        "the record in its slice" % (d["id"], d["exhibit"], cr, b),
+                "none": "%s (%s): the name the record pays «%s» does not name casefile.json «beneficiary» (%s) whole or "
+                        "by its initials - a record paying a company (an LLC, a corporation) or another person: whom "
+                        "it pays is the attorney's reading - read the name in its slice; %s" % (
+                            d["id"], d["exhibit"], cr, ", ".join("«%s»" % x for x in bene), LISTED_LINK),
+                "empty": "%s (%s): no credit banked - the name the pay record pays is not set beside casefile.json "
+                         "«beneficiary» (`--set \"credit=<as printed>\"`); %s" % (d["id"], d["exhibit"], LISTED_LINK)}[k])
+        elif k == "list":
             named.append("%s (%s): the name printed «%s» holds casefile.json «beneficiary» «%s» beside other names (a "
                          "%s held with others, a team, a board) - whose %s the record names, and the person's part in "
                          "it, is the attorney's reading: read the record in its slice" % (

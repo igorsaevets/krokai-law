@@ -700,8 +700,13 @@ def run_add(a, printer=print, cat=None):
     from . import slots                                             # K376: an item / context side of a criterion slot
     slot_side = getattr(a, "side", None) in slots.SIDES
     plan = None
+    # K439u2-b (K439u2 P4): a salary criterion's anchor is the own side's record - one fact holds the side's lines and
+    # the slot's; the side's flags are checked as they are without a slot (an own side before it took none)
+    own_slot = slots.own_slot(cat, getattr(a, "slot", None))
     if getattr(a, "slot", None):                                    # K377: --slot <criterion>/<slot> --set k=v
         plan, bad = slots.plan(a, cat, read_bank(cfg.abs(cfg["fact_bank"])) or {})
+        if own_slot:
+            bad = bad + salary.problems(a)
     else:
         bad = slots.problems(a) if slot_side else salary.problems(a)
     if not slot_side and plan is None and not getattr(a, "slot", None):
@@ -710,7 +715,7 @@ def run_add(a, printer=print, cat=None):
         if given:
             bad.append("--%s describes a side of a criterion slot: give --side item or --side context"
                        % given[0].replace("_", "-"))
-    if (slot_side or plan is not None or getattr(a, "slot", None)) and salary.role_flags(a):
+    if (slot_side or (getattr(a, "slot", None) and not own_slot)) and salary.role_flags(a):
         bad.append("--%s describes a side of a salary comparison (--side own or --side benchmark), not a criterion "
                    "slot" % salary.role_flags(a)[0].replace("_", "-"))
     if bad:
@@ -853,16 +858,18 @@ def run_add(a, printer=print, cat=None):
     else:
         printer("holds   : %d month(s) or year(s) of a date, %d number value(s)"
                 % (len(held.ym) or len(held.years), len(held.values)))
-    side_lines = slots.plan_lines(plan) if plan else slots.entry_lines(a) if slot_side else salary.entry_lines(a)
-    if plan:
+    sal_lines = salary.entry_lines(a) if not slot_side and (not plan or own_slot) else []
+    side_lines = (sal_lines + slots.plan_lines(plan) if plan and own_slot else slots.plan_lines(plan) if plan
+                  else slots.entry_lines(a) if slot_side else sal_lines)
+    if plan and not own_slot:
         for line in slots.plan_said(plan, cat, sl):
             printer(line)
     elif slot_side:
         for line in slots.add_lines(a, sl):
             printer(line)
-    elif side_lines:
+    elif sal_lines:
         d = salary.side_of({"side": a.side, **{ln[2:].split(": ", 1)[0].lower(): ln.split(": ", 1)[1]
-                                               for ln in side_lines[1:]}})
+                                               for ln in sal_lines[1:]}})
         ent = dict({"slice": sl}, **{"%s slice" % r: v for r, v in roles.items()},
                    **{"row slice %d" % n: v for n, v in enumerate(rows, 1)})
         miss = dict(salary.unsaid(ent, d))
@@ -875,6 +882,9 @@ def run_add(a, printer=print, cat=None):
         if "period" in miss and any(salary.assessed_only(d["period"], s) for s in salary.held_in("period", ent)):
             printer("   🟡 «%s» stands in the slice only as an assessment year: krokai does not hold the pay's period "
                     "by an assessment year's label" % d["period"])
+    if plan and own_slot:                   # K439u2-b (K439u2 P4): the record's values, after the side's
+        for line in slots.plan_said(plan, cat, sl):
+            printer(line)
     card_lines, cspan, card_words = [], None, None
     if card:
         from . import cardfields as CF
@@ -947,7 +957,7 @@ def run_add(a, printer=print, cat=None):
                     % (new, bank_path))
             return 1
     printer("\nwritten : %s (re-read from disk: %s holds the slice as sliced)" % (bank_path, new))
-    if side_lines and not slot_side and not plan:    # K271c: a comparison sentence cites two sides - each right after its figure
+    if side_lines and not slot_side and (not plan or own_slot):    # K271c: a comparison cites each side after its figure
         printer("cite it : put [%s] right after the figure it holds; `krokai check` holds the part of the sentence "
                 "the marker closes to this slice." % new)
     else:

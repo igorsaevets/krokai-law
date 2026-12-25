@@ -25673,9 +25673,11 @@ def suite_k376_published_material_slots(tmp):
     chk("k376: O-1A's published material reads its own slots, with its own Policy Manual address",
         lambda: (rco == 0 and "2 USCIS-PM M.4(C)(2)" in sto and "▸ outlet (companion" in sto, sto[-700:]))
     chk("k376: agents --petition prints the slots for published material (the two facts add lines, who decides, the "
-        "client's question) and nothing of the kind for high salary",
+        "client's question), and high salary's only after its sources block (K439u2-b)",
         lambda: (rcp == 0 and rch == 0 and "--slot published-material/article" in pm
-                 and "--slot published-material/outlet" in pm and "the attorney" in pm and "Evidence slots" not in hs, pm[-800:]))
+                 and "--slot published-material/outlet" in pm and "the attorney" in pm
+                 # K439u2-b: high salary's slots (the pay record) print only after its sources block (K382e3, P1)
+                 and hs.find("Evidence slots") > hs.find("\n\n") > 0, pm[-800:]))
 
 
 def suite_k383c_filing_copy_seen(tmp):
@@ -31912,11 +31914,14 @@ def suite_k377_slot_engine(tmp):
                     cats["o1a"], "published-material") for a in s["attrs"]]
         # K377 part 2 changed this on purpose: membership, leading role and exhibitions joined (eight of ten; high
         # salary compares, commercial success waits for a quantity type)
-        return (not any(bad.values()) and with_slots == ["awards", "exhibitions", "judging", "leading-role",
-                                                         "membership", "original-contributions",
+        # K439u2-b: high salary holds its pay record; a criterion that compares holds only an anchor and companions
+        # bound by fact
+        return (not any(bad.values()) and with_slots == ["awards", "exhibitions", "high-salary", "judging",
+                                                         "leading-role", "membership", "original-contributions",
                                                          "published-material", "scholarly-articles"]
                 and set(anchors.values()) == {1} and twin
-                and not any(cr.get("slots") for cat in cats.values() for cr in cat["criteria"] if cr.get("compares")),
+                and all(s.get("kind") == "anchor" or s.get("per") == "anchor" for cat in cats.values()
+                        for cr in cat["criteria"] if cr.get("compares") for s in cr.get("slots") or ()),
                 (bad, with_slots, twin))
     chk("k377 sweep: every shipped category's slot data is clean and every slot's Policy Manual address parses; EB-1A "
         "has slots for eight criteria, each exactly one anchor; O-1A's published material is EB-1A's twin (the same "
@@ -32040,7 +32045,8 @@ def suite_k377_slot_engine(tmp):
                "unknown vocab": with_(attrs=[{"id": "x", "type": "vocab", "vocab": "colours"}])}
         return all(got.values()), {k: v[:1] for k, v in got.items()}
     chk("k377 lint: the data never characterizes (a stop word), never says the tool decides, asks no anchor question "
-        "with a {placeholder}; no slots on a compares criterion, exactly one anchor, no reserved key, no vocabulary "
+        "with a {placeholder}; a compares criterion's slots only an anchor and companions bound by fact, exactly one "
+        "anchor, no reserved key, no vocabulary "
         "krokai lacks", _lint)
 
     def _protocol_first():
@@ -32051,13 +32057,17 @@ def suite_k377_slot_engine(tmp):
                 if not sl:
                     continue
                 text = "\n".join(PR.protocol_text(cat, cr["id"]))
+                # K439u2-b (K439u2 P1): a salary criterion prints its sources block first (K382e3's pin) - its slot
+                # commands are measured from the end of that block
+                base = text.find("\n\n") + 2 if cr.get("compares") else 0
                 for s in sl:
                     m = _re.search(r"krokai facts add [^\n]*--slot %s/%s [^\n]*--apply" % (cr["id"], s["id"]), text)
-                    if not m or m.end() > 2000:
+                    if not m or m.end() - base > 2000:
                         far["%s %s/%s" % (c, cr["id"], s["id"])] = m.end() if m else None
         return not far, far
     chk("k377 agents: every slot's ready command stands inside the first 2 000 characters of `agents --petition <c> "
-        "--criterion <id>` - an agent's tool shows no more of a long output (K376 printed them at character 5 468)",
+        "--criterion <id>` - an agent's tool shows no more of a long output (K376 printed them at character 5 468); a "
+        "salary criterion's inside the 2 000 characters after its sources block (K439u2-b)",
         _protocol_first)
 
     chk("k377 library: every slot's Policy Manual address is one of the category's addresses - `library --category` "
@@ -32193,13 +32203,15 @@ def suite_k377p2_rest_and_proof(tmp):
         want = sorted("crit-%s-%s" % p for p in (
             ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
             ("judging", "participation"), ("original-contributions", "contribution"),
-            ("scholarly-articles", "article"), ("exhibitions", "exhibition"), ("leading-role", "role")))
+            ("scholarly-articles", "article"), ("exhibitions", "exhibition"), ("leading-role", "role"),
+            ("high-salary", "pay-record")))       # K439u2-b: the salary criterion asks for the pay's record
         shown = {q["id"]: q.get("proof") for q in qs}
         # K439e (K439d D4): the membership is shown by its record and by the application filed for that level
-        return (ids == want and none == ["High salary", "Commercial success"]
+        return (ids == want and none == ["Commercial success"]
                 and shown["crit-membership-membership"] == ["membership-record", "membership-application"], (ids, none))
-    chk("k377p2 questionnaire: a fresh EB-1A matter is asked one question per anchor of every criterion but high "
-        "salary and commercial success (the note names only those two); each question carries its slot's documents",
+    chk("k377p2 questionnaire: a fresh EB-1A matter is asked one question per anchor of every criterion but "
+        "commercial success (the note names only it; high salary's pay record since K439u2-b); each question carries "
+        "its slot's documents",
         _asked)
 
     def _lines():
@@ -32212,7 +32224,7 @@ def suite_k377p2_rest_and_proof(tmp):
         # K439o changed this on purpose: the (vii) anchor gained its three further anchor documents (translation,
         # name-link, exhibition-view) and two companion slots (profile per venue, record per anchor), so its line
         # now opens with the anchor's four documents and carries one «for each venue:» + two «for each exhibition:»
-        return (len(crit) == 8 and all(x["docs"] for x in crit) and not own
+        return (len(crit) == 9 and all(x["docs"] for x in crit) and not own
                 and role["docs"][0].startswith(kd["role-record"]["label"] + " - ")
                 # K439r changed this on purpose: the role gained its translation and a record companion per role
                 and any(d.startswith("for each organization: " + kd["organization-record"]["label"])
@@ -32322,7 +32334,7 @@ def suite_k377p2_rest_and_proof(tmp):
     chk("k377p2 files: the questionnaire names each criterion question's documents («shown by»); the request list "
         "lists them under each criterion line and still reads a path written there", lambda: (   # K439c6: 8 + one-time
             "shown by: %s" % kd["membership-record"]["label"] in qtext and rc_r == 0
-            and rtext.count(R.DOCS_HEAD) == 9 and "\n- for each membership: %s" % kd["association-rules"]["label"]
+            and rtext.count(R.DOCS_HEAD) == 10 and "\n- for each membership: %s" % kd["association-rules"]["label"]
             in rtext and "\n- for each association: %s" % kd["association-profile"]["label"] in rtext
             and "linked, not taken in" in state, (state, out_r[-200:])))
     # K439e (K439d D1, D2): the rules are read per membership (by fact), the association's own profile per name
@@ -32376,8 +32388,8 @@ def suite_k377b_o1a_slots(tmp):
     kd = {d["id"]: d for d in kit["documents"]}
     cats = {c: P.load(c) for c in P.available()}
     o1, eb = cats["o1a"], cats["eb1a"]
-    O1_CRIT = ["awards", "critical-role", "judging", "membership", "original-contributions", "published-material",
-               "scholarly-articles"]
+    O1_CRIT = ["awards", "critical-role", "high-salary", "judging", "membership", "original-contributions",
+               "published-material", "scholarly-articles"]   # K439u2-b: + the salary's pay record
 
     def _data():
         packs = load_packs(available_packs())
@@ -32437,13 +32449,15 @@ def suite_k377b_o1a_slots(tmp):
         want = sorted("crit-%s-%s" % p for p in (
             ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
             ("judging", "participation"), ("original-contributions", "contribution"),
-            ("scholarly-articles", "article"), ("critical-role", "role")))
+            ("scholarly-articles", "article"), ("critical-role", "role"),
+            ("high-salary", "pay-record")))       # K439u2-b: the salary criterion asks for the pay's record
         exp_o1 = list(Q.expected(Q.build(kit, o1))[0])
         exp_eb = list(Q.expected(Q.build(kit, eb))[0])
-        return (ids == want and none == ["High salary"] and kit["revision"] >= 4
+        return (ids == want and none == [] and kit["revision"] >= 4
                 and "matter-o1-petitioner" in exp_o1 and "matter-o1-petitioner" not in exp_eb,
                 (ids, none, kit["revision"], exp_o1[:3]))
-    chk("k377b questionnaire: a fresh O-1A matter is asked one question per anchor of every criterion but high salary, "
+    chk("k377b questionnaire: a fresh O-1A matter is asked one question per anchor of every criterion (high salary's pay record "
+        "since K439u2-b), "
         "and who files the O-1 petition (an EB-1A matter is not)", _asked)
 
     def _lines():
@@ -32452,7 +32466,7 @@ def suite_k377b_o1a_slots(tmp):
         docs = [x["id"] for x in ls if x["kind"] == "document"]
         role = next(x for x in crit if x["id"] == "crit-critical-role-role")
         eb_docs = [x["id"] for x in R.lines_for(kit, eb) if x["kind"] == "document"]
-        return (len(crit) == 7 and all(x.get("docs") for x in crit) and docs[0] == "o1-advisory-opinion"
+        return (len(crit) == 8 and all(x.get("docs") for x in crit) and docs[0] == "o1-advisory-opinion"
                 and {"o1-contract", "o1-itinerary"} <= set(docs)
                 and kd["o1-contract"]["rule"] == "8 C.F.R. § 214.2(o)(2)(ii)(B)"
                 and kd["o1-itinerary"]["rule"] == "8 C.F.R. § 214.2(o)(2)(ii)(C)"
@@ -32562,9 +32576,13 @@ def suite_k377c_niw_slots(tmp):
         pms = sorted({s.get("pm") for s in sl})
         proofs = all(s.get("proof") and all(kd.get(d, {}).get("criterion") for d in s["proof"]) for s in sl)
         mem = [s["id"] for s in S.slots_of(niw, "membership")]
-        return (with_slots == WITH and kinds == ["anchor"] and pms == ["6 USCIS-PM F.5(B)(2)"] and proofs
+        return (with_slots == sorted(WITH + ["salary"]) and kinds == ["anchor", "companion"]   # K439u2-b: + the salary's pay record
+                and pms == ["6 USCIS-PM F.5(B)(2)"] and proofs
                 and mem == ["membership"] and niw.get("slot_schema") == 2 and not P.problems(niw, packs)
-                and not S.data_problems(niw) and not S.slots_of(niw, "salary"),
+                and not S.data_problems(niw)
+                and [s["id"] for s in S.slots_of(niw, "salary")] == ["pay-record", "support"]
+                and all(s["kind"] == "anchor" for c in niw["criteria"] if not c.get("compares")
+                        for s in c.get("slots") or ()),
                 (with_slots, kinds, pms, proofs, mem))
     chk("k377c data: NIW has slots on every exceptional-ability criterion but the salary (it compares), one anchor "
         "each and no companion - membership has no admission-rules slot; every slot cites 6 USCIS-PM F.5(B)(2) and "
@@ -32624,9 +32642,9 @@ def suite_k377c_niw_slots(tmp):
         qs = [it["id"] for it in crit if "note" not in it]
         notes = [it["note"] for it in crit if "note" in it]
         others = [it.get("id") for c in ("eb1a", "o1a") for s in Q.build(kit, P.load(c)) for it in s["items"]]
-        return (plans == NIW_Q and qs == ["crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH]
+        return (plans == NIW_Q and qs == ["crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
                 and all(it.get("proof") for it in crit if "note" not in it)
-                and any(n.endswith("for: Salary showing ability - the attorney asks about them.") for n in notes)
+                and not any(n.endswith("the attorney asks about them.") for n in notes)   # K439u2-b: + the salary's pay record
                 and not [x for x in others if x and x.startswith("plans-niw")]), (plans, qs, notes[-1:])
     chk("k377c questionnaire: a fresh NIW matter asks one question per criterion slot (salary named as asked by the "
         "attorney) and, after the endeavor, four questions on the prongs; no EB-1A or O-1A questionnaire holds them",
@@ -32639,7 +32657,7 @@ def suite_k377c_niw_slots(tmp):
         eb = [x["id"] for c in ("eb1a", "o1a") for x in R.lines_for(kit, P.load(c))]
         rules = {d: kd[d].get("rule") for d in NIW_D}
         return (all(d in ids for d in NIW_D) and [i for i in ids if i.startswith("crit-")] == [
-                    "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH]
+                    "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
                 and any("8 C.F.R. § 204.5(g)(1)" in d and "full-time" in d for d in exp["docs"])
                 and set(rules.values()) == {"6 USCIS-PM F.5(D)(3)"} and not [i for i in eb if i.startswith("niw-")]
                 and kit["revision"] >= 5), (ids, exp["docs"], rules)       # K391c: revision 6 added card keys
@@ -32806,7 +32824,7 @@ def suite_k393_criteria_map(tmp):
         return (rc == 0 and rs.returncode == 0 and m["schema"] == M.SCHEMA == sch["properties"]["schema"]["const"]
                 and m["reference"] == "krokai agents --map-json" and all(k in m for k in sch["required"])
                 and [r["id"] for r in rows] == want and all(all(k in r for k in row_s["required"]) for r in rows)
-                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 5
+                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 6
                 and all(c["state"] in M.Q_STATES for r in rows for c in r["questions"])
                 and all(c["state"] in M.R_STATES for r in rows for c in r["requests"])
                 and next(r for r in rows if r["id"] == "prong-1")["argued_in"] == ["01-prong-1.md"]
@@ -46643,7 +46661,7 @@ def suite_k439r_leading_role(tmp):
         ru = kit["client_text"]["ru"]["documents"]
         proofs = [p for cat, cid in ((eb, "leading-role"), (o1, "critical-role")) for s in S.slots_of(cat, cid)
                   for p in s["proof"]]
-        return (kit["revision"] == 18 and docs["role-appointment"].get("since") == 18
+        return (kit["revision"] >= 18 and docs["role-appointment"].get("since") == 18     # K439u2-b: 19
                 and docs["role-translation"].get("since") == 18 and all(p in docs and p in ru for p in proofs)
                 and docs["role-record"]["label"].startswith("The organization's own dated letter")), sorted(set(proofs))
     chk("k439r kit: revision 18 - role-appointment and role-translation since 18, every role and reputation proof a "
@@ -47738,7 +47756,9 @@ def suite_k390_questionnaire(tmp):
         return ("[answer plans-itinerary]" in o1 and "[answer crit-published-material-article]" in o1
                 and "[answer plans-continue]" not in o1 and "[answer plans-endeavor]" in niw
                 # K377c changed this on purpose: NIW's criteria have slot questions now, all but the salary (compares)
-                and "[answer crit-academic-record-credential]" in niw and "yet for: Salary showing ability" in niw
+                # K439u2-b: the salary asks for its pay record - no criterion is left without a question
+                and "[answer crit-academic-record-credential]" in niw and "yet for: Salary showing ability" not in niw
+                and "[answer crit-salary-pay-record]" in niw
                 and "yet for: Academic record" not in niw), niw[-400:]
     chk("k390 make: O-1A gets the itinerary and its slot question, NIW the proposed endeavor and the list of criteria "
         "with no questions yet", _other_categories)
@@ -48104,6 +48124,222 @@ def suite_k439u_salary_layer(tmp):
     shutil.rmtree(os.path.join(tmp, "k439u"), ignore_errors=True)
 
 
+def suite_k439u2b_salary_slot(tmp):
+    """K439u2-b (2026-12-25, design K439t2 D1-D5, D13-D16; points K439u2 P1-P6): an own pay carried no record of where
+    its figure came from - krokai could not tell a W-2 from the person's own sentence, an offer from a pay statement, a
+    company the person owns from an employer, or a record dated after filing from one before it (the AAO decisions
+    K439t2 re-opened turn on these). A salary criterion's anchor now IS the own side's record - one `facts add --side
+    own --slot <criterion>/pay-record` - with a record behind it bound by fact; the agents printout keeps its sources
+    block first (K382e3); a SOC group set beside a code inside it is named. Invented figures and names only."""
+    import copy
+    import json
+    import re as _rx
+    import shutil
+    import subprocess as _sp
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import questionnaire as Q
+    from krokai import salary as SA
+    from krokai import slots as S
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k439u2b", "m")
+    cats = {c: P.load(c) for c in ("eb1a", "o1a", "eb2-niw", "o1b-arts", "o1b-mptv")}
+    eb = cats["eb1a"]
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    class Args(object):
+        def __init__(self, **kw):
+            self.__dict__.update(kw)
+
+        def __getattr__(self, k):
+            return None
+
+    # --- 1. the data: one shape in three categories (D14), the O-1B files wait; the narrow rule (D1)
+    def shape(cat, crit):
+        return [(s["kind"], s.get("per"), [(a["id"], a["type"], a.get("vocab"), bool(a.get("need")))
+                                           for a in s["attrs"]]) for s in S.slots_of(cat, crit)]
+    chk("k439u2b data: eb1a's and o1a's high-salary and eb2-niw's salary hold ONE shape - the pay record (an anchor) "
+        "and a record behind it bound by fact; the O-1B files hold no slots yet; every category's data reads clean",
+        lambda: (shape(eb, "high-salary") == shape(cats["o1a"], "high-salary") == shape(cats["eb2-niw"], "salary")
+                 and [s["id"] for s in S.slots_of(cats["eb2-niw"], "salary")] == ["pay-record", "support"]
+                 and not S.slots_of(cats["o1b-arts"], "high-salary") and not S.slots_of(cats["o1b-mptv"], "high-salary")
+                 and not any(S.data_problems(c) for c in cats.values()), shape(cats["eb2-niw"], "salary")))
+
+    def narrow():
+        c1, c2 = copy.deepcopy(eb), copy.deepcopy(eb)
+        next(cr for cr in c1["criteria"] if cr["id"] == "high-salary")["slots"][1]["per"] = "payer"
+        next(cr for cr in c2["criteria"] if cr["id"] == "high-salary")["slots"][0]["attrs"].append(
+            {"id": "period", "type": "period"})
+        p1, p2 = S.data_problems(c1), S.data_problems(c2)
+        return ("high-salary compares two figures (salary): its slots hold one anchor - the own side's record - and "
+                "companions bound by fact (per: anchor)" in p1
+                and "high-salary/pay-record: attribute «period» is a salary side's own line - the side keeps it" in p2
+                and S.SIDE_KEYS == tuple(SA.ATTRS), (p1[:2], p2[:2]))
+    chk("k439u2b lint: a salary criterion's companion keyed by name, and a slot attribute named as a side's line "
+        "(«period»), are refused; the slot layer's copy of the side's lines equals salary.py's", narrow)
+
+    # --- 2. `facts add --slot` on a salary criterion (P4): the anchor takes --side own, nothing else does
+    def plans():
+        own, b0 = S.plan(Args(slot="high-salary/pay-record", side="own", unit="year", pay="total",
+                              set=["kind=tax-form", "payer=Example Corp", "date=2031-06-01"]), eb, {})
+        _p, b1 = S.plan(Args(slot="high-salary/pay-record", side="benchmark",
+                             set=["kind=tax-form", "payer=X", "date=2031"]), eb, {})
+        _p, b2 = S.plan(Args(slot="high-salary/pay-record", set=["kind=tax-form", "payer=X", "date=2031"]), eb, {})
+        _p, b3 = S.plan(Args(slot="high-salary/support", side="own", for_="F-001", set=["kind=plan"]), eb,
+                        {"F-001": {"slot": "high-salary/pay-record", "side": "own"}})
+        _p, b4 = S.plan(Args(slot="high-salary/pay-record", side="own", set=["kind=tax-form"]), cats["o1b-arts"], {})
+        return (own is not None and own["own"] and not b0
+                and b1 == ["--slot high-salary/pay-record: a benchmark never takes a slot - bank it with --side "
+                           "benchmark and no --slot"]
+                and b2 == ["--slot high-salary/pay-record is the own side's record: give --side own with it (and the "
+                           "side's flags) - the record and the side are one fact"]
+                and b3 == ["--side does not go with --slot: each value is a --set <key>=<value> of the slot"]
+                and any("compares two figures - bank each with --side own|benchmark, never a slot" in x for x in b4),
+                (own, b0, b1, b2, b3, b4))
+    chk("k439u2b plan: the pay record takes --side own and the side's flags; a benchmark, the anchor without --side own "
+        "and the companion with --side are refused in their own words; a salary criterion with no slots keeps K382's "
+        "refusal", plans)
+    anc = S.slots_of(eb, "high-salary")[0]
+    cmd = S.command("high-salary", anc, anc)
+    chk("k439u2b command: the empty anchor's ready command carries --side own after the slot, and the side's flags "
+        "are listed apart (P3)", lambda: (
+            "--slot high-salary/pay-record --side own --set \"kind=<" in cmd and S.own_flags_words() in cmd
+            and cmd.index(S.own_flags_words()) > cmd.index("--apply (optional: "), cmd))
+
+    # --- 3. the report's words for a pay record (D2, D3, D4, P2), each line pinned whole (ledger E-1648)
+    bank = {"F-001": {"slot": "high-salary/pay-record", "criterion": "high-salary", "side": "own", "exhibit": "A-1",
+                      "slice": "Wages paid by Example Corp to Example Holdings LLC for 2031: $412,345.",
+                      "kind": "own-statement", "payer": "Example Corp", "from": "own-company",
+                      "credit": "Example Holdings LLC", "date": "2031-09-01"},
+            "F-002": {"side": "own", "exhibit": "A-2", "slice": "Base salary $400,000."},
+            "F-003": {"slot": "high-salary/pay-record", "criterion": "high-salary", "side": "own", "exhibit": "A-3",
+                      "slice": "Form W-2 for 2031 from Example Corp: wages $412,345.", "kind": "tax-form",
+                      "payer": "Example Corp", "date": "2031"}}
+    filed = {"date": "2031-05-01", "label": "01-high-salary.md", "days": 1}
+    seen = {"listed": {"attr": "credit", "bene": ["Alex Sample"],
+                       "how": {"F-001": ("none", "", (), ()), "F-003": ("empty", "", (), ())}}}
+    named = S.report(None, eb, "high-salary", bank, filed=filed, seen=seen)["named"]
+    want = {
+        "after": "F-001 (A-1): dated 2031-09-01 - after 2031-05-01, the day «01-high-salary.md» was received "
+                 "(casefile.json «filed»; %s) - a pay record dated after that day: what it shows of the pay before it "
+                 "is the attorney's reading" % S.FILED_AT,
+        "within": "F-003 (A-3): dated 2031 - 2031-05-01, the day «01-high-salary.md» was received (casefile.json "
+                  "«filed»), falls within it: whether it records pay before that day is for the record itself to show "
+                  "(%s)" % S.FILED_AT,
+        "own words": "F-001 (A-1): kind «own-statement» - the person's own words about the pay - the pay's own records "
+                     "(a tax form, a pay statement, a contract) are what a person adds beside it",
+        "own company": "F-001 (A-1): from «own-company» - paid by a company the person owns or controls (as stated) - "
+                       "who set the pay is the record's question",
+        "pays another": "F-001 (A-1): the name the record pays «Example Holdings LLC» does not name casefile.json "
+                        "«beneficiary» («Alex Sample») whole or by its initials - a record paying a company (an LLC, a "
+                        "corporation) or another person: whom it pays is the attorney's reading - read the name in its "
+                        "slice; %s" % S.LISTED_LINK,
+        "no credit": "F-003 (A-3): no credit banked - the name the pay record pays is not set beside casefile.json "
+                     "«beneficiary» (`--set \"credit=<as printed>\"`); %s" % S.LISTED_LINK,
+        "no record": "F-002 (A-2): an own side banked with no pay record (no «Slot» line) - re-bank it with --side own "
+                     "and its flags, --slot high-salary/pay-record, to record which document it is, who paid and its "
+                     "date"}
+    chk("k439u2b report: a pay record dated after the received day asks what it shows of the time before; the "
+        "person's own words, a company the person owns, a record paying another name, no name banked and an own side "
+        "with no record each read in a pay record's own words", lambda: (
+            [k for k, v in want.items() if v not in named] == [], ([k for k, v in want.items() if v not in named],
+                                                                    named[:8])))
+
+    # --- 4. the agents printout (P1) and the SOC group (D13)
+    def order():
+        text = "\n".join(PR.protocol_text(eb, "high-salary"))
+        end = text.find("\n\n")
+        cmds = [m.end() for m in _rx.finditer(r"krokai facts add [^\n]*--slot high-salary/(?:pay-record|support) "
+                                              r"[^\n]*--apply", text)]
+        return ("--slot" not in text[:end] and text[end + 2:].startswith("Evidence slots for high-salary")
+                and len(cmds) == 2 and all(end < c <= end + 2 + 2000 for c in cmds), (end, cmds, text[:120]))
+    chk("k439u2b agents: a salary criterion prints its sources block first, then a blank line, then its slots - each "
+        "command inside the 2 000 characters after the block (P1)", order)
+    occ = lambda a, b: SA._occ_row({"soc": a}, {"soc": b})                                    # noqa: E731
+    chk("k439u2b SOC: a group (a code ending in 0) beside a code inside it is named as such, both ways; a code "
+        "outside the group, and one code beside itself, read as before (D13)", lambda: (
+            occ("15-1252", "15-1200")[1].startswith("SOC 15-1200 opens SOC 15-1252 - a group and a code inside it")
+            and occ("29-1020", "29-1022.00")[1].startswith("SOC 29-1020 opens SOC 29-1022")
+            and occ("29-1020", "29-1031") == (SA.DIFFER, "") and occ("15-1252", "15-1252")[0] == SA.SAME,
+            [occ("15-1252", "15-1200"), occ("29-1020", "29-1031")]))
+
+    # --- 5. the kit (D15) and the protocols (D16)
+    kit = Q.load_kit()
+    docs = {d["id"]: d for d in kit["documents"]}
+    new = ("pay-tax-records", "pay-statements", "pay-contract", "pay-translation", "pay-plan", "pay-equity",
+           "pay-hours")
+    qs, none = Q.criterion_items(eb)
+    chk("k439u2b kit: revision 19 adds the pay records as criterion documents with their Russian text, and a fresh "
+        "EB-1A matter is asked the pay record's question", lambda: (
+            kit["revision"] >= 19 and all(docs[i].get("criterion") and docs[i].get("since") == 19 for i in new)
+            and all(i in kit["client_text"]["ru"]["documents"] for i in new)
+            and "crit-high-salary-pay-record" in [q["id"] for q in qs] and "High salary" not in none,
+            (kit["revision"], none)))
+    chk("k439u2b protocols: each salary criterion reads its own guide - F.2's hours sentences for EB-1A, none for "
+        "O-1A, M.4's O-1B sentences for both O-1B files, a «has commanded» question for EB-2 - and leaves out the "
+        "employer-only line", lambda: (
+            all((cr.get("protocol") or {}).get("leave_out") == ["employer"] for c in cats.values()
+                for cr in c["criteria"] if cr.get("compares"))
+            and any("hourly wage" in b for b in eb["criteria"][[cr["id"] for cr in eb["criteria"]].index(
+                "high-salary")]["protocol"]["bank"])
+            and not any("hourly" in b for cr in cats["o1a"]["criteria"] if cr.get("compares")
+                        for b in cr["protocol"]["bank"])
+            and all(any("future compensation" in b for cr in cats[c]["criteria"] if cr.get("compares")
+                        for b in cr["protocol"]["bank"]) for c in ("o1b-arts", "o1b-mptv"))
+            and any(n == "Paid, or promised" for cr in cats["eb2-niw"]["criteria"] if cr.get("compares")
+                    for n, _q in cr["protocol"]["review"]), "protocol data"))
+
+    # --- 6. the whole path through the CLI (E-215): one fact holds the side's lines and the record's
+    touch(os.path.join("exhibits", "A-1 W-2 form.md"), "Form W-2 Wage and Tax Statement 2031. Employer: Example Corp. "
+          "Employee: Alex Sample. Wages, tips, other compensation: $412,345.\n")
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md", "beneficiary": "Alex Sample"}))
+    touch(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h) Aliens of extraordinary ability.\n")
+    kro("petition", "init", "eb1a")                     # --slot reads the matter's category from its workspace
+    rc1, o1 = kro("facts", "add", "--exhibit", "A-1", "--from", "Form W-2", "--to", "$412,345.", "--apply",
+                  "--side", "own", "--unit", "year", "--pay", "total", "--currency", "USD",
+                  "--slot", "high-salary/pay-record", "--set", "kind=tax-form", "--set", "payer=Example Corp",
+                  "--set", "date=2031", "--set", "credit=Alex Sample")
+    bank_t = io.open(os.path.join(root, "facts", "FACT-BANK.md"), encoding="utf-8").read() \
+        if os.path.isfile(os.path.join(root, "facts", "FACT-BANK.md")) else ""
+    ent = bank_t.split("## F-001", 1)[-1].split("\n## ", 1)[0]
+    rc2, o2 = kro("facts", "add", "--exhibit", "A-1", "--from", "Employer:", "--to", "Example Corp.", "--apply",
+                  "--slot", "high-salary/support", "--for", "F-001", "--set", "kind=payroll")
+    rc3, o3 = kro("petition", "status", "high-salary")
+    chk("k439u2b CLI: `facts add --side own --slot high-salary/pay-record` writes ONE entry with the side's lines and "
+        "the record's, prints both blocks and the comparison's citing advice; a support record binds to it; `petition "
+        "status` sets the record in its slot and lists no own side without a record", lambda: (
+            rc1 == 0 and rc2 == 0 and "side    : own of a salary comparison" in o1
+            and "slot    : high-salary/pay-record (anchor)" in o1 and "right after the figure it holds" in o1
+            and all(x in ent for x in ("- Side: own", "- Pay: total", "- Slot: high-salary/pay-record",
+                                       "- Criterion: high-salary", "- Kind: tax-form", "- Payer: Example Corp"))
+            and "kind tax-form · payer «Example Corp»" in o3 and "own side banked with no pay record" not in o3,
+            (rc1, rc2, rc3, o1[-600:], ent[:500], o3[-900:])))
+    shutil.rmtree(os.path.join(tmp, "k439u2b"), ignore_errors=True)
+
+
 def _suite_names():
     """K402: the suites main() runs, in its order - read from main()'s own code with `ast`, never a second copy of the
     list, so a suite added to main() is here the same minute (and the self-test pins that every suite defined in this
@@ -48334,6 +48570,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439r_leading_role(tmp)
         suite_k439r2_leading_role(tmp)
         suite_k439u_salary_layer(tmp)
+        suite_k439u2b_salary_slot(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

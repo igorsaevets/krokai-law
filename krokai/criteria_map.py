@@ -37,6 +37,10 @@ REFERENCE = "krokai agents --map-json"
 NO_SLOTS = "no slots in krokai's data - nothing here was checked"
 COMPARES = ("no slots: it compares two figures (the petitioner's and the field's) - `krokai petition status %s` sets "
             "them side by side")
+# K439u2-b (K439u2 P5): a salary criterion holds slots now (the own side's record) - its row keeps the comparison's
+# pointer beside the cells, so the map still says where the two figures are set side by side
+COMPARED = ("it compares two figures (the petitioner's and the field's) - `krokai petition status %s` sets them side by "
+            "side; its slots hold the record of the petitioner's own pay")
 PRONG = ("no slots: a prong rests on several kinds of evidence - the questionnaire and the request list ask about it in "
          "the blocks listed under the prongs")
 TOGETHER = ("the questionnaire and the request list ask about %s together (their «why» / «rule» cites the address "
@@ -252,6 +256,8 @@ def build(cfg, cid=None, folder=None):
         if sl and S.anchor_of(sl):
             rep = reps[i]
             row["slots"] = "data"
+            if (crit or {}).get("compares"):
+                row["note"] = COMPARED % i
             row.update(_cells(rep, notes))
             if rep["anchor"].get("question"):
                 qids = ["crit-%s-%s" % (i, rep["anchor"]["id"])]
@@ -362,6 +368,8 @@ def _row_lines(row, m):
     out = [head]
     if row["slots"] == "data":
         a = row["anchor"]
+        if row.get("note"):
+            out.append("     %s" % row["note"])
         out.append("     %s (anchor): %s" % (a["slot"], ("%d held - %s" % (len(a["held"]), _held(a["held"])))
                                              if a["held"] else "empty"))
         for c in row["companions"]:
@@ -508,7 +516,7 @@ ROW = (
                                          "index comparison leaves them (K394e3)"),
     ("slots", "string", True, "«data» - the row has evidence slots; «none» - krokai's data has no slots for it, "
                               "nothing was checked; «compares» - it compares two figures (`petition status <id>`)"),
-    ("note", "string", False, "the sentence printed for a row without slots"),
+    ("note", "string", False, "the sentence printed for a row without slots, or beside a salary criterion's cells"),
     ("anchor", "object", False, "slots «data»: the anchor slot and the facts that hold it"),
     ("companions", "array", False, "slots «data»: each companion slot - the facts held and the anchors (or names) it "
                                    "holds nothing for"),

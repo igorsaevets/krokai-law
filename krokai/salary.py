@@ -486,6 +486,20 @@ def _codes(d):
     return out
 
 
+def _soc_group(x, y):
+    """(group, code) when one SOC code is a group and the other a code inside it, else None. K439u2-b (K439t2 D13),
+    re-read 2026-12-25: the 2018 SOC User Guide p.12 - major groups end with 0000, minor groups with 000 (15-1200,
+    31-1100 and 51-5100 with 00), broad occupations with 0, detailed occupations with a number other than 0; the
+    OEWS FAQ (q.5) publishes some figures at a broad or a combined level. A code inside a group shares its digits up
+    to the group's trailing zeros (15-1200 holds 15-1252; 29-1020 holds 29-1022, not 29-1031). Before it, SOC 15-1200
+    beside 15-1252 read a bare «differ», as two unrelated codes."""
+    a, b = x.replace("-", ""), y.replace("-", "")
+    for g, c, gc, cc in ((a, b, x, y), (b, a, y, x)):
+        if len(g) == len(c) == 6 and g != c and g.endswith("0") and c.startswith(g.rstrip("0")):
+            return gc, cc
+    return None
+
+
 def _occ_row(o, b):
     """(state, why) of the occupation row: a code settles it within one system; codes of two systems never read
     «same» (K382d); titles are never judged by their words."""
@@ -499,6 +513,11 @@ def _occ_row(o, b):
         if s != "SOC" and hi.startswith(lo):
             return DIFFER, ("%s %s opens %s %s - a group and a code inside it; krokai never takes the group for the "
                             "occupation" % (s, lo, s, hi))
+        g = _soc_group(co[s], cb[s]) if s == "SOC" else None
+        if g:
+            return DIFFER, ("SOC %s opens SOC %s - a group and a code inside it (a SOC code ending in 0 is a major, "
+                            "minor or broad group: the 2018 SOC User Guide); krokai never takes the group for the "
+                            "occupation" % g)
         return DIFFER, ""
     if co and cb:
         return UNSTATED, ("codes of different systems (%s | %s) - krokai never converts one system's code into "
