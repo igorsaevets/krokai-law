@@ -82,16 +82,41 @@ _INDIAN = r"\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?"
 _SPACED = r"\d{1,3}(?: \d{3})+(?:[.,]\d+)?"          # a comma after space groups is the decimal mark: 98 765,4
 _NUM = r"(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|%s|\d+(?:\.\d+)?)" % (_INDIAN, _SPACED)
 # Case-blind words: «$45 Million» read as 45 dollars before K046's probe found it in a filed exhibit.
-_MULT = r"(?:\s*(?P<mult>(?i:million|billion|thousand|mln|bn)\b|[KkMm](?![A-Za-z])))?"
+# 🔴 K439x (K439w's read of the commercial-success criterion, reproduced through `check` on a copy of its sample matter):
+# a COUNT with a scale word was read as its digits alone - «42.3 million streams» stood 42.3 and read NOT_IN_SLICE
+# against a slice printing «42,300,000» (and «2,100,000 copies» against «2.1 million copies»), while «2.1 thousand
+# copies» passed against «2.1 million» on the bare digits. A count takes its scale like an amount does; a word scale is
+# ONE value, a glued letter («42.3M», «5K») holds either reading - it may be a unit (metres, kelvin, molar, a company
+# «3M»). A year never takes a scale (the year pass runs first). A Russian original prints «млн», «млрд», «тыс.»;
+# never lakh or crore (K382d: «12 lakh» stays 12). «a $5-million grant»: a hyphen joins a word scale too.
+_SCALE_WORDS = r"(?i:million|billion|thousand|mln|bn|млн|млрд)\b|(?i:тыс)\b\.?"
+_MULT = r"(?:(?:\s*|-)(?P<mult>%s)|\s*(?P<mlet>[KkMm])(?![A-Za-zА-яЁё]))?" % _SCALE_WORDS
+# 🔴 K439x (the same read, on the same copy): an amount was held by its VALUE alone - «$312 million» read 🟢 SUPPORTED
+# against a slice printing «RUB 312,000,000», «€7,950,000» against «$7,950,000»: a wrong currency passed in every
+# criterion. Each amount keeps its currency marker, read as `salary._CUR` reads it (K439u: «C$» / «A$» are no US
+# dollars, «Canadian dollars» neither; «US$» is); `SliceIndex.holds` says when a slice's marker holds a sentence's.
+_DOLLAR_PRE = {"US": "USD", "U.S.": "USD", "C": "CAD", "CA": "CAD", "Can": "CAD", "CAN": "CAD", "CDN": "CAD",
+               "A": "AUD", "AU": "AUD", "HK": "HKD", "NZ": "NZD", "S": "SGD", "SG": "SGD"}
+_CODES = {"USD": "USD", "EUR": "EUR", "GBP": "GBP", "RUB": "RUB", "INR": "INR", "RS": "INR", "RS.": "INR",
+          "CAD": "CAD", "AUD": "AUD", "HKD": "HKD", "NZD": "NZD", "SGD": "SGD", "CNY": "CNY", "RMB": "CNY",
+          "JPY": "JPY"}
+_SYMBOLS = {"€": "EUR", "£": "GBP", "₽": "RUB", "₹": "INR"}
+_WORDS = {"euro": "EUR", "ruble": "RUB", "rouble": "RUB", "rupee": "INR", "yen": "JPY", "yuan": "CNY"}
+_ADJ = {"us": "USD", "u.s.": "USD", "u.s": "USD", "canadian": "CAD", "australian": "AUD", "hong kong": "HKD",
+        "new zealand": "NZD", "singapore": "SGD"}
+_DOLLARS = frozenset(("USD", "CAD", "AUD", "HKD", "NZD", "SGD"))
+_CODE_RX = r"USD|EUR|GBP|RUB|INR|CAD|AUD|HKD|NZD|SGD|CNY|RMB|JPY"
 _AMOUNT_RES = (
-    re.compile(r"(?:US\s?)?\$\s?%s%s" % (_NUM, _MULT)),
-    re.compile(r"\b(?:USD|EUR|GBP|RUB|INR|Rs\.?)\s?%s%s" % (_NUM, _MULT)),     # K382d: India's «Rs.» and INR
-    re.compile("[€£₽₹]\\s?%s%s" % (_NUM, _MULT)),
-    re.compile(r"(?<![\w.,])%s%s\s*(?:USD|EUR|GBP|RUB|INR|dollars?|euros?|rubles?|roubles?|rupees?)\b" % (_NUM, _MULT),
-               re.I),
+    # a «$» glued to letters is that country's dollar («C$100» read as «$100» - US dollars - before K439x)
+    re.compile(r"(?<![A-Za-z])(?:(?P<pre>US|U\.S\.)\s?|(?P<pre2>[A-Z][A-Za-z]{0,2}))?\$\s?%s%s" % (_NUM, _MULT)),
+    re.compile(r"\b(?P<code>%s|Rs\.?)\s?%s%s" % (_CODE_RX, _NUM, _MULT)),     # K382d: India's «Rs.» and INR
+    re.compile("(?P<sym>[€£₽₹])\\s?%s%s" % (_NUM, _MULT)),
+    re.compile(r"(?<![\w.,])%s%s\s*(?:(?P<acode>%s)\b|(?:(?P<adj>U\.?S\.?|Canadian|Australian|Hong Kong|New Zealand|"
+               r"Singapore)\s+)?(?P<dol>dollars?)\b|(?P<aword>euro|ruble|rouble|rupee|yen|yuan)s?\b|"
+               r"(?P<rub>руб(?:л[а-яё]*|\.|(?![а-яё])))|(?P<asym>[€£₽₹]))" % (_NUM, _MULT, _CODE_RX), re.I),
 )
 _MULTS = {"thousand": 10 ** 3, "k": 10 ** 3, "million": 10 ** 6, "mln": 10 ** 6, "m": 10 ** 6,
-          "billion": 10 ** 9, "bn": 10 ** 9}
+          "billion": 10 ** 9, "bn": 10 ** 9, "тыс": 10 ** 3, "млн": 10 ** 6, "млрд": 10 ** 9}
 
 
 def _value(n, mult=None):
@@ -102,13 +127,61 @@ def _value(n, mult=None):
     except InvalidOperation:
         return None
     if mult:
-        v *= _MULTS[mult.lower()]
+        v *= _MULTS[mult.lower().rstrip(".")]
     return v.normalize()
+
+
+def _mult(m):
+    return m.group("mult") or m.group("mlet")
+
+
+def _cur(m):
+    """The currency marker of an amount match (K439x): an ISO code, «$» for a dollar sign or the word «dollars» standing
+    alone, «<letters>$» for a dollar of a prefix krokai does not know («R$», «MX$»)."""
+    g = m.groupdict()
+    if g.get("pre"):
+        return "USD"
+    if g.get("pre2"):
+        return _DOLLAR_PRE.get(g["pre2"]) or g["pre2"] + "$"
+    if "pre" in g:
+        return "$"
+    if g.get("code"):
+        return _CODES[g["code"].upper()]
+    if g.get("sym") or g.get("asym"):
+        return _SYMBOLS[g.get("sym") or g.get("asym")]
+    if g.get("acode"):
+        return _CODES[g["acode"].upper()]
+    if g.get("dol"):
+        return _ADJ.get(re.sub(r"\s+", " ", g["adj"]).lower()) if g.get("adj") else "$"
+    if g.get("aword"):
+        return _WORDS[g["aword"].lower()]
+    return "RUB" if g.get("rub") else None
+
+
+BARE = ""                               # K439x: a figure the slice prints with no currency beside it
+
+
+def same_currency(said, printed):
+    """K439x: does a slice's marker (`printed`, BARE for none) hold a sentence amount's (`said`)? Bare holds every
+    currency (a figure under a currency header: «rubles: 98 765», K382d); the same marker holds; a «$» the slice prints
+    alone is ITS country's dollar - «within a country the dollar/peso sign may be used alone» (Wikipedia «Dollar sign»,
+    read 2026-12-25) - so it holds any dollar a sentence names; the sentence's own «$» is the US dollar (the petition is
+    filed in the United States), held by «USD» / «US$». Anything else - «RUB» against «$», «C$» against «$» - does not."""
+    if printed == BARE or said is None or said == printed:
+        return True
+    if printed == "$":
+        return said in _DOLLARS or said.endswith("$")
+    return said == "$" and printed == "USD"
 
 
 # --------------------------------------------------------------------------------------------- numbers
 _NUMBER_RE = re.compile(r"(?<![\w.,/-])(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\w/]|[.,]\d)"
                         % _INDIAN)
+# K439x: a count with its scale - a word («42.3 million», «a 5-million», «312 млн») or a letter glued to the digits
+# («42.3M»); a letter after a space stays the bare number it was («5 m» - metres)
+_COUNT_RE = re.compile(r"(?<![\w.,/-])(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+                       r"(?:(?:\s*|-)(?P<mult>%s)|(?P<mlet>[KkMm])(?![A-Za-zА-яЁё]))" % (_INDIAN, _SCALE_WORDS))
+_YEARISH = re.compile(r"(?:19|20)\d{2}")
 # Every digit run of a SLICE, whatever stands around it: the slice side is forgiving on purpose - a value the slice
 # holds in any shape counts as held (a false alarm costs more trust than the rare coincidental hit costs recall).
 _ANY_NUM_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
@@ -240,13 +313,23 @@ def sentence_tokens(sentence, packs=None):
             s = _mask(s, m.start(), m.end())
     for rx in _AMOUNT_RES:
         for m in rx.finditer(s):
-            v = _value(m.group("n"), m.group("mult"))
+            v = _value(m.group("n"), _mult(m))
             if v is None:
                 continue
-            out.append({"kind": AMOUNT, "raw": text[m.start():m.end()].strip(), "key": v, "at": m.start()})
+            out.append({"kind": AMOUNT, "raw": text[m.start():m.end()].strip(), "key": v, "at": m.start(),
+                        "cur": _cur(m)})
             s = _mask(s, m.start(), m.end())
     for m in _YEAR_RE.finditer(s):
         out.append({"kind": DATE, "raw": m.group(0), "key": (int(m.group(0)), None, None), "at": m.start()})
+        s = _mask(s, m.start(), m.end())
+    for m in _COUNT_RE.finditer(s):                   # K439x: after the years - a year never takes a scale
+        v = _value(m.group("n"), _mult(m))
+        if v is None:
+            continue
+        tok = {"kind": NUMBER, "raw": text[m.start():m.end()], "key": v, "at": m.start()}
+        if m.group("mlet"):
+            tok["keys"] = (v, _value(m.group("n")))   # a glued letter may be a unit: either reading holds
+        out.append(tok)
         s = _mask(s, m.start(), m.end())
     for m in _NUMBER_RE.finditer(s):
         v = _value(m.group("n"))
@@ -283,6 +366,7 @@ class SliceIndex(object):
 
     def __init__(self, texts):
         self.full, self.ym, self.years, self.values, self.words = set(), set(), set(), set(), set()
+        self.marks = {}                 # K439x: value -> {currency marker (BARE: none): the slice's own words}
         for t in texts:
             t = _cleaned(t)
             s = t
@@ -298,25 +382,44 @@ class SliceIndex(object):
                         self.full.add(key)
             for m in _YEAR_RE.finditer(t):
                 self.years.add(int(m.group(0)))
+            spans = []                  # (start, end, marker, words) of each amount: the digits inside carry its marker
             for rx in _AMOUNT_RES:
                 for m in rx.finditer(t):
-                    v = _value(m.group("n"), m.group("mult"))
+                    v = _value(m.group("n"), _mult(m))
                     if v is not None:
-                        self.values.add(v)
+                        raw = t[m.start():m.end()].strip()
+                        spans.append((m.start(), m.end(), _cur(m), raw))
+                        self._mark(v, _cur(m), raw)
+
+            def marker(m):
+                for a, b, c, raw in spans:
+                    if a <= m.start() and m.end() <= b:
+                        return c, raw
+                return BARE, m.group(0)
+            for m in _COUNT_RE.finditer(t):  # K439x: a count's scaled reading beside its digits as printed
+                if _YEARISH.fullmatch(m.group("n")):
+                    continue
+                v = _value(m.group("n"), _mult(m))
+                if v is not None:
+                    self._mark(v, *marker(m))
             for m in _ANY_NUM_RE.finditer(t):
                 v = _value(m.group(0))
                 if v is not None:
-                    self.values.add(v)
+                    self._mark(v, *marker(m))
                     if v == v.to_integral_value() and 1900 <= v <= 2099:
                         self.years.add(int(v))
             for m in _GROUPED_RE.finditer(t):
                 v = _value(m.group(0))
                 if v is not None:
-                    self.values.add(v)
+                    self._mark(v, *marker(m))
             for m in _WORD_RE.finditer(t):
                 w = re.sub("['’]s$", "", m.group(0)).lower()
                 self.words.add(w)
                 self.words.update(p for p in w.split("-") if p)
+
+    def _mark(self, v, cur, raw):
+        self.values.add(v)
+        self.marks.setdefault(v, {}).setdefault(cur, raw)
 
     def holds(self, tok):
         k = tok["key"]
@@ -327,10 +430,19 @@ class SliceIndex(object):
             if mo is not None:
                 return (y, mo) in self.ym
             return y in self.years
-        if tok["kind"] in (AMOUNT, NUMBER):
-            return k in self.values
+        if tok["kind"] == AMOUNT:       # K439x: the value with a marker that holds the sentence's currency
+            return any(same_currency(tok.get("cur"), c) for c in self.marks.get(k, ()))
+        if tok["kind"] == NUMBER:
+            return any(x in self.values for x in tok.get("keys") or (k,))
         parts = [p for p in k.split("-") if p]
         return k in self.words or (len(parts) > 1 and all(p in self.words for p in parts))
+
+    def other_currency(self, tok):
+        """K439x: the slice's own words for an amount's value it prints only beside ANOTHER currency (sorted), or []
+        when it does not print the value at all or holds it."""
+        if tok["kind"] != AMOUNT or self.holds(tok):
+            return []
+        return sorted(set((self.marks.get(tok["key"]) or {}).values()))
 
 
 def missing(sentence, slice_texts, packs=None):
@@ -1099,10 +1211,17 @@ def _cell_state(p, rel, e):
     return True, ""
 
 
+def currency_note(t, idx):
+    """K439x: « (the slice prints this figure as RUB 312,000,000 - another currency)» for an amount whose value the slice
+    prints only beside another currency, else «»."""
+    o = idx.other_currency(t)
+    return " (the slice prints this figure as %s - another currency)" % "; ".join(o) if o else ""
+
+
 def _fmt(t, idx):
     if t["kind"] == DATE and t["key"][2] is not None and (t["key"][0], t["key"][1]) in idx.ym:
         return "%s (the slice holds the month, not the day)" % t["raw"]
-    return t["raw"]
+    return t["raw"] + currency_note(t, idx)
 
 
 def check_docs(cfg, docs, packs=None):

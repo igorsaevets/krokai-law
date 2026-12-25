@@ -48346,6 +48346,186 @@ def suite_k439u2b_salary_slot(tmp):
     shutil.rmtree(os.path.join(tmp, "k439u2b"), ignore_errors=True)
 
 
+def suite_k439x_figures(tmp):
+    """K439x (2026-12-25, decision K439w D13): the fact check's figures. Reproduced through `check` on a copy of the
+    commercial-success sample matter (main 0518e24): «42.3 million streams [F-003]» read 🔴 NOT_IN_SLICE against a slice
+    printing «42,300,000» (a count's scale word was dropped), and «$312 million [F-008]» read 🟢 SUPPORTED against
+    «RUB 312,000,000» (an amount was held by its value alone). A count takes its scale (a word is one value, a glued
+    letter either reading), a year never does; an amount keeps its currency marker and is held by the same marker, a bare
+    figure, or a «$» the slice prints alone - never by another currency, and the reason names the slice's own words.
+    Synthetic sentences and slices (E-1186)."""
+    import json
+    import subprocess as _sp
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    F = _Lazy("facts")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k439x", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def unheld(sent, sl):
+        idx = F.SliceIndex([sl])
+        return [F._fmt(t, idx) for t in F.sentence_tokens(sent) if t["kind"] != F.NAME and not idx.holds(t)]
+
+    def runs(cases):
+        res = {k: unheld(s, sl) for k, (s, sl) in cases.items()}
+        return res
+
+    def scale():
+        res = runs({"dir1": ("Quiet Rooms drew 42.3 million streams.", "On-demand audio streams: 42,300,000"),
+                    "dir2": ("Sky Garden sold 2,100,000 copies.", "Sky Garden sold 2.1 million copies"),
+                    "same": ("The game sold 2.1 million copies.", "sold 2.1 million copies"),
+                    "admissions": ("Admissions reached 1.04 million.", "admissions 1,040,000"),
+                    "hyphen": ("It won a $5-million grant.", "a grant of $5,000,000"),
+                    "russian": ("The film took RUB 312 million.", "сборы: 312 млн руб.")})
+        return all(v == [] for v in res.values()), res
+    chk("k439x: a count with a scale word is one value both ways - «42.3 million» holds against «42,300,000», "
+        "«2,100,000» against «2.1 million», «$5-million» against «$5,000,000», «RUB 312 million» against "
+        "«312 млн руб.»", scale)
+
+    def wrong_scale():
+        res = runs({"thousand": ("Sky Garden sold 2.1 thousand copies.", "Sky Garden sold 2.1 million copies"),
+                    "k": ("Quiet Rooms drew 42.3 thousand streams.", "On-demand audio streams: 42,300,000")})
+        return res == {"thousand": ["2.1 thousand"], "k": ["42.3 thousand"]}, res
+    chk("k439x: a count in another scale is named - «2.1 thousand» no longer passes on the bare digits of «2.1 million»",
+        wrong_scale)
+
+    def years():
+        a = [(t["kind"], str(t["key"])) for t in F.sentence_tokens("In 2024 million fans streamed the album.")]
+        b = [(t["kind"], str(t["key"])) for t in F.sentence_tokens("In 2024 3 million people watched.")]
+        return (a == [("date", "(2024, None, None)")] and b == [("date", "(2024, None, None)"), ("number", "3E+6")],
+                (a, b))
+    chk("k439x: a year never takes a scale - «In 2024 million fans» is the year 2024, «In 2024 3 million» the year "
+        "and 3,000,000", years)
+
+    def letters():
+        res = runs({"M": ("Quiet Rooms drew 42.3M streams.", "On-demand audio streams: 42,300,000"),
+                    "unit": ("He won the 100m sprint.", "the 100 metres final"),
+                    "other": ("Quiet Rooms drew 42.3M streams.", "streams: 4.2 million")})
+        return res == {"M": [], "unit": [], "other": ["42.3M"]}, res
+    chk("k439x: a letter glued to a count holds either reading - «42.3M» against «42,300,000», «100m» (metres) "
+        "against «100 metres»; a figure in neither reading is named", letters)
+
+    def pairs():
+        res = runs({"rub": ("In Russia the film took $312 million in 2022.",
+                            "receipts for 2022: RUB 312,000,000; admissions 1,040,000"),
+                    "eur": ("Ticket sales reached €7,950,000.", "gross ticket sales $7,950,000"),
+                    "rubles": ("Net receipts were 96,250 rubles.", "Net receipts credited to artist: $96,250.00"),
+                    "inr": ("The CTC was $1,200,000.", "Total CTC: Rs. 12,00,000 per annum"),
+                    "gbp": ("The fee was £5,000.", "fee: €5,000")})
+        want = {"rub": ["$312 million (the slice prints this figure as RUB 312,000,000 - another currency)"],
+                "eur": ["€7,950,000 (the slice prints this figure as $7,950,000 - another currency)"],
+                "rubles": ["96,250 rubles (the slice prints this figure as $96,250.00 - another currency)"],
+                "inr": ["$1,200,000 (the slice prints this figure as Rs. 12,00,000 - another currency)"],
+                "gbp": ["£5,000 (the slice prints this figure as €5,000 - another currency)"]}
+        return res == want, res
+    chk("k439x: an amount the slice prints only in another currency is named with the slice's own words - $ against "
+        "RUB, € against $, rubles against $, $ against Rs., £ against €", pairs)
+
+    def same():
+        res = runs({"usd": ("It earned USD 41,800,000.", "$41,800,000"), "$": ("It earned $41,800,000.",
+                                                                               "USD 41,800,000"),
+                    "us$": ("It earned US$41,800,000.", "gross $41,800,000"),
+                    "rub": ("It took 312,000,000 rubles.", "RUB 312,000,000"),
+                    "sym": ("It took ₽312,000,000.", "312 000 000 руб."),
+                    "inr": ("The CTC was INR 1,200,000.", "Total CTC: Rs. 12,00,000"),
+                    "eur": ("Sales were EUR 5,000.", "sales €5,000"), "gbp": ("The fee was GBP 5,000.", "fee £5,000"),
+                    "cad": ("It earned 9.4 million Canadian dollars.", "gross C$9,400,000")})
+        return all(v == [] for v in res.values()), res
+    chk("k439x: the same currency in another spelling holds - USD / $ / US$, RUB / rubles / ₽ / руб., INR / Rs., "
+        "EUR / €, GBP / £, «Canadian dollars» / C$", same)
+
+    def bare():
+        res = runs({"$": ("The streams were valued at $42.3 million.", "On-demand audio streams: 42,300,000"),
+                    "header": ("The wage was 98,765 rubles.", "Average accrued wages, rubles: 98 765"),
+                    "both": ("It took $312 million.", "RUB 312,000,000 (about $312 million at the time)")})
+        return all(v == [] for v in res.values()), res
+    chk("k439x: a figure the slice prints bare holds an amount in any currency (a currency in a table's header); a "
+        "slice that prints the figure in both currencies holds either", bare)
+
+    def dollars():
+        toks = [(t["raw"], t.get("cur")) for t in F.sentence_tokens("It earned C$9,400,000 and A$5,000.")]
+        res = runs({"c$<-$": ("It earned C$9,400,000.", "Weekend gross $9,400,000"),
+                    "$<-c$": ("It earned $9,400,000.", "Weekend gross C$9,400,000"),
+                    "us$<-ca$": ("It earned US$9,400,000.", "Weekend gross CA$9,400,000")})
+        return (toks == [("C$9,400,000", "CAD"), ("A$5,000", "AUD")]
+                and res == {"c$<-$": [],
+                            "$<-c$": ["$9,400,000 (the slice prints this figure as C$9,400,000 - another currency)"],
+                            "us$<-ca$": ["US$9,400,000 (the slice prints this figure as CA$9,400,000 - another "
+                                         "currency)"]}, (toks, res))
+    chk("k439x: «C$» is the Canadian dollar, never «$» - a sentence's «$» or «US$» is not held by a slice's «C$» / "
+        "«CA$»; a slice's «$» alone is its own country's dollar and holds a sentence's «C$»", dollars)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    touch(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability "
+          "must show sustained acclaim in the field of endeavor.\n")
+    touch(os.path.join("exhibits", "A-8 Certificate.md"), "Certificate (synthetic - not publisher data). Box office "
+          "receipts for 2022: RUB 312,000,000; admissions 1,040,000.\n")
+    rc_a, log_a = kro("facts", "add", "--exhibit", "A-8", "--from", "Box office", "--to", "1,040,000.", "--apply")
+    touch(os.path.join("case", "letter.md"), "# Letter\n\nThe film took $312 million in 2022 [F-001].\n\n"
+          "Admissions reached 1.04 million in 2022 [F-001].\n\nThe film took €312 million in 2022 (Exhibit A-8).\n")
+    rc_c, log_c = kro("check")
+
+    def result():
+        lc = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+        return json.load(io.open(os.path.join(root, lc["result"]), encoding="utf-8"))
+
+    def end_to_end():
+        d = result()
+        refs = [(r["sentence"], r["verdict"], r.get("detail") or "") for r in d.get("facts") or []]
+
+        def of(start):
+            return ([(vd, dt) for s, vd, dt in refs if s.startswith(start)] or [("", "")])[0]
+        rep = io.open(os.path.join(root, json.load(io.open(os.path.join(root, ".krokai", "last_check.json"),
+                                                           encoding="utf-8"))["report"]), encoding="utf-8").read()
+        usd, adm = of("The film took $312 million"), of("Admissions reached 1.04 million")
+        return (rc_a == 0 and usd[0] == "NOT_IN_SLICE" and "RUB 312,000,000 - another currency" in usd[1]
+                and adm[0] == "SUPPORTED"
+                and "the slice prints this figure as RUB 312,000,000 - another currency" in rep, (rc_a, rc_c, refs,
+                                                                                                    log_a[-300:]))
+    chk("k439x: through `check` - «$312 million [F-001]» against a slice printing «RUB 312,000,000» reads "
+        "NOT_IN_SLICE with the slice's currency in its reason (REPORT.md too); «1.04 million» against «1,040,000» "
+        "reads SUPPORTED", end_to_end)
+
+    def advisory():
+        fires = (result().get("exhibit_figures") or {}).get("fires") or []
+        miss = [m for f in fires for m in f.get("missing") or []]
+        return ("€312 million (the slice prints this figure as RUB 312,000,000 - another currency)" in miss, fires)
+    chk("k439x: the exhibit-figures advisory names the exhibit's own currency too - «€312 million (Exhibit A-8)» "
+        "against an exhibit printing «RUB 312,000,000»", advisory)
+    shutil.rmtree(os.path.join(tmp, "k439x"), ignore_errors=True)
+
+
 def suite_k439u2c_salary_finish(tmp):
     """K439u2-c (2026-12-25, design K439t2 D14 / D16): the finish. EB-2's salary protocol pointed at F.5 without
     having read it (no copy was on disk) - its bank line now names the sentence F.5 prints in its list of the
@@ -48706,6 +48886,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439u_salary_layer(tmp)
         suite_k439u2b_salary_slot(tmp)
         suite_k439u2c_salary_finish(tmp)
+        suite_k439x_figures(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

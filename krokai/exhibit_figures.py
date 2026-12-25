@@ -284,7 +284,8 @@ def compare(docs, cfg, packs=None, printer=print, quiet=False):
             out["not_compared"].append(dict(c, why="picture pages", figures=[t["raw"] for t in miss],
                                             exhibit_file=x["file"]))
         else:
-            out["fires"].append(dict(c, missing=[t["raw"] for t in miss], kinds=[t["kind"] for t in miss],
+            out["fires"].append(dict(c, missing=[t["raw"] + facts.currency_note(t, x["index"]) for t in miss],
+                                     kinds=[t["kind"] for t in miss],
                                      exhibit_file=x["file"], exhibit_files=x["files"], ocr=x["ocr"],
                                      untexted=x["untexted"]))
     return out

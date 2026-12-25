@@ -230,6 +230,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A figure's scale and an amount's currency in the fact check.** A count written with a scale word was read as
+  its digits: «42.3 million streams [F-003]» read 🔴 NOT_IN_SLICE against a slice printing «42,300,000» (and
+  «2,100,000» against «2.1 million»), while «2.1 thousand» passed against «2.1 million». A count now takes its scale
+  as an amount does (a word is one value, «a $5-million grant» too; «42.3M» holds either reading - a glued letter may
+  be a unit); a year never takes one; a Russian original's «млн», «млрд», «тыс.» count. And an amount was held by its
+  value alone: «$312 million [F-008]» read 🟢 SUPPORTED against «RUB 312,000,000». An amount now keeps its currency
+  marker ($ / US$ / USD / dollars; C$, A$, HK$, NZ$, S$ each their own; € / EUR; £ / GBP; ₽ / RUB / rubles / руб.;
+  ₹ / INR / Rs.); a slice holds it with the same marker or as a bare figure (a currency in a table's header), and a
+  «$» the slice prints alone holds any dollar - its own country's. Otherwise the sentence reads NOT_IN_SLICE and the
+  reason names the slice's words («the slice prints this figure as RUB 312,000,000 - another currency»); the
+  exhibit-figures advisory names them too. Measured on a copy of the commercial-success sample (9 verdicts changed,
+  each a scale or a currency case) and 42 other test matters (one figure no longer missing, nothing else changed).
+
 - **`facts add --for` repeats.** A second `--for` silently kept only the last flag; each flag now adds its fact ids (a
   comma list still works). A companion bound by fact now runs the slot's `independent` check, as one bound by name did.
   An empty membership companion reads «names an association», not «names a association».
