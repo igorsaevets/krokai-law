@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and O-1A scholarly articles: the piece's kind and where it stands, and the publication's own description.**
+  The anchor `scholarly-articles/article` takes `kind` (research, review, proceedings, chapter, book, column,
+  commentary, blog-post, preprint, abstract, talk, thesis, report, other) and `status` (published, in-press,
+  submitted, presented, corrected, expression-of-concern, retracted, withdrawn, unstated), and its checks
+  before-filing, rests-on-letter and same-text: `petition status scholarly-articles` names a piece out after the
+  petition's received day, and a preprint, a column, a retraction, an in-press piece or a proceedings paper by a
+  reading line. A new companion «The publication's own description» (`scholarly-articles/profile`, one per venue)
+  holds its kind, publisher, ties to the person, whom it serves, how it decides what to print and the period its page
+  describes - a page later than the articles reads «today's page for an earlier date?». The audience is not asked for
+  a venue whose every piece is of a kind that does not take the circulation route (`not_for` now works on a companion
+  keyed by name too). The questions ask for every piece, every date and the name exactly as printed. A matter banked
+  before is told what its articles lack; each line is 🟡, never a verdict or the exit code.
 - **EB-1A and O-1A original contributions: a count about the work, and the criterion's own research protocol.** A new
   companion «A count about the work» (`original-contributions/count`, per contribution) records a citation, download
   or user figure as its record prints it: `value`, `scope` (work, all-works, venue, other), `provider`, `self`

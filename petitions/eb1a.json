@@ -1576,13 +1576,30 @@
        "need": true
       },
       {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "article-kinds",
+       "need": true
+      },
+      {
+       "id": "status",
+       "type": "vocab",
+       "vocab": "article-statuses",
+       "need": true
+      },
+      {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "same-text"
+     ],
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the client lists them; the agent captures each copy",
-     "fact": "an article the person wrote or co-wrote, as the publication prints it - a journal article, a published conference paper",
+     "fact": "an article or other piece the person wrote or co-wrote, as the publication printed or posted it - its kind (a journal article, a conference paper, a chapter, a preprint, a column) and where it stands (published, in press, retracted), sliced through its author list and any contribution note",
      "proof": [
       "article-copy"
      ],
@@ -1596,7 +1613,64 @@
        "the attorney"
       ]
      ],
-     "question": "For each article or published conference paper you wrote or co-wrote: the journal or conference, the title, the date, your name as printed among the authors, and a copy or its web address."
+     "question": "For each piece you wrote or co-wrote, printed, posted or presented - an article, a conference paper, a chapter, a preprint, a column: where it appeared, the title, every date on it, your name exactly as printed (initials, another script, an earlier name), whether it is published, in press, submitted, corrected or retracted, and a copy of every page or its web address. List them all: we sort them."
+    },
+    {
+     "id": "profile",
+     "kind": "companion",
+     "label": "The publication's own description",
+     "per": "venue",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "venue-kinds",
+       "need": true
+      },
+      {
+       "id": "publisher",
+       "type": "text"
+      },
+      {
+       "id": "ties",
+       "type": "vocab",
+       "vocab": "publisher-ties"
+      },
+      {
+       "id": "serves",
+       "type": "text"
+      },
+      {
+       "id": "review",
+       "type": "vocab",
+       "vocab": "venue-reviews",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "covers"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent: the publication's own pages (krokai capture) or an archived copy for the year",
+     "fact": "what the journal, proceedings, book, magazine, website or server states about itself - its aims and scope, whom it is written for, how it decides what to print and who publishes it, as printed, for the years its page describes",
+     "proof": [
+      "judging-body"
+     ],
+     "decides": [
+      [
+       "what the publication is under the regulation's words, in the years of the articles",
+       "the attorney"
+      ]
+     ],
+     "question": "For {venue}: its web address and its own pages about itself for {dates} - its aims and scope, whom it is written for, how it decides what to print, who publishes it - and whether it is connected with your employer or with you. If you do not have them, say so: we capture them."
     },
     {
      "id": "audience",
@@ -1631,6 +1705,20 @@
       "one-measure",
       "independent"
      ],
+     "not_for": {
+      "kind": [
+       "research",
+       "review",
+       "proceedings",
+       "chapter",
+       "book",
+       "preprint",
+       "abstract",
+       "talk",
+       "thesis",
+       "report"
+      ]
+     },
      "pm": "6 USCIS-PM F.2(B)(1)",
      "gatherer": "the agent, from sources other than the publication itself where they exist",
      "fact": "who the publication is for, or how many read it - by a stated measure, for a stated period, from a named source",
@@ -1643,7 +1731,7 @@
        "the attorney"
       ]
      ],
-     "question": "For {venue}: whom it is written for, and any figure of its readers or circulation - who measured it, by which measure, and for which period (your articles in it are dated {dates})?"
+     "question": "For {venue} (your pieces in it are dated {dates}): any figure of its readers or circulation you already know of - who measured it, by which measure, for which period. Do not look for more: we look for figures from sources other than the publication itself."
     }
    ]
   },

@@ -44967,7 +44967,7 @@ def suite_k439i_judging_postures(tmp):
 def suite_k439i2_judging_profile(tmp):
     """K439i2 (2026-12-25, design K439h D3, D8, D9): judging part 2 - the body's own description (`profile`, a companion
     keyed by the anchor's body: field, whom it serves, how it picks its judges, the period its page describes) set
-    beside every act of that body, a page for a later year than the act named «today's page for an earlier act»
+    beside every act of that body, a page for a later year than the act named «today's page for an earlier date»
     (`covers`, in a description's words - never a figure's, ledger E-1648), the kit's document `judging-body`
     (revision 14); and the criterion's own research protocol, EB-1A in 6 USCIS-PM F.2's words, O-1A in 2 USCIS-PM
     M.4's (M.4 holds no sentence on step one and step two - read live 2026-12-25). Measured on sample 08 at 1ea535e:
@@ -45069,10 +45069,11 @@ def suite_k439i2_judging_profile(tmp):
     nm = [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
     qs = [ln.strip()[2:] for ln in out.splitlines() if ln.strip().startswith("? ")]
     later = ("Journal of Sample Engineering: its description is for 2026 (F-006) - later than F-001 (2019-05-09), F-002 "
-             "(2021-02-03): today's page for an earlier act? what the body was then is the attorney's reading (an "
+             "(2021-02-03): today's page for an earlier date? what the body was then is the attorney's reading (an "
              "archived copy of that year's page)")
+    # K439m changed this on purpose: «an earlier date», so the same line reads in an article venue's words too (E-1648)
     ok("k439i2 dossier: each body's description stands beside its acts (one dossier per body); a page for a later year "
-       "than its acts reads «today's page for an earlier act», naming those acts; a page for its act's year reads "
+       "than its acts reads «today's page for an earlier date», naming those acts; a page for its act's year reads "
        "nothing", codes == [0] * 9 and rc == 0 and later in nm
        and "Journal of Sample Engineering - 2 participation(s): F-001 2019-05-09, F-002 2021-02-03" in out
        and not any(n.startswith("Sample Bridge Conference 2024:") for n in nm), (codes, rc, nm))
@@ -45644,6 +45645,297 @@ def suite_k439k3_contribution_count(tmp):
     chk("k439k3 kit: revision 15 - contribution-count, a criterion document added at 15 after the record of use, its "
         "form asks whose self-citations are left out and the field's figure for those years; its words in Russian; "
         "the request list names it «for each contribution»", _kit)
+
+
+def suite_k439m_articles(tmp):
+    """K439m (2026-12-25, design K439l2 D1-D7): authorship of scholarly articles (8 C.F.R. § 204.5(h)(3)(vi); O-1A's
+    (o)(3)(iii)(B)(6)), part 1 - the piece's kind and where it stands on the anchor, each value's reading line (the
+    AAO and the guides re-opened by K439l / K439l2); the anchor's checks before-filing, rests-on-letter and same-text;
+    the venue's own description (a companion keyed by the venue: kind, publisher, ties, whom it serves, how it decides
+    what to print, the period its page describes; covers in a description's words); the audience not asked for a venue
+    whose every piece is of a kind that does not take the circulation route (not_for on a companion keyed by NAME - the
+    engine's rule); the three questions. Measured on sample 08 at 444711e: a preprint, a retracted article, a column,
+    an invited chapter and an article published after the received day read with no line, and the audience question
+    asked a preprint server and a handbook for readers or circulation. Each line is 🟡, never a verdict or the exit
+    code."""
+    import copy
+    import json
+    import re as _re
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import slots as S
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cid = "scholarly-articles"
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def chk(name, fn):                    # each pin red on its own (E-1153): a raise reds its pin, never the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    se, so = S.slots_of(eb, cid), S.slots_of(o1, cid)
+    by = {s["id"]: s for s in se}
+    NOT_FOR = ["research", "review", "proceedings", "chapter", "book", "preprint", "abstract", "talk", "thesis",
+               "report"]
+
+    def shape(s):
+        return (s.get("kind"), s.get("per"), [(a["id"], a["type"], a.get("vocab"), bool(a.get("need")))
+                                              for a in s.get("attrs") or ()], s.get("checks"), s.get("not_for"),
+                s.get("proof"), s.get("label"))
+    chk("k439m data: EB-1A and O-1A hold the article (kind and status beside venue, title, date, author, language - 7, "
+        "the cap; before-filing, rests-on-letter, same-text - no captured), the publication's own description keyed by "
+        "the venue (covers - no independent) and the audience, not asked for a venue of ten kinds, in one shape",
+        lambda: ([s["id"] for s in se] == ["article", "profile", "audience"]
+                 and [shape(s) for s in se] == [shape(s) for s in so]
+                 and [a["id"] for a in by["article"]["attrs"]] == ["venue", "title", "date", "author", "kind",
+                                                                   "status", "language"]
+                 and by["article"]["checks"] == ["before-filing", "rests-on-letter", "same-text"]
+                 and [a["id"] for a in by["profile"]["attrs"]] == ["kind", "publisher", "ties", "serves", "review",
+                                                                   "period", "language"]
+                 and by["profile"]["per"] == "venue" and by["profile"]["checks"] == ["covers"]
+                 and by["audience"]["not_for"] == {"kind": NOT_FOR}
+                 and by["audience"]["checks"] == ["covers", "one-measure", "independent"]
+                 and so[1]["pm"] == so[2]["pm"] == "2 USCIS-PM M.4(C)(2)"
+                 and not any(S.data_problems(P.load(c)) for c in P.available()),
+                 [shape(s) for s in se]))
+
+    reads = {k: S.VOCAB_READ.get(k) or {} for k in ("article-kinds", "article-statuses", "venue-kinds",
+                                                    "venue-reviews", "publisher-ties")}
+    chk("k439m vocabularies: «in-press», never «accepted»; a line for each kind, status, venue, review and tie the "
+        "decision names, none for a research or review article, a chapter, a published piece, a journal, a peer or "
+        "editors' review, no tie",
+        lambda: (S.VOCABS["article-kinds"] == S.ARTICLE_KINDS and "in-press" in S.ARTICLE_STATUSES
+                 and "accepted" not in S.ARTICLE_STATUSES
+                 and sorted(reads["article-kinds"]) == sorted(["preprint", "abstract", "talk", "column", "commentary",
+                                                               "blog-post", "thesis", "report", "book", "proceedings"])
+                 and sorted(reads["article-statuses"]) == sorted(["in-press", "submitted", "presented", "corrected",
+                                                                  "expression-of-concern", "retracted", "withdrawn",
+                                                                  "unstated"])
+                 and sorted(reads["venue-kinds"]) == ["magazine", "newspaper", "repository", "website"]
+                 and sorted(reads["venue-reviews"]) == ["abstracts", "invitation", "none", "unstated"]
+                 and sorted(reads["publisher-ties"]) == ["employer", "other", "self"]
+                 and all(set(v) <= set(S.VOCABS[k]) for k, v in reads.items()), reads))
+
+    k411 = _re.compile(r"\b(required|must|eligib\w*|accepted|approved?|sufficient)\b", _re.I)
+    signer = _re.compile(r"(?i)\b(approved|cleared|accepted|the attorney decided|met|ready to file)\b")
+    words = [w for v in reads.values() for w in v.values()] + [x for s in se + so for x in (
+        s["label"], s["fact"], s["question"], s["gatherer"])] + [d[0] for s in se + so for d in s["decides"]]
+    chk("k439m words: each reading line ends in the attorney's reading; no line, label, fact or question characterizes "
+        "evidence (STOP_WORDS) or says required, accepted or met; each question within the questionnaire's cap, O-1A's "
+        "anchor in its own words",
+        lambda: (all(w.endswith("the attorney's reading") or w.endswith("the attorney reads it")
+                     for v in reads.values() for w in v.values())
+                 and not [w for w in words if S._STOP_RX.search(w.lower()) or k411.search(w) or signer.search(w)]
+                 and all(len(s["question"]) <= Q.ASK_CAP for s in se + so)
+                 and se[0]["question"] != so[0]["question"],
+                 [w for w in words if S._STOP_RX.search(w.lower()) or k411.search(w) or signer.search(w)]))
+
+    def nf_problems(slot_i, value):
+        c = copy.deepcopy(eb)
+        crit = next(x for x in c["criteria"] if x["id"] == cid)
+        crit["slots"][slot_i]["not_for"] = value
+        return [p for p in S.data_problems(c) if "not_for" in p]
+    chk("k439m not_for data: on a companion keyed by name it is taken for the anchor's vocabulary attribute and refused "
+        "off it (a text attribute, a value outside the vocabulary, the anchor)",
+        lambda: (not nf_problems(1, {"kind": ["preprint"]}) and len(nf_problems(1, {"venue": ["x"]})) == 1
+                 and len(nf_problems(2, {"kind": ["poem"]})) == 1 and len(nf_problems(0, {"kind": ["preprint"]})) == 1,
+                 (nf_problems(1, {"venue": ["x"]}), nf_problems(2, {"kind": ["poem"]}))))
+
+    abstract = ("We measured the vibration of twelve damped lattice spans over three winters and found that the tuned "
+                "dampers kept the peak sway below the limit in every storm we recorded.")
+    files = {   # invented: no real person, journal, publisher, server or conference
+        "A-1 Journal article.md": "Journal of Sample Engineering, Vol. 12 (2018)\n\nA Sample Method for Damping Lattice "
+                                  "Spans\n\nAlex Sample and Jordan Placeholder\n\npublished June 15, 2018.\n",
+        "A-2 About page.md": "Journal of Sample Engineering - About the journal\n\nThe journal publishes peer-reviewed "
+                             "research for structural and wind engineers.\n\nPage saved February 1, 2024.\n",
+        "A-3 Preprint.md": "SampleRxiv - a preprint server\n\nPosted November 3, 2023\n\nA Field Study of Lattice Span "
+                           "Damping\n\nAlex Sample\n\n%s\n\nThis is a preprint. It has not been peer reviewed.\n" % abstract,
+        "A-4 Column.md": "Example Builder Monthly, April 2022\n\nWhy Damping Matters for Small Bridges\n\nBy Alex "
+                         "Sample\n\nExample Builder Monthly is the trade magazine of the Example Contractors Guild.\n",
+        "A-5 Retracted.md": "Journal of Sample Materials, Vol. 3 (2019)\n\nRETRACTED ARTICLE - retracted on March 8, "
+                            "2022 at the request of the editors.\n\nFatigue of Bonded Joints in Lattice Spans\n\nAlex "
+                            "Sample\n\nPublished July 1, 2019.\n",
+        "A-6 Later article.md": "Journal of Sample Engineering, Vol. 18 (2024)\n\nA Field Study of Lattice Span Damping, "
+                                "revised\n\nAlex Sample\n\n%s\n\nPublished May 20, 2024.\n" % abstract,
+        "A-7 Proceedings paper.md": "Proceedings of the 2021 Example Conference on Wind Engineering\n\nGust Loads on "
+                                    "Slender Towers\n\nAlex Sample\n\nPresented September 14, 2021. The program "
+                                    "committee selected the papers in these proceedings from extended abstracts.\n",
+        "A-8 Chapter.md": "Handbook of Example Structures (Example Academic Press, 2020)\n\nChapter 7: Damping "
+                          "Devices\n\nAlex Sample\n\nPublished March 10, 2020. The volume editors invited the authors of "
+                          "each chapter.\n",
+        "A-9 Letter.md": "Journal of Sample Materials, Vol. 4 (2020)\n\nLetter to the editor: On Bonded Joints\n\nAlex "
+                         "Sample\n\nPublished February 2, 2020.\n"}
+    AR, PF, AU = ("%s/article" % cid, "%s/profile" % cid, "%s/audience" % cid)
+    J, X, M, PR, H, B = ("Journal of Sample Engineering", "SampleRxiv", "Journal of Sample Materials",
+                         "Proceedings of the 2021 Example Conference on Wind Engineering", "Handbook of Example Structures",
+                         "Example Builder Monthly")
+
+    def art(ex, a, b, venue, title, date, kind=None, status=None):
+        return (ex, a, b, AR, ["venue=" + venue, "title=" + title, "date=" + date, "author=Alex Sample"]
+                + (["kind=" + kind] if kind else []) + (["status=" + status] if status else []))
+    new = [art("A-1", "Journal of Sample Engineering, Vol. 12", "published June 15, 2018.", J,
+               "A Sample Method for Damping Lattice Spans", "2018-06-15", "research", "published"),        # F-001
+           art("A-3", "SampleRxiv - a preprint server", "It has not been peer reviewed.", X,
+               "A Field Study of Lattice Span Damping", "2023-11-03", "preprint", "published"),             # F-002
+           art("A-4", "Example Builder Monthly, April 2022", "By Alex Sample", B,
+               "Why Damping Matters for Small Bridges", "2022-04", "column", "published"),                  # F-003
+           art("A-5", "Journal of Sample Materials", "Published July 1, 2019.", M,
+               "Fatigue of Bonded Joints in Lattice Spans", "2019-07-01", "research", "retracted"),         # F-004
+           art("A-6", "Journal of Sample Engineering, Vol. 18", "Published May 20, 2024.", J,
+               "A Field Study of Lattice Span Damping, revised", "2024-05-20", "research", "published"),    # F-005
+           art("A-7", "Proceedings of the 2021", "Presented September 14, 2021.", PR, "Gust Loads on Slender Towers",
+               "2021-09-14", "proceedings", "published"),                                                  # F-006
+           art("A-8", "Handbook of Example Structures", "Published March 10, 2020.", H, "Chapter 7: Damping Devices",
+               "2020-03-10", "chapter", "published"),                                                      # F-007
+           ("A-2", "The journal publishes", "Page saved February 1, 2024.", PF,
+            ["venue=" + J, "kind=journal", "review=peer", "serves=for structural and wind engineers",
+             "period=2024"]),                                                                               # F-008
+           ("A-3", "SampleRxiv - a preprint server", "Posted November 3, 2023", PF,
+            ["venue=" + X, "kind=repository", "review=none", "period=2023"]),                               # F-009
+           ("A-7", "The program committee", "from extended abstracts.", PF,
+            ["venue=" + PR, "kind=proceedings", "review=abstracts", "period=2021"]),                        # F-010
+           ("A-8", "The volume editors", "the authors of each chapter.", PF,
+            ["venue=" + H, "kind=book", "review=invitation", "publisher=Example Academic Press",
+             "period=2020"]),                                                                               # F-011
+           ("A-2", "Journal of Sample Engineering - About", "wind engineers.", AU,
+            ["venue=" + J, "measure=intended-audience", "relation=outlet"]),                                # F-012
+           # a venue of two kinds: a research article (not_for) and a letter (not) - asked, the rule is EVERY anchor
+           art("A-9", "Journal of Sample Materials, Vol. 4", "Published February 2, 2020.", M,
+               "Letter to the editor: On Bonded Joints", "2020-02-02", "commentary", "published")]          # F-013
+    # a bank made before the change: the same articles with no kind and no status
+    old = [art(*x[:7]) for x in [("A-1", "Journal of Sample Engineering, Vol. 12", "published June 15, 2018.", J,
+                                  "A Sample Method for Damping Lattice Spans", "2018-06-15"),
+                                 ("A-3", "SampleRxiv - a preprint server", "It has not been peer reviewed.", X,
+                                  "A Field Study of Lattice Span Damping", "2023-11-03"),
+                                 ("A-6", "Journal of Sample Engineering, Vol. 18", "Published May 20, 2024.", J,
+                                  "A Field Study of Lattice Span Damping, revised", "2024-05-20")]]
+
+    def matter(name, adds, cat="eb1a"):
+        root = os.path.join(tmp, "k439m", name)
+        os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+        os.makedirs(os.path.join(root, "case"), exist_ok=True)
+        with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+            json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                       "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                       "filed": {"date": "2024-03-01", "kind": "received"}}],
+                       "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                       "beneficiary": "Alex Sample"}, fh)
+        for f, t in files.items():
+            with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(t)
+        kro(root, "petition", "init", cat)
+        codes = []
+        for n, (ex, a, b, slot, sets) in enumerate(adds, 1):
+            args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", slot]
+            for s in sets:
+                args += ["--set", s]
+            codes.append(kro(root, *(args + ["--apply"]))[0])
+        return root, codes
+
+    def named(out):
+        return [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+
+    def asked(out):
+        return [ln.strip()[2:] for ln in out.splitlines() if ln.strip().startswith("? ")]
+
+    m3, c3 = matter("m3", new)
+    r3, o3 = kro(m3, "petition", "status", cid)
+    n3, q3 = named(o3), asked(o3)
+
+    def line(fid, where, attr, val, vocab):
+        return "%s (%s): %s «%s» - %s" % (fid, where, attr, val, S.VOCAB_READ[vocab][val])
+
+    def _lines():                         # built inside its pin: a line gone reds this pin, never the suite (E-1153)
+        want = _want()
+        return (c3 == [0] * len(new) and r3 == 0 and all(w in n3 for w in want)
+                and not [x for x in n3 if x.startswith("F-001 (A-1): kind")], [w for w in want if w not in n3])
+
+    def _want():
+        return [line("F-002", "A-3", "kind", "preprint", "article-kinds"),
+            line("F-003", "A-4", "kind", "column", "article-kinds"),
+            line("F-004", "A-5", "status", "retracted", "article-statuses"),
+            line("F-006", "A-7", "kind", "proceedings", "article-kinds"),
+            line("F-009", X, "kind", "repository", "venue-kinds"),
+            line("F-010", PR, "review", "abstracts", "venue-reviews"),
+            line("F-011", H, "review", "invitation", "venue-reviews"),
+            line("F-013", "A-9", "kind", "commentary", "article-kinds"),
+            "F-005 (A-6): dated 2024-05-20 - after 2024-03-01, the day «I-140 petition» was received (casefile.json "
+            "«filed»; %s) - whether it counts is the attorney's reading" % S.FILED_AT]
+    chk("k439m lines: the preprint, the column, the retracted article, the proceedings and the repository by their "
+        "reading lines, the proceedings chosen from abstracts and the invited chapter by their venue's, the article "
+        "published after the received day by before-filing - each 🟡, exit 0", _lines)
+    chk("k439m not asked: no audience line or question for a venue whose every piece is of a not_for kind (each names "
+        "its reason); a fact banked there is read as any other; the column's magazine and a journal holding a letter "
+        "beside a research article are asked",
+        lambda: (all(("not asked: %s's kind is «%s»" % (f, k)) in o3
+                     for f, k in (("F-002", "preprint"), ("F-006", "proceedings"), ("F-007", "chapter")))
+                 and "F-004's kind" not in o3
+                 and not [x for x in n3 if "«The publication's audience»" in x and not x.startswith((B + ":", M + ":"))]
+                 and ("%s: nothing is banked in «The publication's audience» for its 1 article(s) - the companion "
+                      "slot is empty" % B) in n3
+                 and ("%s: nothing is banked in «The publication's audience» for its 2 article(s) - the companion "
+                      "slot is empty" % M) in n3
+                 and "F-012 (%s): the publication's own statement about itself - not an independent measure" % J in n3
+                 and [q for q in q3 if "readers or circulation" in q] == [
+                     S.slots_of(eb, cid)[2]["question"].replace("{venue}", v).replace("{dates}", d)
+                     for v, d in ((B, "2022-04"), (M, "2019-07-01, 2020-02-02"))],
+                 [x for x in n3 if "audience" in x]))
+    chk("k439m description: a page for a later year than its articles reads «today's page for an earlier date» in the "
+        "publication's words; a venue with no description is named and asked for its own pages",
+        lambda: (("%s: its description is for 2024 (F-008) - later than F-001 (2018-06-15): today's page for an "
+                  "earlier date? what the publication was then is the attorney's reading (an archived copy of that "
+                  "year's page)" % J) in n3
+                 and ("%s: nothing is banked in «The publication's own description» for its 2 article(s) - the "
+                      "companion slot is empty" % M) in n3
+                 and any(q.startswith("For %s: its web address and its own pages about itself for 2019-07-01" % M)
+                         for q in q3), [x for x in n3 if "description" in x]))
+    tail = ("one text in two exhibits (a reprint, a press release, a syndicated copy, a preprint and its published "
+            "version); whether each counts on its own is the attorney's reading - read both")
+    chk("k439m same text: a preprint and its journal version - one line naming both, in words that fit an article",
+        lambda: (len([x for x in n3 if "(A-3)" in x and "(A-6)" in x and x.endswith(tail)]) == 1,
+                 [x for x in n3 if "their texts" in x]))
+
+    def _map():
+        rc, out = kro(m3, "petition", "map", "--json")
+        rows = json.loads(out[out.index("{"):])["rows"]
+        row = next(r for r in rows if r["id"] == cid)
+        cs = {c["slot"]: c["empty_for"] for c in row["companions"]}
+        return rc == 0 and cs == {"profile": sorted([B, M]), "audience": sorted([B, M])}, cs
+    chk("k439m map: the audience is empty for the column's magazine and the journal holding a letter only; the "
+        "description for the two venues with none", _map)
+
+    m2, c2 = matter("m2", old)
+    r2, o2 = kro(m2, "petition", "status", cid)
+    n2 = named(o2)
+    chk("k439m old bank: a matter banked before the change keeps working and is told what it lacks - no kind / status, "
+        "no description; the audience is still asked (no kind is banked); before-filing reads its date",
+        lambda: (c2 == [0, 0, 0] and r2 == 0
+                 and all(("%s (%s): no kind / status banked - bank each from its copy, or record why the copy prints "
+                          "none" % (f, e)) in n2 for f, e in (("F-001", "A-1"), ("F-002", "A-3"), ("F-003", "A-6")))
+                 and ("%s: nothing is banked in «The publication's audience» for its 1 article(s) - the companion slot "
+                      "is empty" % X) in n2
+                 and any(x.startswith("F-003 (A-6): dated 2024-05-20 - after 2024-03-01") for x in n2), n2))
+    qi = {q["id"]: q for q in Q.criterion_items(eb)[0]}
+    chk("k439m questionnaire: the article's question asks for every piece, every date, the name exactly as printed and "
+        "where it stands; O-1A asks in its guide's words",
+        lambda: (qi["crit-%s-article" % cid]["ask"] == se[0]["question"]
+                 and all(w in se[0]["question"] for w in ("printed, posted or presented", "every date on it",
+                                                          "exactly as printed", "in press", "retracted",
+                                                          "every page"))
+                 and "professional journal or other media" in so[0]["question"], qi.get("crit-%s-article" % cid)))
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -46525,6 +46817,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439i2_judging_profile(tmp)
         suite_k439k_contributions(tmp)
         suite_k439k3_contribution_count(tmp)
+        suite_k439m_articles(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

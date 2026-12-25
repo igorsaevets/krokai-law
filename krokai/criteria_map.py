@@ -189,7 +189,7 @@ def _cells(rep, notes=None):
             for g in info.get("groups") or ():
                 c["held"] += [_reg({"fact": f["id"], "exhibit": f["exhibit"], "for": g["label"]}, notes)
                               for f in g["facts"]]
-                if not g["facts"]:
+                if not g["facts"] and not g.get("not_asked"):   # K439m: not asked for a name (its anchors' kind)
                     c["empty_for"].append(g["label"])
         else:
             for a, mine in info.get("by_anchor") or ():

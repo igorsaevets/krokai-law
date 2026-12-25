@@ -1554,6 +1554,21 @@ report silences it. The criterion carries its own research protocol (EB-1A in F.
 section; O-1A in M.4's, the citation sentence in its own wording and an artistic or athletic work's question), and the
 intake kit's revision 15 adds the criterion document contribution-count (since 15), in Russian too.
 
+**Scholarly articles: kind, status and the publication's own description (K439m).** EB-1A's and O-1A's anchor
+`scholarly-articles/article` holds `kind` (article-kinds) and `status` (article-statuses) beside venue, title, date,
+author and language, with the checks before-filing, rests-on-letter and same-text. Reading lines rest on the law
+re-opened for the unit: a preprint or a piece with no review (6 USCIS-PM F.2: scholarly articles are generally peer
+reviewed), an abstract, a talk or a proceedings paper (F.2 fn 29 = M.4 fn 33), a column, a commentary or a blog post
+(written for learned persons; AAO MAR312026_01B2203), a thesis in a repository (AAO OCT192020_01B2203), a report with no
+content in the record (AAO NOV172026_01B2203), a book, a piece in press or submitted (8 C.F.R. § 103.2(b)(1); AAO
+Apr142011_02B2203, APR182016_01B2203), and a publisher's correction, expression of concern, retraction or withdrawal.
+The companion «The publication's own description» (`scholarly-articles/profile`, keyed by the venue) holds kind
+(venue-kinds), publisher, ties (publisher-ties), serves, review (venue-reviews), period and language; check `covers`
+names a page for a later year than its articles. `not_for` now also stands on a companion keyed by name: the audience
+is not asked for a venue whose every article holds one of the kinds its data lists (research, review, proceedings,
+chapter, book, preprint, abstract, talk, thesis, report) - `petition status` prints «not asked: F-002's kind is «preprint»», the map
+leaves it out of the empty slots, and a fact banked there is read as any other.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's

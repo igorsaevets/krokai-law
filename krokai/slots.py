@@ -115,6 +115,19 @@ SIGNIFICANCE_KINDS = ("letter", "citations", "license-or-adoption", "media-cover
 # «not-citations»: a download or user count, for which a self-citation line would name a question no one asks
 COUNT_SCOPES = ("work", "all-works", "venue", "other")
 SELF_CITATIONS = ("excluded", "shown", "not-stated", "not-citations")
+# K439m (K439l2 D1-D3, D5): what a piece of authorship IS and where it stands, and what the venue that printed it is -
+# postures a person picks from the copy. Measured on sample 08 at 444711e: a preprint printing «It has not been peer
+# reviewed», a retracted article carrying its banner, a trade-magazine column, an invited chapter and an article
+# published after the received day read with no line; the audience question asked a preprint server and a handbook for
+# readers or circulation. «in-press», not «accepted»: a vocabulary's values print in the empty anchor's hint (E-1643)
+ARTICLE_KINDS = ("research", "review", "proceedings", "chapter", "book", "column", "commentary", "blog-post",
+                 "preprint", "abstract", "talk", "thesis", "report", "other")
+ARTICLE_STATUSES = ("published", "in-press", "submitted", "presented", "corrected", "expression-of-concern",
+                    "retracted", "withdrawn", "unstated")
+VENUE_KINDS = ("journal", "proceedings", "book", "magazine", "newspaper", "website", "repository", "other",
+               "unstated")
+VENUE_REVIEWS = ("peer", "editors", "abstracts", "invitation", "none", "unstated")
+PUBLISHER_TIES = ("employer", "self", "other", "none")
 ITEM_FLAGS =("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
 SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statistic")
@@ -320,7 +333,10 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "membership-holders": MEMBERSHIP_HOLDERS, "membership-records": MEMBERSHIP_RECORDS,
           "published-media": PUBLISHED_MEDIA, "published-labels": PUBLISHED_LABELS,
           "published-subjects": PUBLISHED_SUBJECTS, "figure-scopes": FIGURE_SCOPES,
-          "judging-kinds": JUDGING_KINDS, "judging-records": JUDGING_RECORDS, "judging-whose": JUDGING_WHOSE}
+          "judging-kinds": JUDGING_KINDS, "judging-records": JUDGING_RECORDS, "judging-whose": JUDGING_WHOSE,
+          # K439m: a piece of authorship and the venue that printed it
+          "article-kinds": ARTICLE_KINDS, "article-statuses": ARTICLE_STATUSES, "venue-kinds": VENUE_KINDS,
+          "venue-reviews": VENUE_REVIEWS, "publisher-ties": PUBLISHER_TIES}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
 # K439c2 (K439b D5 a-b): a banked value that a person must read before filing - one 🟡 line each, never the exit code.
 # Re-opened by K439b: the Policy Manual's team-award sentence and «as opposed to the employer's receipt» (6 USCIS-PM
@@ -448,7 +464,91 @@ VOCAB_READ = {
         # AAO MAR252026_01B2203 p.6 and NOV192026_01B2203 p.7: citation figures that did not show how many were the
         # person's or the co-authors' own
         "not-stated": "the record does not say whether the figure leaves out self-citations - how many are the "
-                      "person's or the co-authors' own is the attorney's reading"}}
+                      "person's or the co-authors' own is the attorney's reading"},
+    # K439m (K439l2 D2, D3, D5; the law re-opened by krokai's reader, the K439l2 record section 2). No line for a
+    # research or review article, a chapter, a published piece, a journal, a peer-reviewed or edited venue, no tie
+    "article-kinds": {
+        # sample 08's A-3 «This is a preprint. It has not been peer reviewed.»; 6 USCIS-PM F.2 «Scholarly articles are
+        # also generally peer reviewed by other experts in the field of specialization.»
+        "preprint": "a preprint, posted before or without a journal's review - whether it is a scholarly article in a "
+                    "professional publication is the attorney's reading",
+        # F.2 fn 29 = M.4 fn 33 (conferences that peer review and publish presentations in proceedings); AAO
+        # MAR252026_05B2203 (presentations as comparable evidence); DEC182024_03B2203 («whether or where these articles
+        # and presentation were published»)
+        "abstract": "an abstract or a poster - whether it appeared as an article in a publication is the attorney's "
+                    "reading",
+        "talk": "a talk or its slides - whether it was published as an article, or is offered as comparable evidence, "
+                "is the attorney's reading",
+        # AAO MAR312026_01B2203 p.9 (no footnotes or bibliographies, no peer review; not written for learned persons);
+        # F.2 / M.4 «a scholarly article should be written for learned persons in that field»
+        "column": "a column - whether it reports original research or discourse for learned persons in the field is "
+                  "the attorney's reading",
+        "commentary": "an editorial, a letter or a comment - whether it is a scholarly article is the attorney's "
+                      "reading",
+        "blog-post": "a blog post - whether it is a scholarly article in a professional publication is the attorney's "
+                     "reading",
+        # AAO OCT192020_01B2203 p.8 (a dissertation in a repository with no apparent selection process)
+        "thesis": "a thesis or dissertation - where it was published, and whether that venue selects what it prints, "
+                  "is the attorney's reading",
+        # AAO NOV172026_01B2203 p.6 (the cover pages and the acknowledgement, no content of the guide itself)
+        "report": "a report or a guide - whether its own content is in the record, and whether it is a scholarly "
+                  "article, is the attorney's reading",
+        # 8 C.F.R. § 204.5(h)(3)(vi) and § 214.2(o)(3)(iii)(B)(6) name articles; § 204.5(i)(3)(i)(F) (EB-1B) books
+        "book": "a book - the regulation names articles; what a whole book is under it is the attorney's reading",
+        # F.2 fn 29 = M.4 fn 33: proceedings that peer review and publish presentations «may qualify»
+        "proceedings": "a paper in a conference's proceedings - the volume's own description says how it chose its "
+                       "papers; whether the conference reviewed and published it is the attorney's reading"},
+    "article-statuses": {
+        # AAO Apr142011_02B2203 p.15 (articles that had already appeared prior to the date of filing),
+        # APR182016_01B2203 (not a statement of intent to publish), MAR252026_06B2203 (out two months after filing)
+        "in-press": "in press, not yet published (8 C.F.R. § 103.2(b)(1) looks to the facts at filing) - whether it "
+                    "had appeared by the petition's filing is the attorney's reading",
+        "submitted": "submitted, not yet published (8 C.F.R. § 103.2(b)(1) looks to the facts at filing) - whether it "
+                     "had appeared by the petition's filing is the attorney's reading",
+        # F.2 fn 29 = M.4 fn 33; AAO MAR252026_05B2203
+        "presented": "presented at a meeting, not said to be published - whether it appeared in a publication is the "
+                     "attorney's reading",
+        # no AAO decision on a retraction was found (K439l, four voices); sample 08's A-7 carries its banner inside
+        # its slice - the publisher's notice is the document to read
+        "corrected": "corrected by its publisher - the notice, its date and its words are what to read before it is "
+                     "argued; what it changes is the attorney's reading",
+        "expression-of-concern": "under the publisher's expression of concern - the notice, its date and its words "
+                                 "are what to read before it is argued; what it means here is the attorney's reading",
+        "retracted": "retracted by its publisher - the notice, its date and its words are what to read before it is "
+                     "argued; what it means here is the attorney's reading",
+        "withdrawn": "withdrawn - the notice, its date and its words are what to read before it is argued; what it "
+                     "means here is the attorney's reading",
+        # AAO DEC182024_03B2203 («whether or where these articles and presentation were published»)
+        "unstated": "where it stands is not stated - whether and where it was published is the attorney's reading"},
+    "venue-kinds": {
+        # F.2 criterion 6: «the circulation or readership relative to other media in the field (for major media)»;
+        # AAO MAY152025_01B2203 p.5 (a publication not aimed at a particular field has a larger intended audience)
+        **{v: "%s - its readers or circulation, set beside other media of the field, go in the publication's "
+              "audience; what it is under the regulation's words is the attorney's reading" % w
+           for v, w in (("magazine", "a magazine"), ("newspaper", "a newspaper"), ("website", "a website"))},
+        # AAO OCT192020_01B2203 p.8 (a repository with no apparent selection process)
+        "repository": "a repository or a preprint server - whether it selects what it posts is the attorney's "
+                      "reading"},
+    "venue-reviews": {
+        # F.2 fn 29 = M.4 fn 33; sample 08's A-2 «selected the papers in these proceedings from extended abstracts»
+        "abstracts": "papers chosen from their abstracts - whether the full papers were reviewed is the attorney's "
+                     "reading",
+        # sample 08's A-8 «The volume editors invited the authors of each chapter.»; F.2 «generally peer reviewed»
+        "invitation": "the authors were invited - whether the pieces were reviewed by other experts in the field is "
+                      "the attorney's reading",
+        # AAO MAR312026_01B2203 p.9; F.2 / M.4 «written for learned persons in that field»
+        "none": "the publication states no review - whether its pieces are written for learned persons in the field "
+                "is the attorney's reading",
+        "unstated": "how the publication decides what to print is not stated - whether its pieces are reviewed is the "
+                    "attorney's reading"},
+    "publisher-ties": {
+        # K439l: four of four voices asked for the employer's or the person's own outlet; no law was re-opened for it -
+        # the line names, never weighs
+        "employer": "published by the person's employer - what the publication is under the regulation's words is "
+                    "the attorney's reading",
+        "self": "published by the person - what the publication is under the regulation's words is the attorney's "
+                "reading",
+        "other": "another tie to the person - the attorney reads it"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -999,14 +1099,18 @@ def _slot_problems(s, n, anc):
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
     # invitation the anchor itself holds
+    # K439m (K439l2 D6): a companion keyed by NAME takes it too - not asked for a name whose every anchor holds one of
+    # the values (a venue whose every article is of a kind that does not take the circulation route). Measured on
+    # sample 08 at 444711e: seven empty «The publication's audience» lines, a preprint server and a handbook among them
     nf = s.get("not_for")
     if nf is not None:
         avoc = {a.get("id"): a for a in (anc or {}).get("attrs") or () if a.get("type") == "vocab"}
-        if not by_fact or not isinstance(nf, dict) or not nf or any(
+        if n["kind"] != "companion" or not isinstance(nf, dict) or not nf or any(
                 k not in avoc or not isinstance(v, list) or not v
                 or any(x not in VOCABS.get(avoc[k].get("vocab"), ()) for x in v) for k, v in nf.items()):
-            out.append("not_for: {<a vocab attribute of the anchor>: [values of its vocabulary]} on a companion with "
-                       "per: anchor - it is not asked for an anchor holding one of them")
+            out.append("not_for: {<a vocab attribute of the anchor>: [values of its vocabulary]} on a companion - "
+                       "bound by fact, it is not asked for an anchor holding one of them; keyed by name, not for a "
+                       "name whose every anchor holds one")
     # K439c6: the intake kit's revision that added an anchor's question - an older questionnaire or request list lacks
     # its block because krokai asked it later (a 🟡 line, `make --update` adds it), never a block a person deleted
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
@@ -1298,8 +1402,11 @@ def _leads(rep, anc, anchors, seen, maps):
             how = ("hold %d%% of the shorter text's words in the same order" % round(100 * p["order"])
                    if p["order"] >= (t.get("same") or 1) else
                    "share a run of %d words («%s»)" % (p["longest"], p["run"]))
-            named.append("%s: their texts %s - a reprint, a press release or a syndicated copy prints another's words; "
-                         "whether each counts as an item of its own is the attorney's reading - read both" % (both, how))
+            # K439m (ledger E-1648): the words of both criteria that take it - an article's preprint and its journal
+            # version (K439l2 D4) beside published material's reprints
+            named.append("%s: their texts %s - one text in two exhibits (a reprint, a press release, a syndicated copy, "
+                         "a preprint and its published version); whether each counts on its own is the attorney's "
+                         "reading - read both" % (both, how))
     if "captured" in chk:
         live = maps[2] if len(maps) > 2 else {}
         web = [d for d in anchors if d["values"].get("medium") in WEB_MEDIA]
@@ -1396,6 +1503,11 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
             if provs and rel == "independent" and not c["values"].get("provider"):
                 named.append("%s (%s): an independent figure with no provider banked - who measured it is not stated "
                              "(--set \"provider=<as printed>\")" % (c["id"], where))
+        nas = [not_asked(s, i) for i in its]
+        if not cs and its and all(nas):     # K439m (K439l2 D6): every anchor of the name holds a not_for value
+            info.setdefault("not_asked", {})[label] = [(i["id"], na) for i, na in zip(its, nas)]
+            info["groups"][-1]["not_asked"] = True
+            continue
         if not cs:
             named.append("%s: nothing is banked in «%s» for its %d %s(s) - the companion slot is empty"
                          % (label, s["label"], len(its), anc["id"]))
@@ -1419,7 +1531,7 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
                 named.append("%s: its figures count %s - different measures, never one count" % (label, ", ".join(
                     "%s (%s)" % (m, ", ".join(c["id"] for c in figs if c["values"].get("measure") == m)) for m in ms)))
         if "covers" in s["checks"] and not figured:
-            _described(named, label, its, cs)
+            _described(named, label, its, cs, noun)
         elif "covers" in s["checks"]:
             for p in [""] + sorted({peer_of(c) for c in figs} - {""}):
                 dated = [(c, span(c["values"].get("period"))) for c in figs
@@ -1458,11 +1570,13 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
     rep["orphans"] += [o for o, _n in info["orphans"]]
 
 
-def _described(named, label, its, cs):
+def _described(named, label, its, cs, noun="body"):
     """K439i2 (K439h D3): a body's own descriptions set beside the acts they serve - each act whose day no
     description's period covers is named: one line for the acts every description is LATER than (today's page for an
-    earlier act - a page read now says what the body is now), one for the rest. What the body was on an act's day is
-    the attorney's reading, never krokai's; nothing when no description holds a period (that is named per fact)."""
+    earlier date - a page read now says what the body is now), one for the rest. What the body was on an act's day is
+    the attorney's reading, never krokai's; nothing when no description holds a period (that is named per fact).
+    K439m (ledger E-1648: a borrowed check keeps its first criterion's noun): `noun` - the name the companion is keyed
+    by («body», «publication»); «an earlier date», never «an earlier act», so an article's venue reads in its words."""
     dated = [(c, span(c["values"].get("period"))) for c in cs if span(c["values"].get("period"))]
     if not dated:
         return
@@ -1474,12 +1588,12 @@ def _described(named, label, its, cs):
             continue
         (later if all(d[1] < sp[0] for _c, sp in dated) else other).append("%s (%s)" % (it["id"], it["values"]["date"]))
     if later:
-        named.append("%s: its description is for %s - later than %s: today's page for an earlier act? what the body "
+        named.append("%s: its description is for %s - later than %s: today's page for an earlier date? what the %s "
                      "was then is the attorney's reading (an archived copy of that year's page)"
-                     % (label, were, ", ".join(later)))
+                     % (label, were, ", ".join(later), noun))
     if other:
-        named.append("%s: no period of its description covers %s - it is for %s; what the body was then is the "
-                     "attorney's reading" % (label, ", ".join(other), were))
+        named.append("%s: no period of its description covers %s - it is for %s; what the %s was then is the "
+                     "attorney's reading" % (label, ", ".join(other), were, noun))
 
 
 def _is_letter(c, attrs, letters):
@@ -1699,7 +1813,10 @@ def section_lines(rep, notes=None, tail=()):
                     for c in g["facts"]:
                         out.append("         %s %s · %s%s" % (c["id"], c["exhibit"], _shown(c, [a for a in attrs
                                                                                              if a is not b]), nb(c)))
-                    if not g["facts"]:
+                    if not g["facts"] and g.get("not_asked"):   # K439m (K439l2 D6): no line, no question - its reason
+                        out.append("         not asked: %s" % ", ".join("%s's %s is «%s»" % (fid, na[0], na[1])
+                                                                     for fid, na in info["not_asked"][g["label"]]))
+                    elif not g["facts"]:
                         out.append("         empty - bank one: %s" % command(crit, s, anc).replace(
                             _hint(b, s, anc), g["label"], 1))
                 if not info["groups"]:      # K439c2 (K439c M9): «names a association» - the article follows the noun
