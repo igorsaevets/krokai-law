@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A commercial success: a work's figure, the person's part and a comparison, with the criterion's own research
+  protocol.** Criterion (x) holds evidence slots: `facts add ... --slot commercial-success/record` banks a work's
+  figure with what it counts (box office, tickets, attendance, units, sales revenue, streams, views, a certification,
+  a chart place, ratings, the person's own receipts), whose figure it is, its period and territory and who reported
+  it; `--slot commercial-success/part --set work=...` the record of the person's part; `--slot
+  commercial-success/comparator --for F-n` a record setting the figure beside others'. `petition status` names a
+  slice of several measures, one work banked more than once, a comparison of another measure, period, territory or
+  currency (as printed, never converted), a production's or a group's figure, a figure the person or a party to the
+  work reported and a figure after the received day; `check` names a «worldwide» sentence part over a record of a
+  narrower territory. `agents --petition eb1a --criterion commercial-success` prints the guide's passages to bank,
+  the mistakes the AAO decisions turn on and leaves the employer-only line out. The intake kit (revision 20) asks for
+  the records. Lines to read - never a verdict, never the exit code.
 - **EB-1A and its twins' high salary, part 2: the own pay's record.** An own side is banked WITH its record in one
   `facts add --side own ... --slot high-salary/pay-record --set kind=... --set payer=... --set date=...` (EB-2:
   `salary/pay-record`): which document it is (offer, contract, pay statement, tax form or return, payroll, letter,

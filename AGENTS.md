@@ -180,7 +180,18 @@ facts add --exhibit <id> --from <words> --to <words>
                            <criterion>` lists each slot, what is empty or unstated, the
                            client's questions - presence only, never a verdict (--side
                            item|context, the older form for published material, still
-                           writes its old lines)
+                           writes its old lines). A work's commercial figure (EB-1A
+                           commercial success) is the record anchor: the work, what the
+                           figure counts (--set measure=box-office|tickets|units|streams|
+                           ...), whose figure it is (figure-for) and who reported it
+                           (source); the person's part is a companion keyed by the work
+                           (--slot commercial-success/part --set work=<as printed>), a
+                           comparison a companion of one record (--slot
+                           commercial-success/comparator --for F-n). `petition status`
+                           names a slice of several measures, one work banked more than
+                           once, a comparison of another measure, period, place or
+                           currency; `check` names a «worldwide» sentence part over a
+                           record of a narrower territory - lines to read, never a verdict
 facts import <table>       an outside extractor's table of facts (a notebook tool's sheet,
                            a chat model's table; .csv / .tsv / .xlsx / .json / markdown):
                            each row located in its exhibit and SLICED by krokai - the

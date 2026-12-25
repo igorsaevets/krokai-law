@@ -2707,7 +2707,74 @@
      ],
      "question": "For {work}: does any chart, list, ranking or report set its figures beside other works' of the same kind, period and place? Who published it, and when?"
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.2(B)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(h)(4)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's sentence that this criterion focuses on the volume of sales and box office receipts, with the sentence after it on a person who has recorded and released music or performed in productions - one entry, banked to the end of that second sentence",
+     "the guide's sentence on the volume of sales and box office receipts reflecting the person's success relative to others involved in similar pursuits in the performing arts - an entry of its own"
+    ],
+    "review": [
+     [
+      "Whose figure",
+      "Is a production's, a band's or a cast's figure argued as the person's own - does each record's fact say whose figure it is (`--set figure-for=`), and does the section say what the person's own part in the work was, from a credit list, a billing page or a contract?"
+     ],
+     [
+      "Recording or performing alone",
+      "Does the section argue that the person recorded, released or performed - with no volume of sales or box office receipts behind it - and what does the guide's sentence on recording, releasing and performing say in your copy?"
+     ],
+     [
+      "Streams, views or plays as sales",
+      "Is a count of streams, views, plays or followers argued as sales or box office receipts - what kinds of figures do the criterion's words and the guide's sentence on volume name, in your copies?"
+     ],
+     [
+      "A chart place or a certification",
+      "Does a chart place, a ranking or a certification stand in for the volume itself - are the body's rules for that year banked as a record, saying what it counted (copies shipped or sold, streams turned into units) and in which country?"
+     ],
+     [
+      "Pay for the work",
+      "Is the person's own fee, royalty, prize money or sponsorship offered as the work's sales or receipts - is the high salary criterion, 8 C.F.R. § 204.5(h)(3)(ix), the one that pay belongs to, and which decisions' own words does the section rest on, read in your copies of them?"
+     ],
+     [
+      "A party's word as the record",
+      "Does a figure rest only on a statement by a party to the work - a label's, a producer's, a promoter's or the person's own letter or press release - and is a record from a tracker, a certifier, a chart or a publication banked for it?"
+     ],
+     [
+      "Raw figures alone",
+      "Does each work's figure stand beside the same figure for others involved in similar pursuits - a chart, a ranking or a market report of the same kind of work, period and place - or by itself, a raw number with nothing to set it against?"
+     ],
+     [
+      "A total counted past filing",
+      "Does each figure count only the time before the day the petition was received - a cumulative gross or a units total reported later counts the weeks after it too - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "A converted figure",
+      "Where the section states a figure in another currency than its record prints, does it keep the record's own figure and currency beside the conversion, with whose rate and on which day?"
+     ],
+     [
+      "Not the performing arts",
+      "Is the work one of the performing arts, and is the person's own occupation in them - and which decisions' own words does the section rest on where the person produced, promoted, wrote or financed the work rather than performed in it?"
+     ],
+     [
+      "A translation of part",
+      "Is every record not in English filed with a translation of all of it and the translator's certificate - and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ]
+    ],
+    "stop": "stop when every work argued is banked with its record - the work, what its figure counts, whose figure it is, the period and place it covers and who reported it - with a record of the person's part in it and a record setting it beside others' figures of the same kind, and every reading line `petition status` prints has been read; a gap goes to the attorney, never written around.",
+    "leave_out": [
+     "employer"
+    ]
+   }
   }
  ],
  "comparable": [

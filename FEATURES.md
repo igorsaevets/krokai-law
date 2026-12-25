@@ -1676,6 +1676,22 @@ names that guide's sentences - EB-2's the sentence F.5 prints in its list of the
 a copy krokai fetched. The intake kit (revision 19) asks who paid, for what and which records show it, and the request
 list asks for the pay records. Lines to read - never a verdict, never the exit code.
 
+**A work's commercial figure, the person's part and a comparison (K439x2b, K439x3).** EB-1A's commercial success
+(8 C.F.R. § 204.5(h)(3)(x)) holds three slots: the record of a work's figure (`--slot commercial-success/record`: the
+work, what the figure counts - box office, tickets, attendance, units, sales revenue, streams, views, a certification,
+a chart place, ratings, the person's own receipts - whose figure it is, its period and territory, who reported it),
+the record of the person's part in the work (`--slot commercial-success/part --set work=<as printed>`: credits,
+billing, a contract, a program, a statement) and a record setting the figure beside others' (`--slot
+commercial-success/comparator --for F-n`). `petition status` names a slice holding several measures, one work banked
+more than once (one line per work), a comparison of another measure, period, territory or currency - currencies as
+printed, never converted - a production's or a group's figure, a figure the person or a party to the work reported,
+and a figure after the received day; `check` names a «worldwide» sentence part over a record of a narrower territory.
+The criterion's research protocol (`agents --petition eb1a --criterion commercial-success`) names the guide's passages
+to bank and the mistakes the AAO decisions turn on - a band's or a production's figure under one name, a performer's
+pay offered as the work's sales, raw figures with nothing to set them against, an occupation outside the performing
+arts - and leaves the employer-only line out. The intake kit (revision 20) asks for the records. Lines to read - never
+a verdict, never the exit code.
+
 **The exhibit id and the origin on the intake line (K403, K418).** `krokai evidence add <file> --exhibit A-1` records
 the exhibit id the petition cites the file by - on its intake line, or as an `exhibit` line for a file recorded
 already (`--exhibit none` takes it away). Every command that reads exhibit ids (`check`, `check-exhibits`, `facts add`,

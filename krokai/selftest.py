@@ -44167,8 +44167,14 @@ def suite_k439e3_membership_protocol(tmp):
     own, gen = out.find("  This criterion's own (krokai's category data):"), out.find("  Every criterion's:")
     s9, sd = out.find("9. Stop researching"), out.find("  Stop drafting")
     st = out.find("  For this criterion also: %s" % pe["stop"])
-    bare = next(i for i, g, _l, _a in C.ids(eb) if g == "criteria" and not block(eb, i))
-    quiet = "\n".join(PR.protocol_text(eb, bare))
+    # K439x3: every EB-1A criterion carries its own block since commercial success got one (the full selftest died on
+    # this line with StopIteration) - the «no block» half reads a copy of the category with one criterion's block out
+    bare, ebq = next((i for i, g, _l, _a in C.ids(eb) if g == "criteria" and not block(eb, i)), None), eb
+    if bare is None:
+        import copy as _cp
+        ebq, bare = _cp.deepcopy(eb), "commercial-success"
+        del next(c for c in ebq["criteria"] if c["id"] == bare)["protocol"]
+    quiet = "\n".join(PR.protocol_text(ebq, bare))
     ok("k439e3 eb1a printout: the reading list (step 2), the passages to bank (step 4), the criterion's own mistakes "
        "before every criterion's (step 7) and its stop rule (step 9) - through the CLI; a criterion with no block prints "
        "none of them",
@@ -48732,6 +48738,81 @@ def suite_k439x2b_commercial_success(tmp):
         words)
 
 
+def suite_k439x3_commercial_success_protocol(tmp):
+    """K439x3 (2026-12-25, decisions K439w D17): EB-1A criterion (x)'s own research protocol. Measured at ab34f8d:
+    `agents --petition eb1a --criterion commercial-success` printed the slots, then the generic protocol only - no
+    reading list, no passage to bank, none of the mistakes the AAO decisions K439w re-opened turn on (a band's or a
+    production's figure under one name, a performer's pay offered as the work's sales, raw figures with nothing to set
+    them against, an occupation outside the performing arts) - and asked the generic «impact inside the employer only»
+    question of a performer's work. The two guide passages the block names were sliced from a copy krokai fetched (a
+    `bank add` dry run, both VERIFIED); nothing here types the law's words."""
+    import re as _re
+    from krokai import petitions as P, protocol as PR, slots as S
+    from krokai.citations import load_packs
+    eb, cs = P.load("eb1a"), "commercial-success"
+    pro = (S._crit(eb, cs) or {}).get("protocol") or {}
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    want = ("Whose figure", "Recording or performing alone", "Streams, views or plays as sales",
+            "A chart place or a certification", "Pay for the work", "A party's word as the record", "Raw figures alone",
+            "A total counted past filing", "A converted figure", "Not the performing arts", "A translation of part")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def data():
+        prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+        named = {a for _g, _l, a in P.items(eb)}
+        addrs = sorted(named | {a for _l, a, _s in PR.GENERAL}, key=len, reverse=True)
+        digits, words = [], [s[:60] for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+        for s in prose:
+            t = s
+            for a in addrs:
+                t = t.replace(a, "")
+            if _re.search(r"\d", t):
+                digits.append(s[:60])
+        res = (set(pro) == set(P.PROTOCOL) | {P.PROTOCOL_LEAVE}, pro.get("leave_out") == ["employer"],
+               not P._protocol_problems(pro), not words, not digits,
+               all(it["address"] in named for it in pro.get("read") or ()),
+               tuple(n for n, _q in pro.get("review") or ()) == want, len(pro.get("bank") or ()) == 3,
+               not P.problems(eb, load_packs(["us-federal", "us-immigration"])), not S.data_problems(eb))
+        return all(res), (res, words, digits)
+    chk("k439x3 data: commercial success's protocol holds read, bank, review, stop and leave_out [employer]; its prose "
+        "no quotation mark, no stop-list or verdict word and no digit outside a law address; every read address one the "
+        "category names; its review lines in their order; the file clean with the packs", data)
+
+    lines = PR.protocol_text(eb, cs)
+    text = "\n".join(lines)
+
+    def printout():
+        own, every = text.find("  This criterion's own (krokai's category data):"), text.find("  Every criterion's:")
+        pos = [text.find("  - %s: %s" % (n, q)) for n, q in pro.get("review") or ()]
+        left = "  Left out for this criterion by krokai's category data: Impact inside the employer only."
+        bank = next((ln for ln in lines if ln.startswith("  Bank each as an entry of its own")), "")
+        res = (bool(pos) and -1 < own < min(pos) and pos == sorted(pos) and max(pos) < every,
+               text.count(left) == 1, text.count("Impact inside the employer only") == 1,
+               bool(pro.get("bank")) and all(b in bank for b in pro["bank"]),
+               "  Its research reads also: 6 USCIS-PM F.2(B)(2) (Step two: final merits); 8 C.F.R. § 204.5(h)(4) "
+               "(Comparable evidence)." in lines,
+               "  For this criterion also: %s" % pro.get("stop") in lines,
+               "    krokai aao find eb1a commercial-success\n  A row says the decision discusses the criterion" in text)
+        return all(res), res
+    chk("k439x3 printout: the criterion's printout asks each of its review lines in order, under its own heading and "
+        "before every criterion's; the employer line is named once as left out and never asked; step four names each "
+        "bank item; its reads, its stop rule and the AAO index step stand", printout)
+
+    def first_screen():
+        cmds = [ln for ln in lines if ln.strip().startswith("krokai facts add") and "--slot %s/" % cs in ln]
+        head = "\r\n".join(lines)[:2000]
+        return len(cmds) == 3 and all(c in head for c in cmds), (len(cmds), [c[:60] for c in cmds if c not in head])
+    chk("k439x3 first screen: with the block in place each slot command of the criterion still stands inside the first "
+        "2 000 characters, Windows line ends counted", first_screen)
+
+
 def suite_k439u2c_salary_finish(tmp):
     """K439u2-c (2026-12-25, design K439t2 D14 / D16): the finish. EB-2's salary protocol pointed at F.5 without
     having read it (no copy was on disk) - its bank line now names the sentence F.5 prints in its list of the
@@ -49094,6 +49175,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439u2c_salary_finish(tmp)
         suite_k439x_figures(tmp)
         suite_k439x2b_commercial_success(tmp)
+        suite_k439x3_commercial_success_protocol(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
