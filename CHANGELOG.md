@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and O-1A judging: the body's own description, and the criterion's own research protocol.** A new companion
+  «The body's own description» (`judging/profile`, keyed by the act's body: field, whom it serves, how it chooses its
+  reviewers or judges, the period its page describes) is set beside every act of that body; a page for a later year
+  than an act reads «today's page for an earlier act?», one for another year is named too - in a description's words,
+  never a figure's. `agents --petition eb1a|o1a --criterion judging` prints judging's own reading list, passages to
+  bank (EB-1A F.2's step-one and step-two sentences; O-1A none - M.4 holds none), mistakes and stop rule. Kit revision
+  14: the document `judging-body`, with its Russian words.
 - **EB-1A and O-1A judging is held per act, with what its record records.** The judging anchor («A record of
   judging») records the act's `kind`, its `record` (completed, invited, agreed, listed, appointed, total,
   own-statement, other) and `whose` work, the role only as printed; `petition status judging` prints a line to read

@@ -1,7 +1,7 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 13,
+ "revision": 14,
  "_since": "K380f: «since» on an OPTIONAL question or group - the kit revision that added it. A questionnaire made before that revision lacks the block because krokai asked it later, not because a person deleted it: `krokai questionnaire` names it (🟡, `make --update` adds it) and never counts it as a block the file lacks. A required question takes no «since»: its answer is missing from an older file whatever the reason. K396d: «since» also on an optional FIELD of a block (a question added to every entry: an entry written before lacks it - 🟡, `make --update` adds it under that entry's number) and on a DOCUMENT (a request list made before lacks its line - 🟡, `requests make --update` adds it).",
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
@@ -121,6 +121,8 @@
    "form": "a confirmation of the completed review, a decision, a score sheet, the jury's or committee's record, the body's letter, or a reviewer page's export or screenshot - with the person's name and the date; a copy the body allows you to share (an author's name may be hidden)"},
   {"id": "judging-request", "label": "The invitation, request or appointment to judge", "criterion": true,
    "form": "the message or letter as received, with its date and sender"},
+  {"id": "judging-body", "label": "The journal's, conference's or body's own page or document about itself - its field, whom it serves and how it chooses its reviewers, judges or committee members", "criterion": true, "since": 14,
+   "form": "as the body published it, with the page or the web address and the day it was read - for an act of an earlier year, an archived copy of that year's page where the page has changed since"},
   {"id": "contribution-record", "label": "The contribution itself - the paper, patent, product, method or other result", "criterion": true,
    "form": "with its date and the person's name on it"},
   {"id": "significance-record", "label": "Letters, citation records, licenses or adoption records, press or funding records about the contribution", "criterion": true,
@@ -377,7 +379,7 @@
  ],
  "client_text": {
   "_what": "K411b: each document's «label» and «form» in a language the client reads - `krokai requests` prints them beside each open line when casefile.json «client_language» names the language. The English line is the one the team works from; «note» says who made the text and whether a person who reads both languages has checked it - change it when one has.",
-  "ru": {"note": "a model's translation (krokai K411b, 2026-12-17; the family members' documents K396d, 2026-12-23; the documents of the award and membership slots, K439c2-K439e, 2026-12-24; of the published material, K439g, 2026-12-24) - no person who reads both languages has checked it yet",
+  "ru": {"note": "a model's translation (krokai K411b, 2026-12-17; the family members' documents K396d, 2026-12-23; the documents of the award and membership slots, K439c2-K439e, 2026-12-24; of the published material, K439g, 2026-12-24; of the judging slots, K439i and K439i2, 2026-12-24 and 2026-12-25) - no person who reads both languages has checked it yet",
    "documents": {
     "passport": {"label": "Заграничный паспорт", "form": "каждая страница, на которой что-нибудь есть: страница с фотографией, визы, штампы, отметки"},
     "internal-passport": {"label": "Внутренний паспорт", "form": "страницы с именем, сведениями о рождении и регистрацией"},
@@ -424,6 +426,7 @@
     "audience-comparison": {"label": "Те же данные для других изданий", "form": "та же мера для других изданий той же области и места, за тот же период, с тем, кто их измерил"},
     "judging-record": {"label": "Документ о том, что экспертиза (судейство) проведена", "form": "подтверждение завершённой экспертизы, решение, оценочный лист, протокол жюри или комиссии, письмо организации либо выгрузка или снимок экрана страницы рецензента - с именем человека и датой; копия, которой организация разрешает делиться (имя автора можно скрыть)"},
     "judging-request": {"label": "Приглашение, просьба или назначение выступить экспертом (рецензентом, членом жюри или комиссии)", "form": "сообщение или письмо в том виде, в каком оно получено, с датой и отправителем"},
+    "judging-body": {"label": "Страница или документ журнала, конференции или организации о себе: её область, для кого она и как она выбирает рецензентов, судей или членов комиссии", "form": "в том виде, в каком его опубликовала организация, со страницей или веб-адресом и датой, когда его прочитали; для экспертизы прошлых лет - архивная копия страницы за тот год, если страница с тех пор изменилась"},
     "contribution-record": {"label": "Сам вклад - статья, патент, продукт, метод или другой результат", "form": "с датой и именем человека на нём"},
     "significance-record": {"label": "Письма, данные о цитировании, лицензии или документы о внедрении, публикации в прессе или документы о финансировании, касающиеся вклада", "form": "каждый - с датой и источником; письмо - с подписью, датой и должностью автора"},
     "role-record": {"label": "Письмо или документ от организации, где названа роль человека", "form": "на бланке организации, с подписью и датой, с должностью, датами и обязанностями"},

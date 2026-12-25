@@ -1252,6 +1252,12 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
     peers = any(a["id"] == "peer" for a in s["attrs"])
     provs = any(a["id"] == "provider" for a in s["attrs"])
     peer_of = (lambda c: (c["values"].get("peer") or "") if peers else "")     # noqa: E731
+    # K439i2 (K439h D3): a slot that declares no «measure» holds a body's DESCRIPTION, not a figure - judging's
+    # profile, the journal's or the conference's own page on its field and how it picks its reviewers (AAO
+    # NOV172026_02B2203 p.6: journals' websites soliciting reviewers generally). Its covers lines speak of the
+    # description and name a page for a later year than the act (today's page for an earlier act); the figure words
+    # read as if a description were a count (ledger E-1648: a borrowed check keeps its first criterion's noun)
+    figured = any(a["id"] == "measure" for a in s["attrs"])
     for k in keys:
         its = [i for i in anchors if _fold(i["values"].get(b["id"])) == k]
         cs = [c for c in facts if _fold(c["values"].get(b["id"])) == k]
@@ -1261,7 +1267,8 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
             where = "%s, the figure of «%s»" % (label, peer_of(c)) if peer_of(c) else label
             _look(c, [a for a in attrs if a is not b], where, named, maps, fix="%s/%s" % (crit_id, s["id"]))
             if "covers" in s["checks"] and c["values"].get("measure") not in NO_FIGURE and not c["values"].get("period"):
-                named.append("%s (%s): the period the figure is for is not stated (--set \"period=…\")" % (c["id"], where))
+                named.append("%s (%s): the period the %s is for is not stated (--set \"period=…\")"
+                             % (c["id"], where, "figure" if figured else "description"))
             rel = c["values"].get("relation")
             if "independent" in s["checks"] and rel and rel != "independent":
                 named.append("%s (%s): %s - not an independent measure" % (c["id"], where, _says(rel, noun)))
@@ -1290,7 +1297,9 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
             if len(ms) > 1:
                 named.append("%s: its figures count %s - different measures, never one count" % (label, ", ".join(
                     "%s (%s)" % (m, ", ".join(c["id"] for c in figs if c["values"].get("measure") == m)) for m in ms)))
-        if "covers" in s["checks"]:
+        if "covers" in s["checks"] and not figured:
+            _described(named, label, its, cs)
+        elif "covers" in s["checks"]:
             for p in [""] + sorted({peer_of(c) for c in figs} - {""}):
                 dated = [(c, span(c["values"].get("period"))) for c in figs
                          if peer_of(c) == p and span(c["values"].get("period"))]
@@ -1326,6 +1335,30 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
             named.append("«%s»: %s facts are banked under this name, and no %s names it - a misspelt name? the closest "
                          "%s name is «%s»" % (shown, s["id"], anc["id"], noun, names[near[0]]))
     rep["orphans"] += [o for o, _n in info["orphans"]]
+
+
+def _described(named, label, its, cs):
+    """K439i2 (K439h D3): a body's own descriptions set beside the acts they serve - each act whose day no
+    description's period covers is named: one line for the acts every description is LATER than (today's page for an
+    earlier act - a page read now says what the body is now), one for the rest. What the body was on an act's day is
+    the attorney's reading, never krokai's; nothing when no description holds a period (that is named per fact)."""
+    dated = [(c, span(c["values"].get("period"))) for c in cs if span(c["values"].get("period"))]
+    if not dated:
+        return
+    were = ", ".join("%s (%s)" % (c["values"]["period"], c["id"]) for c, _sp in dated)
+    later, other = [], []
+    for it in its:
+        d = _one(it["values"].get("date"))
+        if not d or any(sp[0] <= d[0] and d[1] <= sp[1] for _c, sp in dated):
+            continue
+        (later if all(d[1] < sp[0] for _c, sp in dated) else other).append("%s (%s)" % (it["id"], it["values"]["date"]))
+    if later:
+        named.append("%s: its description is for %s - later than %s: today's page for an earlier act? what the body "
+                     "was then is the attorney's reading (an archived copy of that year's page)"
+                     % (label, were, ", ".join(later)))
+    if other:
+        named.append("%s: no period of its description covers %s - it is for %s; what the body was then is the "
+                     "attorney's reading" % (label, ", ".join(other), were))
 
 
 def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None):

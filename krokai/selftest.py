@@ -44886,7 +44886,9 @@ def suite_k439i_judging_postures(tmp):
        and not any(n.startswith("F-007 (A-7): nothing is banked in") for n in nm), nm)
     ok("k439i asked: a listing, a letter's act and an act after filing still ask for their invitation (5 -> 3 lines)",
        sorted(n.split(" ")[0] for n in nm if "nothing is banked in «The invitation or appointment»" in n)
-       == ["F-004", "F-005", "F-006"] and len(qs) == 3 and not any("not in its slice" in n for n in nm)
+       == ["F-004", "F-005", "F-006"] and not any("not in its slice" in n for n in nm)
+       # K439i2: the body's description (judging/profile) asks once per body with none - counted by its own suite
+       and len([q for q in qs if "the invitation, assignment or appointment you received" in q]) == 3
        and "F-001 ← F-002 A-2 · date 2019-04-20 · sender «Dana Example» · ref «JSE-2019-0412»" in out, (nm, qs))
     rcm, mj = kro(m, "petition", "map", "--json")
     try:
@@ -44952,10 +44954,187 @@ def suite_k439i_judging_postures(tmp):
     ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
     ok("k439i kit: revision 13 - the record's form names a decision, a score sheet, a reviewer page and a copy the "
        "body allows to share; the request names an appointment; both in Russian too",
-       kit.get("revision") == 13 and "score sheet" in docs["judging-record"]["form"]
+       kit.get("revision", 0) >= 13 and "score sheet" in docs["judging-record"]["form"]   # K439i2: 14 - judging-body
        and "an author's name may be hidden" in docs["judging-record"]["form"]
        and "appointment" in docs["judging-request"]["label"] and "оценочный лист" in ru["judging-record"]["form"]
        and "назначение" in ru["judging-request"]["label"], (kit.get("revision"), docs.get("judging-record")))
+
+
+def suite_k439i2_judging_profile(tmp):
+    """K439i2 (2026-12-25, design K439h D3, D8, D9): judging part 2 - the body's own description (`profile`, a companion
+    keyed by the anchor's body: field, whom it serves, how it picks its judges, the period its page describes) set
+    beside every act of that body, a page for a later year than the act named «today's page for an earlier act»
+    (`covers`, in a description's words - never a figure's, ledger E-1648), the kit's document `judging-body`
+    (revision 14); and the criterion's own research protocol, EB-1A in 6 USCIS-PM F.2's words, O-1A in 2 USCIS-PM
+    M.4's (M.4 holds no sentence on step one and step two - read live 2026-12-25). Measured on sample 08 at 1ea535e:
+    nothing in the matter said what a journal or a conference is, and `agents ... --criterion judging` printed only
+    the generic protocol. Each line is 🟡, never a verdict or the exit code."""
+    import json
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import protocol as PR
+    from krokai import questionnaire as Q
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    pk = load_packs(["us-federal", "us-immigration"])
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def judging(cat):
+        return next(c for c in cat["criteria"] if c["id"] == "judging")
+    bad = []
+    for cat, pm in ((eb, "6 USCIS-PM F.2(B)(1)"), (o1, "2 USCIS-PM M.4(C)(2)")):
+        pr = next((s for s in judging(cat)["slots"] if s["id"] == "profile"), {})
+        if not (pr.get("kind") == "companion" and pr.get("per") == "body" and pr.get("checks") == ["covers"]
+                and [a["id"] for a in pr.get("attrs", ())] == ["field", "serves", "selection", "period", "language"]
+                and pr.get("proof") == ["judging-body"] and pr.get("pm") == pm and "{body}" in pr.get("question", "")
+                and "{dates}" in pr["question"] and not S.data_problems(cat) and not P.problems(cat, pk)):
+            bad.append((cat["id"], pr.get("per"), pr.get("checks"), S.data_problems(cat)[:2], P.problems(cat, pk)[:2]))
+    who = sorted(c for c in P.available() for crid, cr in S.holders(P.load(c)) if crid == "judging"
+                 and any(s["id"] == "profile" for s in cr.get("slots") or ()))
+    ok("k439i2 data: judging/profile in EB-1A and O-1A - keyed by the body, five attributes, check covers, the kit's "
+       "judging-body, each guide's chapter; both files pass their own checks; no other category declares it",
+       not bad and who == ["eb1a", "o1a"], (bad, who))
+
+    files = {   # invented: no real person, journal, event or case (sample 08 of K439f2, with its bodies' pages)
+        "A-1 Review confirmation.md": "Journal of Sample Engineering\n\nThank you for completing your review of "
+                                      "manuscript JSE-2019-0412. Your report was received on May 9, 2019.\n",
+        "A-3 Second invitation.md": "Journal of Sample Engineering\n\nFebruary 3, 2021\n\nWe invite you to review "
+                                    "manuscript JSE-2021-0077.\n",
+        "A-4 Committee page.md": "Sample Bridge Conference 2024\n\nProgram Committee\n\nMembers: Alex Sample; Jordan "
+                                 "Placeholder\n",
+        "A-5 Contest letter.md": "Riverside Student Design Contest\n\nAlex Sample served as one of three judges and "
+                                 "scored the twelve student entries on October 15, 2022.\n",
+        "A-6 Review after filing.md": "Sample Structures Letters\n\nThank you for completing your review. It was "
+                                      "received on June 11, 2024.\n",
+        "A-10 Journal about page.md": "Journal of Sample Engineering\n\nAbout the journal: research on structural "
+                                      "engineering for engineers worldwide. Reviewers are chosen by the editors.\n\n"
+                                      "Page read on December 24, 2026\n",
+        "A-11 Conference call.md": "Sample Bridge Conference 2024\n\nTopics: bridge engineering. Every submission is "
+                                   "reviewed by two members of the program committee.\n\nPosted January 15, 2024\n",
+        "A-12 Contest page.md": "Riverside Student Design Contest\n\nThe contest invites student teams in industrial "
+                                "design.\n",
+        "A-13 Contest page 2019.md": "Riverside Student Design Contest 2019\n\nThe contest invites student teams in "
+                                     "industrial design. Judges are local designers.\n"}
+    PA, PF, JSE = "judging/participation", "judging/profile", "body=Journal of Sample Engineering"
+    RSD, SBC = "body=Riverside Student Design Contest", "body=Sample Bridge Conference 2024"
+    adds = [("A-1", "Journal of Sample", "May 9, 2019.", PA, [JSE, "date=2019-05-09", "kind=journal-review",
+             "record=completed", "whose=peers"]),
+            ("A-3", "Journal of Sample", "JSE-2021-0077.", PA, [JSE, "date=2021-02-03", "kind=journal-review",
+             "record=invited"]),
+            ("A-4", "Sample Bridge", "Placeholder", PA, [SBC, "date=2024", "kind=program-committee", "record=listed"]),
+            ("A-5", "Riverside Student", "October 15, 2022.", PA, [RSD, "date=2022-10-15", "kind=competition-jury",
+             "record=completed", "whose=students"]),
+            ("A-6", "Sample Structures", "June 11, 2024.", PA, ["body=Sample Structures Letters", "date=2024-06-11",
+             "kind=journal-review", "record=completed", "whose=peers"]),
+            ("A-10", "Journal of Sample", "December 24, 2026", PF, [JSE, "field=structural engineering",
+             "selection=chosen by the editors", "period=2026"]),
+            ("A-11", "Sample Bridge", "January 15, 2024", PF, [SBC, "field=bridge engineering",
+             "selection=reviewed by two members of the program committee", "period=2024"]),
+            ("A-12", "Riverside Student", "industrial design.", PF, [RSD, "field=industrial design"]),
+            ("A-13", "Riverside Student", "local designers.", PF, [RSD, "field=industrial design", "period=2019"])]
+    root = os.path.join(tmp, "k439i2", "m")
+    for d in ("exhibits", "case"):
+        os.makedirs(os.path.join(root, d), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "I-140 petition", "path": "case",
+                                                   "filed": {"date": "2024-03-01", "kind": "received"}}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+                   "beneficiary": "Alex Sample"}, fh)
+    for f, t in files.items():
+        with io.open(os.path.join(root, "exhibits", f), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+    kro(root, "petition", "init", "eb1a")
+    codes = []
+    for n, (ex, a, b, slot, sets) in enumerate(adds, 1):
+        args = ["facts", "add", "--exhibit", ex, "--from", a, "--to", b, "--id", "F-%03d" % n, "--slot", slot]
+        for s in sets:
+            args += ["--set", s]
+        codes.append(kro(root, *(args + ["--apply"]))[0])
+    rc, out = kro(root, "petition", "status", "judging")
+    nm = [ln.strip()[2:].strip() for ln in out.splitlines() if ln.strip().startswith("🟡")]
+    qs = [ln.strip()[2:] for ln in out.splitlines() if ln.strip().startswith("? ")]
+    later = ("Journal of Sample Engineering: its description is for 2026 (F-006) - later than F-001 (2019-05-09), F-002 "
+             "(2021-02-03): today's page for an earlier act? what the body was then is the attorney's reading (an "
+             "archived copy of that year's page)")
+    ok("k439i2 dossier: each body's description stands beside its acts (one dossier per body); a page for a later year "
+       "than its acts reads «today's page for an earlier act», naming those acts; a page for its act's year reads "
+       "nothing", codes == [0] * 9 and rc == 0 and later in nm
+       and "Journal of Sample Engineering - 2 participation(s): F-001 2019-05-09, F-002 2021-02-03" in out
+       and not any(n.startswith("Sample Bridge Conference 2024:") for n in nm), (codes, rc, nm))
+    ok("k439i2 no period: a description banked with no period is named in a description's words, never a figure's - "
+       "no judging line speaks of a figure",
+       "F-008 (Riverside Student Design Contest): the period the description is for is not stated (--set "
+       "\"period=…\")" in nm and not any("figure" in n for n in nm), nm)
+    ok("k439i2 other year: a description for an earlier year than the act is named apart from a later page",
+       "Riverside Student Design Contest: no period of its description covers F-004 (2022-10-15) - it is for 2019 "
+       "(F-009); what the body was then is the attorney's reading" in nm, nm)
+    ok("k439i2 asked: a body with no description is named and asked once, with its acts' dates; a body that holds "
+       "one is not asked",
+       "Sample Structures Letters: nothing is banked in «The body's own description» for its 1 participation(s) - the "
+       "companion slot is empty" in nm and "For Sample Structures Letters: its web address and any page or document "
+       "saying what field it covers and how it chooses its reviewers, judges or committee members (for 2024-06-11)."
+       in qs and not any(q.startswith("For Journal of Sample Engineering:") or q.startswith(
+           "For Sample Bridge Conference 2024:") for q in qs), qs)
+
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", "judging"], cwd=repo,
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    outs = {"eb1a": (p.returncode, p.stdout or ""), "o1a": (0, "\n".join(PR.protocol_text(o1, "judging")) + "\n")}
+    miss = []
+    for k, cat in (("eb1a", eb), ("o1a", o1)):
+        b = judging(cat).get("protocol") or {}
+        rc2, t = outs[k]
+        lines = t.splitlines()
+        rd = next((ln for ln in lines if ln.startswith("  Its research reads also: ")), "")
+        bk = next((ln for ln in lines if ln.startswith("  Bank each as an entry of its own, sliced from your copy: ")), "")
+        own, every = t.find("  This criterion's own (krokai's category data):"), t.find("  Every criterion's:")
+        prose = list(b.get("bank") or ()) + [x for r in b.get("review") or () for x in r] + [b.get("stop") or ""]
+        ends, pos = [], 0
+        for ln in t.splitlines(True):
+            if ln.strip().startswith("krokai facts add"):
+                ends.append(pos + len(ln.rstrip("\n")) + t[:pos].count("\n"))
+            pos += len(ln)
+        if not (rc2 == 0 and set(b) == set(P.PROTOCOL) and rd and all("%s (%s)" % (it["address"], it["label"]) in rd
+                                                                         for it in b["read"])
+                and all(s in bk for s in b["bank"]) and -1 < own < every
+                and all(t.count("  - %s: %s" % (n, q)) == 1 and own < t.find("  - %s: " % n) < every
+                        for n, q in b["review"])
+                and "  For this criterion also: %s" % b["stop"] in t and not any(S._STOP_RX.search(s.lower())
+                                                                                 for s in prose)
+                and len(ends) == 3 and max(ends) < 2000 and max(ends) < t.find("  Its research reads also: ")):
+            miss.append((k, rc2, rd[:60], bk[:60], own, every, ends))
+    ok("k439i2 printout: judging's own reading list, passages to bank, mistakes (before every criterion's) and stop "
+       "rule - EB-1A through the CLI, O-1A from the same text; the three slots' commands still end inside the first "
+       "2 000 characters, before the criterion's own block", not miss, miss)
+    te, to = outs["eb1a"][1], outs["o1a"][1]
+    step = "the guide's sentences on judging at step one and at step two"
+    ok("k439i2 category words: EB-1A banks F.2's step-one and step-two sentences and asks of its sentences on letters; "
+       "O-1A banks neither (M.4 holds none) and weighs in the totality of the evidence; both ask how the person was "
+       "chosen and of a count beside what is routine in the field",
+       step in te and step not in to and "the guide's sentences on letters say in your copy?" in te
+       and "sentences on letters" not in to and "In the totality of the evidence, does the record show how the person "
+       "was chosen" in to and te.count("beside what is routine in the field?") == 1
+       and to.count("beside what is routine in the field?") == 1, (te[-500:], to[-500:]))
+
+    kit = Q.load_kit()                      # the package's own loader (E-1594: never the clone's path)
+    docs = {d["id"]: d for d in kit.get("documents", [])}
+    ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
+    jb = docs.get("judging-body") or {}
+    ok("k439i2 kit: revision 14 - judging-body, a criterion document added at 14 (an older request list names it 🟡), "
+       "its form asks for an archived copy for an earlier year's act; its words in Russian too",
+       kit.get("revision") == 14 and jb.get("criterion") is True and jb.get("since") == 14
+       and "archived copy of that year's page" in jb.get("form", "") and "архивная копия" in (ru.get(
+           "judging-body") or {}).get("form", "") and "K439i2" in (kit["client_text"]["ru"].get("note") or ""), jb)
 
 
 def suite_k382e3_salary_sources(tmp):
@@ -45834,6 +46013,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439g2_published_leads(tmp)
         suite_k439g3_published_protocol(tmp)
         suite_k439i_judging_postures(tmp)
+        suite_k439i2_judging_profile(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

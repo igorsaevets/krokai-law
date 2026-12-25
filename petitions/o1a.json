@@ -1104,8 +1104,117 @@
       ]
      ],
      "question": "For your judging for {body} dated {date}: the invitation, assignment or appointment you received for it, with its date and sender and any line saying why you were chosen - if there was none, say so."
+    },
+    {
+     "id": "profile",
+     "kind": "companion",
+     "label": "The body's own description",
+     "per": "body",
+     "attrs": [
+      {
+       "id": "field",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "serves",
+       "type": "text"
+      },
+      {
+       "id": "selection",
+       "type": "text"
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "covers"
+     ],
+     "pm": "2 USCIS-PM M.4(C)(2)",
+     "gatherer": "the agent: the body's own page (krokai capture) or an archived copy for the year",
+     "fact": "what the journal, conference or other body states about itself - the field it covers, whom it serves and how it chooses its reviewers, judges or committee members, as printed, for the years its page describes",
+     "proof": [
+      "judging-body"
+     ],
+     "decides": [
+      [
+       "whether the body's field is the same as or allied to the field of specialization the petition claims, in the years of the acts",
+       "the attorney"
+      ],
+      [
+       "how the body chose the person to judge, in the totality of the evidence",
+       "the attorney"
+      ]
+     ],
+     "question": "For {body}: its web address and any page or document saying what field it covers and how it chooses its reviewers, judges or committee members (for {dates})."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Totality of the evidence",
+      "address": "2 USCIS-PM M.4(C)(4)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 214.2(o)(3)(iii)(C)"
+     },
+     {
+      "label": "Definitions",
+      "address": "8 C.F.R. § 214.2(o)(3)(ii)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's examples of judging the work of others - one entry for the whole list",
+     "the guide's sentences on being invited and on actually judging - one entry for both"
+    ],
+    "review": [
+     [
+      "An invitation or a seat as the act",
+      "Is an invitation, an acceptance, an appointment or a seat on a committee, board or program offered as the judging itself - with no record that the person judged any work there?"
+     ],
+     [
+      "A role that judged nothing",
+      "Does each role offered as judging show an act of judging - a review written, a score given, a decision made - or only a title, or a speaker's, chair's, host's or organizer's role?"
+     ],
+     [
+      "Whose work was judged",
+      "Was the work judged the work of others in the field - not the work of students, of the person's own staff, subordinates or co-workers, or of applicants the person screened as a routine part of the job?"
+     ],
+     [
+      "A count in place of acts",
+      "Is a total - a reviewer page's or a service's count of reviews - offered where each act could be shown, and does the section say which acts it counts and whether its day is the acts' or the count's?"
+     ],
+     [
+      "The body's field",
+      "Does the body's own description - its page for the years of the acts, not only today's - state a field that is the same as or allied to the one the petition claims, and what does the criterion's own wording on the field say in your copy?"
+     ],
+     [
+      "Invitation and record of different acts",
+      "Where an act rests on both an invitation and a record that it was done, do they name the same manuscript, submission, program or candidate - not one act's invitation beside another act's record?"
+     ],
+     [
+      "A letter as the record",
+      "Does an act rest only on a letter - the organizer's, a colleague's or the person's own statement - where the body's own record could show it?"
+     ],
+     [
+      "The dates",
+      "Is each act dated as its record prints it - a year or a month alone named as such, an export's or a page's day never taken for the day of the act - and was each done before the petition was filed?"
+     ],
+     [
+      "How chosen, whose work, how many",
+      "In the totality of the evidence, does the record show how the person was chosen to judge - by a body that asks reviewers generally, or one that picks them for their standing - whose work it was, and does any count of reviews or ranking of the body stand beside what is routine in the field?"
+     ]
+    ],
+    "stop": "stop when each act the section offers holds a record that the work was judged - or is named an invitation, a listing or a total - dated before the petition was filed, a full translation where it is not in English, and the body's own description for the years of the act - an act that lacks one goes to the attorney as a gap, never written around."
+   }
   },
   {
    "id": "original-contributions",

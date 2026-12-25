@@ -1508,6 +1508,21 @@ and the map's cell leaves it out. An older bank keeps working and is told it hol
 revision 13: the record's form names a decision, a score sheet, a reviewer page's export and a copy the body allows
 to share.
 
+**The judging body's own description, and judging's own protocol (K439i2).** The companion «The body's own
+description» (`judging/profile`, keyed by the anchor's body - one dossier per journal, conference or body) holds what
+the body states about itself: its field, whom it serves, how it chooses its reviewers, judges or committee members,
+and the period its page describes. Its check `covers` sets that period beside each act's date in a description's own
+words: a page for a later year than an act reads «today's page for an earlier act?» (what the body was then is the
+attorney's reading - an archived copy of that year's page), a page for another year is named apart, a description
+with no period is named; a slot that declares a `measure` keeps the figure words. A body with no description is asked
+once, with its acts' dates. `agents --petition eb1a|o1a --criterion judging` prints judging's own `protocol` block:
+EB-1A reads F.2(B)(2), F.2(B)(3), F.2(A)(1), § 204.5(h)(4) and (h)(2) and banks the criterion's words, F.2's examples,
+its sentences on being invited and on actually judging and its step-one / step-two sentences; O-1A reads M.4(C)(4),
+§ 214.2(o)(3)(iii)(C) and (o)(3)(ii) and banks no step sentence (M.4 holds none). Its mistakes: an invitation or a seat
+as the act, a role that judged nothing, whose work, a count in place of acts, the body's field, an invitation and a
+record of different acts, a letter as the record, the dates, and how the person was chosen. Intake kit revision 14:
+the criterion document `judging-body` (since 14), with its Russian words.
+
 **A criterion's own research protocol (K439c5).** A criterion in the category data may carry a `protocol` block:
 `read` (the law its research reads beyond its own address, `{label, address}` - each address read against the packs
 like every other), `bank` (passages to bank as entries of their own), `review` (`[name, question]` - the criterion's
