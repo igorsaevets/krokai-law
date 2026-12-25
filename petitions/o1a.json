@@ -1798,23 +1798,41 @@
        "noun": "organization"
       },
       {
+       "id": "unit",
+       "type": "text"
+      },
+      {
        "id": "title",
        "type": "text"
       },
       {
-       "id": "period",
-       "type": "period"
+       "id": "credit",
+       "type": "text"
+      },
+      {
+       "id": "since",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "until",
+       "type": "date"
       },
       {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent finds the letter or record that names the role",
-     "fact": "a letter or record that names the person's role in the organization, or in a division, department, team or committee of it - its title, dates and duties (a letter from its director or principal investigator, an appointment, a grant record, a board record or an organization chart)",
+     "fact": "a letter or record that names the person's role in the organization, or in a division, department, team or committee of it - the unit where it names one, the title, the day the role began and the day it ended or that it continues, and the duties (a letter from its director or principal investigator, an appointment, a grant or board record, an organization chart); the name as the record prints it",
      "proof": [
-      "role-record"
+      "role-record",
+      "role-translation"
      ],
      "decides": [
       [
@@ -1826,7 +1844,70 @@
        "the attorney"
       ]
      ],
-     "question": "For each organization (or a division, department, team or committee of one, or a startup you founded or contributed to) where you held a role you want considered: the organization, your title, the dates, your duties and what you achieved, and the letter or record that names your role - for example from its director or principal investigator."
+     "question": "For each organization, or a division, department, team or committee of one, or a startup you founded or worked for, where you held a role you want considered: its name and the unit, your exact title, the day you started and the day it ended or that it continues, your duties, whom you reported to and who reported to you, each record that names the role, and any you cannot get, with the reason."
+    },
+    {
+     "id": "record",
+     "kind": "companion",
+     "label": "Another record of the role",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "role-records",
+       "need": true
+      },
+      {
+       "id": "issuer",
+       "type": "text"
+      },
+      {
+       "id": "from",
+       "type": "vocab",
+       "vocab": "role-issuers"
+      },
+      {
+       "id": "shows",
+       "type": "vocab",
+       "vocab": "role-shows"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "letters-only"
+     ],
+     "echo": [
+      "critical or essential capacity",
+      "critical role",
+      "essential role",
+      "integral to the entity",
+      "distinguished reputation",
+      "leading or critical role"
+     ],
+     "pm": "2 USCIS-PM M.4(C)(2)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "another record of the same role, dated as printed: who issued it, its kind and what it shows - duties, reporting lines, authority, results, title and dates (an appointment, board minutes or a written consent, a dated organization chart, a grant record, a formation or officer record, a payroll or tax record, an offer), each passage sliced on its own",
+     "proof": [
+      "role-appointment",
+      "role-translation"
+     ],
+     "decides": [
+      [
+       "what the records show the person did in the role, and for which part of the organization",
+       "the attorney"
+      ]
+     ],
+     "question": "For your role at {organization}: any other record of the same role - an appointment, board minutes or a written consent, a dated organization chart, a grant record naming you, a formation or officer record, a payroll or tax record - who issued each and its date; and, listed apart, any offer or invitation you did not take up."
     },
     {
      "id": "reputation",
@@ -1835,13 +1916,41 @@
      "per": "organization",
      "attrs": [
       {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "reputation-kinds",
+       "need": true
+      },
+      {
+       "id": "source",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "unit",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "independent"
+     ],
      "pm": "2 USCIS-PM M.4(C)(2)",
-     "gatherer": "the agent, from the organization's own pages and from other sources",
-     "fact": "what the organization or another source states about it - its customers, how long it has existed, rankings, government research grants, funding rounds and investors (for a startup), and press coverage of it",
+     "gatherer": "the agent, from sources outside the organization - rankings, press about it, grant and funding records; its own pages only as what it says of itself (relation outlet, employer or petitioner)",
+     "fact": "what a source states about the organization, or about the part of it the role was in - its customers, how long it has existed, a ranking, a government research grant, a funding round and its investors (for a startup), press about it - who states it and how that source stands to the organization",
      "proof": [
       "organization-record"
      ],
@@ -1851,7 +1960,7 @@
        "the attorney"
       ]
      ],
-     "question": "For {organization}: what shows its standing - its customers, how long it has existed, rankings, government research grants, funding rounds and who invested (for a startup), and press coverage of it."
+     "question": "For {organization}: what sources outside it say about it - its customers, how long it has existed, rankings, government research grants, funding rounds and who invested (for a startup), press about it - and, listed apart, its own pages, which are its own words about itself."
     }
    ]
   },

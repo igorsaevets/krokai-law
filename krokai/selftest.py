@@ -32199,7 +32199,9 @@ def suite_k377p2_rest_and_proof(tmp):
         # now opens with the anchor's four documents and carries one «for each venue:» + two «for each exhibition:»
         return (len(crit) == 8 and all(x["docs"] for x in crit) and not own
                 and role["docs"][0].startswith(kd["role-record"]["label"] + " - ")
-                and role["docs"][1].startswith("for each organization: " + kd["organization-record"]["label"])
+                # K439r changed this on purpose: the role gained its translation and a record companion per role
+                and any(d.startswith("for each organization: " + kd["organization-record"]["label"])
+                        for d in role["docs"])
                 and aw["docs"][1].startswith("for each grantor: ")
                 and ex["docs"][0].startswith(kd["exhibition-record"]["label"] + " - ")
                 and any(d.startswith("for each venue: ") for d in ex["docs"])
@@ -32265,7 +32267,7 @@ def suite_k377p2_rest_and_proof(tmp):
     kro("petition", "init", "eb1a")
     runs = [kro("facts", "add", "--exhibit", "R-1", "--from", "Acme Robotics", "--to", "to 2023.", "--slot",
                 "leading-role/role", "--set", "organization=Acme Robotics", "--set", "title=Head of Research",
-                "--set", "period=2019-2023", "--apply"),
+                "--set", "since=2019", "--set", "until=2023", "--apply"),     # K439r: the role's period -> since + until
             kro("facts", "add", "--exhibit", "R-2", "--from", "Acme Robotics", "--to", "reported.", "--slot",
                 "leading-role/reputation", "--set", "organization=Acme Robotic", "--apply"),
             kro("facts", "add", "--exhibit", "X-1", "--from", "Catalogue:", "--to", "Blue Field.", "--slot",
@@ -32281,9 +32283,9 @@ def suite_k377p2_rest_and_proof(tmp):
         "named «a misspelt name?»), an exhibition held with its two companion slots still empty, an empty membership "
         "named with its ready command", lambda: (
             all(r[0] == 0 for r in runs) and rcl == 0 and rce == 0 and rcm == 0
-            and "Acme Robotics - 1 role(s): F-001 2019-2023" in lr
+            and "Acme Robotics - 1 role(s): F-001 2019" in lr
             and "a misspelt name? the closest organization name is «Acme Robotics»" in lr
-            and "For Acme Robotics: what shows its standing" in lr
+            and "For Acme Robotics: what sources outside it say about it" in lr     # K439r: the question reshaped
             and "F-003 X-1" in ex and "City Gallery - 1 exhibition(s): F-003 2021-03-03" in ex
             and ex.count("empty - bank one: krokai facts add") >= 2
             and "nothing is banked in its anchor slot «membership» yet" in mb and "--slot membership/membership" in mb,
@@ -32481,14 +32483,15 @@ def suite_k377b_o1a_slots(tmp):
 
     runs = [kro("facts", "add", "--exhibit", "C-1", "--from", "Dana Example led", "--to", "principal engineer.",
                 "--slot", "critical-role/role", "--set", "organization=Quillmere Sensor Works", "--set",
-                "title=principal engineer", "--set", "period=2019-2023", "--apply"),
+                "title=principal engineer", "--set", "since=2019", "--set", "until=2023",   # K439r: since + until
+                "--apply"),
             kro("facts", "add", "--exhibit", "C-2", "--from", "Quillmere Sensor", "--to", "reported.", "--slot",
                 "critical-role/reputation", "--set", "organization=Quillmere Sensor Works", "--apply")]
     rcs, st = kro("petition", "status", "critical-role")
     ok("k377b status: a critical role and what others say of its organization, joined by name and dated by the "
         "role's period, through the CLI",
         all(rc == 0 for rc, _ in runs) and "▸ role (anchor)" in st and "Quillmere Sensor Works - 1 role(s): F-001 "
-        "2019-2023" in st and "no slots for it yet" not in st, ([rc for rc, _ in runs], st[-900:]))
+        "2019" in st and "no slots for it yet" not in st, ([rc for rc, _ in runs], st[-900:]))
 
 
 def suite_k377c_niw_slots(tmp):
@@ -45345,7 +45348,7 @@ def suite_k439k_contributions(tmp):
     ok("k439k echo: the co-author's letter holding the criterion's own words is named with them; the license, holding "
        "none, and the agency's letter, holding none, are not",
        "F-003 (A-3): a letter whose slice holds the criterion's own words («original contributions», «major "
-       "significance») - what it says others did with the work, beyond those words, is the attorney's reading" in nm
+       "significance») - what it says of the contribution, beyond those words, is the attorney's reading" in nm
        and not any("criterion's own words" in x for x in nm if not x.startswith("F-003")), nm)
     ok("k439k reading lines: the license reads «a right granted»; the paper and the patent, the sole inventor and the "
        "co-author print no posture line",
@@ -46513,6 +46516,121 @@ def suite_k439o_exhibitions(tmp):
     chk("k439o vocabulary read keys: each new vocabulary's VOCAB_READ key set is exactly the set the design named; "
         "venue-selections carries one key only, «paid-space» (the other six values are silent - the attorney reads "
         "them)", _vocab_read_keys)
+
+
+def suite_k439r_leading_role(tmp):
+    """K439r (2026-12-25, design K439q2 D1-D5, D10, D12, D13; part 1 of D17): EB-1A's leading or critical role
+    (h)(3)(viii) and O-1A's critical-role twin - the role anchor with organization, unit, title, credit, since (need),
+    until and language (checks before-filing, rests-on-letter; «listed» waits for role-worded lines), a by-fact
+    record companion per role (kind, issuer, from, shows, date, language; before-filing, rests-on-letter,
+    letters-only and each guide's echo phrases), the reputation companion reshaped (kind, source, relation, unit,
+    date, language; independent; the gatherer sent outside the organization); four vocabularies with their reading
+    lines; an old banked «period» read as since / until and named, never dropped; the echo line naming its anchor;
+    the intake kit's revision 18. No line is a verdict or an exit code."""
+    import json
+    import types
+
+    from krokai import petitions as P
+    from krokai import slots as S
+
+    def chk(name, fn):                    # each pin red on its own (E-1153): a raise reds its pin, never the suite
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    cfg = types.SimpleNamespace(root="")
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+
+    def _data():
+        out = []
+        for cat, cid in ((eb, "leading-role"), (o1, "critical-role")):
+            sl = {s["id"]: s for s in S.slots_of(cat, cid)}
+            role, rec, rep = sl.get("role"), sl.get("record"), sl.get("reputation")
+            out.append([a["id"] for a in role["attrs"]] == ["organization", "unit", "title", "credit", "since",
+                                                            "until", "language"]
+                       and role["checks"] == ["before-filing", "rests-on-letter"]
+                       and [a["id"] for a in rec["attrs"]] == ["kind", "issuer", "from", "shows", "date", "language"]
+                       and rec["per"] == "anchor" and len(rec["echo"]) == 6
+                       and rec["checks"] == ["before-filing", "rests-on-letter", "letters-only"]
+                       and [a["id"] for a in rep["attrs"]] == ["kind", "source", "relation", "unit", "date", "language"]
+                       and rep["checks"] == ["independent"] and "outside the organization" in rep["gatherer"])
+        o1_text = json.dumps(next(c for c in o1["criteria"] if c["id"] == "critical-role"))
+        return all(out) and "204.5(g)" not in o1_text and not S.data_problems(eb) and not S.data_problems(o1), out
+    chk("k439r data: both role anchors hold since + until (no period), a record companion per role with six echo "
+        "phrases, reputation with kind / source / relation / unit and independent, no (g)(1) in O-1A", _data)
+
+    def _vocabs():
+        v = S.VOCABS
+        good = (v.get("role-records") == S.ROLE_RECORDS and "letter" in S.ROLE_RECORDS
+                and v.get("role-issuers") == S.ROLE_ISSUERS and v.get("role-shows") == S.ROLE_SHOWS
+                and v.get("reputation-kinds") == S.REPUTATION_KINDS)
+        reads = all(k in v.get(name, ()) for name in ("role-records", "role-issuers", "role-shows",
+                                                      "reputation-kinds") for k in S.VOCAB_READ.get(name, {}))
+        return good and reads and S.VOCAB_READ["role-shows"]["title-and-dates"].startswith(
+            "a title and dates with no duties"), sorted(v)[-6:]
+    chk("k439r vocabularies: role-records (with «letter»), role-issuers, role-shows, reputation-kinds registered, "
+        "each reading line on a value of its own vocabulary", _vocabs)
+
+    attrs = S.slots_of(eb, "leading-role")[0]["attrs"]
+
+    def _legacy():
+        f = lambda per: S._fact("F-001", {"slot": "leading-role/role", "period": per}, attrs)
+        a, b, c = f("2022-09-12..2025-09-11"), f("2014-2016"), f("2023-10")
+        d = S._fact("F-002", {"slot": "leading-role/role", "period": "2019", "since": "2018"}, attrs)
+        got = [(x["values"]["since"], x["values"]["until"], x.get("was")) for x in (a, b, c, d)]
+        return got == [("2022-09-12", "2025-09-11", "2022-09-12..2025-09-11"), ("2014", "2016", "2014-2016"),
+                       ("2023-10", "", "2023-10"), ("2018", "", None)], got
+    chk("k439r legacy: an old banked «period» reads as since / until (a range, a years span, one value), never when "
+        "a since is banked", _legacy)
+
+    def _bank():
+        return {
+            "F-001": {"exhibit": "A-1", "slot": "leading-role/role", "criterion": "leading-role",
+                      "organization": "Acme Robotics", "title": "Head of Research", "period": "2019-2023",
+                      "slice": "Acme Robotics appoints Dana Example as Head of Research, from 2019 to 2023."},
+            "F-002": {"exhibit": "A-2", "slot": "leading-role/record", "criterion": "leading-role", "for": "F-001",
+                      "kind": "offer", "from": "the-person", "shows": "title-and-dates",
+                      "slice": "We offer you the post of Head of Research in a leading role at Acme Robotics."},
+            "F-003": {"exhibit": "A-3", "slot": "leading-role/reputation", "criterion": "leading-role",
+                      "organization": "Acme Robotics", "kind": "funding", "source": "Acme Robotics",
+                      "relation": "employer", "slice": "About us: Acme Robotics raised funding in 2021."}}
+
+    def _status():
+        rep = S.report(cfg, eb, "leading-role", _bank(), letters={"A-2": "letter"},
+                       filed={"date": "2018-06-01", "label": "2018-06-01", "days": 1})
+        nm = "\n".join(rep["named"])
+        want = ["F-001 (A-1): banked with the period «2019-2023» before this slot held since and until - read here as "
+                "since 2019, until 2023: re-bank it with --set since=<day> --set until=<day> from its copy",
+                "F-001 (A-1): dated 2019 - after 2018-06-01",
+                "kind «offer» - an offer or invitation: whether the role was performed before filing is for the "
+                "record to show",
+                "from «the-person» - issued or signed by the person (a founder or officer signing for the "
+                "organization)",
+                "shows «title-and-dates» - a title and dates with no duties: what the person did in the role, "
+                "beyond its title, is the attorney's reading",
+                "kind «funding» - a funding figure: set it beside what organizations at that stage raise",
+                "the employer's statement - not an independent measure",
+                "(«leading role») - what it says of the role, beyond those words, is the attorney's reading"]
+        miss = [w for w in want if w not in nm]
+        return not miss, miss + rep["named"][:12]
+    chk("k439r status: the old period read and named, a role begun after the received day, the offer / the-person / "
+        "title-and-dates / funding lines, an organization's own page read as not independent, a letter's echo naming "
+        "the role", _status)
+
+    def _kit():
+        kit = json.load(io.open(data_file(os.path.join("petitions", "_intake-kit.json")), encoding="utf-8"))
+        docs = {d["id"]: d for d in kit["documents"]}
+        ru = kit["client_text"]["ru"]["documents"]
+        proofs = [p for cat, cid in ((eb, "leading-role"), (o1, "critical-role")) for s in S.slots_of(cat, cid)
+                  for p in s["proof"]]
+        return (kit["revision"] == 18 and docs["role-appointment"].get("since") == 18
+                and docs["role-translation"].get("since") == 18 and all(p in docs and p in ru for p in proofs)
+                and docs["role-record"]["label"].startswith("The organization's own dated letter")), sorted(set(proofs))
+    chk("k439r kit: revision 18 - role-appointment and role-translation since 18, every role and reputation proof a "
+        "kit document with its Russian entry", _kit)
 
 
 def suite_k439o2_exhibitions(tmp):
@@ -47737,6 +47855,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439m2_articles(tmp)
         suite_k439o_exhibitions(tmp)
         suite_k439o2_exhibitions(tmp)
+        suite_k439r_leading_role(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

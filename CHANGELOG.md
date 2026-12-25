@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A leading or critical role and O-1A critical role, part 1: the role's start and end, its other records,
+  what others say of the organization.** The role anchor holds the organization, the unit it was for, the title, the
+  name as the record prints it, since (needed) and until - an ongoing role is banked with no until, and a role begun
+  after the petition's received day is named. A new companion per role holds each other record (its kind, who issued
+  it, what it shows) with reading lines for an offer, the person's own words, a record the person signed, a title with
+  no duties and a record from a colleague or a partner; a letter repeating the guide's words is named. The reputation
+  companion now holds its kind, source, relation and unit, reads an organization's own pages as not an independent
+  measure, and its gatherer points outside the organization - the shipped slot sent agents to the organization's own
+  pages and an «About us» page took the organization off the review list. A role banked with the old «period» is read
+  as since / until and named, never dropped. The echo line names its own criterion's anchor. Intake kit revision 18:
+  the role and organization questions, the organization's own dated letter, another record of the role, a translation.
+
 - **EB-1A exhibitions, part 2: the credit beside the beneficiary, a web display not captured, one show twice, the
   protocol.** `petition status exhibitions` sets each display's printed credit beside casefile.json «beneficiary» (check
   `listed`, now on an author or a credit): silent when the credit names the person whole and alone; a 🟡 line when it

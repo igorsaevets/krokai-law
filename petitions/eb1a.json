@@ -2104,23 +2104,41 @@
        "noun": "organization"
       },
       {
+       "id": "unit",
+       "type": "text"
+      },
+      {
        "id": "title",
        "type": "text"
       },
       {
-       "id": "period",
-       "type": "period"
+       "id": "credit",
+       "type": "text"
+      },
+      {
+       "id": "since",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "until",
+       "type": "date"
       },
       {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
      "pm": "6 USCIS-PM F.2(B)(1)",
-     "gatherer": "the client lists them; the agent finds the letter or record from the organization that names the role",
-     "fact": "a letter or record from the organization that names the person's role - its title, dates and duties (an employer's letter, an appointment, a board record or an organization chart)",
+     "gatherer": "the client lists them; the agent finds the organization's own record that names the role",
+     "fact": "a record from the organization that names the person in the role - its division or department where it names one, the title, the day the role began and the day it ended or that it continues, and the duties (an employer's letter, an appointment, a board record or an organization chart); the person's name as the record prints it",
      "proof": [
-      "role-record"
+      "role-record",
+      "role-translation"
      ],
      "decides": [
       [
@@ -2132,7 +2150,70 @@
        "the attorney"
       ]
      ],
-     "question": "For each organization (or a division or department of one) where you held a role you want considered: the organization, your title, the dates, your duties and what you achieved in the role, and the letter or record from the organization that names your role."
+     "question": "For each organization, or a division or department of one, where you held a role you want considered: its name and the division, your exact title, the day you started and the day it ended or that it continues, your duties, whom you reported to and who reported to you, each letter or record that names the role, and any record you cannot get, with the reason."
+    },
+    {
+     "id": "record",
+     "kind": "companion",
+     "label": "Another record of the role",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "role-records",
+       "need": true
+      },
+      {
+       "id": "issuer",
+       "type": "text"
+      },
+      {
+       "id": "from",
+       "type": "vocab",
+       "vocab": "role-issuers"
+      },
+      {
+       "id": "shows",
+       "type": "vocab",
+       "vocab": "role-shows"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "letters-only"
+     ],
+     "echo": [
+      "leading or critical role",
+      "leading role",
+      "critical role",
+      "distinguished reputation",
+      "significant importance",
+      "matching duties"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "another record of the same role, dated as printed: who issued it, its kind and what it shows - duties, reporting lines, authority, results, title and dates (an appointment, board minutes or a written consent, a dated organization chart, a grant notice, a formation or officer record, a payroll or tax record, an offer), each passage sliced on its own",
+     "proof": [
+      "role-appointment",
+      "role-translation"
+     ],
+     "decides": [
+      [
+       "what the records show the person did in the role, and for which part of the organization",
+       "the attorney"
+      ]
+     ],
+     "question": "For your role at {organization}: any other record of the same role - an appointment, board minutes or a written consent, a dated organization chart, a grant notice naming you, a formation or officer record, a payroll or tax record - who issued each and its date; and, listed apart, any offer or invitation you did not take up."
     },
     {
      "id": "reputation",
@@ -2141,13 +2222,41 @@
      "per": "organization",
      "attrs": [
       {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "reputation-kinds",
+       "need": true
+      },
+      {
+       "id": "source",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "unit",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "independent"
+     ],
      "pm": "6 USCIS-PM F.2(B)(1)",
-     "gatherer": "the agent, from the organization's own pages and from other sources",
-     "fact": "what the organization or another source states about it - its size and history, its customers, rankings, research grants or funding received, and press coverage of it",
+     "gatherer": "the agent, from sources outside the organization - rankings, press about it, grant and funding records; its own pages only as what it says of itself (relation outlet, employer or petitioner)",
+     "fact": "what a source states about the organization, or about the part of it the role was in - a ranking, press about it, a grant or a funding round, its customers, its size or age, a recognition - who states it and how that source stands to the organization",
      "proof": [
       "organization-record"
      ],
@@ -2157,7 +2266,7 @@
        "the attorney"
       ]
      ],
-     "question": "For {organization}: what shows its standing - its size and history, its customers, rankings, grants or funding it received, and press coverage of it."
+     "question": "For {organization}: what sources outside it say about it - rankings, press about it, grants or funding it received with their dates, its customers, its size and how long it has existed - and, listed apart, its own pages, which are its own words about itself."
     }
    ]
   },

@@ -161,6 +161,18 @@ VENUE_SELECTIONS = ("jury", "curator", "invitation", "open-call", "paid-space", 
 # a company exhibiting its product; the engine never reads whether the work is the person's own
 DISPLAY_PARTS = ("sole-creator", "co-creator", "team-member", "designer", "maker", "performer", "curator",
                  "company-exhibitor", "unstated")
+# K439r (K439q2 D4): what a record about a role IS, who issued it and what it shows of the role - the kinds a person
+# picks from the file (three voices of the K439p panel; the AAO decisions K439q2 re-opened read a title with no
+# duties, an offer never taken up, an organization's own words and a founder's own letter apart); «letter» is the
+# value `_is_letter` reads (a fact is a letter when registered or of the kind «letter»)
+ROLE_RECORDS = ("letter", "appointment", "minutes-or-consent", "org-chart", "grant-record", "corporate-filing",
+                "payroll-or-tax", "offer", "own-statement", "web-page", "other")
+ROLE_ISSUERS = ("the-organization", "unit-head", "colleague", "client-or-partner", "funder-or-agency", "the-person",
+                "other")
+ROLE_SHOWS = ("duties", "reporting", "authority", "outcome", "peers", "title-and-dates", "other")
+# K439r (K439q2 D5): what a source says about the organization - the shipped reputation slot held only a language and
+# sent agents to the organization's own pages, so an «About us» page took the organization off the review list
+REPUTATION_KINDS = ("ranking", "media", "grant", "funding", "customers", "size-or-age", "recognition", "other")
 ITEM_FLAGS =("criterion", "source", "title", "date", "author", "language")
 CONTEXT_FLAGS = ("source", "measure", "period", "source_kind", "relation")
 SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statistic")
@@ -372,7 +384,10 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "venue-reviews": VENUE_REVIEWS, "publisher-ties": PUBLISHER_TIES,
           # K439o: a display and its venue - what each is, what records it, who runs it and how it chose the work
           "display-kinds": DISPLAY_KINDS, "display-records": DISPLAY_RECORDS, "display-venues": DISPLAY_VENUES,
-          "organizer-ties": ORGANIZER_TIES, "venue-selections": VENUE_SELECTIONS, "display-parts": DISPLAY_PARTS}
+          "organizer-ties": ORGANIZER_TIES, "venue-selections": VENUE_SELECTIONS, "display-parts": DISPLAY_PARTS,
+          # K439r: a role's other records and what is said of its organization
+          "role-records": ROLE_RECORDS, "role-issuers": ROLE_ISSUERS, "role-shows": ROLE_SHOWS,
+          "reputation-kinds": REPUTATION_KINDS}
 VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
 # K439o (K439n2 D2): the guide's own reading of a non-artistic occasion, set beside a trade fair, a talk, a shop -
 # what the occasion was stays the attorney's reading (6 USCIS-PM F.2(B)(1); 8 C.F.R. § 204.5(h)(4))
@@ -686,7 +701,30 @@ VOCAB_READ = {
                              "person's own work product is the attorney's reading",
         "maker": "a maker or co-maker - whether the work is the person's own work product is the attorney's reading",
         "unstated": "the person's part is not stated - whether the work is the person's own work product is the "
-                    "attorney's reading"}}
+                    "attorney's reading"},
+    # K439r (K439q2 D4): worded for both categories - the line prints under EB-1A and O-1A alike, so it names no guide
+    "role-records": {
+        # an offer or an invitation records a role proposed, not one held
+        "offer": "an offer or invitation: whether the role was performed before filing is for the record to show",
+        "own-statement": "the person's own words about the role"},
+    "role-issuers": {
+        # a founder or an officer signing for the organization is the person, not the organization's record of them
+        "the-person": "issued or signed by the person (a founder or officer signing for the organization): who knew "
+                      "the work and who could speak for the organization are the attorney's reading",
+        "colleague": "not the organization's own record: who issued it, and what they knew of the role, is the "
+                     "attorney's reading",
+        "client-or-partner": "not the organization's own record: who issued it, and what they knew of the role, is "
+                             "the attorney's reading"},
+    "role-shows": {
+        # the AAO decisions K439q2 re-opened read a title with no duties apart; the guide's address stays out of the
+        # line because it prints under O-1A too
+        "title-and-dates": "a title and dates with no duties: what the person did in the role, beyond its title, is "
+                           "the attorney's reading"},
+    "reputation-kinds": {
+        # K439q2 L4 / L16: one decision's record set its funding beside what companies at that stage raise, another
+        # held none
+        "funding": "a funding figure: set it beside what organizations at that stage raise, if the record holds that "
+                   "comparison - the attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -1139,11 +1177,23 @@ def _fact(fid, e, attrs):
     # K439g: «old» - an entry placed through its «Side» line (K376's `--side item|context`), which holds none of the
     # attributes added since; `_look` says how to bank them
     old = "" if (e.get("slot") or "").strip() else (e.get("side") or "").strip().lower()
-    return {"id": fid, "exhibit": e.get("exhibit") or "?", "sha256": e.get("sha256") or "", "slice": e.get("slice") or "",
-            "old": old if old in SIDES else "",
-            "values": {a["id"]: (e.get(_key(a["id"])) or "").strip() for a in attrs},
-            "for": ["F-%03d" % int(x[2:]) for x in re.split(r"[,;\s]+", e.get("for") or "")
-                    if re.match(r"^[Ff]-\d{1,4}$", x)]}
+    d = {"id": fid, "exhibit": e.get("exhibit") or "?", "sha256": e.get("sha256") or "", "slice": e.get("slice") or "",
+         "old": old if old in SIDES else "",
+         "values": {a["id"]: (e.get(_key(a["id"])) or "").strip() for a in attrs},
+         "for": ["F-%03d" % int(x[2:]) for x in re.split(r"[,;\s]+", e.get("for") or "")
+                 if re.match(r"^[Ff]-\d{1,4}$", x)]}
+    # K439r (K439q2 D2): a role anchor held one «period» until K439r and holds since + until now. Measured on a copy
+    # of the K439p sample: with the slot's new keys and no read of the old one, ten banked roles printed «since not
+    # banked» and their periods were printed nowhere. A banked «Period: A..B» (or «2014-2016», or one value) with no
+    # Since / Until line is read as since A, until B (one value: since only); `report` names each such fact
+    ids = {a["id"] for a in attrs}
+    was = (e.get("period") or "").strip()
+    v = d["values"]
+    if was and "period" not in ids and {"since", "until"} <= ids and not v.get("since") and not v.get("until"):
+        m = _YEARS_RE.match(was)
+        a, b = (m.group(1), m.group(2)) if m else (was.split("..", 1) if ".." in was else (was, ""))
+        v["since"], v["until"], d["was"] = a.strip(), b.strip(), was
+    return d
 
 
 # ============================================================================================ the category data
@@ -1474,6 +1524,11 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     named = rep["named"]
     anchors = rep["anchors"] = held[anc["id"]]
     for d in anchors:
+        if d.get("was"):        # K439r (K439q2 D2): an old «period» read as since / until (`_fact`), never dropped
+            named.append("%s (%s): banked with the period «%s» before this slot held since and until - read here as "
+                         "since %s%s: re-bank it with --set since=<day> --set until=<day> from its copy" % (
+                             d["id"], d["exhibit"], d["was"], d["values"]["since"],
+                             ", until %s" % d["values"]["until"] if d["values"]["until"] else ", no until"))
         _look(d, anc["attrs"], d["exhibit"], named, maps, fix="%s/%s" % (crit_id, anc["id"]))
         _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
@@ -2021,9 +2076,11 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
             _after_filing(c, anc, filed, named, slot=s)
         said = _echoes(c, echo) if echo and _is_letter(c, attrs, letters) else []
         if said:                                    # K439k (K439j D10): F.2(B)(3) «merely reiterate USCIS' definitions»
-            named.append("%s (%s): a letter whose slice holds the criterion's own words (%s) - what it says others did "
-                         "with the work, beyond those words, is the attorney's reading"
-                         % (c["id"], c["exhibit"], ", ".join("«%s»" % p for p in said)))
+            # K439r (E-1648): the words name the anchor - «what it says others did with the work» was the contribution
+            # criterion's, and a role's record took the same echo check
+            named.append("%s (%s): a letter whose slice holds the criterion's own words (%s) - what it says of the %s, "
+                         "beyond those words, is the attorney's reading"
+                         % (c["id"], c["exhibit"], ", ".join("«%s»" % p for p in said), anc["id"]))
     need = [a["id"] for a in attrs if a.get("need")]
     day_attr = next((a for a in anc["attrs"] if a.get("type") == "date"), None)
     for i in anchors:
