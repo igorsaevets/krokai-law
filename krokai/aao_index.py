@@ -76,9 +76,9 @@ FILTER = {
     "D8": "I-129 - Petition for a Nonimmigrant Worker (Extraordinary Ability – O)",
 }
 # The petition categories (`petitions/`) and the uscis.gov folder of their AAO decisions. The dataset holds B2 and B5
-# only (K270 §5: no EB-1B = B3, no O-1 = D8).
-CATEGORY_FOLDER = {"eb1a": "B2", "eb2-niw": "B5", "eb1b": "B3", "o1a": "D8", "o1b-arts": "D8", "o1b-mptv": "D8"}
-FOLDER_CATEGORY = {"B2": "eb1a", "B5": "eb2-niw"}
+# only (K270 §5: no EB-1B = B3, no O-1 = D8). K439u: their home is `aao_folders` (a primitive - the salary lines read
+# them from the judgement layer, k194).
+from .aao_folders import CATEGORY_FOLDER, FOLDER_CATEGORY  # noqa: E402,F401
 
 # ------------------------------------------------------------------------------------------------ «names»
 _ROMAN = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")

@@ -81,9 +81,20 @@ _BASIS = {"gross": r"\bgross\b|\bpre-?tax\b|\bbefore (?:income )?tax(?:es)?\b|\b
                  r"\bin-?hand\b",
           "ctc": r"\bctc\b|\bcost to (?:the )?company\b"}
 PM = "6 USCIS-PM F.2"
-# The opening / closing words of the Policy Manual's own sentence on a kind (6 USCIS-PM F.2, «Current as of December
-# 09, 2026»; each pair sliced VERIFIED by `bank add` from that copy, K271b). SEARCH words only: `bank add` slices the
-# sentence from the user's copy and refuses when the page changed; krokai never prints them as the law.
+# K439u (K439t2 D9 b): every salary line sent an O-1 or an EB-2 matter to F.2 and to EB-1A's AAO decisions. Each
+# salary criterion now names its category's guide in the data (`guide`: EB-1A F.2, the O-1 categories 2 USCIS-PM M.4,
+# EB-2 6 USCIS-PM F.5), and a guide offers a search pair only for a kind whose sentence it prints: the F.2 and M.4
+# copies («Current as of December 18, 2026») print the five below in the same words - each pair sliced VERIFIED by
+# `bank add` from both copies - and the passages of F.5 read in K439t2 print none of them. With no petition workspace
+# the category is unknown: F.2 stands, and the line says which guide the other categories read.
+GUIDE_KINDS = {"6 USCIS-PM F.2": ("occupation", "unit", "currency", "source", "place"),
+               "2 USCIS-PM M.4": ("occupation", "unit", "currency", "source", "place"),
+               "6 USCIS-PM F.5": ()}
+# The opening / closing words of the guide's own sentence on a kind (6 USCIS-PM F.2, «Current as of December 09,
+# 2026», K271b; K439u: re-sliced from the December 18 copies of F.2 and M.4, and «place» added - the sentence that
+# prints «geographical or position-appropriate compensation surveys»; the line had said the Policy Manual lists no place
+# consideration). SEARCH words only: `bank add` slices the sentence from the user's copy and refuses when the page
+# changed; krokai never prints them as the law.
 _PM = {
     "occupation": ("Broad descriptions that include multiple occupations",
                    "an accurate comparison to others in the field"),
@@ -91,6 +102,7 @@ _PM = {
     "currency": ("Officers evaluate persons working outside of the United States",
                  "would be considered high in the United States"),
     "source": ("Some websites provide user-reported salary data", "otherwise not credible or reliable"),
+    "place": ("Examples may include, but are not limited to, geographical", "to pay above the compensation data"),
 }
 # What counts as «the slice says it» for a closed value (casefolded, normalised slice text). English only: the
 # exhibits filed with USCIS are English or carry a certified English translation (8 C.F.R. § 103.2(b)(3)).
@@ -120,7 +132,9 @@ _SAYS = {
     ("statistic", "range"): r"\brange\b",
     ("statistic", "top"): r"\btop\b|\bhighest\b",
 }
-_CUR = {"USD": r"\$|\busd\b|\bdollars?\b", "EUR": r"€|\beur\b|\beuros?\b", "GBP": r"£|\bgbp\b|\bpounds? sterling\b",
+# K439u (K439t2 D9 d): «\$» held USD on «C$ 150,000» and «A$ 120,000» - a «$» right after a letter is another dollar
+# (C$, A$, NZ$, HK$, S$), and «Canadian / Australian dollars» are not US dollars; «US$» is
+_CUR = {"USD": r"(?<![a-z])\$|\bus\$|\busd\b|(?<!canadian )(?<!australian )\bdollars?\b", "EUR": r"€|\beur\b|\beuros?\b", "GBP": r"£|\bgbp\b|\bpounds? sterling\b",
         "CAD": r"\bcad\b|c\$|\bcanadian dollars?\b", "AUD": r"\baud\b|a\$|\baustralian dollars?\b",
         # K382d (K382a's probe: PLFS prints «(Rs.)» - read «not said»)
         "INR": r"₹|\binr\b|\brupees?\b|\brs\b\.?", "RUB": r"₽|\brub\b|\b(?:ruble|rouble)s?\b",
@@ -491,9 +505,13 @@ def _occ_row(o, b):
                           "another's" % (" · ".join("%s %s" % kv for kv in co.items()),
                                          " · ".join("%s %s" % kv for kv in cb.items())))
     has = lambda d: d.get("occupation") or d.get("soc") or d.get("occ code")       # noqa: E731
+    no_code = ("no code of one system is declared on both sides" if (o.get("occ code") or b.get("occ code"))
+               else "the SOC code is not declared on both sides")
+    # K439u (K439t2 D9 c): equal titles with no code on both sides read «same» - against the rule this function
+    # keeps (titles are never judged by their words): two employers' «Senior Engineer» need not be one occupation
     if has(o) and has(b) and o.get("occupation") and b.get("occupation") and \
             _fold(o["occupation"]) == _fold(b["occupation"]):
-        return SAME, ""
+        return UNSTATED, "the titles are the same words and %s - krokai never judges titles by words" % no_code
     if o.get("occupation") and b.get("occupation") and has(o) and has(b):
         return UNSTATED, ("the titles differ and %s - krokai never judges titles by words"
                           % ("no code of one system is declared on both sides" if (o.get("occ code") or
@@ -555,15 +573,22 @@ def rows(o, b):
     if o.get("basis") or b.get("basis"):            # K382d: only a declared basis - a pair without one reads as before
         out.append(("basis", o.get("basis") or "-", b.get("basis") or "-", _pair(o.get("basis"), b.get("basis")), ""))
     out.append(("period", per(o), per(b)) + _period_row(o["period"], b["period"]))
-    out.append(("place", o["place"] or "-", b["place"] or "-", _pair(o["place"], b["place"]), ""))
+    # K439u (K439t2 D10): «Nevada» against «national» read a bare «differ» - krokai compares the names only
+    st = _pair(o["place"], b["place"])
+    out.append(("place", o["place"] or "-", b["place"] or "-", st,
+                "the names differ - whether one area lies inside the other is not checked" if st == DIFFER else ""))
     out.append(("currency", o["currency"] or "-", b["currency"] or "-", _pair(o["currency"], b["currency"]), ""))
     s = b["statistic"]
     out.append(("statistic", "-", s or "-", UNSTATED if not s else (NAMED if s in ("mean", "median") else SHOWN),
                 "an average or a median of the field" if s in ("mean", "median") else ""))
     k = b["source kind"]
-    out.append(("source", o["source kind"] or "-", k or "-", UNSTATED if not k else (NAMED if k == "user-reported"
-                                                                                       else SHOWN),
-                "user-reported figures" if k == "user-reported" else ""))
+    # K439u (K439t2 D11): a benchmark from an employer's, a contract's or a pay record's own figures read «shown» - the
+    # AAO set aside a comparison that «only reflected compensation relating to one employer» (OCT052026_02B2203)
+    own_rec = k in ("employer", "contract", "pay-record")
+    out.append(("source", o["source kind"] or "-", k or "-", UNSTATED if not k else (
+        NAMED if k == "user-reported" or own_rec else SHOWN),
+        "user-reported figures" if k == "user-reported" else
+        "one payer's own figures (an employer's data, a contract, a pay record)" if own_rec else ""))
     if o.get("bound") or b.get("bound"):            # K382c: only a declared bound - an exact pair reads as before
         out.append(("bound", bounded(o) or "-", bounded(b) or "-", NAMED,
                     "a figure declared as a lower bound (--bound at-least): «at least» that amount, never the amount"))
@@ -586,23 +611,47 @@ def _words_kind(row, o, b):
     return row
 
 
-def words(kind, qbank):
-    """(bank entries for a kind, the ready `bank add` line or the AAO pointer)."""
+def guide_of(cat):
+    """{address, category, criterion, aao} of a loaded category's salary criterion (`compares` salary, its `guide`), or
+    None - the guide its lines name (K439u, D9 b). `aao`: the shipped AAO index holds the category (`aao find`)."""
+    crit = next((c for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("compares") == "salary"
+                 and c.get("guide")), None)
+    if not crit:
+        return None
+    from .aao_folders import FOLDER_CATEGORY               # a primitive: `aao_index` sits a layer up (k194)
+    return {"address": crit["guide"], "category": cat.get("id"), "criterion": crit.get("id"),
+            "aao": cat.get("id") in FOLDER_CATEGORY.values()}
+
+
+def words(kind, qbank, guide=None):
+    """(bank entries for a kind, the ready `bank add` line or where to look). `guide` = `guide_of(category)`: the
+    category's guide and its AAO index; None (no petition workspace) - F.2, the line naming the other guides."""
     want = (CLAIM % kind).casefold()
     anchor = _fold(_PM[kind][0]) if kind in _PM else None
     hits = [e for e in qbank or () if want in (e.get("claim") or "").casefold()
             or (anchor and anchor in _fold(e.get("quote") or ""))]
     if hits:
         return hits, ""
-    if kind in _PM:
+    addr = (guide or {}).get("address") or PM
+    if kind in _PM and kind in GUIDE_KINDS.get(addr, ()):
         f, t = _PM[kind]
         return [], ('krokai bank add --side pro --address "%s" --claim "%s" --from "%s" --to "%s" --not-proves "<what '
-                    'it does NOT prove - your words>"   (a dry run: it slices the sentence from your copy of %s)'
-                    % (PM, CLAIM % kind, f, t, PM))
-    return [], ("the Policy Manual lists no %s consideration; the AAO's words on it: `krokai aao find eb1a "
-                "high-salary` (or eb2-niw salary) lists decisions that discuss the criterion - read one, then bank its "
+                    'it does NOT prove - your words>"   (a dry run: it slices the sentence from your copy of %s)%s'
+                    % (addr, CLAIM % kind, f, t, addr, "" if guide else
+                       " - EB-1A's guide: no petition workspace names this matter's category (an O-1 matter reads "
+                       "2 USCIS-PM M.4, an EB-2 matter 6 USCIS-PM F.5)"))
+    # K439u (K439t2 D9 a): the line said «the Policy Manual lists no <kind> consideration» - a claim of absence about
+    # a document krokai never read for it (F.2 and M.4 print a place sentence); it names krokai's own data now
+    kw = {"pay": "pay-parts", "level": "statistic"}.get(kind, kind)
+    head = "krokai holds no search words for a %s sentence in %s" % (kw, addr)
+    if guide and not guide.get("aao"):
+        return [], ("%s - bank the sentence you rely on with --claim \"%s\" (`krokai bank add`, sliced from your copy)"
+                    % (head, CLAIM % kind))
+    where = ("`krokai aao find %s %s`" % (guide["category"], guide["criterion"]) if guide else
+             "`krokai aao find eb1a high-salary` (or eb2-niw salary)")
+    return [], ("%s; the AAO's words on it: %s lists decisions that discuss the criterion - read one, then bank its "
                 "sentence with --claim \"%s\" (an AAO non-precedent decision binds only its parties)"
-                % ({"pay": "pay-parts", "level": "statistic"}.get(kind, kind), CLAIM % kind))
+                % (head, where, CLAIM % kind))
 
 
 def quote_bank(path):
@@ -616,15 +665,60 @@ def quote_bank(path):
         return []
 
 
-def compare(fres, bank, qbank):
-    """{"comparisons": [...], "sided": n} - every sentence of the fact references (`facts.check_docs`) that cites a
-    banked own side and a banked benchmark side (one marker [F-1, F-2] or two). `bank` = `facts.read_bank`'s dict,
-    `qbank` = `quote_bank`'s list - passed in, so this module imports neither (K194: no new import cycle). Never a
-    verdict: nothing here reaches the exit code."""
+# K439u (K439t2 D12): a pay statement's «Year to date: Regular salary $60,000.00» set beside an annual figure read as
+# a year's pay - the slice's own words are named, never a sum or a projection
+_YTD = re.compile(r"\byear[\s-]+to[\s-]+date\b|\bytd\b")
+# K439u (K439t2 D18, CU1): a W-2 slice prints Box 1 AND Box 5 (338,500.00; 342,000.00) and the facts check holds a
+# sentence's figure by presence - any one of them passes. An amount is a figure grouped by thousands (Indian
+# «12,00,000» too) or written with cents, beside a currency mark or with its cents: «400,000 shares» is a count. Measured
+# on sample 08's banked own sides before the rule was kept (F-002, F-003 named; F-004's share count not).
+_FIGURE = re.compile(r"(?<![\w.,])\d{1,3}(?:(?:,\d{2})*,\d{3}|(?:[ ,]\d{3})+)(?:\.\d+)?(?![\w,]|\.\d)"
+                     r"|(?<![\w.,])\d+\.\d{2}(?![\w.,]\d)")
+_MARK = re.compile(r"[$€£₹₽¥]|\b(?:usd|eur|gbp|cad|aud|inr|rub|cny|jpy|rmb|rs|rupees?|dollars?|euros?|"
+                   r"(?:ruble|rouble)s?|yuan|yen|pounds?)\b")
+_MARK_SMALL = re.compile(r"[$€£₹₽¥]\s?\d+(?:\.\d+)?(?!\d|[.,]\d)")    # «$50» is never read inside «$500,111»
+
+
+def amounts(text):
+    """[(figure as the text prints it, its value)] - the amounts a text prints (D18): a figure with cents, or with a
+    currency mark within a few characters before or after it."""
+    t = _fold(text or "")
+    out = []
+    for m in _FIGURE.finditer(t):
+        s = m.group(0)
+        if not (re.search(r"\.\d{2}$", s) or _MARK.search(t[max(0, m.start() - 5):m.start()])
+                or _MARK.search(t[m.end():m.end() + 6])):
+            continue
+        out.append((s, float(re.sub(r"[ ,]", "", s))))
+    for m in _MARK_SMALL.finditer(t):              # «$0.10», «$95» - a marked figure not grouped by thousands
+        s = re.sub(r"^[^\d]+", "", m.group(0))
+        if not any(s == x for x, _v in out):
+            out.append((s, float(s)))
+    return out
+
+
+def _alone(groups, sides, paired):
+    """D6: [{id, at: [{tier, file, line}]}] - own sides no comparison holds, by the sentences that cite them."""
+    at = collections.OrderedDict()
+    for (tier, rel, _sent), g in groups.items():
+        for i in g["ids"]:
+            if sides.get(i) and sides[i]["side"] == "own" and i not in paired:
+                at.setdefault(i, []).append({"tier": tier, "file": rel, "line": g["line"]})
+    return [{"id": i, "at": at[i]} for i in sorted(at)]
+
+
+def compare(fres, bank, qbank, guide=None):
+    """{"comparisons": [...], "sided": n, "alone": [...], "uncited": [...]} - every sentence of the fact references
+    (`facts.check_docs`) that cites a banked own side and a banked benchmark side (one marker [F-1, F-2] or two), then
+    the own sides no such sentence holds (K439u D6): cited with no benchmark beside them («alone»), or banked and cited
+    nowhere («uncited»). `bank` = `facts.read_bank`'s dict, `qbank` = `quote_bank`'s list, `guide` = `guide_of(...)` -
+    passed in, so this module imports neither (K194: no new import cycle). Never a verdict: nothing here reaches the
+    exit code."""
     refs = (fres or {}).get("refs") or []
     sides = {i: side_of(e) for i, e in (bank or {}).items()}
+    own_ids = sorted(i for i, v in sides.items() if v and v["side"] == "own")
     if not refs:
-        return {"comparisons": [], "sided": sum(1 for v in sides.values() if v)}
+        return {"comparisons": [], "sided": sum(1 for v in sides.values() if v), "alone": [], "uncited": own_ids}
     groups = collections.OrderedDict()
     for r in refs:
         g = groups.setdefault((r["tier"], r["file"], r["sentence"]), {"line": r["line"], "ids": [], "part": {}})
@@ -647,7 +741,7 @@ def compare(fres, bank, qbank):
                             kinds.append(k)
                 wd = {}
                 for k in kinds:
-                    hits, how = words("level" if k == "statistic" else k, qbank)
+                    hits, how = words("level" if k == "statistic" else k, qbank, guide)
                     wd[k] = {"bank": [{"id": e["id"], "side": e.get("side"), "address": e.get("address"),
                                        "quote": e.get("quote")} for e in hits], "how": how}
                 c = {"tier": tier, "file": rel, "line": g["line"], "sentence": sent, "own": oi,
@@ -655,14 +749,36 @@ def compare(fres, bank, qbank):
                                                for r_, ov, bv, st, w in rs],
                      "unsaid": [{"id": i, "attribute": k, "value": v} for i, d in ((oi, o), (bi, b))
                                 for k, v in unsaid(bank[i], d)],
-                     "words": wd, "markers": len(re.findall(r"\[\s*F-\d", sent))}
+                     "words": wd, "markers": len(re.findall(r"\[\s*F-\d", sent)),
+                     # K439u (K439t2 D7): «Total compensation (salary, bonus, RSU vest)» held a declared «base» - the
+                     # «salary» inside the total's list said it (reproduced on a copy of sample 08: nothing named)
+                     "total": [{"id": i, "pay": d["pay"]} for i, d in ((oi, o), (bi, b))
+                               if d.get("pay") and "total" not in _parts(d["pay"])
+                               and any(said("pay", "total", s) for s in held_in("pay", bank[i]))],
+                     "ytd": [i for i, _d in ((oi, o), (bi, b))
+                             if any(_YTD.search(_fold(s)) for s in held_in("pay", bank[i]) if s)],
+                     # K439u (K439t2 D11): one exhibit holding both figures - an employer's own record compared
+                     # with itself is the AAO's «only reflected compensation relating to one employer»
+                     "same_exhibit": (bank[oi].get("exhibit") if bank[oi].get("exhibit")
+                                      and bank[oi].get("exhibit") == bank[bi].get("exhibit") else None)}
+                am = amounts(bank[oi].get("slice"))
+                if len(am) > 1:                     # K439u (D18): own sides only - a benchmark row prints several
+                    part = [v for _s, v in amounts(g["part"].get(oi) or sent)]
+                    c["amounts"] = {"id": oi, "slice": [s for s, _v in am],
+                                    "stated": [s for s, v in am if any(abs(v - p) < 0.005 for p in part)]}
                 if o.get("bound") or b.get("bound"):
                     # K382c (D5): a bounded side's part of the sentence must say the bound too - the AAO's complaint
                     c["bound"] = {"own": o.get("bound") or None, "benchmark": b.get("bound") or None,
                                   "unsaid": [i for i, d in ((oi, o), (bi, b)) if d.get("bound")
                                              and said("bound", d["bound"], g["part"].get(i) or sent) is False]}
                 out.append(c)
-    return {"comparisons": out, "sided": sum(1 for v in sides.values() if v)}
+    # K439u (K439t2 D6): an own figure no sentence sets beside a benchmark was silent - sample 08's F-004 (a stock
+    # grant cited alone) printed nothing, and an own side banked and cited nowhere neither
+    paired = {c["own"] for c in out}
+    alone = _alone(groups, sides, paired)
+    seen = {a["id"] for a in alone}
+    return {"comparisons": out, "sided": sum(1 for v in sides.values() if v), "alone": alone,
+            "uncited": [i for i in own_ids if i not in paired and i not in seen]}
 
 
 def _side_id(c, side):
@@ -678,24 +794,61 @@ def _named(c):
     return by
 
 
+def _extras(c):
+    """The K439u lines of one comparison, each in its words: a total declared as parts (D7), year to date (D12), one
+    exhibit for both sides (D11), several amounts in the own slice (D18)."""
+    out = ["%s pay: its slice says «total» - the side declares %s" % (t["id"], t["pay"]) for t in c.get("total") or ()]
+    out += ["%s: its slice says «year to date»" % i for i in c.get("ytd") or ()]
+    if c.get("same_exhibit"):
+        out.append("both sides are sliced from %s" % c["same_exhibit"])
+    a = c.get("amounts")
+    if a:
+        out.append("%s's slice prints %d amounts (%s) - the sentence states %s" % (
+            a["id"], len(a["slice"]), "; ".join(a["slice"]), ", ".join(a["stated"]) or "none of them"))
+    return out
+
+
+def _sentences(cs):
+    """D9 e: the sentences the comparisons stand in - a sentence citing two own sides and one benchmark is ONE."""
+    return len({(c.get("tier"), c.get("file"), c.get("line"), c.get("sentence")) for c in cs})
+
+
+def _alone_lines(sres, lead, scope="no sentence"):
+    """D6: the own sides no comparison holds - cited with no benchmark beside them, or banked and cited nowhere."""
+    out = []
+    for a in (sres or {}).get("alone") or ():
+        out.append("%s🟡 %s (own) is cited at %s with no benchmark beside it - no sentence sets it beside a banked "
+                   "benchmark" % (lead, a["id"], ", ".join("%s:%d" % (x["file"], x["line"]) for x in a["at"][:3])
+                                  + (" and %d more" % (len(a["at"]) - 3) if len(a["at"]) > 3 else "")))
+    un = (sres or {}).get("uncited") or ()
+    if un:
+        out.append("%s⚪ own pay banked and cited in %s: %s" % (lead, scope, ", ".join(un)))
+    return out
+
+
 def console_lines(sres, cap=10):
     cs = (sres or {}).get("comparisons") or []
-    if not cs:
+    if not cs and not (sres or {}).get("alone") and not (sres or {}).get("uncited"):
         return []
     named = collections.Counter(r["row"] for c in cs for r in c["rows"] if r["state"] in FLAGGED)
     un = sum(len(c["unsaid"]) for c in cs)
     bu = sum(len((c.get("bound") or {}).get("unsaid") or ()) for c in cs)
-    out = ["%s SALARY COMPARISONS: %d sentence(s) cite a banked own pay and a banked benchmark - named: %s%s%s "
-           "(REPORT.md «Salary comparisons»; never a verdict, never in the exit code)"
-           % ("🟡" if named or un else "⚪", len(cs), " · ".join("%s %d" % (LABEL[k], n) for k, n in
-                                                              sorted(named.items(), key=lambda x: ROWS.index(x[0])))
+    ex = sum(len(_extras(c)) for c in cs)
+    # K439u (K439t2 D9 e): the count read «17 sentence(s)» for 17 pairs in 15 sentences - pairs and sentences apart
+    out = ["%s SALARY COMPARISONS: %d comparison(s) in %d sentence(s) cite a banked own pay and a banked benchmark - "
+           "named: %s%s%s%s (REPORT.md «Salary comparisons»; never a verdict, never in the exit code)"
+           % ("🟡" if named or un or ex or (sres or {}).get("alone") else "⚪", len(cs), _sentences(cs),
+              " · ".join("%s %d" % (LABEL[k], n) for k, n in sorted(named.items(), key=lambda x: ROWS.index(x[0])))
               or "nothing", "; %d declared value(s) their slice does not say" % un if un else "",
-              "; %d lower bound(s) the sentence states as the figure" % bu if bu else "")]
+              "; %d lower bound(s) the sentence states as the figure" % bu if bu else "",
+              "; %d line(s) on what a slice prints (a total, year to date, one exhibit, several amounts)" % ex
+              if ex else "")]
     for c in cs[:cap]:
         bits = ["%s: %s" % (st, ", ".join(LABEL[x] for x in rs)) for st, rs in _named(c).items()]
         bits += ["%s %s «%s» not in its slice" % (u["id"], u["attribute"], u["value"]) for u in c["unsaid"]]
         bits += ["%s ≥: its part of the sentence states the figure, not «at least»" % i
                  for i in (c.get("bound") or {}).get("unsaid") or ()]
+        bits += _extras(c)
         out.append("   %s:%d  %s own | %s benchmark - %s" % (c["file"], c["line"], _side_id(c, "own"),
                                                           _side_id(c, "benchmark"), "; ".join(bits) or "nothing named"))
     if len(cs) > cap:
@@ -703,7 +856,7 @@ def console_lines(sres, cap=10):
     one = sum(1 for c in cs if c["markers"] < 2)
     if one:
         out.append("   🟡 %d comparison(s) cite both sides in ONE marker: %s" % (one, ONE_MARKER))
-    return out
+    return out + _alone_lines(sres, "   ")
 
 
 # K271c: one marker [F-1, F-2] holds the sentence to the UNION of the two slices, so a swapped pair (the benchmark's
@@ -741,6 +894,8 @@ def detail_lines(c, md=False):
                    "amount" % ("- " if md else "   ", i))
     if c["markers"] < 2:
         out.append("%s🟡 one marker cites both sides: %s" % ("- " if md else "   ", ONE_MARKER))
+    for x in _extras(c):                                 # K439u: D7, D12, D11, D18 - what a slice prints, never a sum
+        out.append("%s🟡 %s" % ("- " if md else "   ", x))
     for k, w in c["words"].items():
         lead = "- " if md else "   "
         for e in w["bank"]:
@@ -754,7 +909,8 @@ def detail_lines(c, md=False):
 
 def report_md(sres, cap=50):
     cs = (sres or {}).get("comparisons") or []
-    if not cs:
+    alone = _alone_lines(sres, "- ")
+    if not cs and not alone:
         return []
     md = ["## Salary comparisons", "",
           "Each sentence below cites a fact banked as an OWN pay (`krokai facts add --side own`) and one banked as a "
@@ -771,18 +927,23 @@ def report_md(sres, cap=50):
         md += detail_lines(c, md=True) + [""]
     if len(cs) > cap:
         md.append("… and %d more (`result.json` `salary_comparisons`)" % (len(cs) - cap))
+    if alone:                                           # K439u (D6)
+        md += ["### Own pay that no comparison holds", ""] + alone + [""]
     return md + [""]
 
 
 def section_lines(sres, nrefs):
     """`petition status <salary criterion>`: the comparisons in the sections that argue it (`compare` on their text)."""
     cs = (sres or {}).get("comparisons") or []
+    alone = _alone_lines(sres, "   ", "no sentence of its section(s)")
     if not cs:
         return ["   salary comparisons: none - no sentence of its section(s) cites a banked own pay and a banked "
-                "benchmark (%d fact reference(s); `krokai facts add --side own|benchmark` declares a side)" % nrefs]
-    out = ["   salary comparisons in its section(s): %d - side by side, never a verdict:" % len(cs)]
+                "benchmark (%d fact reference(s); `krokai facts add --side own|benchmark` declares a side)" % nrefs
+                ] + alone
+    out = ["   salary comparisons in its section(s): %d in %d sentence(s) - side by side, never a verdict:"
+           % (len(cs), _sentences(cs))]
     for c in cs:
         out.append("   %s:%d  %s own | %s benchmark" % (c["file"], c["line"], _side_id(c, "own"),
                                                       _side_id(c, "benchmark")))
         out += ["   " + ln for ln in detail_lines(c)]
-    return out
+    return out + alone

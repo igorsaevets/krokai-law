@@ -117,6 +117,23 @@ def empty_lines(corpus, cfg):
     return out
 
 
+def _salary_guide(cfg):
+    """K439u (K439t2 D9 b): the salary criterion's guide of the petition workspace's category (`salary.guide_of`) - an
+    O-1 or an EB-2 matter was sent to F.2 and to EB-1A's AAO decisions. None with no workspace: the salary lines then
+    name F.2 and say which guide the other categories read."""
+    try:
+        from . import workspace as W
+        from .petitions import load as load_category
+        ws = W.workspace_dir(cfg)
+        if not (ws and os.path.isfile(os.path.join(ws, W.MANIFEST))):
+            return None
+        m, _probs = W.load_manifest(cfg, ws)
+        cat = (m or {}).get("category")
+        return sal_mod.guide_of(load_category(cat)) if cat else None
+    except Exception:                                                  # noqa: BLE001 - the guide line only; its pin
+        return None                                                    # asserts an O-1 workspace's M.4 line
+
+
 def empty_tail(cfg):
     """K398: what `check` prints after the EMPTY block - its first line promised «the decision and what to do stand at
     the END of this output», and the run stopped with neither. 🔴 f52 section 3.1 (the K397 sandbox): a petition matter
@@ -365,7 +382,7 @@ ADVISORY_TABLE = (
              lambda x, res: ev_mod.console_lines(x), lambda x, res: ev_mod.report_md(x), _as_json),
     Advisory("salary_comparisons", "SALARY COMPARISONS",                                                    # K271b
              lambda i: sal_mod.compare(i.facts, facts_mod.read_bank(i.cfg.abs(i.cfg["fact_bank"])),
-                                       sal_mod.quote_bank(i.cfg.abs(i.cfg["bank"]))),
+                                       sal_mod.quote_bank(i.cfg.abs(i.cfg["bank"])), _salary_guide(i.cfg)),
              lambda x, res: sal_mod.console_lines(x), lambda x, res: sal_mod.report_md(x), _as_json,
              console_at="salary", report_at="salary"),
     Advisory("subsections", "SUBSECTION",                                                                   # K198b

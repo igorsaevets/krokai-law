@@ -21692,16 +21692,19 @@ def suite_k271b_salary_comparisons(tmp):
     chk("k271b: the same values print no difference line (console «nothing named», no flag in REPORT.md's table)",
         lambda: (set(st(c2).values()) <= {"same", "shown"} and "F-003 own | F-004 benchmark - nothing named" in log1
                  and "**differ**" not in rep.split("F-003 (own)")[1].split("###")[0], (st(c2), log1[-900:])))
+    # K439u (K439t2 D9 a): «place» got its pair from the F.2 / M.4 sentence on «geographical or position-appropriate
+    # compensation surveys»; a kind with none names krokai's data, never «the Policy Manual lists no ...»
     chk("k271b: the bank's words are printed when banked (level), else a ready `bank add` (occupation, unit, "
-        "currency, source) or the AAO pointer (period, place)",
+        "currency, source, place) or krokai's own data and the AAO pointer (period)",
         lambda: ("statistic - from your bank: §P-1 (for us) 6 USCIS-PM F.2: «Fixture words about the level" in rep
                  and all('--claim "salary comparison - %s" --from "%s"' % (k, S._PM[k][0]) in rep
-                         for k in ("occupation", "unit", "currency", "source"))
-                 and "the Policy Manual lists no period consideration" in rep
+                         for k in ("occupation", "unit", "currency", "source", "place"))
+                 and "krokai holds no search words for a period sentence in 6 USCIS-PM F.2" in rep
+                 and "lists no" not in rep[rep.find("## Salary"):]
                  and "krokai aao find eb1a high-salary" in rep, rep[rep.find("## Salary"):][:1500]))
     chk("k271b: REPORT.md carries «Salary comparisons» with the sides side by side; the console names the section",
         lambda: ("## Salary comparisons" in rep and "| | F-001 own | F-002 benchmark | |" in rep
-                 and "SALARY COMPARISONS: 4 sentence(s)" in log1
+                 and "SALARY COMPARISONS: 4 comparison(s) in 4 sentence(s)" in log1
                  and "| period | 2031 (prospective) | 2029 | **differ** |" in rep and "> " + s1 in rep
                  and (res.get("salary_comparisons") or {}).get("sided") == 6, log1[-600:]))
     chk("k271c: one marker for both sides: the console and REPORT.md say a swapped pair reads green there",
@@ -21815,12 +21818,15 @@ def suite_k271b_salary_comparisons(tmp):
         sa, sb, sc = st_(a), st_(b), st_(c)
         return (sa["occupation"] == "same" and sa["period"] == "overlap" and sa["statistic"] == "named"
                 and sa["source"] == "named" and "user-reported" in a[7][4] and a[2][1] == "base, bonus"
-                and sa["pay"] == "same" and sb["occupation"] == "same" and sb["period"] == "differ"
+                and sa["pay"] == "same" and sb["occupation"] == "not stated"
+                and b[0][4].startswith("the titles are the same words and the SOC code is not declared on both sides")
+                and sb["period"] == "differ"
                 and sc["occupation"] == "not stated" and "one side" in c[0][4] and sc["period"] == "not stated",
                 (a, b, c))
-    chk("k271c: an O*NET suffix keeps the SOC code, one title on both sides is the same, an undeclared side is not "
-        "stated, overlapping years read «overlap» (K382c: «same» before), a median and user-reported figures are "
-        "named", row_rules)
+    # K439u (K439t2 D9 c): one title on both sides with no code read «same» - titles are never judged by their words
+    chk("k271c: an O*NET suffix keeps the SOC code, one title on both sides with no code is «not stated» (K439u: «same» "
+        "before), an undeclared side is not stated, overlapping years read «overlap» (K382c: «same» before), a median "
+        "and user-reported figures are named", row_rules)
 
     def kinds():
         bank = {"F-1": {"side": "own", "place": "Bergen", "currency": "NOK", "slice": "x"},
@@ -21837,10 +21843,11 @@ def suite_k271b_salary_comparisons(tmp):
         cs = r["comparisons"]
         w1, w2 = cs[0]["words"], cs[1]["words"]
         return (len(cs) == 4 and r["sided"] == 5 and "currency" in w1 and "place" not in w1
-                and S._PM["currency"][0] in w1["currency"]["how"] and "lists no place consideration" in w2["place"]["how"]
+                and S._PM["currency"][0] in w1["currency"]["how"] and S._PM["place"][0] in w2["place"]["how"]
                 and [(c["own"], c["benchmark"]) for c in cs[2:]] == [("F-3", "F-4"), ("F-5", "F-4")], cs)
-    chk("k271c: places abroad in one currency get the Policy Manual's sentence on pay abroad, a US place the AAO "
-        "pointer; every own side of a sentence is set against every benchmark; a side of another name is none", kinds)
+    chk("k271c: places abroad in one currency get the Policy Manual's sentence on pay abroad, a US place its sentence "
+        "on geographical surveys (K439u: the AAO pointer before); every own side of a sentence is set against every "
+        "benchmark; a side of another name is none", kinds)
 
     def caps():
         c0 = {"file": "l.md", "line": 1, "own": "F-1", "benchmark": "F-2", "sentence": "s", "markers": 2, "unsaid": [],
@@ -29466,7 +29473,8 @@ def suite_k185_operator_edge(tmp):
 # K359 (2026-12-14): EOIR's list as data (`eoir_index`: the index, the names, a decision's own number) moved out of
 # `eoir` into the primitives - `citations` binds a decision's file by the «Interim Decision #N» it prints through it.
 IMPORT_LAYERS = (
-    ("primitives", ("__init__", "_datadir", "agent_rules", "cardfields", "citations", "config", "display", "eoir_index",
+    ("primitives", ("__init__", "_datadir", "aao_folders", "agent_rules", "cardfields", "citations", "config", "display",
+                    "eoir_index",
                     "held", "layout",
                     "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar", "uploads",
@@ -42603,7 +42611,8 @@ def suite_k382d_foreign_notation(tmp):
         none, diff, one = rw({}, {}), rw({"basis": "gross"}, {"basis": "net"}), rw({"basis": "ctc"}, {})
         words = S.words("basis", [])
         return (all(on) and not any(off) and roles == ([], ["basis"]) and none == [] and diff[0][3] == "differ"
-                and one[0][3] == "not stated" and "the Policy Manual lists no basis consideration" in words[1],
+                and one[0][3] == "not stated"       # K439u (D9 a): krokai's own data, never «the Policy Manual lists no»
+                and "krokai holds no search words for a basis sentence in 6 USCIS-PM F.2" in words[1],
                 (on, off, roles, diff, one))
     chk("k382d: --basis gross|net|ctc is held to the row, the column header or the note by its words («net of all "
         "taxes», «take-home», «Total CTC»; «Internet» is no net); a «basis» row only when a side declares one - gross "
@@ -47884,6 +47893,217 @@ def suite_k390_questionnaire(tmp):
     chk("k390 words: no eligibility word in the questionnaire or in what krokai prints about it", _words)
 
 
+def suite_k439u_salary_layer(tmp):
+    """K439u (2026-12-25, design K439t2 D6-D12, D18): the salary comparison saw only pairs and misled in five measured
+    places. An own figure no sentence sets beside a benchmark is listed (D6); a «total» slice declared as parts (D7), a
+    slice's «year to date» (D12), one exhibit for both sides and a benchmark of one payer's own figures (D11), several
+    amounts in an own slice (D18) are named; the place row says names only are compared (D10); each category reads its
+    own guide (D9 b), no line claims a guide lacks a consideration (D9 a), equal titles with no code are not «same»
+    (D9 c), «C$» is not USD (D9 d), the console counts comparisons and sentences apart (D9 e). Invented figures only."""
+    import json
+    import shutil
+    import subprocess as _sp
+    from krokai import petitions as P
+    from krokai import salary as S
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k439u", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def cur():
+        usd = lambda s: S.said("currency", "USD", s)                                  # noqa: E731
+        return ((usd("$150,000"), usd("US$ 150,000"), usd("150,000 US dollars"), usd("C$ 150,000"),
+                 usd("A$120,000"), usd("150,000 Canadian dollars"), S.said("currency", "CAD", "C$ 150,000"))
+                == (True, True, True, False, False, False, True))
+    chk("k439u D9 d: «$» holds USD only with no letter right before it, or as «US$» - «C$», «A$» and «Canadian "
+        "dollars» are not US dollars", cur)
+
+    g = {c: S.guide_of(P.load(c)) for c in ("eb1a", "o1a", "o1b-arts", "o1b-mptv", "eb2-niw")}
+
+    def guides():
+        want = {"eb1a": ("6 USCIS-PM F.2", "high-salary", True), "o1a": ("2 USCIS-PM M.4", "high-salary", False),
+                "o1b-arts": ("2 USCIS-PM M.4", "high-salary", False),
+                "o1b-mptv": ("2 USCIS-PM M.4", "high-salary", False), "eb2-niw": ("6 USCIS-PM F.5", "salary", True)}
+        return {c: (v["address"], v["criterion"], v["aao"]) for c, v in g.items()} == want, g
+    chk("k439u D9 b: each salary criterion names its category's guide (EB-1A F.2, O-1 M.4, EB-2 F.5) and the AAO index "
+        "is offered only where it holds the category", guides)
+
+    def words_by_guide():
+        o_place, o_pay = S.words("place", [], g["o1a"])[1], S.words("pay", [], g["o1a"])[1]
+        n_place, e_per = S.words("place", [], g["eb2-niw"])[1], S.words("period", [], g["eb1a"])[1]
+        bare = S.words("occupation", [])[1]
+        return (o_place.startswith('krokai bank add --side pro --address "2 USCIS-PM M.4" --claim "salary comparison - '
+                                   'place" --from "%s"' % S._PM["place"][0])
+                and o_pay.startswith("krokai holds no search words for a pay-parts sentence in 2 USCIS-PM M.4 - bank "
+                                     "the sentence you rely on") and "aao find" not in o_place + o_pay
+                and n_place.startswith("krokai holds no search words for a place sentence in 6 USCIS-PM F.5; the AAO's "
+                                       "words on it: `krokai aao find eb2-niw salary`")
+                and "`krokai aao find eb1a high-salary` lists" in e_per
+                and bare.endswith("EB-1A's guide: no petition workspace names this matter's category (an O-1 matter "
+                                  "reads 2 USCIS-PM M.4, an EB-2 matter 6 USCIS-PM F.5)")
+                and "lists no" not in o_place + o_pay + n_place + e_per + bare,
+                (o_place, o_pay, n_place, e_per, bare))
+    chk("k439u D9 a: a kind the guide prints gets its dry run with that guide's address; a kind it does not names "
+        "krokai's data («krokai holds no search words ...»), never «the Policy Manual lists no ...»", words_by_guide)
+
+    def data_rule():
+        from krokai.citations import load_packs
+        pk = load_packs(["us-federal", "us-immigration"])
+        c1, c2 = P.load("o1a"), P.load("o1a")
+        for c in c1["criteria"]:
+            if c.get("compares"):
+                c.pop("guide", None)
+        for c in c2["criteria"]:
+            if c.get("compares"):
+                c["guide"] = "6 USCIS-PM F.5"
+        p1, p2 = P.problems(c1), P.problems(c2, pk)
+        return ("high-salary: compares - with guide, the address of the Policy Manual chapter its lines read" in p1
+                and "high-salary guide '6 USCIS-PM F.5': its source is not in fetch" in p2
+                and not P.problems(P.load("o1a"), pk), (p1, p2))
+    chk("k439u D9 b: a compares criterion with no guide, or a guide its category does not fetch, is a data problem",
+        data_rule)
+
+    def place_source():
+        side = lambda **kw: S.side_of(dict({"side": "own", "slice": "x"}, **kw))      # noqa: E731
+        rs = {r[0]: r for r in S.rows(side(place="Nevada"), side(side="benchmark", place="national",
+                                                                    **{"source kind": "employer"}))}
+        same = {r[0]: r for r in S.rows(side(place="Utah"), side(side="benchmark", place="utah",
+                                                                  **{"source kind": "government"}))}
+        return (rs["place"][3:] == ("differ", "the names differ - whether one area lies inside the other is not checked")
+                and rs["source"][3:] == ("named", "one payer's own figures (an employer's data, a contract, a pay "
+                                                  "record)")
+                and same["place"][3:] == ("same", "") and same["source"][3:] == ("shown", ""), (rs, same))
+    chk("k439u D10 / D11: the place row's «differ» says only the names are compared; a benchmark of source kind "
+        "employer, contract or pay-record is named", place_source)
+
+    def amount_rule():
+        a = lambda s: [x for x, _v in S.amounts(s)]                                   # noqa: E731
+        return ((a("1 Wages, tips, other compensation 338,500.00 5 Medicare wages 342,000.00"),
+                 a("Shares: 400,000 shares at an exercise price of $0.10 per share"), a("base salary of $500,111"),
+                 a("Total income: RUB 4,800,000"), a("CTC 12,00,000 INR"), a("in 2030 was SOC 99-9911"))
+                == (["338,500.00", "342,000.00"], ["0.10"], ["500,111"], ["4,800,000"], ["12,00,000"], [])
+                and S.amounts("CTC 12,00,000 INR")[0][1] == 1200000.0, [S.amounts(x) for x in ("$500,111",)])
+    chk("k439u D18: an amount is a grouped figure beside a currency mark, or with cents - a share count, a year, a SOC "
+        "code are none; «$50» is never read inside «$500,111»", amount_rule)
+
+    bank = {
+        "F-1": {"side": "own", "pay": "base", "exhibit": "A-1",
+                "slice": "Total compensation (salary, bonus, RSU vest): $342,000 per year"},
+        "F-2": {"side": "benchmark", "pay": "base", "exhibit": "A-2", "source kind": "government",
+                "slice": "Fabrication Leads: the annual 90th percentile base wage was $262,000"},
+        "F-3": {"side": "own", "pay": "base", "exhibit": "A-3", "slice": "Year to date: Regular salary $60,000.00"},
+        "F-4": {"side": "own", "pay": "total", "exhibit": "A-4",
+                "slice": "1 Wages, tips, other compensation 338,500.00 5 Medicare wages and tips 342,000.00"},
+        "F-5": {"side": "benchmark", "pay": "total", "exhibit": "A-4", "source kind": "employer",
+                "slice": "The company's 2024 survey for principal engineers: total pay $300,000"},
+        "F-6": {"side": "own", "pay": "stock", "exhibit": "A-6",
+                "slice": "Shares: 400,000 shares at an exercise price of $0.10 per share"},
+        "F-7": {"side": "own", "pay": "base", "exhibit": "A-7", "slice": "a base salary of $90,000"}}
+    ref = lambda ids, s, n: {"tier": "A", "file": "l.md", "line": n, "sentence": s, "ids": ids}  # noqa: E731
+    refs = [ref(["F-1", "F-2"], "In 2024 her pay was $342,000 [F-1], above $262,000 [F-2].", 1),
+            ref(["F-3", "F-2"], "She earned $60,000.00 [F-3] against $262,000 [F-2].", 3),
+            ref(["F-4", "F-5"], "Box 1 shows $338,500 [F-4] against $300,000 [F-5].", 5),
+            ref(["F-4", "F-2"], "Her pay of $340,000 [F-4] tops $262,000 [F-2].", 7),
+            ref(["F-1", "F-3", "F-2"], "Both $342,000 [F-1] and $60,000.00 [F-3] stand beside $262,000 [F-2].", 9),
+            ref(["F-6"], "The grant of 400,000 shares [F-6] adds to her pay.", 11)]
+    r = S.compare({"refs": refs}, bank, [], g["eb1a"])
+    by = {(c["own"], c["benchmark"], c["line"]): c for c in r["comparisons"]}
+    con = S.console_lines(r)
+    rep = "\n".join(S.report_md(r))
+    sec = "\n".join(S.section_lines(r, len(refs)))
+
+    def extras():
+        return (by[("F-1", "F-2", 1)]["total"] == [{"id": "F-1", "pay": "base"}]
+                and "F-1 pay: its slice says «total» - the side declares base" in con[1]
+                and by[("F-4", "F-5", 5)]["total"] == [] and by[("F-3", "F-2", 3)]["ytd"] == ["F-3"]
+                and "F-3: its slice says «year to date»" in con[2]
+                and by[("F-4", "F-5", 5)]["same_exhibit"] == "A-4" and "both sides are sliced from A-4" in con[3]
+                and by[("F-1", "F-2", 1)]["same_exhibit"] is None
+                and "F-4's slice prints 2 amounts (338,500.00; 342,000.00) - the sentence states 338,500.00" in con[3]
+                and "F-4's slice prints 2 amounts (338,500.00; 342,000.00) - the sentence states none of them" in con[4]
+                and "amounts" not in by[("F-1", "F-2", 1)] and "🟡 F-1 pay: its slice says «total»" in rep,
+                con)
+    chk("k439u D7 / D12 / D11 / D18: a total declared as parts, year to date, one exhibit for both sides and several "
+        "amounts in an own slice are named in the console and REPORT.md - never a sum", extras)
+
+    def counts():
+        return (con[0].startswith("🟡 SALARY COMPARISONS: 6 comparison(s) in 5 sentence(s) cite a banked own pay")
+                and "salary comparisons in its section(s): 6 in 5 sentence(s)" in sec, (con[0], sec[:200]))
+    chk("k439u D9 e: the console counts comparisons and sentences apart (a sentence with two own sides is one)", counts)
+
+    def alone():
+        line = "🟡 F-6 (own) is cited at l.md:11 with no benchmark beside it - no sentence sets it beside a banked benchmark"
+        r0 = S.compare({"refs": [refs[-1]]}, {k: bank[k] for k in ("F-6", "F-7", "F-2")}, [], g["eb1a"])
+        c0 = S.console_lines(r0)
+        return (r["alone"] == [{"id": "F-6", "at": [{"tier": "A", "file": "l.md", "line": 11}]}]
+                and r["uncited"] == ["F-7"] and "   " + line in con
+                and "   ⚪ own pay banked and cited in no sentence: F-7" in con
+                and "### Own pay that no comparison holds" in rep and "- " + line in rep
+                and "   ⚪ own pay banked and cited in no sentence of its section(s): F-7" in sec
+                and c0[0].startswith("🟡 SALARY COMPARISONS: 0 comparison(s) in 0 sentence(s)")
+                and "   " + line in c0 and S.console_lines({"comparisons": [], "sided": 0}) == [],
+                (r["alone"], r["uncited"], con[-3:], c0))
+    chk("k439u D6: an own pay no comparison holds is listed - cited with no benchmark beside it (at its file:line) or "
+        "banked and cited nowhere - in the console, REPORT.md and `petition status`, with no comparison too", alone)
+
+    # --- the whole path: an O-1 petition workspace's `check` and `petition status` name M.4 (E-1567: the broad except
+    # around `run._salary_guide` is pinned by its success line)
+    touch(os.path.join("law", "8CFR-214.md"), "# 8 CFR 214.2 (fixture)\n\n(o) Aliens of extraordinary ability.\n")
+    touch(os.path.join("exhibits", "C-1 Offer letter.md"), "Offer of employment. Your annual base salary will be "
+          "$412,345 for 2031 in Utah, paid in USD.\n")
+    touch(os.path.join("exhibits", "C-2 Wage survey.md"), "Fabrication Leads, Nevada, 2031: the annual 90th "
+          "percentile base wage was $401,999 in USD.\n")
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    kro("facts", "add", "--exhibit", "C-1", "--from", "Your annual", "--to", "in USD.", "--id", "F-001", "--apply",
+        "--side", "own", "--unit", "year", "--pay", "base", "--place", "Utah", "--currency", "USD")
+    kro("facts", "add", "--exhibit", "C-2", "--from", "Fabrication Leads", "--to", "in USD.", "--id", "F-002",
+        "--apply", "--side", "benchmark", "--unit", "year", "--pay", "base", "--place", "Nevada", "--currency", "USD",
+        "--statistic", "percentile-90", "--source-kind", "government")
+    kro("petition", "init", "o1a")
+    rcc, logc = kro("petition", "choose", "high-salary", "--evidence", "F-001", "F-002")
+    secf = os.path.join(root, "case", "petition", "sections")
+    hs = [f for f in (os.listdir(secf) if os.path.isdir(secf) else ()) if "high-salary" in f]
+    if hs:
+        with io.open(os.path.join(secf, hs[0]), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\nThe offered salary of $412,345 [F-001] exceeds the 90th percentile of $401,999 [F-002].\n")
+    rcs, logs_ = kro("petition", "status", "high-salary")
+    out = os.path.join(tmp, "k439u", "out")
+    rc1, log1 = kro("check", "--out", out)
+    rep1 = io.open(os.path.join(out, "REPORT.md"), encoding="utf-8").read() \
+        if os.path.isfile(os.path.join(out, "REPORT.md")) else ""
+    m4 = '--address "2 USCIS-PM M.4" --claim "salary comparison - place"'
+
+    def o1_path():
+        return (rcc == 0 and bool(hs) and m4 in logs_ and m4 in rep1 and "6 USCIS-PM F.2" not in rep1
+                and "SALARY COMPARISONS: 1 comparison(s) in 1 sentence(s)" in log1,
+                (rcc, logc[-300:], logs_[-700:], log1[-500:], rep1[rep1.find("## Salary"):][:900]))
+    chk("k439u D9 b: an O-1 petition workspace's `petition status` and `check` offer M.4's place sentence, never F.2's",
+        o1_path)
+    shutil.rmtree(os.path.join(tmp, "k439u"), ignore_errors=True)
+
+
 def _suite_names():
     """K402: the suites main() runs, in its order - read from main()'s own code with `ast`, never a second copy of the
     list, so a suite added to main() is here the same minute (and the self-test pins that every suite defined in this
@@ -48113,6 +48333,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439o2_exhibitions(tmp)
         suite_k439r_leading_role(tmp)
         suite_k439r2_leading_role(tmp)
+        suite_k439u_salary_layer(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

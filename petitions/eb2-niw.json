@@ -230,7 +230,8 @@
    "id": "salary",
    "label": "Salary showing ability",
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(D)",
-   "compares": "salary"
+   "compares": "salary",
+   "guide": "6 USCIS-PM F.5"
   },
   {
    "id": "membership",

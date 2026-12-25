@@ -1160,7 +1160,8 @@ def _one(cfg, sp, row, packs, printer):
         texts = [(W._rel(sp.section(n)["path"], cfg.root), (sp.section(n)["data"] or b"").decode("utf-8", "replace"))
                  for n in where]
         fres = check_docs(cfg, [("A", rel, body, 0) for rel, body in texts], packs)
-        sres = salary.compare(fres, read_bank(cfg.abs(cfg["fact_bank"])), _bank(cfg))
+        sres = salary.compare(fres, read_bank(cfg.abs(cfg["fact_bank"])), _bank(cfg),
+                              salary.guide_of(sp.cat))                      # K439u: the category's own guide
         for ln in salary.section_lines(sres, len(fres.get("refs") or [])):
             printer(ln)
     rows_by_path = {}

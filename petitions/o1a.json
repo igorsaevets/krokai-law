@@ -2052,7 +2052,8 @@
    "id": "high-salary",
    "label": "High salary",
    "address": "8 C.F.R. § 214.2(o)(3)(iii)(B)(8)",
-   "compares": "salary"
+   "compares": "salary",
+   "guide": "2 USCIS-PM M.4"
   }
  ],
  "comparable": [

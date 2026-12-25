@@ -225,6 +225,10 @@ def problems(cat, packs=None):
     for c in crit + [dict(one, id="one-time")]:                        # K439c5: a criterion's own protocol (K439c6:
         if isinstance(c, dict) and "protocol" in c:                    # the one-time route's too)
             out.extend("%s: protocol %s" % (c.get("id"), p) for p in _protocol_problems(c["protocol"]))
+    for c in crit:                     # K439u (K439t2 D9 b): a comparison's lines read their own category's guide
+        if isinstance(c, dict) and c.get("compares") and not (isinstance(c.get("guide"), str) and c["guide"].strip()):
+            out.append("%s: compares - with guide, the address of the Policy Manual chapter its lines read"
+                       % c.get("id"))
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
     if packs is not None and not out:
@@ -310,6 +314,10 @@ def _pack_problems(cat, packs):
     for s, k in src.items():
         if k not in used:
             out.append("fetch %r: no address of this category stands in it" % s)
+    for c in cat.get("criteria") or ():                                # K439u: a guide is a source the category fetches
+        g = c.get("guide") if isinstance(c, dict) else None
+        if g and _key(g, packs) not in src.values():
+            out.append("%s guide %r: its source is not in fetch" % (c.get("id"), g))
     return out
 
 

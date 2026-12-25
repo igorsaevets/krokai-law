@@ -1651,6 +1651,17 @@ ends with the pages it rests on and the day each was read, so a stale line names
 inside the first 2 000 characters an agent's tool shows. Data beside the category files - never in salary.py, never
 in a comparison view (`check`, `petition status`, `petition map`); help text, never a verdict or an exit code.
 
+**What a salary comparison's slices print, and each category's own guide (K439u).** `check` and `petition status`
+list an own pay no sentence sets beside a banked benchmark (cited alone, at its file and line, or banked and cited
+nowhere), and name a slice that says «total» on a side declared as parts, a slice that says «year to date», two sides
+sliced from one exhibit, a benchmark of one payer's own figures (source kind employer, contract or pay-record), and an
+own slice printing several amounts beside the one the sentence states; the place row says only the names are compared.
+Each salary criterion names its category's guide (`guide`: EB-1A 6 USCIS-PM F.2, O-1 2 USCIS-PM M.4, EB-2 6 USCIS-PM
+F.5) - the dry runs slice that guide's sentence (place included: «geographical or position-appropriate compensation
+surveys»), a kind it has no search words for says so, and `aao find` is offered where the AAO index holds the category.
+Equal titles with no code read «not stated», «C$» is no US dollar, the console counts comparisons and sentences apart.
+Never a verdict, never the exit code.
+
 **The exhibit id and the origin on the intake line (K403, K418).** `krokai evidence add <file> --exhibit A-1` records
 the exhibit id the petition cites the file by - on its intake line, or as an `exhibit` line for a file recorded
 already (`--exhibit none` takes it away). Every command that reads exhibit ids (`check`, `check-exhibits`, `facts add`,

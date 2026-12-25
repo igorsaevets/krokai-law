@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A and its twins' high salary, part 1: the salary comparison names what it did not see, and each category
+  reads its own guide.** An own pay that no sentence sets beside a banked benchmark is listed - cited alone (its file
+  and line) or banked and cited nowhere - in the console, REPORT.md «Salary comparisons» and `petition status`
+  (sample: a stock grant cited alone printed nothing). Named per comparison: a slice that says «total» on a side
+  declared as parts («Total compensation (salary, bonus, RSU vest)» held a declared base), a slice that says «year to
+  date», two sides sliced from one exhibit, an own slice printing several amounts beside the one the sentence states
+  (a W-2's Box 1 and Box 5); a benchmark of source kind employer, contract or pay-record reads «named»; the place
+  row's «differ» says only the names are compared. Each salary criterion carries `guide` (EB-1A 6 USCIS-PM F.2, O-1
+  2 USCIS-PM M.4, EB-2 6 USCIS-PM F.5; `petitions.problems` asks for it and, with the packs, that its category fetches
+  it): the dry runs slice that guide's sentence, place's from the sentence on «geographical or position-appropriate
+  compensation surveys» (F.2 and M.4); `aao find` only where the AAO index holds the category. Fixed: no line says a
+  guide «lists no ... consideration» (krokai holds no search words for it, and says so); equal titles with no code
+  read «not stated», not «same»; «C$», «A$» and «Canadian dollars» no longer hold USD; the console reads «N
+  comparison(s) in M sentence(s)» (it counted pairs as sentences). Never a verdict, never the exit code.
 - **EB-1A leading or critical role and O-1A critical role, part 2: one role banked twice, the role's unit, the name
   printed, each criterion's own research protocol.** Two roles whose organization names fold to one (case,
   punctuation and a company suffix - Inc., LLC, Ltd., GmbH, Corp., ООО - aside) and whose dates overlap are one 🟡 lead
