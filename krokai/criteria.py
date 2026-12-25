@@ -1018,11 +1018,14 @@ def _slot_seen(cfg, cat, crit_id, bank):
     sl = S.slots_of(cat, crit_id)
     anc = S.anchor_of(sl) if sl else None
     chk = set((anc or {}).get("checks") or ())
-    if not anc or not chk & {"byline", "same-text", "listed"}:
+    comp = [s["id"] for s in sl if s["kind"] == "companion" and "same-measure" in s["checks"]]    # K439x2b (E7)
+    if not anc or not (chk & {"byline", "same-text", "listed"} or comp):
         return None
     from . import letter_register as LR
     mine = [(f, e) for f, e in sorted((bank or {}).items()) if (crit_id, anc["id"]) in S.placements(e, cat)]
     seen = {"end": LR.LEAD_END}
+    if comp:
+        seen["money_differs"] = _money_differs(cat, crit_id, bank, comp)
     if "byline" in chk:
         from .facts_import import beneficiary_names
         seen["bene"], seen["bylines"] = beneficiary_names(cfg), {}
@@ -1053,6 +1056,37 @@ def _slot_seen(cfg, cat, crit_id, bank):
         except Exception as exc:                                       # noqa: BLE001 - a view's lead, named in its line
             seen["texts"] = {"pairs": [], "read": 0, "not_read": [], "error": type(exc).__name__}
     return seen
+
+
+def _money_differs(cat, crit_id, bank, comp):
+    """K439x2b (K439w D11, K439x2 E7): {(comparison fact, record fact): (the record's amounts, the comparison's
+    amounts)} for each fact of the companions `comp` and each record its «For» names, where both slices print amounts
+    and no pair of them is one currency (`facts.same_currency`, either way: a «$» printed alone is its country's
+    dollar, K439x) - as printed, never converted. Read here because the slot layer cannot read a slice's currency
+    (facts imports slots); a currency typed by a person would read «not in its slice» beside a slice printing «$»."""
+    from . import facts as F
+    from . import slots as S
+
+    def amounts(e):
+        out = []
+        for _v, ms in sorted(F.SliceIndex([(e or {}).get("slice") or ""]).marks.items()):
+            for mk, raw in sorted(ms.items()):
+                if mk != F.BARE and raw not in [w for _m, w in out]:
+                    out.append((mk, raw))
+        return out
+    got = {}
+    for f, e in sorted((bank or {}).items()):
+        if not any(c == crit_id and s in comp for c, s in S.placements(e, cat)):
+            continue
+        ca = amounts(e)
+        for x in re.split(r"[,;\s]+", e.get("for") or ""):
+            if not re.match(r"^[Ff]-\d{1,4}$", x):
+                continue
+            rid = "F-%03d" % int(x[2:])
+            ra = amounts((bank or {}).get(rid))
+            if ca and ra and not any(F.same_currency(a, b) or F.same_currency(b, a) for a, _w in ra for b, _w2 in ca):
+                got[(f, rid)] = ([w for _m, w in ra], [w for _m, w in ca])
+    return got
 
 
 def _listed_how(bene, author):

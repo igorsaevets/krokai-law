@@ -140,7 +140,9 @@ TOP = (
                              "(K379c: a reading list, never a verdict or the exit code); «translation», only on a row "
                              "with an id sliced from a recorded translation: {id: {original, certificate, "
                              "certificate_pages, certificate_state (ok / changed / missing / \"\" for none recorded), "
-                             "scope, method, words}} (K378g)"),
+                             "scope, method, words}} (K378g); «wider», only on a row whose part says «worldwide», "
+                             "«global», «international» or «around the world» beside a record banked for a territory "
+                             "that holds none of those words: its reading lines (K439x2b)"),
     ("seconds", "number", True, "how long the check took"),
 )
 

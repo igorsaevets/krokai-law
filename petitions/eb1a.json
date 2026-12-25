@@ -2533,7 +2533,181 @@
   {
    "id": "commercial-success",
    "label": "Commercial success",
-   "address": "8 C.F.R. § 204.5(h)(3)(x)"
+   "address": "8 C.F.R. § 204.5(h)(3)(x)",
+   "slots": [
+    {
+     "id": "record",
+     "kind": "anchor",
+     "label": "The record of a work's figure",
+     "attrs": [
+      {
+       "id": "work",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "success-kinds"
+      },
+      {
+       "id": "measure",
+       "type": "vocab",
+       "vocab": "success-measures",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "territory",
+       "type": "text"
+      },
+      {
+       "id": "figure-for",
+       "type": "vocab",
+       "vocab": "figure-whose",
+       "need": true
+      },
+      {
+       "id": "source",
+       "type": "vocab",
+       "vocab": "figure-sources",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "one-measure",
+      "same-work"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "a record of one figure of a work as it prints it - the work's title, what the figure counts (box office receipts, tickets, copies or units sold, streams, a chart place, a certification), the period and the place it covers, whose figure it is and who reported it, each passage sliced on its own",
+     "proof": [
+      "success-figures",
+      "success-certifier-rules",
+      "success-translation"
+     ],
+     "decides": [
+      [
+       "what each record shows of the work's sales or receipts, and for which period and place",
+       "the attorney"
+      ],
+      [
+       "how the work's figures reflect the person's own commercial success in the performing arts",
+       "the attorney"
+      ]
+     ],
+     "question": "For each film, recording, show, concert, tour or broadcast whose sales or box office you want considered: its title, each figure you know (box office, tickets, copies sold, streams, a chart place, a certification), the period and the country or region each figure covers, who reported it and when.",
+     "since": 20
+    },
+    {
+     "id": "part",
+     "kind": "companion",
+     "label": "The record of the person's part in the work",
+     "per": "work",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "part-records",
+       "need": true
+      },
+      {
+       "id": "role",
+       "type": "text"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the client lists them; the agent obtains each record",
+     "fact": "a record of the person's own part in the work as it prints it - a credit list, a billing page, a contract, a program, or a royalty or settlement statement naming the person - and the role or billing it gives, each passage sliced on its own",
+     "proof": [
+      "success-part",
+      "success-translation"
+     ],
+     "decides": [
+      [
+       "what the person's part in the work was, beside the work's figures",
+       "the attorney"
+      ]
+     ],
+     "question": "For {work}: which document shows your part in it (a credit list, a billing page, a contract, a program, a royalty or settlement statement naming you), and were you the only performer, one of a named group, or one of a cast or crew?"
+    },
+    {
+     "id": "comparator",
+     "kind": "companion",
+     "label": "A record setting the figure beside others'",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "against",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "measure",
+       "type": "vocab",
+       "vocab": "success-measures"
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "territory",
+       "type": "text"
+      },
+      {
+       "id": "source",
+       "type": "vocab",
+       "vocab": "figure-sources"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "compared",
+      "same-measure"
+     ],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the agent finds and obtains each record; the client names any they know",
+     "fact": "a record that sets the work's figure beside other works' figures - a chart, a ranking, a market report - as it prints them: what it compares against, what it counts, its date, the period and the place it covers and who published it, each passage sliced on its own",
+     "proof": [
+      "success-comparison",
+      "success-translation"
+     ],
+     "decides": [
+      [
+       "how the work's figures read beside the others the record sets them against",
+       "the attorney"
+      ]
+     ],
+     "question": "For {work}: does any chart, list, ranking or report set its figures beside other works' of the same kind, period and place? Who published it, and when?"
+    }
+   ]
   }
  ],
  "comparable": [

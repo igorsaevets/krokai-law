@@ -134,6 +134,18 @@ def _salary_guide(cfg):
         return None                                                    # asserts an O-1 workspace's M.4 line
 
 
+def _territory_slots():
+    """K439x2b (K439x2 E13): the «criterion/slot» names whose slot data declares a text attribute «territory», read from
+    every shipped category (`slots.territory_slots`: the data decides, never a criterion id) - the fact pass sets them
+    beside a sentence part's «worldwide». An empty set when the data cannot be read: the line is then silent."""
+    try:
+        from . import slots as S
+        from .petitions import available, load as load_category
+        return S.territory_slots([load_category(c) for c in available()])
+    except Exception:                                                  # noqa: BLE001 - the territory line only; its pin
+        return set()                                                   # asserts the line through `check`
+
+
 def empty_tail(cfg):
     """K398: what `check` prints after the EMPTY block - its first line promised «the decision and what to do stand at
     the END of this output», and the run stopped with neither. 🔴 f52 section 3.1 (the K397 sandbox): a petition matter
@@ -739,7 +751,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     for r in (rows if nrl else ()):
         if r["verdict"] not in CLEAN:
             r["sources_not_read"] = len(nrl)
-    fres = facts_mod.check_docs(cfg, docs, packs)                 # K046: [F-nnn] sentences vs the fact bank
+    fres = facts_mod.check_docs(cfg, docs, packs, wide=_territory_slots())   # K046: [F-nnn] sentences vs the bank
     # 🔴 K402: every advisory of ADVISORY_TABLE, in its order - each never a verdict, never the exit code, and an
     # exception in one is its «could not run» line (K222d). What each does and cannot see: the module its row names -
     # K183 a NOT_FOUND attached to an exhibit asked of that exhibit's own file(s); K180b the dates, amounts and numbers

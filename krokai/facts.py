@@ -1224,9 +1224,40 @@ def _fmt(t, idx):
     return t["raw"] + currency_note(t, idx)
 
 
-def check_docs(cfg, docs, packs=None):
+# K439x2b (K439w D8, K439x2 E13): the words of a place wider than a record's territory. Code, never slot data
+# (`slots.STOP_WORDS` holds «international»: the data never characterizes). Measured on the K439w sample: a
+# «worldwide» sentence citing a domestic box office record read 🟢 with no line
+_WIDER_RX = re.compile(r"(?i)\b(?:world[\s-]?wide|globally|global|internationally|international|around\s+the\s+world)\b")
+
+
+def _wider(r, entries, wide):
+    """K439x2b (K439x2 E13): the lines of one reference whose part of the sentence says «worldwide», «global(ly)»,
+    «international(ly)» or «around the world» while a cited fact banked in a slot with a territory (`wide`: the
+    «criterion/slot» names, read by the caller from the category data) holds none of those words in its territory or
+    its slice - a reading line, never a verdict and never the exit code. [] when none."""
+    part = r.get("segment") or r["sentence"]
+    said = []
+    for m in _WIDER_RX.finditer(part):
+        if m.group(0).lower() not in said:
+            said.append(m.group(0).lower())
+    out = []
+    for i, e in entries if said else ():
+        if not {x.strip().lower() for x in (e.get("slot") or "").split(",") if "/" in x} & wide:
+            continue
+        terr = (e.get("territory") or "").strip()
+        if _WIDER_RX.search(terr) or any(_WIDER_RX.search(s) for s in slices_of(e)):
+            continue
+        out.append("%s: the part citing it says %s - the territory banked is %s and its slice prints none of those "
+                   "words; which place the figure covers is the attorney's reading" % (
+                       i, ", ".join("«%s»" % w for w in said), "«%s»" % terr if terr else "not stated"))
+    return out
+
+
+def check_docs(cfg, docs, packs=None, wide=None):
     """Every [F-nnn] reference in the drafts, graded against the fact bank. `docs` = run.scan_matter's
-    (tier, rel, body, mtime) list. Returns {"refs": [...], "bank": rel path, "entries": n}."""
+    (tier, rel, body, mtime) list. Returns {"refs": [...], "bank": rel path, "entries": n}. K439x2b: `wide` - the
+    «criterion/slot» names whose facts carry a territory (`slots.territory_slots`, read by the caller): a row whose part
+    says «worldwide» beside such a fact that holds none of it gets «wider» (its lines)."""
     from .exhibit_check import FACT_MARKER_RE, ids_in_text
     refs = []
     after = set()                       # K379c: id() of a ref whose marker stands right after another of its sentence
@@ -1295,6 +1326,9 @@ def check_docs(cfg, docs, packs=None):
         if r["missing"]:
             miss = "; ".join(["not in the slice: %s" % ", ".join(r["missing"])] + elsewhere)
             r["detail"] = "%s; %s" % (r["detail"], miss) if r["detail"] else miss
+        far = _wider(r, entries, wide) if wide else []
+        if far:                                 # K439x2b (E13): only on such a row - every other row keeps its keys
+            r["wider"] = far
     via, no_layer = _client_words(cfg, refs, bank or {}, after, hard_of)
     return {"refs": refs, "bank": _rel(bank_path, cfg.root), "entries": len(bank or {}), "via": via,
             "no_layer": no_layer}
@@ -1388,6 +1422,12 @@ def console_lines(fres):
     no = sum(1 for r in refs if r["ocr"] and r["verdict"] == SUPPORTED)
     if no:
         out.append("   🟡 %d held by a slice read from an OCR layer - confirm its digits against the page image." % no)
+    nw = sum(1 for r in refs if r.get("wider"))
+    if nw:                                      # K439x2b (K439x2 E13): never in the counts above or the exit code
+        # the capitals name the line in the advisory index at the output's head (`run._advice_head`)
+        out.append("   🟡 WIDER THAN ITS RECORD: %d sentence part(s) say «worldwide», «global», «international» or "
+                   "«around the world» beside a record banked for a territory that holds none of those words - read "
+                   "them (REPORT.md); never a verdict or the exit code." % nw)
     if red:
         out.append("   Tiers A+B red facts count in the exit code; REPORT.md «Facts held to their slices» lists "
                    "every reference.")
@@ -1415,6 +1455,7 @@ def report_md(fres, cap=200):
             extra.append("🟡 %s rest(s) on an OCR layer" % ", ".join(r["ocr"]))
         extra += ["%s sliced from %s" % (i, t["words"]) for i, t in sorted((r.get("translation") or {}).items())]
         extra += r.get("notes") or []
+        extra += ["🟡 %s" % x for x in r.get("wider") or ()]                   # K439x2b (E13)
         md.append("* %s **%s** · `%s:%d` · %s%s" % (MARK.get(r["verdict"], ""), r["verdict"], r["file"], r["line"],
                                                     ", ".join(r["ids"]), (" - " + "; ".join(extra)) if extra else ""))
     if len(refs) > cap:

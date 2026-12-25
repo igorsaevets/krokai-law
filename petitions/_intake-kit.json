@@ -1,7 +1,7 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 19,
+ "revision": 20,
  "_since": "K380f: «since» on an OPTIONAL question or group - the kit revision that added it. A questionnaire made before that revision lacks the block because krokai asked it later, not because a person deleted it: `krokai questionnaire` names it (🟡, `make --update` adds it) and never counts it as a block the file lacks. A required question takes no «since»: its answer is missing from an older file whatever the reason. K396d: «since» also on an optional FIELD of a block (a question added to every entry: an entry written before lacks it - 🟡, `make --update` adds it under that entry's number) and on a DOCUMENT (a request list made before lacks its line - 🟡, `requests make --update` adds it).",
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
@@ -181,7 +181,17 @@
   {"id": "pay-equity", "label": "Equity grant, vesting and exercise records, and any valuation of the shares", "criterion": true, "since": 19,
    "form": "the grant agreement, the vesting schedule and each vesting or exercise record with its date; a valuation with its date and who made it"},
   {"id": "pay-hours", "label": "Hours, day-rate or project-rate records", "criterion": true, "since": 19,
-   "form": "time sheets, invoices or the payer's own records of the hours, days or projects the pay is for, with their dates"}
+   "form": "time sheets, invoices or the payer's own records of the hours, days or projects the pay is for, with their dates"},
+  {"id": "success-figures", "label": "The record of each figure of the work - box office receipts, tickets, copies or units sold, streams, a chart place or a certification - from whoever issued it", "criterion": true, "since": 20,
+   "form": "the whole report, chart page or statement as issued, with the work's title, the figure, what it counts, the period and the territory it covers, who issued it and its date; a web page saved with krokai capture on the day it was read"},
+  {"id": "success-part", "label": "The record of the person's part in the work - credits, billing, a contract, a program, or a royalty or settlement statement naming the person", "criterion": true, "since": 20,
+   "form": "the whole document with its date, the work's title and the person's name and role as it prints them"},
+  {"id": "success-comparison", "label": "A record that sets the work's figures beside other works' - a chart, a ranking or a market report", "criterion": true, "since": 20,
+   "form": "the whole chart, ranking or report, with what it compares, the period and the territory it covers, who published it and its date"},
+  {"id": "success-certifier-rules", "label": "The certifying body's rules for the year of each certification it awarded the work", "criterion": true, "since": 20,
+   "form": "the rules as the body published them for that year - what it counts (sales, streams, shipments) and the levels it awards - with the web address and the day it was read; an archived copy for an earlier year"},
+  {"id": "success-translation", "label": "A translation of the whole record of the work's figures or of the person's part", "criterion": true, "since": 20,
+   "form": "for a record not in English: a translation of every page - its text, not only the figure - with the translator's certificate"}
  ],
  "sections": [
   {
@@ -495,7 +505,12 @@
     "pay-translation": {"label": "Перевод всего документа об оплате", "form": "для документа не на английском языке: перевод каждой страницы - её текста, а не только суммы - с сертификатом переводчика"},
     "pay-plan": {"label": "Положение о премиях или комиссионных и решение о выплате по нему", "form": "положение в редакции, действовавшей в год оплаты, и датированное решение или справка плательщика о том, что по нему выплачено"},
     "pay-equity": {"label": "Документы о предоставлении акций или опционов, их наделении и исполнении и оценка акций, если она есть", "form": "договор о предоставлении, график наделения и каждый документ о наделении или исполнении - с датой; оценка - с датой и тем, кто её сделал"},
-    "pay-hours": {"label": "Табели учёта рабочего времени, записи о дневной ставке или ставке за проект", "form": "табели, счета или собственные записи плательщика о часах, днях или проектах, за которые идёт оплата, - с датами"}
+    "pay-hours": {"label": "Табели учёта рабочего времени, записи о дневной ставке или ставке за проект", "form": "табели, счета или собственные записи плательщика о часах, днях или проектах, за которые идёт оплата, - с датами"},
+    "success-figures": {"label": "Документ о каждом показателе произведения - кассовые сборы, проданные билеты, проданные копии или экземпляры, прослушивания, место в чарте или сертификация - от того, кто его выпустил", "form": "весь отчёт, страница чарта или выписка в том виде, в каком их выпустили, - с названием произведения, показателем, тем, что он считает, периодом и территорией, к которым он относится, тем, кто его выпустил, и датой; веб-страница - сохранённая через krokai capture в день, когда её прочитали"},
+    "success-part": {"label": "Документ о роли человека в произведении - титры, афиша, договор, программа, отчёт о роялти или расчёт, где назван человек", "form": "весь документ с датой, названием произведения и именем и ролью человека так, как они в нём указаны"},
+    "success-comparison": {"label": "Документ, где показатели произведения стоят рядом с показателями других произведений, - чарт, рейтинг или отчёт о рынке", "form": "весь чарт, рейтинг или отчёт - с тем, что в нём сравнивается, периодом и территорией, тем, кто его опубликовал, и датой"},
+    "success-certifier-rules": {"label": "Правила сертифицирующей организации за год каждой сертификации, которую она присвоила произведению", "form": "правила в том виде, в каком организация опубликовала их за тот год, - что она считает (продажи, прослушивания, поставки) и какие уровни присваивает, - с веб-адресом и датой, когда их прочитали; для прошлых лет - архивная копия"},
+    "success-translation": {"label": "Перевод всего документа о показателях произведения или о роли человека", "form": "для документа не на английском языке: перевод каждой страницы - её текста, а не только показателя, - с сертификатом переводчика"}
    }}
  }
 }

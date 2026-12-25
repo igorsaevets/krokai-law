@@ -182,6 +182,17 @@ PAY_RECORDS = ("offer", "contract", "pay-statement", "tax-form", "tax-return", "
                "grant", "invoice", "own-statement", "other")
 PAY_FROM = ("employer", "client", "own-company", "other")
 PAY_SUPPORT = ("plan", "payroll", "hours", "valuation", "justification", "acceptance", "other")
+# K439x2b (K439w D2-D5, K439x2 E3-E8): a work's commercial figures under (x) - what the work is, what a figure counts,
+# whose figure it is and who reported it (postures: only the measure has slice words), and what records the person's
+# own part in the work. Measured on the K439w sample (ten facts banked with no slot): a production's gross filed under
+# one actor's name, streams offered as sales and a game offered as a performing-arts work read with no line
+SUCCESS_KINDS = ("film", "recording", "stage", "concert", "tour", "broadcast", "other")
+SUCCESS_MEASURES = ("box-office", "tickets", "attendance", "units", "sales-revenue", "streams", "views", "certification",
+                    "rank", "ratings", "own-receipts", "other")
+FIGURE_WHOSE = ("the-person", "a-group", "the-production", "unknown")
+FIGURE_SOURCES = ("the-person", "a-party", "a-tracker", "a-certifier", "a-chart", "a-publication", "a-government",
+                  "other")
+PART_RECORDS = ("credits", "billing", "contract", "program", "statement", "letter", "other")
 # K439u2-b (K439u2 P3, P4): the comparison flags an own side takes beside --slot <a salary criterion>/<its anchor> -
 # `salary.problems` validates them (it refuses --statistic and a survey's --source-kind on an own side)
 OWN_FLAGS = ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency", "prospective")
@@ -202,6 +213,23 @@ _MEASURE_RX = {
     "page-views": r"\bpage\s*-?\s*views?\b|\bpageviews?\b|\bpage\s+impressions?\b", "circulation": r"\bcirculation\b",
     "copies": r"\bcop(?:y|ies)\b", "readers": r"\breaders(?:hip)?\b", "viewers": r"\bview(?:ers?|ership)\b",
     "subscribers": r"\bsubscri(?:bers?|ptions?)\b", "followers": r"\bfollowers?\b"}
+# K439x2b (K439x2 E4): each measure's words on the folded slice, calibrated on the K439w sample's ten slices («other»
+# has none: never slice-tested). A chart's «album-equivalent units» fold streams and song sales into one unit (Luminate
+# «Equivalent weighting», a search excerpt read 2026-12-25) - so the equivalent words are a stream's too
+_SUCCESS_RX = {
+    "box-office": r"\bbox[\s-]?office\b|\bgross(?:ed|es|ing)?\b|\btakings\b|\bticket\s+(?:sales|revenue|receipts)\b",
+    "tickets": r"\btickets?\b(?!\s+(?:sales|revenue|receipts))|\badmissions?\b",
+    "attendance": r"\battendance\b|\battend(?:ed|ees)\b",
+    "units": r"\bunits?\b|\bcop(?:y|ies)\b|\bdownloads?\b|\bshipments?\b|\bshipped\b",
+    "sales-revenue": r"\brevenues?\b|\bturnover\b|\bnet\s+sales\b|\bearned\b",
+    "streams": r"\bstream(?:s|ed|ing)?\b|\b(?:album|track|song)[\s-]equivalent\b|\bequivalent\s+(?:album|unit)s?\b",
+    "views": r"\bviews?\b|\bviewed\b|\bwatch\s+time\b",
+    "certification": r"\bcertif(?:ied|ication|ications|ies)\b|\b(?:multi-?)?platinum\b"
+                     r"|\b(?:gold|diamond)\s+(?:record|album|single|disc|status|certification)\b",
+    "rank": r"\branks?\b|\branked\b|\branking\b|\bpositions?\b|\bpeak(?:ed|s)?\b|\bcharts?\b|\bcharted\b|\bno\.\s?\d+\b"
+            r"|\bnumber\s+(?:one|\d+)\b|\btop[\s-]\d+\b|\b(?:\w+-)?highest\b|\bbest[\s-]selling\b",
+    "ratings": r"\bratings?\b|\bviewers?\b|\bviewership\b|\baudience\s+share\b",
+    "own-receipts": r"\broyalt(?:y|ies)\b|\bguarantees?\b|\bfees?\b|\bnet\s+receipts\b|\bcredited\s+to\b|\bshare\s+of\b"}
 
 
 # ============================================================================================ the flags of facts add
@@ -405,8 +433,12 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "role-records": ROLE_RECORDS, "role-issuers": ROLE_ISSUERS, "role-shows": ROLE_SHOWS,
           "reputation-kinds": REPUTATION_KINDS,
           # K439u2-b: the record of an own pay, who paid it, and a record behind an amount
-          "pay-records": PAY_RECORDS, "pay-from": PAY_FROM, "pay-support": PAY_SUPPORT}
-VOCAB_RX = {"measures": _MEASURE_RX}           # the per-value slice words the code has; a vocabulary without them: untestable
+          "pay-records": PAY_RECORDS, "pay-from": PAY_FROM, "pay-support": PAY_SUPPORT,
+          # K439x2b: a work's figures, whose they are, who reported them, and the person's part in the work
+          "success-kinds": SUCCESS_KINDS, "success-measures": SUCCESS_MEASURES, "figure-whose": FIGURE_WHOSE,
+          "figure-sources": FIGURE_SOURCES, "part-records": PART_RECORDS}
+# the per-value slice words the code has; a vocabulary without them: untestable
+VOCAB_RX = {"measures": _MEASURE_RX, "success-measures": _SUCCESS_RX}
 # K439o (K439n2 D2): the guide's own reading of a non-artistic occasion, set beside a trade fair, a talk, a shop -
 # what the occasion was stays the attorney's reading (6 USCIS-PM F.2(B)(1); 8 C.F.R. § 204.5(h)(4))
 _NON_ARTISTIC = ("the guide reads non-artistic exhibitions or showcases only as part of a properly supported claim of "
@@ -752,7 +784,47 @@ VOCAB_READ = {
                   "a person adds beside it"},
     "pay-from": {
         "own-company": "paid by a company the person owns or controls (as stated) - who set the pay is the record's "
-                       "question"}}
+                       "question"},
+    # K439x2b (K439w D9, K439x2 E3): a work that is not a film, a recording, a stage show, a concert, a tour or a
+    # broadcast - the AAO read a game's sales as outside the performing arts (APR162026_03B2203)
+    "success-kinds": {
+        "other": "(x) reads \"in the performing arts\" (8 C.F.R. § 204.5(h)(3)(x)) - what the work is is the attorney's "
+                 "reading (AAO APR162026_03B2203)"},
+    # K439x2b (K439w D3, K439x2 E4): a figure that is not a box office receipt or a sale - the line names what it
+    # counts, never whether it counts
+    "success-measures": {
+        "streams": "streams, not sales - the AAO looks for monetary transactions akin to the sale of tickets or "
+                   "recordings (APR112025_02B2203); how they read under (x) is the attorney's reading",
+        "views": "views, not sales - the AAO looks for monetary transactions akin to the sale of tickets or recordings "
+                 "(APR112025_02B2203); how they read under (x) is the attorney's reading",
+        "certification": "a certification, counted by the certifying body's own rules (which may count streams) - bank "
+                         "the rules of the award's year; what it shows of the sales is the attorney's reading",
+        "rank": "a rank, not a volume of sales or receipts - what it shows of the work's sales is the attorney's reading",
+        "ratings": "ratings or viewers - (x) names box office receipts and sales; how they read is the attorney's reading",
+        "attendance": "attendance, not tickets sold or receipts - what it shows of the sales is the attorney's reading",
+        "own-receipts": "the person's own receipts (a royalty, a share, a fee, a guarantee), not the volume of the work's "
+                        "sales or receipts - pay for services is read under (h)(3)(ix) (AAO MAR232026_01B2203 fn 5, "
+                        "NOV262024_07B2203); the attorney's reading",
+        "other": "a figure of another kind - what it counts is the attorney's reading"},
+    # K439x2b (K439w D4, K439x2 E5): a production's or a group's figure (AAO MAR252026_04B2203: the guide looks to the
+    # person's own commercial success)
+    "figure-whose": {
+        "a-group": "the figure is the group's - how it reflects the person's own success is the attorney's reading (6 "
+                   "USCIS-PM F.2(B)(1): the person's commercial success; AAO MAR252026_04B2203)",
+        "the-production": "the figure is the production's - how it reflects the person's own success is the attorney's "
+                          "reading (6 USCIS-PM F.2(B)(1): the person's commercial success; AAO MAR252026_04B2203)",
+        "unknown": "whose figure it is is not stated - the attorney's reading"},
+    # K439x2b (K439w D5, K439x2 E6): a figure the person or a party to the work reported
+    "figure-sources": {
+        "the-person": "reported by the person - whether a record from someone else holds the figure is the attorney's "
+                      "reading",
+        "a-party": "reported by a party to the work (a distributor, a label, a producer, a promoter, a venue) - whether "
+                   "a record from someone else holds the figure is the attorney's reading"},
+    # K439x2b (K439x2 E8): the person's part shown by a letter, or by a record of another kind
+    "part-records": {
+        "letter": "a letter about the person's part, not the work's own record - credits, billing, a contract or a "
+                  "program is what a person adds beside it",
+        "other": "a record of another kind - what it shows of the person's part is the attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -803,7 +875,15 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # organization's reputation facts speak of no such unit; never a verdict on which reputation counts.
           # Measured on the same copy: a role for «Example Robotics Lab» beside a university ranking that names no unit
           # read with no line
-          "same-unit")
+          "same-unit",
+          # K439x2b (K439w D6 / D11, K439x2 E10): a comparison record bound by fact set beside each record it names -
+          # its measure, period, territory and currency (read from both slices by the caller) beside the record's: what
+          # differs or is not stated, never which figure is larger
+          "same-measure",
+          # K439x2b (K439w D7, K439x2 E11): records whose works fold to one title and whose measure is the same - one
+          # 🟡 lead per work, never a merge. Measured on the K439w sample: one film's box office banked from a weekly
+          # table, a distributor's letter, a trade article and a foreign certificate read as four successes, with no line
+          "same-work")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -818,8 +898,11 @@ KINDS = ("anchor", "companion")
 ATTR_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 # K377 §2.3 set 6 («a fact is one short slice»); K439c2: the award's record names its award, grantor, date and what it
 # was given for in one sentence, and the two postures (recipient, result) and the language are never slice-tested -
-# 7 keeps the slice short (K439b D4; field and prize money are asked in the question, never sliced)
-MAX_ATTRS = 7
+# 7 keeps the slice short (K439b D4; field and prize money are asked in the question, never sliced). K439x2b (K439x2
+# E1): the record of a work's figure names its work, kind, measure, period, territory, whose figure it is, who
+# reported it and its language - kind, whose and who are postures (vocabularies with no slice words, never
+# slice-tested), so the slice stays as short as 7 kept it
+MAX_ATTRS = 8
 # the keys the bank writes itself: an attribute whose line name equals one would be read as it (read_bank lowercases)
 RESERVED = ("exhibit", "file", "sha256", "page", "text layer", "sliced", "side", "criterion", "slot", "for")
 # 🔴 K377 (decision §2.7; 9 of 13 K372 answers raised UPL): words that characterize evidence - the attorney's decision.
@@ -1382,8 +1465,10 @@ def _slot_problems(s, n, anc):
     ids = {a.get("id"): a for a in at}
     if "covers" in n["checks"] and not ("period" in ids and anc and any(x.get("id") == "date" for x in anc["attrs"])):
         out.append("check covers needs a period attribute here and a date on the anchor")
-    if "one-measure" in n["checks"] and (ids.get("measure") or {}).get("vocab") != "measures":
-        out.append("check one-measure needs a measure attribute (vocab measures)")
+    # K439x2b (K439x2 E12): any measure vocabulary with slice words - on an anchor the check reads each fact's slice
+    if "one-measure" in n["checks"] and not VOCAB_RX.get((ids.get("measure") or {}).get("vocab")):
+        out.append("check one-measure needs a measure attribute (a vocabulary with slice words: %s)"
+                   % ", ".join(sorted(VOCAB_RX)))
     if "independent" in n["checks"] and (ids.get("relation") or {}).get("vocab") != "relations":
         out.append("check independent needs a relation attribute (vocab relations)")
     # K439e2 (K439d D5 c): a companion bound by fact reads it too - a membership's rules or its judges' record sliced
@@ -1459,6 +1544,21 @@ def _slot_problems(s, n, anc):
                                                            for a in anc["attrs"])):
         out.append("check same-unit sets the unit this companion's facts speak of (a text attribute «unit») beside "
                    "each anchor's unit - a companion keyed by name")
+    # K439x2b (K439x2 E10): a comparison bound by fact - its measure of the anchor's vocabulary, its period and a text
+    # territory, as the anchor holds them
+    aids = {a.get("id"): a for a in (anc or {}).get("attrs") or ()}
+    if "same-measure" in n["checks"] and not (
+            by_fact and (ids.get("measure") or {}).get("vocab")
+            and (ids.get("measure") or {}).get("vocab") == (aids.get("measure") or {}).get("vocab")
+            and all((x.get("period") or {}).get("type") == "period" and (x.get("territory") or {}).get("type") == "text"
+                    for x in (ids, aids))):
+        out.append("check same-measure sets a measure (the anchor's vocabulary), a period and a text territory here "
+                   "beside the anchor's - a companion with per: anchor")
+    # K439x2b (K439x2 E11): the work's title and its measure, beside the other anchors'
+    if "same-work" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("work") or {}).get("type") == "text"
+                                           and (ids.get("measure") or {}).get("type") == "vocab"):
+        out.append("check same-work sets an anchor's work (a text attribute «work») and its measure (a vocabulary) "
+                   "beside the other anchors'")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -1659,7 +1759,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
             # K439k3: the other companions bound by fact - the letters-only line reads them (`_by_fact`)
             others = [c for t in slots if t["kind"] == "companion" and t["id"] != s["id"] and not bind_of(t, anc)
                       for c in held[t["id"]]]
-            _by_fact(rep, s, anc, facts, attrs, maps, info, letters, filed, others)
+            _by_fact(rep, s, anc, facts, attrs, maps, info, letters, filed, others, seen)
     for fid, ex in rep["pre"]:
         named.append("%s (%s): banked for %s before its slots existed (no «Slot» line) - re-bank it with %s"
                      % (fid, ex, crit_id, "--slot %s/%s" % (crit_id, anc["id"])))
@@ -1673,6 +1773,9 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     if not anchors:
         named.append("nothing is banked in its anchor slot «%s» yet (%s)" % (anc["id"], command(crit_id, anc, anc)))
         rep["questions"].insert(0, anc["question"])
+    # K439x2b: a question is asked once - measured on the K439w sample, the comparison's «For The Northern Line: ...»
+    # stood three times, once for each of the film's records with no comparison banked
+    rep["questions"] = list(dict.fromkeys(rep["questions"]))
     return rep
 
 
@@ -1728,16 +1831,17 @@ def _after_filing(d, anc, filed, named, slot=None):
                          "before that day is for the record itself to show (%s)"
                          % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
         return
+    noun = "figure" if _figures(anc) else anc["id"]     # K439x2b (E17): never «the record's own record»
     if sp[0] > day[0]:
         named.append("%s (%s): dated %s - after %s, %s (casefile.json «filed»; %s) - whether it counts is the attorney's "
                      "reading" % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
     elif one_value:
         named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within it: which came first is for the "
-                     "%s's own record to show (%s)" % (d["id"], d["exhibit"], v, filed["date"], the, anc["id"], FILED_AT))
+                     "%s's own record to show (%s)" % (d["id"], d["exhibit"], v, filed["date"], the, noun, FILED_AT))
     else:
         named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within this run: the days the %s's own "
                      "record must show are the ones on or before %s (%s)" % (
-                         d["id"], d["exhibit"], v, filed["date"], the, anc["id"], filed["date"], FILED_AT))
+                         d["id"], d["exhibit"], v, filed["date"], the, noun, filed["date"], FILED_AT))
 
 
 def _pays(anc):
@@ -1752,10 +1856,22 @@ def _on_letter(d, anc, letters, named):
     awarding organization's own announcement). A candidate the register does not hold keeps its «no register line»
     note; an excluded entry is never passed in."""
     kind = (letters or {}).get(d["exhibit"]) if "rests-on-letter" in anc["checks"] else None
-    if kind:
+    if kind and _figures(anc):
+        # K439x2b (K439x2 E17, ledger E-1648): the record of a work's figure - «the record's own document» misread
+        named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - this figure rests "
+                     "on its writer's word; whether the record holds a report of the figure from someone else (a "
+                     "tracker, a chart, a certifier) is the attorney's reading" % (d["id"], d["exhibit"], d["exhibit"],
+                                                                                   kind))
+    elif kind:
         named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - this %s rests on "
                      "its writer's word; whether the record holds the %s's own document is the attorney's reading"
                      % (d["id"], d["exhibit"], d["exhibit"], kind, anc["id"], anc["id"]))
+
+
+def _figures(anc):
+    """K439x2b (K439x2 E17): the record of a work's figure - an anchor with a «figure-for» attribute; its lines speak of
+    the figure, never «the record's own record» (ledger E-1648)."""
+    return any(a.get("id") == "figure-for" for a in (anc or {}).get("attrs") or ())
 
 
 def _capture_of(sha, live, hops=4):
@@ -2021,6 +2137,78 @@ def _same_role_lines(rep, anc, anchors):
                            "spelling or language is not matched)" % (len(anchors), noun, noun))
 
 
+def _measures_lines(rep, anc, anchors):
+    """K439x2b (K439w D3, K439x2 E12): an anchor fact whose slice speaks of more than one measure (the measure
+    vocabulary's slice words, VOCAB_RX) - one 🟡 line naming each measure with the words found and the measure banked.
+    Measured on the K439w sample: a royalty statement printing units, downloads, streams and the artist's net receipts
+    banked as one figure, and a settlement printing tickets, the gross and the artist's guarantee, read with no line.
+    Which figure a sentence states, and what it counts, stays the attorney's reading; never the exit code."""
+    m = next((a for a in anc["attrs"] if a.get("id") == "measure" and VOCAB_RX.get(a.get("vocab"))), None)
+    if m is None:
+        return
+    rx, vals = VOCAB_RX[m["vocab"]], [v for v in VOCABS[m["vocab"]] if v in VOCAB_RX[m["vocab"]]]
+    for d in anchors:
+        text, hits = _fold(d.get("slice") or ""), []
+        for v in vals:
+            words = []
+            for x in re.finditer(rx[v], text):
+                if x.group(0) not in words:
+                    words.append(x.group(0))
+            if words:
+                hits.append("%s (%s)" % (v, ", ".join("«%s»" % w for w in words[:3])))
+        if len(hits) > 1:
+            rep["named"].append("%s (%s): its slice speaks of several measures - %s - the measure banked is %s: which "
+                                "figure each sentence states, and what it counts, is the attorney's reading" % (
+                                    d["id"], d["exhibit"], ", ".join(hits), d["values"].get(m["id"]) or "not stated"))
+    rep["searched"].append("the slices of %d %s(s) for the words of each measure (%s)" % (len(anchors), anc["id"],
+                                                                                         ", ".join(vals)))
+
+
+def _same_work_lines(rep, anc, anchors):
+    """K439x2b (K439w D7, K439x2 E11): one 🟡 lead per work - anchors whose work titles fold to one (case, punctuation
+    and quotation marks aside) and whose measure is the same - naming each fact's period, territory and source. One
+    figure banked from several records, or figures of one work for other periods or places: which it is stays the
+    attorney's reading, and the facts are never merged. One line per work, not per pair: measured on the K439w sample,
+    one film's four box office records made six pair lines. Never «differs», never the exit code."""
+    ids = {a.get("id"): a for a in anc["attrs"]}
+    if (ids.get("work") or {}).get("type") != "text" or (ids.get("measure") or {}).get("type") != "vocab":
+        return
+    groups = {}
+    for d in anchors:
+        v = d["values"]
+        k = re.sub(r"[\W_]+", " ", _fold(v.get("work"))).strip()
+        if k and v.get("measure"):
+            groups.setdefault((k, v["measure"]), []).append(d)
+    for (_k, meas), ds in sorted(groups.items(), key=lambda kv: kv[1][0]["id"]):
+        if len(ds) < 2:
+            continue
+        each = "; ".join("%s %s" % (d["id"], ", ".join("%s %s" % (a, d["values"][a]) if d["values"].get(a) else
+                                                         "no %s banked" % a for a in ("period", "territory", "source")
+                                                         if a in ids)) for d in ds)
+        rep["named"].append("%s: one work «%s», one measure %s (%s) - one figure banked from several records, or figures "
+                            "of one work for other periods or places: each figure counts once - read them together" % (
+                                ", ".join("%s (%s)" % (d["id"], d["exhibit"]) for d in ds),
+                                ds[0]["values"]["work"].strip(), meas, each))
+    rep["searched"].append("the works and measures of %d %s(s) for one figure banked twice (a work's title with case, "
+                           "punctuation and quotation marks aside; another spelling or language is not matched)"
+                           % (len(anchors), anc["id"]))
+
+
+def territory_slots(cats):
+    """K439x2b (K439x2 E13): {"<criterion>/<slot>"} of every slot (in any category of `cats`) whose facts carry a text
+    attribute «territory» - the place a figure covers; `check`'s sentence reading (`facts.check_docs`, through its
+    caller) sets it beside a sentence part's «worldwide». The data decides which slots, never a criterion id."""
+    out = set()
+    for cat in cats:
+        for cid, _c in holders(cat):
+            sl = slots_of(cat, cid)
+            anc = anchor_of(sl)
+            for s in sl:
+                if any(a.get("id") == "territory" and a.get("type") == "text" for a in attrs_of(s, anc)):
+                    out.add("%s/%s" % (cid, s["id"]))
+    return out
+
+
 def _web_of(anc, d):
     """K439o2 (K439n2 D9): [(attribute id, value)] of an anchor fact's values that name a web display - each vocabulary's
     web values (WEB_VALUES); [] when none."""
@@ -2080,6 +2268,10 @@ def _leads(rep, anc, anchors, seen, maps):
         _same_show_lines(rep, anc, anchors)
     if "same-role" in chk:
         _same_role_lines(rep, anc, anchors)
+    if "one-measure" in chk:                    # K439x2b (K439x2 E12): on an anchor, a per-fact reading of its slice
+        _measures_lines(rep, anc, anchors)
+    if "same-work" in chk:
+        _same_work_lines(rep, anc, anchors)
     if "captured" in chk:
         live = maps[2] if len(maps) > 2 else {}
         web = [d for d in anchors if _web_of(anc, d)]
@@ -2326,11 +2518,12 @@ def _echoes(c, phrases):
     return [p for p in phrases if re.search(r"(?<!\w)%s(?!\w)" % re.escape(_fold(p)), text)]
 
 
-def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, others=None):
+def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, others=None, seen=None):
     """K439k3: `others` - the facts of the criterion's OTHER companions bound by fact (`report` reads them): the
     letters-only line says no document made apart from the petition is banked beside the letters, so it reads them
     too - measured on sample 08's copy once the count slot existed: a work whose records of use are letters and whose
-    citation report is banked in the count slot read that line falsely."""
+    citation report is banked in the count slot read that line falsely. K439x2b (K439x2 E10): `seen` - the caller's
+    reading (`criteria._slot_seen`); «money_differs» holds the pairs whose slices print amounts in no shared currency."""
     named = rep["named"]
     anchors = rep["anchors"]
     ids = {i["id"] for i in anchors}
@@ -2401,6 +2594,8 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
             _in_force(named, s, i, mine, day_attr)
         if "same-level" in s["checks"]:
             _same_level(named, s, anc, i, mine)
+        if "same-measure" in s["checks"]:
+            _same_measure(named, i, mine, (seen or {}).get("money_differs") or {})
         if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
@@ -2458,6 +2653,34 @@ def _same_level(named, s, anc, i, mine):
             named.append("%s (%s): the level «%s» - not «%s», the level of %s (the %s it binds to): %s of another "
                          "level? which level they are for is the attorney's reading"
                          % (c["id"], c["exhibit"], cl, lv, i["id"], anc["id"], s["id"]))
+
+
+def _same_measure(named, i, mine, money):
+    """K439x2b (K439w D6 / D11, K439x2 E10): each comparison fact banked for the anchor fact `i`, set beside it - one 🟡
+    line listing what differs or is not stated: the measure (values), the period (as printed; spans compared only to
+    say they differ), the territory (folded words - «domestic» and «North America» are never equated) and the currency
+    (`money`, read from both slices by the caller, as printed, never converted). Silent when all four agree; never
+    which figure is larger and never the exit code."""
+    iv = i["values"]
+    for c in mine:
+        cv, bits = c["values"], []
+        for k in ("measure", "period", "territory"):
+            a, b = (iv.get(k) or "").strip(), (cv.get(k) or "").strip()
+            if not a or not b:
+                bits.append("%s %s beside %s" % (k, "«%s»" % b if b else "not stated", "«%s»" % a if a else "not stated"))
+                continue
+            sa, sb = (span(a), span(b)) if k == "period" else (None, None)
+            same = sa == sb if sa and sb else _fold(a) == _fold(b)
+            if not same:
+                bits.append("%s «%s» beside «%s»" % (k, b, a))
+        cur = money.get((c["id"], i["id"]))
+        if cur:
+            bits.append("amounts %s beside %s - no currency the two share, as printed" % (
+                ", ".join("«%s»" % x for x in cur[1]), ", ".join("«%s»" % x for x in cur[0])))
+        if bits:
+            named.append("%s (%s) beside %s (%s): %s - what differs or is not stated, never which figure is larger; "
+                         "whether they compare is the attorney's reading" % (c["id"], c["exhibit"], i["id"], i["exhibit"],
+                                                                             "; ".join(bits)))
 
 
 def _says(rel, noun, anchor="award"):

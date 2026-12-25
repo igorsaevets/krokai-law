@@ -31916,15 +31916,17 @@ def suite_k377_slot_engine(tmp):
         # salary compares, commercial success waits for a quantity type)
         # K439u2-b: high salary holds its pay record; a criterion that compares holds only an anchor and companions
         # bound by fact
-        return (not any(bad.values()) and with_slots == ["awards", "exhibitions", "high-salary", "judging",
-                                                         "leading-role", "membership", "original-contributions",
-                                                         "published-material", "scholarly-articles"]
+        # K439x2b: commercial success holds its records too - every EB-1A criterion has slots
+        return (not any(bad.values()) and with_slots == ["awards", "commercial-success", "exhibitions", "high-salary",
+                                                         "judging", "leading-role", "membership",
+                                                         "original-contributions", "published-material",
+                                                         "scholarly-articles"]
                 and set(anchors.values()) == {1} and twin
                 and all(s.get("kind") == "anchor" or s.get("per") == "anchor" for cat in cats.values()
                         for cr in cat["criteria"] if cr.get("compares") for s in cr.get("slots") or ()),
                 (bad, with_slots, twin))
     chk("k377 sweep: every shipped category's slot data is clean and every slot's Policy Manual address parses; EB-1A "
-        "has slots for eight criteria, each exactly one anchor; O-1A's published material is EB-1A's twin (the same "
+        "has slots for every criterion (K439x2b), each exactly one anchor; O-1A's published material is EB-1A's twin (the same "
         "attribute ids, types, vocabularies); no slots on a criterion that compares", _sweep)
 
     def _trial(cat):
@@ -32076,13 +32078,19 @@ def suite_k377_slot_engine(tmp):
             [x for x in P.items(cats["eb1a"]) if x[0] == "slots"][:3]))
 
     def _stale():
-        # K377 part 2 changed the fixture on purpose: Membership has questions now - Commercial success has none
+        # K377 part 2 changed the fixture on purpose: Membership has questions now - Commercial success has none.
+        # K439x2b: commercial success has its questions now too - the «has none» half reads a copy of the data with
+        # its slots taken out, and the shipped data names it as stale
         text = ("x\n\nNo questions in krokai's data yet for: Prizes or awards, Commercial success - the attorney asks "
                 "about them.\n")
-        got = Q.stale_notes(text, cats["eb1a"])
+        bare = copy.deepcopy(cats["eb1a"])
+        next(c for c in bare["criteria"] if c["id"] == "commercial-success").pop("slots", None)
+        got = Q.stale_notes(text, bare)
+        now = Q.stale_notes(text, cats["eb1a"])
         return (len(got) == 1 and got[0][0] == 3 and "questions exist now for: Prizes or awards" in got[0][1]
                 and "Commercial success" not in got[0][1] and not Q.stale_notes(text.replace("Prizes or awards, ", ""),
-                                                                                 cats["eb1a"]), got)
+                                                                                 bare)
+                and len(now) == 1 and "Commercial success" in now[0][1], (got, now))
     chk("k377 questionnaire: a «No questions in krokai's data yet for:» note naming a criterion that has questions now "
         "is named with its line - the file is never rewritten", _stale)
 
@@ -32204,14 +32212,15 @@ def suite_k377p2_rest_and_proof(tmp):
             ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
             ("judging", "participation"), ("original-contributions", "contribution"),
             ("scholarly-articles", "article"), ("exhibitions", "exhibition"), ("leading-role", "role"),
-            ("high-salary", "pay-record")))       # K439u2-b: the salary criterion asks for the pay's record
+            ("high-salary", "pay-record"),        # K439u2-b: the salary criterion asks for the pay's record
+            ("commercial-success", "record")))    # K439x2b: and commercial success for its works' records
         shown = {q["id"]: q.get("proof") for q in qs}
         # K439e (K439d D4): the membership is shown by its record and by the application filed for that level
-        return (ids == want and none == ["Commercial success"]
+        return (ids == want and none == []
                 and shown["crit-membership-membership"] == ["membership-record", "membership-application"], (ids, none))
-    chk("k377p2 questionnaire: a fresh EB-1A matter is asked one question per anchor of every criterion but "
-        "commercial success (the note names only it; high salary's pay record since K439u2-b); each question carries "
-        "its slot's documents",
+    chk("k377p2 questionnaire: a fresh EB-1A matter is asked one question per anchor of every criterion (high salary's "
+        "pay record since K439u2-b, commercial success's record since K439x2b - the note names none); each question "
+        "carries its slot's documents",
         _asked)
 
     def _lines():
@@ -32224,7 +32233,7 @@ def suite_k377p2_rest_and_proof(tmp):
         # K439o changed this on purpose: the (vii) anchor gained its three further anchor documents (translation,
         # name-link, exhibition-view) and two companion slots (profile per venue, record per anchor), so its line
         # now opens with the anchor's four documents and carries one «for each venue:» + two «for each exhibition:»
-        return (len(crit) == 9 and all(x["docs"] for x in crit) and not own
+        return (len(crit) == 10 and all(x["docs"] for x in crit) and not own       # K439x2b: commercial success
                 and role["docs"][0].startswith(kd["role-record"]["label"] + " - ")
                 # K439r changed this on purpose: the role gained its translation and a record companion per role
                 and any(d.startswith("for each organization: " + kd["organization-record"]["label"])
@@ -32234,7 +32243,7 @@ def suite_k377p2_rest_and_proof(tmp):
                 and any(d.startswith("for each venue: ") for d in ex["docs"])
                 and sum(1 for d in ex["docs"] if d.startswith("for each exhibition: ")) == 2
                 and "the documents the answer" not in role["label"], [x["docs"] for x in crit][:3])
-    chk("k377p2 request list: one line per anchor of the eight criteria, each naming its anchor's documents, then each "
+    chk("k377p2 request list: one line per anchor of the ten criteria, each naming its anchor's documents, then each "
         "companion's «for each <name>», from the kit; no criterion document stands as a line of its own", _lines)
 
     def _kit():
@@ -32334,7 +32343,7 @@ def suite_k377p2_rest_and_proof(tmp):
     chk("k377p2 files: the questionnaire names each criterion question's documents («shown by»); the request list "
         "lists them under each criterion line and still reads a path written there", lambda: (   # K439c6: 8 + one-time
             "shown by: %s" % kd["membership-record"]["label"] in qtext and rc_r == 0
-            and rtext.count(R.DOCS_HEAD) == 10 and "\n- for each membership: %s" % kd["association-rules"]["label"]
+            and rtext.count(R.DOCS_HEAD) == 11 and "\n- for each membership: %s" % kd["association-rules"]["label"]
             in rtext and "\n- for each association: %s" % kd["association-profile"]["label"] in rtext
             and "linked, not taken in" in state, (state, out_r[-200:])))
     # K439e (K439d D1, D2): the rules are read per membership (by fact), the association's own profile per name
@@ -32775,7 +32784,7 @@ def suite_k393_criteria_map(tmp):
             and "     award (anchor): 1 held - F-001 (A-1, 2019-06-03)" in lines_eb
             and "     grantor (companion, one dossier per grantor): held for Fernvale Society (F-002, A-2)" in lines_eb
             and "     association (companion, one dossier per association): empty for Quillmere Guild" in lines_eb
-            and after(lines_eb, "  commercial-success - ") == "     " + M.NO_SLOTS
+            and after(lines_eb, "  commercial-success - ") == "     record (anchor): empty"   # K439x2b: slotted
             and "it compares two figures" in after(lines_eb, "  high-salary - ")
             and after(lines_eb, "  judging - ") == "     participation (anchor): empty"
             and "named: 1 line(s) to read" not in after(lines_eb, "     participation (anchor): empty"),
@@ -43782,13 +43791,14 @@ def suite_k439e_membership(tmp):
     b1 = bad(lambda sl: sl[0].__setitem__("checks", sl[0]["checks"] + ["parts"]))
     b2 = bad(lambda sl: sl[3].__setitem__("checks", ["parts"]))
     b3 = bad(lambda sl: sl[2]["decides"][0].__setitem__(0, "whether those who judged are national experts"))
-    b4 = bad(lambda sl: sl[1]["attrs"].insert(5, {"id": "admitted", "type": "text"}))
+    # K439x2b (K439x2 E1): the cap is 8 now - a NINTH attribute of the rules is refused
+    b4 = bad(lambda sl: sl[1]["attrs"].extend([{"id": "admitted", "type": "text"}, {"id": "amended", "type": "text"}]))
     ok("k439e refused: «parts» on an anchor or on a companion bound by name, a stop-list word in the review's attorney "
-       "question, an eighth attribute of the rules",
+       "question, a ninth attribute of the rules (K439x2b: 8 at most)",
        any(p.startswith("membership/membership: check parts") for p in b1)
        and any(p.startswith("membership/association: check parts") for p in b2)
        and any(p.startswith("membership/review: «national»") for p in b3)
-       and "membership/rules: 8 attributes - 7 at most (a fact is one short slice)" in b4, (b1, b2, b3, b4))
+       and "membership/rules: 9 attributes - 8 at most (a fact is one short slice)" in b4, (b1, b2, b3, b4))
 
     qs, _n = Q.criterion_items(eb)
     qo, _n2 = Q.criterion_items(o1)
@@ -48526,6 +48536,202 @@ def suite_k439x_figures(tmp):
     shutil.rmtree(os.path.join(tmp, "k439x"), ignore_errors=True)
 
 
+def suite_k439x2b_commercial_success(tmp):
+    """K439x2b (2026-12-25, design K439x2 E1-E22 from decisions K439w D1-D16): EB-1A criterion (x) holds slots - the
+    record of a work's figure (anchor), the record of the person's part (keyed by the work) and a record setting the
+    figure beside others' (bound by fact). Measured on a copy of the K439w sample at ac19c3d: `petition status
+    commercial-success` read «krokai's data has no slots for it yet - nothing here was checked» beside ten banked
+    figures - a production's gross under one actor's name, a royalty statement of several measures banked as one
+    figure, one film's box office banked four times, a figure set beside another market's in another currency, a
+    «worldwide» sentence resting on a domestic record and a game offered as a performing-arts work, each with no line.
+    Synthetic banks (E-1186); the lines' words are pinned, not only their presence (E-1648)."""
+    import copy as _copy
+    import re as _re
+    from krokai import criteria as C, facts as F, petitions as P, questionnaire as Q, run as RN, slots as S
+    eb, cs = P.load("eb1a"), "commercial-success"
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    class _Cfg(object):
+        root = ""
+
+    def fact(ex, sl, slot="record", **v):
+        e = {"exhibit": ex, "slice": sl, "slot": "%s/%s" % (cs, slot), "sha256": ex}
+        e.update({S._key(k.replace("_", "-")): x for k, x in v.items()})
+        return e
+
+    def rep(bank, filed=None, letters=None, seen="auto"):
+        if seen == "auto":
+            seen = C._slot_seen(_Cfg(), eb, cs, bank)
+        return S.report(_Cfg(), eb, cs, bank, filed=filed, letters=letters, seen=seen)
+
+    def data():
+        sl = {s["id"]: s for s in S.slots_of(eb, cs)}
+        kit = Q.load_kit()
+        kd = {d["id"]: d for d in kit["documents"]}
+        ru = kit["client_text"]["ru"]["documents"]
+        rec, part, comp = sl.get("record") or {}, sl.get("part") or {}, sl.get("comparator") or {}
+        docs = sorted({d for s in sl.values() for d in s.get("proof") or ()})
+        return (S.data_problems(eb) == [] and S.MAX_ATTRS == 8 and rec.get("kind") == "anchor"
+                and [a["id"] for a in rec["attrs"]] == ["work", "kind", "measure", "period", "territory", "figure-for",
+                                                        "source", "language"]
+                and rec["checks"] == ["before-filing", "rests-on-letter", "one-measure", "same-work"]
+                and part.get("per") == "work" and part["checks"] == [] and comp.get("per") == "anchor"
+                and comp["checks"] == ["before-filing", "compared", "same-measure"]
+                and {s["pm"] for s in sl.values()} == {"6 USCIS-PM F.2(B)(1)"} and rec.get("since") == kit["revision"] >= 20
+                and len(docs) == 5 and all(kd[d].get("criterion") and kd[d].get("since") == 20 and d in ru for d in docs)
+                and not Q.kit_problems(kit), (sorted(sl), docs, S.data_problems(eb)[:3]))
+    chk("k439x2b data: commercial success holds the record (8 attributes, the cap now 8), the part keyed by the work "
+        "(no checks) and the comparison bound by fact; every slot cites 6 USCIS-PM F.2(B)(1); five kit documents of "
+        "revision 20, each with its Russian words; the data and the kit are clean", data)
+
+    def digits():
+        hits = []
+        for s in S.slots_of(eb, cs):
+            for t in [s.get(k) for k in ("id", "label", "fact", "gatherer", "question")] + [
+                    d[0] for d in s["decides"]] + [a["id"] for a in s["attrs"]]:
+                if _re.search(r"\d", str(t)):
+                    hits.append(t)
+        return not hits, hits
+    chk("k439x2b D14: no commercial-success slot string holds a digit (no figure in the criterion's data)", digits)
+
+    royal = ("Physical units sold: 18,400; Digital album downloads: 6,100; On-demand audio streams: 42,300,000; Net "
+             "receipts credited to artist: $96,250.00")
+    week = "| 3 | The Northern Line | Example Pictures | $9,400,000 | $41,800,000"
+    trade = "ended its theatrical run with $49.1 million at the domestic box office for \"The Northern Line\"."
+    bank = {"F-001": fact("A-1", week, work="The Northern Line", kind="film", measure="box-office",
+                          territory="domestic", figure_for="the-production", source="a-tracker"),
+            "F-002": fact("A-2", "\"The Northern Line\" grossed $48.2 million in North America.",
+                          work="\"The Northern Line\"", kind="film", measure="box-office", territory="North America",
+                          figure_for="the-person", source="a-party"),
+            "F-003": fact("A-3", royal, work="Quiet Rooms", kind="recording", measure="units",
+                          figure_for="the-person", source="a-party"),
+            "F-004": fact("A-4", "Sky Garden, a mobile game, sold 2.1 million copies.", work="Sky Garden", kind="other",
+                          measure="units", figure_for="the-person", source="a-party"),
+            "F-005": fact("A-5", trade, work="The Northern Line", kind="film", measure="rank", period="2025-01..2025-06",
+                          territory="domestic", figure_for="the-production", source="a-publication")}
+    r1 = rep(bank, filed={"date": "2025-03-03", "label": "the petition", "days": 1}, letters={"A-2": "support"})
+    named = r1["named"]
+    one = [x for x in named if "speaks of several measures" in x]
+    same = [x for x in named if "one work «" in x]
+
+    def measures():
+        want = ("F-003 (A-3): its slice speaks of several measures - units («units», «downloads»), streams "
+                "(«streams»), own-receipts («net receipts», «credited to») - the measure banked is units: which figure "
+                "each sentence states, and what it counts, is the attorney's reading")
+        return one == [want], one
+    chk("k439x2b one-measure: an anchor fact whose slice speaks of several measures is named with the words found and "
+        "the measure banked (E12) - one line, none for a slice of one measure", measures)
+
+    def works():
+        return (len(same) == 1 and same[0].startswith("F-001 (A-1), F-002 (A-2): one work «The Northern Line», one "
+                                                      "measure box-office (F-001 no period banked, territory domestic, "
+                                                      "source a-tracker; F-002 no period banked")
+                and "F-005" not in same[0] and same[0].endswith("each figure counts once - read them together"), same)
+    chk("k439x2b same-work: two records of one work's title (quotation marks aside) and one measure make ONE lead per "
+        "work, each fact's period, territory and source beside it; a rank of the same work is not in it (E11)", works)
+
+    def reads():
+        w = {"other": "F-004 (A-4): kind «other» - (x) reads \"in the performing arts\" (8 C.F.R. § 204.5(h)(3)(x)) - "
+                      "what the work is is the attorney's reading (AAO APR162026_03B2203)",
+             "prod": "F-001 (A-1): figure-for «the-production» - the figure is the production's - how it reflects the "
+                     "person's own success is the attorney's reading",
+             "party": "F-002 (A-2): source «a-party» - reported by a party to the work",
+             "rank": "F-005 (A-5): measure «rank» - a rank, not a volume of sales or receipts",
+             "letter": "F-002 (A-2): sliced from A-2, a support statement in the letters register (kind support) - this "
+                       "figure rests on its writer's word; whether the record holds a report of the figure from someone "
+                       "else (a tracker, a chart, a certifier) is the attorney's reading",
+             "run": "falls within this run: the days the figure's own record must show are the ones on or before"}
+        miss = [k for k, v in w.items() if not any(x.startswith(v) or v in x for x in named)]
+        return not miss and not any("record's own" in x for x in named), miss
+    chk("k439x2b reading lines: kind «other» names (x)'s «in the performing arts», a production's figure and a party's "
+        "report their readings, a rank is not a volume; a letter's record and a run over the received day speak of "
+        "the figure, never «the record's own record» (E3-E6, E17)", reads)
+
+    def part_and_questions():
+        empty = [x for x in named if "nothing is banked in «The record of the person's part in the work»" in x]
+        qs = r1["questions"]
+        nl = [q for q in qs if q.startswith("For The Northern Line: does any chart")]
+        return (any(x.startswith("The Northern Line: nothing is banked in «The record of the person's part in the work» "
+                                 "for its ") for x in empty) and len(nl) == 1 and len(qs) == len(set(qs)),
+                (empty[:2], nl))
+    chk("k439x2b part and questions: the part is asked once per work (its empty line counts the work's records); a "
+        "question is asked once - three records of one film ask its comparison once", part_and_questions)
+
+    comp = dict(bank)
+    comp["F-006"] = fact("A-6", "Independent dramas released in 2024 took EUR 2,400,000 on average at the box office "
+                                "across the European Union.", slot="comparator", **{
+                                    "for": "F-001", "against": "independent dramas of 2024", "measure": "box-office",
+                                    "period": "2024", "territory": "the European Union", "source": "a-publication"})
+    comp["F-007"] = fact("A-7", "The top independent dramas earned $30,000,000 at the domestic box office.",
+                         slot="comparator", **{"for": "F-001", "against": "independent dramas", "measure": "box-office",
+                                               "territory": "domestic", "source": "a-publication"})
+    r2 = rep(comp)
+    sm = [x for x in r2["named"] if " beside F-001 (A-1): " in x]
+
+    def measure_beside():
+        a = [x for x in sm if x.startswith("F-006 (A-6) beside F-001 (A-1): period «2024» beside not stated")]
+        return (len(sm) == 2 and len(a) == 1 and "territory «the European Union» beside «domestic»" in a[0]
+                and "amounts «EUR 2,400,000» beside «$9,400,000», «$41,800,000» - no currency the two share" in a[0]
+                and "measure" not in a[0].split(" - what differs")[0]
+                and [x for x in sm if x.startswith("F-007 (A-7) beside F-001 (A-1): period not stated beside not "
+                                                   "stated - what differs")]
+                and all(x.endswith("whether they compare is the attorney's reading") for x in sm), sm)
+    chk("k439x2b same-measure: a comparison beside its record names a period, a territory and the amounts' currencies "
+        "that differ or are not stated (read from both slices, as printed); one that agrees but on an unstated period "
+        "names only that (E7, E10)", measure_beside)
+
+    def wider():
+        e = fact("A-1", week, territory="domestic")
+        r = {"sentence": "It earned $41.8 million worldwide by its third weekend [F-001].", "segment": None}
+        w = {"%s/record" % cs}
+        got = F._wider(r, [("F-001", e)], w)
+        quiet = [F._wider(r, [("F-001", fact("A-1", week + " worldwide", territory="domestic"))], w),
+                 F._wider(r, [("F-001", fact("A-1", week, territory="worldwide"))], w),
+                 F._wider(r, [("F-001", dict(e, slot="awards/award"))], w),
+                 F._wider({"sentence": "It earned $41.8 million at home [F-001].", "segment": None}, [("F-001", e)], w)]
+        con = F.console_lines({"refs": [dict(r, verdict=F.SUPPORTED, ids=["F-001"], names=[], ocr=[], tier="A",
+                                             file="x.md", line=1, wider=got)], "bank": "b", "entries": 1})
+        return (got == ["F-001: the part citing it says «worldwide» - the territory banked is «domestic» and its slice "
+                        "prints none of those words; which place the figure covers is the attorney's reading"]
+                and quiet == [[], [], [], []] and RN._territory_slots() >= w
+                and any("WIDER THAN ITS RECORD: 1 sentence part(s) say «worldwide»" in x for x in con), (got, quiet))
+    chk("k439x2b territory: a sentence part saying «worldwide» beside a record banked for another territory is named; "
+        "silent when the slice or the territory prints it, for a slot with no territory, or when the part says none of "
+        "the words; the slots come from the shipped data (E13)", wider)
+
+    def refused():
+        def one(edit):
+            c = _copy.deepcopy(eb)
+            edit({s["id"]: s for s in next(x for x in c["criteria"] if x["id"] == cs)["slots"]})
+            return S.data_problems(c)
+        a = one(lambda sl: sl["comparator"]["attrs"].pop(4))                          # no territory
+        b = one(lambda sl: sl["record"]["attrs"].pop(0))                              # no work
+        c = one(lambda sl: sl["record"]["attrs"][2].__setitem__("vocab", "success-kinds"))
+        d = one(lambda sl: sl["part"].__setitem__("checks", ["same-measure"]))
+        return (any("check same-measure sets a measure" in p for p in a) and any("check same-work sets" in p for p in b)
+                and any("check one-measure needs a measure attribute (a vocabulary with slice words" in p for p in c)
+                and any("part: check same-measure" in p for p in d), (a[:2], b[:2], c[:2], d[:2]))
+    chk("k439x2b data check: a comparison with no territory, a record with no work, a measure of a vocabulary with no "
+        "slice words, a same-measure on a companion keyed by name - each refused", refused)
+
+    def words():
+        mine = one + same + sm + [x for x in named if "figure rests on its writer's word" in x] + [
+            v for voc in ("success-kinds", "success-measures", "figure-whose", "figure-sources", "part-records")
+            for v in S.VOCAB_READ[voc].values()]
+        bad = [x[:80] for x in mine if banned.search(x) or S._STOP_RX.search(x.lower())]
+        return not bad and len(mine) > 15, bad
+    chk("k439x2b words: no new line says required, must, met, sufficient or accepted, or holds a stop-list word (E18)",
+        words)
+
+
 def suite_k439u2c_salary_finish(tmp):
     """K439u2-c (2026-12-25, design K439t2 D14 / D16): the finish. EB-2's salary protocol pointed at F.5 without
     having read it (no copy was on disk) - its bank line now names the sentence F.5 prints in its list of the
@@ -48887,6 +49093,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439u2b_salary_slot(tmp)
         suite_k439u2c_salary_finish(tmp)
         suite_k439x_figures(tmp)
+        suite_k439x2b_commercial_success(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
