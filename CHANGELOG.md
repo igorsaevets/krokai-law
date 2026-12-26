@@ -242,6 +242,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`close` no longer reads a check that stopped matching the matter as current.** Measured on a matter whose round
+  closed ALL CLEAR: after a clean check, deleting the fact bank or editing one figure in it, adding a filed document
+  that holds only a fact reference, adding a .pdf to the filed folder or a guide with an invented quotation,
+  deleting the only filed draft, and hand-setting the record's filing decision to {} each left `close` at «read every
+  one as it stands ... ALL CLEAR» while a fresh check read 1, 3 or 4. Now the check's record binds the fact bank
+  (both profiles: a change asks for a new check) and, under `--filing`, every file of tiers A and B that `check`
+  reads or names; a filed document the check read that is gone, and a new one holding a fact reference, need a new
+  check under both profiles; a record whose decision is not a code and its counts is read as damaged, never as
+  «nothing to fix»; and under the default profile a red fact reference the check read is named (🟡) and withholds
+  ALL CLEAR. The default profile still treats a renamed or copied draft as checked, and ignores a .pdf, a guide and
+  a note with nothing to examine. What you do: when [9] says the check is not current, run `krokai check` again.
 - **Law words cited to an exhibit are asked of that exhibit, and a fact marker that compared nothing is not
   examined.** Measured on fresh matters: a filed sentence quoting a rule's words «(Exhibit B-1)» passed `check
   --filing` (exit 0) the moment a law file held them - B-1, whose text lacks them, was never opened; a letter whose

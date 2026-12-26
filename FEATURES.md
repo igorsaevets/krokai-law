@@ -477,6 +477,14 @@ law citation AND an exhibit citation keeps its law verdict and adds the exhibit'
 file beside each exhibit answer. And a fact marker whose sentence states no date, amount or number compared nothing:
 a letter of only such sentences reads «nothing filed» under `--filing`, not a pass.
 
+**`close` knows when the last check stopped matching the matter (K445).** `close` reads the record of the last
+`check` instead of running it, and the record now binds what a filing decision rests on besides the drafts' bytes:
+the fact bank (a change under either profile asks for a new check) and, under `--filing`, the list of files in the
+filed and guide folders that `check` reads or names - a file added, gone or changed, a .pdf included. A filed
+document the check read that is gone, or a new one holding a fact reference, needs a new check under both
+profiles; a damaged record is never read as «nothing to fix»; and under the default profile a red fact reference
+the check read keeps the last line from saying ALL CLEAR.
+
 **Every place a quotation stands quoted (K278).** A file that quotes the same words twice is read at both
 places: each quoted place is a site of its own (`sites[]` in result.json: `file`, `line`, `at`), so the
 citation printed beside the second place joins the address, its pincite is compared with the printed

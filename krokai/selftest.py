@@ -17561,7 +17561,9 @@ def suite_k225_close_record(tmp):
                                         if e.get("tier") == "A" and len(e.get("sha256") or "") == 64
                                         ] == ["case/QUOTE-BANK.md", "case/draft.md"]
        and "adjustment of status" not in rec_text and (rec.get("counts") or {}).get("A") == {"flagged": 0,
-                                                                                            "not_checkable": 0},
+                                                                                            "not_checkable": 0,
+                                                                                            # K445 (D6): tier A only
+                                                                                            "facts_red": 0},
        rec_text[:300])
 
     shutil.copyfile(os.path.join(m, "case", "draft.md"), os.path.join(m, "case", "v2.md"))
@@ -49320,6 +49322,222 @@ def suite_k444b_filed_never_compared(tmp):
         cli_facts)
 
 
+def suite_k445_close_stale_check(tmp):
+    """K445 (2026-12-26, the K439x6 audit's F-18 .. F-20, reproduced on main 887e690 - private record K445 §1): after a
+    clean check, the fact bank deleted or edited, a new filed document holding only a fact reference, a .pdf or a guide
+    added, the only draft deleted, and a record whose filing decision was hand-set to {} each closed «ALL CLEAR» under
+    both profiles while a fresh check read 1, 3 or 4; a fresh default check with a red fact reference closed «ALL
+    CLEAR ... banked fact(s) hold». Now the record binds the fact bank (both profiles) and, under filing, the files of
+    tiers A and B; a gone document and a new one holding a fact reference are behind; a damaged decision is no decision;
+    the default names a red fact reference (🟡). Synthetic text (E-1186)."""
+    import hashlib
+    import json
+    import subprocess as _sp
+
+    class _Lazy(object):                  # each pin red on its own where the name is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    CR, CF = _Lazy("checkrecord"), _Lazy("config")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k445")
+    quote = "The film grossed $312 million worldwide in 2024, the distributor told the trade press."
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as e:                      # noqa: BLE001 - a pin reports, never crashes the suite
+            cond, note = False, "%s: %s" % (type(e).__name__, e)
+        ok("k445: " + name, cond, note)
+
+    def touch(root, rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "wb" if isinstance(text, bytes) else "w", **({} if isinstance(text, bytes) else
+                                                                     {"encoding": "utf-8", "newline": "\n"})) as fh:
+            fh.write(text)
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    m0 = os.path.join(base, "m0")
+    touch(m0, "casefile.json", json.dumps({
+        "bank": "case/QUOTE-BANK.md", "queue": "case/QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+        "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case"},
+                                       {"tier": "B", "label": "guides", "path": "guides"},
+                                       {"tier": "C", "label": "research", "path": "research"}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    touch(m0, os.path.join("law", "8CFR-214.md"), "# 8 CFR 214.2 (fixture)\n\n(o) An alien of extraordinary ability "
+          "in the arts must show distinction in the field of endeavor.\n")
+    touch(m0, os.path.join("exhibits", "A-1 Report.md"), "Box office report (synthetic). %s End.\n" % quote)
+    os.makedirs(os.path.join(m0, "guides"))
+    built = [kro(m0, "evidence", "add", os.path.join(m0, "exhibits", "A-1 Report.md"), "--origin", "third-party",
+                 "--exhibit", "A-1", "--received", "2026-12-01", "--apply")[0],
+             kro(m0, "facts", "add", "--exhibit", "A-1", "--from", "The film grossed $312", "--to", "in 2024,",
+                 "--apply")[0]]
+    touch(m0, os.path.join("case", "letter.md"), '# Letter\n\nThe report states: "%s" (Exhibit A-1).\n\nThe film '
+          'grossed $312 million in 2024 [F-001].\n' % quote)
+    bf, bd = os.path.join(base, "bf"), os.path.join(base, "bd")
+    shutil.copytree(m0, bf)
+    shutil.copytree(m0, bd)
+    # the default profile does not ask an exhibit quotation of its exhibit (NOT_FOUND in the law, 🟡): its letter
+    # holds the fact reference alone, so its round is clear
+    touch(bd, os.path.join("case", "letter.md"), "# Letter\n\nThe film grossed $312 million in 2024 [F-001].\n")
+    built += [kro(bf, "check", "--filing")[0], kro(bd, "check")[0]]
+    n = [0]
+
+    def copy(src, *changes):
+        """A copy of a checked matter (sizes and times kept: shutil.copy2) with the changes made after the check."""
+        n[0] += 1
+        d = os.path.join(base, "c%02d" % n[0])
+        shutil.copytree(src, d)
+        for ch in changes:
+            ch(d)
+        return d
+
+    def judge(d, filing):
+        lines = []
+        info = {}
+        passes, clean = CR.judge(CF.load(d), printer=lines.append, filing=filing, info=info)
+        return passes, clean, "\n".join(lines), info
+
+    def rm(rel):
+        return lambda d: os.remove(os.path.join(d, rel))
+
+    def put(rel, text):
+        return lambda d: touch(d, rel, text)
+
+    def edit(rel, old, new):
+        def f(d):
+            p = os.path.join(d, rel)
+            s = io.open(p, encoding="utf-8").read()
+            touch(d, rel, s.replace(old, new, 1))
+        return f
+
+    def rec(fn):
+        def f(d):
+            p = os.path.join(d, ".krokai", "last_check.json")
+            r = json.load(io.open(p, encoding="utf-8"))
+            fn(r)
+            touch(d, os.path.join(".krokai", "last_check.json"), json.dumps(r))
+        return f
+
+    def later(rel):                     # the same bytes, a later modification time
+        def f(d):
+            t = os.stat(os.path.join(d, rel)).st_mtime + 7
+            os.utime(os.path.join(d, rel), (t, t))
+        return f
+
+    def unchanged():
+        got = [judge(copy(bf), True)[:2], judge(copy(bd), False)[:2], judge(copy(bf, later("facts/FACT-BANK.md")),
+                                                                           True)[:2]]
+        return built == [0, 0, 0, 0] and got == [(True, True)] * 3, (built, got)
+    chk("unchanged copies of a clean round stay clear under both profiles, and a fact bank touched with the same bytes "
+        "too (the bank is bound by its sha256)", unchanged)
+
+    def bank():
+        a = judge(copy(bf, rm("facts/FACT-BANK.md")), True)
+        b = judge(copy(bd, rm("facts/FACT-BANK.md")), False)
+        c = judge(copy(bf, edit("facts/FACT-BANK.md", "$312 million", "$313 million")), True)
+        got = [x[:2] for x in (a, b, c)]
+        return (got == [(False, False)] * 3 and "the fact bank is gone (facts/FACT-BANK.md)" in a[2]
+                and "the fact bank is gone" in b[2] and "the fact bank changed (facts/FACT-BANK.md)" in c[2], got)
+    chk("D1: the fact bank deleted after the check -> [9] 🔴 under filing AND the default (an input, as every input); "
+        "one figure in it edited -> «the fact bank changed»", bank)
+
+    changes = [put("case/notes.md", "# Notes\n\nCall the client about the next meeting.\n"),
+               put("case/extra.pdf", b"%PDF-1.4\n%fixture\n"),
+               put("guides/extra.md", '# Guide\n\nThe rule reads: "The petitioner must show worldwide acclaim '
+                                      'sustained for at least ten consecutive years." 8 C.F.R. 214.2(o).\n'),
+               lambda d: os.replace(os.path.join(d, "case", "letter.md"), os.path.join(d, "case", "letter2.md"))]
+    names = ["tier A file added: case/notes.md", "tier A file added: case/extra.pdf",
+             "tier B file added: guides/extra.md", "tier A file gone: case/letter.md"]
+
+    def inventory():
+        got = [judge(copy(bf, ch), True) for ch in changes]
+        return ([g[:2] for g in got] == [(False, False)] * 4 and all(w in g[2] for w, g in zip(names, got))
+                and "tier A file added: case/letter2.md" in got[3][2], [g[:2] for g in got])
+    chk("D2: under filing a filed note, a .pdf, a guide with a quotation added, and the letter renamed -> «not "
+        "current» (🔴), each file named", inventory)
+
+    def default_bytes():
+        got = [judge(copy(bd, ch), False)[:2] for ch in changes]
+        return got == [(True, True)] * 4, got
+    chk("D2: the default profile keeps K225's bytes rule - the same four changes leave its [9] clear (a renamed draft "
+        "was checked; a .pdf, a guide and a note with nothing to examine are not its claim)", default_bytes)
+
+    def gone():
+        a, b = judge(copy(bf, rm("case/letter.md")), True), judge(copy(bd, rm("case/letter.md")), False)
+        return ((a[:2], b[:2]) == ((False, False), (False, False)) and "case/letter.md - gone" in a[2]
+                and "case/letter.md - gone" in b[2] and "are gone" in b[2], (a[:2], b[:2]))
+    chk("D3: the only filed draft deleted -> «gone» (🔴) under both profiles", gone)
+
+    def fact_marker():
+        a = judge(copy(bd, put("case/extra.md", "# Extra\n\nThe film grossed $333 million [F-999].\n")), False)
+        return a[:2] == (False, False) and "with quotations or fact references not read by it" in a[2], a[:2]
+    chk("D4: a new filed document holding a fact reference and no quotation is behind under the default too", fact_marker)
+
+    def damaged():
+        def code0(r):
+            r["decision"]["filing"].update(code=0, to_fix=1)
+        a = judge(copy(bf, rec(lambda r: r["decision"].__setitem__("filing", {}))), True)
+        b = judge(copy(bf, rec(code0)), True)
+        c = judge(copy(bd, rec(lambda r: r["counts"].__setitem__("A", {}))), False)
+        d = judge(copy(bd, rec(lambda r: r["counts"]["A"].__setitem__("flagged", True))), False)
+        got = [x[:2] for x in (a, b, c, d)]
+        return (got == [(False, False)] * 4 and "holds no readable filing decision" in a[2]
+                and "holds no readable filing decision" in b[2] and "holds no readable counts" in c[2]
+                and "holds no readable counts" in d[2], got)
+    chk("D5: a filing decision set to {} or whose code disagrees with its counts, and default counts emptied or not a "
+        "number -> damaged (🔴), never «nothing to fix»", damaged)
+
+    def facts_red():
+        d = copy(bd, put("case/extra.md", "# Extra\n\nThe film grossed $333 million [F-999].\n"))
+        rc = kro(d, "check")[0]
+        a = judge(d, False)
+        last = CR.last_line(a[0], a[1], a[3])
+        return (rc == 0 and a[:2] == (True, False) and "1 fact reference(s) its banked fact does not hold" in a[2]
+                and "ALL CLEAR" not in last, (rc, a[:2], last[:60]))
+    chk("D6: a fresh default check with a red fact reference -> [9] 🟡 names it, not gated, and the last line is no "
+        "ALL CLEAR", facts_red)
+
+    def older():
+        a = judge(copy(bf, rec(lambda r: r["inputs"].pop("fact_bank"))), True)
+        b = judge(copy(bf, rec(lambda r: r["inputs"].pop("drafts"))), True)
+        c = judge(copy(bd, rec(lambda r: r["inputs"].pop("drafts"))), False)
+        return ((a[:2], b[:2], c[:2]) == ((False, False), (False, False), (True, True))
+                and "does not bind the fact bank" in a[2] and "does not bind the files of tiers A and B" in b[2],
+                (a[:2], b[:2], c[:2]))
+    chk("a record from a krokai before K445 asks for one check (no «fact_bank»; under filing no «drafts»); the default "
+        "profile never reads «drafts»", older)
+
+    def record():
+        r = json.load(io.open(os.path.join(bf, ".krokai", "last_check.json"), encoding="utf-8"))
+        inp = r.get("inputs") or {}
+        sha = hashlib.sha256(open(os.path.join(bf, "facts", "FACT-BANK.md"), "rb").read()).hexdigest()
+        got = (r.get("version"), inp.get("fact_bank") == sha, sorted((inp.get("drafts") or {}).get("A") or {}),
+               ((r.get("counts") or {}).get("A") or {}).get("facts_red"))
+        return got == (4, True, ["case/letter.md"], 0), got
+    chk("the record (version 4) binds the fact bank's sha256 and the tier-A files, the fact bank left out, and counts "
+        "the tier-A fact references read red", record)
+
+    def cli():
+        rc, out = kro(copy(bf, rm("facts/FACT-BANK.md")), "close", "--filing")
+        rc2, out2 = kro(copy(bf), "close", "--filing")
+        n9 = [x for x in out2.splitlines() if x.startswith("[9]")]
+        return (rc == 1 and "the fact bank is gone" in out and n9 and n9[0].endswith("OK"), (rc, n9[:1]))
+    chk("through `close --filing`: the bank deleted after the check -> exit 1 with [9] naming it; an unchanged copy's "
+        "[9] reads OK", cli)
+
+
 def suite_k439x3_commercial_success_protocol(tmp):
     """K439x3 (2026-12-25, decisions K439w D17): EB-1A criterion (x)'s own research protocol. Measured at ab34f8d:
     `agents --petition eb1a --criterion commercial-success` printed the slots, then the generic protocol only - no
@@ -49761,6 +49979,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k443_fact_figures(tmp)
         suite_k328_site_pooling(tmp)
         suite_k444b_filed_never_compared(tmp)
+        suite_k445_close_stale_check(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

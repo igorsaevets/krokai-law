@@ -16,7 +16,7 @@ from .sentinel import SENTINEL_HEAD, SENTINELS
 from .walker import walk
 from .workspace import blank_block, held_in_letter
 
-__all__ = ["TARGET_EXT", "WALK_EXT", "TIER_D", "read_draft", "is_tool_output", "iter_drafts"]
+__all__ = ["TARGET_EXT", "WALK_EXT", "OTHER_DOC_EXT", "TIER_D", "read_draft", "is_tool_output", "iter_drafts"]
 
 TARGET_EXT = (".md", ".txt") + WORD_XML_EXT          # K113b: + .docm / .dotx / .dotm (readers.WORD_XML_EXT)
 # 🔴 K109 (2026-11-28; the outside audit's F-05): a draft `check` could not read was either «0 quotations examined ·
@@ -24,9 +24,12 @@ TARGET_EXT = (".md", ".txt") + WORD_XML_EXT          # K113b: + .docm / .dotx / 
 # (a reader that raised - on a bare `pip install krokai`, which has no `mammoth`, EVERY .docx), and a .pdf beside the
 # drafts was named nowhere; `check --strict` exited 0 in each case. Now a draft is read strictly and what could not be
 # read is NOT READ, with its reason, on every surface. A .doc is walked too, so read_any's refusal (R77 #350) names
-# it; `run.OTHER_DOC_EXT` are documents a drafter may file that `check` does not read at all (scan_matter says why they
+# it; OTHER_DOC_EXT are documents a drafter may file that `check` does not read at all (scan_matter says why they
 # stay out of the exit code).
 WALK_EXT = TARGET_EXT + (".doc",)
+# K445: here, not in run.py - `checkrecord` (a lower layer) binds every file of tiers A and B that `check` reads or
+# names, and `run` re-exports it under its old name
+OTHER_DOC_EXT = (".pdf", ".rtf", ".odt", ".wpd", ".pages", ".htm", ".html", ".markdown")
 
 TIER_D = ("D", "tool output and reviewers' answers")
 

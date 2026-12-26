@@ -74,9 +74,8 @@ from .sentinel import SENTINEL, SENTINEL_HEAD, SENTINELS, QUOTED_IS_DATA, REPORT
 # K109 reader, the tool-output test, the K225 / K266b walk - with their incidents; re-exported here under the old
 # names. K109: OTHER_DOC_EXT are documents a drafter may file that `check` does not read at all (scan_matter says why
 # they stay out of the exit code); the rest of that incident stands beside `drafts.WALK_EXT`.
-from .drafts import (TARGET_EXT, WALK_EXT, TIER_D, read_draft as _read_draft,  # noqa: E402
+from .drafts import (TARGET_EXT, WALK_EXT, OTHER_DOC_EXT, TIER_D, read_draft as _read_draft,  # noqa: E402
                      is_tool_output as _is_tool_output, iter_drafts)
-OTHER_DOC_EXT = (".pdf", ".rtf", ".odt", ".wpd", ".pages", ".htm", ".html", ".markdown")
 FORMAT_WHY = ("`check` does not read %s files - if you file this one, its quotations were never checked: keep the "
               "text you file as .docx, .md or .txt in the drafts folder")
 

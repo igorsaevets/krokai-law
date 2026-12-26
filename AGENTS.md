@@ -537,9 +537,12 @@ decide [--history]         what stands and what is open; --history: every line o
                            part 2 does not hold, 1 on a register line it cannot read
 close                      end-of-round checks; ALL CLEAR only when a `check`
                            read every filed document as it is now, against the sources,
-                           exhibits, evidence record and settings as they are now - and the line says
+                           exhibits, fact bank, evidence record and settings as they are now - and the line says
                            what it covered (the filed quotations), never «ready to
-                           file». `close --filing` also gates a petition workspace with
+                           file»; a filed document gone since, or a new one with a fact
+                           reference, asks for a new check. `close --filing` also asks it
+                           when any file of tiers A or B was added, removed or changed (a
+                           .pdf too), and reads a damaged record as no decision; it also gates a petition workspace with
                            no section or a red `petition status` item, and a check
                            whose --strict-address failed, an original changed or gone
                            since `evidence add`, a check run on part of the matter,
