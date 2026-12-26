@@ -40,6 +40,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 
 from . import held
 
@@ -137,6 +138,22 @@ def letter_text(data):
     if _NEAR.match(data, i):
         return data, "near"
     return data, None
+
+
+def gives_text(text):
+    """K447: True when a section's letter text (`letter_text`'s bytes) holds a character a reader sees - one that is
+    neither whitespace nor a control or format character (Unicode categories Cc, Cf: the byte-order mark U+FEFF, the
+    zero-width space U+200B, the word joiner U+2060 ...). The one home of «written» (`criteria._Space.unwritten`).
+    🔴 K447 (codex lead F-12, reproduced on main d441484): `bytes.strip()` takes ASCII whitespace only - a section
+    holding its block and a byte-order mark (Notepad's «UTF-8 with BOM», Windows PowerShell 5.1's `-Encoding UTF8`)
+    read as written: «criteria argued: 3 of 10» over three empty sections, and with one section declaring three
+    criteria the letter assembled to its 3 bytes and `close --filing` read ALL CLEAR; a no-break or a zero-width space
+    alone did the same. The letter keeps the mark (the Unicode FAQ: an initial BOM is a signature, not text) - only
+    the reading of «written» changed."""
+    for ch in text.decode("utf-8", "replace"):
+        if not ch.isspace() and unicodedata.category(ch) not in ("Cc", "Cf"):
+            return True
+    return False
 
 
 _PROBLEM = {"unclosed": "opens a krokai block with no closing «-->»",
@@ -479,7 +496,12 @@ def assemble(cfg, printer=print):
         if k > 0 and text.startswith(BOM):
             refused.append("%s begins with a byte-order mark and is not the first section - the mark would stand "
                            "inside the letter and turn the heading after it into plain text; save it without one" % rel)
-        if text and k < len(order) - 1 and not text.endswith(b"\n"):
+        # K447: the rule reads the bytes after a leading byte-order mark - a first section holding only its block and a
+        # mark (3 bytes) was refused as «its last line would be glued» while the same section without the mark
+        # assembled; a later section's mark has its own line above. Whitespace or invisible characters with no line
+        # break stay refused: they would glue onto the next section's first line.
+        body = text[len(BOM):] if text.startswith(BOM) else text
+        if body and k < len(order) - 1 and not body.endswith(b"\n"):
             refused.append("%s does not end with a line break - its last line would be glued to the first line of the "
                            "next section; end it with one" % rel)
         for lab in {x.decode("utf-8", "replace").casefold() for x in _FOOTDEF.findall(text)}:

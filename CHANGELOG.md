@@ -242,6 +242,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A petition section that holds only its krokai block no longer counts as written because of a byte-order mark or
+  invisible characters.** Measured: a section saved as «UTF-8 with BOM» (Notepad's option, Windows PowerShell 5.1's
+  `-Encoding UTF8`) holding nothing but its block read as written - `petition status` printed «criteria argued: 3 of
+  10» over three empty sections and no «declared, not written» line, and with one section declaring three criteria the
+  letter assembled to the mark's 3 bytes and `close --filing` read ALL CLEAR. A no-break space, a zero-width space or
+  a word joiner alone did the same. A section now holds letter text when it holds a character that is not whitespace,
+  a control or a format character; `petition status`, `petition map`, `decide` and `close` read it that way. The
+  letter still opens with the first section's mark, and `assemble` no longer refuses a first section holding only its
+  block and a mark as «does not end with a line break».
+
 - **`facts add` refuses a date the calendar does not hold, and checks a value against every slot it is banked in.**
   Measured: `--set date=2024-13-12` (and `--side item --date 2024-13-12`) stopped with a traceback (exit 1);
   `2024-02-30` and `2024-11-31` were taken as «rests on your word», and the banked value then dropped its line about

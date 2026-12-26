@@ -1998,6 +1998,15 @@ open, done, or absent when the matter holds nothing yet for it to judge); `--jso
 `next` reads - the same line of code decides «blocks filing» for both - and nothing is stored: every call reads the
 records again. `close` now reads the questionnaire ([13]) and the request list ([14]) too.
 
+**A section is written when a reader sees a character in it** (K447). A petition section that declares criteria and
+holds no letter text argues nothing yet (K332, K335: `petition status`'s red «declared, not written» line and the
+threshold count). «Letter text» was `bytes.strip()`: a section saved with a UTF-8 byte-order mark, or holding only a
+no-break or zero-width space after its block, read as written - three empty sections counted «3 of 10», and one
+section declaring three criteria assembled to the mark's 3 bytes and `close --filing` read ALL CLEAR.
+`workspace.gives_text` is the one home now: a character that is not whitespace, a control or a format character (the
+mark U+FEFF among them). The letter keeps the first section's mark as its first bytes (an initial mark is a signature, the
+Unicode FAQ says), and `assemble`'s line-break rule reads a section after its mark.
+
 **The commands in the order of work** (K401b). `--help`, `init`'s «Next» and the matter block print their lists of
 commands from one table in `krokai/matter.py`: `COMMANDS` puts every top-level command in its stage of work and
 `DAILY` holds the daily ones with their form. All three name `krokai next` first. A self-test holds the table to

@@ -221,9 +221,10 @@ class _Space(object):
 
     def unwritten(self):
         """K335: the section files that declare criteria and hold no letter text yet - the predicate of `status`'s
-        «declared, not written» line (K332), in one home."""
+        «declared, not written» line (K332), in one home. K447: «letter text» is `workspace.gives_text` - a byte-order
+        mark or invisible characters alone are no text (`bytes.strip()` had read them as written)."""
         return {s["file"] for s in self.secs if s["data"] is not None and s["fields"].get("argues")
-                and not (s.get("text") or b"").strip()}
+                and not W.gives_text(s.get("text") or b"")}
 
     def argued(self, written=False):
         """{criterion id: [section names]} - the sections that DECLARE it («argues:»). With `written`, only the

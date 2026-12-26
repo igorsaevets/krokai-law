@@ -49725,6 +49725,187 @@ def suite_k446_impossible_date_shared_slots(tmp):
         "names the date; before the edit its received-day line stood", banked)
 
 
+def suite_k447_bom_declared_section(tmp):
+    """K447 (codex lead F-12, reproduced on main d441484 by the K447 cases): a section holding only its krokai block and
+    a UTF-8 byte-order mark - or invisible characters only (a no-break space, a zero-width space, a word joiner) - read
+    as written: `petition status` «criteria argued: 3 of 10» over three empty sections and no «declared, not written»;
+    one section declaring three criteria assembled to the mark's 3 bytes and `close --filing` read ALL CLEAR; `assemble`
+    refused a first section holding its block and a mark («does not end with a line break»). The letter keeps the mark.
+    Synthetic exhibit, sections and law words (K332's fixture); no network."""
+    import contextlib
+    import json
+    from krokai import workspace as W
+    from krokai.cli import main as cli_main
+    bom = b"\xef\xbb\xbf"
+    dnw = "and holds no text yet - declared, not written"
+
+    def run(m, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(argv + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def sec(m, name):
+        return os.path.join(m, "case", "petition", "sections", name)
+
+    def rb(p):
+        with open(p, "rb") as fh:
+            return fh.read()
+
+    def wb(p, data):
+        with open(p, "wb") as fh:
+            fh.write(data)
+
+    def after(m, name, tail, mark=False):
+        """the section's block as `petition choose` wrote it, then `tail` - a mark before it when `mark`"""
+        data = rb(sec(m, name))
+        data = data[len(bom):] if data.startswith(bom) else data
+        j = data.index(b"-->") + len(b"-->\n")
+        wb(sec(m, name), (bom if mark else b"") + data[:j] + tail)
+
+    def matter(name, crits=("awards", "judging", "membership"), one=False):
+        m = os.path.join(tmp, "k447", name)
+        os.makedirs(m)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            cli_main(["init", m, "--no-claude-md"])
+        d = os.path.join(m, "exhibits", "client-documents")
+        os.makedirs(d, exist_ok=True)
+        with io.open(os.path.join(d, "award.txt"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("Certificate. The fixture applicant received the invented fixture prize for the suite.\n")
+        run(m, ["evidence", "add", os.path.join(d, "award.txt"), "--origin", "client", "--exhibit", "A-1",
+                "--received", "2026-12-20", "--apply"])
+        run(m, ["petition", "init", "eb1a"])
+        for k, c in enumerate(crits):
+            run(m, ["petition", "choose", c, "--evidence", "A-1"] + (["--section", "01-awards.md"] if one and k else []))
+        return m
+
+    m1 = matter("three-marked")
+    for n in ("01-awards.md", "02-judging.md", "03-membership.md"):
+        wb(sec(m1, n), bom + rb(sec(m1, n)))
+    rs1, os1 = run(m1, ["petition", "status"])
+    ok("k447 (1) status: three sections holding only their block and a byte-order mark - «criteria argued: 0 of 10», "
+       "each «declared, not written», never «argued in» (main read 3 of 10 and no red line)",
+       rs1 == 1 and "criteria argued: 0 of 10 - at least 3" in os1 and os1.count(dnw) == 3
+       and "argued in 0" not in os1 and "criteria argued: 3 of 10" not in os1, (rs1, os1[-1500:]))
+    rm, om = run(m1, ["petition", "map"])
+    _rj, oj = run(m1, ["petition", "map", "--json"])
+    _rd, od = run(m1, ["decide"])
+    try:
+        rows = {r["id"]: r for r in json.loads(oj)["rows"]}
+    except (ValueError, KeyError, TypeError) as exc:
+        rows = {"error": repr(exc)}
+    ok("k447 (1) map and decide: the marked sections read «declared in ... - no text yet»; --json «no_text_yet» lists "
+       "them",
+       rm == 0 and "awards - Prizes or awards · declared in 01-awards.md - no text yet" in om
+       and rows.get("awards", {}).get("no_text_yet") == ["01-awards.md"]
+       and rows.get("judging", {}).get("no_text_yet") == ["02-judging.md"]
+       and "declared in 01-awards.md - no text yet" in od and "argued in 01-awards.md" not in om + od,
+       (rm, om[:700], od[-700:]))
+
+    law = ("SEC. 1255. No application for adjustment of status shall be approved unless the applicant establishes "
+           "eligibility at the time of filing and at every later stage of the review.\n")
+    good = ('As 8 U.S.C. § 1255 provides, "No application for adjustment of status shall be approved unless the '
+            'applicant establishes eligibility at the time of filing."\n')
+
+    def gate(name, mark):
+        m = matter(name, one=True)
+        lp = os.path.join(m, "law", "8USC-1255.md")
+        with io.open(lp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(law)
+        with io.open(os.path.join(m, "law", "INDEX.md"), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n| 8 U.S.C. § 1255 | adjustment | `8USC-1255.md` | 2026-12-01 | |\n")
+        run(m, ["intake", "--existing", lp, "--how", "typed", "--source", "https://www.law.cornell.edu/uscode/text/8/1255",
+                "--apply"])
+        with io.open(os.path.join(m, "case", "cover-letter.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(good)
+        if mark:
+            wb(sec(m, "01-awards.md"), bom + rb(sec(m, "01-awards.md")))
+        ra, _oa = run(m, ["petition", "assemble"])
+        lt = os.path.join(m, "case", "petition", "eb1a-letter.md")
+        rs, out = run(m, ["petition", "status"])
+        run(m, ["check", "--filing"])
+        rx, ox = run(m, ["close", "--filing"])
+        return ra, (rb(lt) if os.path.isfile(lt) else None), rs, out.count(dnw), rx, ox
+
+    g0, g1 = gate("gate-plain", False), gate("gate-marked", True)
+    red11 = "[11] before filing (krokai petition status): 2 red - gated under the filing profile  🔴"
+    ok("k447 (2) one section declaring three criteria and holding only its block: with a byte-order mark the letter is "
+       "the mark's 3 bytes, and status (exit 1, «declared, not written») and close --filing (exit 1, [11] 2 red, no ALL "
+       "CLEAR) read as without the mark (main: status 0 and close --filing ALL CLEAR)",
+       g0[0] == g1[0] == 0 and g0[1] == b"" and g1[1] == bom and g0[2] == g1[2] == 1 and g0[3] == g1[3] == 1
+       and g0[4] == g1[4] == 1 and red11 in g0[5] and red11 in g1[5] and "ALL CLEAR" not in g0[5] + g1[5],
+       (g0[:5], g1[:5], g1[5][-900:]))
+
+    m4 = matter("assemble-first")
+    t2, t3 = b"Section 2 text, invented for the suite (Exhibit A-1).\n", b"Section 3 text, invented for the suite.\n"
+    after(m4, "01-awards.md", b"", mark=True)
+    after(m4, "02-judging.md", t2)
+    after(m4, "03-membership.md", t3)
+    ra4, oa4 = run(m4, ["petition", "assemble"])
+    lt4 = os.path.join(m4, "case", "petition", "eb1a-letter.md")
+    letter4 = rb(lt4) if os.path.isfile(lt4) else None
+    _rs4, os4 = run(m4, ["petition", "status"])
+    ok("k447 (3) assemble: a FIRST section holding only its block and a byte-order mark assembles - the letter opens with "
+       "the mark, then the next sections' bytes - and status names it «declared, not written» (main refused it: «does "
+       "not end with a line break»)",
+       ra4 == 0 and letter4 == bom + t2 + t3 and "does not end with a line break" not in oa4
+       and os4.count(dnw) == 1 and "01-awards.md argues awards " + dnw in os4, (ra4, oa4[-600:], letter4, os4[-600:]))
+    m5 = matter("assemble-later")
+    after(m5, "02-judging.md", b"", mark=True)
+    ra5, oa5 = run(m5, ["petition", "assemble"])
+    ok("k447 (3) a LATER section holding its block and a mark is refused by the mark's own line only - not a second «does "
+       "not end with a line break» line for the same 3 bytes (main printed both)",
+       ra5 == 1 and "02-judging.md begins with a byte-order mark and is not the first section" in oa5
+       and "does not end with a line break" not in oa5, (ra5, oa5[-700:]))
+    m6 = matter("assemble-glue")
+    after(m6, "01-awards.md", " ".encode("utf-8"))
+    ra6, oa6 = run(m6, ["petition", "assemble"])
+    ok("k447 (3) a first section whose block is followed by a no-break space and no line break is still refused - it "
+       "would glue onto the next section's first line (the rule reads bytes, not «written»)",
+       ra6 == 1 and "01-awards.md does not end with a line break" in oa6, (ra6, oa6[-500:]))
+
+    m7 = matter("invisible", crits=("awards",))
+    got7 = {}
+    for label, tail in (("whitespace", b"\n  \n\t\n"), ("no-break space", " \n".encode("utf-8")),
+                        ("zero-width space", "​\n".encode("utf-8")), ("word joiner", "⁠\n".encode("utf-8")),
+                        ("ideographic space", "　\n".encode("utf-8")), ("soft hyphen", "­\n".encode("utf-8")),
+                        ("a mark after the block", "﻿\n".encode("utf-8")), ("control", b"\x1a\n")):
+        after(m7, "01-awards.md", tail)
+        r7, o7 = run(m7, ["petition", "status"])
+        got7[label] = (r7, "01-awards.md argues awards " + dnw in o7, "criteria argued: 0 of 10" in o7)
+    ok("k447 (4) whitespace, a no-break, zero-width or ideographic space, a word joiner, a soft hyphen, a mark after the "
+       "block or a control character alone are no letter text: «declared, not written», «0 of 10» (main counted all "
+       "but the whitespace as written)",
+       all(v == (1, True, True) for v in got7.values()), got7)
+
+    m8 = matter("written")
+    t1 = b"The fixture applicant's award (Exhibit A-1).\n"
+    t2b = "A fixture​word joined by a zero-width space.\n".encode("utf-8")
+    after(m8, "01-awards.md", t1, mark=True)
+    after(m8, "02-judging.md", t2b)
+    _rs8, os8 = run(m8, ["petition", "status"])
+    ra8, _oa8 = run(m8, ["petition", "assemble"])
+    lt8 = os.path.join(m8, "case", "petition", "eb1a-letter.md")
+    letter8 = rb(lt8) if os.path.isfile(lt8) else None
+    ok("k447 (5) green path: a marked section holding a sentence and a section whose words hold a zero-width space are "
+       "written («argued in», 2 of 10); the letter keeps the mark as its first bytes",
+       "argued in 01-awards.md" in os8 and "argued in 02-judging.md" in os8 and "criteria argued: 2 of 10" in os8
+       and os8.count(dnw) == 1 and ra8 == 0 and letter8 == bom + t1 + t2b, (os8[-700:], ra8, letter8))
+
+    gt = getattr(W, "gives_text", None)
+    cases9 = [(b"", False), (bom, False), (bom + b"\r\n \t\n", False), (" 　\n".encode("utf-8"), False),
+              ("​‌‍⁠﻿".encode("utf-8"), False), (bom + b"\x1a\x00\n", False),
+              (b"a", True), (bom + b"x", True), ("​A".encode("utf-8"), True), (b"\xff", True),
+              ("é".encode("utf-8"), True), ("ا".encode("utf-8"), True)]
+    ok("k447 (6) `workspace.gives_text`: a mark, whitespace, control and format characters alone are no text; any other "
+       "character is (an undecodable byte reads as U+FFFD - text)",
+       gt is not None and [gt(b) for b, _w in cases9] == [w for _b, w in cases9],
+       [(b, gt(b) if gt else None) for b, _w in cases9])
+
+
 def suite_k439x3_commercial_success_protocol(tmp):
     """K439x3 (2026-12-25, decisions K439w D17): EB-1A criterion (x)'s own research protocol. Measured at ab34f8d:
     `agents --petition eb1a --criterion commercial-success` printed the slots, then the generic protocol only - no
@@ -50168,6 +50349,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k444b_filed_never_compared(tmp)
         suite_k445_close_stale_check(tmp)
         suite_k446_impossible_date_shared_slots(tmp)
+        suite_k447_bom_declared_section(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
