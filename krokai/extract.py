@@ -289,6 +289,21 @@ def citation_window(body, quote, packs, near=140, far=400):
     return citation_sites(body, quote, packs, near, far)[:2]
 
 
+# 🔴 K342b + K328 (2026-12-14, 2026-12-26): WHICH PLACES SPEAK FOR A QUOTATION. `check` keeps one row per distinct
+# quotation and a site per place it stands (K278). K342b let a FOUND quotation's address be made by its tier A / B places
+# only - a research note's citation had addressed the filed text. Every other reading still pooled every place, every
+# tier: measured on fresh matters (private record K328 §1), a research/ note quoting the same words under the right
+# exhibit turned a filed sentence citing the WRONG exhibit from exit 1 into exit 0 under `--filing` (K439x6's C21), a
+# note naming an exhibit passed a filed quotation that names none (4 -> 0), and a note citing a regulation for a
+# correctly attributed exhibit quotation made it red (0 -> 1). Tier C is never graded as filed (AGENTS.md rule 1): it
+# neither vouches for the filed text nor alarms it. The one home of the rule - `run` (address, kind, a miss's attached
+# citations) and `exhibit_quote` (which exhibits a row asks) read it here.
+def speaking_places(sites):
+    """The places that speak for a quotation: its tier A / B places when it stands there, else all of them."""
+    filed = [s for s in sites or () if (s.get("tier") or "")[:1] in ("A", "B")]
+    return filed or list(sites or ())
+
+
 def citation_sites(body, quote, packs, near=140, far=400, at=None):
     """`citation_window`'s two rings and, third, K111b's reading of the near ring: `[(citation, after)]` - each near
     citation in page order with the page text written right after it (where a pincite stands: «21 I&N Dec. 296, 299»);

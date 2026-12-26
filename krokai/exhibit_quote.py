@@ -35,6 +35,7 @@ from __future__ import annotations
 import os
 import re
 
+from .extract import speaking_places
 from .readers import OCR_CHECK
 from .verdicts import CLEAN, ORDER
 
@@ -48,13 +49,54 @@ _LAT = re.compile("[A-Za-zÀ-ɏ]")
 
 
 def attached_ids(row):
-    """The exhibit ids the row's sites are attached to (K179b `sites[].attached`), in site order."""
+    """The exhibit ids the row's sites are attached to (K179b `sites[].attached`), in site order. K328: the sites that
+    speak for it (`extract.speaking_places`) - a research note's exhibit is not asked for the filed text."""
     ids = []
-    for s in row.get("sites") or ():
+    for s in speaking_places(row.get("sites")):
         att = s.get("attached") or {}
         if att.get("to") == "exhibit" and att.get("exhibit") and att["exhibit"] not in ids:
             ids.append(att["exhibit"])
     return ids
+
+
+# 🔴 K328 (2026-12-26): EACH FILED PLACE IS ANSWERED BY ITS OWN EXHIBIT. The row's exhibits were one pool: the most
+# favourable answer of ANY attached id was the row's, so a quotation cited to the wrong exhibit at one filed place
+# passed `--filing` when another place - a guide, a second letter, the same letter further down - cited the right one
+# (private record K328 §1: four such matters, each exit 0 on main). The filing decision now asks this list.
+def site_answers(row):
+    """[(site, answer)] - each place that speaks for the quotation and attributes its words to an exhibit, with THAT
+    exhibit's answer (`row["exhibit"]`, one per id; None when it was not asked). A place whose link is not its own
+    (K341: its label names another source, the exhibit stands on another row, a guide quoting the filed draft) adds
+    no claim and is left out."""
+    by_id = {}
+    for x in row.get("exhibit") or ():          # one answer per id; were there two, the most favourable (K183)
+        k = x.get("id")
+        if k not in by_id or _favour(x) > _favour(by_id[k]):
+            by_id[k] = x
+    out = []
+    for s in speaking_places(row.get("sites")):
+        att = s.get("attached") or {}
+        if att.get("to") != "exhibit" or not att.get("exhibit"):
+            continue
+        if str(att.get("whose") or "").startswith("another"):
+            continue
+        x = by_id.get(att["exhibit"])
+        if x is not None and x.get("not_own") and (s.get("tier") or "")[:1] != "A":
+            continue
+        out.append((s, x))
+    return out
+
+
+def _favour(x):
+    """`best`'s order on one answer dict: held clean, then found with a difference, then the verdict latest in ORDER."""
+    c = x.get("state") == "compared"
+    return (c and x.get("verdict") in CLEAN, c and x.get("verdict") != "NOT_FOUND", _RANK.get(x.get("verdict"), -1))
+
+
+def places_of(row, eid):
+    """«case/letter.md:9» for each place in `site_answers` that cites `eid` - REPORT.md says which use to correct."""
+    return ["%s:%s" % (str(s.get("file") or "").replace(os.sep, "/"), s.get("line")) for s, x in site_answers(row)
+            if (s.get("attached") or {}).get("exhibit") == eid]
 
 
 def best(answers):
@@ -118,8 +160,8 @@ def whose(row, eid, in_draft=False):
     """K341: «» when the row's link to `eid` is the quotation's own, else the reason (a key of WHY) and the label's
     words. Own when any site attaching `eid` is: a site whose own label names it, else one `extract` did not mark -
     unless every such site stands outside tier A and the words stand in a tier A draft (`in_draft`)."""
-    sites = [s for s in row.get("sites") or () if (s.get("attached") or {}).get("to") == "exhibit"
-             and s["attached"].get("exhibit") == eid]
+    sites = [s for s in speaking_places(row.get("sites")) if (s.get("attached") or {}).get("to") == "exhibit"
+             and s["attached"].get("exhibit") == eid]                                       # K328: D-tier
     free = [s for s in sites if not str(s["attached"].get("whose") or "").startswith("another")]
     if any(s["attached"].get("whose") == "label" for s in free):
         return "", ""
@@ -381,7 +423,9 @@ def report_md(summary, rows, cap=80):
     bad.sort(key=lambda rx: (order.get(rx[1]["state"], 9), rx[1]["verdict"] == "NOT_FOUND",
                              _RANK.get(rx[1]["verdict"], 99)))
     for r, x in bad[:cap]:
-        md += ["* %s" % entry_text(x), "  > %s" % r["quote"][:220].replace("\n", " ")]
+        at = places_of(r, x["id"])                                      # K328: which use cites it
+        md += ["* %s%s" % (entry_text(x), " - cited at %s" % ", ".join(at[:4]) if at else ""),
+               "  > %s" % r["quote"][:220].replace("\n", " ")]
     if len(bad) > cap:
         md += ["* … and %d more (result.json: each row's «exhibit»)" % (len(bad) - cap)]
     mine = [(r, x) for r, x in ents if x.get("not_own")]

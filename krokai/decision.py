@@ -236,24 +236,43 @@ def exhibit_answer(row, held=None):
     had made a .jpg's «NOT in its text» the filing profile's only «to fix» on a real petition (private record K316f2).
     🔴 K388: `held` (the filing decision passes `_held(res)`) answers «ok», «changed» or «unrecorded» for an exhibit
     file. A clean answer is «clean» only when a file the evidence record holds with its bytes holds the words; held only
-    by files with other bytes - «changed»; only by files with no line - «unrecorded» (the module docstring says why)."""
-    xs = row.get("exhibit") or ()
-    cmp_ = [x for x in xs if x.get("state") == "compared"]
-    clean = [x for x in cmp_ if x.get("verdict") in CLEAN]
-    if clean:
+    by files with other bytes - «changed»; only by files with no line - «unrecorded» (the module docstring says why).
+    🔴 K328: one word per filed place (`place_words`), the row's the worst of them - each place that attributes the
+    words to an exhibit is answered by its own exhibit; a clean answer for another place's exhibit, or a research note's,
+    no longer clears it (the module docstring of `exhibit_quote.site_answers` gives the measurement)."""
+    words = place_words(row, held)
+    return min(words, key=_WORST.index) if words else "none"
+
+
+_WORST = ("text", "pictures", "changed", "unrecorded", "none", "clean")      # K328: a row reads its worst place's word
+_REASON = {"text": "evidence_flagged", "pictures": "evidence_pictures", "changed": "evidence_changed",
+           "unrecorded": "evidence_unrecorded", "none": "evidence_unanswered"}
+
+
+def place_words(row, held=None):
+    """K328: the word of each place `exhibit_quote.site_answers` lists - [] when no filed place names its own exhibit."""
+    from .exhibit_quote import site_answers
+    return [_one_word(x, held) for _s, x in site_answers(row)]
+
+
+def _one_word(x, held):
+    """One exhibit's answer for one place, as `exhibit_answer` reads it (K183, K280, K341, K388)."""
+    if not x:
+        return "none"
+    if x.get("state") == "compared" and x.get("verdict") in CLEAN:
         if held is None:
             return "clean"
-        st = {held(f) for x in clean for f in (x.get("held_by") or [x.get("file")])}
+        st = {held(f) for f in (x.get("held_by") or [x.get("file")])}
         return "clean" if "ok" in st else "changed" if "changed" in st else "unrecorded"
     # 🔴 K341: an exhibit that is not the quotation's own source (`exhibit_quote.whose`) answers nothing for it - its
     # «not in its text» on an AI audit's links made «to fix» lines of quotations their exhibits were never asked about.
-    xs = [x for x in xs if not x.get("not_own")]
-    cmp_ = [x for x in cmp_ if not x.get("not_own")]
-    if any(x.get("images") for x in xs):
-        return "pictures"
-    if not cmp_:
+    if x.get("not_own"):
         return "none"
-    return "pictures" if any(x.get("pictures") or x.get("ocr") for x in cmp_) else "text"
+    if x.get("images"):
+        return "pictures"
+    if x.get("state") != "compared":
+        return "none"
+    return "pictures" if x.get("pictures") or x.get("ocr") else "text"
 
 
 def profile_of(cfg, filing=False):
@@ -334,8 +353,9 @@ def decide(res, profile="compat"):
         why_fix, why_not, ok = _judge(r, profile, held, not_own_words)
         for a in ("unrecorded", "changed"):                          # K388: the files are named beside the count
             if "evidence_" + a in why_not:
-                for x in r.get("exhibit") or ():
-                    if x.get("state") == "compared" and x.get("verdict") in CLEAN:
+                from .exhibit_quote import site_answers
+                for _s, x in site_answers(r):                        # K328: the filed places' own exhibits
+                    if x and x.get("state") == "compared" and x.get("verdict") in CLEAN:
                         for fp in x.get("held_by") or [x.get("file")]:
                             fp = (fp or "").replace(os.sep, "/")
                             if held(fp) == a and fp not in named[a]:
@@ -410,17 +430,13 @@ def _judge(r, profile, held, not_own_words):
             why_not.append("no_source")
         return why_fix, why_not, ok
     if ev and v in DANGEROUS + UNCHECKABLE:
-        a = exhibit_answer(r, held)
-        if a == "clean":
-            ok = True
-        elif a in ("unrecorded", "changed"):                                 # K388
-            why_not.append("evidence_" + a)
-        elif a == "text":
-            why_fix.append("evidence_flagged")
-        elif a == "pictures":
-            why_not.append("evidence_pictures")
-        else:
-            why_not.append("evidence_unanswered")
+        # K328: every filed place that names its exhibit must be held by it; the row counts under its worst place, the
+        # other places' reasons follow in «also» (FIX before NOT, as every row's reasons)
+        words = place_words(r, held) or ["none"]
+        for a in sorted(set(words), key=_WORST.index):
+            if a != "clean":
+                (why_fix if a == "text" else why_not).append(_REASON[a])        # K388: changed / unrecorded
+        ok = all(a == "clean" for a in words)
     elif v in DANGEROUS:
         why_fix.append("law")
     elif v in UNCHECKABLE:
@@ -489,12 +505,16 @@ def _origin_of(res):
 def rests_on(row, held, origin_of):
     """K414: (word, files) - what an evidence row's filing pass rests on: the best `evidence.PROVENANCE` word among the
     files that hold its words clean and that the record holds with their bytes (`held` «ok»), and the files with that
-    word. (None, []) when there is no such file."""
+    word. (None, []) when there is no such file. K328: a pass rests on EVERY filed place's exhibit - the word is the
+    weakest place's best one, so a place held only by an agent's file is named even when another place's is the
+    client's (the files: that place's)."""
     from .evidence import PROVENANCE
-    best, files = None, []
-    for x in row.get("exhibit") or ():
-        if x.get("state") != "compared" or x.get("verdict") not in CLEAN:
+    from .exhibit_quote import site_answers
+    worst, wfiles = None, []
+    for _s, x in site_answers(row):
+        if not x or x.get("state") != "compared" or x.get("verdict") not in CLEAN:
             continue
+        best, files = None, []
         for fp in x.get("held_by") or [x.get("file")]:
             fp = (fp or "").replace(os.sep, "/")
             if not fp or held(fp) != "ok":
@@ -504,7 +524,13 @@ def rests_on(row, held, origin_of):
                 best, files = c, [fp]
             elif c == best and fp not in files:
                 files.append(fp)
-    return best, files
+        if best is None:
+            continue
+        if worst is None or PROVENANCE.index(best) > PROVENANCE.index(worst):
+            worst, wfiles = best, files
+        elif best == worst:
+            wfiles += [f for f in files if f not in wfiles]
+    return worst, wfiles
 
 
 def _filed_site(row):

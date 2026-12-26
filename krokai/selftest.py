@@ -17678,7 +17678,10 @@ def suite_k226b_filing_decision(tmp):
     EV = "evidentiary - attached to Exhibit Z-1 (on its own line), not to a legal citation (fixture)"
 
     def row(v, tier="A", kind="", **kw):
-        r = {"verdict": v, "sites": [{"tier": tier}], "kind": kind, "detail": kw.pop("detail", ""), "quote": "q"}
+        # K328: an evidence row's place attaches the exhibit it is answered by - the product's shape (each filed place
+        # is answered by its own exhibit; an answer no place cites answers nothing)
+        site = {"tier": tier, "attached": {"to": "exhibit", "exhibit": "Z-1"}} if kind == EV else {"tier": tier}
+        r = {"verdict": v, "sites": [site], "kind": kind, "detail": kw.pop("detail", ""), "quote": "q"}
         r.update(kw)
         return r
 
@@ -17737,7 +17740,8 @@ def suite_k226b_filing_decision(tmp):
     chk("k226b: filing - an evidence quotation its own exhibit holds clean PASSES (compat still counts it)",
         lambda: (D.decide(ev(exa("VERIFIED")), "filing")["passed"] == 1 and code(ev(exa("VERIFIED")), "filing") == 0
                  and code(ev(exa("VERIFIED")), "compat") == 1, D.decide(ev(exa("VERIFIED")), "filing")))
-    chk("k226b: filing - held clean by ONE of two attached exhibits passes", lambda: code(
+    chk("k226b: filing - held clean by ONE of its exhibit's two answers passes (K183: the most favourable file; two "
+        "PLACES citing two exhibits each answer for their own place since K328)", lambda: code(
         ev(exa("ALTERED"), exa("PUNCTUATION")), "filing") == 0)
     chk("k226b: filing - flagged by its exhibit's text layer needs a human (1)", lambda: (
         D.decide(ev(exa("ALTERED")), "filing")["fix"] == {"evidence_flagged": 1} and code(ev(exa("ALTERED")),
@@ -33319,8 +33323,10 @@ def suite_k388_recorded_inputs(tmp):
     ev_kind = D.EVIDENCE + "attached to an exhibit"
 
     def row(*answers):
-        return {"verdict": "NOT_FOUND", "kind": ev_kind, "sites": [{"tier": "A", "file": "case/l.md"}], "detail": "",
-                "quote": "q", "exhibit": list(answers)}
+        return {"verdict": "NOT_FOUND", "kind": ev_kind, "detail": "", "quote": "q", "exhibit": list(answers),
+                # K328: the place attaches the exhibit it is answered by - the product's shape (each filed place is
+                # answered by its own exhibit; a row's answer with no place citing it answers nothing)
+                "sites": [{"tier": "A", "file": "case/l.md", "attached": {"to": "exhibit", "exhibit": "A-1"}}]}
 
     def ans(f, v="VERIFIED", held_by=None):
         x = {"id": "A-1", "state": "compared", "verdict": v, "file": f}
@@ -36237,7 +36243,8 @@ def suite_k378e_unlinked(tmp):
        and "put it back" not in T.GATE_DO, (rc, sink, row3))
     ev_kind = D.EVIDENCE + "attached to an exhibit"
     f = "exhibits/translations/A-8-payslip-EN.txt"
-    res = {"rows": [{"verdict": "NOT_FOUND", "kind": ev_kind, "sites": [{"tier": "A", "file": "case/l.md"}],
+    res = {"rows": [{"verdict": "NOT_FOUND", "kind": ev_kind, "sites": [{"tier": "A", "file": "case/l.md", "attached": {
+                         "to": "exhibit", "exhibit": "A-8"}}],                              # K328: the product's shape
                      "detail": "", "quote": "q", "exhibit": [{"id": "A-8", "state": "compared", "verdict": "VERIFIED",
                                                               "file": f, "held_by": [f]}]}],
            "unread": [], "facts": {"refs": []}, "decisions": {"cites": []}, "placeholders": {"found": []},
@@ -40531,8 +40538,10 @@ def suite_k414_provenance(tmp):
     ev_kind = D.EVIDENCE + "attached to an exhibit"
 
     def row(*answers):
-        return {"verdict": "NOT_FOUND", "kind": ev_kind, "sites": [{"tier": "A", "file": "case/l.md"}], "detail": "",
-                "quote": "q", "exhibit": list(answers)}
+        return {"verdict": "NOT_FOUND", "kind": ev_kind, "detail": "", "quote": "q", "exhibit": list(answers),
+                # K328: the place attaches the exhibit it is answered by - the product's shape (each filed place is
+                # answered by its own exhibit; a row's answer with no place citing it answers nothing)
+                "sites": [{"tier": "A", "file": "case/l.md", "attached": {"to": "exhibit", "exhibit": "A-1"}}]}
 
     def ans(f, held_by=None):
         return {"id": "A-1", "state": "compared", "verdict": "VERIFIED", "file": f, "held_by": held_by or [f]}
@@ -48921,6 +48930,161 @@ def suite_k443_fact_figures(tmp):
         "filing code 0", end_to_end)
 
 
+def suite_k328_site_pooling(tmp):
+    """K328 (2026-12-26, K439x6's C21 + K316d's H-3 + the Codex audit's F11, reproduced on fresh matters of main a572001):
+    one row per distinct quotation pooled every place's exhibits - a research/ note quoting the words under the right
+    exhibit turned a filed sentence citing the WRONG one from exit 1 into 0 under `--filing`; a guide, a second filed
+    letter or a later use in the same letter did the same; a note naming an exhibit passed a filed quotation that names
+    none (4 -> 0) and a note citing a regulation made a correctly attributed one red (0 -> 1). Now tier C never vouches
+    nor alarms (`extract.speaking_places`) and each filed place is answered by its own exhibit
+    (`exhibit_quote.site_answers`). Synthetic text (E-1186)."""
+    import json
+    import subprocess as _sp
+
+    class _Lazy(object):                  # each pin red on its own where the name is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    DM, EQ = _Lazy("decision"), _Lazy("exhibit_quote")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k328", "m")
+    q = "the film grossed three hundred twelve million dollars in its first year of release"
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as e:                      # noqa: BLE001 - a pin reports, never crashes the suite
+            cond, note = False, "%s: %s" % (type(e).__name__, e)
+        ok("k328: " + name, cond, note)
+
+    def site(tier, f, line, eid=None, whose=""):
+        att = {"to": "exhibit", "exhibit": eid, "whose": whose} if eid else {"to": ""}
+        return {"tier": tier, "file": f, "line": line, "attached": att, "near": [], "far": []}
+
+    def ans(eid, verdict, f, not_own=""):
+        x = {"id": eid, "state": "compared", "verdict": verdict, "file": f, "files": 1, "detail": "", "ocr": False,
+             "pictures": False, "images": 0}
+        if verdict == "VERIFIED":
+            x["held_by"] = [f]
+        if not_own:
+            x["not_own"] = not_own
+        return x
+
+    def row(sites, xs):
+        return {"verdict": "NOT_FOUND", "kind": DM.EVIDENCE + "attached to Exhibit", "quote": q, "sites": sites,
+                "exhibit": xs}
+
+    def judge(r):
+        from .verify import not_own_words
+        return DM._judge(r, "filing", lambda f: "ok", not_own_words)
+
+    def unit():
+        a1, b1 = ans("A-1", "VERIFIED", "exhibits/A-1.md"), ans("B-1", "NOT_FOUND", "exhibits/B-1.md")
+        c21 = judge(row([site("A", "case/letter.md", 3, "B-1"), site("C", "research/notes.md", 3, "A-1")], [b1, a1]))
+        two = judge(row([site("A", "case/letter.md", 3, "A-1"), site("A", "case/letter.md", 9, "B-1")], [a1, b1]))
+        guide = judge(row([site("A", "case/letter.md", 3, "A-1"), site("B", "guides/g.md", 3, "B-1")],
+                          [a1, ans("B-1", "NOT_FOUND", "exhibits/B-1.md", "the filed draft")]))
+        both = judge(row([site("A", "case/letter.md", 3, "A-1"), site("A", "case/l2.md", 3, "A-1")], [a1]))
+        return (c21 == (["evidence_flagged"], [], False) and two == (["evidence_flagged"], [], False)
+                and guide == ([], [], True) and both == ([], [], True), (c21, two, guide, both))
+    chk("each filed place is answered by its own exhibit - a research note's (tier C) clean exhibit and another filed "
+        "place's never clear a place citing the wrong one; a guide quoting the filed draft adds no claim (K341)", unit)
+
+    def rests():
+        r = row([site("A", "case/letter.md", 3, "A-1"), site("A", "case/letter.md", 9, "B-1")],
+                [ans("A-1", "VERIFIED", "exhibits/A-1.md"), ans("B-1", "VERIFIED", "exhibits/B-1.md")])
+        got = DM.rests_on(r, lambda f: "ok", lambda f: "agent" if "B-1" in f else "client")
+        return got == ("agent", ["exhibits/B-1.md"]), got
+    chk("a pass rests on every filed place's exhibit - the weakest place's file is named («agent»), never hidden by "
+        "another place's client file (K414)", rests)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}, {"tier": "B", "label": "guides", "path": "guides"},
+                   {"tier": "C", "label": "research", "path": "research"}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}))
+    touch(os.path.join("law", "8CFR-214.md"), "# 8 CFR 214.2 (fixture)\n\n(o) An alien of extraordinary ability in "
+          "the arts must show distinction in the field of endeavor.\n")
+    touch(os.path.join("exhibits", "A-1 Report.md"), "Box office report (synthetic). Also: %s, the studio said. End.\n" % q)
+    touch(os.path.join("exhibits", "B-1 Statement.md"), "Statement (synthetic). The film opened in many cities. End.\n")
+    adds = [kro("evidence", "add", os.path.join(root, "exhibits", f), "--origin", "third-party", "--exhibit", e,
+                "--received", "2026-12-01", "--apply")[0] for f, e in (("A-1 Report.md", "A-1"),
+                                                                       ("B-1 Statement.md", "B-1"))]
+    fill = "\n\n" + ("This paragraph describes the general background of the work in plain terms. " * 9 + "\n\n") * 2
+
+    def check(files):
+        for d in ("case", "guides", "research"):
+            if os.path.isdir(os.path.join(root, d)):
+                shutil.rmtree(os.path.join(root, d))
+        for rel, text in files.items():
+            touch(rel, text)
+        rc, out = kro("check", "--filing")
+        lc = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+        res = json.load(io.open(os.path.join(root, lc["result"]), encoding="utf-8"))
+        rep = io.open(os.path.join(root, lc["result"].replace("result.json", "REPORT.md")), encoding="utf-8").read() \
+            if lc["result"].endswith("result.json") else ""
+        r = (res.get("rows") or [{}])[0]
+        return rc, [x.get("id") for x in r.get("exhibit") or ()], r.get("address"), (r.get("kind") or "")[:30], rep
+
+    def say(eid):
+        return 'The record shows "%s" (Exhibit %s).' % (q, eid)
+    letter_b = {"case/letter.md": "# Letter\n\n%s\n" % say("B-1")}
+    note_a = {"research/notes.md": "# Notes\n\n%s\n" % say("A-1")}
+
+    def c21():
+        alone, with_note = check(letter_b), check(dict(letter_b, **note_a))
+        return (adds == [0, 0] and alone[0] == 1 and with_note[0] == 1 and with_note[1] == ["B-1"],
+                (adds, alone[:4], with_note[:4]))
+    chk("through `check --filing` - a letter citing Exhibit B-1 for words only A-1 holds exits 1, and still 1 when a "
+        "research/ note quotes them under A-1; the note's exhibit is not asked for the filed text", c21)
+
+    def filed_pair():
+        two = check({"case/letter.md": "# Letter\n\n%s\n" % say("B-1"), "case/letter2.md": "# Letter\n\n%s\n" % say("A-1")})
+        guide = check(dict(letter_b, **{"guides/guide.md": "# Guide\n\n%s\n" % say("A-1")}))
+        same = check({"case/letter.md": "# Letter\n\n%s%s%s\n" % (say("A-1"), fill, say("B-1"))})
+        cited = "B-1 Statement.md`): these words are NOT in its text" in same[4] and "cited at case/letter.md:" in same[4]
+        return two[0] == 1 and guide[0] == 1 and same[0] == 1 and cited, (two[:4], guide[:4], same[:4], cited)
+    chk("a second filed letter, a guide (tier B) or a later use in the same letter citing the right exhibit no longer "
+        "clears the place citing the wrong one (exit 1); REPORT.md names the place («cited at case/letter.md:N»)", filed_pair)
+
+    def note_alone():
+        bare = {"case/letter.md": "# Letter\n\nThe report says \"%s\".\n" % q}
+        first, later = check(bare), check(dict(bare, **note_a))
+        reg = {"research/notes.md": '# Notes\n\nThe record shows "%s" (8 C.F.R. § 214.2(o)).\n' % q}
+        right = {"case/letter.md": "# Letter\n\n%s\n" % say("A-1")}
+        ok_a, ok_b = check(right), check(dict(right, **reg))
+        return (first[0] == 4 and later[0] == 4 and ok_a[0] == 0 and ok_b[0] == 0 and not ok_b[2]
+                and ok_b[3].startswith("evidentiary - attached"), (first[:4], later[:4], ok_a[:4], ok_b[:4]))
+    chk("a research note neither vouches nor alarms: a filed quotation naming no exhibit stays NOT CHECKED (4) beside a "
+        "note naming A-1, and a correctly attributed one stays 0 beside a note citing a regulation for it (its kind and "
+        "address are the filed text's)", note_alone)
+
+    def controls():
+        right_c_wrong = check({"case/letter.md": "# Letter\n\n%s\n" % say("A-1"),
+                               "research/notes.md": "# Notes\n\n%s\n" % say("B-1")})
+        twice = check({"case/letter.md": "# Letter\n\n%s%s%s\n" % (say("A-1"), fill, say("A-1"))})
+        wrong = check(letter_b)
+        return right_c_wrong[0] == 0 and twice[0] == 0 and wrong[0] == 1, (right_c_wrong[:4], twice[:4], wrong[:4])
+    chk("controls: right in the letter beside a wrong note, right twice in one letter -> 0; wrong alone -> 1", controls)
+
+
 def suite_k439x3_commercial_success_protocol(tmp):
     """K439x3 (2026-12-25, decisions K439w D17): EB-1A criterion (x)'s own research protocol. Measured at ab34f8d:
     `agents --petition eb1a --criterion commercial-success` printed the slots, then the generic protocol only - no
@@ -49360,6 +49524,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439x2b_commercial_success(tmp)
         suite_k439x3_commercial_success_protocol(tmp)
         suite_k443_fact_figures(tmp)
+        suite_k328_site_pooling(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

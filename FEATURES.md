@@ -458,6 +458,15 @@ own line carries a legal reference inside the near ring takes its citations from
 next line's anchor. A line that cites nothing keeps the whole near ring: a citation standing under the
 words, or above them as a heading, still binds them (K179b).
 
+**Each filed place answers for itself (K328).** The same rule now covers everything the filing decision reads
+from a row: the exhibits asked, the kind of a quotation the law does not hold and its attached citations come
+from the tier A / B places when the words stand there - a research note neither vouches for the filed text nor
+alarms it. And every filed place that cites an exhibit is answered by THAT exhibit: under `--filing` a
+quotation passes only when each place's own exhibit holds the words, so a guide, a second letter or a later use
+in the same letter citing the right exhibit no longer clears a place citing the wrong one; REPORT.md names the
+place («cited at case/letter.md:9»). A place that cites no exhibit adds no claim. The law address inside the
+filed tiers and words found in a law file under an exhibit citation are measured next (K328b).
+
 **Every place a quotation stands quoted (K278).** A file that quotes the same words twice is read at both
 places: each quoted place is a site of its own (`sites[]` in result.json: `file`, `line`, `at`), so the
 citation printed beside the second place joins the address, its pincite is compared with the printed

@@ -52,6 +52,7 @@ from . import signer as signer_mod                                 # K405f: the 
 from .citations import load_packs, available_packs, PackSet
 from .corpus import Corpus, walk, corpus_for   # K194b: the corpus constructor lives in `corpus` now
 from .extract import quote_places, citation_sites, not_examined, _alnum_projection, _occurrences, _PARA_BREAK
+from .extract import speaking_places                                # K328: D-tier, one home
 from . import pincite as pin_mod
 from . import pmhistory as pmh_mod
 from . import subsections as sub_mod
@@ -467,8 +468,9 @@ def advisories_json(res, at):
 # Kept red, measured: a regulation cited on the quotation's own line for the Policy Manual's words, and the words
 # cited from the line above when their own line cites nothing. A quotation the corpus does not hold is untouched (K179b).
 def _address_sites(sites):
-    """K342b (D-tier): the places that address a quotation - tiers A / B when it stands there, else all."""
-    return [s for s in sites if s["tier"] in ("A", "B")] or sites
+    """K342b (D-tier): the places that address a quotation - tiers A / B when it stands there, else all. K328: the one
+    home is `extract.speaking_places` (the exhibits a row asks read it too)."""
+    return speaking_places(sites)
 
 
 def _found_near(sites, packs):
@@ -672,8 +674,11 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         # whole near ring: asked of the attached citations only, a real filed petition lost its MATCHED on most of its
         # law quotations (their citation heads a list item or stands under a «Source» line) and a FOUND_ELSEWHERE that
         # named a real misattribution - more than the one false FOUND_ELSEWHERE it removed (K179b record).
+        # K328: the attached citations of the places that speak for it (D-tier) - a research note citing a regulation
+        # for a correctly attributed exhibit quotation had addressed the filed text and made it red.
         if not where:
-            near_legal = sorted({c for s in rec["sites"] for c in (s.get("attached") or {}).get("near") or ()})
+            near_legal = sorted({c for s in _address_sites(rec["sites"])
+                                 for c in (s.get("attached") or {}).get("near") or ()})
 
         # K228b: the wide ring's legal citations, read only to tell whether a file that only cites the near ring's rule
         # is the document the wide ring names (`address._held_at_homes`).
@@ -684,7 +689,9 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
         kind = ""
         ocr_cited = []
         if verdict == "NOT_FOUND":
-            kind, red_cites = miss_kind(rec["sites"], packs, keymap, unloaded)
+            # K328 (D-tier): the kind of a miss is the filed text's - a note's regulation made a filed exhibit quotation
+            # «🔴 legal» (exit 1 under --filing), a note's exhibit made an unattached filed quotation «attached to» it.
+            kind, red_cites = miss_kind(_address_sites(rec["sites"]), packs, keymap, unloaded)
             if red_cites:
                 # K024: a cited source whose text is an OCR layer puts cause 3 (an OCR misread)
                 # ahead of fabrication - one wrong digit there hides a correct quotation.
@@ -724,7 +731,7 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
     def fold_one(text, v, w, d, pieces):                         # K097: the address layer, joined
         near = sorted({c for row in pieces for c in _found_near(row["sites"], packs)})        # K342b: as above
         if not w:                                                      # K179b: as above - not held, attached only
-            near = sorted({c for row in pieces for s in row["sites"]
+            near = sorted({c for row in pieces for s in _address_sites(row["sites"])      # K328: D-tier, as above
                            for c in (s.get("attached") or {}).get("near") or ()})
         far = sorted({c for row in pieces for s in row["sites"] for c in s.get("far") or () if packs.is_primary(c)})
         line = sorted({c for row in pieces for c in _line_cites(row["sites"])})

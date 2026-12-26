@@ -242,6 +242,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A research note no longer decides a filed exhibit quotation; each filed place answers for itself.** Measured on
+  fresh matters: a letter citing Exhibit B-1 for words only A-1 holds went from `check --filing` exit 1 to 0 once a
+  research/ note quoted the same words under A-1; a guide, a second filed letter or a later use in the same letter
+  did the same; a note naming an exhibit passed a filed quotation that names none (4 -> 0), and a note citing a
+  regulation turned a correctly attributed one red (0 -> 1). Now tier C neither vouches nor alarms (the exhibits
+  asked, a miss's kind and its citations come from the tier A / B places), and every filed place that cites an
+  exhibit is answered by that exhibit - the quotation passes only when each one holds it. REPORT.md names the place
+  to correct. What you do: correct the citation at the named place; a note in research/ changes nothing filed.
 - **Figures the slice does not print no longer pass the fact check.** A full logic audit reproduced thirteen
   sentences that read 🟢 SUPPORTED, filing code 0, against a slice that does not print their figure - «$312» held by
   «$312 million», «$2-3 million» by «$2-4 million» (a range's upper end was dropped), «-$52 million» by «$52 million»,
