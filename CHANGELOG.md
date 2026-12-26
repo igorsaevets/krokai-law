@@ -242,6 +242,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **Figures the slice does not print no longer pass the fact check.** A full logic audit reproduced thirteen
+  sentences that read 🟢 SUPPORTED, filing code 0, against a slice that does not print their figure - «$312» held by
+  «$312 million», «$2-3 million» by «$2-4 million» (a range's upper end was dropped), «-$52 million» by «$52 million»,
+  «15%» by «15 units», «€3,5 million» by «€3 per ticket», «US$700» by «CAD $700», «USD 100» by «CHF 100», «1998
+  million copies» by «In 1998» - and four more («Rs. 12 lakh» by «Rs. 12 crore», «$200-300» by «$200-$400»,
+  «1.234.568 €» dropped). The sentence and the slice now go through one reader: a scale word is one value on both
+  sides, both ends of a range are figures, a glued minus is a sign, a percent is held by a percent (or a «%» header),
+  a decimal comma beside a currency, a scale word or a percent is read, «Mio.» / «Mrd.» / lakh / crore are scale
+  words, a code beside «$» names that dollar, every ISO 4217 code is a currency (in capitals), a year before a scale
+  word is a count, a figure after «page» takes no scale, and a notation krokai does not read is named «a notation
+  krokai does not read» instead of being dropped. Each such line says why («the slice prints it as $312 million - a
+  scale word makes one value», «without a minus», «as a plain number, not a percent»). «$2,000,000 to $3,000,000»,
+  «2,» + a line break + «500», «On page 22 *Million Views*» and «3,5 млн руб.» now read SUPPORTED. The slice index
+  masks each pass once - linear on a whole exhibit (the exhibit-figures advisory and `facts import` index whole
+  exhibits).
 - **A figure's scale and an amount's currency in the fact check.** A count written with a scale word was read as
   its digits: «42.3 million streams [F-003]» read 🔴 NOT_IN_SLICE against a slice printing «42,300,000» (and
   «2,100,000» against «2.1 million»), while «2.1 thousand» passed against «2.1 million». A count now takes its scale

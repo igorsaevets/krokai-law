@@ -2034,11 +2034,17 @@ with a picture page is counted as not compared — measured on two real document
 exhibit still needs a banked slice.
 Both checks read a figure the same way. A count takes its scale word as an amount does («42.3 million streams»
 holds «42,300,000» and back; «a $5-million grant»; a Russian original's «млн»), a letter glued to the digits
-(«42.3M») holds either reading because it may be a unit, and a year never takes a scale. An amount keeps its
-currency: a slice holds it with the same marker (USD / US$ / $, € / EUR, ₽ / RUB / rubles / руб., ₹ / INR / Rs.,
-C$ / Canadian dollars ...) or as a bare figure (a currency in a table's header), and a «$» the slice prints alone
-holds any dollar; a value the slice prints only in another currency is named with the slice's own words - «$312
-million» against «RUB 312,000,000» no longer passes.
+(«42.3M») holds either reading because it may be a unit; a year followed by a scale word is a count («1998 million
+copies»). A scale word makes ONE value on the slice's side too: «$312» is not held by «$312 million». An amount keeps
+its currency: a slice holds it with the same marker (USD / US$ / $, € / EUR, ₽ / RUB / rubles / руб., ₹ / INR / Rs.,
+C$ / Canadian dollars, «CAD $700», every ISO 4217 code ...) or as a bare figure (a currency in a table's header), and
+a «$» the slice prints alone holds any dollar; a value the slice prints only in another currency is named with the
+slice's own words - «$312 million» against «RUB 312,000,000» no longer passes. Both ends of a range are figures
+(«$2-3 million» = $2,000,000 and $3,000,000, «200-300 units», «between $2 and $3 million»), a glued minus is a sign
+(«-$52 million» is held only by a printed negative), a percent is held by a percent («15%» is not «15 units»), a
+decimal comma beside a currency or a scale word is read («€3,5 million», «3,5 Mio. €»), lakh and crore are
+multipliers («Rs. 12 lakh» = «Rs. 12,00,000», never «Rs. 12 crore»), a figure after «page» takes no scale, and a
+notation krokai does not read («1.234.567 €») is held only by the same characters and named - never dropped.
 
 **`check --courtlistener` — a federal case citation that names no decision is named before anything
 is filed (opt-in, network).** Every 2026 sanctions order for AI-assisted filings starts with a case

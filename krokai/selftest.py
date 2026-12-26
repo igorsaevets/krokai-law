@@ -42673,11 +42673,13 @@ def suite_k382d_foreign_notation(tmp):
         return (res == {"lakh->west": [], "west->lakh": [], "wrong lakh": ["Rs. 13,00,000"],
                         "crore": ["1,23,45,679"], "nnbsp": [], "space": [], "wrong space": ["98 766 rubles"],
                         "decimal comma": []}
-                and bare == [("number", "12"), ("number", "345")] and lakh == [_D(12)]
+                and bare == [("number", "12"), ("number", "345")] and lakh == [_D(1200000)]
                 and year == [("date", "(2023, None, None)"), ("number", "765")], (res, bare, lakh, year))
+    # K443 (D13): «12 lakh» is 12,00,000 now - «Rs. 12 lakh» read 🟢 against «Rs. 12 crore» while both stayed 12
     chk("k382d: the same digits in another grouping are one value - the Indian «12,00,000» / «1,23,45,678» and a "
         "space-grouped «98 765» (a narrow no-break space too) hold the Western figure and back; a wrong figure in "
-        "either grouping is a token and named; «12 lakh» stays 12; a bare «12 345» stays two numbers", figures)
+        "either grouping is a token and named; «12 lakh» is 12,00,000 (K443); a bare «12 345» stays two numbers",
+        figures)
 
     touch("casefile.json", json.dumps({
         "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
@@ -48424,10 +48426,12 @@ def suite_k439x_figures(tmp):
     def years():
         a = [(t["kind"], str(t["key"])) for t in F.sentence_tokens("In 2024 million fans streamed the album.")]
         b = [(t["kind"], str(t["key"])) for t in F.sentence_tokens("In 2024 3 million people watched.")]
-        return (a == [("date", "(2024, None, None)")] and b == [("date", "(2024, None, None)"), ("number", "3E+6")],
+        return (a == [("number", "2.024E+9")] and b == [("date", "(2024, None, None)"), ("number", "3E+6")],
                 (a, b))
-    chk("k439x: a year never takes a scale - «In 2024 million fans» is the year 2024, «In 2024 3 million» the year "
-        "and 3,000,000", years)
+    # K443 (D9): a year-shaped figure before a scale WORD is a count - «sold 1998 million copies» read 🟢 against a
+    # slice printing only «In 1998»; «In 2024 million fans» now reads 2,024,000,000, a false alarm the drafter sees
+    chk("k439x: a year before a scale word is a count (K443) - «In 2024 million fans» reads 2,024,000,000, «In 2024 3 "
+        "million» the year and 3,000,000", years)
 
     def letters():
         res = runs({"M": ("Quiet Rooms drew 42.3M streams.", "On-demand audio streams: 42,300,000"),
@@ -48736,6 +48740,185 @@ def suite_k439x2b_commercial_success(tmp):
         return not bad and len(mine) > 15, bad
     chk("k439x2b words: no new line says required, must, met, sufficient or accepted, or holds a stop-list word (E18)",
         words)
+
+
+def suite_k443_fact_figures(tmp):
+    """K443 / K443b (2026-12-26, Igor's full logic audit K439x6, reproduced through `check` on matter copies of main
+    8e4c3b0): thirteen sentences whose figure the cited slice does not print read 🟢 SUPPORTED with filing code 0 - «$312»
+    held by «$312 million», a range's upper end dropped, a minus and a percent sign ignored, a decimal comma, a code beside
+    «$», codes outside the 13 known, a year taking a scale word - and four more of the same classes («Rs. 12 lakh» by
+    «Rs. 12 crore», «200-300» by «200-400», «$200-300» by «$200-$400», «1.234.568 €» dropped); «$2,000,000 to $3,000,000»,
+    «2, 500», «On page 22 *Million Views*» and «3,5 млн руб.» read 🔴 though the slice prints the figure. One reader for
+    the sentence and the slice now (`facts._figure_tokens`). Synthetic sentences and slices (E-1186)."""
+    import json
+    import subprocess as _sp
+    import time as _time
+    from decimal import Decimal as _D
+
+    class _Lazy(object):                  # each pin red on its own where the module is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    F, EF, FI = _Lazy("facts"), _Lazy("exhibit_figures"), _Lazy("facts_import")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k443", "m")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as exc:                                                     # noqa: BLE001
+            cond, note = False, "%s: %s" % (type(exc).__name__, exc)
+        ok(name, cond, note)
+
+    def unheld(sent, sl):
+        idx = F.SliceIndex([sl])
+        return [F._fmt(t, idx) for t in F.sentence_tokens(sent) if t["kind"] != F.NAME and not idx.holds(t)]
+
+    def table(rows):
+        got = {k: unheld(s, sl) for k, (s, sl, _w) in rows.items()}
+        bad = {k: (got[k], w) for k, (_s, _sl, w) in rows.items() if got[k] != w}
+        return not bad, bad
+
+    def false_holds():
+        return table({
+            "C3": ("The film grossed $312.", "The film grossed $312 million.",
+                   ["$312 (the slice prints it as $312 million - a scale word makes one value)"]),
+            "C4a": ("It grossed $2-3 million.", "It grossed $2-4 million.", ["$2-3 million (upper end)"]),
+            "C4b": ("It grossed $2-3 million.", "It grossed $2 million.", ["$2-3 million (upper end)"]),
+            "C5a": ("It reported -$52 million.", "It reported $52 million.",
+                    ["-$52 million (the slice prints it without a minus)"]),
+            "C5d": ("Sales changed by -15%.", "Sales were flat.", ["-15%"]),
+            "C5e": ("Sales fell 15%.", "Sales fell by 15 units.",
+                    ["15% (the slice prints it as a plain number, not a percent)"]),
+            "C6a": ("The tour earned €3,5 million.", "The tour earned €3 per ticket.", ["€3,5 million"]),
+            "C6b": ("The tour earned 3,5 Mio. €.", "The tour earned €3 per ticket.", ["3,5 Mio. €"]),
+            "C8a": ("It grossed US$700.", "It grossed CAD $700.",
+                    ["US$700 (the slice prints this figure as CAD $700 - another currency)"]),
+            "C8b": ("It grossed US$700.", "It grossed $700 CAD.",
+                    ["US$700 (the slice prints this figure as $700 CAD - another currency)"]),
+            "O1-chf": ("It sold for USD 100.", "It sold for CHF 100.",
+                       ["USD 100 (the slice prints this figure as CHF 100 - another currency)"]),
+            "O1-krw": ("It sold for EUR 100.", "It sold for 100 KRW.",
+                       ["EUR 100 (the slice prints this figure as 100 KRW - another currency)"]),
+            "O3": ("The album sold 1998 million copies.", "In 1998 the album sold well.", ["1998 million"]),
+            "O12-crore": ("Her CTC was Rs. 12 lakh.", "Her CTC was Rs. 12 crore.", ["Rs. 12 lakh"]),
+            "R-noscale": ("Sales of 200-300 units.", "Sales of 200-400 units.", ["300"]),
+            "R-dollar": ("The fee was $200-300.", "The fee was $200-$400.", ["$200-300 (upper end)"]),
+            "DE-dotswrong": ("Revenue was 1.234.568 €.", "Umsatz 1.234.567 €.",
+                             ["1.234.568 (a notation krokai does not read - held only by the same characters in the "
+                              "slice)"])})
+    chk("k443: the false holds K443 reproduced are named - a scale word, a range's upper end, a minus, a percent, a "
+        "decimal comma, «Mio.», a code beside «$», CHF / KRW, a year before «million», lakh against crore, a German "
+        "figure; each with its reading note", false_holds)
+
+    def false_alarms_and_controls():
+        return table({
+            "C4c": ("It grossed $2-3 million.", "It grossed $2,000,000 to $3,000,000.", []),
+            "O5": ("The hall holds 2,500 seats.", "The hall holds 2,\n500 seats.", []),
+            "C10c": ("On page 22 *Million Views* appeared.", "On page 22 the article Million Views appeared.", []),
+            "RU": ("Revenue was RUB 3.5 million.", "Выручка 3,5 млн руб.", []),
+            "lakh-west": ("Her CTC was Rs. 12 lakh.", "Her CTC was Rs. 12,00,000.", []),
+            "ctrl-ok": ("It grossed $312 million.", "It grossed $312 million.", []),
+            "ctrl-red": ("It grossed $412 million.", "It grossed $312 million.", ["$412 million"]),
+            "between": ("It grossed between $2 and $3 million.", "between $2 million and $3 million", []),
+            "to": ("Sales rose from 2 to 3 million.", "from 2 million to 4 million", ["2 to 3 million (upper end)"]),
+            "unsigned": ("The label lost $52 million.", "Net income was -$52 million.", []),
+            "negneg": ("Net income was -$52 million.", "Net income was -$52 million.", []),
+            "header": ("Its market share was 15%.", "Market share (%): 15.", []),
+            "word": ("Its share was 15%.", "Its share was 15 percent.", []),
+            "range-pct": ("Growth was 10-15%.", "Growth was 10% to 15%.", []),
+            "DE-dots": ("Revenue was 1.234.567 €.", "Umsatz 1.234.567 €.", []),
+            "usd$": ("It grossed US$700.", "It grossed USD $700.", []),
+            "O3b": ("The album sold 1998 million copies.", "The album sold 1998 million copies.", []),
+            "letter": ("It grossed $312 million.", "It grossed $312M worldwide.", []),
+            "O6": ("The studio was paid CAD 100 million.", "The studio received $100 million.", []),
+            "GPO": ("It cost $500,000 to $1 million.", "It cost $500,000 to $1,000,000.", []),
+            "fy": ("In 2019-20 it grew.", "In 2019-2020 it grew.", []),
+            "covid": ("COVID-19 cut sales by 15%.", "sales fell 15%", [])})
+    chk("k443: what the slice prints is held - «$2,000,000 to $3,000,000», «2, 500», «page 22 Million», «3,5 млн руб.», "
+        "«12,00,000» for «12 lakh»; the controls (a range «between ... and», a percent header, «USD $», «$312M», a "
+        "full lower end «$500,000 to $1 million», «2019-20», «COVID-19») read as before", false_alarms_and_controls)
+
+    def parts():
+        toks = [(t["kind"], str(t["key"]), t.get("cur"), bool(t.get("pct")), bool(t.get("neg")))
+                for t in F.sentence_tokens("It grossed $2-3 million, fell -15% and paid CHF 5.")]
+        return (toks == [("amount", "2E+6", "$", False, False), ("amount", "3E+6", "$", False, False),
+                         ("number", "-15", None, True, True), ("amount", "5", "CHF", False, False)]
+                and F._value("3,5") == _D("3.5") and F._value("3,500") == _D(3500), toks)
+    chk("k443: the reader's parts - a range's two ends share the scale and the currency, a glued minus is the sign of a "
+        "percent, CHF is a currency; «3,5» is 3.5 and «3,500» is 3,500", parts)
+
+    def readers():
+        imp = [t["key"] for t in FI._hard("Sales of 200-300 units.")]
+        fig = [(str(t["key"]), t.get("cur"), bool(t.get("pct")))
+               for t in EF.figures("The tour earned €3,5 million and fell -15% (Exhibit A-1).")]
+        return (imp == [_D(200), _D(300)] and ("3.5E+6", "EUR", False) in fig and ("-15", None, True) in fig,
+                (imp, fig))
+    chk("k443: `facts import` and the exhibit-figures advisory read through the same reader - a range's upper end, a "
+        "decimal comma beside a currency, a negative percent", readers)
+
+    def speed():
+        text = " ".join("Item %d paid $%d,%03d and %d units, -%d%%." % (i, i % 900 + 1, i % 1000, i, i % 90)
+                        for i in range(20000))
+        t0 = _time.time()
+        idx = F.SliceIndex([text])
+        took = _time.time() - t0
+        return (took < 20 and idx.holds({"kind": F.AMOUNT, "key": _D(5005), "cur": "$"}), "%.2f s" % took)
+    # K443b measured (main 8e4c3b0 vs the branch, this text): 6 000 items 7.26 s vs 1.19 s, 20 000 items (933 KB)
+    # 89.34 s vs 1.68 s - the old index looked every digit run up among ALL amount spans
+    chk("k443: a whole exhibit's index builds in linear time - 20 000 amounts, counts and percents (each amount's "
+        "digits found by bisection, each pass masked once)", speed)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return p
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}))
+    touch(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h) An alien of extraordinary ability "
+          "must show sustained acclaim in the field of endeavor.\n")
+    touch(os.path.join("exhibits", "A-1 Report.md"), "Report (synthetic - not publisher data). Box office receipts: "
+          "$2,000,000 to $4,000,000; the hall seats 2,\n500 people. End.\n")
+    rc_a, log_a = kro("facts", "add", "--exhibit", "A-1", "--from", "Box office", "--to", "500 people.", "--apply")
+
+    def result():
+        lc = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+        return json.load(io.open(os.path.join(root, lc["result"]), encoding="utf-8"))
+
+    def check(letter):
+        touch(os.path.join("case", "letter.md"), "# Letter\n\n" + letter)
+        rc, out = kro("check")
+        d = result()
+        fil = (d.get("decision") or {}).get("filing") or {}
+        return rc, [(r["sentence"][:24], r["verdict"]) for r in d.get("facts") or []], fil.get("code"), fil.get("fix")
+
+    def end_to_end():
+        red = check("Receipts were $2-3 million [F-001].\n\nThe hall seats 2,500 people [F-001].\n")
+        green = check("Receipts were $2-4 million [F-001].\n\nThe hall seats 2,500 people [F-001].\n")
+        return (rc_a == 0 and red[1] == [("Receipts were $2-3 milli", "NOT_IN_SLICE"),
+                                         ("The hall seats 2,500 peo", "SUPPORTED")]
+                and red[2] == 1 and (red[3] or {}).get("fact") == 1
+                and green[1] == [("Receipts were $2-4 milli", "SUPPORTED"), ("The hall seats 2,500 peo", "SUPPORTED")]
+                and green[2] == 0, (red, green, log_a[-300:]))
+    chk("k443: through `check` - «$2-3 million [F-001]» against a slice printing «$2,000,000 to $4,000,000» reads "
+        "NOT_IN_SLICE and the filing code is 1; «$2-4 million» and «2,500» (a line break after «2,») read SUPPORTED, "
+        "filing code 0", end_to_end)
 
 
 def suite_k439x3_commercial_success_protocol(tmp):
@@ -49176,6 +49359,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439x_figures(tmp)
         suite_k439x2b_commercial_success(tmp)
         suite_k439x3_commercial_success_protocol(tmp)
+        suite_k443_fact_figures(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

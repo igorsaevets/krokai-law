@@ -154,10 +154,14 @@ facts add --exhibit <id> --from <words> --to <words>
                            NCO-2015:<code> - «same» only within one system, never converted, a
                            group never its member; --basis gross|net|ctc, held to the row, header
                            or note. A figure grouped «12,00,000» or «98 765» holds the same digits
-                           written «1,200,000» / «98,765» - never multiplied out («12 lakh» = 12).
-                           A scale word is one value («42.3 million» = «42,300,000», a year never);
-                           an amount keeps its currency - a value the slice prints only in another
-                           currency («RUB 312,000,000» for «$312 million») reads NOT_IN_SLICE.
+                           written «1,200,000» / «98,765»; lakh and crore multiply («12 lakh» =
+                           «12,00,000», never «12 crore»). A scale word is one value on both sides
+                           («42.3 million» = «42,300,000»; «$312» is not «$312 million»); an amount
+                           keeps its currency - a value the slice prints only in another currency
+                           («RUB 312,000,000» for «$312 million», «CAD $700» for «US$700») reads
+                           NOT_IN_SLICE. Both ends of a range are figures («$2-3 million»), a glued
+                           minus is a sign, a percent needs a percent; a notation krokai does not
+                           read («1.234.567 €») is held only by the same characters and named.
                            A workbook (.xlsx) is sliced by CELL, never by --from / --to:
                            --cell "<sheet>!<A1>" banks the characters the cell stores (132270,
                            not the «$132,270» it shows); --row-cell the code and title cells of

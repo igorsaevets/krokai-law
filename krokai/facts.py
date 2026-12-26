@@ -76,20 +76,30 @@ def _date_of(m):
 # lakh and crore) gave the sentence NO token - «Rs. 13,00,000 [F-001]» passed against a slice printing «12,00,000»,
 # and «Rs. 1,200,000» read red there; a slice grouping thousands with a space («98 765», a Russian table - a no-break
 # or narrow space folds to one) held «98» and «765», never «98,765». The same digits in another grouping are one
-# value - never computed: no lakh or crore multiplier, «12 lakh» stays 12. A sentence reads a space-grouped figure
-# only beside a currency (an amount below); a bare «12 345» stays two numbers, as before.
+# value. A sentence reads a space-grouped figure only beside a currency (an amount below); a bare «12 345» stays two
+# numbers, as before. 🔴 K443 (D13): lakh and crore ARE multipliers now - «Rs. 12 lakh» read 🟢 against a slice
+# printing «Rs. 12 crore» (100 times more, filing code 0), both read as 12; K439x computes million and billion, so the
+# «never computed» reason fell. 1 lakh = 1,00,000, 1 crore = 1,00,00,000 (en.wikipedia «Indian numbering system»).
 _INDIAN = r"\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?"
 _SPACED = r"\d{1,3}(?: \d{3})+(?:[.,]\d+)?"          # a comma after space groups is the decimal mark: 98 765,4
-_NUM = r"(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|%s|\d+(?:\.\d+)?)" % (_INDIAN, _SPACED)
+# 🔴 K443 (D5): a decimal COMMA - «€3,5 million» read as «€3» (the «,5 million» dropped) and passed against «€3 per
+# ticket»; «3,5 млн руб.» never held «RUB 3.5 million». A comma followed by one or two digits (never a thousands group)
+# is a decimal mark beside a currency, a scale word or a percent - the shapes that take `_NUM` or `_DC` below; a bare
+# «3,5» is no number and the net (`_LIT_RE`) names it. NIST SP 811 §10.5.3: «the comma is widely used as the decimal
+# marker outside the United States» (read 2026-12-26).
+_DC = r"\d{1,3},\d{1,2}(?![\d]|,\d)"
+_NUM = r"(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|%s|%s|\d+(?:\.\d+)?)" % (_INDIAN, _SPACED, _DC)
 # Case-blind words: «$45 Million» read as 45 dollars before K046's probe found it in a filed exhibit.
 # 🔴 K439x (K439w's read of the commercial-success criterion, reproduced through `check` on a copy of its sample matter):
 # a COUNT with a scale word was read as its digits alone - «42.3 million streams» stood 42.3 and read NOT_IN_SLICE
 # against a slice printing «42,300,000» (and «2,100,000 copies» against «2.1 million copies»), while «2.1 thousand
 # copies» passed against «2.1 million» on the bare digits. A count takes its scale like an amount does; a word scale is
 # ONE value, a glued letter («42.3M», «5K») holds either reading - it may be a unit (metres, kelvin, molar, a company
-# «3M»). A year never takes a scale (the year pass runs first). A Russian original prints «млн», «млрд», «тыс.»;
-# never lakh or crore (K382d: «12 lakh» stays 12). «a $5-million grant»: a hyphen joins a word scale too.
-_SCALE_WORDS = r"(?i:million|billion|thousand|mln|bn|млн|млрд)\b|(?i:тыс)\b\.?"
+# «3M»). A Russian original prints «млн», «млрд», «тыс.». «a $5-million grant»: a hyphen joins a word scale too.
+# 🔴 K443: «3,5 Mio. €» was no figure at all (NOTHING_TO_HOLD - «states no number»): German «Mio.» / «Mrd.» (DIN
+# 5008, de.wikipedia «Million») are scale words; lakh / lac / crore / LPA (lakh per annum) too (D13, above). Never «cr»
+# (course credits) or «L» (litres). A year followed by a scale WORD is a count («1998 million copies», D9).
+_SCALE_WORDS = r"(?i:million|billion|thousand|mln|bn|млн|млрд|lakhs?|lacs?|crores?|lpa)\b|(?i:тыс|mio|mrd)\b\.?"
 _MULT = r"(?:(?:\s*|-)(?P<mult>%s)|\s*(?P<mlet>[KkMm])(?![A-Za-zА-яЁё]))?" % _SCALE_WORDS
 # 🔴 K439x (the same read, on the same copy): an amount was held by its VALUE alone - «$312 million» read 🟢 SUPPORTED
 # against a slice printing «RUB 312,000,000», «€7,950,000» against «$7,950,000»: a wrong currency passed in every
@@ -106,22 +116,45 @@ _ADJ = {"us": "USD", "u.s.": "USD", "u.s": "USD", "canadian": "CAD", "australian
         "new zealand": "NZD", "singapore": "SGD"}
 _DOLLARS = frozenset(("USD", "CAD", "AUD", "HKD", "NZD", "SGD"))
 _CODE_RX = r"USD|EUR|GBP|RUB|INR|CAD|AUD|HKD|NZD|SGD|CNY|RMB|JPY"
+# 🔴 K443 (D8): «USD 100» read 🟢 against «CHF 100», «EUR 100» against «100 KRW» - a code outside the 13 above left the
+# slice's figure BARE, and a bare figure holds every currency. Every other active code of ISO 4217 List One (SIX, the
+# maintenance agency, published 2026-09-17, 178 codes, read 2026-12-26) is a currency - except the codes that are
+# English words or common capitals (ALL, AMD, BAM, BOB, CUP, CVE, GEL, MAD, MOP, NAD, PEN, SOS, TOP, TRY) and USN, XTS,
+# XXX (no currencies). These are read in CAPITALS only, before a figure and after it.
+_ISO_MORE = (
+    "AED AFN AOA ARS AWG AZN BBD BDT BHD BIF BMD BND BOV BRL BSD BTN BWP BYN BZD CDF CHE CHF CHW CLF CLP COP COU CRC "
+    "CZK DJF DKK DOP DZD EGP ERN ETB FJD FKP GHS GIP GMD GNF GTQ GYD HNL HTG HUF IDR ILS IQD IRR ISK JMD JOD KES KGS "
+    "KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MDL MGA MKD MMK MNT MRU MUR MVR MWK MXN MXV MYR MZN NGN NIO "
+    "NOK NPR OMR PAB PGK PHP PKR PLN PYG QAR RON RSD RWF SAR SBD SCR SDG SEK SHP SLE SRD SSP STN SVC SYP SZL THB TJS "
+    "TMT TND TTD TWD TZS UAH UGX UYI UYU UYW UZS VED VES VND VUV WST XAD XAF XAG XAU XBA XBB XBC XBD XCD XCG XDR XOF "
+    "XPD XPF XPT XSU XUA YER ZAR ZMW ZWG").split()
+_CODES.update((c, c) for c in _ISO_MORE)
+_MORE_RX = "|".join(_ISO_MORE)
+_ALL_CODES_RX = "%s|%s" % (_CODE_RX, _MORE_RX)
 _AMOUNT_RES = (
-    # a «$» glued to letters is that country's dollar («C$100» read as «$100» - US dollars - before K439x)
-    re.compile(r"(?<![A-Za-z])(?:(?P<pre>US|U\.S\.)\s?|(?P<pre2>[A-Z][A-Za-z]{0,2}))?\$\s?%s%s" % (_NUM, _MULT)),
-    re.compile(r"\b(?P<code>%s|Rs\.?)\s?%s%s" % (_CODE_RX, _NUM, _MULT)),     # K382d: India's «Rs.» and INR
+    # a «$» glued to letters is that country's dollar («C$100» read as «$100» - US dollars - before K439x).
+    # 🔴 K443 (D7): «CAD $700» and «$700 CAD» held a sentence's «US$700» - the code beside a «$» names that dollar.
+    re.compile(r"(?<![A-Za-z])(?:(?P<pre3>%s)\s|(?P<pre>US|U\.S\.)\s?|(?P<pre2>[A-Z][A-Za-z]{0,2}))?\$\s?%s%s"
+               r"(?:\s?(?P<post>%s)\b)?" % (_ALL_CODES_RX, _NUM, _MULT, _ALL_CODES_RX)),
+    re.compile(r"\b(?P<code>%s|Rs\.?)\s?%s%s" % (_ALL_CODES_RX, _NUM, _MULT)),     # K382d: India's «Rs.» and INR
     re.compile("(?P<sym>[€£₽₹])\\s?%s%s" % (_NUM, _MULT)),
-    re.compile(r"(?<![\w.,])%s%s\s*(?:(?P<acode>%s)\b|(?:(?P<adj>U\.?S\.?|Canadian|Australian|Hong Kong|New Zealand|"
-               r"Singapore)\s+)?(?P<dol>dollars?)\b|(?P<aword>euro|ruble|rouble|rupee|yen|yuan)s?\b|"
-               r"(?P<rub>руб(?:л[а-яё]*|\.|(?![а-яё])))|(?P<asym>[€£₽₹]))" % (_NUM, _MULT, _CODE_RX), re.I),
+    re.compile(r"(?<![\w.,])%s%s\s*(?:(?P<acode>%s|(?-i:%s))\b|(?:(?P<adj>U\.?S\.?|Canadian|Australian|Hong Kong|"
+               r"New Zealand|Singapore)\s+)?(?P<dol>dollars?)\b|(?P<aword>euro|ruble|rouble|rupee|yen|yuan)s?\b|"
+               r"(?P<rub>руб(?:л[а-яё]*|\.|(?![а-яё])))|(?P<asym>[€£₽₹]))" % (_NUM, _MULT, _CODE_RX, _MORE_RX), re.I),
 )
 _MULTS = {"thousand": 10 ** 3, "k": 10 ** 3, "million": 10 ** 6, "mln": 10 ** 6, "m": 10 ** 6,
-          "billion": 10 ** 9, "bn": 10 ** 9, "тыс": 10 ** 3, "млн": 10 ** 6, "млрд": 10 ** 9}
+          "billion": 10 ** 9, "bn": 10 ** 9, "тыс": 10 ** 3, "млн": 10 ** 6, "млрд": 10 ** 9,
+          "mio": 10 ** 6, "mrd": 10 ** 9, "lakh": 10 ** 5, "lakhs": 10 ** 5, "lac": 10 ** 5, "lacs": 10 ** 5,
+          "lpa": 10 ** 5, "crore": 10 ** 7, "crores": 10 ** 7}
 
 
 def _value(n, mult=None):
-    # K382d: a space-grouped figure takes a comma as its decimal mark («98 765,4»); every other comma groups digits
-    s = n.replace(" ", "").replace(",", ".") if " " in n else n.replace(",", "")
+    # K382d: a space-grouped figure takes a comma as its decimal mark («98 765,4»); every other comma groups digits -
+    # K443 (D5): except one followed by one or two digits alone («3,5» = 3.5; it was 35)
+    if " " in n or re.fullmatch(r"\d{1,3},\d{1,2}", n):
+        s = n.replace(" ", "").replace(",", ".")
+    else:
+        s = n.replace(",", "")
     try:
         v = Decimal(s)
     except InvalidOperation:
@@ -139,10 +172,12 @@ def _cur(m):
     """The currency marker of an amount match (K439x): an ISO code, «$» for a dollar sign or the word «dollars» standing
     alone, «<letters>$» for a dollar of a prefix krokai does not know («R$», «MX$»)."""
     g = m.groupdict()
+    if g.get("post") or g.get("pre3"):              # K443 (D7): «$700 CAD», «CAD $700»
+        return _CODES[(g.get("post") or g["pre3"]).upper()]
     if g.get("pre"):
         return "USD"
     if g.get("pre2"):
-        return _DOLLAR_PRE.get(g["pre2"]) or g["pre2"] + "$"
+        return _DOLLAR_PRE.get(g["pre2"]) or _CODES.get(g["pre2"]) or g["pre2"] + "$"     # K443: «CAD$700»
     if "pre" in g:
         return "$"
     if g.get("code"):
@@ -175,12 +210,45 @@ def same_currency(said, printed):
 
 
 # --------------------------------------------------------------------------------------------- numbers
-_NUMBER_RE = re.compile(r"(?<![\w.,/-])(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\w/]|[.,]\d)"
-                        % _INDIAN)
+# 🔴 K443 (D2, D3): the look-behind refused EVERY digit after a hyphen - a range's upper end was dropped («$2-3 million»
+# held by «$2-4 million», «200-300 units» by «200-400 units») and so was the figure of «-15%». A digit after a hyphen
+# is refused only when a LETTER stands before the hyphen («COVID-19», «H-1B»); «2-3», « -15», «(-15» are read.
+_LB = r"(?<![\w.,/])(?<![^\W\d_]-)"
+_NUMBER_RE = re.compile(r"%s(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\w/]|[.,]\d)" % (_LB, _INDIAN))
 # K439x: a count with its scale - a word («42.3 million», «a 5-million», «312 млн») or a letter glued to the digits
-# («42.3M»); a letter after a space stays the bare number it was («5 m» - metres)
-_COUNT_RE = re.compile(r"(?<![\w.,/-])(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-                       r"(?:(?:\s*|-)(?P<mult>%s)|(?P<mlet>[KkMm])(?![A-Za-zА-яЁё]))" % (_INDIAN, _SCALE_WORDS))
+# («42.3M»); a letter after a space stays the bare number it was («5 m» - metres). K443: a decimal comma with a scale
+# («3,5 Mio.», D5).
+_COUNT_RE = re.compile(r"%s(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|%s|\d+(?:\.\d+)?)"
+                       r"(?:(?:\s*|-)(?P<mult>%s)|(?P<mlet>[KkMm])(?![A-Za-zА-яЁё]))" % (_LB, _INDIAN, _DC, _SCALE_WORDS))
+# 🔴 K443 (D4): «15%» read as the bare number 15 and passed against «15 units»; «-15%» was dropped. A percent is held by
+# the slice's same value printed as a percent, or by a bare value in a slice that prints «%» / «percent» alone (a
+# column header «Market share (%)»). Read before the years and counts; never a currency (never in `SliceIndex.marks`).
+_PCT_RE = re.compile(r"%s(?P<n>%s|\d{1,3}(?:,\d{3})+(?:\.\d+)?|%s|\d+(?:\.\d+)?)(?:\s?%%|-?\s*(?i:percent|per\s?cent|"
+                     r"pct)\b)" % (_LB, _INDIAN, _DC))
+_PCT_HEAD_RE = re.compile(r"%|(?i:\bpercent(?:age)?\b|\bper\s?cent\b)")
+# K443: a contracted year pair - «FY 2019-20», «1900-11», «1801-2» (GPO Style Manual 2016, rule 12.9(c)): the second
+# part is a year; the new look-behind would otherwise read it as the number 20.
+_YEAR_PAIR_RE = re.compile(r"(?<![\w.,/])((?:19|20)\d{2})-(\d{1,2})(?![\w/]|[.,]\d)")
+_WORD_SCALE_AFTER = re.compile(r"(?:\s*|-)(?:%s)" % _SCALE_WORDS)        # K443 (D9): «1998 million» is a count
+# K443 (D11): «On page 22 *Million Views* appeared» read «22 Million» - a figure after page / pages / p. / pp. takes
+# no scale word (codex's K439x6 finding, reproduced).
+_PAGE_BEFORE_RE = re.compile(r"(?i)(?:\bpages?|\bpp?\.)\s*$")
+# 🔴 K443 (D12, THE NET): «1.234.568 €» fits no number shape - every pass dropped it and the sentence read 🟢 against a
+# slice printing «1.234.567 €»; «3,5 Mio. €» read «states no number». A digit group with dots or commas inside that no
+# pass reads (German dot grouping, a bare «3,5», «3.11.2») is a figure krokai cannot read: held only by the same
+# characters in the slice, else named «a notation krokai does not read» - never dropped. A pointer («Section 2.3.1»,
+# «Table 4.2») is no figure, as a page is not.
+_LIT_RE = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?![\w]|[.,]\d)")
+_POINTER_BEFORE_RE = re.compile(r"(?i)\b(?:sections?|sec|chapters?|ch|parts?|tables?|figures?|figs?|appendix|annex|"
+                                r"items?|paragraphs?|paras?|rules?|steps?)\.?\s*$")
+# K443 (D2): the gap between a range's two ends - a hyphen (an en dash folds to it), «to», «and» after «between»
+_RANGE_GAP_RE = re.compile(r"\s*-\s*|\s+to\s+|\s+and\s+", re.I)
+_BETWEEN_RE = re.compile(r"(?i)\bbetween\s+$")
+# A lower end takes the upper end's scale only when it is a short figure: GPO 12.24 prints «$10 to $20 million» and
+# «$1¼ to $1½ billion», but also «$500,000 to $1 million» - a full figure keeps its own value.
+_SHORT_RE = re.compile(r"\d{1,3}(?:\.\d+)?|\d{1,3},\d{1,2}")
+# K443 (D10): «2,» + a line break + «500» - `normalise` folds the break, so the bank stores «2, 500»
+_SPLIT_GROUP_RE = re.compile(r"(?<![\d.,])\d{1,3}(?:, \d{3})+(?![\d]|[.,]\d)")
 _YEARISH = re.compile(r"(?:19|20)\d{2}")
 # Every digit run of a SLICE, whatever stands around it: the slice side is forgiving on purpose - a value the slice
 # holds in any shape counts as held (a false alarm costs more trust than the rare coincidental hit costs recall).
@@ -219,6 +287,23 @@ see id cf eg ie et al etc ibid supra infra accord compare note notes footnote
 
 def _mask(s, a, b):
     return s[:a] + " " * (b - a) + s[b:]
+
+
+def _mask_all(s, spans):
+    """`s` with every (a, b) of `spans` blanked, in one copy. K443: `_mask` per match copied the whole string for each -
+    fine on a sentence, quadratic on a whole exhibit, which `SliceIndex` reads (`exhibit_figures`, `facts import`)."""
+    if not spans:
+        return s
+    out, last = [], 0
+    for a, b in sorted(spans):
+        a = max(a, last)
+        if b <= a:
+            continue
+        out.append(s[last:a])
+        out.append(" " * (b - a))
+        last = b
+    out.append(s[last:])
+    return "".join(out)
 
 
 # A period after one of these is not a stop: «Dr. Elena Varga» keeps «Elena» (K046 smoke test: it was dropped).
@@ -293,9 +378,156 @@ def _masked(text, packs=None):
                 else:
                     break
             spans.append((pos, j))
-    for a, b in spans:
-        s = _mask(s, a, b)
-    return s
+    return _mask_all(s, spans)
+
+
+def _scale(m):
+    g = m.groupdict()
+    return "word" if g.get("mult") else ("letter" if g.get("mlet") else None)
+
+
+def _signs(text, figs):
+    """K443 (D3): a minus glued to a figure or its currency mark («-$52 million», «-15%», «(-15%)»; U+2212 and an en dash
+    fold to it) is the figure's sign - never after a letter, a digit, «.» or «,» («COVID-19», «2-3»), and never after
+    a figure with only spaces between (a range's dash: «10 -15»). A «+» stays unsigned."""
+    ends = {t["end"] for t in figs}
+    for t in figs:
+        a = t["at"]
+        if a < 1 or text[a - 1] != "-" or (a >= 2 and (text[a - 2].isalnum() or text[a - 2] in ".,")):
+            continue
+        j = a - 2
+        while j >= 0 and text[j] == " ":
+            j -= 1
+        if j >= 0 and j + 1 in ends:
+            continue
+        t["neg"], t["sign_at"], t["key"], t["raw"] = True, a - 1, -t["key"], "-" + t["raw"]
+        if t.get("keys"):
+            t["keys"] = tuple(-x for x in t["keys"])
+
+
+def _glued_minus(text, a):
+    """K443 (D3): a digit run at `a` whose «-» is a sign (the slice's forgiving pass, outside every figure token)."""
+    return a >= 1 and text[a - 1] == "-" and not (a >= 2 and (text[a - 2].isalnum() or text[a - 2] in ".,"))
+
+
+def _ranges(text, figs):
+    """K443 (D2): a range's two ends are both figures - «A-B», «A - B», «A to B», «between A and B». A scale word or a
+    letter the upper end prints belongs to a short lower end that has none («$2-3 million» = $2,000,000 and $3,000,000;
+    never «$500,000 to $1 million»); a bare end takes the other end's currency («$200-300») or percent («10-15%»)."""
+    for t1, t2 in zip(figs, figs[1:]):
+        gap = text[t1["end"]:t2.get("sign_at", t2["at"])]
+        if not _RANGE_GAP_RE.fullmatch(gap):
+            continue
+        lo = t1.get("sign_at", t1["at"])
+        if "and" in gap.lower() and not _BETWEEN_RE.search(text, max(0, lo - 12), lo):
+            continue
+        moved = False
+        if (t2.get("scale") and not t1.get("scale") and not t1.get("pct") and not t2.get("pct")
+                and _SHORT_RE.fullmatch(t1["n"])
+                and (t1["kind"] != AMOUNT or t2["kind"] != AMOUNT or t1["cur"] == t2["cur"])):
+            v = _value(t1["n"], t2["mult"])
+            if v is not None:
+                if t1.get("neg"):
+                    v = -v
+                if t2["scale"] == "letter" and t1["kind"] == NUMBER:
+                    t1["keys"] = (v, t1["key"])
+                t1["key"], t1["scale"], t1["mult"], moved = v, t2["scale"], t2["mult"], True
+        if t1["kind"] == AMOUNT and t2["kind"] == NUMBER and not t2.get("pct") and not t2.get("lit"):
+            t2["kind"], t2["cur"], moved = AMOUNT, t1["cur"], True
+        elif t2["kind"] == AMOUNT and t1["kind"] == NUMBER and not t1.get("pct") and not t1.get("lit"):
+            t1["kind"], t1["cur"], moved = AMOUNT, t2["cur"], True
+        if t1.get("pct") and t2["kind"] == NUMBER and not t2.get("pct") and not t2.get("scale"):
+            t2["pct"] = moved = True
+        elif t2.get("pct") and t1["kind"] == NUMBER and not t1.get("pct") and not t1.get("scale"):
+            t1["pct"] = moved = True
+        if moved:
+            whole = text[lo:t2["end"]].strip()
+            t1["raw"], t2["raw"] = whole + " (lower end)", whole + " (upper end)"
+
+
+def _figure_tokens(text, s):
+    """K443: the figures of `text` - amounts, percents, years, counts, numbers and the notations no pass reads - read in
+    masked passes over `s` (`text` with its non-fact spans and dates blanked, same length), then their signs and
+    ranges. ONE reader for both sides: `sentence_tokens` and `SliceIndex` call it. Each pass masks its matches once (a
+    `finditer` reads the string it was given, so this equals masking per match) - linear on a whole exhibit.
+    Returns (tokens, `s` with every figure blanked)."""
+    out = []
+
+    def run(rx, make):
+        nonlocal s
+        spans = []
+        for m in rx.finditer(s):
+            tok = make(m)
+            if tok:
+                out.append(tok)
+                spans.append((m.start(), m.end()))
+        s = _mask_all(s, spans)
+
+    def base(m, kind, v):
+        return {"kind": kind, "raw": text[m.start():m.end()].strip(), "key": v, "at": m.start(), "end": m.end(),
+                "n": m.group("n")}
+
+    def amount(m):
+        v = _value(m.group("n"), _mult(m))
+        if v is None:
+            return None
+        return dict(base(m, AMOUNT, v), cur=_cur(m), scale=_scale(m), mult=_mult(m))
+
+    def pct(m):
+        v = _value(m.group("n"))
+        return dict(base(m, NUMBER, v), pct=True) if v is not None else None
+
+    def count(m):
+        if _PAGE_BEFORE_RE.search(text, max(0, m.start() - 8), m.start()):
+            return None                         # D11: the number pass reads it bare
+        v = _value(m.group("n"), _mult(m))
+        if v is None:
+            return None
+        tok = dict(base(m, NUMBER, v), scale=_scale(m), mult=_mult(m))
+        if m.group("mlet"):
+            tok["keys"] = (v, _value(m.group("n")))   # a glued letter may be a unit: either reading holds
+        return tok
+
+    def number(m):
+        v = _value(m.group("n"))
+        return base(m, NUMBER, v) if v is not None else None
+
+    def lit(m):
+        if _POINTER_BEFORE_RE.search(text, max(0, m.start() - 14), m.start()):
+            return None
+        digits = re.sub(r"\D", "", m.group(0))
+        return {"kind": NUMBER, "raw": m.group(0), "key": Decimal(digits), "at": m.start(), "end": m.end(),
+                "n": m.group(0), "lit": m.group(0)}
+
+    for rx in _AMOUNT_RES:
+        run(rx, amount)
+    run(_PCT_RE, pct)
+    spans = []
+    for m in _YEAR_PAIR_RE.finditer(s):
+        y1, d = int(m.group(1)), m.group(2)
+        y2 = y1 - y1 % 10 ** len(d) + int(d)
+        if y2 <= y1 and len(d) == 2:
+            y2 += 100                           # «1999-00»
+        if not 0 < y2 - y1 <= 50:
+            continue                            # «2020-12» (a year and a month), «2019-5»: no year pair
+        out.append({"kind": DATE, "raw": m.group(1), "key": (y1, None, None), "at": m.start()})
+        out.append({"kind": DATE, "raw": m.group(0), "key": (y2, None, None), "at": m.start(2)})
+        spans.append((m.start(), m.end()))
+    s = _mask_all(s, spans)
+    spans = []
+    for m in _YEAR_RE.finditer(s):
+        if _WORD_SCALE_AFTER.match(s, m.end()):
+            continue                            # D9: «1998 million copies» - the count pass reads it
+        out.append({"kind": DATE, "raw": m.group(0), "key": (int(m.group(0)), None, None), "at": m.start()})
+        spans.append((m.start(), m.end()))
+    s = _mask_all(s, spans)
+    run(_COUNT_RE, count)
+    run(_NUMBER_RE, number)
+    run(_LIT_RE, lit)
+    figs = sorted((t for t in out if t["kind"] != DATE and not t.get("lit")), key=lambda t: t["at"])
+    _signs(text, figs)
+    _ranges(text, figs)
+    return out, s
 
 
 def sentence_tokens(sentence, packs=None):
@@ -305,37 +537,16 @@ def sentence_tokens(sentence, packs=None):
     s = _masked(text, packs)
     out = []
     for rx in _DATE_RES:
+        spans = []
         for m in rx.finditer(s):
             key = _date_of(m)
             if key is None:
                 continue
             out.append({"kind": DATE, "raw": text[m.start():m.end()], "key": key, "at": m.start()})
-            s = _mask(s, m.start(), m.end())
-    for rx in _AMOUNT_RES:
-        for m in rx.finditer(s):
-            v = _value(m.group("n"), _mult(m))
-            if v is None:
-                continue
-            out.append({"kind": AMOUNT, "raw": text[m.start():m.end()].strip(), "key": v, "at": m.start(),
-                        "cur": _cur(m)})
-            s = _mask(s, m.start(), m.end())
-    for m in _YEAR_RE.finditer(s):
-        out.append({"kind": DATE, "raw": m.group(0), "key": (int(m.group(0)), None, None), "at": m.start()})
-        s = _mask(s, m.start(), m.end())
-    for m in _COUNT_RE.finditer(s):                   # K439x: after the years - a year never takes a scale
-        v = _value(m.group("n"), _mult(m))
-        if v is None:
-            continue
-        tok = {"kind": NUMBER, "raw": text[m.start():m.end()], "key": v, "at": m.start()}
-        if m.group("mlet"):
-            tok["keys"] = (v, _value(m.group("n")))   # a glued letter may be a unit: either reading holds
-        out.append(tok)
-        s = _mask(s, m.start(), m.end())
-    for m in _NUMBER_RE.finditer(s):
-        v = _value(m.group("n"))
-        if v is not None:
-            out.append({"kind": NUMBER, "raw": m.group(0), "key": v, "at": m.start()})
-            s = _mask(s, m.start(), m.end())
+            spans.append((m.start(), m.end()))
+        s = _mask_all(s, spans)
+    toks, s = _figure_tokens(text, s)
+    out += toks
     first = re.search(r"[A-Za-z]", s)
     first = first.start() if first else -1
     for m in _NAME_RE.finditer(s):
@@ -367,11 +578,16 @@ class SliceIndex(object):
     def __init__(self, texts):
         self.full, self.ym, self.years, self.values, self.words = set(), set(), set(), set(), set()
         self.marks = {}                 # K439x: value -> {currency marker (BARE: none): the slice's own words}
+        self.pcts = set()               # K443 (D4): the values the slice prints as a percent (signed)
+        self.pct_header = False         # K443 (D4): a «%» / «percent» standing alone - a column header
+        self.scaled = {}                # K443 (D1): a word-scaled figure's digits as printed -> the slice's words
+        self.texts = []                 # K443 (D12): the cleaned texts - a notation krokai does not read is held here
         for t in texts:
             t = _cleaned(t)
-            s = t
+            self.texts.append(t)
+            dspans = []
             for rx in _DATE_RES:
-                for m in rx.finditer(s):
+                for m in rx.finditer(t):
                     key = _date_of(m)
                     if key is None:
                         continue
@@ -380,38 +596,71 @@ class SliceIndex(object):
                     self.ym.add((y, mo))
                     if d is not None:
                         self.full.add(key)
-            for m in _YEAR_RE.finditer(t):
-                self.years.add(int(m.group(0)))
-            spans = []                  # (start, end, marker, words) of each amount: the digits inside carry its marker
-            for rx in _AMOUNT_RES:
-                for m in rx.finditer(t):
-                    v = _value(m.group("n"), _mult(m))
-                    if v is not None:
-                        raw = t[m.start():m.end()].strip()
-                        spans.append((m.start(), m.end(), _cur(m), raw))
-                        self._mark(v, _cur(m), raw)
-
-            def marker(m):
-                for a, b, c, raw in spans:
-                    if a <= m.start() and m.end() <= b:
-                        return c, raw
-                return BARE, m.group(0)
-            for m in _COUNT_RE.finditer(t):  # K439x: a count's scaled reading beside its digits as printed
-                if _YEARISH.fullmatch(m.group("n")):
+                    dspans.append((m.start(), m.end()))
+            # K443: the SAME reader as the sentence's (ranges, signs, scales, percents), then the forgiving passes
+            toks, _s = _figure_tokens(t, _mask_all(t, dspans))
+            wide, amts, sign_at = [], [], {}
+            for tok in toks:
+                if tok["kind"] == DATE:
+                    self.years.add(tok["key"][0])
                     continue
-                v = _value(m.group("n"), _mult(m))
-                if v is not None:
-                    self._mark(v, *marker(m))
-            for m in _ANY_NUM_RE.finditer(t):
-                v = _value(m.group(0))
-                if v is not None:
-                    self._mark(v, *marker(m))
-                    if v == v.to_integral_value() and 1900 <= v <= 2099:
-                        self.years.add(int(v))
-            for m in _GROUPED_RE.finditer(t):
-                v = _value(m.group(0))
-                if v is not None:
-                    self._mark(v, *marker(m))
+                if tok.get("lit"):
+                    continue
+                if tok.get("pct"):
+                    self.pcts.add(tok["key"])
+                cur = tok.get("cur") if tok["kind"] == AMOUNT else BARE
+                for v in tok.get("keys") or (tok["key"],):
+                    self._mark(v, cur, tok["raw"])
+                if tok["kind"] == AMOUNT:
+                    amts.append((tok["at"], tok["end"], cur, tok["raw"], tok.get("neg")))
+                if tok.get("scale") == "word":          # D1: «$312 million» is 312,000,000 only - never «$312»
+                    wide.append((tok["at"], tok["end"]))
+                    self.scaled.setdefault(abs(_value(tok["n"]) or 0), tok["raw"])
+                sign_at[tok["at"]] = bool(tok.get("neg"))
+            amts.sort()
+            wide.sort()
+            a_starts, w_starts = [x[0] for x in amts], [x[0] for x in wide]
+
+            def inside(spans, starts, a, b):
+                i = bisect.bisect_right(starts, a) - 1
+                while i >= 0 and starts[i] >= a - 120:
+                    if spans[i][0] <= a and b <= spans[i][1]:
+                        return spans[i]
+                    i -= 1
+                return None
+
+            def forgive(m, v):
+                """The digits as printed: the marker and sign of the amount around them, else bare, own sign."""
+                if inside(wide, w_starts, m.start(), m.end()):
+                    return
+                sp = inside(amts, a_starts, m.start(), m.end())
+                if sp:
+                    self._mark(-v if sp[4] else v, sp[2], sp[3])
+                    return
+                neg = sign_at.get(m.start())
+                if neg is None:
+                    neg = _glued_minus(t, m.start())
+                self._mark(-v if neg else v, BARE, m.group(0))
+                if not neg and v == v.to_integral_value() and 1900 <= v <= 2099:
+                    self.years.add(int(v))
+            for m in _YEAR_RE.finditer(t):
+                if not inside(wide, w_starts, m.start(), m.end()):
+                    self.years.add(int(m.group(0)))
+            for rx in (_ANY_NUM_RE, _GROUPED_RE):
+                for m in rx.finditer(t):
+                    v = _value(m.group(0))
+                    if v is not None:
+                        forgive(m, v)
+            for m in _SPLIT_GROUP_RE.finditer(t):          # D10: «2, 500» is 2,500 too
+                forgive(m, Decimal(m.group(0).replace(", ", "")))
+            if not self.pct_header:
+                for m in _PCT_HEAD_RE.finditer(t):
+                    j = m.start() - 1
+                    while j >= 0 and t[j] in " -":
+                        j -= 1
+                    if j < 0 or not t[j].isdigit():
+                        self.pct_header = True
+                        break
             for m in _WORD_RE.finditer(t):
                 w = re.sub("['’]s$", "", m.group(0)).lower()
                 self.words.add(w)
@@ -420,6 +669,12 @@ class SliceIndex(object):
     def _mark(self, v, cur, raw):
         self.values.add(v)
         self.marks.setdefault(v, {}).setdefault(cur, raw)
+
+    @staticmethod
+    def _signed(tok, k):
+        """K443 (D3): a negative figure is held only by a printed negative; an unsigned one by either sign (the
+        sentence's words carry the direction - «fell», «a loss of» - and krokai reads no direction words)."""
+        return (k,) if tok.get("neg") else (k, -k)
 
     def holds(self, tok):
         k = tok["key"]
@@ -430,19 +685,44 @@ class SliceIndex(object):
             if mo is not None:
                 return (y, mo) in self.ym
             return y in self.years
+        if tok.get("lit"):              # K443 (D12): only the same characters hold a notation krokai does not read
+            rx = re.compile(r"(?<![\d.,])%s(?![\d]|[.,]\d)" % re.escape(tok["lit"]))
+            return any(rx.search(t) for t in self.texts)
         if tok["kind"] == AMOUNT:       # K439x: the value with a marker that holds the sentence's currency
-            return any(same_currency(tok.get("cur"), c) for c in self.marks.get(k, ()))
+            return any(same_currency(tok.get("cur"), c) for x in self._signed(tok, k) for c in self.marks.get(x, ()))
         if tok["kind"] == NUMBER:
-            return any(x in self.values for x in tok.get("keys") or (k,))
+            xs = [x for y in tok.get("keys") or (k,) for x in self._signed(tok, y)]
+            if tok.get("pct"):          # K443 (D4)
+                return any(x in self.pcts or (self.pct_header and x in self.values) for x in xs)
+            return any(x in self.values for x in xs)
         parts = [p for p in k.split("-") if p]
         return k in self.words or (len(parts) > 1 and all(p in self.words for p in parts))
 
     def other_currency(self, tok):
         """K439x: the slice's own words for an amount's value it prints only beside ANOTHER currency (sorted), or []
-        when it does not print the value at all or holds it."""
+        when it does not print the value at all or holds it. K443: either sign - the sign has its own note."""
         if tok["kind"] != AMOUNT or self.holds(tok):
             return []
-        return sorted(set((self.marks.get(tok["key"]) or {}).values()))
+        k = tok["key"]
+        return sorted({raw for x in (k, -k) for c, raw in (self.marks.get(x) or {}).items()
+                       if not same_currency(tok.get("cur"), c)})
+
+    def note(self, tok):
+        """K443: why a figure the slice does not hold may still look printed there - a reading line, never a verdict:
+        the slice prints it with a scale word (one value), as a plain number (not a percent), without a minus, or the
+        figure is a notation krokai does not read. «» when none applies."""
+        if tok["kind"] not in (AMOUNT, NUMBER) or self.holds(tok):
+            return ""
+        if tok.get("lit"):
+            return " (a notation krokai does not read - held only by the same characters in the slice)"
+        k = abs(tok["key"])
+        if tok.get("neg") and self.holds(dict(tok, key=k, keys=None, neg=False)):
+            return " (the slice prints it without a minus)"
+        if tok.get("pct") and (k in self.values or -k in self.values):
+            return " (the slice prints it as a plain number, not a percent)"
+        if not tok.get("pct") and not tok.get("scale") and k in self.scaled:
+            return " (the slice prints it as %s - a scale word makes one value)" % self.scaled[k]
+        return ""
 
 
 def missing(sentence, slice_texts, packs=None):
@@ -1221,7 +1501,7 @@ def currency_note(t, idx):
 def _fmt(t, idx):
     if t["kind"] == DATE and t["key"][2] is not None and (t["key"][0], t["key"][1]) in idx.ym:
         return "%s (the slice holds the month, not the day)" % t["raw"]
-    return t["raw"] + currency_note(t, idx)
+    return t["raw"] + (currency_note(t, idx) or idx.note(t))       # K443: the reading notes (`SliceIndex.note`)
 
 
 # K439x2b (K439w D8, K439x2 E13): the words of a place wider than a record's territory. Code, never slot data

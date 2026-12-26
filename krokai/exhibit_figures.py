@@ -123,7 +123,7 @@ _PAGE_BEFORE = re.compile(r"(?:\bpp?|\bpgs?|\bpages?|¶+|\bparas?)\.?\s*$", re.I
 
 def _counts(tok, text):
     """K180's v1 on a number: False for one that is not a fact the exhibit should print."""
-    if tok["key"] < 10:
+    if abs(tok["key"]) < 10:            # K443: a negative figure («-5%») is a small count too
         return False                    # a count of items or pages («2 pp.», a list of three) - measured false
     end = tok["at"] + len(tok["raw"])
     if text[end:end + 1] == "+":
@@ -153,7 +153,7 @@ def _fkey(tok):
         hash(k)
     except TypeError:
         k = repr(k)
-    return tok["kind"], k
+    return tok["kind"], k, bool(tok.get("pct")), tok.get("lit")      # K443: «15%» and «15» are two figures
 
 
 # 🔴 K350 (2026-12-13): A FIGURE COUNTS ONCE PER DOCUMENT. A petition that introduces each exhibit with a row inside its
