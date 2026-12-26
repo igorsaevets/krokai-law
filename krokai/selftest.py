@@ -49538,6 +49538,193 @@ def suite_k445_close_stale_check(tmp):
         "[9] reads OK", cli)
 
 
+def suite_k446_impossible_date_shared_slots(tmp):
+    """K446 (2026-12-26, the K439x6 audit's F-13 / F-14, reproduced on main 14e0366 - private record K446 §1): `facts add
+    --slot ... --set date=2024-13-12` died with an IndexError in `slots._date_rx` (exit 1); «2024-02-30» and
+    «2024-11-31» were taken («rests on your word») and «2024-00-12» was FOUND as «December 12, 2024»; `--side item
+    --date 2024-13-12` died the same way; a bank holding «Date: 2024-13-30» stopped `petition status` and `petition
+    map`, and a banked «2024-11-31» lost its received-day line silently. `--slot commercial-success/record,
+    commercial-success/part --set kind=film` was checked against the record's vocabulary only (the reverse order
+    refused it). Now such a date is refused naming it (exit 2), a banked one is named, and a key two slots declare
+    differently is checked against each. Synthetic text (E-1186)."""
+    import json
+    import subprocess as _sp
+
+    class _Lazy(object):                  # each pin red on its own where the name is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    S = _Lazy("slots")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.path.join(tmp, "k446")
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as e:                      # noqa: BLE001 - a pin reports, never crashes the suite
+            cond, note = False, "%s: %s" % (type(e).__name__, e)
+        ok("k446: " + name, cond, note)
+
+    def touch(root, rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    def kro(root, *args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    def matter(name, files, filed=None):
+        root = os.path.join(base, name)
+        drafts = [{"tier": "A", "label": "I-140 petition", "path": "case"},
+                  {"tier": "B", "label": "guides", "path": "guides"},
+                  {"tier": "C", "label": "research", "path": "research"}]
+        if filed:
+            drafts[0]["filed"] = {"date": filed, "kind": "received"}
+        touch(root, "casefile.json", json.dumps({
+            "bank": "case/QUOTE-BANK.md", "queue": "case/QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+            "sources": ["law"], "drafts": drafts, "citation_packs": ["us-federal"], "exhibits": ["exhibits"],
+            "fact_bank": "facts/FACT-BANK.md"}))
+        for rel, text in files.items():
+            touch(root, os.path.join("exhibits", rel), text)
+        return root
+
+    def values():
+        at = {"type": "date"}
+        bad = ["2024-13-12", "2024-02-30", "2024-00-12", "2024-13", "2024-00", "2024-12-00", "2024-04-31",
+               "2023-02-29", "1900-02-29"]
+        good = ["2024-02-29", "2000-02-29", "2024-12-31", "2024-12", "2024"]
+        wrong = [v for v in bad if not (S._bad_value(at, v) or "").startswith("«%s»: no such date in the calendar" % v)]
+        wrong += [v for v in good if S._bad_value(at, v) is not None]
+        return not wrong, wrong
+    chk("a value of the date shape that is no date of the calendar (month 00 or 13, February 30, April 31, 2023-02-29, "
+        "1900-02-29) is refused naming it; 2024-02-29, 2000-02-29, 2024-12-31, 2024-12 and 2024 are taken", values)
+
+    def patterns():
+        f = S.find({"type": "date"}, "2024-00-12", "Credits, December 12, 2024.")
+        return (S._date_rx("2024-13-12") == [] and S._date_rx("2024-00-12") == [] and S._date_rx("2024-13") == []
+                and bool(S._date_rx("2024-12-12")) and f == (False, ""), f)
+    chk("`_date_rx` gives no pattern for month 13 or 00 (no IndexError, never December) - «2024-00-12» is not FOUND "
+        "as «December 12, 2024»", patterns)
+
+    def unread():
+        u = S._unread_day
+        return (u({"type": "date"}, "2024-12-12") is None and u({"type": "period"}, "2015-2017") is None
+                and u({"type": "period"}, "2022-03-03..2022-04-15") is None and u({"type": "text"}, "2024-13-12") is None
+                and (u({"type": "date"}, "2024-02-30") or "").startswith("no such date in the calendar")
+                and (u({"type": "date"}, "March 2024") or "").startswith("not a date as")
+                and (u({"type": "period"}, "2024-13") or "").startswith("no span"))
+    chk("a banked date or period is read as days or named why not (a text value is never read as a date)", unread)
+
+    m1 = matter("m1", {"A-1 credits.txt": "Credits. Glow (film): directed by the person, December 12, 2024. End.\n"})
+    part = ["facts", "add", "--exhibit", "A-1", "--from", "Glow (film", "--to", "2024.", "--category", "eb1a", "--slot",
+            "commercial-success/part", "--set", "work=Glow", "--set", "kind=credits"]
+
+    def month13():
+        rc, out = kro(m1, *(part + ["--set", "date=2024-13-12", "--apply"]))
+        return (rc == 2 and "--set date=«2024-13-12»: no such date in the calendar" in out and "Traceback" not in out
+                and not os.path.exists(os.path.join(m1, "facts", "FACT-BANK.md")), (rc, out[-400:]))
+    chk("`facts add --slot commercial-success/part --set date=2024-13-12 --apply` -> exit 2 naming the value, no "
+        "traceback, nothing banked", month13)
+
+    def feb30():
+        rc, out = kro(m1, *(part + ["--set", "date=2024-02-30"]))
+        rc0, out0 = kro(m1, *(part + ["--set", "date=2024-12-12"]))
+        return (rc == 2 and "--set date=«2024-02-30»: no such date in the calendar" in out
+                and "rests on your word" not in out and rc0 == 0 and "found: «december 12, 2024»" in out0,
+                (rc, rc0, out[-300:]))
+    chk("`--set date=2024-02-30` -> exit 2, never «rests on your word»; a real day the slice prints is still found",
+        feb30)
+
+    m2 = matter("m2", {"A-1 article.txt": "The Daily. Glow, a review of the person's film. End.\n"})
+
+    def item():
+        rc, out = kro(m2, "facts", "add", "--exhibit", "A-1", "--from", "The Daily.", "--to", "film. End.", "--side",
+                      "item", "--criterion", "published-material", "--source", "The Daily", "--title", "Glow", "--date",
+                      "2024-13-12")
+        return (rc == 2 and "--date «2024-13-12»: no such date in the calendar" in out and "Traceback" not in out,
+                (rc, out[-300:]))
+    chk("the older `--side item --date 2024-13-12` -> exit 2 naming the value, no traceback", item)
+
+    m3 = matter("m3", {"A-1 report.txt": "Box office. Glow (film, 2024) grossed $5 million in the United States in "
+                                         "2024. End.\n"})
+    two = ["facts", "add", "--exhibit", "A-1", "--from", "Glow (film", "--to", "in 2024.", "--category", "eb1a", "--set",
+           "work=Glow"]
+    film = ("--set kind=«film»: one of credits, billing, contract, program, statement, letter, other "
+            "(commercial-success/part)")
+
+    def order():
+        a = kro(m3, *(two + ["--slot", "commercial-success/record,commercial-success/part", "--set", "kind=film"]))
+        b = kro(m3, *(two + ["--slot", "commercial-success/part,commercial-success/record", "--set", "kind=film"]))
+        return a[0] == 2 and b[0] == 2 and film in a[1] and film in b[1], (a[0], b[0], a[1][-300:])
+    chk("`--slot commercial-success/record,commercial-success/part --set kind=film` -> exit 2 in either order, the "
+        "refusal naming the part's vocabulary and its slot", order)
+
+    def both():
+        rc, out = kro(m3, *(two + ["--slot", "commercial-success/record,commercial-success/part", "--set", "kind=other"]))
+        n = sum(1 for x in out.splitlines() if x.strip().startswith("kind ") and x.strip().endswith("other"))
+        return rc == 0 and n == 2, (rc, n)
+    chk("a value both definitions take (kind=other) is taken and printed under each slot it is read for", both)
+
+    def single():
+        rc, out = kro(m3, *(two + ["--slot", "commercial-success/part", "--set", "kind=film"]))
+        lines = [x for x in out.splitlines() if "--set kind=«film»" in x]
+        return rc == 2 and len(lines) == 1 and lines[0].rstrip().endswith("letter, other"), lines
+    chk("one slot named: the refusal keeps its words (no slot after it)", single)
+
+    m4 = matter("m4", {"A-1 catalogue.txt": "Catalogue. Glow, a show of the person's work, March 3 - April 15, 2022, "
+                                            "City Gallery. End.\n"})
+    ex = ["facts", "add", "--exhibit", "A-1", "--from", "Catalogue.", "--to", "City Gallery.", "--category", "eb1a",
+          "--set", "date=2022-03-03..2022-04-15", "--set", "colour=red"]
+
+    def runs():
+        a = kro(m4, *(ex + ["--slot", "exhibitions/exhibition,exhibitions/record"]))
+        b = kro(m4, *(ex + ["--slot", "exhibitions/record,exhibitions/exhibition"]))
+        want = ("--set date=«2022-03-03..2022-04-15»: a date as YYYY-MM-DD (or YYYY-MM, YYYY when the copy prints no "
+                "more) (exhibitions/record)")
+        return (a[0] == 2 and b[0] == 2 and want in a[1] and want in b[1]
+                and "period   needed   - exhibitions/exhibition" in a[1], (a[0], b[0], a[1][-600:]))
+    chk("a run for an exhibition and its record (a day) is refused in either order, naming the record; the key list "
+        "gives each definition with its slot", runs)
+
+    m5 = matter("m5", {"A-1 box office.txt": "Box office. Glow (film, 2024) grossed $5 million in the United States in "
+                                             "2024. End.\n",
+                       "A-2 comparison.txt": "Comparison. As of November 30, 2024, Glow out-grossed Dusk at the box "
+                                             "office. End.\n"}, filed="2024-06-01")
+    built = [kro(m5, "petition", "init", "eb1a")[0],
+             kro(m5, "facts", "add", "--exhibit", "A-1", "--from", "Glow (film", "--to", "in 2024.", "--id", "F-001",
+                 "--slot", "commercial-success/record", "--set", "work=Glow", "--set", "kind=film", "--set",
+                 "measure=box-office", "--set", "figure-for=the-production", "--set", "source=a-tracker", "--set",
+                 "period=2024", "--apply")[0],
+             kro(m5, "facts", "add", "--exhibit", "A-2", "--from", "As of", "--to", "box office.", "--id", "F-002",
+                 "--slot", "commercial-success/comparator", "--for", "F-001", "--set", "against=Dusk", "--set",
+                 "measure=box-office", "--set", "date=2024-11-30", "--apply")[0]]
+
+    def banked():
+        rc1, out1 = kro(m5, "petition", "status", "commercial-success")
+        fb = os.path.join(m5, "facts", "FACT-BANK.md")
+        with io.open(fb, encoding="utf-8") as fh:
+            t = fh.read()
+        with io.open(fb, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t.replace("- Date: 2024-11-30", "- Date: 2024-13-30"))
+        rc2, out2 = kro(m5, "petition", "status", "commercial-success")
+        rc3, out3 = kro(m5, "petition", "map")
+        return (built == [0, 0, 0] and rc1 == 0 and "F-002 (A-2): dated 2024-11-30 - after 2024-06-01" in out1
+                and "- Date: 2024-11-30" in t and rc2 == 0 and rc3 == 0 and "Traceback" not in out2 + out3
+                and "F-002 (A-2): the date «2024-13-30» is no such date in the calendar" in out2
+                and "F-002 (A-2): dated" not in out2, (built, rc1, rc2, rc3, out2[-500:]))
+    chk("a bank edited to «Date: 2024-13-30»: `petition status` and `petition map` exit 0 (no traceback) and status "
+        "names the date; before the edit its received-day line stood", banked)
+
+
 def suite_k439x3_commercial_success_protocol(tmp):
     """K439x3 (2026-12-25, decisions K439w D17): EB-1A criterion (x)'s own research protocol. Measured at ab34f8d:
     `agents --petition eb1a --criterion commercial-success` printed the slots, then the generic protocol only - no
@@ -49980,6 +50167,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k328_site_pooling(tmp)
         suite_k444b_filed_never_compared(tmp)
         suite_k445_close_stale_check(tmp)
+        suite_k446_impossible_date_shared_slots(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

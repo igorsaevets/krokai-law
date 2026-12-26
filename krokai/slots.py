@@ -206,6 +206,8 @@ SALARY_FLAGS = ("occupation", "soc", "unit", "pay", "place", "currency", "statis
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 LANG_RE = re.compile(r"^[A-Za-z]{2,3}$")
 _ONE_RE = re.compile(r"^((?:19|20)\d{2})(?:-(\d{2})(?:-(\d{2}))?)?$")
+# K446 (C13): the words for a value of the date shape that names no day or month of the calendar (`_one` reads None)
+NO_DATE = "no such date in the calendar (months 01-12, a day its month holds)"
 _YEARS_RE = re.compile(r"^((?:19|20)\d{2})\s*[-–—]\s*((?:19|20)\d{2})$")
 _MONTHS = [calendar.month_name[i].lower() for i in range(1, 13)]
 _MEASURE_RX = {
@@ -260,9 +262,11 @@ def problems(a):
         for c in crits:
             if not ID_RE.match(c):
                 out.append("--criterion «%s»: a criterion id as `krokai agents --petition <category>` lists it" % c)
-        if g("date") and not _ONE_RE.match(g("date").strip()):
-            out.append("--date «%s»: the item's date as YYYY-MM-DD (or YYYY-MM, YYYY when the copy prints no more)"
-                       % g("date"))
+        # K446 (C13, K439x6's audit): «2024-13-12» matched the shape and died in `_date_rx` (an IndexError, exit 1);
+        # «2024-02-30» was taken - a date is read through `_one`, the reader every timing line uses
+        if g("date") and (not _ONE_RE.match(g("date").strip()) or _one(g("date")) is None):
+            out.append("--date «%s»: %sthe item's date as YYYY-MM-DD (or YYYY-MM, YYYY when the copy prints no more)"
+                       % (g("date"), (NO_DATE + " - ") if _ONE_RE.match(g("date").strip()) else ""))
         if g("language") and not LANG_RE.match(g("language").strip()):
             out.append("--language «%s»: a language code, e.g. ru, es, zh" % g("language"))
     else:
@@ -370,9 +374,12 @@ def span(s):
 
 
 def _date_rx(s):
-    """Regexes for the ways a copy prints the value «2010», «2010-03» or «2010-03-04» (folded text)."""
+    """Regexes for the ways a copy prints the value «2010», «2010-03» or «2010-03-04» (folded text).
+    K446 (C13): none for a value that is no date of the calendar - month 13 indexed past `_MONTHS` (an IndexError
+    under `facts add`, `petition status` and `petition map`), month 00 read as December (`_MONTHS[-1]`: «2024-00-12»
+    FOUND «December 12, 2024»)."""
     m = _ONE_RE.match((s or "").strip())
-    if not m:
+    if not m or _one(s) is None:
         return []
     y, mo, d = m.group(1), m.group(2), m.group(3)
     if not mo:
@@ -1093,6 +1100,11 @@ def _bad_value(attr, v):
     t = attr.get("type")
     if t == "date" and not _ONE_RE.match(v):
         return "«%s»: a date as YYYY-MM-DD (or YYYY-MM, YYYY when the copy prints no more)" % v
+    # K446 (C13, K439x6's audit): the shape alone took «2024-13-12» (then an IndexError in `_date_rx`, exit 1),
+    # «2024-02-30» and «2024-11-31» («rests on your word» - and the received-day line read nothing from the banked
+    # value) and «2024-00-12» (read as December 12); the value is read as `_one` reads every banked date
+    if t == "date" and _one(v) is None:
+        return "«%s»: %s - a date as YYYY-MM-DD (or YYYY-MM, YYYY when the copy prints no more)" % (v, NO_DATE)
     # K439o (K439n2 D11): `period` is any span - a figure's, a role's, a display's run - so its words stop naming a
     # figure (ledger E-1648: a borrowed type kept its first criterion's noun); a day-precise range of one year is
     # listed too (find()'s _range_rx reads it as printed)
@@ -1158,6 +1170,21 @@ def own_flags_words():
 
 
 # ============================================================================================ facts add --slot
+def _def_key(at):
+    """K446 (C14): what makes two slots' attributes of one id read a value the same way - its type, its vocabulary,
+    whether it names a body (`_bad_value` allows a noun 80 characters, other text 300)."""
+    return at.get("type"), at.get("vocab") or "", bool(at.get("noun"))
+
+
+def _kinds(rows):
+    """K446 (C14): [(slot labels, attribute)] - one entry per different definition of a key among the named slots
+    (`rows`: [(«<criterion>/<slot>», attribute)] in --slot order), the first attribute of each kept."""
+    out = collections.OrderedDict()
+    for label, at in rows:
+        out.setdefault(_def_key(at), ([], at))[0].append(label)
+    return list(out.values())
+
+
 def plan(a, cat, bank):
     """`facts add --slot <criterion>/<slot>[,...] --set <attr>=<value> ... [--for F-n]`: (plan, problems). The plan:
     {"slots": [(criterion, slot id)], "values": [(attr id, value)], "for": [fact ids]} - None when anything is wrong."""
@@ -1209,10 +1236,16 @@ def plan(a, cat, bank):
             pairs.append((c, slot, anchor_of(sl)))
     if out:
         return None, out
-    declared = collections.OrderedDict()
+    # K446 (C14, K439x6's audit): a key two named slots declare was checked against the FIRST slot's definition only
+    # - `--slot commercial-success/record,commercial-success/part --set kind=film` banked «film» as the part's kind
+    # (credits, billing, ...), the reverse order refused it; 23 attribute ids are declared differently inside one
+    # category (eb1a `kind` 13 ways, `date` a day or a run). Each value is checked against every definition its slots
+    # hold, and a refusal names the slots of the definition that refuses it when there are several
+    declared, defs = collections.OrderedDict(), collections.OrderedDict()
     for c, slot, anc in pairs:
         for at in attrs_of(slot, anc):
             declared.setdefault(at["id"], at)
+            defs.setdefault(at["id"], []).append(("%s/%s" % (c, slot["id"]), at))
     vals, unknown = {}, []
     for item in g("set") or ():
         k, eq, v = item.partition("=")
@@ -1224,15 +1257,19 @@ def plan(a, cat, bank):
         elif k not in declared:
             unknown.append(k)
         else:
-            bad = _bad_value(declared[k], v)
-            if bad:
-                out.append("--set %s=%s" % (k, bad))
-            vals[k] = v.lower() if declared[k]["type"] == "lang" else v
+            kinds = _kinds(defs[k])
+            for labels, at in kinds:
+                bad = _bad_value(at, v)
+                if bad:
+                    out.append("--set %s=%s%s" % (k, bad, (" (%s)" % ", ".join(labels)) if len(kinds) > 1 else ""))
+            vals[k] = v.lower() if any(at["type"] == "lang" for _l, at in defs[k]) else v
     if unknown:
         out.append("--set %s: not a key of %s - its keys:%s" % (", ".join(unknown), ", ".join(
             "%s/%s" % (c, s["id"]) for c, s, _a in pairs), "".join(
-            "\n     %-12s %s%s" % (k, at["type"] + (" (%s)" % at["vocab"] if at.get("vocab") else ""),
-                                   "   needed" if at.get("need") else "") for k, at in declared.items())))
+            "\n     %-12s %s%s%s" % (k, at["type"] + (" (%s)" % at["vocab"] if at.get("vocab") else ""),
+                                     "   needed" if at.get("need") else "",
+                                     ("   - %s" % ", ".join(labels)) if len(kinds) > 1 else "")
+            for k, kinds in ((k, _kinds(rows)) for k, rows in defs.items()) for labels, at in kinds)))
     fors = []
     fv = g("for_")                  # K439c2 (K439c M1): --for repeats (argparse «append»); a second flag kept only the
     if isinstance(fv, (list, tuple)):   # last one, silently - each flag may still hold a comma list
@@ -1307,9 +1344,12 @@ def plan_said(p, cat, sl):
         out.append("slot    : %s/%s (%s)%s - `krokai petition status %s` sets it in its slot" % (
             c, sid, slot["kind"], (" of %s" % ", ".join(p["for"])) if slot.get("per") == "anchor" else "", c))
         for at in attrs_of(slot, anc):
-            if at["id"] in seen:
+            # K446 (C14): a key a later slot declares another way is printed again under it - read by its own
+            # definition (its vocabulary's words found or not); one definition is printed once, as before
+            dk = (at["id"],) + _def_key(at)
+            if dk in seen:
                 continue
-            seen.add(at["id"])
+            seen.add(dk)
             v = vals.get(at["id"])
             if not v:
                 if at.get("need"):
@@ -1644,6 +1684,16 @@ def _translated(d, maps):
     return None
 
 
+def _unread_day(a, v):
+    """K446 (D4): why a banked date or period value reads as no days - None when it reads (other types: None)."""
+    t = a.get("type")
+    if t == "date" and _one(v) is None:
+        return NO_DATE if _ONE_RE.match(v.strip()) else "not a date as YYYY-MM-DD, YYYY-MM or YYYY"
+    if t == "period" and span(v) is None:
+        return "no span krokai reads (2016, 2016-09, 2016-09-14, 2015-2017, 2022-03-03..2022-04-15)"
+    return None
+
+
 def _look(d, attrs, where, named, maps, need=True, fix=None):
     """The named lines of one fact: needed values not banked, values not in the slice, a language with no
     translation recorded. K439e: `need=False` - a part of a «parts» companion, its needed values read per anchor.
@@ -1656,7 +1706,15 @@ def _look(d, attrs, where, named, maps, need=True, fix=None):
                                                            % (d["old"], fix)) if d.get("old") and fix else ""))
     for a in attrs:
         v = d["values"].get(a["id"])
-        if v and find(a, v, d["slice"])[0] is False:
+        # K446 (D4): a banked date no reader turns into days (an older krokai took «2024-02-30» and «2024-00-12»; a
+        # hand edit «2024-13-30» stopped `petition status` and `petition map` with an IndexError) is named for what it
+        # is - the received-day line had dropped it silently (C13k)
+        why = _unread_day(a, v) if v else None
+        if why:
+            named.append("%s (%s): the %s «%s» is %s - no line that times it (the received day, a period that covers "
+                         "it) can read it; bank the fact again with the date its copy prints" % (d["id"], where, a["id"],
+                                                                                                v, why))
+        elif v and find(a, v, d["slice"])[0] is False:
             named.append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
                          % (d["id"], where, a["id"], v))
     for a in attrs:                       # K439c2 (K439b D5 a-b): a posture to read before filing, printed as banked

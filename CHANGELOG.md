@@ -242,6 +242,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`facts add` refuses a date the calendar does not hold, and checks a value against every slot it is banked in.**
+  Measured: `--set date=2024-13-12` (and `--side item --date 2024-13-12`) stopped with a traceback (exit 1);
+  `2024-02-30` and `2024-11-31` were taken as «rests on your word», and the banked value then dropped its line about
+  the received day; `2024-00-12` was read as December 12. Each is now refused naming the value (exit 2), and a banked
+  date no reader can turn into days is named by `petition status` (a bank edited by hand to month 13 had stopped
+  `petition status` and `petition map`). With two slots at once (`--slot commercial-success/record,
+  commercial-success/part --set kind=film`) a value was checked against the first slot only - the reverse order
+  refused it; now each slot's own definition checks it, a refusal names the slot, and the dry run prints the value
+  under each slot that reads it differently.
+
 - **`close` no longer reads a check that stopped matching the matter as current.** Measured on a matter whose round
   closed ALL CLEAR: after a clean check, deleting the fact bank or editing one figure in it, adding a filed document
   that holds only a fact reference, adding a .pdf to the filed folder or a guide with an invented quotation,

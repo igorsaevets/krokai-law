@@ -1719,6 +1719,17 @@ pay offered as the work's sales, raw figures with nothing to set them against, a
 arts - and leaves the employer-only line out. The intake kit (revision 20) asks for the records. Lines to read - never
 a verdict, never the exit code.
 
+**A slot's date is a day of the calendar; a value banked in two slots is checked by each (K446).** `facts add --set
+date=...` (and `--side item --date`) takes YYYY-MM-DD, YYYY-MM or YYYY only when the calendar holds it - month 01-12,
+a day its month holds (February 29 in a leap year) - and refuses anything else naming the value, exit 2: a banked date
+is what the lines about the received day and a covering period read, and a value no reader turns into days dropped
+them silently. A bank that already holds one (written by an older krokai, or edited by hand) gets a line in
+`petition status` naming it. One fact can sit in several slots (`--slot <criterion>/<slot>,<criterion>/<slot>`), and
+one key may mean different things in them (`kind` is a work's kind in commercial success's record and a document's
+kind in its part; `date` is one day for an exhibition's record and a run for the exhibition): each value is checked
+against every definition its slots hold, a refusal names the slot whose definition refuses it, and the dry run prints
+the value under each slot that reads it its own way. A value every definition takes is banked once, for all of them.
+
 **The exhibit id and the origin on the intake line (K403, K418).** `krokai evidence add <file> --exhibit A-1` records
 the exhibit id the petition cites the file by - on its intake line, or as an `exhibit` line for a file recorded
 already (`--exhibit none` takes it away). Every command that reads exhibit ids (`check`, `check-exhibits`, `facts add`,
