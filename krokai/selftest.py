@@ -32221,7 +32221,9 @@ def suite_k377p2_rest_and_proof(tmp):
 
     def _asked():
         qs, none = Q.criterion_items(eb)
-        qs = [q for q in qs if q["criterion"] != "one-time"]   # K439c6: the route's own question - its suite pins it
+        # K439c6: the route's own question - its suite pins it; K439z3b changed this on purpose: comparable evidence's
+        # question too (suite_k439z3b_comparable_slots pins it)
+        qs = [q for q in qs if q["criterion"] not in ("one-time", "comparable")]
         ids = sorted(q["id"] for q in qs)
         want = sorted("crit-%s-%s" % p for p in (
             ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
@@ -32240,7 +32242,9 @@ def suite_k377p2_rest_and_proof(tmp):
 
     def _lines():
         ls = R.lines_for(kit, eb)
-        crit = [x for x in ls if x["kind"] == "criterion" and not x["id"].startswith("crit-one-time-")]   # K439c6
+        # K439c6; K439z3b changed this on purpose: comparable evidence's line is pinned by its own suite
+        crit = [x for x in ls if x["kind"] == "criterion" and not x["id"].startswith(("crit-one-time-",
+                                                                                    "crit-comparable-"))]
         own = {x["id"] for x in ls if x["kind"] == "document"} & {d for d, v in kd.items() if v.get("criterion")}
         role = next(x for x in crit if x["id"] == "crit-leading-role-role")
         ex = next(x for x in crit if x["id"] == "crit-exhibitions-exhibition")
@@ -32357,8 +32361,9 @@ def suite_k377p2_rest_and_proof(tmp):
     state = next((ln for ln in out_c.splitlines() if "crit-exhibitions-exhibition" in ln), "")
     chk("k377p2 files: the questionnaire names each criterion question's documents («shown by»); the request list "
         "lists them under each criterion line and still reads a path written there", lambda: (   # K439c6: 8 + one-time
+            # K439z3b changed this on purpose: 10 criteria + the one-time route + comparable evidence's line
             "shown by: %s" % kd["membership-record"]["label"] in qtext and rc_r == 0
-            and rtext.count(R.DOCS_HEAD) == 11 and "\n- for each membership: %s" % kd["association-rules"]["label"]
+            and rtext.count(R.DOCS_HEAD) == 12 and "\n- for each membership: %s" % kd["association-rules"]["label"]
             in rtext and "\n- for each association: %s" % kd["association-profile"]["label"] in rtext
             and "linked, not taken in" in state, (state, out_r[-200:])))
     # K439e (K439d D1, D2): the rules are read per membership (by fact), the association's own profile per name
@@ -32468,7 +32473,8 @@ def suite_k377b_o1a_slots(tmp):
 
     def _asked():
         qs, none = Q.criterion_items(o1)
-        qs = [q for q in qs if q["criterion"] != "one-time"]   # K439c6: the route's own question - its suite pins it
+        # K439c6: the route's own question - its suite pins it; K439z3b changed this on purpose: comparable evidence's
+        qs = [q for q in qs if q["criterion"] not in ("one-time", "comparable")]
         ids = sorted(q["id"] for q in qs)
         want = sorted("crit-%s-%s" % p for p in (
             ("awards", "award"), ("membership", "membership"), ("published-material", "article"),
@@ -32486,7 +32492,9 @@ def suite_k377b_o1a_slots(tmp):
 
     def _lines():
         ls = R.lines_for(kit, o1)
-        crit = [x for x in ls if x["kind"] == "criterion" and not x["id"].startswith("crit-one-time-")]   # K439c6
+        # K439c6; K439z3b changed this on purpose: comparable evidence's line is pinned by its own suite
+        crit = [x for x in ls if x["kind"] == "criterion" and not x["id"].startswith(("crit-one-time-",
+                                                                                    "crit-comparable-"))]
         docs = [x["id"] for x in ls if x["kind"] == "document"]
         role = next(x for x in crit if x["id"] == "crit-critical-role-role")
         eb_docs = [x["id"] for x in R.lines_for(kit, eb) if x["kind"] == "document"]
@@ -43669,6 +43677,10 @@ def suite_k439c6_onetime_award(tmp):
 
     qs, _none = Q.criterion_items(eb)
     lines = R.lines_for(kit, eb)
+    # K439z3b changed this on purpose: comparable evidence's question and line come after the route's («only if your
+    # attorney asks», suite_k439z3b_comparable_slots pins them) - the route's stay the last of the rest
+    qs = [q for q in qs if q["criterion"] != "comparable"]
+    lines = [x for x in lines if not x["id"].startswith("crit-comparable-")]
     secs = Q.build(kit, eb)
     # K439e: the kit's revision 10 added the route (K439c6) - a literal, the kit has grown since
     old = Q.validate({"answers": {}, "sessions": {}, "problems": [], "revision": 9}, secs)
@@ -48619,7 +48631,10 @@ def suite_k439x2b_commercial_success(tmp):
                 and rec["checks"] == ["before-filing", "rests-on-letter", "one-measure", "same-work"]
                 and part.get("per") == "work" and part["checks"] == [] and comp.get("per") == "anchor"
                 and comp["checks"] == ["before-filing", "compared", "same-measure"]
-                and {s["pm"] for s in sl.values()} == {"6 USCIS-PM F.2(B)(1)"} and rec.get("since") == kit["revision"] >= 20
+                # K439z3b changed this on purpose: the chained `since == kit["revision"] >= 20` read since == the kit's
+                # CURRENT revision; comparable evidence's documents made it 21 - the record's question came in 20
+                and {s["pm"] for s in sl.values()} == {"6 USCIS-PM F.2(B)(1)"} and rec.get("since") == 20
+                and kit["revision"] >= 20
                 and len(docs) == 5 and all(kd[d].get("criterion") and kd[d].get("since") == 20 and d in ru for d in docs)
                 and not Q.kit_problems(kit), (sorted(sl), docs, S.data_problems(eb)[:3]))
     chk("k439x2b data: commercial success holds the record (8 attributes, the cap now 8), the part keyed by the work "
@@ -50111,8 +50126,14 @@ def suite_k439z2_final_merits_block(tmp):
                 n += 1
                 if any(m in "\n".join(PR.render(cat, i)) for m in marks):
                     quiet.append((cid, i))
-    ok("k439z2 no block elsewhere: comparable evidence and every other category's step two carry no block yet and "
-       "print none of its lines", n >= 5 and not quiet, (n, quiet))
+    # K439z3b changed this on purpose: comparable evidence carries its block in EB-1A and O-1A, and O-1A's totality
+    # step its own (M.4's words) - the four blocks that exist are named; every other one still prints none of the lines
+    have = sorted((cid, i) for cid in P.available() for i, g, _l, _a in C.ids(P.load(cid))
+                  if g in ("comparable", "final_merits") and P.protocol_of(P.load(cid), i))
+    ok("k439z2 no block elsewhere: the structural blocks are EB-1A's and O-1A's step two and comparable evidence; "
+       "every other category's carries none and prints none of its lines",
+       n >= 5 and not quiet and have == [("eb1a", "comparable"), ("eb1a", "final-merits"), ("o1a", "comparable"),
+                                         ("o1a", "final-merits")], (n, quiet, have))
 
     c1 = copy.deepcopy(eb)
     c1["final_merits"].append({"label": "A second entry", "address": "6 USCIS-PM F.2(B)(2)", "protocol": {"stop": "x."}})
@@ -50169,6 +50190,156 @@ def suite_k439z2_final_merits_block(tmp):
     ok("k439z2 repeats: original-contributions' own question on the person's circle asks the employer question and "
        "more - the generic line is left out there and named once (EB-1A, O-1A); exhibitions still asks it",
        len(res) == 2 and all(all(v) for v in res.values()) and "  - Impact inside the employer only: " in ex, res)
+
+
+def suite_k439z3b_comparable_slots(tmp):
+    """K439z3b (2026-12-26, design K439z3 E1-E8, decisions K439z D5, D6, D7, D11): comparable evidence - offered where
+    a criterion does not readily apply to the occupation - printed only its address: nothing held which criterion a
+    piece stands in for, why that criterion does not fit, or that the same criterion is argued with its own evidence
+    too. Its slots live on the first entry of «comparable» (EB-1A F.2(B)(1), O-1A M.4(C)(3), one shape); the anchor's
+    «for-criterion» is a new attribute type whose values are the category's criterion ids, computed per category;
+    O-1A's totality step has its own block in M.4's words. Only the shipped data and synthetic facts."""
+    import copy
+    import subprocess as _sp
+    import sys as _sys
+    import types
+    from . import criteria as C
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import request_list as R
+    from . import slots as S
+    from .citations import load_packs
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp)
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    eb, o1 = P.load("eb1a"), P.load("o1a")
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    ru = kit["client_text"]["ru"]["documents"]
+    pk = load_packs(["us-federal", "us-immigration"])
+    banned = re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+
+    def shape(sl):
+        return [(s["id"], s["kind"], s.get("per"), s["checks"], [(a["id"], a["type"], a.get("vocab"), a.get("need"))
+                                                                 for a in s["attrs"]]) for s in sl]
+    se, so = S.slots_of(eb, "comparable"), S.slots_of(o1, "comparable")
+    fm = (o1.get("final_merits") or [{}])[0].get("protocol") or {}
+    pros = [eb["comparable"][0].get("protocol") or {}, o1["comparable"][0].get("protocol") or {}, fm]
+    prose = [x for p in pros for x in list(p.get("bank") or ()) + [y for r in p.get("review") or () for y in r]
+             + [p.get("stop") or ""]] + [s.get(k) or "" for s in se + so for k in ("label", "fact", "gatherer",
+                                                                                   "question")]
+    words = [w[:60] for w in prose if S._STOP_RX.search(w.lower()) or banned.search(w)]
+    ok("k439z3b data: comparable evidence's slots (the substitute and why it stands in) and blocks in EB-1A and O-1A, "
+       "one slot shape, each its own chapter; O-1A's totality block reads M.4(B); two kit documents of revision 21 with "
+       "their Russian words; no regulation adjective, no verdict word; the files pass their checks",
+       shape(se) == shape(so) and [s["id"] for s in se] == ["substitute", "why"] and se[1]["per"] == "anchor"
+       and se[0]["checks"] == ["before-filing", "rests-on-letter", "stands-in"] and se[0].get("since") == 21
+       and {s["pm"] for s in se} == {"6 USCIS-PM F.2(B)(1)"} and {s["pm"] for s in so} == {"2 USCIS-PM M.4(C)(3)"}
+       and [it["address"] for it in fm.get("read") or ()] == ["2 USCIS-PM M.4(B)"] and all(set(p) == set(P.PROTOCOL)
+                                                                                            for p in pros)
+       and not any("6 USCIS-PM" in w for w in [x for p in pros[1:] for x in p.get("bank") or ()])
+       and kit["revision"] >= 21 and all(kd[d].get("criterion") is True and kd[d].get("since") == 21 and d in ru
+                                         for d in ("comparable-offered", "comparable-why"))
+       and [d for s in se for d in s["proof"]] == ["comparable-offered", "comparable-why"]
+       and not words and P.problems(eb, pk) == [] and P.problems(o1, pk) == [] and not Q.kit_problems(kit),
+       (shape(se)[:1], words, P.problems(o1, pk)[:2]))
+
+    at, ao = se[0]["attrs"][0], so[0]["attrs"][0]
+    raw = eb["comparable"][0]["slots"][0]["attrs"][0]
+    ok("k439z3b type: «for-criterion» carries the category's criterion ids on a copy (EB-1A's leading-role, O-1A's "
+       "critical-role, never the one-time route); the data's own attribute holds none; the hint lists them; a value is "
+       "never looked for in the slice",
+       at["values"] == [c["id"] for c in eb["criteria"]] and "critical-role" in ao["values"]
+       and "leading-role" not in ao["values"] and "one-time" not in at["values"] and "values" not in raw
+       and S._hint(at) == "<%s>" % "|".join(at["values"]) and S.find(at, "awards", "awards awards") == (None, "")
+       and S.slots_of(eb, "comparable")[0]["attrs"][0] is not at, (at.get("values"), raw))
+
+    def plan(*sets):
+        a = types.SimpleNamespace(slot="comparable/substitute", set=list(sets))
+        return S.plan(a, eb, {})
+    base = ("occupation=process engineer", "date=2024-05-02")
+    p1, e1 = plan("for-criterion=one-time", *base)
+    p2, e2 = plan("for-criterion=critical-role", *base)
+    p3, e3 = plan("for-criterion=Scholarly-Articles", *base)
+    bad_c = copy.deepcopy(eb)
+    bad_c["comparable"][0]["slots"][0]["attrs"][0]["values"] = ["awards"]
+    bad_c["comparable"][0]["slots"][1]["checks"] = ["stands-in"]
+    dp = S.data_problems(bad_c)
+    ok("k439z3b refused: «one-time» and another category's id are refused with the category's ids; a value is banked "
+       "as the data spells it; values written in the data and «stands-in» on a companion are refused",
+       p1 is None and any("one of awards," in x for x in e1) and p2 is None and any("critical-role" in x for x in e2)
+       and not e3 and ("for-criterion", "scholarly-articles") in p3["values"]
+       and any("computed, never written in the data" in x for x in dp)
+       and any("check stands-in sets an anchor's criterion attribute" in x for x in dp), (e1, e2, e3, dp))
+
+    def fact(slot, ex, sl, **kv):
+        e = {"slot": slot, "criterion": slot.split("/")[0], "exhibit": ex, "slice": sl, "sha256": ""}
+        e.update({k.replace("_", " "): v for k, v in kv.items()})
+        return e
+    who = "Alex Sample, process engineer, "
+    bank = {"F-001": fact("comparable/substitute", "A-1", who + "May 2, 2024.", for_criterion="scholarly-articles",
+                          occupation="process engineer", date="2024-05-02"),
+            "F-002": dict(fact("comparable/why", "A-2", who + "publishes no articles.", author="Alex Sample"),
+                          **{"for": "F-001"}),
+            "F-003": fact("scholarly-articles/article", "A-3", "Cooling rates. Alex Sample.", title="Cooling rates"),
+            "F-004": fact("comparable/substitute", "A-4", who + "April 4, 2025.", for_criterion="high-salary",
+                          occupation="process engineer", date="2025-04-04"),
+            "F-005": fact("comparable/substitute", "A-5", who + "January 1, 2025.", for_criterion="one-time",
+                          occupation="process engineer", date="2025-01-01")}
+    rep = S.report(types.SimpleNamespace(root=""), eb, "comparable", bank, letters={"A-4": "support"})
+    nm = rep["named"]
+    stand = [x for x in nm if "is offered in place of" in x]
+    let = [x for x in nm if "support statement" in x]
+    ok("k439z3b status: the substitute beside its criterion's own slot reads one 🟡 lead naming both; one sliced from a "
+       "registered letter reads in its own words; a hand-edited one-time names the ids; its why companion is read per "
+       "substitute; no value reads «not in its slice»",
+       stand == ["F-001 (A-1) is offered in place of scholarly-articles, and that criterion's own slot «article» holds "
+                 "F-003 too - whether scholarly-articles readily applies to the occupation is the attorney's reading; "
+                 "read both (6 USCIS-PM F.2(B)(1))"]
+       and len(let) == 1 and "the evidence offered in place of high-salary rests on its writer's word" in let[0]
+       and "own document" not in let[0] and any(x.startswith("F-005 (A-5): its for-criterion «one-time» is no criterion "
+                                                             "of eb1a") for x in nm)
+       and any("--slot comparable/why --for F-004" in x for x in nm) and not any("not in its slice" in x for x in nm)
+       and rep["searched"][-1].startswith("the criterion each of 3 piece(s)"), nm)
+
+    off = S.offered(eb, bank)
+    ns = types.SimpleNamespace(cat=eb)
+    _s1, l1 = C._threshold(ns, set(), {}, offered=off)
+    _s0, l0 = C._threshold(ns, set(), {})
+    tail = " · comparable evidence offered for scholarly-articles (F-001), high-salary (F-004), a criterion not banked " \
+           "(F-005) - not counted · then "
+    ok("k439z3b count line: the comparable evidence offered stands beside the count, by the criterion each piece is "
+       "offered for, before step two - the number does not move; no comparable evidence, no clause",
+       list(off) == ["scholarly-articles", "high-salary", ""] and tail in l1 and l1.startswith("criteria argued: 0 of 10")
+       and "comparable evidence offered" not in l0 and S.offered(eb, {}) == {}
+       and S.offered(P.load("eb2-niw"), bank) == {}, (l1, l0))
+
+    qs = [q for q in Q.criterion_items(eb)[0]]
+    lines = [x for x in R.lines_for(kit, eb) if x["id"] == "crit-comparable-substitute"]
+    others = [c for c in ("eb1b", "eb2-niw", "o1b-arts", "o1b-mptv")
+              if [q for q in Q.criterion_items(P.load(c))[0] if q["criterion"] == "comparable"]]
+    ok("k439z3b intake: the questionnaire asks comparable evidence's question once, last, since 21; the request list's "
+       "one line names its two documents (why it stands in, for each substitute); no other category asks it",
+       [q["id"] for q in qs if q["criterion"] == "comparable"] == ["crit-comparable-substitute"]
+       and qs[-1]["id"] == "crit-comparable-substitute" and qs[-1].get("since") == 21 and len(lines) == 1
+       and lines[0]["docs"][0].startswith(kd["comparable-offered"]["label"])
+       and lines[0]["docs"][1].startswith("for each substitute: " + kd["comparable-why"]["label"]) and not others,
+       (qs[-1:], lines, others))
+
+    outs = {}
+    for c in ("eb1a", "o1a"):
+        p = _sp.run([_sys.executable, "-m", "krokai", "agents", "--petition", c, "--criterion", "comparable"], cwd=repo,
+                    env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        outs[c] = (p.returncode, p.stdout or "")
+    t = outs["eb1a"][1]
+    ok("k439z3b printout: `agents --petition eb1a --criterion comparable` prints the substitute's command first, with "
+       "the category's criterion ids, the why companion's with --for, then its own reading list; O-1A's reads M.4 only",
+       outs["eb1a"][0] == 0 == outs["o1a"][0]
+       and t.find('--slot comparable/substitute --set "for-criterion=<awards|membership|') in range(0, 2000)
+       and "--slot comparable/why --for <the F-number of its substitute>" in t
+       and "  Its research reads also: 6 USCIS-PM F.2(B)(1) (Initial evidence)." in t
+       and "  Its research reads also: 2 USCIS-PM M.4(C)(4) (Evaluating the totality)." in outs["o1a"][1]
+       and "6 USCIS-PM F.2" not in outs["o1a"][1].split("Research protocol")[-1].split("5. Search")[0],
+       (outs["eb1a"][0], t[:600], outs["o1a"][1][-400:]))
 
 
 def _rj():
@@ -50622,6 +50793,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k447_bom_declared_section(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
+        suite_k439z3b_comparable_slots(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

@@ -231,13 +231,14 @@ def build(cfg, cid=None, folder=None):
     reps = {}                    # K380e3: every slot report first - the letters register is read once for the map
     filed, letters = _filed_day(cfg), _registered_letters(cfg)          # K439c4: read once, beside every report
     for i, g, lab, addrs in rows_ids:
-        sl = S.slots_of(cat, i) if g in ("criteria", "threshold") and S._crit(cat, i) else []   # K439c6: one-time
+        # K439c6: one-time; K439z3b (K439z3 E2): comparable evidence's slots too
+        sl = S.slots_of(cat, i) if g in ("criteria", "threshold", "comparable") and S._crit(cat, i) else []
         if sl and S.anchor_of(sl):
             reps[i] = S.report(cfg, cat, i, fbank, live, filed, letters, _slot_seen(cfg, cat, i, fbank))   # K439g2
     notes, why = _letter_notes(cfg, list(reps.values()))
     rows = []
     for i, g, lab, addrs in rows_ids:
-        crit = S._crit(cat, i) if g in ("criteria", "threshold") else None
+        crit = S._crit(cat, i) if g in ("criteria", "threshold", "comparable") else None
         sl = S.slots_of(cat, i) if crit else []
         row = {"id": i, "group": g, "label": lab, "addresses": list(addrs),
                "argued_in": list(ws["_argued"].get(i, [])) if ws["read"] else None,

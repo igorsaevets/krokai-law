@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **Comparable evidence (EB-1A, O-1A): slots, its own research protocol, and O-1A's totality step.** Evidence offered
+  where a criterion does not readily apply to the occupation printed only its address. It is now banked in
+  `--slot comparable/substitute` with `--set "for-criterion=<id>"` - one of the category's criterion ids, never the
+  one-time award or another category's (`facts add` refuses them) - its occupation and date, and the statement of why
+  that criterion does not fit in `comparable/why --for F-n`. `petition status comparable` names a substitute whose
+  criterion's own slot holds facts too (read both), one sliced from a registered letter, an empty why; the count line
+  names the comparable evidence offered for each criterion, not counted. EB-1A's block reads 6 USCIS-PM F.2(B)(1);
+  O-1A's comparable evidence and totality step read 2 USCIS-PM M.4 in its own words. The questionnaire asks it once,
+  last; the request list names its two documents (kit revision 21). (K439z3b)
 - **EB-1A step two (the final merits): its own research protocol; two more questions in every generic list.**
   `agents --petition eb1a --criterion final-merits` printed only the generic list - no word of what the guide asks at
   the step where the whole record is weighed. Its block now lives on `final_merits`'s first entry (comparable

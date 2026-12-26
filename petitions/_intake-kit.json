@@ -1,7 +1,7 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 20,
+ "revision": 21,
  "_since": "K380f: «since» on an OPTIONAL question or group - the kit revision that added it. A questionnaire made before that revision lacks the block because krokai asked it later, not because a person deleted it: `krokai questionnaire` names it (🟡, `make --update` adds it) and never counts it as a block the file lacks. A required question takes no «since»: its answer is missing from an older file whatever the reason. K396d: «since» also on an optional FIELD of a block (a question added to every entry: an entry written before lacks it - 🟡, `make --update` adds it under that entry's number) and on a DOCUMENT (a request list made before lacks its line - 🟡, `requests make --update` adds it).",
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
@@ -191,7 +191,11 @@
   {"id": "success-certifier-rules", "label": "The certifying body's rules for the year of each certification it awarded the work", "criterion": true, "since": 20,
    "form": "the rules as the body published them for that year - what it counts (sales, streams, shipments) and the levels it awards - with the web address and the day it was read; an archived copy for an earlier year"},
   {"id": "success-translation", "label": "A translation of the whole record of the work's figures or of the person's part", "criterion": true, "since": 20,
-   "form": "for a record not in English: a translation of every page - its text, not only the figure - with the translator's certificate"}
+   "form": "for a record not in English: a translation of every page - its text, not only the figure - with the translator's certificate"},
+  {"id": "comparable-offered", "label": "The document of each piece of evidence offered in place of one criterion's evidence", "criterion": true, "since": 21,
+   "form": "the whole document - a program, a grant, an equity grant and its valuation, or another record of the work - with its date and the person's name as it prints them"},
+  {"id": "comparable-why", "label": "A statement of why the criterion it stands in for does not readily apply to the person's occupation", "criterion": true, "since": 21,
+   "form": "one statement per such criterion: the occupation, what that criterion asks for and why it does not fit the occupation, in detail and specific to it; a job description or an industry document it rests on, beside it"}
  ],
  "sections": [
   {
@@ -429,7 +433,7 @@
  ],
  "client_text": {
   "_what": "K411b: each document's «label» and «form» in a language the client reads - `krokai requests` prints them beside each open line when casefile.json «client_language» names the language. The English line is the one the team works from; «note» says who made the text and whether a person who reads both languages has checked it - change it when one has.",
-  "ru": {"note": "a model's translation (krokai K411b, 2026-12-17; the family members' documents K396d, 2026-12-23; the documents of the award and membership slots, K439c2-K439e, 2026-12-24; of the published material, K439g, 2026-12-24; of the judging slots, K439i and K439i2, 2026-12-24 and 2026-12-25; of the original contributions slots, K439k3, 2026-12-25; of the scholarly articles slots, K439m2, 2026-12-25; of the exhibitions slots, K439o, 2026-12-25; of the role slots, K439r, 2026-12-25; of the salary slots, K439u2-b, 2026-12-25) - no person who reads both languages has checked it yet",
+  "ru": {"note": "a model's translation (krokai K411b, 2026-12-17; the family members' documents K396d, 2026-12-23; the documents of the award and membership slots, K439c2-K439e, 2026-12-24; of the published material, K439g, 2026-12-24; of the judging slots, K439i and K439i2, 2026-12-24 and 2026-12-25; of the original contributions slots, K439k3, 2026-12-25; of the scholarly articles slots, K439m2, 2026-12-25; of the exhibitions slots, K439o, 2026-12-25; of the role slots, K439r, 2026-12-25; of the salary slots, K439u2-b, 2026-12-25; of the commercial success slots, K439x2b, 2026-12-25; of the comparable evidence slots, K439z3b, 2026-12-26) - no person who reads both languages has checked it yet",
    "documents": {
     "passport": {"label": "Заграничный паспорт", "form": "каждая страница, на которой что-нибудь есть: страница с фотографией, визы, штампы, отметки"},
     "internal-passport": {"label": "Внутренний паспорт", "form": "страницы с именем, сведениями о рождении и регистрацией"},
@@ -510,7 +514,9 @@
     "success-part": {"label": "Документ о роли человека в произведении - титры, афиша, договор, программа, отчёт о роялти или расчёт, где назван человек", "form": "весь документ с датой, названием произведения и именем и ролью человека так, как они в нём указаны"},
     "success-comparison": {"label": "Документ, где показатели произведения стоят рядом с показателями других произведений, - чарт, рейтинг или отчёт о рынке", "form": "весь чарт, рейтинг или отчёт - с тем, что в нём сравнивается, периодом и территорией, тем, кто его опубликовал, и датой"},
     "success-certifier-rules": {"label": "Правила сертифицирующей организации за год каждой сертификации, которую она присвоила произведению", "form": "правила в том виде, в каком организация опубликовала их за тот год, - что она считает (продажи, прослушивания, поставки) и какие уровни присваивает, - с веб-адресом и датой, когда их прочитали; для прошлых лет - архивная копия"},
-    "success-translation": {"label": "Перевод всего документа о показателях произведения или о роли человека", "form": "для документа не на английском языке: перевод каждой страницы - её текста, а не только показателя, - с сертификатом переводчика"}
+    "success-translation": {"label": "Перевод всего документа о показателях произведения или о роли человека", "form": "для документа не на английском языке: перевод каждой страницы - её текста, а не только показателя, - с сертификатом переводчика"},
+    "comparable-offered": {"label": "Документ о каждом доказательстве, которое представлено вместо доказательств одного критерия", "form": "документ целиком - программа, грант, документ о предоставлении акций и их оценка или другой документ о работе - с датой и именем человека так, как оно в нём указано"},
+    "comparable-why": {"label": "Объяснение, почему критерий, вместо которого представлено доказательство, не подходит к профессии человека", "form": "одно объяснение на каждый такой критерий: профессия, чего этот критерий требует и почему он не подходит к этой профессии, - подробно и применительно именно к ней; рядом - описание должности или отраслевой документ, на который оно опирается"}
    }}
  }
 }

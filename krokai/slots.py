@@ -418,7 +418,14 @@ def said(attr, value, sl):
 
 
 # ============================================================================================ the registries (K377)
-TYPES = ("text", "date", "period", "vocab", "lang")
+# K439z3b (K439z3 E1, K439z D5): «criterion» - one of the category's criterion ids, a person's statement of which
+# criterion a piece of comparable evidence stands in for (the regulation ties comparable evidence to a criterion that
+# does not readily apply to the occupation; the guides' examples tie each to one criterion). Never looked for in the
+# slice; its values are the category's «criteria» ids, computed by `slots_of` on a COPY of the attribute - never the
+# one-time route (F.2: no comparable evidence for the one-time achievement), never stored in the data. Measured by
+# K439z3: a `text` attribute would read every banked id «not in its slice», and a vocabulary is one list for every
+# category while EB-1A and O-1A hold different criteria in one slot shape (the k377b twins pin)
+TYPES = ("text", "date", "period", "vocab", "lang", "criterion")
 VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELATIONS,
           # K377: what a document about a contribution IS - a kind of document, never how much it weighs (K439k: widened)
           "significance-kinds": SIGNIFICANCE_KINDS,
@@ -890,7 +897,13 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # K439x2b (K439w D7, K439x2 E11): records whose works fold to one title and whose measure is the same - one
           # 🟡 lead per work, never a merge. Measured on the K439w sample: one film's box office banked from a weekly
           # table, a distributor's letter, a trade article and a foreign certificate read as four successes, with no line
-          "same-work")
+          "same-work",
+          # K439z3b (K439z3 E4, K439z D5): a piece of comparable evidence beside the criterion it stands in for - a
+          # value that is no criterion of the category is named, and a 🟡 lead when that criterion's own anchor slot
+          # holds facts too (F.2 asks first whether the criteria readily apply to the occupation, then whether the
+          # evidence is truly comparable; M.4 asks why the criterion is not readily applicable): read both, never a
+          # verdict on whether it readily applies
+          "stands-in")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -972,34 +985,58 @@ def _normal(s):
 
 
 ONE_TIME = "one-time"
+COMPARABLE = "comparable"
 
 
 def _crit(cat, crit_id):
     """The data that holds a criterion's slots: its entry of «criteria», or - for «one-time» - `threshold.one_time`.
     🔴 K439c6 (K439b D9): a single award of the regulation's second sentence (8 C.F.R. § 204.5(h)(3); O-1A's
     (o)(3)(iii)(A)) had nowhere to hold its evidence but criterion (i), counted there as one of three. Its slots live
-    beside its address and never count toward «at_least» (`criteria._threshold` counts the criteria group only)."""
+    beside its address and never count toward «at_least» (`criteria._threshold` counts the criteria group only).
+    K439z3b (K439z3 E2): «comparable» - the first entry of the category's «comparable» group (the regulation's
+    address), where comparable evidence's slots live; never counted toward «at_least» either (the count line names
+    it apart, `criteria._threshold`)."""
     if crit_id == ONE_TIME:
         th = (cat or {}).get("threshold")
         one = th.get("one_time") if isinstance(th, dict) else None
         return one if isinstance(one, dict) else None
+    if crit_id == COMPARABLE:
+        g = (cat or {}).get("comparable")
+        first = g[0] if isinstance(g, list) and g else None
+        return first if isinstance(first, dict) else None
     return next((c for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id") == crit_id), None)
 
 
 def holders(cat):
     """[(id, data)] of every place that may hold slots, in the order the questionnaire and the request list ask them:
-    the criteria, then the one-time route when its data carries slots (K439c6) - the one walk the four readers share."""
+    the criteria, then the one-time route when its data carries slots (K439c6), then comparable evidence when its
+    first entry carries slots (K439z3b: asked last - «only if your attorney asks») - the one walk the readers share."""
     out = [(c["id"], c) for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id")]
     one = _crit(cat, ONE_TIME)
     if one is not None and "slots" in one:
         out.append((ONE_TIME, one))
+    cmp_ = _crit(cat, COMPARABLE)
+    if cmp_ is not None and "slots" in cmp_:
+        out.append((COMPARABLE, cmp_))
     return out
 
 
+def criterion_ids(cat):
+    """K439z3b (K439z3 E1): the ids of the category's «criteria» group - the values of a «criterion» attribute; never
+    the one-time route or a structural id."""
+    return [c["id"] for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id")]
+
+
 def slots_of(cat, crit_id):
-    """The criterion's slots from the category data ([] when it has none), each in K377's grammar (`_normal`)."""
+    """The criterion's slots from the category data ([] when it has none), each in K377's grammar (`_normal`).
+    K439z3b (K439z3 E1): an attribute of type «criterion» is a COPY carrying «values» - the category's criterion ids
+    (`_normal` keeps the data's own attribute dicts: writing into them would change the loaded category)."""
     c = _crit(cat, crit_id)
     out = [n for n in (_normal(s) for s in (c or {}).get("slots") or ()) if n] if c else []
+    if any(a.get("type") == "criterion" for n in out for a in n["attrs"]):
+        ids = criterion_ids(cat)
+        for n in out:
+            n["attrs"] = [dict(a, values=list(ids)) if a.get("type") == "criterion" else a for a in n["attrs"]]
     if c and c.get("compares"):
         # K439u2-b (K439u2 P3): a salary criterion's anchor is the own side's record - its fact IS the own side, so
         # its command carries --side own and the readers set the side's lines beside the slot's
@@ -1066,7 +1103,9 @@ def find(attr, value, sl):
     K439o (K439n2 D11): a `period` whose two ends are days in one year is also looked for as the run those days print
     - one match of «March 3 - April 15, 2022» (and three other forms) counts for both ends."""
     t, v = attr.get("type"), (value or "").strip()
-    if not v or t == "lang" or attr.get("noun"):
+    # K439z3b (K439z3 E1): a «criterion» value is a person's statement of which criterion the evidence stands in for -
+    # no slice prints a criterion id, so it is never looked for (it would read «not in its slice» on every fact)
+    if not v or t in ("lang", "criterion") or attr.get("noun"):
         return None, ""
     text = _fold(sl)
     if t == "text":
@@ -1114,6 +1153,11 @@ def _bad_value(attr, v):
         return "«%s»: one of %s" % (v, ", ".join(VOCABS.get(attr.get("vocab"), ())))
     if t == "lang" and not LANG_RE.match(v):
         return "«%s»: a language code, e.g. ru, es, zh" % v
+    # K439z3b (K439z3 E1): one of the category's criterion ids (`slots_of` puts them on the attribute) - never the
+    # one-time route (F.2: no comparable evidence for the one-time achievement) and never another category's id
+    if t == "criterion" and v.strip().lower() not in (attr.get("values") or ()):
+        return "«%s»: one of %s - the criterion it stands in for" % (v, ", ".join(attr.get("values") or ()) or
+                                                                     "the category's criterion ids")
     if t == "text" and len(v) > (80 if attr.get("noun") else 300):
         return "«%s…»: %d characters at most - a name or a title as printed, never a passage" % (
             v[:40], 80 if attr.get("noun") else 300)
@@ -1130,6 +1174,8 @@ def _hint(attr, slot=None, anchor=None):
         return "<2016|2016-09|2016-09-14|2015-2017|2022-03-03..2022-04-15>"
     if t == "vocab":
         return "<%s>" % "|".join(VOCABS.get(attr.get("vocab"), ()))
+    if t == "criterion":                      # K439z3b (K439z3 E1): the category's criterion ids, from `slots_of`
+        return "<%s>" % ("|".join(attr.get("values") or ()) or "criterion id")
     if t == "lang":
         return "<code>"
     if attr.get("noun"):
@@ -1262,7 +1308,8 @@ def plan(a, cat, bank):
                 bad = _bad_value(at, v)
                 if bad:
                     out.append("--set %s=%s%s" % (k, bad, (" (%s)" % ", ".join(labels)) if len(kinds) > 1 else ""))
-            vals[k] = v.lower() if any(at["type"] == "lang" for _l, at in defs[k]) else v
+            # K439z3b: a criterion id is banked as the data spells it (lower case), as a language code is
+            vals[k] = v.lower() if any(at["type"] in ("lang", "criterion") for _l, at in defs[k]) else v
     if unknown:
         out.append("--set %s: not a key of %s - its keys:%s" % (", ".join(unknown), ", ".join(
             "%s/%s" % (c, s["id"]) for c, s, _a in pairs), "".join(
@@ -1358,8 +1405,11 @@ def plan_said(p, cat, sl):
                         else ""))
                 continue
             st, words = find(at, v, sl)
+            # K439z3b (K439z3 E1): the criterion a piece of comparable evidence stands in for is a person's statement
             note = ("   found: «%s»" % words if st else "   🟡 the slice does not say it - it rests on your word there"
-                    if st is False else "   (a name: how facts join - never tested)" if at.get("noun") else "")
+                    if st is False else "   (a name: how facts join - never tested)" if at.get("noun") else
+                    "   (your statement of which criterion it stands in for - never looked for in the slice)"
+                    if at.get("type") == "criterion" else "")
             out.append("   %-12s %s%s" % (at["id"], v, note))
     return out
 
@@ -1599,6 +1649,15 @@ def _slot_problems(s, n, anc):
                                            and (ids.get("measure") or {}).get("type") == "vocab"):
         out.append("check same-work sets an anchor's work (a text attribute «work») and its measure (a vocabulary) "
                    "beside the other anchors'")
+    # K439z3b (K439z3 E1 / E4): a «criterion» attribute's values are computed from the category (`slots_of`), never
+    # written in the data; the stands-in check reads one on an anchor
+    for a in at:
+        if a.get("type") == "criterion" and "values" in a:
+            out.append("attribute %s: a criterion type's values are the category's criterion ids - computed, never "
+                       "written in the data" % (a.get("id") or ""))
+    if "stands-in" in n["checks"] and not (n["kind"] == "anchor" and any(a.get("type") == "criterion" for a in at)):
+        out.append("check stands-in sets an anchor's criterion attribute (type criterion) beside that criterion's own "
+                   "anchor slot")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -1804,6 +1863,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
     _leads(rep, anc, anchors, seen, maps)
+    _stands_in(rep, cat, anc, anchors, bank)          # K439z3b (K439z3 E4): comparable evidence beside its criterion
     for s in slots:
         if s["kind"] != "companion":
             continue
@@ -1920,6 +1980,15 @@ def _on_letter(d, anc, letters, named):
                      "on its writer's word; whether the record holds a report of the figure from someone else (a "
                      "tracker, a chart, a certifier) is the attorney's reading" % (d["id"], d["exhibit"], d["exhibit"],
                                                                                    kind))
+    elif kind and _stands(anc):
+        # K439z3b (K439z3 E5, ledger E-1648): comparable evidence in its own words - the generic line would print
+        # «whether the record holds the substitute's own document»; F.2 finds general claims that USCIS should accept
+        # witness letters as comparable evidence not persuasive (M.4 prints no such sentence: the page says which)
+        named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - the evidence "
+                     "offered in place of %s rests on its writer's word; whether a letter is offered as the comparable "
+                     "evidence itself is the attorney's reading (%s)" % (
+                         d["id"], d["exhibit"], d["exhibit"], kind,
+                         d["values"].get(_stands(anc)["id"]) or "a criterion not banked yet", anc.get("pm") or ""))
     elif kind:
         named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - this %s rests on "
                      "its writer's word; whether the record holds the %s's own document is the attorney's reading"
@@ -1930,6 +1999,61 @@ def _figures(anc):
     """K439x2b (K439x2 E17): the record of a work's figure - an anchor with a «figure-for» attribute; its lines speak of
     the figure, never «the record's own record» (ledger E-1648)."""
     return any(a.get("id") == "figure-for" for a in (anc or {}).get("attrs") or ())
+
+
+def _stands(anc):
+    """K439z3b (K439z3 E1): the «criterion» attribute of an anchor of comparable evidence (the criterion it stands in
+    for), or None - its lines speak of the evidence offered in place of that criterion (ledger E-1648)."""
+    return next((a for a in (anc or {}).get("attrs") or () if a.get("type") == "criterion"), None)
+
+
+def _stands_in(rep, cat, anc, anchors, bank):
+    """K439z3b (K439z3 E4, K439z D5): each piece of comparable evidence beside the criterion it stands in for. A banked
+    value that is no criterion of the category (a hand edit - `facts add` refuses it) is named with the ids; when that
+    criterion's own anchor slot holds banked facts, one 🟡 lead per piece - the guides ask first whether the criterion
+    readily applies to the occupation, so a draft that argues it with its own evidence AND offers comparable evidence
+    for it reads both. Several pieces for one criterion read no line. Never a verdict, never the exit code."""
+    at = _stands(anc)
+    if at is None or "stands-in" not in anc["checks"] or not anchors:
+        return
+    named, ids, own = rep["named"], at.get("values") or criterion_ids(cat), {}
+    for d in anchors:
+        v = (d["values"].get(at["id"]) or "").strip().lower()
+        if not v:
+            continue                                   # `_look` names a needed value not banked
+        if v not in ids:
+            named.append("%s (%s): its %s «%s» is no criterion of %s (%s) - krokai sets it beside no criterion; bank the "
+                         "fact again with --set \"%s=<id>\"" % (d["id"], d["exhibit"], at["id"], v,
+                                                               (cat or {}).get("id"), ", ".join(ids), at["id"]))
+            continue
+        if v not in own:
+            oa = anchor_of(slots_of(cat, v))
+            own[v] = (oa, sorted(f for f, e in (bank or {}).items()
+                                 if oa is not None and (v, oa["id"]) in placements(e, cat)))
+        oa, fs = own[v]
+        if fs:
+            named.append("%s (%s) is offered in place of %s, and that criterion's own slot «%s» holds %s too - whether "
+                         "%s readily applies to the occupation is the attorney's reading; read both (%s)" % (
+                             d["id"], d["exhibit"], v, oa["id"], ", ".join(fs), v, anc.get("pm") or ""))
+    rep["searched"].append("the criterion each of %d piece(s) of comparable evidence stands in for, beside that "
+                           "criterion's own anchor slot" % len(anchors))
+
+
+def offered(cat, bank):
+    """K439z3b (K439z3 E6, K439z D6): {criterion id: [fact ids]} of the banked comparable evidence - the facts of the
+    «comparable» anchor slot by the criterion each stands in for («» when none of the category's ids is banked), for
+    the count line's tail (`criteria._threshold`); {} when the category has no such slot or nothing is banked."""
+    anc = anchor_of(slots_of(cat, COMPARABLE))
+    at = _stands(anc)
+    if at is None:
+        return {}
+    ids, out = at.get("values") or (), collections.OrderedDict()
+    for fid in sorted(bank or {}):
+        e = bank[fid]
+        if (COMPARABLE, anc["id"]) in placements(e, cat):
+            v = (e.get(_key(at["id"])) or "").strip().lower()
+            out.setdefault(v if v in ids else "", []).append(fid)
+    return out
 
 
 def _capture_of(sha, live, hops=4):

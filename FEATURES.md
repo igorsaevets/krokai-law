@@ -1682,6 +1682,19 @@ criterion's paragraph was copied from an AAO decision; original-contributions le
 own question asks it and more). `petition status`'s count line names step two after the count by the category's own
 label and address (EB-2 NIW, whose data names none, prints nothing).
 
+**Comparable evidence as slots, and O-1A's totality step (K439z3b).** EB-1A and O-1A hold comparable evidence in one
+slot shape on the first entry of `comparable`: the anchor `substitute` - the document of the evidence offered in place
+of one criterion's evidence, with `for-criterion` (a new attribute type whose values are the category's criterion ids,
+computed per category: never the one-time award, never another category's id; a person's statement, never looked for in
+the slice), the occupation as the record prints it and its date - and the companion `why`, bound by `--for`: the
+statement of why that criterion does not readily apply, who states it. `petition status comparable` lists each
+substitute with its criterion, its why present or empty, a 🟡 line when that criterion's own anchor slot holds facts too
+(whether the criterion readily applies is the attorney's reading - read both) and one when a substitute is sliced from a
+registered letter. The count line names the comparable evidence offered for each criterion beside the number, not counted
+in it. The blocks keep each guide's words: EB-1A reads 6 USCIS-PM F.2(B)(1), O-1A's comparable evidence 2 USCIS-PM
+M.4(C)(4) and its totality step M.4(B). The questionnaire asks comparable evidence's question once, last («only if your
+attorney asks»); the request list names its two documents, each with its Russian words (kit revision 21).
+
 **Salary sources - first in a salary criterion's research printout (K382e3).** `agents --petition <category>
 --criterion <id>` for a criterion whose category data says `"compares": "salary"` opens with
 `petitions/_sources-salary.json`: where a person saves each publisher's file and the mistakes measured so far -

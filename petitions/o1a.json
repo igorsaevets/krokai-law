@@ -2225,7 +2225,142 @@
  "comparable": [
   {
    "label": "Comparable evidence",
-   "address": "8 C.F.R. § 214.2(o)(3)(iii)(C)"
+   "address": "8 C.F.R. § 214.2(o)(3)(iii)(C)",
+   "protocol": {
+    "read": [
+     {
+      "address": "2 USCIS-PM M.4(C)(4)",
+      "label": "Evaluating the totality"
+     }
+    ],
+    "bank": [
+     "2 USCIS-PM M.4(C)(3)'s first sentence: comparable evidence where the listed criteria are not readily applicable to the beneficiary's occupation",
+     "its sentence that the petitioner explains why a particular criterion is not readily applicable to the occupation, as well as why the evidence submitted is comparable to that criterion",
+     "its sentence on a general unsupported assertion that a criterion does not readily apply",
+     "its sentence that a statement alone can be enough if it is detailed, specific and credible",
+     "its sentence on evidence submitted in lieu of a readily applicable criterion only because the beneficiary has no such evidence",
+     "its sentence that a petitioner does not have to show that all or a majority of the criteria do not readily apply",
+     "its examples, each tied to one criterion: a trade-show presentation for scholarly articles, equity holdings for high salary",
+     "its sentences that a petitioner relying on comparable evidence still shows at least three separate criteria and that comparable evidence does not change the standard"
+    ],
+    "review": [
+     [
+      "Which criterion it stands in for",
+      "Does the draft name, for each piece of comparable evidence, the one criterion it stands in for?"
+     ],
+     [
+      "Why that criterion does not fit",
+      "Does the draft explain why that criterion is not readily applicable to the beneficiary's occupation - in detail and specific to the occupation, not a general assertion?"
+     ],
+     [
+      "Comparable in what respect",
+      "Does the draft explain why the evidence offered is comparable to that criterion, not only that the evidence exists?"
+     ],
+     [
+      "Lacking it is not inapplicable",
+      "Is evidence offered in place of a criterion that fits the occupation, only because the beneficiary has no such evidence?"
+     ],
+     [
+      "The same criterion argued as well",
+      "Does the draft also argue that same criterion with its own evidence - and if so, does it still explain why the criterion is not readily applicable?"
+     ],
+     [
+      "Three separate criteria",
+      "Does each piece of comparable evidence stand for one criterion, so that the three the draft counts are separate?"
+     ],
+     [
+      "One work counted twice",
+      "Is the same work offered as comparable evidence for one criterion and argued under another criterion as well?"
+     ]
+    ],
+    "stop": "stop when each piece of comparable evidence names the criterion it stands in for, a statement of why that criterion is not readily applicable to the occupation and why the evidence is comparable is banked beside it, and the passages above are banked - both readings are the attorney's."
+   },
+   "slots": [
+    {
+     "id": "substitute",
+     "kind": "anchor",
+     "label": "The evidence offered in place of one criterion's evidence",
+     "attrs": [
+      {
+       "id": "for-criterion",
+       "type": "criterion",
+       "need": true
+      },
+      {
+       "id": "occupation",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "stands-in"
+     ],
+     "since": 21,
+     "pm": "2 USCIS-PM M.4(C)(3)",
+     "gatherer": "the attorney names the criterion it stands in for; the agent finds the document that names the beneficiary",
+     "fact": "the document of the evidence offered in place of one criterion's evidence - a program, a grant, an equity record or another record of the work that names the beneficiary, with its date",
+     "proof": [
+      "comparable-offered"
+     ],
+     "decides": [
+      [
+       "whether the criterion it stands in for is readily applicable to the beneficiary's occupation",
+       "the attorney"
+      ],
+      [
+       "why the evidence offered is comparable to that criterion",
+       "the attorney"
+      ]
+     ],
+     "question": "Only if your attorney asks: a record of your work that fits none of the questions above because of what your occupation is - for example a presentation at a trade show where your work publishes no articles, or equity in a company you founded that pays you no salary: what it is, its date, your occupation as your records name it, and the whole document."
+    },
+    {
+     "id": "why",
+     "kind": "companion",
+     "label": "Why that criterion does not readily apply",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "author",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [],
+     "pm": "2 USCIS-PM M.4(C)(3)",
+     "gatherer": "the attorney, from the beneficiary's own detailed account, a job description or an industry document",
+     "fact": "the statement of why the criterion the evidence stands in for is not readily applicable to the beneficiary's occupation, and why the evidence is comparable to it - who states it and its words",
+     "proof": [
+      "comparable-why"
+     ],
+     "decides": [
+      [
+       "whether the statement is detailed, specific and credible",
+       "the attorney"
+      ]
+     ],
+     "question": "For the record offered in place of {for-criterion}: what your work involves day to day that keeps that kind of evidence from fitting your occupation - a job description, an industry document or your own detailed account."
+    }
+   ]
   },
   {
    "label": "Comparable evidence guidance",
@@ -2235,7 +2370,58 @@
  "final_merits": [
   {
    "label": "Totality of the evidence",
-   "address": "2 USCIS-PM M.4(C)(4)"
+   "address": "2 USCIS-PM M.4(C)(4)",
+   "protocol": {
+    "read": [
+     {
+      "address": "2 USCIS-PM M.4(B)",
+      "label": "Totality determination"
+     }
+    ],
+    "bank": [
+     "2 USCIS-PM M.4(B)'s totality determination: the evidence the criteria ask for does not, in itself, decide the classification - the officer then evaluates the totality of all the evidence in the record",
+     "2 USCIS-PM M.4(C)(4)'s first sentence: when the evidentiary criteria are satisfied, the officer evaluates the totality of all the evidence in the record",
+     "its sentence that officers may consider any potentially relevant evidence at this step, even evidence that fits no criterion or was not presented as comparable evidence",
+     "its examples of such evidence - journals ranked relative to others in the field, citations or an h-index relative to others, employment with institutions of high standing, unsolicited invitations to speak, a named investigator on a competitively funded U.S. government grant for STEM research, a letter from an interested government agency - with their footnote",
+     "its sentence on the petitioner's burden to give context for that evidence",
+     "the footnote of its first sentence: the same totality analysis applies whether or not comparable evidence was relied upon"
+    ],
+    "review": [
+     [
+      "The count as the conclusion",
+      "Does the section rest on how many criteria the letter argues, where the guide weighs the whole record after the count?"
+     ],
+     [
+      "The context of each item",
+      "Does the section give the context of each item - beside the same figure for others, a document showing a venue's or an institution's standing - not only the item listed?"
+     ],
+     [
+      "Acclaim sustained",
+      "Do the dates run to the filing - not an achievement in the past with nothing after it, a gap, or most of the record dated just before the filing?"
+     ],
+     [
+      "Whose standing",
+      "Does each figure of standing belong to the beneficiary - not a journal's, an employer's or an institution's alone?"
+     ],
+     [
+      "Evidence outside the criteria",
+      "Is evidence that fits no criterion declared in this section and held by the matter?"
+     ],
+     [
+      "The examples as a list",
+      "Are the guide's examples treated as needed, or one claimed that the record does not hold?"
+     ],
+     [
+      "A standing claim on a letter",
+      "Does a rank, a percentage or a place among the top of the field stand here on a letter's word - or on a letter no one registered (`krokai letters`)?"
+     ],
+     [
+      "Comparable evidence weighed the same",
+      "Does the section treat evidence offered as comparable as if it settled the totality on its own?"
+     ]
+    ],
+    "stop": "stop when every criterion section the totality section draws on is written and checked, each item it relies on is held by the matter, and the passages above are banked - how the evidence weighs is the attorney's."
+   }
   }
  ],
  "other": [

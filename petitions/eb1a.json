@@ -2783,7 +2783,145 @@
  "comparable": [
   {
    "label": "Comparable evidence",
-   "address": "8 C.F.R. § 204.5(h)(4)"
+   "address": "8 C.F.R. § 204.5(h)(4)",
+   "protocol": {
+    "read": [
+     {
+      "address": "6 USCIS-PM F.2(B)(1)",
+      "label": "Initial evidence"
+     }
+    ],
+    "bank": [
+     "6 USCIS-PM F.2(B)(1)'s comparable evidence row on what officers consider: whether the criteria readily apply to the person's occupation and, if not, whether the evidence is truly comparable",
+     "its sentence on a general unsupported assertion that a criterion does not readily apply",
+     "its sentence on general claims that USCIS should accept witness letters as comparable evidence",
+     "its sentence on a statement from the petitioner that is detailed, specific and credible",
+     "its sentences on a criterion that need not be entirely inapplicable - one not easily applicable to the person's job or profession",
+     "its examples, each tied to one criterion: a trade-show presentation for scholarly articles, equity holdings for high salary, an Olympic coach's athlete's medal, election to an all-star or Olympic team for memberships",
+     "its sentence that there is no comparable evidence for the one-time achievement"
+    ],
+    "review": [
+     [
+      "Which criterion it stands in for",
+      "Does the draft name, for each piece of comparable evidence, the one criterion it stands in for - never the criteria as a whole?"
+     ],
+     [
+      "Why that criterion does not fit",
+      "Does the draft say why that criterion does not readily apply to the person's occupation - in detail and specific to the occupation, not a general assertion - and whose statement says so?"
+     ],
+     [
+      "The same criterion argued as well",
+      "Does the draft also argue that same criterion with its own evidence - and if so, does it still say why the criterion does not readily apply?"
+     ],
+     [
+      "The person, not the occupation",
+      "Does the draft show the criterion not fitting the occupation, or only that this person has no such evidence?"
+     ],
+     [
+      "Comparable in what respect",
+      "Does the draft show what in the evidence offered corresponds to the criterion it stands in for, not only that the evidence exists?"
+     ],
+     [
+      "Letters as the comparable evidence",
+      "Is a letter that asks USCIS to take something as comparable offered as the comparable evidence itself?"
+     ],
+     [
+      "Offered for the one-time award",
+      "Is anything offered as comparable evidence for the one-time award?"
+     ],
+     [
+      "One work counted twice",
+      "Is the same work offered as comparable evidence for one criterion and argued under another criterion as well?"
+     ]
+    ],
+    "stop": "stop when each piece of comparable evidence names the criterion it stands in for, its occupation is the one the record prints, a statement of why that criterion does not readily apply is banked beside it, and the passages above are banked - whether a criterion readily applies, and whether the evidence is comparable, is the attorney's."
+   },
+   "slots": [
+    {
+     "id": "substitute",
+     "kind": "anchor",
+     "label": "The evidence offered in place of one criterion's evidence",
+     "attrs": [
+      {
+       "id": "for-criterion",
+       "type": "criterion",
+       "need": true
+      },
+      {
+       "id": "occupation",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "stands-in"
+     ],
+     "since": 21,
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the attorney names the criterion it stands in for; the agent finds the document that names the person",
+     "fact": "the document of the evidence offered in place of one criterion's evidence - a program, a grant, an equity record or another record of the work that names the person, with its date",
+     "proof": [
+      "comparable-offered"
+     ],
+     "decides": [
+      [
+       "whether the criterion it stands in for readily applies to the person's occupation",
+       "the attorney"
+      ],
+      [
+       "whether the evidence offered is comparable to that criterion's evidence",
+       "the attorney"
+      ]
+     ],
+     "question": "Only if your attorney asks: a record of your work that fits none of the questions above because of what your occupation is - for example a presentation at a trade show where your work publishes no articles, or equity in a company you founded that pays you no salary: what it is, its date, your occupation as your records name it, and the whole document."
+    },
+    {
+     "id": "why",
+     "kind": "companion",
+     "label": "Why that criterion does not readily apply",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "author",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [],
+     "pm": "6 USCIS-PM F.2(B)(1)",
+     "gatherer": "the attorney, from the person's own detailed account, a job description or an industry document",
+     "fact": "the statement of why the criterion the evidence stands in for does not readily apply to the person's occupation - who states it and its words, detailed and specific to the occupation",
+     "proof": [
+      "comparable-why"
+     ],
+     "decides": [
+      [
+       "whether the statement is detailed, specific and credible",
+       "the attorney"
+      ]
+     ],
+     "question": "For the record offered in place of {for-criterion}: what your work involves day to day that keeps that kind of evidence from fitting your occupation - a job description, an industry document or your own detailed account."
+    }
+   ]
   }
  ],
  "final_merits": [

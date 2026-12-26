@@ -785,10 +785,11 @@ def _where(where, empty):
     return "; ".join(out)
 
 
-def _threshold(sp, argued, declared=None):
+def _threshold(sp, argued, declared=None, offered=None):
     """(severity or None, line) for the criteria count against the category's `threshold.at_least`. `argued` is the
     WRITTEN sections' criteria (`_Space.argued(written=True)`); `declared` (all declarations) names beside the count
-    the criteria a section declares and does not argue yet.
+    the criteria a section declares and does not argue yet; `offered` ({criterion id: [fact ids]}, `slots.offered`)
+    names the comparable evidence banked for each criterion - beside the count, never in it.
     🔴 K335 (K331 measured, K405 part 1 re-measured): «criteria argued: 3 of 10 - at least 3» stood over two sections
     holding only their block - the count read three where one was written. Declared is not argued: such a section
     already carries its own red «declared, not written» line, so no exit code moves with the count."""
@@ -801,6 +802,13 @@ def _threshold(sp, argued, declared=None):
     line = "criteria argued: %d of %d - at least %d (%s)" % (n, len(crit), need, th.get("address") or "")
     only = [c for c in crit + ["one-time"] if c in (declared or {}) and c not in argued]
     tail = (" · %d more declared in a section with no text yet (%s)" % (len(only), ", ".join(only))) if only else ""
+    # K439z3b (K439z3 E6, K439z D6): comparable evidence stands in for a criterion the occupation does not readily
+    # fit; the count keeps its number (it counts the sections that argue criteria) and names the pieces banked for
+    # each criterion beside it, so a «2 of 10» is not read as the whole record - whether a piece counts in place of
+    # its criterion is the attorney's reading
+    if offered:
+        tail += " · comparable evidence offered for %s - not counted" % ", ".join(
+            "%s (%s)" % (c or "a criterion not banked", ", ".join(fs)) for c, fs in offered.items())
     # 🔴 K439z2 (K439z D6): the count is not the conclusion - the guide weighs the whole record after it (6 USCIS-PM
     # F.2(B)(1) closes on it; O-1A's M.4 the same) - and the line named no step after it, so a letter read as done at
     # «3 of 10». The category's own label and address of that step follow the count; a category with none (EB-2 NIW)
@@ -813,6 +821,18 @@ def _threshold(sp, argued, declared=None):
     if "one-time" in argued:
         return None, line + " - or the one-time achievement, which a section argues" + tail
     return ("🔴" if n < need else None), line + (", or the one-time achievement" if th.get("one_time") else "") + tail
+
+
+def _offered(cfg, cat, fbank=False):
+    """K439z3b (K439z3 E6): `slots.offered` for the count line - the fact bank read here unless the caller read it
+    (`fbank` False: not read yet; None: no bank); None when the category has no comparable-evidence slot."""
+    from . import slots
+    if not slots.slots_of(cat, slots.COMPARABLE):
+        return None
+    if fbank is False:
+        from .facts import read_bank
+        fbank = read_bank(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
+    return slots.offered(cat, fbank) if fbank else None
 
 
 def status(cfg, criterion=None, printer=print, findings=None):
@@ -935,7 +955,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
             bits.append("no decision recorded")
         printer("  %-22s %-34s %s" % (i, lab[:34], " · ".join(bits)))
     if not criterion:
-        sev, line = _threshold(sp, sp.argued(written=True), argued)
+        sev, line = _threshold(sp, sp.argued(written=True), argued, offered=_offered(cfg, sp.cat, fbank))
         if line:
             printer(line)
             if sev:
@@ -1382,7 +1402,7 @@ def close_lines(cfg, filing=False, who=None):
             lines.append("[11] petition letter: %s  🔴" % ln)
             ok = False
     if sp.cat:
-        sev, line = _threshold(sp, sp.argued(written=True), sp.argued())
+        sev, line = _threshold(sp, sp.argued(written=True), sp.argued(), offered=_offered(cfg, sp.cat))
         if line:
             lines.append("     %s (%s)%s" % (line, "see below" if filing and sev == "🔴" else "advisory",
                                               "  🟡" if sev else ""))
