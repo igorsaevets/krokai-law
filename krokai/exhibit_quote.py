@@ -59,6 +59,43 @@ def attached_ids(row):
     return ids
 
 
+def own_place(s):
+    """K444 (D1): True when the place attributes the quotation's words to an exhibit as its OWN link - `extract`'s
+    attachment reads «exhibit» with an id and marks no «another ...» (K341). Attachment only, never an answer: the one
+    test `compare`, `site_answers` and `decision.row_class` share («law exhibit» - an entry line citing the law - is not
+    one: K179's law quotation)."""
+    att = s.get("attached") or {}
+    return (att.get("to") == "exhibit" and bool(att.get("exhibit"))
+            and not str(att.get("whose") or "").startswith("another"))
+
+
+def _filed_row(row):
+    """K444: the row stands in a filed tier (A or B) - the only rows a filing decision reads."""
+    return any((s.get("tier") or "")[:1] in ("A", "B") for s in row.get("sites") or ())
+
+
+# 🔴 K444 (2026-12-26): A QUOTATION THE LAW CORPUS HOLDS, CITED TO AN EXHIBIT, IS ASKED OF THAT EXHIBIT. Only NOT_FOUND
+# rows were asked, so a filed sentence attributing law words to Exhibit B-1 passed `check --filing` the moment a law
+# file held them - B-1 was never opened, though the filing profile promises that an evidence quotation passes only
+# when its own exhibit holds it (private record K444 §1: K328's harness X1 and the K439x6 audit's C22, both exit 0 on
+# main). Counted on the real copies first (§2): one guide row on the field-study matter, eight places of a filed I-485
+# petition - each quoting an ICE / SEVP document or the INA and citing the exhibit that IS that document.
+def asked_ids(row):
+    """K444 (D1): the exhibit ids `compare` asks for one row - every attached id of a NOT_FOUND row (K183; K341: a link
+    that is not its own is asked all the same), the own links (`own_place`) of a filed row the law corpus holds clean
+    (`verdicts.CLEAN`); none for any other row (a law-DANGEROUS row keeps its law verdict - K444 D1)."""
+    v = row.get("verdict")
+    if v == "NOT_FOUND":
+        return attached_ids(row)
+    if v not in CLEAN or not _filed_row(row):
+        return []
+    ids = []
+    for s in speaking_places(row.get("sites")):
+        if own_place(s) and s["attached"]["exhibit"] not in ids:
+            ids.append(s["attached"]["exhibit"])
+    return ids
+
+
 # 🔴 K328 (2026-12-26): EACH FILED PLACE IS ANSWERED BY ITS OWN EXHIBIT. The row's exhibits were one pool: the most
 # favourable answer of ANY attached id was the row's, so a quotation cited to the wrong exhibit at one filed place
 # passed `--filing` when another place - a guide, a second letter, the same letter further down - cited the right one
@@ -75,12 +112,9 @@ def site_answers(row):
             by_id[k] = x
     out = []
     for s in speaking_places(row.get("sites")):
-        att = s.get("attached") or {}
-        if att.get("to") != "exhibit" or not att.get("exhibit"):
+        if not own_place(s):                    # K444: the one test of an own link
             continue
-        if str(att.get("whose") or "").startswith("another"):
-            continue
-        x = by_id.get(att["exhibit"])
+        x = by_id.get(s["attached"]["exhibit"])
         if x is not None and x.get("not_own") and (s.get("tier") or "")[:1] != "A":
             continue
         out.append((s, x))
@@ -181,23 +215,27 @@ def _drafts_text(docs):
 
 def compare(rows, cfg, printer=print, quiet=False, docs=None):
     """Ask each NOT_FOUND row attached to an exhibit of that exhibit's file(s): `row["exhibit"]` = one entry per
-    attached id. Returns the summary result.json carries as «exhibit_quotes». `docs` - the drafts as read (`scan_matter`),
-    for K341's «the filed draft»."""
-    want = [r for r in rows if r.get("verdict") == "NOT_FOUND" and attached_ids(r)]
+    attached id - and (K444) each filed row the law corpus holds clean of the exhibits its places cite as their own
+    source (`asked_ids`). Returns the summary result.json carries as «exhibit_quotes»: the NOT_FOUND rows' counts at
+    the top level as before, the clean rows' under «law». `docs` - the drafts as read (`scan_matter`), for K341's «the
+    filed draft»."""
+    want = [r for r in rows if asked_ids(r)]
     folders = list(cfg["exhibits"] or ())
     on_disk = [d for d in folders if os.path.isdir(cfg.abs(d))]
-    out = {"rows": len(want), "folders": folders, "folders_on_disk": on_disk, "files_read": 0,
-           "states": {}, "verdicts": {}, "not_own": {}}
+    nf = sum(1 for r in want if r.get("verdict") == "NOT_FOUND")
+    out = {"rows": nf, "folders": folders, "folders_on_disk": on_disk, "files_read": 0,
+           "states": {}, "verdicts": {}, "not_own": {},
+           "law": {"rows": len(want) - nf, "states": {}, "verdicts": {}, "not_own": {}}}      # K444
     if not want or not on_disk:
         return out
-    ids = sorted({e for r in want for e in attached_ids(r)})
+    ids = sorted({e for r in want for e in asked_ids(r)})
     files = exhibit_files(cfg, ids)
     paths, other = text_split(sorted({p for ps in files.values() for p in ps}))
     corp = None
     if paths or other:
         if not quiet:
-            printer("exhibits: reading %d file(s) of the %d exhibit(s) attached to NOT FOUND quotations%s"
-                    % (len(paths), len(ids), other_note(other)))
+            printer("exhibits: reading %d file(s) of the %d exhibit(s) %s%s"
+                    % (len(paths), len(ids), _asked_for(nf, len(want) - nf), other_note(other)))
     if paths:
         from .corpus import Corpus
         # every file of the exhibit is evidence, whatever its name - `facts add` reads one the same way (no
@@ -211,7 +249,8 @@ def compare(rows, cfg, printer=print, quiet=False, docs=None):
     drafts, counts = None, {}
     for r in want:
         r["exhibit"] = [_ask(r["quote"], e, files.get(e) or [], corp, indexed, nr, cfg, check, other, counts)
-                        for e in attached_ids(r)]
+                        for e in asked_ids(r)]
+        tally = out if r.get("verdict") == "NOT_FOUND" else out["law"]                       # K444
         for x in r["exhibit"]:
             if not (x["state"] == "compared" and x["verdict"] in CLEAN):
                 why, label = whose(r, x["id"])
@@ -224,12 +263,19 @@ def compare(rows, cfg, printer=print, quiet=False, docs=None):
                     x["not_own"] = why
                     if label:
                         x["label"] = label
-                    out["not_own"][why] = out["not_own"].get(why, 0) + 1
+                    tally["not_own"][why] = tally["not_own"].get(why, 0) + 1
                     continue
-            out["states"][x["state"]] = out["states"].get(x["state"], 0) + 1
+            tally["states"][x["state"]] = tally["states"].get(x["state"], 0) + 1
             if x["state"] == "compared":
-                out["verdicts"][x["verdict"]] = out["verdicts"].get(x["verdict"], 0) + 1
+                tally["verdicts"][x["verdict"]] = tally["verdicts"].get(x["verdict"], 0) + 1
     return out
+
+
+def _asked_for(nf, law):
+    """K444: what the exhibits read were asked for, in words - «attached to NOT FOUND quotations» as before."""
+    parts = (["attached to NOT FOUND quotations"] if nf else []) + (
+        ["cited as the source of %d quotation(s) a law file holds" % law] if law else [])
+    return " and ".join(parts)
 
 
 def _letters(text):
@@ -298,8 +344,16 @@ def _answered(x):
     return "the words are not in it" if x.get("verdict") == "NOT_FOUND" else "they differ - %s" % x.get("verdict")
 
 
-def entry_text(x):
-    """What one attached exhibit says of the quotation, in one line."""
+def entry_text(x, law=""):
+    """What one attached exhibit says of the quotation, in one line. `law` (K444): the law file that holds the words of
+    a quotation the law corpus holds - named beside every answer but a clean one; «not in its text» then gets the law
+    reading's advice (cite the law, or the exhibit that holds the words), never «correct the quotation»."""
+    if law and not x.get("not_own") and not (x.get("state") == "compared" and x.get("verdict") in CLEAN):
+        if x.get("state") == "compared" and x.get("verdict") == "NOT_FOUND":
+            return ("🟡 Exhibit %s (%s): these words are NOT in its text - they stand in the law file `%s`: when the "
+                    "sentence states the rule, cite the law right after the words; when it quotes the exhibit, cite the "
+                    "exhibit whose text holds them%s" % (x["id"], _where(x), law, _caveat(x)))
+        return "%s · the words stand in the law file `%s`" % (entry_text(x), law)
     head = "Exhibit %s" % x["id"]
     st = x.get("state")
     why = x.get("not_own")
@@ -332,7 +386,25 @@ def entry_text(x):
     if st == "no text":
         return ("🟡 %s (`%s`): no text layer - a scan or a stub; not compared (never «not in it»): OCR it, then run "
                 "`check` again" % (head, x["file"]))
-    where = "`%s`%s" % (x["file"], " - the most favourable of its %d files" % x["files"] if x["files"] > 1 else "")
+    where = _where(x)
+    caveat = _caveat(x)
+    v = x.get("verdict")
+    if v in CLEAN:
+        return "✓ %s (%s): the words stand in it - %s%s" % (head, where, v, caveat)
+    if v == "NOT_FOUND":
+        return ("🟡 %s (%s): these words are NOT in its text - if they quote another exhibit, cite that one%s"
+                % (head, where, caveat))
+    return "🟡 %s (%s): the words DIFFER from it - %s%s%s" % (head, where, v, ": %s" % x["detail"] if x.get("detail")
+                                                                else "", caveat)
+
+
+def _where(x):
+    """«`file`» of a compared answer, and how many files the id has when it has several."""
+    return "`%s`%s" % (x["file"], " - the most favourable of its %d files" % x["files"] if x["files"] > 1 else "")
+
+
+def _caveat(x):
+    """The picture, image-file and OCR notes beside a compared answer (K280, K183)."""
     caveat = ""
     if x.get("images") and x.get("verdict") not in CLEAN:
         caveat += (" · 🟡 %d image file(s) of this exhibit krokai reads no text from - the words may stand there: look "
@@ -342,14 +414,7 @@ def entry_text(x):
                    "before changing the quotation")
     if x.get("ocr"):
         caveat += " · 🟡 its text is an OCR layer: %s" % OCR_CHECK
-    v = x.get("verdict")
-    if v in CLEAN:
-        return "✓ %s (%s): the words stand in it - %s%s" % (head, where, v, caveat)
-    if v == "NOT_FOUND":
-        return ("🟡 %s (%s): these words are NOT in its text - if they quote another exhibit, cite that one%s"
-                % (head, where, caveat))
-    return "🟡 %s (%s): the words DIFFER from it - %s%s%s" % (head, where, v, ": %s" % x["detail"] if x.get("detail")
-                                                                else "", caveat)
+    return caveat
 
 
 def _tally(entries):
@@ -378,8 +443,46 @@ def _how(how, keys):
 
 def console_lines(summary, rows):
     """Advisory lines for the console summary - `rows` already cut to the tiers the summary speaks of."""
+    if not summary:
+        return []
+    return _nf_lines(summary, rows) + _law_lines(summary, rows)
+
+
+def _law_rows(rows):
+    """K444: the rows the law corpus holds clean whose filed places cite an exhibit as their own source."""
+    return [r for r in rows if r.get("verdict") in CLEAN and asked_ids(r)]
+
+
+def law_where(row):
+    """K444: the law file that holds a clean row's words, as REPORT.md names it («law/x.md»); «» for any other row."""
+    if row.get("verdict") not in CLEAN:
+        return ""
+    return (row.get("where") or "a law file").replace(os.sep, "/")
+
+
+def _law_lines(summary, rows):
+    """K444: one console line for the quotations a law file holds that are cited to an exhibit - what their exhibits
+    answered (`check --filing` reads it: `decision.law_cited_to_exhibit`)."""
+    law = _law_rows(rows)
+    if not law:
+        return []
+    if not summary.get("folders_on_disk"):
+        return ["🟡 LAW WORDS CITED TO AN EXHIBIT, tiers A+B: %d quotation(s) a law file holds are cited to an exhibit "
+                "as their source, but no exhibit folder is on disk (casefile.json «exhibits»: %s) - under `check "
+                "--filing` each is not checked until its exhibit is." % (len(law), ", ".join(summary.get("folders")
+                                                                                             or []) or "-")]
+    n, how = _tally([x for r in law for x in r.get("exhibit") or ()])
+    nc = _how(how, STATES)
+    return ["🟡 LAW WORDS CITED TO AN EXHIBIT, tiers A+B: %d quotation(s) a law file holds are cited to an exhibit as "
+            "their source - asked of it: the words stand there %d · DIFFER %d · not in its text %d · not compared %d%s%s. "
+            "Under `check --filing` the exhibit answers for each, never the law file; REPORT.md names both."
+            % (len(law), n["clean"], n["differ"], n["not in"], n["not compared"], " (%s)" % nc if nc else "",
+               " · not its own quotation %d" % n["not its own"] if n["not its own"] else "")]
+
+
+def _nf_lines(summary, rows):
     att = [r for r in rows if r.get("verdict") == "NOT_FOUND" and attached_ids(r)]
-    if not summary or not att:
+    if not att:
         return []
     if not summary.get("folders_on_disk"):
         return ["🟡 ATTACHED EXHIBITS, tiers A+B: %d NOT FOUND quotation(s) are attached to an exhibit, but no exhibit "
@@ -398,9 +501,11 @@ def console_lines(summary, rows):
 
 
 def report_md(summary, rows, cap=80):
-    """REPORT.md section: the counts, then each entry that differs, is not in its exhibit or was not compared."""
+    """REPORT.md section: the counts, then each entry that differs, is not in its exhibit or was not compared - for the
+    NOT FOUND quotations, then (K444) for the quotations a law file holds that are cited to an exhibit."""
     att = [r for r in rows if r.get("verdict") == "NOT_FOUND" and attached_ids(r)]
-    if not summary or not att:
+    law = _law_rows(rows)
+    if not summary or not (att or law):
         return []
     md = ["## Quotations attached to an exhibit, asked of that exhibit", "",
           "Each NOT FOUND quotation whose reference is an exhibit (on its line, in its paragraph) is compared with "
@@ -408,10 +513,43 @@ def report_md(summary, rows, cap=80):
           "Advisory: it never changes the verdict or the exit code. A difference may be the drafter's or the file's - "
           "a picture page, an OCR layer, a page read in another order - look at the page before changing the "
           "quotation.", ""]
+    return md + (_nf_md(summary, att, cap) if att else []) + _law_md(summary, law, cap) + [""]
+
+
+def _law_md(summary, law, cap):
+    """K444: the REPORT.md block of the quotations a law file holds that are cited to an exhibit as their source."""
+    if not law:
+        return []
+    md = ["", "### Law words cited to an exhibit", "",
+          "Each quotation a law file holds whose filed place cites an exhibit as the words' source was asked of that "
+          "exhibit too. Under `check --filing` the exhibit answers for it, never the law file: held clean - it passes; "
+          "not in the exhibit's text - to fix (cite the law right after the words, or the exhibit that holds them; "
+          "the words are the law's); a picture, an OCR layer or no file - not checked.", ""]
+    if not summary.get("folders_on_disk"):
+        return md + ["🟡 %d such quotation(s), but no exhibit folder is on disk (casefile.json «exhibits»: %s) - "
+                     "nothing was compared." % (len(law), ", ".join(summary.get("folders") or []) or "-")]
+    ents = [(r, x) for r in law for x in r.get("exhibit") or ()]
+    n, _how_ = _tally([x for _r, x in ents])
+    md += ["Asked: %d quotation(s) - the words stand there %d · differ %d · not in its text %d · not compared %d%s."
+           % (len(law), n["clean"], n["differ"], n["not in"], n["not compared"],
+              " · not its own quotation %d" % n["not its own"] if n["not its own"] else ""), ""]
+    bad = [(r, x) for r, x in ents if not x.get("not_own") and not (x["state"] == "compared" and x["verdict"] in CLEAN)]
+    for r, x in bad[:cap]:
+        at = places_of(r, x["id"])
+        md += ["* %s%s" % (entry_text(x, law_where(r)), " - cited at %s" % ", ".join(at[:4]) if at else ""),
+               "  > %s" % r["quote"][:220].replace("\n", " ")]
+    if len(bad) > cap:
+        md += ["* … and %d more (result.json: each row's «exhibit»)" % (len(bad) - cap)]
+    return md
+
+
+def _nf_md(summary, att, cap):
+    """The REPORT.md block of the NOT FOUND quotations attached to an exhibit (K183, K341)."""
+    md = []
     if not summary.get("folders_on_disk"):
         return md + ["🟡 %d quotation(s) are attached to an exhibit, but no exhibit folder is on disk (casefile.json "
                      "«exhibits»: %s) - nothing was compared." % (len(att), ", ".join(summary.get("folders") or [])
-                                                                   or "-"), ""]
+                                                                   or "-")]
     ents = [(r, x) for r in att for x in r.get("exhibit") or ()]
     n, how = _tally([x for _r, x in ents])
     md += ["Asked: %d quotation(s), %d exhibit file(s) read - the words stand there %d · differ %d · not in its text "
@@ -438,4 +576,4 @@ def report_md(summary, rows, cap=80):
             md += ["* %s" % entry_text(x), "  > %s" % r["quote"][:160].replace("\n", " ")]
         if len(mine) > cap // 2:
             md += ["* … and %d more (result.json: each row's «exhibit», «not_own»)" % (len(mine) - cap // 2)]
-    return md + [""]
+    return md

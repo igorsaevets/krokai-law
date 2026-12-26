@@ -467,6 +467,16 @@ in the same letter citing the right exhibit no longer clears a place citing the 
 place («cited at case/letter.md:9»). A place that cites no exhibit adds no claim. The law address inside the
 filed tiers and words found in a law file under an exhibit citation are measured next (K328b).
 
+**Law words cited to an exhibit are asked of that exhibit (K444b).** A filed sentence that quotes a rule's words
+and cites «(Exhibit B-1)» as their source passed `--filing` the moment a law file held them - B-1 was never opened.
+Now a quotation the law corpus holds is asked of each exhibit its filed places cite as the words' source, and under
+`--filing` that exhibit answers for it: held clean - a pass; not in the exhibit's text - «law words cited to an
+exhibit», to fix, with advice to cite the law right after the words or the exhibit that holds them (never to edit
+a correct quotation of the law); a picture, an OCR layer, no file, no record line - not checked. A quotation with a
+law citation AND an exhibit citation keeps its law verdict and adds the exhibit's answer. REPORT.md names the law
+file beside each exhibit answer. And a fact marker whose sentence states no date, amount or number compared nothing:
+a letter of only such sentences reads «nothing filed» under `--filing`, not a pass.
+
 **Every place a quotation stands quoted (K278).** A file that quotes the same words twice is read at both
 places: each quoted place is a site of its own (`sites[]` in result.json: `file`, `line`, `at`), so the
 citation printed beside the second place joins the address, its pincite is compared with the printed

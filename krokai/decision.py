@@ -73,6 +73,20 @@ open on every matter whose operator never ran `evidence add` - one command takes
 user can state («unknown» when nobody knows). Recording a file is a statement of who brought it, and the record keeps
 it; krokai never records a file by itself to make a count pass.
 
+🔴 K444 - WHAT IS NEVER COMPARED IS NEVER EXAMINED under filing (the K439x6 audit's leads F-22 / F-17, reproduced on
+`2b9726c`, private record K444 §1). (1) A filed sentence attributing law words to Exhibit B-1 passed the moment a law
+file held them: only NOT_FOUND rows were asked of their exhibits, so B-1 was never opened. Now a row the law corpus
+holds clean is asked of the exhibits its filed places cite as their own source (`exhibit_quote.asked_ids`); a row
+whose every filed place does so is an evidence row (`row_class`) - judged by its exhibits alone, a pass counted as one;
+a row with law places too stays a law row, and each exhibit place adds its answer. The answer «the exhibit's text does
+not hold them» is its own reason, `law_cited_to_exhibit`, to fix: `evidence_flagged`'s «correct the quotation» would
+send an agent to change a correct quotation of the law; a picture, an OCR layer or no file stays NOT CHECKED as for
+any evidence quotation (in the filed petition counted, §2, the exhibits ARE the law documents quoted). (2) A letter
+whose only reference was «a great commercial success [F-001]» - no date, amount or number, so nothing was held to a
+slice (`facts.NOTHING`) - counted as examined, exit 0 instead of `nothing_filed`'s 4: `_filed`'s «facts» now counts
+only references held to something («facts_nothing» the others), never each such one NOT CHECKED (every qualitative
+sentence of a real petition would read 4).
+
 Not here: acknowledgments of a false alarm (BACKLOG K295 - no false block a user could not pass honestly was measured).
 The inputs a decision stood on - sources, exhibits, the evidence record, the settings, each draft's tier - are bound in
 `.krokai/last_check.json` since K388 (`checkrecord.inputs_of`): `close` asks for a new check when one changed.
@@ -97,13 +111,15 @@ EVIDENCE = "evidentiary - "
 STRUCTURAL = ("headnote", "separate")         # `verify.SPEAKER_KINDS` minus the recital (74 % false - K018e)
 
 # Why a row or a document fact needs a human, and why one is NOT CHECKED - the order a row takes its first reason in.
-FIX = ("law", "evidence", "evidence_flagged", "pincite", "zone", "fact", "eoir", "placeholder", "marker")
+FIX = ("law", "evidence", "evidence_flagged", "law_cited_to_exhibit", "pincite", "zone", "fact", "eoir", "placeholder",
+       "marker")
 NOT = ("no_source", "evidence_unanswered", "evidence_pictures", "evidence_unrecorded", "evidence_changed", "no_pin",
        "exhibit_no_file", "nothing_filed", "law_unrecorded")
 LABEL = {
     "law": "law quotations flagged",
     "evidence": "evidence quotations flagged (a law corpus was never going to hold them)",
     "evidence_flagged": "evidence quotations their own exhibit does not hold as quoted",
+    "law_cited_to_exhibit": "quotations a law file holds, cited to an exhibit whose text does not hold them as quoted",
     "pincite": "pincites naming a printed page the words are not on",
     "zone": "quotations whose words stand only in a headnote or a separate opinion",
     "fact": "sentences whose banked fact reads red",
@@ -121,7 +137,8 @@ LABEL = {
     "no_pin": "quotations under a bound citation with no pincite, their words not on its first page",
     "exhibit_no_file": "exhibit ids the filed documents cite with no file under «exhibits»",
     "nothing_filed": "filing with nothing krokai examined: no quotation of 45+ characters in a tier A document (its "
-                     "own bank, queue and register aside)",
+                     "own bank, queue and register aside) and no fact reference that held a date, amount or number to "
+                     "its slice",
     "unread": "documents in tiers A+B not read",                  # K400: do_lines and result.json «to_do» share it
     "passed_agent": "evidence quotations that passed only on a file an agent saved",
     "passed_unknown": "evidence quotations that passed only on a file of unknown origin",
@@ -131,7 +148,8 @@ LABEL = {
 }
 WHERE = {                                     # the REPORT.md section that lists each one
     "law": "the verdict sections below", "evidence": "«Asked of its exhibit»",
-    "evidence_flagged": "«Asked of its exhibit»", "pincite": "«Pincite and printed page disagree»",
+    "evidence_flagged": "«Asked of its exhibit»", "law_cited_to_exhibit": "«Asked of its exhibit»",
+    "pincite": "«Pincite and printed page disagree»",
     "zone": "the «Found in» line of each quotation", "fact": "the fact references",
     "eoir": "«Decisions cited (I&N Dec.)»", "placeholder": "«Unfilled placeholders»", "marker": "the markers section",
     "no_source": "the verdict sections below", "evidence_unanswered": "«Asked of its exhibit»",
@@ -155,6 +173,12 @@ DO = {
                 "`check --filing` asks each of its own exhibit (casefile.json «exhibits»)",
     "evidence_flagged": "compare the quotation with its exhibit's words (REPORT.md «Asked of its exhibit») and correct "
                         "the quotation - never the filed exhibit",
+    # K444: a law file holds the words - advice that never sends an agent to change a correct quotation of the law
+    "law_cited_to_exhibit": "the words stand in a law file, not in the text of the exhibit cited as their source "
+                            "(REPORT.md «Asked of its exhibit» names both): when the sentence states the rule, cite "
+                            "the law right after the words and the exhibit after the facts it shows; when it quotes "
+                            "the exhibit, read the exhibit - its text does not hold the words as quoted - and cite the "
+                            "document that holds them",
     "pincite": "correct the pincite to the printed page the words stand on - never delete it",
     "zone": "quote the opinion's own words, not the headnote's or a separate opinion's",
     "fact": "read the sentence against its banked fact and correct the sentence, or bank the fact again with "
@@ -184,7 +208,8 @@ DO = {
                        "evidence add <file> --exhibit <id> --apply`) or correct the reference - `krokai check-exhibits` "
                        "lists every reference",
     "nothing_filed": "keep the letter you file in tier A (the «case» folder) as .docx, .md or .txt - a filing that "
-                     "quotes nothing gets no verdict from krokai",
+                     "quotes nothing gets no verdict from krokai; a fact marker ([F-001]) holds the sentence's dates, "
+                     "amounts and numbers to its slice, so a sentence that states none was compared with nothing",
     "passed_agent": "a pass proves the words are in a file an agent (a model or an assistant) saved, not that this file "
                     "is the document filed as the exhibit - compare it with that document, or take the document itself "
                     "in (`krokai evidence add <file> --origin client|third-party --apply`) and check again",
@@ -247,6 +272,15 @@ def exhibit_answer(row, held=None):
 _WORST = ("text", "pictures", "changed", "unrecorded", "none", "clean")      # K328: a row reads its worst place's word
 _REASON = {"text": "evidence_flagged", "pictures": "evidence_pictures", "changed": "evidence_changed",
            "unrecorded": "evidence_unrecorded", "none": "evidence_unanswered"}
+# K444 (D2): a quotation the law corpus holds - its exhibit's «not in its text» is no misquotation of the exhibit
+_LAW_REASON = dict(_REASON, text="law_cited_to_exhibit")
+
+
+def _place_reasons(words, reasons, why_fix, why_not):
+    """K328 / K444: each word but «clean» adds its reason once - «text» to fix, the others not checked."""
+    for a in sorted(set(words), key=_WORST.index):
+        if a != "clean":
+            (why_fix if a == "text" else why_not).append(reasons[a])
 
 
 def place_words(row, held=None):
@@ -413,8 +447,20 @@ def decide(res, profile="compat"):
 
 def row_class(row):
     """K400: «evidence» when the decision treats the row as an evidence quotation - its `kind` begins `EVIDENCE` (the
-    two evidence kinds of `run.miss_kind`) - else «law». `decide` asks it too: one home for the class."""
-    return "evidence" if (row.get("kind") or "").startswith(EVIDENCE) else "law"
+    two evidence kinds of `run.miss_kind`) - else «law». `decide` asks it too: one home for the class.
+    🔴 K444 (D3): also a filed row the law corpus holds clean whose EVERY speaking place cites an exhibit as the words'
+    own source (`exhibit_quote.own_place`) - the filing rests on the exhibit, not on the law file that happens to hold
+    the words; unless `site_answers` leaves it no place (K341: each is a note quoting the filed draft) - then no claim
+    is left and it stays «law»."""
+    if (row.get("kind") or "").startswith(EVIDENCE):
+        return "evidence"
+    if row.get("verdict") in CLEAN and tier_of(row) in ("A", "B"):
+        from .exhibit_quote import own_place, site_answers
+        from .extract import speaking_places
+        ps = speaking_places(row.get("sites"))
+        if ps and all(own_place(s) for s in ps) and site_answers(row):
+            return "evidence"
+    return "law"
 
 
 def _judge(r, profile, held, not_own_words):
@@ -433,16 +479,21 @@ def _judge(r, profile, held, not_own_words):
         # K328: every filed place that names its exhibit must be held by it; the row counts under its worst place, the
         # other places' reasons follow in «also» (FIX before NOT, as every row's reasons)
         words = place_words(r, held) or ["none"]
-        for a in sorted(set(words), key=_WORST.index):
-            if a != "clean":
-                (why_fix if a == "text" else why_not).append(_REASON[a])        # K388: changed / unrecorded
+        _place_reasons(words, _REASON, why_fix, why_not)                   # K388: changed / unrecorded
         ok = all(a == "clean" for a in words)
     elif v in DANGEROUS:
         why_fix.append("law")
     elif v in UNCHECKABLE:
         why_not.append("no_source")
-    elif profile == "filing" and not ev and v in CLEAN and r.get("law_record") == "none":
-        why_not.append("law_unrecorded")              # K417: no download, no statement - not a check of the law
+    elif v in CLEAN:
+        # 🔴 K444 (D2-D4): law words a filed place attributes to its own exhibit are answered by that exhibit - an
+        # evidence row (every place so, `row_class`) by its exhibits alone, a law row by its law file AND each such
+        # place; it passes only when every one is held clean
+        if not ev and r.get("law_record") == "none":
+            why_not.append("law_unrecorded")          # K417: no download, no statement - not a check of the law
+        words = place_words(r, held)
+        _place_reasons(words, _LAW_REASON, why_fix, why_not)
+        ok = bool(words) and all(a == "clean" for a in words)
     pins = [p for p in r.get("pin") or () if (p.get("tier") or "")[:1] in ("A", "B")]
     if any(p.get("state") in pin_mod.LOUD for p in pins):
         why_fix.append("pincite")
@@ -607,9 +658,13 @@ def _filed(res):
             and os.path.normcase(e[1]) not in own}
     refs = res.get("facts")
     refs = refs.get("refs") if isinstance(refs, dict) else refs
+    from .facts import NOTHING
+    fr = [f for f in refs or () if isinstance(f, dict) and mine(f)]
     return {"quotations": sum(1 for r in res.get("rows") or () if any(mine(s) for s in r.get("sites") or ())),
-            # a sentence held to a banked fact ([F-001]) is examined too - a letter of such sentences is not «nothing»
-            "facts": sum(1 for f in refs or () if isinstance(f, dict) and mine(f)),
+            # a sentence held to a banked fact ([F-001]) is examined too - a letter of such sentences is not «nothing»;
+            # 🔴 K444 (D5): one whose sentence states no date, amount or number was held to nothing (`facts.NOTHING`)
+            "facts": sum(1 for f in fr if f.get("verdict") != NOTHING),
+            "facts_nothing": sum(1 for f in fr if f.get("verdict") == NOTHING),
             "documents": len(docs)}
 
 
@@ -802,8 +857,11 @@ def _named(f, ind, short=False):
             out.append(ind + "%s: %d - %s%s" % (LABEL[k], n, ", ".join(names[:5] if short else names), more))
     if (f.get("not") or {}).get("nothing_filed"):
         fd = f.get("filed") or {}
+        nf = int(fd.get("facts_nothing") or 0)                          # K444 (D5)
         out.append(ind + "tier A holds %s other than krokai's own bank, queue and register, and no quotation krokai "
-                   "examined" % _pl(int(fd.get("documents") or 0), "document"))
+                   "examined%s" % (_pl(int(fd.get("documents") or 0), "document"),
+                                  "; its %s state%s no date, amount or number - nothing was held to a slice"
+                                  % (_pl(nf, "fact reference"), "s" if nf == 1 else "") if nf else ""))
     return out
 
 

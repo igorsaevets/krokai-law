@@ -2107,7 +2107,7 @@ def write_report(res, cfg, out_dir, lang="en"):
             if r.get("kind"):
                 md += ["**Kind of miss:** %s" % r["kind"], ""]
             for x in r.get("exhibit") or ():                                         # K183
-                md += ["**Asked of its exhibit:** %s" % exq_mod.entry_text(x), ""]
+                md += ["**Asked of its exhibit:** %s" % exq_mod.entry_text(x, exq_mod.law_where(r)), ""]   # K444
             a = r.get("address")
             if a and a["status"] != "MATCHED":
                 md += ["**Address:** %s%s" % (a["status"],

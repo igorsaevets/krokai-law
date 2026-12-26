@@ -103,7 +103,8 @@ TOP = (
     ("packs_not_loaded", "array", True, "citation packs that could not be loaded"),
     ("markers", "object", True, "gap and conflict markers: {open, gone}"),
     ("placeholders", "object", True, "unfilled placeholders found in the drafts"),
-    ("exhibit_quotes", "object", True, ADV % "K183, evidence quotations asked of their exhibits"),
+    ("exhibit_quotes", "object", True, ADV % "K183, evidence quotations asked of their exhibits; K444: «law» - the "
+                                             "same counts for quotations a law file holds that are cited to an exhibit"),
     ("exhibit_figures", "object", True, ADV % "K180b, figures compared with exhibits"),
     ("exhibit_stages", "object", True, ADV % "K222b, the stage an exhibit is named at"),
     ("letters_shared", "object", True, ADV % "K268b, sentences letters share; K380c2: with a support-letters register, "
@@ -169,7 +170,8 @@ ROW = (
     ("sources_not_read", "integer", False, "how many cited sources this install could not read"),
     ("split", "object", False, "K097: a quotation read together with the pieces quoted beside it - " + OPEN),
     ("class", "string", True, "«evidence» - the decision treats the row as an evidence quotation (its kind begins "
-                              "«evidentiary - »); «law» - every other row"),
+                              "«evidentiary - », or K444: the law corpus holds it clean and every filed place cites an "
+                              "exhibit as its source - that exhibit answers for it); «law» - every other row"),
     ("law_record", "string", False, "K414: a law row found in a law file - that file's download record: «fetched» (the "
                                     "law register), «index» (only the library index's day), «stated» (K417: never "
                                     "downloaded by krokai, its origin stated by `intake --existing`), «none» (no "
@@ -249,7 +251,9 @@ PROFILE = (
     ("passed", "integer", True, "evidence quotations their own exhibit holds (filing)"),
     ("fix", "object", True, "reason -> count, «to fix»"),
     ("not", "object", True, "reason -> count, «not checked»"),
-    ("filed", "object", True, "what the filed documents hold: {quotations, facts, documents}"),
+    ("filed", "object", True, "what the filed documents hold: {quotations, facts, facts_nothing, documents} - «facts» "
+                              "the fact references held to their slice, «facts_nothing» (K444) those whose sentence "
+                              "states no date, amount or number (examined nothing)"),
     ("do", "object", True, "reason -> what to do, for every reason counted"),
     ("unread_files", "array", False, "the documents not read, by name (the first ones)"),
     ("exhibits_no_file", "array", False, "exhibit ids cited with no file (filing)"),

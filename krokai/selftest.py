@@ -27354,10 +27354,16 @@ def suite_k183_exhibit_quote(tmp):
        and e.get("verdict") == "NOT_FOUND", e)
     ok("k183: a law quotation (🔴, attached to its citation) is not asked of any exhibit (green)",
        row("law").get("verdict") == "NOT_FOUND" and "exhibit" not in row("law"), row("law"))
-    ok("k183: a quotation the law corpus holds, attached to Exhibit Q-14, is not asked of it - only NOT_FOUND rows (green)",
-       row("found").get("verdict") == "VERIFIED" and "exhibit" not in row("found"), row("found"))
-    ok("k183: only the attached exhibits' files are read - 7 of the folder's 10 (not Q-14, not Q-99)",
-       (res1.get("exhibit_quotes") or {}).get("files_read") == 7, res1.get("exhibit_quotes"))
+    # K444b re-aimed both: a quotation the law corpus holds, cited to an exhibit as its source, is asked of it too (the
+    # filing decision answers it by that exhibit, K444 D1) - counted apart («law»), its verdict untouched
+    ok("k183: a quotation the law corpus holds, attached to Exhibit Q-14, is asked of it too (K444) - counted under "
+       "«law», its verdict unchanged (green)",
+       row("found").get("verdict") == "VERIFIED" and [x.get("id") for x in row("found").get("exhibit") or ()] == ["Q-14"]
+       and ((res1.get("exhibit_quotes") or {}).get("law") or {}).get("rows") == 1, row("found").get("exhibit"))
+    ok("k183: only the attached exhibits' files are read - 8 of the folder's 10 (K444: Q-14's too; not Q-99), the 7 "
+       "NOT_FOUND rows counted as before",
+       (res1.get("exhibit_quotes") or {}).get("files_read") == 8 and (res1.get("exhibit_quotes") or {}).get("rows") == 7,
+       res1.get("exhibit_quotes"))
     ok("k183: the verdicts and the exit code are the same with the exhibit folder and without it (green)",
        rc1 == rc2 and sorted((x["quote"], x["verdict"]) for x in res1.get("rows") or [])
        == sorted((x["quote"], x["verdict"]) for x in res2.get("rows") or []) and bool(res1.get("rows")), (rc1, rc2))
@@ -49085,6 +49091,235 @@ def suite_k328_site_pooling(tmp):
     chk("controls: right in the letter beside a wrong note, right twice in one letter -> 0; wrong alone -> 1", controls)
 
 
+def suite_k444b_filed_never_compared(tmp):
+    """K444b (2026-12-26, the K439x6 audit's F-22 / F-17, reproduced on main 2b9726c - private record K444 §1): a filed
+    sentence attributing law words to Exhibit B-1 passed `check --filing` once a law file held them - B-1 was never
+    asked - and a letter whose only fact marker held nothing (no date, amount or number) counted as examined: exit 0,
+    not 4. Now a quotation the law corpus holds is asked of the exhibits its filed places cite as their own source
+    (`exhibit_quote.asked_ids`) and answered by them under filing (`decision.row_class`, `_judge`; «not in its text» ->
+    `law_cited_to_exhibit`); `_filed` counts only the fact references held to something. Synthetic text (E-1186)."""
+    import json
+    import subprocess as _sp
+
+    class _Lazy(object):                  # each pin red on its own where the name is absent (E-1153)
+        def __init__(self, mod):
+            self._m = mod
+
+        def __getattr__(self, k):
+            import importlib
+            return getattr(importlib.import_module("krokai." + self._m), k)
+    DM, EQ, CR = _Lazy("decision"), _Lazy("exhibit_quote"), _Lazy("checkrecord")
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k444b", "m")
+    law = "An alien of extraordinary ability in the arts must show distinction in the field of endeavor"
+
+    def chk(name, fn):
+        try:
+            res = fn()
+            cond, note = res if isinstance(res, tuple) else (res, "")
+        except Exception as e:                      # noqa: BLE001 - a pin reports, never crashes the suite
+            cond, note = False, "%s: %s" % (type(e).__name__, e)
+        ok("k444b: " + name, cond, note)
+
+    def site(tier, f, line, eid=None, legal=False, whose=""):       # the product's site shape (`extract._attachment`)
+        if legal:
+            att = {"unit": "line", "to": "legal", "exhibit": "", "cites": ["8 C.F.R. § 214.2(o)"], "near": []}
+        elif eid:
+            att = {"unit": "line", "to": "exhibit", "exhibit": eid, "cites": [], "near": [], "whose": whose}
+        else:
+            att = {"unit": "", "to": "", "exhibit": "", "cites": [], "near": []}
+        return {"tier": tier, "file": f, "line": line, "attached": att}
+
+    def ans(eid, verdict="NOT_FOUND", f="exhibits/B-1.md", state="compared", **kw):    # `exhibit_quote._ask`'s shape
+        x = {"id": eid, "state": state, "verdict": verdict if state == "compared" else "", "file": f, "files": 1,
+             "detail": "", "ocr": False, "pictures": False, "images": 0}
+        if state == "compared" and verdict == "VERIFIED":
+            x["held_by"] = [f]
+        x.update(kw)
+        return x
+
+    def row(sites, xs=None, verdict="VERIFIED", **kw):
+        r = {"verdict": verdict, "kind": "", "detail": "", "quote": law, "sites": sites, "cites": [],
+             "where": "law/8CFR-214.md"}
+        if xs is not None:
+            r["exhibit"] = xs
+        r.update(kw)
+        return r
+
+    def judge(r, p="filing", held=lambda f: "ok"):
+        from .verify import not_own_words
+        return DM._judge(r, p, held if p == "filing" else None, not_own_words)
+
+    def asked():
+        rows = [row([site("A", "case/l.md", 3, "B-1")]), row([site("A", "case/l.md", 3, "B-1", whose="another source")]),
+                row([site("A", "case/l.md", 3, legal=True)]), row([site("A", "case/l.md", 3, "B-1")], verdict="ALTERED"),
+                row([site("C", "research/n.md", 3, "B-1")]),
+                row([site("A", "case/l.md", 3, "B-1", whose="another row")], verdict="NOT_FOUND")]
+        got = [EQ.asked_ids(r) for r in rows]
+        return got == [["B-1"], [], [], [], [], ["B-1"]], got
+    chk("which rows `compare` asks (D1): a clean filed row - of its own exhibit links; never a link marked «another "
+        "...», a legal citation, a law-DANGEROUS row or a research note's (tier C); a NOT_FOUND row - every attached id, "
+        "as before (K341)", asked)
+
+    def classes():
+        rows = [row([site("A", "case/l.md", 3, "B-1")], [ans("B-1")]),
+                row([site("A", "case/l.md", 3, legal=True), site("A", "case/l.md", 9, "B-1")], [ans("B-1")]),
+                row([site("A", "case/l.md", 3, legal=True)]),
+                row([site("B", "guides/g.md", 3, "B-1")], [ans("B-1", not_own="the filed draft")])]
+        got = [DM.row_class(r) for r in rows]
+        return got == ["evidence", "law", "law", "law"], got
+    chk("the class (D3): every filed place citing its own exhibit -> «evidence»; a legal place beside it, no exhibit "
+        "place, or only a note quoting the filed draft (K341) -> «law»", classes)
+
+    def graded():
+        def one(x, held=lambda f: "ok"):
+            return judge(row([site("A", "case/l.md", 3, "B-1")], [x]), held=held)
+        got = [one(ans("B-1")), one(ans("B-1", "ALTERED")), one(ans("B-1", "VERIFIED")), one(ans("B-1", pictures=True)),
+               one(ans("B-1", ocr=True)), one(ans("B-1", state="no file", f="")),
+               one(ans("B-1", "VERIFIED"), held=lambda f: "unrecorded"), one(ans("B-1", "VERIFIED"), held=lambda f: "changed"),
+               one(ans("B-1", state="no text", kind="image file", images=1))]
+        want = [(["law_cited_to_exhibit"], [], False), (["law_cited_to_exhibit"], [], False), ([], [], True),
+                ([], ["evidence_pictures"], False), ([], ["evidence_pictures"], False),
+                ([], ["evidence_unanswered"], False), ([], ["evidence_unrecorded"], False),
+                ([], ["evidence_changed"], False), ([], ["evidence_pictures"], False)]
+        return got == want, got
+    chk("how its exhibit grades it under filing (D2): not in its text or differing -> «law_cited_to_exhibit» (to fix); "
+        "held clean -> passes; a picture, an OCR layer, an image file, no file, no record line, other bytes -> NOT "
+        "CHECKED as any evidence quotation", graded)
+
+    def mixed():
+        s = [site("A", "case/l.md", 3, legal=True), site("A", "case/l.md", 9, "B-1")]
+        got = [judge(row(s, [ans("B-1")], law_record="fetched")), judge(row(s, [ans("B-1", "VERIFIED")], law_record="fetched")),
+               judge(row(s, [ans("B-1", "VERIFIED")], law_record="none")),
+               judge(row([site("A", "case/l.md", 3, legal=True)], law_record="fetched"))]
+        want = [(["law_cited_to_exhibit"], [], False), ([], [], True), ([], ["law_unrecorded"], True), ([], [], False)]
+        return got == want, got
+    chk("a law row with an exhibit place too (D4): the exhibit place adds its reason, the law's stand (K417's "
+        "«law_unrecorded»), it passes only when the exhibit holds the words; a law row with no exhibit place unchanged",
+        mixed)
+
+    def compat():
+        rows = [row([site("A", "case/l.md", 3, "B-1")], [ans("B-1")]), row([site("A", "case/l.md", 3, "B-1")], [ans("B-1", pictures=True)]),
+                row([site("A", "case/l.md", 3, legal=True), site("A", "case/l.md", 9, "B-1")], [ans("B-1")])]
+        got = [judge(r, "compat") for r in rows]
+        return got == [([], [], False)] * 3, got
+    chk("compat decides nothing for a clean row whatever its exhibit answered (D6)", compat)
+
+    def res_f(*verdicts):
+        return {"rows": [], "unread": [], "decisions": {"cites": []}, "placeholders": {"found": []},
+                "markers": {"open": [], "gone": []}, "per_file": [["A", "case/l.md", 0]],
+                "facts": {"refs": [{"verdict": v, "tier": "A", "file": "case/l.md"} for v in verdicts]}}
+
+    def facts_held():
+        cases = [res_f("NOTHING_TO_HOLD"), res_f("NOTHING_TO_HOLD", "SUPPORTED"), res_f("NOT_IN_SLICE"), res_f()]
+        got = [(DM.decide(r, "filing")["code"], DM.decide(r, "filing")["not"], DM.decide(r, "filing")["filed"].get("facts"),
+                DM.decide(r, "filing")["filed"].get("facts_nothing"), DM.decide(r, "compat")["code"]) for r in cases]
+        want = [(4, {"nothing_filed": 1}, 0, 1, 0), (0, {}, 1, 1, 0), (1, {}, 1, 0, 1), (4, {"nothing_filed": 1}, 0, 0, 0)]
+        return got == want, got
+    chk("what counts as examined (D5): a letter whose only fact reference held nothing -> «nothing filed» (4); beside "
+        "a held one, or a red one -> examined; compat's codes unchanged", facts_held)
+
+    def words():
+        keys = [k for k in DM.FIX + DM.NOT if not (DM.LABEL.get(k) and DM.WHERE.get(k) and DM.DO.get(k))]
+        do = DM.DO.get("law_cited_to_exhibit") or ""
+        bad = [w for w in ("correct the quotation", "change the words", "change the quotation") if w in do]
+        named = DM._named(DM.decide(res_f("NOTHING_TO_HOLD"), "filing"), "", short=True)
+        line = any("1 fact reference states no date, amount or number" in x for x in named)
+        return (not keys and "law_cited_to_exhibit" in DM.FIX and do and not bad and line
+                and "date, amount or number" in DM.LABEL["nothing_filed"], (keys, bad, named))
+    chk("the words: every reason has a LABEL, a WHERE and a DO; «law_cited_to_exhibit»'s DO never asks to correct or "
+        "change the words; «nothing filed» names the fact references that held nothing", words)
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "wb" if isinstance(text, bytes) else "w", **({} if isinstance(text, bytes) else
+                                                                     {"encoding": "utf-8", "newline": "\n"})) as fh:
+            fh.write(text)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}, {"tier": "B", "label": "guides", "path": "guides"},
+                   {"tier": "C", "label": "research", "path": "research"}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "FACT-BANK.md"}))
+    touch(os.path.join("law", "8CFR-214.md"), "# 8 CFR 214.2 (fixture)\n\n(o) %s.\n" % law)
+    touch(os.path.join("exhibits", "B-1 Statement.md"), "Statement (synthetic). The film opened in many cities. End.\n")
+    touch(os.path.join("exhibits", "C-1 Rule copy.md"), "Copy of the rule (synthetic). %s. End.\n" % law)
+    touch(os.path.join("exhibits", "P-1 Scan.png"), b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4)
+    touch(os.path.join("exhibits", "D-1 Copy.md"), "Another copy (synthetic). %s. End.\n" % law)   # no record line
+    touch(os.path.join("exhibits", "A-1 Report.md"), "Box office report (synthetic). The film grossed $312 million "
+          "worldwide in 2024. End.\n")
+    adds = [kro("evidence", "add", os.path.join(root, "exhibits", f), "--origin", "third-party", "--exhibit", e,
+                "--received", "2026-12-01", "--apply")[0]
+            for f, e in (("B-1 Statement.md", "B-1"), ("C-1 Rule copy.md", "C-1"), ("P-1 Scan.png", "P-1"),
+                         ("A-1 Report.md", "A-1"))]
+    banked = kro("facts", "add", "--exhibit", "A-1", "--from", "The film grossed $312", "--to", "in 2024.", "--apply")[0]
+
+    def check(text):
+        if os.path.isdir(os.path.join(root, "case")):
+            shutil.rmtree(os.path.join(root, "case"))
+        touch(os.path.join("case", "letter.md"), "# Letter\n\n%s\n" % text)
+        rc, out = kro("check", "--filing")
+        lc = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+        res = json.load(io.open(os.path.join(root, lc["result"]), encoding="utf-8"))
+        rep = io.open(os.path.join(root, lc["result"].replace("result.json", "REPORT.md")), encoding="utf-8").read()
+        return rc, res, rep, out
+
+    def dec(res, p="filing"):
+        d = (res.get("decision") or {}).get(p) or {}
+        return d.get("code"), d.get("fix"), d.get("not"), d.get("passed")
+
+    def say(eid):
+        return 'The rule requires "%s" (Exhibit %s).' % (law, eid)
+
+    def cli_law():
+        b, c = check(say("B-1")), check(say("C-1"))
+        rb = (b[1].get("rows") or [{}])[0]
+        rc_ = (c[1].get("rows") or [{}])[0]
+        named = "they stand in the law file `law/8CFR-214.md`" in b[2] and "### Law words cited to an exhibit" in b[2]
+        console = "LAW WORDS CITED TO AN EXHIBIT" in b[3] and "a law file holds" in b[3]
+        got = (adds, b[0], dec(b[1]), dec(b[1], "compat"), rb.get("class"), c[0], dec(c[1]),
+               ((rc_.get("decides") or {}).get("filing") or {}).get("rests_on"), named, console)
+        return (adds == [0, 0, 0, 0] and b[0] == 1 and dec(b[1]) == (1, {"law_cited_to_exhibit": 1}, {}, 0)
+                and dec(b[1], "compat")[:3] == (0, {}, {}) and rb.get("class") == "evidence" and c[0] == 0
+                and dec(c[1]) == (0, {}, {}, 1) and got[7] == "third-party" and named and console, got)
+    chk("through `check --filing`: law words cited to Exhibit B-1, whose text lacks them -> 1 («law_cited_to_exhibit»; "
+        "REPORT.md names the law file beside B-1's answer); cited to C-1, which holds them -> 0, one pass resting on a "
+        "third-party original; compat's code 0 for both", cli_law)
+
+    def cli_not_checked():
+        p, z, u = check(say("P-1")), check(say("Z-9")), check(say("D-1"))
+        got = [(x[0], dec(x[1])) for x in (p, z, u)]
+        return (p[0] == 4 and dec(p[1])[2] == {"evidence_pictures": 1}
+                and z[0] == 4 and dec(z[1])[2] == {"evidence_unanswered": 1, "exhibit_no_file": 1}
+                and u[0] == 4 and dec(u[1])[2] == {"evidence_unrecorded": 1}
+                and all(dec(x[1], "compat")[0] == 0 for x in (p, z, u)), got)
+    chk("a picture exhibit, an id with no file, a file the evidence record has no line for -> NOT CHECKED (4), never "
+        "a pass on the law file; compat's code 0", cli_not_checked)
+
+    def cli_facts():
+        n = check("The film was a great commercial success [F-001].")
+        s = check("The film was a great commercial success [F-001]. The film grossed $312 million worldwide in 2024 "
+                  "[F-001].")
+        fd = ((n[1].get("decision") or {}).get("compat") or {}).get("filed") or {}
+        last = CR.last_line(True, True, {"profile": "compat", "quotations": fd.get("quotations"),
+                                          "facts": fd.get("facts"), "documents": fd.get("documents")})
+        got = (banked, n[0], dec(n[1]), fd, s[0], dec(s[1]), last[:60])
+        return (banked == 0 and n[0] == 4 and dec(n[1])[2] == {"nothing_filed": 1} and fd.get("facts") == 0
+                and fd.get("facts_nothing") == 1 and s[0] == 0 and "ALL CLEAR" not in last
+                and "banked fact" not in last and "no quotation of a filed document was checked" in last, got)
+    chk("a letter whose only fact reference states no date, amount or number -> «nothing filed» (4), and `close`'s "
+        "last line no longer reads ALL CLEAR on «1 banked fact(s)»; a reference held to its slice beside it -> 0",
+        cli_facts)
+
+
 def suite_k439x3_commercial_success_protocol(tmp):
     """K439x3 (2026-12-25, decisions K439w D17): EB-1A criterion (x)'s own research protocol. Measured at ab34f8d:
     `agents --petition eb1a --criterion commercial-success` printed the slots, then the generic protocol only - no
@@ -49525,6 +49760,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439x3_commercial_success_protocol(tmp)
         suite_k443_fact_figures(tmp)
         suite_k328_site_pooling(tmp)
+        suite_k444b_filed_never_compared(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

@@ -242,6 +242,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **Law words cited to an exhibit are asked of that exhibit, and a fact marker that compared nothing is not
+  examined.** Measured on fresh matters: a filed sentence quoting a rule's words «(Exhibit B-1)» passed `check
+  --filing` (exit 0) the moment a law file held them - B-1, whose text lacks them, was never opened; a letter whose
+  only reference was «a great commercial success [F-001]» (no date, amount or number to hold) counted as examined,
+  exit 0 instead of «nothing filed» (4). Now a quotation the law corpus holds is asked of each exhibit its filed
+  places cite as the words' source: held clean - it passes; not in the exhibit's text - a new reason to fix, «law
+  words cited to an exhibit», whose advice is to cite the law right after the words or the exhibit that holds them
+  (never to change a correct quotation of the law); a picture, an OCR layer, no file or no record line - not
+  checked, as for any evidence quotation. REPORT.md names the law file beside the exhibit's answer; result.json's
+  «exhibit_quotes» counts them under «law», and «filed» gains «facts_nothing». The default profile's codes are
+  unchanged. What you do: read each such line - cite the law, or the exhibit that truly holds the words.
 - **A research note no longer decides a filed exhibit quotation; each filed place answers for itself.** Measured on
   fresh matters: a letter citing Exhibit B-1 for words only A-1 holds went from `check --filing` exit 1 to 0 once a
   research/ note quoted the same words under A-1; a guide, a second filed letter or a later use in the same letter

@@ -57,10 +57,16 @@ check --filing             the FILING decision as the exit code (or «decision_p
                            opinion's words, EOIR «differs», a placeholder `close`
                            refuses or an open marker -> 1; no exhibit answered, or only
                            picture pages / an OCR layer did, or a deleted pin -> 4, NOT
-                           CHECKED - a removed exhibit never passes. Nothing checked is
-                           never a pass either: no quotation in tier A (the letter kept
-                           in research/) or an exhibit cited with no file -> 4; a filed
-                           .pdf with no .docx / .md / .txt of its name beside it -> 3.
+                           CHECKED - a removed exhibit never passes. Law words a filed
+                           place cites to an exhibit are asked of that exhibit too: not
+                           in its text -> 1 (cite the law right after them, or the
+                           exhibit that holds them - never edit the law's words), a
+                           picture or no file -> 4. Nothing checked is never a pass
+                           either: no quotation in tier A (the letter kept in
+                           research/), fact markers only on sentences that state no
+                           date, amount or number, or an exhibit cited with no file ->
+                           4; a filed .pdf with no .docx / .md / .txt of its name
+                           beside it -> 3.
                            Each pass is counted by the file that holds it (a client
                            original, a translation, a file an agent saved ...); a pass
                            only on an agent's or an unknown file is named with what to
