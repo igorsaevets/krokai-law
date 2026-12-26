@@ -942,8 +942,10 @@ def _upload_rows(exhibit_dirs, on_disk, derived, drop=(), others=()):
     return rows, skipped, plain
 
 
-def upload_findings(exhibit_dirs, series=None, recorded=None, derived=None):
-    """K394e: `_upload_rows` over exhibit folders alone, no petition read - `close` / `next` step [18] (`matter.py`)."""
+def exhibits_on_disk(exhibit_dirs, series=None, recorded=None):
+    """({exhibit id: [paths]}, [problems]) of exhibit folders alone, no petition read - the evidence record's ids beside
+    the file names (K403). One home for step [18] (`upload_findings`) and K439z4's list of the exhibits no section
+    declares (`criteria._undeclared_lines`)."""
     on_disk, problems = {}, []
     for d in exhibit_dirs:
         if not os.path.isdir(d):
@@ -953,6 +955,12 @@ def upload_findings(exhibit_dirs, series=None, recorded=None, derived=None):
         for eid, paths in files.items():
             on_disk.setdefault(eid, []).extend(paths)
         problems.extend(probs)
+    return on_disk, problems
+
+
+def upload_findings(exhibit_dirs, series=None, recorded=None, derived=None):
+    """K394e: `_upload_rows` over exhibit folders alone, no petition read - `close` / `next` step [18] (`matter.py`)."""
+    on_disk, problems = exhibits_on_disk(exhibit_dirs, series, recorded)
     comp = _companions(on_disk, problems, derived)
     return _upload_rows(exhibit_dirs, on_disk, derived, comp["drop"], problems)
 

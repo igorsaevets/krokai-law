@@ -1236,6 +1236,15 @@ def _one(cfg, sp, row, packs, printer):
         notes, why = _letter_notes(cfg, [rep])                     # K380e3: the letters register beside each letter
         for line in slots.section_lines(rep, notes, _letter_tail(notes, why)):
             printer(line)
+    elif g == "final_merits":
+        # K439z4 (K439z D1-D3): step two has no slots by design - its view lists the argued criteria's years and the
+        # evidence no section declares (the record it weighs), never «no slots yet»
+        argued = sp.argued()
+        order = [c for c, *_r in ids(sp.cat) if c in argued and c not in STRUCTURAL[:1] + ("final-merits",)]
+        for line in _year_lines(sp.cat, order, fbank, _filed_day(cfg)):
+            printer(line)
+        for line in _undeclared_lines(cfg, sp, fbank):
+            printer(line)
     else:
         if not crit.get("compares"):                       # K377 (MM-U2): an empty view is not a clean one
             printer("   evidence slots: krokai's data has no slots for it yet - nothing here was checked")
@@ -1269,6 +1278,145 @@ def _one(cfg, sp, row, packs, printer):
         if not where:
             return [("🟡", "%s: no bank entry for its rule - bank its words (above) before a section argues it" % i)]
     return []
+
+
+def _runs(years):
+    """«2015, 2017-2019» - sorted whole years, a run of three or more joined by a dash."""
+    out, ys = [], sorted(set(years))
+    i = 0
+    while i < len(ys):
+        j = i
+        while j + 1 < len(ys) and ys[j + 1] == ys[j] + 1:
+            j += 1
+        out.append("%d" % ys[i] if j == i else ("%d, %d" % (ys[i], ys[j]) if j == i + 1 else "%d-%d" % (ys[i], ys[j])))
+        i = j + 1
+    return ", ".join(out)
+
+
+def _gap_words(spans):
+    """The listing's tail for [(first day, last day)]: the years between the first and the last year that no span
+    holds, or that each year between holds one - "" for a single year."""
+    lo, hi = min(s[0].year for s in spans), max(s[1].year for s in spans)
+    if lo == hi:
+        return ""
+    held = {y for s in spans for y in range(s[0].year, s[1].year + 1)}
+    gaps = [y for y in range(lo, hi + 1) if y not in held]
+    if gaps:
+        return " - no dated item in %s" % _runs(gaps)
+    return " - each year from %d to %d holds a dated item" % (lo, hi)
+
+
+def _year_lines(cat, order, bank, filed):
+    """K439z4 (K439z D2): `petition status final-merits` - per argued criterion (reading order) the years its anchor
+    facts hold (`slots.anchor_years`), the years between its first and last that hold no dated item, the undated ones
+    and a value the calendar does not read; with two criteria or more, all of them together; the received day
+    (casefile.json «filed», `_filed_day`). A listing only: no window, no count of a cluster, no word on what a gap
+    means - the guide gives «no definitive time frame on what constitutes sustained» (6 USCIS-PM F.2(A)(1), read live
+    2026-12-26). The evidence record's `--received` day is the day a FILE came in, never a document's date: not read."""
+    from . import slots
+    out = ["   step two - the years each argued criterion's anchor facts hold (what it counts, dated as banked: its "
+           "date, period or since / until; companions' dates are not read here):"]
+    day = slots.span(filed.get("date")) if filed else None
+    if filed and day:
+        out.append("   received: %s, %s (casefile.json «filed»)" % (filed["date"], slots.received_words(filed)))
+    else:
+        out.append("   received: no received day recorded for the draft that holds the petition (casefile.json "
+                   "«drafts»: its «filed» of kind «received»)")
+    if not order:
+        out.append("   - no section argues a criterion yet")
+        return out
+    every = []
+    for c in order:
+        if not slots.slots_of(cat, c):
+            out.append("   - %s: krokai's data has no slots for it - its dates are not read" % c)
+            continue
+        items = slots.anchor_years(cat, c, bank)
+        if not items:
+            out.append("   - %s: no anchor fact banked" % c)
+            continue
+        dated = sorted((x for x in items if x["span"]), key=lambda x: (x["span"][0], x["id"]))
+        bits = []
+        for x in dated:
+            y0, y1 = x["span"][0].year, x["span"][1].year
+            yrs = ("%d" % y0 if y0 == y1 else "%d-%d" % (y0, y1))
+            if x["shown"].startswith("since ") and y0 == y1:
+                yrs = "since %d" % y0
+            elif x["shown"].startswith("until ") and y0 == y1:
+                yrs = "until %d" % y0
+            note = ""
+            if x["shown"].startswith("since "):
+                note = " (no until banked)"
+            elif x["shown"].startswith("until "):
+                note = " (no since banked)"
+            if day and x["span"][0] > day[1]:
+                note += " (after the received day)"
+            bits.append("%s %s%s" % (yrs, x["id"], note))
+        tail = _gap_words([x["span"] for x in dated]) if dated else ""
+        rest = ["undated: %s" % ", ".join("%s (%s)" % (x["id"], x["exhibit"]) for x in items if not x["shown"])]
+        rest += ["«%s» %s (%s) - not a date krokai reads" % (x["shown"], x["id"], x["exhibit"]) for x in items
+                 if x["shown"] and not x["span"]]
+        rest = [r for r in rest if r != "undated: "]
+        out.append("   - %s: %s%s%s" % (c, " · ".join(bits) or "no dated item", tail,
+                                          "".join(" · " + r for r in rest)))
+        if dated:
+            every.append([x["span"] for x in dated])
+    if len(every) > 1:
+        spans = [s for group in every for s in group]
+        lo, hi = min(s[0].year for s in spans), max(s[1].year for s in spans)
+        out.append("   - all of them together: %s%s" % ("%d" % lo if lo == hi else "%d-%d" % (lo, hi), _gap_words(spans)))
+    return out
+
+
+def _undeclared_lines(cfg, sp, bank):
+    """K439z4 (K439z D3): the exhibits on disk and the banked facts no section's block declares - presence only. Step
+    two weighs evidence that fits no criterion too (6 USCIS-PM F.2(B)(2), read live 2026-12-26), and a matter could
+    hold such evidence with nothing saying so. The join is `_Space.declared`'s (the exhibit index's, K394e3 D10); the
+    exhibit ids on disk are step [18]'s (`exhibit_check.exhibits_on_disk`), a part covered by its whole as in
+    `petition index`'s leads. A fact counts as declared when its own id or its exhibit is; an id a section's TEXT cites
+    while its block leaves it out is named beside it."""
+    from .evidence import recorded_ids
+    from .exhibit_check import _covered, exhibits_on_disk, id_key, text_ids
+    from .exhibit_ids import FACT_MARKER_RE
+    from .facts import exhibit_id
+    bank = bank or {}
+    dec = sp.declared(bank)
+    dx = {x for pairs in dec.values() for _f, x in pairs if x}
+    df = {f for pairs in dec.values() for f, _x in pairs if f}
+    texts = [(s["file"], (s.get("text") or b"").decode("utf-8", "replace")) for s in sp.secs if s.get("data")]
+    cited, fcited = {}, {}
+    for name, t in texts:
+        for c, _m in text_ids(t):
+            cited.setdefault(c, []).append(name)
+        for m in FACT_MARKER_RE.finditer(t):                # «[F-001]», «[F-001, F-002]» - never an F-1 visa
+            for n in re.findall(r"F-(\d{1,4})", m.group(1)):
+                fcited.setdefault("F-%03d" % int(n), []).append(name)
+    try:
+        disk, _p = exhibits_on_disk([cfg.abs(d) for d in cfg["exhibits"] or () if d], recorded=recorded_ids(cfg))
+    except (KeyError, OSError, TypeError, ValueError):
+        disk = {}
+    out = ["   evidence no section's block declares - what step two may also weigh (6 USCIS-PM F.2(B)(2)); whether any "
+           "of it belongs in the letter is the attorney's reading:"]
+
+    def where(names):
+        names = sorted(set(names))
+        return " (%s cites it in its text)" % ", ".join("`%s`" % n for n in names) if names else ""
+    lone = [x for x in sorted(disk, key=id_key) if not _covered(x, dx)]
+    if not disk:
+        out.append("   - exhibits on disk: no file under casefile.json «exhibits» carries an exhibit id")
+    else:
+        out.append("   - exhibits on disk: %s" % (", ".join("%s%s" % (x, where(cited.get(x, ()))) for x in lone)
+                                                   or "none beyond the blocks"))
+    facts = []
+    for f in sorted(bank):
+        x = exhibit_id(bank[f].get("exhibit") or "") or ""
+        if f in df or (x and _covered(x, dx)):
+            continue
+        what = (bank[f].get("slot") or bank[f].get("criterion") or "no criterion").strip()
+        key = "F-%03d" % int(f[2:]) if re.match(r"F-\d{1,4}$", f) else f
+        facts.append("%s (%s, %s)%s" % (f, x or "no exhibit", what, where(fcited.get(key, ()))))
+    out.append("   - banked facts, neither their id nor their exhibit declared: %s" % (
+        ", ".join(facts) if facts else ("none beyond the blocks" if bank else "the fact bank holds none")))
+    return out
 
 
 def _how_to_bank(cfg, sp, addrs, packs, printer):

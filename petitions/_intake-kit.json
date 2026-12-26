@@ -1,7 +1,7 @@
 {
  "_what": "krokai's client intake kit (K390): the base questions of the client questionnaire, as data - krokai's own questions, never a form's or the law's words. A category's criterion questions come from its evidence slots (petitions/<category>.json), so a new slot adds a question with no code change. `krokai questionnaire make` writes the file; `krokai questionnaire check` reads it against this data.",
  "schema": 1,
- "revision": 21,
+ "revision": 22,
  "_since": "K380f: «since» on an OPTIONAL question or group - the kit revision that added it. A questionnaire made before that revision lacks the block because krokai asked it later, not because a person deleted it: `krokai questionnaire` names it (🟡, `make --update` adds it) and never counts it as a block the file lacks. A required question takes no «since»: its answer is missing from an older file whatever the reason. K396d: «since» also on an optional FIELD of a block (a question added to every entry: an entry written before lacks it - 🟡, `make --update` adds it under that entry's number) and on a DOCUMENT (a request list made before lacks its line - 🟡, `requests make --update` adds it).",
  "_documents": "K390b2: the documents are also the lines of the document request list (`krokai requests make` writes client/REQUESTS.md). Per document: «form» - how the team wants it (the team's standard, never a rule of USCIS), «for» - the categories it is asked in (none: every category), «when» - words printed beside it, never evaluated, «lead» - gathered early, listed first, «from» - client or team (who supplies it), «rule» - the address it rests on, written only where that source was re-read (2026-12-16). K377 part 2: «criterion»: true - a document of a criterion's evidence slots: never a request line of its own; it is named on the criterion line of each slot whose «proof» lists it (the category's data, petitions/<category>.json), and beside that slot's question as «shown by». K411b: «ends» - the questionnaire answer that gives the document's own last day («passport-N-expires»: every entry of the group), read when the team sets a day in casefile.json «request_checks»; the client_text block at the end - each document's label and form in the language the client reads (casefile.json «client_language»), with its note.",
  "request_form": "a scan, or a clear photo, of the whole document: every page, both sides where anything stands on the back, each page readable",
@@ -377,6 +377,10 @@
    "id": "work",
    "title": "Work",
    "items": [
+    {"id": "field-of-endeavor", "type": "text", "verbatim": true, "since": 22,
+     "ask": "Your field: the area of work in which others know you and your achievements, in your own words (for example: computational biology; documentary film editing; structural engineering)."},
+    {"id": "occupation", "type": "text", "verbatim": true, "since": 22,
+     "ask": "Your occupation: the work you do now, in your own words (for example: research scientist; film editor; bridge engineer)."},
     {"group": "work", "entry": "Job", "required": true, "ask": "Every job, the newest first.",
      "fields": [
       {"id": "employer", "card": "work-employer", "type": "text", "verbatim": true, "required": true, "proof": ["employer-letter"], "ask": "The employer, as it names itself in its documents."},

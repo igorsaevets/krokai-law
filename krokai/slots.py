@@ -1897,6 +1897,13 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     return rep
 
 
+def received_words(filed):
+    """«the day «<draft>» was received» (or «the first of N days ...») for `criteria._filed_day`'s dict - the words
+    every received-day line prints (`_after_filing`, K439z4's year listing)."""
+    return ("the day «%s» was received" if (filed.get("days") or 1) == 1 else
+            "the first of %d days «%%s» was received" % filed["days"]) % filed.get("label")
+
+
 def _after_filing(d, anc, filed, named, slot=None):
     """K439c4 (K439b D5 e): an anchor dated after the petition's received day, or a date the day falls within - one
     🟡 line, never the exit code; nothing with no received day recorded, no date banked, or a date wholly before.
@@ -1918,8 +1925,7 @@ def _after_filing(d, anc, filed, named, slot=None):
     day = _one(filed.get("date"))
     if not sp or not day or sp[1] < day[0]:
         return
-    the = ("the day «%s» was received" if (filed.get("days") or 1) == 1 else
-           "the first of %d days «%%s» was received" % filed["days"]) % filed.get("label")
+    the = received_words(filed)
     one_value = _one(v) is not None
     if slot is not None:
         of = ("a record about %s, the %s it is banked for" % (", ".join(d.get("for") or ()), anc["id"])
@@ -2495,6 +2501,47 @@ def _dated(anc, values):
         if a.get("type") in ("date", "period") and values.get(a.get("id")):
             return values[a["id"]]
     return "undated"
+
+
+def anchor_years(cat, crit_id, bank):
+    """K439z4 (K439z D2): [{"id", "exhibit", "shown", "span"}] of the facts banked in a criterion's ANCHOR slot - what
+    it counts (an award, an article, a role) - each dated by its since / until where the anchor declares both, else by
+    its first date or period attribute (`_dated`'s choice), read through `span`. «shown» is the value as banked
+    («since 2015», «2019-2021»; "" when none); «span» (first day, last day), None for no date banked or a value the
+    calendar does not read - never guessed. Companions' dates are not read here: they date a document about the anchor
+    (a later article, a letter, a figure), not the anchor. [] when the criterion has no slots.
+    Why: step two weighs acclaim kept up over time (6 USCIS-PM F.2(A)(1), read live 2026-12-26: «no definitive time
+    frame»), and nothing set an argued criterion's years side by side - evidence clustered before the filing read as
+    evidence that ran to it. `criteria._year_lines` lists them, never a window or a word on a gap."""
+    sl = slots_of(cat, crit_id)
+    anc = anchor_of(sl) if sl else None
+    if anc is None:
+        return []
+    attrs = attrs_of(anc, anc)
+    ids = {a["id"] for a in attrs}
+    first = next((a["id"] for a in attrs if a.get("type") in ("date", "period")), None)
+    out = []
+    for fid in sorted(bank or {}):
+        e = bank[fid]
+        if anc["id"] not in [s for c, s in placements(e, cat) if c == crit_id]:
+            continue
+        d = _fact(fid, e, attrs)
+        v = d["values"]
+        if {"since", "until"} <= ids and (v.get("since") or v.get("until")):
+            a, b = v.get("since") or "", v.get("until") or ""
+            sa, sb = span(a) if a else None, span(b) if b else None
+            if a and b:
+                sp = (sa[0], sb[1]) if sa and sb and sa[0] <= sb[1] else None
+                shown = "%s..%s" % (a, b)
+            elif a:
+                sp, shown = sa, "since %s" % a
+            else:
+                sp, shown = sb, "until %s" % b
+        else:
+            val = v.get(first) if first else ""
+            sp, shown = (span(val) if val else None), val or ""
+        out.append({"id": fid, "exhibit": d["exhibit"], "shown": shown, "span": sp})
+    return out
 
 
 def not_asked(slot, d):

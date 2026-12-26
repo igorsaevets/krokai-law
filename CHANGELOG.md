@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **Step two lists the years and the evidence no section declares; the field of endeavor is asked and stated.** The
+  final merits weigh acclaim kept up over time with no fixed time frame, yet nothing set an argued criterion's years
+  side by side. `petition status final-merits` now lists, per criterion argued, the years its anchor facts hold (a
+  date, a period or since..until, as banked), the years between its first and last with no dated item, the undated
+  ones, all criteria together and the received day (casefile.json «filed») - never a window or a word on what a gap
+  means; then the exhibits on disk and the banked facts no section's block declares, an exhibit a section's text cites
+  named so. The questionnaire asks the field of endeavor and the occupation in the client's own words (kit revision 22;
+  an older file reads them as asked later); casefile.json «field» holds the team's statement and `agents --petition`,
+  run inside the matter, prints it in the «Field drift» line. (K439z4)
 - **Comparable evidence (EB-1A, O-1A): slots, its own research protocol, and O-1A's totality step.** Evidence offered
   where a criterion does not readily apply to the occupation printed only its address. It is now banked in
   `--slot comparable/substitute` with `--set "for-criterion=<id>"` - one of the category's criterion ids, never the

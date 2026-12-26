@@ -208,8 +208,11 @@ def _download(source):
     return sug.command, note
 
 
-def render(cat, cid=None):
+def render(cat, cid=None, field=None):
     """The protocol as lines. `cid` one of `criteria.ids(cat)`, or None for the category with a `<criterion>` slot.
+    K439z4 (K439z D4): `field` - casefile.json «field», the team's statement of the field of endeavor - printed in the
+    generic «Field drift» line when set; never a word search for it across sections (a synonym is not drift, and a
+    count would read as a score).
     🔴 K439c5 (K439b D8): a criterion whose data carries `protocol` prints its own reading list (step 2), the passages
     to bank as entries of their own (step 4), its own mistakes FIRST in step 7 and its own stop rule in step 9; a
     criterion with evidence slots banks its facts BEFORE it declares the section (step 3 - `petition choose` takes the
@@ -317,6 +320,8 @@ def render(cat, cid=None):
     left = set(pro.get("leave_out") or ())
     for _k, name, q, scope in REVIEW:
         if _applies(cat, scope) and _k not in left:
+            if _k == "field" and field:
+                q += " The field the team states for this matter (casefile.json «field»): «%s»." % field
             out.append("  - %s: %s" % (name, q))
     gone = [name for _k, name, _q, scope in REVIEW if _k in left and _applies(cat, scope)]
     if gone:
@@ -371,12 +376,25 @@ def cli_protocol(pet, crit):
     if crit and crit not in [t[0] for t in ids]:
         print("no criterion %r in %s - its ids: %s" % (crit, pet, ", ".join(t[0] for t in ids)))
         return 2
-    for line in protocol_text(cat, crit or None):
+    for line in protocol_text(cat, crit or None, field=stated_field()):
         print(line)
     return 0
 
 
-def protocol_text(cat, crit=None):
+def stated_field(start=None):
+    """K439z4 (K439z D4): casefile.json «field» of the matter `agents` runs in (this folder or a parent) - the team's
+    own words for the field of endeavor, a statement krokai never computes; None outside a matter, unset or
+    unreadable (the protocol then prints as it does without a matter)."""
+    from . import config
+    try:
+        cfg = config.load(start, required=False)
+    except (OSError, ValueError):
+        return None
+    v = cfg.get("field") if cfg is not None else None
+    return v.strip() if isinstance(v, str) and v.strip() else None
+
+
+def protocol_text(cat, crit=None, field=None):
     """The lines `agents --petition <category> [--criterion <id>]` prints. 🔴 K377 (C8): the criterion's evidence slots
     come FIRST - K376 printed them after the protocol, at character 5 468 of 7 563, and an agent's tool shows the first
     ~2 000 characters of an output (ledger E-1574); a selftest pin holds every slot's command inside them. K382e3: a
@@ -391,4 +409,4 @@ def protocol_text(cat, crit=None):
         out += (src + [""] + slot_lines) if src and slot_lines else (slot_lines + src)
         if out:
             out.append("")
-    return out + render(cat, crit)
+    return out + render(cat, crit, field)

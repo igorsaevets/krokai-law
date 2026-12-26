@@ -51,6 +51,7 @@ DEFAULTS = {
     "citation_packs": list(DEFAULT_PACKS),
     "surnames": [],
     "beneficiary": "",                                             # K297b: facts import's undated omission list
+    "field": "",                                                   # K439z4: the team's statement of the field
     "client_language": "",                                         # K411b: request_list - the kit's words for the client
     "request_checks": {},                                          # K411b: request_list - the team's own day and number
     "language": "en",
@@ -193,6 +194,13 @@ TEMPLATE = {
                     "often. Empty: those sentences are counted, not listed. The outbound gate does not read it - "
                     "that is «surnames».",
     "beneficiary": "",
+
+    "_field": "The field of endeavor the petition argues, in the team's own words («computational biology») - a "
+              "statement, never computed from the sections. `krokai agents --petition <category> --criterion <id>`, "
+              "run inside this matter, prints it in its «Field drift» line, so every section is read against one "
+              "field. The client's own words for it are the questionnaire's «field-of-endeavor» answer. Empty: not "
+              "printed.",
+    "field": "",
 
     "_client_language": "The language the client reads (ru, uk, es). `krokai requests` then prints, under each document "
                         "line still missing, krokai's words for it in that language - with who made them and whether a "

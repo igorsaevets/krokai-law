@@ -1695,6 +1695,22 @@ in it. The blocks keep each guide's words: EB-1A reads 6 USCIS-PM F.2(B)(1), O-1
 M.4(C)(4) and its totality step M.4(B). The questionnaire asks comparable evidence's question once, last («only if your
 attorney asks»); the request list names its two documents, each with its Russian words (kit revision 21).
 
+**Step two's listings and the stated field (K439z4).** `petition status final-merits` lists what the final merits
+weigh beside the criteria: per criterion argued, the years its anchor facts hold - what it counts (an award, an
+article, a role), dated as banked: its date, its period, or its since..until («since 2021 (no until banked)» where only
+one end is) - the years between its first and its last that hold no dated item, the undated facts and a value the
+calendar does not read, a fact dated after the received day marked so; with two criteria or more, all of them
+together; and the received day of the draft that holds the petition (casefile.json «filed»). Companions' dates date a
+document about the anchor and are not read; the evidence record's received day is the day a file came in, never a
+document's date. No window, no count of a cluster, no word on what a gap means: the guide gives no definitive time
+frame (6 USCIS-PM F.2(A)(1)). The same view lists the exhibits on disk and the banked facts no section's block
+declares - a fact counts as declared when its id or its exhibit is; an exhibit a section's text cites while its block
+leaves it out is named so - presence only (6 USCIS-PM F.2(B)(2)). The questionnaire's Work part opens with the field of
+endeavor and the occupation, in the client's own words (kit revision 22; an older file reads them as asked later and
+`questionnaire make --update` adds them); casefile.json «field» holds the team's own statement of the field, and
+`agents --petition <category> --criterion <id>` run inside the matter prints it in its «Field drift» line - a statement,
+never a word search across sections.
+
 **Salary sources - first in a salary criterion's research printout (K382e3).** `agents --petition <category>
 --criterion <id>` for a criterion whose category data says `"compares": "salary"` opens with
 `petitions/_sources-salary.json`: where a person saves each publisher's file and the mistakes measured so far -

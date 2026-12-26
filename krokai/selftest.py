@@ -39386,7 +39386,10 @@ def suite_k396d_kit_dependents(tmp):
         code, rep, _rel, lines = Q.state(load(m))
         return code, rep or {}, "\n".join(lines)
     rc4, rep4, out4 = qstate(mq)
-    want_later = set(NEWQ) | {"child-%d-%s" % (n, f) for n in (1, 2) for f in CHF}
+    # K439z4: the base questions the kit added after revision 8 for every category (the field of endeavor and the
+    # occupation, revision 22) are later blocks of a revision-7 file too - read from the kit, never listed by hand
+    later_base = {i for i, it in items.items() if (it.get("since") or 0) > 8 and not it.get("for")}
+    want_later = set(NEWQ) | {"child-%d-%s" % (n, f) for n in (1, 2) for f in CHF} | later_base
     ok("k396d P4: a revision-7 questionnaire with two children - no «a copied block lost a field»; the 🟡 line names the "
        "spouse's and each child's new questions; not exit 1",
        rc4 != 1 and not rep4.get("defects") and set(rep4.get("later") or ()) == want_later
@@ -47777,7 +47780,9 @@ def suite_k390_questionnaire(tmp):
         items.append({"id": "birth.date", "type": "date", "ask": "x"})              # a dot: an editor links «.date»
         items.append(dict(items[0]))                                                  # an id twice
         items.append({"id": "pet", "type": "text", "ask": "x", "proof": ["no-such-doc"]})
-        kit["sections"][7]["items"][0]["fields"][4]["after"] = "employer"            # not a date field
+        # K439z4: the job group by its key - Work opens with two questions of its own since kit revision 22
+        next(it for s in kit["sections"] if s["id"] == "work" for it in s["items"]
+             if it.get("group") == "work")["fields"][4]["after"] = "employer"         # not a date field
         bad = Q.kit_problems(kit)
         want = ("no all-digit part", "twice", "no-such-doc", "no date field")
         return all(any(w in b for b in bad) for w in want), bad
@@ -50342,6 +50347,218 @@ def suite_k439z3b_comparable_slots(tmp):
        (outs["eb1a"][0], t[:600], outs["o1a"][1][-400:]))
 
 
+def suite_k439z4_final_merits_listings(tmp):
+    """K439z4 (2026-12-26, decisions K439z D2, D3, D4): step two weighs the whole record, and the guide asks for acclaim
+    kept up over time with no fixed time frame (6 USCIS-PM F.2(A)(1), read live 2026-12-26) - yet nothing set an argued
+    criterion's years side by side, evidence no section declared was named nowhere, and the questionnaire asked only
+    the field of study, so «Field drift» had no stated field to read against. Listings only: no window, no count of a
+    cluster, no word on what a gap means. Synthetic facts, invented names, a temporary matter."""
+    import json as _json
+    import subprocess as _sp
+    import sys as _sys
+    from . import config as CF
+    from . import criteria as C
+    from . import petitions as P
+    from . import protocol as PR
+    from . import questionnaire as Q
+    from . import slots as S
+    # the package's own parent first: from a matter folder `-m krokai` finds no module (AGENTS.md); installed, it is
+    # site-packages, which the path holds already
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+    eb = P.load("eb1a")
+    verdict = re.compile(r"(?i)\b(sustained|window|cluster\w*|enough|sufficient|weak|strong|required|must|gap of)\b")
+
+    def fact(slot, ex, **kv):
+        e = {"slot": slot, "criterion": slot.split("/")[0], "exhibit": ex, "slice": "x", "sha256": ""}
+        e.update({k.replace("_", " "): v for k, v in kv.items()})
+        return e
+    bank = {"F-001": fact("awards/award", "A-1", date="2014-05-02"), "F-002": fact("awards/award", "A-2", date="2016"),
+            "F-003": fact("awards/award", "A-3", date="2019"), "F-004": fact("awards/award", "A-4"),
+            "F-005": fact("awards/award", "A-5", date="Spring 2019"),
+            "F-006": dict(fact("awards/recognition", "A-6", date="2025"), **{"for": "F-001"}),
+            "F-007": fact("leading-role/role", "A-7", since="2015", until="2018-06"),
+            "F-008": fact("leading-role/role", "A-8", since="2021"),
+            "F-009": fact("exhibitions/exhibition", "A-9", date="2019-2021"),
+            "F-010": fact("awards/award", "A-10", date="2027-02-01")}
+    ys = S.anchor_years(eb, "awards", bank)
+    got = C._year_lines(eb, ["awards", "leading-role", "exhibitions", "judging"], bank,
+                        {"date": "2026-03-01", "label": "I-140", "days": 1})
+    want = ["   received: 2026-03-01, the day «I-140» was received (casefile.json «filed»)",
+            "   - awards: 2014 F-001 · 2016 F-002 · 2019 F-003 · 2027 F-010 (after the received day) - no dated item in "
+            "2015, 2017, 2018, 2020-2026 · undated: F-004 (A-4) · «Spring 2019» F-005 (A-5) - not a date krokai reads",
+            "   - leading-role: 2015-2018 F-007 · since 2021 F-008 (no until banked) - no dated item in 2019, 2020",
+            "   - exhibitions: 2019-2021 F-009 - each year from 2019 to 2021 holds a dated item",
+            "   - judging: no anchor fact banked",
+            "   - all of them together: 2014-2027 - no dated item in 2022-2026"]
+    none = C._year_lines(eb, [], bank, None)
+    ok("k439z4 years: per argued criterion its anchor facts' years (a date, a period, since..until), the years with "
+       "no dated item between its first and last, undated and unreadable values, a fact after the received day marked, "
+       "all criteria together; a companion's date is never read; no window, no verdict word",
+       got[1:] == want and [x["id"] for x in ys] == ["F-001", "F-002", "F-003", "F-004", "F-005", "F-010"]
+       and "F-006" not in "\n".join(got) and not verdict.search("\n".join(got))
+       and none[1].startswith("   received: no received day recorded") and none[2] == "   - no section argues a criterion "
+       "yet" and C._runs([2015, 2017, 2018, 2020, 2021, 2022]) == "2015, 2017, 2018, 2020-2022", (got[1:], none))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    root = os.path.join(tmp, "k439z4-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb1a")
+    fresh = kro(root, "petition", "status", "final-merits")[1]
+    ex = os.path.join(root, "exhibits", "third-party")
+    os.makedirs(ex, exist_ok=True)
+    texts = {"A-1": "Example Prize 2014. The jury names Alex Sample the winner. Announced May 2, 2014.",
+             "A-2": "Sample Medal. Awarded to Alex Sample in 2016 by the Example Society.",
+             "A-3": "Casting Award. Alex Sample received the Casting Award in 2019.",
+             "A-4": "Example Steel. Alex Sample served as chief process engineer from 2015 to June 2018.",
+             "A-5": "Journal of Casting Studies. Cooling rates in thin slabs. Alex Sample. Published 2017.",
+             "A-6": "Founders Prize. Given to Alex Sample in 2020 by the Example Guild.",
+             "A-8": "Press note. Alex Sample spoke at the Example Expo in 2018.", "A-9": "Caption. A plant visit."}
+    for k, t in texts.items():
+        with io.open(os.path.join(ex, "%s-doc.txt" % k), "w", encoding="utf-8") as fh:
+            fh.write(t + "\n")
+
+    def sets(crit, vals):
+        anc = S.anchor_of(S.slots_of(eb, crit))
+        out = []
+        for a in anc["attrs"]:
+            v = vals.get(a["id"])
+            if v is None and a.get("need"):
+                v = "Alex Sample" if a["type"] == "text" else None
+                if a["type"] == "vocab":
+                    voc = S.VOCABS[a["vocab"]]
+                    v = voc[0] if isinstance(voc, (list, tuple)) else sorted(voc)[0]
+            out += ["--set", "%s=%s" % (a["id"], v)] if v else []
+        return ["--slot", "%s/%s" % (crit, anc["id"])] + out
+    adds = [("A-1", "Example Prize", "May 2, 2014.", "awards", {"date": "2014-05-02"}),
+            ("A-2", "Sample Medal.", "Example Society.", "awards", {"date": "2016"}),
+            ("A-3", "Casting Award.", "in 2019.", "awards", {"date": "2019"}),
+            ("A-4", "Example Steel.", "June 2018.", "leading-role", {"since": "2015", "until": "2018-06"}),
+            ("A-5", "Journal of", "Published 2017.", "scholarly-articles", {"date": "2017"}),
+            ("A-6", "Founders Prize.", "Example Guild.", "awards", {"date": "2020"})]
+    rcs = [kro(root, "facts", "add", "--exhibit", e, "--from", f, "--to", t, *sets(c, v), "--apply")[0]
+           for e, f, t, c, v in adds]
+    rcs += [kro(root, "petition", "choose", "awards", "--evidence", "F-001", "F-002", "A-6")[0],
+            kro(root, "petition", "choose", "leading-role", "--evidence", "F-004")[0],
+            kro(root, "petition", "choose", "scholarly-articles", "--evidence", "F-005")[0]]
+    say = {"awards": "The beneficiary won the Example Prize in 2014 [F-001] and the Sample Medal in 2016 [F-002]; she "
+                     "spoke at the Example Expo (Exhibit A-8). She once held an F-3 visa.",
+           "leading-role": "She led process engineering at Example Steel [F-004].",
+           "scholarly-articles": "Her article on cooling rates appeared in 2017 [F-005]."}
+    sdir = os.path.join(root, "case", "petition", "sections")
+    for n in sorted(os.listdir(sdir)) if os.path.isdir(sdir) else ():
+        key = next((k for k in say if n.endswith("-%s.md" % k)), None)
+        if key:
+            with io.open(os.path.join(sdir, n), "a", encoding="utf-8", newline="\n") as fh:
+                fh.write("\n" + say[key] + "\n")
+    cf = os.path.join(root, "casefile.json")
+    data = {}
+    if os.path.isfile(cf):
+        with io.open(cf, encoding="utf-8") as fh:
+            data = _json.load(fh)
+    init_field = (data.get("field"), "_field" in data)
+    for d in data.get("drafts") or ():
+        if isinstance(d, dict) and d.get("tier") == "A":
+            d["filed"] = {"date": "2026-03-01", "kind": "received"}
+    data["field"] = "continuous casting of steel"
+    if os.path.isfile(cf):
+        with io.open(cf, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(_json.dumps(data, ensure_ascii=False, indent=1))
+    rc, out = kro(root, "petition", "status", "final-merits")
+    lines = out.splitlines()
+    a = next((n for n, ln in enumerate(lines) if ln.startswith("   received:")), len(lines))
+    b = next((n for n, ln in enumerate(lines) if ln.startswith("   evidence no section")), len(lines))
+    years = lines[a + 1:b]
+    disk = next((ln for ln in lines if ln.startswith("   - exhibits on disk: ")), "")
+    facts_l = next((ln for ln in lines if ln.startswith("   - banked facts, neither")), "")
+    ok("k439z4 status: `petition status final-merits` on a fresh matter names no criterion argued, no exhibit and no "
+       "fact; on a matter with dated facts it lists each argued criterion's years and the received day, then the "
+       "exhibits and facts no block declares - a fact declared by its exhibit and an «F-3 visa» in the text are no "
+       "leads, an exhibit the text cites is named so",
+       rcs == [0] * 9 and "   - no section argues a criterion yet" in fresh
+       and "   - exhibits on disk: no file under casefile.json «exhibits» carries an exhibit id" in fresh
+       and "the fact bank holds none" in fresh
+       and any(ln.startswith("   received: 2026-03-01, the day «") for ln in lines)
+       and years == ["   - awards: 2014 F-001 · 2016 F-002 · 2019 F-003 · 2020 F-006 - no dated item in 2015, 2017, 2018",
+                     "   - scholarly-articles: 2017 F-005",
+                     "   - leading-role: 2015-2018 F-004 - each year from 2015 to 2018 holds a dated item",
+                     "   - all of them together: 2014-2020 - each year from 2014 to 2020 holds a dated item"]
+       and disk.startswith("   - exhibits on disk: A-3, A-8 (`") and disk.endswith("awards.md` cites it in its text), A-9")
+       and facts_l == "   - banked facts, neither their id nor their exhibit declared: F-003 (A-3, awards/award)"
+       and "evidence slots: krokai's data has no slots for it yet" not in out and not verdict.search(
+           "\n".join(years + [disk, facts_l])), (rcs, years, disk, facts_l, fresh[-600:]))
+
+    inside = kro(root, "agents", "--petition", "eb1a", "--criterion", "awards")
+    bare = os.path.join(tmp, "k439z4-none")
+    os.makedirs(bare, exist_ok=True)
+    outside = kro(bare, "agents", "--petition", "eb1a", "--criterion", "awards")
+    broken = os.path.join(tmp, "k439z4-broken")
+    os.makedirs(broken, exist_ok=True)
+    with io.open(os.path.join(broken, CF.CONFIG_NAME), "w", encoding="utf-8") as fh:
+        fh.write("{ not json")
+    fl = [ln for ln in inside[1].splitlines() if "Field drift" in ln]
+
+    def sf(d):
+        try:
+            return PR.stated_field(d)
+        except Exception as exc:                                  # noqa: BLE001 - the pin reads red, the run goes on
+            return "raised %s" % type(exc).__name__
+    ok("k439z4 field: casefile.json «field» (the team's statement, blank in a new matter) prints in the generic «Field "
+       "drift» line of `agents` run inside the matter; outside a matter, unset or unreadable, the protocol prints as "
+       "before",
+       init_field == ("", True) and CF.DEFAULTS.get("field") == "" and CF.TEMPLATE.get("field") == ""
+       and inside[0] == 0 == outside[0] and len(fl) == 1
+       and fl[0].endswith("The field the team states for this matter (casefile.json «field»): «continuous casting of "
+                          "steel».")
+       and "casefile.json «field»" not in outside[1] and PR.render(eb, "awards") == PR.render(eb, "awards", "")
+       and sf(broken) is None and sf(bare) is None and sf(root) == "continuous casting of steel",
+       (init_field, fl, sf(broken), outside[1][-300:]))
+
+    try:
+        kit = Q.load_kit()
+    except ValueError as exc:                     # a malformed kit is refused loudly: the pin reads red, the run goes on
+        kit = {"revision": 0, "sections": [], "documents": [], "refused": str(exc)}
+    work = next((s for s in kit["sections"] if s["id"] == "work"), {"items": []})["items"]
+    two = [it for it in work if it.get("id") in ("field-of-endeavor", "occupation")]
+    q_root = os.path.join(tmp, "k439z4-q")
+    kro(tmp, "init", q_root)
+    kro(q_root, "questionnaire", "make", "--category", "eb1a")
+    qp = os.path.join(q_root, "client", "QUESTIONNAIRE.md")
+    q1 = ""
+    if os.path.isfile(qp):
+        with io.open(qp, encoding="utf-8") as fh:
+            q1 = fh.read()
+    old = re.sub(r"(?s)\n[^\n]*\b(field-of-endeavor|occupation) · .*?\[end \1\]\n", "\n", q1)
+    old = old.replace("intake kit revision %d" % kit["revision"], "intake kit revision 21")
+    if q1:
+        with io.open(qp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(old)
+    chk_out = kro(q_root, "questionnaire")[1]
+    kro(q_root, "questionnaire", "make", "--category", "eb1a", "--update")
+    q2 = ""
+    if os.path.isfile(qp):
+        with io.open(qp, encoding="utf-8") as fh:
+            q2 = fh.read()
+    later = [ln for ln in chk_out.splitlines() if "added after this file was made" in ln]
+    ok("k439z4 questionnaire: the field of endeavor and the occupation are asked once each, in the client's own words, "
+       "first in Work, since revision 22 and optional; an older file reads them as asked later (🟡), `make --update` "
+       "adds each once; the field of study stays",
+       kit["revision"] >= 22 and not Q.kit_problems(kit) and [it["id"] for it in work[:2]] == ["field-of-endeavor",
+                                                                                              "occupation"]
+       and all(it.get("since") == 22 and it.get("verbatim") is True and not it.get("required") for it in two)
+       and q1.count("[answer field-of-endeavor]") == 1 == q1.count("[answer occupation]")
+       and "[answer education-1-field]" in q1 and "[answer field-of-endeavor]" not in old
+       and len(later) == 1 and "field-of-endeavor, occupation" in later[0]
+       and q2.count("[answer field-of-endeavor]") == 1 == q2.count("[answer occupation]"), (two, later, chk_out[-500:]))
+
+
 def _rj():
     from . import resultjson
     return resultjson
@@ -50794,6 +51011,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)
+        suite_k439z4_final_merits_listings(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
