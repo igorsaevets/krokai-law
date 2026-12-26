@@ -342,7 +342,41 @@ def citation_sites(body, quote, packs, near=140, far=400, at=None):
     att["line_refs"] = list(dict.fromkeys(t for _p, t in own))
     att["line_refs_near"] = list(dict.fromkeys(t for p, t in own if a - near <= p < b + near))
     att["near_unit"] = _unit_near(page, a, b, hits, near)                  # K362: read by `run._fold_unit`
+    att["adjacent"] = _adjacent(page, a, b, hits, packs)                   # K020b: read by `run._place_disagrees`
     return near_c, far_c, after, att
+
+
+# 🔴 K020 / K020b (2026-12-26): THE CITATION RIGHT BESIDE A QUOTATION. A quotation filed at two places is one row, and its
+# address is folded over the citations of every place it stands (K342b): one place citing the right rule lent its
+# address to a place citing the wrong one - a letter quoting the same sentence of a regulation under its own section
+# and, later, under another section read VERIFIED, and `check --filing` exited 0 (private record K328 §1). Folding each
+# place on its own near ring was measured on copies of real matters (private record K020 §3): two thirds of the rows it
+# would change took a NEIGHBOUR's citation - another table cell, the next table row, the next bracket of a long line,
+# the next line, two paragraphs below - two of them in a guide, none in a filed letter. What told a place's own citation
+# from a neighbour's was its distance: on the quotation's own line, its nearer edge a few characters from the words (3,
+# 5 and 7 on the rows read as the place's own citation), no other quotation between; the nearest neighbours stood 58
+# characters away and more, or on the next line. So a place disagrees only through the legal citations printed right beside its quotation: within ADJACENT
+# characters, on its line, no double quotation mark between once the quotation's own marks are stripped. Not «the same
+# sentence»: the citation sentence after a quotation («"…." 8 C.F.R. § 214.2(o)(3)(iv).») is its source (K362 above).
+ADJACENT = 20
+_DQ = "\"“”«»„"
+
+
+def _adjacent(page, a, b, hits, packs, width=ADJACENT):
+    """K020b: the legal citations printed right beside the quotation `[a, b)` on its page (see above), in page order."""
+    out = []
+    for text, pos, end in sorted(hits, key=lambda h: h[1]):
+        if a <= pos < b or not packs.is_primary(text):
+            continue
+        if end <= a:
+            gap, btw = a - end, page[end:a].rstrip(_DQ + " \t")
+        elif pos >= b:
+            gap, btw = pos - b, page[b:pos].lstrip(_DQ + " \t")
+        else:
+            gap, btw = 0, ""
+        if gap <= width and "\n" not in btw and not any(c in btw for c in _DQ):
+            out.append(text)
+    return list(dict.fromkeys(out))
 
 
 # 🔴 K362 (2026-12-14): A NEAR CITATION OF ANOTHER UNIT. The near ring is 140 characters each way, so it also holds the

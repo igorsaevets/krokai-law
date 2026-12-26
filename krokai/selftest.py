@@ -49906,6 +49906,147 @@ def suite_k447_bom_declared_section(tmp):
        [(b, gt(b) if gt else None) for b, _w in cases9])
 
 
+def suite_k020b_adjacent_citation(tmp):
+    """K020b (K020's census and decision D1; reproduced on fresh matters of main 0cf53e6 by K328's cases): a quotation
+    filed at two places was folded over every place's citations, so the place citing the right rule lent its address
+    to the place citing the wrong one - a letter quoting one sentence under its own section and later under another
+    section read VERIFIED + MATCHED and `check --filing` exited 0 (L2, L2r, a guide: L3). Now a place whose own ring AND
+    whose citations right beside the quotation (its line, within `extract.ADJACENT` characters, no other quotation
+    between) both lack the words makes the row FOUND_ELSEWHERE, the places named; a neighbour's citation (the next line,
+    the next table row, a bracket past another quotation, farther along the line, the next paragraph) adds no claim, nor
+    a place citing nothing or only a source not on disk. Synthetic words (E-1186)."""
+    import json
+    import subprocess as _sp
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(tmp, "k020b", "m")
+    S = ["the petition must carry proof that the maker has sustained acclaim across many seasons of the craft",
+         "a ribbon given by a guild of the craft counts only when the guild names the maker in its own rolls",
+         "a member of a guild that admits only makers of rare skill may show that the guild judged the work",
+         "an article about the maker in a journal of the craft must name the writer and the day it was printed",
+         "a maker who judged the work of others in the craft must show who asked for the judgment and when",
+         "a maker whose own work changed the craft must show that other makers took the work up in their own",
+         "a maker who wrote about the craft in a journal of the craft must show that the journal printed it",
+         "a maker whose work was shown at a fair of the craft must show that the fair chose the work itself",
+         "a maker who led a guild of the craft must show that the guild has a name of its own in the craft",
+         "a maker whose pay stood high in the craft must show the pay beside the pay of other makers of it",
+         "a maker whose work sold well in the craft must show the sales in the records of the guild itself",
+         "the director may accept comparable proof when a criterion does not fit the craft of the maker at all"]
+    R204, R214, B214 = "(8 C.F.R. § 204.5(h)(3))", "(8 C.F.R. § 214.2(o)(3)(iv))", "8 C.F.R. § 214.2(o)(3)(iv)"
+    fill = "\n\n" + ("This paragraph describes the general background of the work in plain terms. " * 9 + "\n\n") * 2
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    def kro(*args):
+        p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    touch("casefile.json", json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}, {"tier": "B", "label": "guides", "path": "guides"},
+                   {"tier": "C", "label": "research", "path": "research"}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"]}))
+    touch(os.path.join("law", "8CFR-204.md"), "# 8 CFR 204.5 (fixture)\n\n(h) Criteria. %s.\n" % ". ".join(S))
+    touch(os.path.join("law", "8CFR-214.md"), "# 8 CFR 214.2 (fixture)\n\n(o) Criteria. A visitor of rare ability in "
+          "the craft must show distinction in the field of the craft before the season opens.\n")
+
+    def check(files, *flags):
+        for d in ("case", "guides", "research"):
+            if os.path.isdir(os.path.join(root, d)):
+                shutil.rmtree(os.path.join(root, d))
+        for rel, text in files.items():
+            touch(rel, text)
+        rc, out = kro("check", *flags)
+        lc = json.load(io.open(os.path.join(root, ".krokai", "last_check.json"), encoding="utf-8"))
+        res = json.load(io.open(os.path.join(root, lc["result"]), encoding="utf-8"))
+        rep = io.open(os.path.join(root, lc["result"].replace("result.json", "REPORT.md")), encoding="utf-8").read()
+        return rc, res, rep, out
+
+    def row_of(res, q):
+        return next((r for r in res.get("rows") or () if r.get("quote") == q), {})
+
+    def right(i):
+        return 'The rule says "%s" %s.' % (S[i], R204)
+    later = 'Later the letter says "%s" %s.' % (S[0], R214)
+
+    def got(c, q=S[0]):
+        r = row_of(c[1], q)
+        pd = r.get("place_disagrees") or {}
+        return (c[0], r.get("verdict"), [(p["file"], p["line"]) for p in pd.get("places") or ()],
+                [(p["file"], p["line"]) for p in pd.get("held_at") or ()])
+
+    l2 = check({"case/letter.md": "# Letter\n\n%s%s%s\n" % (right(0), fill, later)}, "--filing")
+    todo = [(x["file"], x["line"]) for it in l2[1].get("to_do", {}).get("items") or () for x in it.get("rows") or ()]
+    ok("k020b L2: one letter quoting the sentence under its own section and later under another - FOUND_ELSEWHERE, "
+       "`check --filing` 1, the place citing the wrong section named (result.json «place_disagrees», the work list, "
+       "REPORT.md, the console), the place holding the words beside it",
+       got(l2) == (1, "FOUND_ELSEWHERE", [("case/letter.md", 9)], [("case/letter.md", 3)])
+       and todo[:1] == [("case/letter.md", 9)]
+       and " line 9 the citation right beside the quotation (%s) does not hold these words" % B214 in l2[2]
+       and " line 3 the citation (8 C.F.R. § 204.5(h)(3)) does" in l2[2]
+       and "PLACES DISAGREE: 1 quotation(s)" in l2[3] and "line 9 (%s)" % B214 in l2[3],
+       (got(l2), todo[:2], l2[3][-1500:]))
+    l2r = check({"case/letter.md": "# Letter\n\n%s%s%s\n" % (later.replace("Later the letter", "The letter"), fill,
+                                                                right(0))}, "--strict")
+    l3 = check({"case/letter.md": "# Letter\n\n%s\n" % later, "guides/guide.md": "# Guide\n\n%s\n" % right(0)},
+               "--strict")
+    ok("k020b L2r / L3 (`--strict`): the reverse order names the first place; a guide (tier B) citing the right section no longer "
+       "clears the letter citing the wrong one",
+       got(l2r) == (1, "FOUND_ELSEWHERE", [("case/letter.md", 3)], [("case/letter.md", 9)])
+       and got(l3) == (1, "FOUND_ELSEWHERE", [("case/letter.md", 3)], [("guides/guide.md", 3)]), (got(l2r), got(l3)))
+    lc1 = check({"case/letter.md": "# Letter\n\n%s\n" % right(0)}, "--strict")
+    lc2 = check({"case/letter.md": "# Letter\n\n%s\n" % later}, "--strict")
+    ok("k020b LC1 / LC2 (`--strict`): one place reads as before - the right section VERIFIED (0), the wrong one FOUND_ELSEWHERE (1), "
+       "neither naming places",
+       got(lc1) == (0, "VERIFIED", [], []) and got(lc2) == (1, "FOUND_ELSEWHERE", [], [])
+       and "place_disagrees" not in row_of(lc2[1], S[0]), (got(lc1), got(lc2)))
+
+    shapes = [(1, "the next table cell", '| item | "%s" | %s |' % (S[1], B214), "FOUND_ELSEWHERE"),
+              (2, "the citation sentence after it", 'The rule reads "%s." %s.' % (S[2], B214), "FOUND_ELSEWHERE"),
+              (3, "the next line", 'The rule reads "%s"\n%s is cited above for other words.' % (S[3], R214),
+               "VERIFIED"),
+              (4, "the next table row", '| item | "%s" |\n| %s | other words |' % (S[4], B214), "VERIFIED"),
+              (5, "a bracket past another quotation", "[the note: «%s»] [«a word or two», %s]" % (S[5], B214),
+               "VERIFIED"),
+              (6, "farther along the line", 'The rule reads "%s", which the board read with care in the record it '
+                                            'had, %s.' % (S[6], B214), "VERIFIED"),
+              (7, "another quotation between", 'The rule reads "%s" and "two words" %s.' % (S[7], R214), "VERIFIED"),
+              (8, "the next paragraph", 'The rule reads "%s".\n\nSee %s.' % (S[8], B214), "VERIFIED"),
+              (9, "its own line also citing the right rule", 'The rule reads "%s" %s and, as the board wrote it, '
+                                                             '8 C.F.R. § 204.5(h)(3).' % (S[9], R214), "VERIFIED"),
+              (10, "a place citing nothing", 'The rule reads "%s" in full.' % S[10], "VERIFIED"),
+              (11, "a citation of a source not on disk", 'The rule reads "%s" (8 C.F.R. § 103.2(b)(1)).' % S[11],
+               "VERIFIED")]
+    def right_of(i):                     # shape 2 quotes the sentence with its period inside the marks at both places
+        return right(i) if i != 2 else 'The rule says "%s." %s.' % (S[i], R204)
+    body = "# Letter\n\n" + "".join(right_of(i) + fill + shape + fill for i, _n, shape, _v in shapes)
+    sh = check({"case/letter.md": body})
+    for i, name, shape, want in shapes:
+        line = body[:body.index(shape)].count("\n") + 1
+        g = got(sh, S[i] + ("." if i == 2 else ""))
+        exp = (g[0], want, [("case/letter.md", line)] if want == "FOUND_ELSEWHERE" else [],
+               [("case/letter.md", body[:body.index(right_of(i))].count("\n") + 1)] if want == "FOUND_ELSEWHERE"
+               else [])
+        ok("k020b shape %d - the second place's citation is %s: %s" % (i, name, want), g == exp, (g, exp))
+    sites = [s for r in sh[1].get("rows") or () for s in r.get("sites") or ()]
+    ok("k020b every site carries «adjacent» (the citations right beside the quotation there) and result.json documents "
+       "it, and the row key «place_disagrees»",
+       sites and all(isinstance(s.get("adjacent"), list) for s in sites)
+       and "adjacent" in [k[0] for k in _rj().SITE] and "place_disagrees" in [k[0] for k in _rj().ROW],
+       len(sites))
+
+
+def _rj():
+    from . import resultjson
+    return resultjson
+
+
 def suite_k439x3_commercial_success_protocol(tmp):
     """K439x3 (2026-12-25, decisions K439w D17): EB-1A criterion (x)'s own research protocol. Measured at ab34f8d:
     `agents --petition eb1a --criterion commercial-success` printed the slots, then the generic protocol only - no
@@ -50350,6 +50491,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k445_close_stale_check(tmp)
         suite_k446_impossible_date_shared_slots(tmp)
         suite_k447_bom_declared_section(tmp)
+        suite_k020b_adjacent_citation(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

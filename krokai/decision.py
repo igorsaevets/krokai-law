@@ -585,7 +585,12 @@ def rests_on(row, held, origin_of):
 
 
 def _filed_site(row):
-    """The first place a quotation stands in a filed document (tier A, else B)."""
+    """The first place a quotation stands in a filed document (tier A, else B). K020b: a row FOUND_ELSEWHERE because one
+    place's citation right beside it lacks the words names THAT place - the one to correct («place_disagrees»)."""
+    for p in ((row.get("place_disagrees") or {}).get("places") or ())[:1]:
+        for s in row.get("sites") or ():
+            if s.get("file") == p.get("file") and (s.get("line") or 0) == p.get("line"):
+                return s
     for t in "AB":
         for s in row.get("sites") or ():
             if (s.get("tier") or "")[:1] == t:

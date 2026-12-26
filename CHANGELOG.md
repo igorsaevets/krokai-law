@@ -242,6 +242,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A quotation filed at two places no longer borrows its law address from the other place.** Measured: a letter
+  quoting one sentence of 8 C.F.R. § 204.5(h)(3) under § 204.5(h)(3) and, later, under § 214.2(o)(3)(iv) read VERIFIED
+  with its address MATCHED, and `check --filing` exited 0 - the citations of every place were folded together, so the
+  right one lent its address to the wrong one (a guide citing the right section did the same for a letter). Now a
+  place whose own citations, and the citations printed right beside its quotation (on its line, a few characters
+  away, no other quotation between), both point at a document that lacks the words makes the row FOUND_ELSEWHERE:
+  REPORT.md's «Difference», a console line «PLACES DISAGREE» and the work list name that place and the place whose
+  citation holds the words; result.json carries `place_disagrees` and each site's `adjacent`. A neighbour's citation -
+  the next line, the next table row, a bracket past another quotation, farther along the line, the next paragraph -
+  adds no claim, nor a place citing nothing or only a source not on disk; a quotation at one place reads as before.
 - **A petition section that holds only its krokai block no longer counts as written because of a byte-order mark or
   invisible characters.** Measured: a section saved as «UTF-8 with BOM» (Notepad's option, Windows PowerShell 5.1's
   `-Encoding UTF8`) holding nothing but its block read as written - `petition status` printed «criteria argued: 3 of

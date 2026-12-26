@@ -169,6 +169,13 @@ ROW = (
     ("left_out", "array", False, "files on disk holding the words that the corpus left out: {file, why}"),
     ("sources_not_read", "integer", False, "how many cited sources this install could not read"),
     ("split", "object", False, "K097: a quotation read together with the pieces quoted beside it - " + OPEN),
+    ("place_disagrees", "object", False, "K020b: the quotation stands at two or more filed places and the citation "
+                                         "right beside it at one of them lacks the words, while another place's "
+                                         "citation holds them - the row reads as that place's fold: {places: [{file, "
+                                         "line, cites}] whose citation lacks them, held_at: [{file, line, cites, "
+                                         "matched}] whose citation holds them, "
+                                         "pooled: {verdict, address} - the answer of every place's citations "
+                                         "together} - " + OPEN),
     ("class", "string", True, "«evidence» - the decision treats the row as an evidence quotation (its kind begins "
                               "«evidentiary - », or K444: the law corpus holds it clean and every filed place cites an "
                               "exhibit as its source - that exhibit answers for it); «law» - every other row"),
@@ -196,6 +203,9 @@ SITE = (
     ("line_refs", "array", True, "citations on the quotation's own line"),
     ("line_refs_near", "array", True, "citations on the lines next to it"),
     ("near_unit", "array", True, "citations of the quotation's own unit"),
+    ("adjacent", "array", False, "K020b: the legal citations printed right beside the quotation at this place - on "
+                                 "its line, within `extract.ADJACENT` characters of the words, no other quotation "
+                                 "between"),
 )
 
 COUNTS = ("to_fix", "not_checked", "passed", "nothing", "outside")

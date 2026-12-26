@@ -508,6 +508,72 @@ def _fold_unit(text, verdict, where, detail, near, sites_list, corpus, keymap, p
                          line_cites=line)
 
 
+# 🔴 K020 / K020b (2026-12-26): EACH PLACE ANSWERS FOR THE CITATION RIGHT BESIDE IT. `_found_near` pools the places that
+# speak for a quotation (K342b), so a place citing the wrong rule borrowed the address another place cites rightly: a
+# letter quoting one sentence of a regulation under its own section and, later, under another section read VERIFIED +
+# MATCHED and `check --filing` exited 0, while the letter citing the wrong section alone exits 1 (private record K328
+# §1). Each place folded on its own ring, the worst winning (K328 D4), was measured on copies of real matters and
+# dropped: two thirds of the rows it changed took a neighbour's citation (private record K020 §3). So once the pooled
+# fold answers MATCHED, a place makes the row FOUND_ELSEWHERE only when both hold: its own ring folds the words
+# FOUND_ELSEWHERE, and the legal citations printed right beside its quotation (`extract._adjacent`) fold them
+# FOUND_ELSEWHERE alone. The row reads as that fold, the place and the places whose citation holds the words named
+# («place_disagrees», the work list's place); a place citing nothing, or only sources not on disk, adds no claim.
+def _own_fold(text, verdict, where, detail, s, corpus, keymap, packs, near=None):
+    """K020b: one place's fold - its own near ring (or `near`), wide ring, line and unit."""
+    far = sorted({c for c in s.get("far") or () if packs.is_primary(c)})
+    if near is not None:
+        return addr_mod.fold(text, verdict, where, detail, near, corpus, keymap, packs, far_cites=far,
+                             line_cites=_line_cites([s]))
+    return _fold_unit(text, verdict, where, detail, _found_near([s], packs), [[s]], corpus, keymap, packs, far,
+                      _line_cites([s]))
+
+
+def _place_disagrees(text, verdict, where, detail, res, sites_list, corpus, keymap, packs):
+    """K020b (see above): `(verdict, where, detail, address, info)` for the row in place of the pooled fold `res`
+    (`verdict`, `where`, `detail`: the text verdict before any fold), or None - the pooled fold stands."""
+    if not where or not isinstance(res[3], dict) or res[3].get("status") != "MATCHED":
+        return None
+    places = [s for row_sites in sites_list for s in _address_sites(row_sites)]
+    if len(places) < 2:
+        return None
+    wrong = []
+    for s in places:
+        adj = [c for c in s.get("adjacent") or () if packs.is_primary(c)]
+        if adj and _own_fold(text, verdict, where, detail, s, corpus, keymap, packs)[0] == "FOUND_ELSEWHERE":
+            at = _own_fold(text, verdict, where, detail, s, corpus, keymap, packs, near=adj)
+            if at[0] == "FOUND_ELSEWHERE":
+                wrong.append((s, adj, at))
+    if not wrong:
+        return None
+    held = []
+    for s in places:
+        if any(s is w[0] for w in wrong):
+            continue
+        a = _own_fold(text, verdict, where, detail, s, corpus, keymap, packs)[3]
+        if isinstance(a, dict) and a.get("status") == "MATCHED":
+            held.append({"file": s["file"], "line": s.get("line") or 0,
+                         "cites": [c for c in s.get("adjacent") or () if packs.is_primary(c)]
+                         or _found_near([s], packs), "matched": a.get("matched") or ""})
+    info = {"places": [{"file": s["file"], "line": s.get("line") or 0, "cites": adj} for s, adj, _a in wrong],
+            "held_at": held, "pooled": {"verdict": res[0], "address": res[3]}}
+    v, w, d, a = wrong[0][2]
+    return v, w, (d + " · " if d else "") + disagree_line(info), a, info
+
+
+def disagree_line(info):
+    """K020b: the words that name the places of a «place_disagrees» row (REPORT.md's Difference, the console)."""
+    def at(p):
+        return "`%s` line %d" % (p["file"], p["line"]) if p.get("line") else "`%s`" % p["file"]
+    bad = info["places"]
+    out = "%s the citation right beside the quotation (%s) does not hold these words" % (
+        "; ".join("at %s" % at(p) for p in bad), "; ".join(sorted({c for p in bad for c in p["cites"]})))
+    if info.get("held_at"):
+        out += ", while at %s the citation (%s) does" % (
+            "; ".join(at(p) for p in info["held_at"][:3]),
+            "; ".join(sorted({c for p in info["held_at"] for c in p["cites"]})))
+    return out + " - each place answers for the citation beside it"
+
+
 def used_in(sites, cap=12):
     """K278: REPORT.md's «Used in» lines - each file once, with the lines of the places it quotes the words at (a site
     is a quoted PLACE since K278; «Used in %d file(s)» had counted sites)."""
@@ -622,7 +688,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                         "near": near, "far": far, "attached": att,
                         "line_refs": att.pop("line_refs", []),                          # K342b: its own line
                         "line_refs_near": att.pop("line_refs_near", []),
-                        "near_unit": att.pop("near_unit", near)}                        # K362: its own unit
+                        "near_unit": att.pop("near_unit", near),                        # K362: its own unit
+                        "adjacent": att.pop("adjacent", [])}                            # K020b: right beside it
                 if allp is not None:                    # K192: a citation only a pack the matter does not load knows
                     _n2, far2, _a2, att2 = citation_sites(body, q, allp, at=(a, b))
                     oth = [c for c in far2 if not packs.find(c)]
@@ -681,9 +748,14 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
 
         # K228b: the wide ring's legal citations, read only to tell whether a file that only cites the near ring's rule
         # is the document the wide ring names (`address._held_at_homes`).
+        v0, w0, d0 = verdict, where, detail
         verdict, where, detail, address = _fold_unit(                                  # K362: its own unit
             rec["quote"], verdict, where, detail, near_legal, [rec["sites"]], corpus, keymap, packs,
             [c for c in far if packs.is_primary(c)], _line_cites(rec["sites"]))
+        disagrees = _place_disagrees(rec["quote"], v0, w0, d0, (verdict, where, detail, address), [rec["sites"]],
+                                     corpus, keymap, packs)                              # K020b: one place lends
+        if disagrees:
+            verdict, where, detail, address, disagrees = disagrees
 
         kind = ""
         ocr_cited = []
@@ -724,6 +796,8 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                      "copies": copies})
         if pin:
             rows[-1]["pin"] = pin
+        if disagrees:
+            rows[-1]["place_disagrees"] = disagrees                                    # K020b
         if not quiet and i % step == 0:
             printer("   ...%d/%d (%.0f s)" % (i, len(uniq), time.time() - t1))
 
@@ -734,9 +808,10 @@ def scan_matter(cfg, only=None, tiers="ABCD", quiet=False, printer=print):
                            for c in (s.get("attached") or {}).get("near") or ()})
         far = sorted({c for row in pieces for s in row["sites"] for c in s.get("far") or () if packs.is_primary(c)})
         line = sorted({c for row in pieces for c in _line_cites(row["sites"])})
-        v, w, d, _a = _fold_unit(text, v, w, d, near, [row["sites"] for row in pieces], corpus, keymap,  # K362
-                                 packs, far, line)                                                   # K228b: as above
-        return v, w, d
+        res = _fold_unit(text, v, w, d, near, [row["sites"] for row in pieces], corpus, keymap,     # K362
+                         packs, far, line)                                                          # K228b: as above
+        pd = _place_disagrees(text, v, w, d, res, [row["sites"] for row in pieces], corpus, keymap, packs)  # K020b
+        return (pd[0], pd[1], pd[2], pd[4]) if pd else (res[0], res[1], res[2], None)
     splits = split_pass(rows, docs, corpus, fold_one, cfg.root)
     # 🔴 K091b: a quotation the corpus does not grade clean, asked once more of the files it LEFT OUT as our own writing
     # (`Corpus.left_out_view`, built only here, on the first such row). Since K091 a Policy Manual chapter whose title
@@ -923,6 +998,7 @@ def _chain(row, at, body, occ, corpus, fold_one):
     """Grow one place's chain of pieces while the joined quotation still points at its neighbour."""
     chain, text = [at], row["quote"]
     v, w, d = row["verdict"], row.get("where_abs") or None, row["detail"]
+    info = row.get("place_disagrees")                       # K020b: the places of the row as graded, joined or not
     while v in _SPLIT_FROM and len(chain) < SPLIT_MAX:
         tail_side = v == "TRUNCATED_CONDITION"
         edge = chain[-1] if tail_side else chain[0]
@@ -942,8 +1018,8 @@ def _chain(row, at, body, occ, corpus, fold_one):
         chain = chain + [best[1]] if tail_side else [best[1]] + chain
         text = best[2]
         v, w, d = check(text, corpus)
-        v, w, d = fold_one(text, v, w, d, [c[2] for c in chain])
-    return chain, v, w, d
+        v, w, d, info = fold_one(text, v, w, d, [c[2] for c in chain])
+    return chain, v, w, d, info
 
 
 def split_pass(rows, docs, corpus, fold_one, root):
@@ -979,7 +1055,11 @@ def split_pass(rows, docs, corpus, fold_one, root):
             joins.append({"pieces": [r["quote"]] + others, "files": files, "alone": alone["verdict"],
                           "verdict": r["verdict"], "places": len(joined), "of": len(done)})
             continue
-        rel, (chain, v, w, d) = min(joined, key=lambda x: rank.get(x[1][1], 99))
+        rel, (chain, v, w, d, info) = min(joined, key=lambda x: rank.get(x[1][1], 99))
+        if info:                                                        # K020b: the joined quotation's places
+            r["place_disagrees"] = info
+        else:
+            r.pop("place_disagrees", None)
         r["verdict"], r["where_abs"] = v, w or ""
         r["where"] = os.path.relpath(w, root) if w else ""
         r["detail"] = ("split quotation - read together with %s, quoted right beside it (%s): one "
@@ -1849,6 +1929,14 @@ def print_summary(res, lang="en", printer=print):
         say("splits", "ℹ SPLIT QUOTATIONS: %d quotation(s) are pieces of one source passage quoted right beside "
                 "each other - graded together (%d at every place they are used); REPORT.md «Split "
                 "quotations read together» lists them." % (len(sp), sum(1 for j in sp if j["places"] == j["of"])))
+    # K020b: a quotation filed at two places whose citation right beside one of them lacks the words - that place named.
+    pdr = [r for r in res["rows"] if (r.get("place_disagrees") or {}).get("places")]
+    if pdr:
+        p0 = pdr[0]["place_disagrees"]["places"][0]
+        say("places", "🔴 PLACES DISAGREE: %d quotation(s) stand at two or more places, and the citation right beside "
+                      "one of them does not hold the words another place's citation holds - first at `%s` line %d "
+                      "(%s); REPORT.md «Difference» names every place." % (len(pdr), p0["file"], p0["line"],
+                                                                            "; ".join(p0["cites"])))
     # K111b: a pincite naming a page the words are not on - its own line, whatever the verdict; never in the counts.
     pl = pin_mod.console_line(res["rows"])
     if pl:
