@@ -22076,7 +22076,10 @@ def suite_k267_protocol(tmp):
 
     names = ["Field drift", "Comparator mismatch", "A self-serving source", "Popularity without a comparator",
              "Impact inside the employer only", "The event in place of the achievement", "Letters as the cornerstone",
-             "Facts that came after filing", "A non-precedent decision cited as binding", "Law words not from the bank"]
+             "Facts that came after filing", "A decision cited as binding", "A paragraph copied",
+             "Law words not from the bank"]
+    # K439z2 changed this on purpose (K439z D8): `precedent` names a district court cited as binding too (its name
+    # widened), and the new `paragraph` line asks every category once
     # K439r2 changed this on purpose (K439q2 D9): a criterion's data may leave a generic line out («leave_out», its
     # protocol.REVIEW keys) - there it prints no time; everywhere else once
     def _left(cid, crit):
@@ -43510,8 +43513,10 @@ def suite_k439c5_awards_protocol(tmp):
     pe, po = block(eb), block(o1)
     rows = [(cat["id"], a) for cat in (eb, o1) for g, _l, a in P.items(cat) if g == "protocol"]
     # K439e3: membership carries a block too - every block's reading list is in the category's addresses (on purpose)
+    # K439z2 changed this on purpose (K439z D1): step two's block is read too - every place a block may live is the
+    # one walk `petitions.protocol_holders`, never a copy of it here
     reads = [(cat["id"], it["address"]) for cat in (eb, o1)
-             for c in list(cat["criteria"]) + [(cat.get("threshold") or {}).get("one_time") or {}]
+             for _i, c in P.protocol_holders(cat)
              for it in ((c.get("protocol") or {}).get("read") or ())]
     ok("k439c5 data: the awards criterion of EB-1A and of O-1A carries read, bank, review and stop; both files pass "
        "their own checks with the packs, and every address it reads is an address the category names",
@@ -43567,7 +43572,9 @@ def suite_k439c5_awards_protocol(tmp):
         found = AI.CATEGORY_FOLDER.get(cid) in AI.FOLDER_CATEGORY
         for i, g, _l, _a in C.ids(cat):
             t = "\n".join(PR.protocol_text(cat, i))
-            has = bool((S._crit(cat, i) or {}).get("protocol")) if g in ("criteria", "threshold") else False  # K439c6
+            # K439c6; K439z2 changed this on purpose (K439z D1): step two and comparable evidence may carry a block
+            # on their group's first entry - the one walk `petitions.protocol_of` reads
+            has = bool(P.protocol_of(cat, i))
             if not has and any(m in t for m in marks):
                 leak.append(("block", cid, i))
             if S.slots_of(cat, i):
@@ -50042,6 +50049,128 @@ def suite_k020b_adjacent_citation(tmp):
        len(sites))
 
 
+def suite_k439z2_final_merits_block(tmp):
+    """K439z2 (2026-12-26, decisions K439z D1, D6, D8): step two - the final merits, where USCIS weighs the whole
+    record - printed only the generic list in `agents --petition eb1a --criterion final-merits`, with no word of what
+    the guide asks there. Its block lives on the first entry of «final_merits» (`petitions.protocol_holders`, as the
+    one-time route's on `threshold.one_time`); comparable evidence's the same way (K439z3). The generic list asks about
+    a federal district court cited as binding and about a paragraph copied from an AAO decision (one wrote (h)(3)(x)
+    for the salary criterion); the count line names step two by the category's own label and address - EB-2 NIW, whose
+    data names none, prints nothing. Only the shipped data and synthetic copies of it."""
+    import copy
+    import subprocess as _sp
+    import types
+    from collections import Counter
+    from . import criteria as C
+    from . import petitions as P
+    from . import protocol as PR
+    from . import slots as S
+    from .citations import load_packs
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    eb, o1, niw = P.load("eb1a"), P.load("o1a"), P.load("eb2-niw")
+    pk = load_packs(["us-federal", "us-immigration"])
+    data = eb["final_merits"][0].get("protocol") or {}
+    generic = {n for _k, n, _q, _s in PR.REVIEW}
+    banned = re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    prose = list(data.get("bank") or ()) + [x for r in data.get("review") or () for x in r] + [data.get("stop") or ""]
+    gen = [a for _l, a, _s in PR.GENERAL]
+    named = [m.group(0) for s in prose for m in re.finditer(r"\d+ C\.F\.R\. § [0-9.]+(?:\([0-9a-z]+\))*", s)]
+    names = [n for n, _q in data.get("review") or ()]
+    words = [s[:50] for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+    ok("k439z2 data: eb1a's step two carries read, bank, review and stop on «final_merits»'s first entry, the one "
+       "`petitions.protocol_of` reads; the file passes its own checks with the packs; eight questions of its own, none "
+       "named as a generic one; no regulation adjective, no verdict word; every law address its words name is the "
+       "category's or a general rule's",
+       set(data) == set(P.PROTOCOL) and P.protocol_of(eb, "final-merits") == data and P.problems(eb, pk) == []
+       and len(names) == 8 == len(set(names)) and not (set(names) & generic) and not words
+       and all(a in [x for _g, _l, x in P.items(eb)] + gen for a in named),
+       (sorted(data), P.problems(eb, pk)[:2], names, words))
+
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", "final-merits"],
+                cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    t = p.stdout or ""
+    rd = next((ln for ln in t.splitlines() if ln.startswith("  Its research reads also: ")), "")
+    bk = next((ln for ln in t.splitlines() if ln.startswith("  Bank each as an entry of its own")), "")
+    own, every = t.find("  This criterion's own (krokai's category data):"), t.find("  Every criterion's:")
+    ok("k439z2 printout: `agents --petition eb1a --criterion final-merits` prints step two's own reading list, each "
+       "passage to bank, its eight questions once each before the generic list, and its own stop rule",
+       p.returncode == 0 and data and all("%s (%s)" % (it["address"], it["label"]) in rd for it in data["read"])
+       and all(s in bk for s in data["bank"]) and -1 < own < every
+       and all(t.count("  - %s: %s" % (n, q)) == 1 and own < t.find("  - %s: " % n) < every for n, q in data["review"])
+       and "  For this criterion also: %s" % data["stop"] in t, (p.returncode, rd[:100], own, every, t[-300:]))
+
+    marks = ("  Its research reads also: ", "  This criterion's own", "  For this criterion also: ",
+             "  Bank each as an entry of its own")
+    quiet, n = [], 0
+    for cid in P.available():
+        cat = P.load(cid)
+        for i, g, _l, _a in C.ids(cat):
+            if g in ("comparable", "final_merits") and not P.protocol_of(cat, i):
+                n += 1
+                if any(m in "\n".join(PR.render(cat, i)) for m in marks):
+                    quiet.append((cid, i))
+    ok("k439z2 no block elsewhere: comparable evidence and every other category's step two carry no block yet and "
+       "print none of its lines", n >= 5 and not quiet, (n, quiet))
+
+    c1 = copy.deepcopy(eb)
+    c1["final_merits"].append({"label": "A second entry", "address": "6 USCIS-PM F.2(B)(2)", "protocol": {"stop": "x."}})
+    c2 = copy.deepcopy(eb)
+    c2["final_merits"][0]["protocol"]["review"] = [["A line", "Asks nothing."]]
+    p1, p2 = P.problems(c1), P.problems(c2)
+    ok("k439z2 refused: a block on a later entry of «final_merits» (krokai reads only the first), and a broken one on "
+       "the first entry - each named by its place",
+       any(x.startswith("final_merits[1]: a protocol block lives on the group's first entry") for x in p1)
+       and any(x.startswith("final-merits: protocol review:") and "asks no question" in x for x in p2), (p1[:2], p2[:2]))
+
+    bare = copy.deepcopy(eb)
+    bare["final_merits"][0].pop("protocol", None)
+    diff = Counter(P.items(eb)) - Counter(P.items(bare))
+    want = Counter(("protocol", it["label"], it["address"]) for it in data.get("read") or ())
+    ok("k439z2 library: step two's reading list is read against your copies like every other address "
+       "(`petitions.items`, group «protocol»)", want and diff == want, (diff, want))
+
+    rv = {k: (nm, q, s) for k, nm, q, s in PR.REVIEW}
+    seen = {}
+    for cid in P.available():
+        cat = P.load(cid)
+        first = next(i for i, g, _l, _a in C.ids(cat) if g == "criteria")
+        t3 = "\n".join(PR.render(cat, first))
+        seen[cid] = tuple(t3.count("  - %s: %s" % rv[k][:2]) if k in rv else 0 for k in ("precedent", "paragraph"))
+    ok("k439z2 generic list: every category asks whether a federal district court's decision is cited as if it bound "
+       "USCIS and whether a criterion's paragraph was copied from an AAO decision - once each",
+       "a federal district court's decision as if it bound USCIS" in rv.get("precedent", ("", "", ""))[1]
+       and "copied from an AAO decision" in rv.get("paragraph", ("", "", ""))[1]
+       and rv["precedent"][2] == rv["paragraph"][2] == "all" and len(seen) >= 6
+       and all(v == (1, 1) for v in seen.values()) and "A non-precedent decision cited as binding" not in generic, seen)
+
+    def line(cat, argued, declared=None):
+        return C._threshold(types.SimpleNamespace(cat=cat), set(argued), declared or {})[1]
+    ce = [i for i, g, _l, _a in C.ids(eb) if g == "criteria"]
+    co = [i for i, g, _l, _a in C.ids(o1) if g == "criteria"]
+    le, lo, ln = line(eb, ce[:3]), line(o1, co[:3]), line(niw, [])
+    ld = line(eb, ce[:1], {ce[1]: ["x.md"]})
+    step = " · then Step two: final merits (6 USCIS-PM F.2(B)(2))"
+    ok("k439z2 count line: after the count EB-1A names step two by its own label and address, O-1A its totality step, "
+       "the declared-but-empty tail still before it; EB-2 NIW, whose data names none, prints no such clause; the count "
+       "itself unchanged",
+       le.startswith("criteria argued: 3 of 10 - at least 3 (8 C.F.R. § 204.5(h)(3))") and le.endswith(step)
+       and lo.endswith(" · then Totality of the evidence (2 USCIS-PM M.4(C)(4))") and " · then " not in ln
+       and ld.endswith("· 1 more declared in a section with no text yet (%s)%s" % (ce[1], step)), (le, lo, ln, ld))
+
+    note = "  Left out for this criterion by krokai's category data: Impact inside the employer only."
+    res = {}
+    for cat in (eb, o1):
+        t4 = "\n".join(PR.render(cat, "original-contributions"))
+        res[cat["id"]] = ("  - Impact inside the employer only: " not in t4, t4.count(note) == 1,
+                          "  - Inside the person's circle: " in t4)
+    ex = "\n".join(PR.render(eb, "exhibitions"))
+    ok("k439z2 repeats: original-contributions' own question on the person's circle asks the employer question and "
+       "more - the generic line is left out there and named once (EB-1A, O-1A); exhibitions still asks it",
+       len(res) == 2 and all(all(v) for v in res.values()) and "  - Impact inside the employer only: " in ex, res)
+
+
 def _rj():
     from . import resultjson
     return resultjson
@@ -50492,6 +50621,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k446_impossible_date_shared_slots(tmp)
         suite_k447_bom_declared_section(tmp)
         suite_k020b_adjacent_citation(tmp)
+        suite_k439z2_final_merits_block(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

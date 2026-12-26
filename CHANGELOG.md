@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-1A step two (the final merits): its own research protocol; two more questions in every generic list.**
+  `agents --petition eb1a --criterion final-merits` printed only the generic list - no word of what the guide asks at
+  the step where the whole record is weighed. Its block now lives on `final_merits`'s first entry (comparable
+  evidence's will, the same way): the guide's sections to read, the passages of 6 USCIS-PM F.2 to bank and
+  questions of its own (the count as the conclusion, the significance not explained, acclaim over time, whose
+  standing, judging at this step, the guide's examples read as a list, evidence outside the criteria, a standing claim
+  on a letter). Every category's list also asks whether a federal district court's decision is cited as if it bound
+  USCIS, and whether a criterion's paragraph was copied from an AAO decision (one printed (h)(3)(x) for the salary
+  criterion); original-contributions leaves the employer-only line out. `petition status`'s count line names step two
+  after the count (EB-2 NIW prints nothing). (K439z2)
+
 - **EB-1A commercial success: a work's figure, the person's part and a comparison, with the criterion's own research
   protocol.** Criterion (x) holds evidence slots: `facts add ... --slot commercial-success/record` banks a work's
   figure with what it counts (box office, tickets, attendance, units, sales revenue, streams, views, a certification,

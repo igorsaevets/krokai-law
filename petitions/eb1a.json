@@ -1541,7 +1541,10 @@
       "Is every record not in English filed with a translation of the whole record and its translator's certificate - not an excerpt of the passage the section relies on?"
      ]
     ],
-    "stop": "stop when each contribution argued holds a record naming the person's part, and records dated before the petition was received of what others outside the person's employer, school, clients and co-authors did with it - each count with its counter, scope, self-citations and comparison, each letter registered, a full translation where not in English - a gap goes to the attorney, never written around."
+    "stop": "stop when each contribution argued holds a record naming the person's part, and records dated before the petition was received of what others outside the person's employer, school, clients and co-authors did with it - each count with its counter, scope, self-citations and comparison, each letter registered, a full translation where not in English - a gap goes to the attorney, never written around.",
+    "leave_out": [
+     "employer"
+    ]
    }
   },
   {
@@ -2786,7 +2789,70 @@
  "final_merits": [
   {
    "label": "Step two: final merits",
-   "address": "6 USCIS-PM F.2(B)(2)"
+   "address": "6 USCIS-PM F.2(B)(2)",
+   "protocol": {
+    "read": [
+     {
+      "label": "Sustained acclaim",
+      "address": "6 USCIS-PM F.2(A)(1)"
+     },
+     {
+      "label": "Initial evidence",
+      "address": "6 USCIS-PM F.2(B)(1)"
+     },
+     {
+      "label": "Letters of support",
+      "address": "6 USCIS-PM F.2(B)(3)"
+     },
+     {
+      "label": "Definitions",
+      "address": "8 C.F.R. § 204.5(h)(2)"
+     }
+    ],
+    "bank": [
+     "the sentence of 6 USCIS-PM F.2(B)(2) on considering the petition in its entirety at this step",
+     "the sentence of 6 USCIS-PM F.2(B)(2) on the petitioner explaining the significance of the evidence",
+     "the examples 6 USCIS-PM F.2(B)(2) lists for weighing the quality of the evidence, from the first to the last, with their footnote on the list being examples",
+     "the sentence of 6 USCIS-PM F.2(B)(2) on weighing evidence that fits no criterion and was not offered as comparable evidence",
+     "the sentence that closes 6 USCIS-PM F.2(B)(1), on what the criteria of the first step alone do not show",
+     "the sentences of 6 USCIS-PM F.2(A)(1) on acclaim kept up over time - on its time frame, and its example of acclaim reached once and not kept up"
+    ],
+    "review": [
+     [
+      "The count as the conclusion",
+      "Does the section rest on how many criteria the letter argues, as if the count settled this step, rather than on what the evidence shows weighed together - and what does the sentence that closes 6 USCIS-PM F.2(B)(1) say in your copy?"
+     ],
+     [
+      "The significance not explained",
+      "Is the significance of each item explained - set beside the same figure for others, or beside a document that shows a venue's or an institution's standing - not only the item listed?"
+     ],
+     [
+      "Acclaim over time",
+      "Do the dates of the evidence run up to the filing - or does the record show an achievement in the past with nothing after it, a gap of years, or most of its items dated just before the filing (6 USCIS-PM F.2(A)(1) on acclaim kept up over time)?"
+     ],
+     [
+      "Whose standing",
+      "Does each figure of standing belong to the person - not the rank of an institution the record does not show the person worked at, not a journal's or an employer's success alone?"
+     ],
+     [
+      "Judging at this step",
+      "Does the section show whose work the person judged, how often and in what setting - not only that the judging criterion is argued?"
+     ],
+     [
+      "The guide's examples read as a list",
+      "Are the examples 6 USCIS-PM F.2(B)(2) lists - a journal's rank among journals, citations beside others' in the field, work at an institution of high standing, unsolicited invitations to speak, a named role on a competitively funded U.S. government grant - read as a list every record has to hold, or one claimed that the record does not hold?"
+     ],
+     [
+      "Evidence outside the criteria",
+      "Is the evidence that fits no criterion, and was not offered as comparable evidence, declared in this section and held by the matter?"
+     ],
+     [
+      "A standing claim on a letter",
+      "Does a rank, a percentage or a place among the top of the field stand here on a letter's word - or on a letter no one registered (`krokai letters`) - and what does 6 USCIS-PM F.2(B)(3) on letters of support say in your copy?"
+     ]
+    ],
+    "stop": "stop when every criterion section this one draws on is written and checked, each item it relies on is held by the matter and the passages above are banked - how the evidence weighs together is the attorney's; a gap goes to the attorney, never written around."
+   }
   }
  ],
  "other": [

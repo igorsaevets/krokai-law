@@ -77,8 +77,17 @@ REVIEW = (
      "in an answer to a request for evidence? Read %s in your own copy." % GENERAL[0][1], "all"),
     ("importance", "National importance borrowed", "Is national importance shown for this endeavor - not borrowed "
      "from a government priority list or from the importance of a whole sector?", "prongs"),
-    ("precedent", "A non-precedent decision cited as binding", "Is any AAO non-precedent decision cited as a "
-     "precedent, or as if it bound the officer?", "all"),
+    # 🔴 K439z2 (K439z D8): a draft could cite a federal district court's decision as if it bound USCIS everywhere -
+    # the AAO answers that it is not bound to follow one (APR162026_03B2203 p.11; JUN052026_01B2203 in a footnote);
+    # the line named the AAO's own non-precedent decisions only
+    ("precedent", "A decision cited as binding", "Is any AAO non-precedent decision cited as a precedent, or as if it "
+     "bound the officer - or a federal district court's decision as if it bound USCIS beyond its own case?", "all"),
+    # 🔴 K439z2 (K439z D8): an AAO decision can print another paragraph than the regulation gives the criterion - one
+    # wrote (h)(3)(x) for the salary criterion (MAR252026_01B2203, K439x4) - and a draft that copies it cites the wrong
+    # paragraph under a right-looking address
+    ("paragraph", "A paragraph copied", "Is each criterion cited by the paragraph the regulation itself gives it - "
+     "read in your own copy - never by one copied from an AAO decision or another draft, which can name another?",
+     "all"),
     ("law-words", "Law words not from the bank", "Is every sentence of law in this section a banked quotation? "
      "`krokai coverage` names the paraphrases.", "all"),
 )
@@ -209,10 +218,9 @@ def render(cat, cid=None):
     ids = criteria.ids(cat)
     one = next((t for t in ids if t[0] == cid), None) if cid else None
     c, crit = cat["id"], (cid or "<criterion>")
-    # K439c6: the one-time route («threshold») carries its own block too - its data is `threshold.one_time`
-    one_time = (cat.get("threshold") or {}).get("one_time") if one and one[1] == "threshold" else None
-    pro = (((_crit(cat, cid) or {}) if one and one[1] == "criteria" else one_time if isinstance(one_time, dict)
-            else {}).get("protocol")) or {}
+    # K439c6: the one-time route («threshold») carries its own block too - its data is `threshold.one_time`; K439z2:
+    # step two and comparable evidence too, on their group's first entry (`petitions.protocol_holders`, one walk)
+    pro = petitions.protocol_of(cat, cid) if one else {}
     if one:
         from .slots import slots_of
         slotted = bool(slots_of(cat, cid))

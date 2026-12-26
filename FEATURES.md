@@ -1668,6 +1668,20 @@ printout and named once (the role criteria leave out the employer-only line).
 evidence slots now banks its facts before `petition choose` (step 3), and the AAO step says that an index row is never
 how the AAO decided and its count is no statistic.
 
+**Step two's own research protocol, and two more generic questions (K439z2).** The two structural steps a petition
+argues beside its criteria - comparable evidence and step two - may carry a `protocol` block too, on the FIRST entry of
+their group (`comparable`, `final_merits`), beside the address it reads; a block on a later entry is refused. EB-1A's
+step two (`agents --petition eb1a --criterion final-merits`) reads sustained acclaim, the initial evidence, letters of
+support and the definitions; names the passages of 6 USCIS-PM F.2 to bank (the petition considered in its entirety, the
+significance explained, the guide's examples with their footnote, evidence that fits no criterion, the sentence that
+closes step one, acclaim kept up over time); and asks questions of its own - the count as the conclusion, the
+significance not explained, acclaim over time, whose standing, judging at this step, the guide's examples read as a
+list, evidence outside the criteria, a standing claim on a letter - questions, never a verdict. Every category's
+generic list also asks whether a federal district court's decision is cited as if it bound USCIS, and whether a
+criterion's paragraph was copied from an AAO decision; original-contributions leaves the employer-only line out (its
+own question asks it and more). `petition status`'s count line names step two after the count by the category's own
+label and address (EB-2 NIW, whose data names none, prints nothing).
+
 **Salary sources - first in a salary criterion's research printout (K382e3).** `agents --petition <category>
 --criterion <id>` for a criterion whose category data says `"compares": "salary"` opens with
 `petitions/_sources-salary.json`: where a person saves each publisher's file and the mistakes measured so far -

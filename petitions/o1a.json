@@ -1505,7 +1505,10 @@
       "Is each work offered here scientific, scholarly or business-related, as the criterion's own words name it - and where it is an artistic or athletic work, does the section say why comparable evidence is offered instead (8 C.F.R. § 214.2(o)(3)(iii)(C))?"
      ]
     ],
-    "stop": "stop when each contribution argued holds a record naming the person's part, and records dated before the petition was received of what others outside the person's employer, school, clients and co-authors did with it - each count with its counter, scope, self-citations and comparison, each letter registered, a full translation where not in English - a gap goes to the attorney, never written around."
+    "stop": "stop when each contribution argued holds a record naming the person's part, and records dated before the petition was received of what others outside the person's employer, school, clients and co-authors did with it - each count with its counter, scope, self-citations and comparison, each letter registered, a full translation where not in English - a gap goes to the attorney, never written around.",
+    "leave_out": [
+     "employer"
+    ]
    }
   },
   {

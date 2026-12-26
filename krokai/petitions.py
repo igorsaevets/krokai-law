@@ -94,6 +94,36 @@ def load(cid, folder=None):
     return cat
 
 
+# 🔴 K439z2 (K439z D1): step two - the final merits, where USCIS weighs the whole record - printed only the generic list
+# in `agents --criterion final-merits`, with no word of what the guide asks there (the significance of each item
+# explained, acclaim kept up over time, the person's own standing). Its block lives on the FIRST entry of its group,
+# beside the address it reads, as the one-time route's lives on `threshold.one_time` (K439c6); comparable evidence's
+# the same way (K439z3 fills it). (structural id, the category group that holds it)
+STRUCTURAL_PROTOCOL = (("comparable", "comparable"), ("final-merits", "final_merits"))
+
+
+def protocol_holders(cat):
+    """[(id, data)] of every place that may carry a `protocol` block: each criterion, the one-time route, then the
+    first entry of «comparable» and of «final_merits» - the one walk `items`, `problems` and `protocol.render` share."""
+    th = cat.get("threshold") if isinstance(cat.get("threshold"), dict) else {}
+    one = th.get("one_time") if isinstance(th.get("one_time"), dict) else {}
+    out = [(c.get("id"), c) for c in cat.get("criteria") or () if isinstance(c, dict)] + [("one-time", one)]
+    for sid, group in STRUCTURAL_PROTOCOL:
+        g = cat.get(group)
+        if isinstance(g, list) and g and isinstance(g[0], dict):
+            out.append((sid, g[0]))
+    return out
+
+
+def protocol_of(cat, cid):
+    """The `protocol` block of one id of `criteria.ids` - {} when its data carries none (a prong, the base route)."""
+    for i, data in protocol_holders(cat):
+        if i == cid:
+            pro = data.get("protocol")
+            return pro if isinstance(pro, dict) else {}
+    return {}
+
+
 def items(cat):
     """`[(group, label, address)]` in reading order - every address the category names (one may stand twice)."""
     out = []
@@ -127,8 +157,8 @@ def items(cat):
         for s in (c.get("slots") if isinstance(c.get("slots"), list) else ()) or ():
             if isinstance(s, dict) and s.get("pm"):
                 add("slots", {"label": "%s/%s" % (cid, s.get("id")), "address": s["pm"]})
-    for _cid, c in holders:                             # K439c5: a criterion's own reading list, read like the rest
-        pro = c.get("protocol")
+    for _cid, c in protocol_holders(cat):              # K439c5: a criterion's own reading list, read like the rest
+        pro = c.get("protocol")                         # (K439z2: step two's and comparable evidence's too)
         for it in (pro.get("read") if isinstance(pro, dict) and isinstance(pro.get("read"), list) else ()) or ():
             add("protocol", it)
     return out
@@ -221,10 +251,14 @@ def problems(cat, packs=None):
                   and re.match(r"\d{4}-\d\d-\d\d$", str(ix["read"]))
                   and all(isinstance(ix[k], str) and ix[k].strip() for k in ("words", "why"))):
             out.append("index: a uscis.gov address, the page's date MM/DD/YYYY, the day read YYYY-MM-DD, its words, why")
-    one = th.get("one_time") if isinstance(th, dict) and isinstance(th.get("one_time"), dict) else {}
-    for c in crit + [dict(one, id="one-time")]:                        # K439c5: a criterion's own protocol (K439c6:
-        if isinstance(c, dict) and "protocol" in c:                    # the one-time route's too)
-            out.extend("%s: protocol %s" % (c.get("id"), p) for p in _protocol_problems(c["protocol"]))
+    for cid, c in protocol_holders(cat):                # K439c5: a criterion's own protocol (K439c6: the one-time
+        if isinstance(c, dict) and "protocol" in c:     # route's too; K439z2: step two's and comparable evidence's)
+            out.extend("%s: protocol %s" % (cid, p) for p in _protocol_problems(c["protocol"]))
+    for _sid, g in STRUCTURAL_PROTOCOL:                 # K439z2: only the group's first entry is ever read
+        later = [i for i, it in enumerate(cat.get(g) or ()) if i and isinstance(it, dict) and "protocol" in it]
+        if later:
+            out.append("%s[%d]: a protocol block lives on the group's first entry, beside the address it reads - "
+                       "krokai reads no other" % (g, later[0]))
     for c in crit:                     # K439u (K439t2 D9 b): a comparison's lines read their own category's guide
         if isinstance(c, dict) and c.get("compares") and not (isinstance(c.get("guide"), str) and c["guide"].strip()):
             out.append("%s: compares - with guide, the address of the Policy Manual chapter its lines read"

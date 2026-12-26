@@ -801,6 +801,13 @@ def _threshold(sp, argued, declared=None):
     line = "criteria argued: %d of %d - at least %d (%s)" % (n, len(crit), need, th.get("address") or "")
     only = [c for c in crit + ["one-time"] if c in (declared or {}) and c not in argued]
     tail = (" · %d more declared in a section with no text yet (%s)" % (len(only), ", ".join(only))) if only else ""
+    # 🔴 K439z2 (K439z D6): the count is not the conclusion - the guide weighs the whole record after it (6 USCIS-PM
+    # F.2(B)(1) closes on it; O-1A's M.4 the same) - and the line named no step after it, so a letter read as done at
+    # «3 of 10». The category's own label and address of that step follow the count; a category with none (EB-2 NIW)
+    # prints nothing. Never a word of krokai's on what the step decides
+    step = next(((it.get("label"), it["address"]) for it in sp.cat.get("final_merits") or ()
+                 if isinstance(it, dict) and it.get("address")), None)
+    tail += (" · then %s (%s)" % step) if step else ""
     if sp.cat.get("base"):
         return ("🟡" if 0 < n < need else None), line + " - only for the exceptional-ability base route" + tail
     if "one-time" in argued:
