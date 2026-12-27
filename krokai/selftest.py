@@ -29491,11 +29491,13 @@ def suite_k185_operator_edge(tmp):
 # every upward import is red now, and with imports inside functions counted the only cycle is cli <-> selftest.
 # K359 (2026-12-14): EOIR's list as data (`eoir_index`: the index, the names, a decision's own number) moved out of
 # `eoir` into the primitives - `citations` binds a decision's file by the «Interim Decision #N» it prints through it.
+# K440o2b (ledger E-1772): the currency table and the reader of a marker moved out of `facts` into `money`, a primitive -
+# `salary` reads a declared currency through it, and `salary` importing `facts` closed salary -> facts -> salary.
 IMPORT_LAYERS = (
     ("primitives", ("__init__", "_datadir", "aao_folders", "agent_rules", "cardfields", "citations", "config", "display",
                     "eoir_index",
                     "held", "layout",
-                    "markers", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
+                    "markers", "money", "normalize", "placeholders", "resultjson", "sentinel", "verdicts", "walker")),
     ("reading files", ("_pdfengine", "engines", "form_dump", "labels", "readers", "repair", "sidecar", "uploads",
                        "workbook")),
     ("the text model", ("corpus", "drafts", "eoir", "exhibit_ids", "extract", "factbank", "outbound", "pincite", "redact",
@@ -48335,8 +48337,11 @@ def suite_k439u2b_salary_slot(tmp):
                   "(%s)" % S.FILED_AT,
         "own words": "F-001 (A-1): kind «own-statement» - the person's own words about the pay - the pay's own records "
                      "(a tax form, a pay statement, a contract) are what a person adds beside it",
+        # K440o2b (K440n D4 b): the line names the two supports a person adds beside such a record
         "own company": "F-001 (A-1): from «own-company» - paid by a company the person owns or controls (as stated) - "
-                       "who set the pay is the record's question",
+                       "who set the pay is the record's question; the company's record of who owns it and who set the "
+                       "pay, and the bank statements behind each amount, are what a person adds beside it (support "
+                       "kinds ownership, bank-statement)",
         "pays another": "F-001 (A-1): the name the record pays «Example Holdings LLC» does not name casefile.json "
                         "«beneficiary» («Alex Sample») whole or by its initials - a record paying a company (an LLC, a "
                         "corporation) or another person: whom it pays is the attorney's reading - read the name in its "
@@ -52596,8 +52601,11 @@ def suite_k440l3_niw_license_part3(tmp):
        and rcf == 0 and "- A license everyone must hold: " in agf
        and qm[0] == 0 and ("crit-license-license · For each license, certification, registration or permit you hold, "
                            "whatever the country") in qtext
-       and any(ln.startswith("🟡 questions krokai's kit reworded after this file was made (intake kit revision 29): "
-                             "crit-license-license - ") for ln in qout.splitlines())
+       # K440o2b: the salary pay-record question, reworded at 31, joins this list for a file of revision 29 (ids
+       # sorted, «, » between them) - the pin reads the license question among the ids, not as the list's only one
+       and any(ln.startswith("🟡 questions krokai's kit reworded after this file was made (intake kit revision 29): ")
+               and "crit-license-license" in ln.split("(intake kit revision 29): ", 1)[1].split(" - ", 1)[0].split(", ")
+               for ln in qout.splitlines())
        and rm[0] == 0 and "for each issuer: The issuer's own pages or documents about itself" in rtext
        and len(later) == 1 and later[0].startswith("   crit-license-license: The issuer's own pages or documents")
        and "a renewal among them" not in later[0],
@@ -52755,6 +52763,198 @@ def suite_k440o_niw_salary_part1(tmp):
        all(r[0] == 0 for r in rse) and rce == 0 and "F-003 (E-3)" in oute and "pay for later work" not in oute
        and "beside the matter's field of endeavor" not in oute,
        ([r[0] for r in rse], [r[1][-300:] for r in rse if r[0]], rce, oute[-900:]))
+
+
+def suite_k440o2b_niw_salary_part2(tmp):
+    """K440o2b (2026-12-27, K440n D4, D5): a salary or remuneration, part 2 - pay through a company the person owns,
+    and the currency signs - in all FIVE categories that share the pay record's slots (eb2-niw salary; eb1a, o1a,
+    o1b-arts, o1b-mptv high-salary - ledger E-1643). D4: an own side whose pay parts include «profit» reads one line
+    (every one of them reads pay «for services»); `PAY_SUPPORT` holds «ownership» and «bank-statement», the intake kit
+    (revision 31) one document for an own company (who owns it, who set the pay, the bank statements) with its Russian
+    text, the support slot names it (a slot names at most 4 documents: the support's copy of the translation went - the
+    anchor names it), the pay-record question asks pay or a share of profit, who set it and what shows who owns the
+    payer (reworded at 31), and the own-company line names the two supports. D5: a sign that names ONE currency is read as its code by one reader (`money`) for an amount and for
+    a salary side's declared currency - «R$» BRL, the Unicode chart's single-country signs; «$», «¥», «₩», «Rs.» as
+    before; `money` is a primitive, so no import cycle (k194). Measured on main 6d539d7 (K440o's sample m2): F-003's and
+    F-010's BRL «rests on the drafter's word» though both slices print «R$», a pay part «profit» named nowhere.
+    Category data, the readers and one temporary matter."""
+    import json as _json
+    import re as _re
+    import subprocess as _sp
+    from . import money as M
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import salary as SA
+    from . import slots as S
+    from .citations import load_packs
+    from .facts import SliceIndex
+    from .normalize import normalise, strip_markdown
+
+    five = ("eb2-niw", "eb1a", "o1a", "o1b-arts", "o1b-mptv")
+    cats, errs = {}, []
+    for c in five:
+        try:
+            cats[c] = P.load(c)
+        except ValueError as exc:      # a malformed category is refused at load: the pins read it, the run goes on
+            errs.append("%s: %s" % (c, exc))                                         # (E-1643: no summary otherwise)
+
+    def slot(cat, sid):
+        crit = next((cr for cr in cat.get("criteria") or () if cr.get("compares") == "salary"), None)
+        return next((s for s in (crit or {}).get("slots") or () if s["id"] == sid), {})
+    recs = {c: slot(cats[c], "pay-record") for c in cats}
+    sups = {c: slot(cats[c], "support") for c in cats}
+    same = lambda d: len({_json.dumps({k: v for k, v in x.items() if k != "pm"}, sort_keys=True)     # noqa: E731
+                          for x in d.values()}) == 1
+    try:
+        kit = Q.load_kit()
+    except Exception as exc:                                                         # noqa: BLE001 - a red pin
+        kit, errs = {}, errs + ["kit: %s: %s" % (type(exc).__name__, exc)]
+    docs = {d["id"]: d for d in kit.get("documents") or ()}
+    ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
+    new = ("pay-own-company",)
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file|"
+                         r"independent|corroborat\w*)\b")
+    words = [recs.get("eb2-niw", {}).get("question") or "", sups.get("eb2-niw", {}).get("fact") or "",
+             sups.get("eb2-niw", {}).get("question") or "", S.VOCAB_READ["pay-from"]["own-company"]] + [
+        docs.get(i, {}).get(k) or "" for i in new for k in ("label", "form")]
+    ok("k440o2b data: the five categories' pay record asks pay or a share of the profit, who set the pay and who owns "
+       "the payer (reworded at revision 31), their support names the own company's document; the five texts stay one "
+       "but the guide's address; the kit (revision 31) carries that document since 31 with its Russian text; no verdict "
+       "or stop-list word; every category, the kit and the slot data read clean",
+       not errs and len(cats) == 5 and kit.get("revision") == 31 and same(recs) and same(sups)
+       and all(r.get("reworded") == 31 and "shares, benefits or a share of profit, and which only promised; if you "
+               "owned or controlled the payer, who set your pay and what shows who owns it" in r.get("question", "")
+               and "(bank statements too)" in r.get("question", "") for r in recs.values())
+       and all(s.get("proof") == ["pay-plan", "pay-equity", "pay-hours", "pay-own-company"]
+               and "a record of who owns the payer and set the pay, a bank statement of the deposits" in s.get("fact", "")
+               and "the record of who owns it and who set your pay and the bank statements of the deposits"
+                   in s.get("question", "") for s in sups.values())
+       and all(docs.get(i, {}).get("since") == 31 and docs[i].get("criterion") is True
+               and (ru.get(i) or {}).get("label") and (ru.get(i) or {}).get("form") for i in new)
+       and S.PAY_SUPPORT[-3:] == ("ownership", "bank-statement", "other") and not Q.kit_problems(kit)
+       and not [w for w in words if banned.search(w) or S._STOP_RX.search(w.lower())]
+       and not [c for c in cats if P.problems(cats[c], load_packs(["us-federal", "us-immigration"]))
+                or S.data_problems(cats[c])],
+       (errs[:3], kit.get("revision"), same(recs), same(sups), {c: r.get("reworded") for c, r in recs.items()},
+        [w[:60] for w in words if banned.search(w) or S._STOP_RX.search(w.lower())], Q.kit_problems(kit)[:3]))
+
+    cases = [("R$ 30.000,00", {"BRL"}), ("2142 | Civil engineers | R$ 12.500,00", {"BRL"}), ("₴ 30 000", {"UAH"}),
+             ("30 000 ₴", {"UAH"}), ("⃃ 12,000", {"AED"}), ("₺ 50.000", {"TRY"}), ("HK$ 9,000", {"HKD"}),
+             ("C$ 150,000", {"CAD"}), ("$ 5,000", set()), ("¥ 5,000", set()), ("₩ 5,000,000", set()),
+             ("CR$ 1.000", set()), ("MX$ 100", set())]
+    fact = {t: {c for v in SliceIndex([t]).marks.values() for c in v if c and c != "$" and not c.endswith("$")}
+            for t, _w in cases}
+    sig = {t: M.signs_in(normalise(strip_markdown(t))) for t, _w in cases}
+    ok("k440o2b reader: one reader of a sign - the fact check's amount and `money.signs_in` read «R$» BRL, «₴» UAH, the "
+       "UAE dirham sign AED, «₺» TRY, «HK$» HKD, «C$» CAD; a «$» alone, «¥», «₩», «CR$» (the cruzeiro real) and «MX$» "
+       "name no code; `money` imports no krokai module; `facts` and `salary` read the table from it",
+       all(fact[t] == w == sig[t] for t, w in cases) and "₨" not in M.SYMBOLS and "₩" not in M.SYMBOLS
+       and "¥" not in M.SYMBOLS and "₢" not in M.SYMBOLS
+       and not _re.search(r"(?m)^\s*(?:from \.|import krokai|from krokai)", open(M.__file__, encoding="utf-8").read()),
+       [(t, fact[t], sig[t], w) for t, w in cases if not fact[t] == w == sig[t]])
+    said = {"BRL R$": SA.said("currency", "BRL", "R$ 30.000,00"), "UAH ₴": SA.said("currency", "UAH", "₴ 30 000"),
+            "USD $": SA.said("currency", "USD", "Annual salary $ 5,000"), "USD R$": SA.said("currency", "USD", "R$ 30.000"),
+            "INR Rs.": SA.said("currency", "INR", "Average monthly earnings (Rs.) of regular employees: 21,103"),
+            "JPY ¥": SA.said("currency", "JPY", "¥ 5,000"), "KRW ₩": SA.said("currency", "KRW", "₩ 5,000"),
+            "BRL CR$": SA.said("currency", "BRL", "CR$ 1.000"), "BRL code": SA.said("currency", "BRL", "BRL 30.000"),
+            "amounts ₴": SA.amounts("Оклад ₴ 30 000"), "amounts ₽": SA.amounts("Оклад ₽ 30 000")}
+    ok("k440o2b said: a salary side's --currency BRL is said by «R$» and UAH by «₴»; «$» stays US dollars, «Rs.» INR, «¥» "
+       "and «₩» unread, «CR$» no real, a code as before; a «₴» beside a grouped figure marks an amount (the small-figure "
+       "pass keeps its four signs - «₽ 30 000» also reads 30 there, as on main)",
+       said["BRL R$"] and said["UAH ₴"] and said["USD $"] and not said["USD R$"] and said["INR Rs."]
+       and not said["JPY ¥"] and not said["KRW ₩"] and not said["BRL CR$"] and said["BRL code"]
+       and said["amounts ₴"] == [("30 000", 30000.0)] and said["amounts ₽"] == [("30 000", 30000.0), ("30", 30.0)],
+       said)
+
+    # --- the slot report's lines, each pinned whole (ledger E-1648): EB-2 NIW and EB-1A read the same words
+    bank = {"F-001": {"slot": "salary/pay-record", "criterion": "salary", "side": "own", "exhibit": "A-1",
+                      "slice": "Schedule K-1 for 2031: distributions to Alex Sample from Example Studio LLC: $90,000.",
+                      "kind": "tax-form", "payer": "Example Studio LLC", "from": "own-company", "date": "2031-03-01",
+                      "pay": "base, profit"},
+            "F-002": {"slot": "salary/pay-record", "criterion": "salary", "side": "own", "exhibit": "A-2",
+                      "slice": "Form W-2 for 2031 from Example Corp: wages $70,000.", "kind": "tax-form",
+                      "payer": "Example Corp", "date": "2031-02-01", "pay": "base"},
+            "F-003": {"slot": "salary/support", "for": "F-001", "exhibit": "A-3",
+                      "slice": "Operating agreement: Alex Sample, sole member, sets the manager's pay.",
+                      "kind": "ownership", "issuer": "Example Studio LLC"},
+            "F-004": {"slot": "salary/support", "for": "F-001", "exhibit": "A-4",
+                      "slice": "Statement: deposit from Example Studio LLC $7,500.00.", "kind": "bank-statement",
+                      "issuer": "Example Bank"}}
+    profit = ("F-001 (A-1): a pay part «profit» - a company's profit, dividend or distribution, where this criterion's "
+              "words speak of pay for services: what the record shows was paid to the person for services, and what it "
+              "shows as a share of the company's profit, are the attorney's reading")
+    owner = ("F-001 (A-1): from «own-company» - paid by a company the person owns or controls (as stated) - who set the "
+             "pay is the record's question; the company's record of who owns it and who set the pay, and the bank "
+             "statements behind each amount, are what a person adds beside it (support kinds ownership, bank-statement)")
+    reps = {}
+    for c, crit in (("eb2-niw", "salary"), ("eb1a", "high-salary"), ("o1a", "high-salary")):
+        b = {f: dict(e, slot=e["slot"].replace("salary/", crit + "/"), criterion=crit) for f, e in bank.items()}
+        try:
+            reps[c] = S.report(None, cats.get(c) or {}, crit, b)
+        except Exception as exc:                                                     # noqa: BLE001 - a red pin
+            reps[c] = {"named": ["%s: %s" % (type(exc).__name__, exc)], "companions": {}}
+    ok("k440o2b report: a pay record whose side's pay parts include «profit» reads one line, the record with base pay "
+       "only none; the own-company line names the two supports - in EB-2 NIW, EB-1A and O-1A alike (`facts add` "
+       "banking both supports is the cli pin's)",
+       all(reps[c]["named"].count(profit) == 1 and owner in reps[c]["named"]
+           and not [x for x in reps[c]["named"] if x.startswith("F-002 (A-2): a pay part")] for c in reps),
+       {c: [x[:110] for x in reps[c]["named"]] for c in reps})
+
+    # --- end to end: `facts add` banks both supports, `petition status salary` and `requests make` name them
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+    root = os.path.join(tmp, "k440o2b", "niw")
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def kro(*args):
+        try:
+            p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=here, env=env,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    touch("casefile.json", _json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md", "beneficiary": "Alex Sample"}))
+    touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, a salary (fixture).\n")
+    touch("exhibits/E-1 Distribution statement.md", "Distribution statement. Example Studio LLC paid Alex Sample, its "
+          "member, a distribution of R$ 90.000,00 for 2024. Dated January 31, 2025.\n")
+    touch("exhibits/E-2 Operating agreement.md", "Operating agreement of Example Studio LLC. Alex Sample is the sole "
+          "member and sets the manager's pay. Signed March 3, 2021.\n")
+    touch("exhibits/E-3 Bank statement.md", "Bank statement of Alex Sample. Deposit from Example Studio LLC: R$ "
+          "7.500,00 on February 5, 2024. Issued March 1, 2024.\n")
+    kro("petition", "init", "eb2-niw")
+    rs = [kro("facts", "add", "--exhibit", "E-1", "--from", "Distribution statement.", "--to", "January 31, 2025.",
+              "--side", "own", "--occupation", "Studio Director", "--unit", "year", "--pay", "profit", "--currency",
+              "BRL", "--slot", "salary/pay-record", "--set", "kind=tax-form", "--set", "payer=Example Studio LLC",
+              "--set", "from=own-company", "--set", "date=2025-01-31", "--apply"),
+          kro("facts", "add", "--exhibit", "E-2", "--from", "Operating agreement", "--to", "March 3, 2021.", "--slot",
+              "salary/support", "--for", "F-001", "--set", "kind=ownership", "--set", "issuer=Example Studio LLC",
+              "--set", "date=2021-03-03", "--apply"),
+          kro("facts", "add", "--exhibit", "E-3", "--from", "Bank statement", "--to", "March 1, 2024.", "--slot",
+              "salary/support", "--for", "F-001", "--set", "kind=bank-statement", "--set",
+              "issuer=Example Studio LLC", "--set", "date=2024-03-01", "--apply")]
+    rc, out = kro("petition", "status", "salary")
+    rq = kro("requests", "make", "--category", "eb2-niw")
+    try:
+        reqs = open(os.path.join(root, "client", "REQUESTS.md"), encoding="utf-8").read()
+    except OSError as exc:
+        reqs = "%s: %s" % (type(exc).__name__, exc)
+    ok("k440o2b cli: `facts add` banks a BRL record whose slice prints «R$» with no «rests on your word» line for its "
+       "currency, and both supports; `petition status salary` prints the profit line and the own-company line; the "
+       "request list names the own company's document",
+       all(r[0] == 0 for r in rs) and rc == 0 and "F-001 (E-1): a pay part «profit»" in out
+       and "(support kinds ownership, bank-statement)" in out
+       and not [ln for ln in rs[0][1].splitlines() if "currency" in ln and "rests on your word" in ln]
+       and docs.get("pay-own-company", {}).get("label", "?") in reqs,
+       ([r[0] for r in rs], [r[1][-400:] for r in rs if r[0]], rc, out[-1200:], rq[0], reqs[-600:]))
 
 
 def _json_copy(x):
@@ -53443,6 +53643,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440l2_niw_license_part2(tmp)
         suite_k440l3_niw_license_part3(tmp)
         suite_k440o_niw_salary_part1(tmp)
+        suite_k440o2b_niw_salary_part2(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

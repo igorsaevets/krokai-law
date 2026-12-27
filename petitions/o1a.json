@@ -2117,8 +2117,9 @@
        "the attorney"
       ]
      ],
-     "question": "For each payer whose pay you want considered: who paid you, for what work and where; the dates and how often you were paid; which amounts were regular pay, a bonus, a commission, shares or benefits, and which were only promised; whether you owned or controlled the payer; which records show each amount (tax forms, pay statements, a contract); and any record you cannot get, with the reason.",
-     "since": 19
+     "question": "For each payer whose pay you want considered: who paid you, for what work and where; when and how often; which amounts were regular pay, a bonus, a commission, shares, benefits or a share of profit, and which only promised; if you owned or controlled the payer, who set your pay and what shows who owns it; which records show each amount (bank statements too); any record you cannot get, and why.",
+     "since": 19,
+     "reworded": 31
     },
     {
      "id": "support",
@@ -2152,12 +2153,12 @@
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent obtains each record",
-     "fact": "a record behind an amount of the pay, dated as printed: a bonus or commission plan and the decision paid under it, an equity grant, vesting record or valuation, an hours, day-rate or project record, a written reason to pay above the usual range, an offer's acceptance - who issued it, each passage sliced on its own",
+     "fact": "a record behind an amount of the pay, dated as printed: a bonus or commission plan and the decision paid under it, an equity grant, vesting record or valuation, an hours, day-rate or project record, a written reason to pay above the usual range, an offer's acceptance, a record of who owns the payer and set the pay, a bank statement of the deposits - who issued it, each passage sliced on its own",
      "proof": [
       "pay-plan",
       "pay-equity",
       "pay-hours",
-      "pay-translation"
+      "pay-own-company"
      ],
      "decides": [
       [
@@ -2165,7 +2166,7 @@
        "the attorney"
       ]
      ],
-     "question": "For the pay from {payer}: any record behind an amount - a bonus or commission plan and the decision paid under it, an equity grant, vesting or valuation record, an hours, day-rate or project record, a written reason for paying above the usual range - who issued each and its date."
+     "question": "For the pay from {payer}: any record behind an amount - a bonus or commission plan and the decision paid under it, an equity grant, vesting or valuation record, an hours, day-rate or project record, a written reason for paying above the usual range, and for a company you own the record of who owns it and who set your pay and the bank statements of the deposits - who issued each and its date."
     }
    ],
    "protocol": {

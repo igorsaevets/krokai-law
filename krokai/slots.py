@@ -181,7 +181,11 @@ REPUTATION_KINDS = ("ranking", "media", "grant", "funding", "customers", "size-o
 PAY_RECORDS = ("offer", "contract", "pay-statement", "tax-form", "tax-return", "payroll", "letter", "resolution",
                "grant", "invoice", "own-statement", "other")
 PAY_FROM = ("employer", "client", "own-company", "other")
-PAY_SUPPORT = ("plan", "payroll", "hours", "valuation", "justification", "acceptance", "other")
+# K440o2b (K440n D4 b): who owns the paying company and who set the pay, and the deposits behind an amount - the AAO
+# read invoices paid to a petitioner's own company as its revenue, no annual salary (JAN202026_04B5203), and an own
+# company's figures as not backed by «invoices, bank statements, and/or tax returns» (MAR272025_04B5203)
+PAY_SUPPORT = ("plan", "payroll", "hours", "valuation", "justification", "acceptance", "ownership", "bank-statement",
+               "other")
 # K439x2b (K439w D2-D5, K439x2 E3-E8): a work's commercial figures under (x) - what the work is, what a figure counts,
 # whose figure it is and who reported it (postures: only the measure has slice words), and what records the person's
 # own part in the work. Measured on the K439w sample (ten facts banked with no slot): a production's gross filed under
@@ -812,8 +816,11 @@ VOCAB_READ = {
         "letter": "a letter about the pay, not the pay's own record - a tax form, a pay statement or a contract is what "
                   "a person adds beside it"},
     "pay-from": {
+        # K440o2b (K440n D4 b): the line names the two supports a person adds beside such a record
         "own-company": "paid by a company the person owns or controls (as stated) - who set the pay is the record's "
-                       "question"},
+                       "question; the company's record of who owns it and who set the pay, and the bank statements "
+                       "behind each amount, are what a person adds beside it (support kinds ownership, "
+                       "bank-statement)"},
     # K439x2b (K439w D9, K439x2 E3): a work that is not a film, a recording, a stage show, a concert, a tour or a
     # broadcast - the AAO read a game's sales as outside the performing arts (APR162026_03B2203)
     "success-kinds": {
@@ -2033,6 +2040,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         _on_letter(d, anc, letters, named)
         if offer:                                     # K440o (K440n D3): an offer of pay, where the category says so
             _offer_line(d, (bank or {}).get(d["id"]) or {}, offer, named)
+        if anc.get("own_side"):                       # K440o2b (K440n D4 a): a share of a company's profit
+            _profit_line(d, (bank or {}).get(d["id"]) or {}, named)
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
         _job_anchor_lines(named, anc, anchors, seen or {})
         _two_questions(named, cat, crit_id, anc["id"], "after-degree", bank or {})   # K440i2 (K440h D4)
@@ -2353,6 +2362,22 @@ def _offer_line(d, e, guide, named):
                      "commanded: whether your copy of this category's guide (%s) speaks of an offer of pay, as EB-1A's "
                      "guide (6 USCIS-PM F.2(B)(1)) and O-1's rule (8 C.F.R. § 214.2(o)(3)(iii)(B)(8)) do, and how an "
                      "offer reads here are the attorney's reading" % (d["id"], d["exhibit"], ", ".join(why), guide))
+
+
+def _profit_line(d, e, named):
+    """K440o2b (K440n D4 a): an own side whose pay parts include «profit» (a company's profit, dividend or
+    distribution) named once. Every category that holds the pay record reads pay «for services» (8 C.F.R. §
+    204.5(h)(3)(ix), (k)(3)(ii)(D); O-1's «remuneration for services»); the IRS reads a distribution apart from wages
+    for services («reasonable compensation ... in return for services ... before non-wage distributions», its S
+    corporation compensation page, read 2026-12-27); the AAO set a total holding a «[s]hare of annual profits» beside
+    salary surveys (MAR052025_01B2203). The line names the part, never whether it counts. The pay parts are read by
+    `salary._parts`, the reader `facts add --pay` and the salary comparison use (salary imports no slots: no cycle)."""
+    from .salary import _parts
+    if "profit" in _parts(e.get("pay")):
+        named.append("%s (%s): a pay part «profit» - a company's profit, dividend or distribution, where this "
+                     "criterion's words speak of pay for services: what the record shows was paid to the person for "
+                     "services, and what it shows as a share of the company's profit, are the attorney's reading"
+                     % (d["id"], d["exhibit"]))
 
 
 def _on_letter(d, anc, letters, named):

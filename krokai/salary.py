@@ -35,6 +35,7 @@ import collections
 import re
 
 from .factbank import ROLES, role_slices, row_slices
+from . import money                     # K440o2b: the currency table the fact check reads amounts with (no cycle)
 from .normalize import normalise, strip_markdown
 
 SIDES = ("own", "benchmark")
@@ -430,7 +431,11 @@ def said(attr, value, sl):
                  for w in re.finditer(r"\b%s,?\s+((?:19|20)\d{2})(?!\d)" % _MON_RX, t)}
         return ms[0] in named and ms[-1] in named
     if attr == "currency":
-        return re.search(_CUR.get(value.upper(), r"\b%s\b" % re.escape(value.lower())), t) is not None
+        # K440o2b (K440n D5): a sign that names ONE currency is read as its code by the fact check's own reader of a
+        # marker (`money.signs_in`) - a Brazilian record's slice printed «R$ 30.000,00» and its BRL rested on the
+        # drafter's word. `_CUR` keeps the names, the codes and a lone «$» (US dollars here), as before.
+        return (re.search(_CUR.get(value.upper(), r"\b%s\b" % re.escape(value.lower())), t) is not None
+                or value.upper() in money.signs_in(normalise(strip_markdown(sl or ""))))
     if attr == "pay":
         ex = _excluded(t)
         return all(any(not any(a <= m.start() < b for a, b in ex) for m in re.finditer(_SAYS[("pay", p)], t))
@@ -695,8 +700,12 @@ _YTD = re.compile(r"\byear[\s-]+to[\s-]+date\b|\bytd\b")
 # on sample 08's banked own sides before the rule was kept (F-002, F-003 named; F-004's share count not).
 _FIGURE = re.compile(r"(?<![\w.,])\d{1,3}(?:(?:,\d{2})*,\d{3}|(?:[ ,]\d{3})+)(?:\.\d+)?(?![\w,]|\.\d)"
                      r"|(?<![\w.,])\d+\.\d{2}(?![\w.,]\d)")
-_MARK = re.compile(r"[$€£₹₽¥]|\b(?:usd|eur|gbp|cad|aud|inr|rub|cny|jpy|rmb|rs|rupees?|dollars?|euros?|"
-                   r"(?:ruble|rouble)s?|yuan|yen|pounds?)\b")
+# K440o2b: the signs beside a grouped figure are `money`'s table (+ «$» and «¥», marks of an amount though they name no
+# one currency) - a Ukrainian statement's «₴ 30 000» is an amount here as it is to the fact check. The small-figure
+# pass keeps its four signs: on a space-grouped figure it also reads the first group («₽ 30 000» -> 30 000 and 30, on
+# main 6d539d7 too - backlog K430's note), and the new signs would carry that into every such statement
+_MARK = re.compile(r"[$¥%s]|\b(?:usd|eur|gbp|cad|aud|inr|rub|cny|jpy|rmb|rs|rupees?|dollars?|euros?|"
+                   r"(?:ruble|rouble)s?|yuan|yen|pounds?)\b" % "".join(money.SYMBOLS))
 _MARK_SMALL = re.compile(r"[$€£₹₽¥]\s?\d+(?:\.\d+)?(?!\d|[.,]\d)")    # «$50» is never read inside «$500,111»
 
 

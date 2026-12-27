@@ -29,6 +29,7 @@ from decimal import Decimal, InvalidOperation
 
 from .factbank import _ENTRY_RE, _FIELD_RE, fid, read_bank, row_slices  # noqa: F401 - K403: the bank's reader
 from .factbank import role_slices, slices_of
+from . import money                     # K440o2b: the currency table and the reader of a marker (`money`'s docstring)
 from .normalize import normalise, strip_markdown
 
 AMOUNT, DATE, NUMBER, NAME = "amount", "date", "number", "name"
@@ -103,44 +104,21 @@ _SCALE_WORDS = r"(?i:million|billion|thousand|mln|bn|млн|млрд|lakhs?|lacs
 _MULT = r"(?:(?:\s*|-)(?P<mult>%s)|\s*(?P<mlet>[KkMm])(?![A-Za-zА-яЁё]))?" % _SCALE_WORDS
 # 🔴 K439x (the same read, on the same copy): an amount was held by its VALUE alone - «$312 million» read 🟢 SUPPORTED
 # against a slice printing «RUB 312,000,000», «€7,950,000» against «$7,950,000»: a wrong currency passed in every
-# criterion. Each amount keeps its currency marker, read as `salary._CUR` reads it (K439u: «C$» / «A$» are no US
-# dollars, «Canadian dollars» neither; «US$» is); `SliceIndex.holds` says when a slice's marker holds a sentence's.
-_DOLLAR_PRE = {"US": "USD", "U.S.": "USD", "C": "CAD", "CA": "CAD", "Can": "CAD", "CAN": "CAD", "CDN": "CAD",
-               "A": "AUD", "AU": "AUD", "HK": "HKD", "NZ": "NZD", "S": "SGD", "SG": "SGD"}
-_CODES = {"USD": "USD", "EUR": "EUR", "GBP": "GBP", "RUB": "RUB", "INR": "INR", "RS": "INR", "RS.": "INR",
-          "CAD": "CAD", "AUD": "AUD", "HKD": "HKD", "NZD": "NZD", "SGD": "SGD", "CNY": "CNY", "RMB": "CNY",
-          "JPY": "JPY"}
-_SYMBOLS = {"€": "EUR", "£": "GBP", "₽": "RUB", "₹": "INR"}
-_WORDS = {"euro": "EUR", "ruble": "RUB", "rouble": "RUB", "rupee": "INR", "yen": "JPY", "yuan": "CNY"}
-_ADJ = {"us": "USD", "u.s.": "USD", "u.s": "USD", "canadian": "CAD", "australian": "AUD", "hong kong": "HKD",
-        "new zealand": "NZD", "singapore": "SGD"}
-_DOLLARS = frozenset(("USD", "CAD", "AUD", "HKD", "NZD", "SGD"))
-_CODE_RX = r"USD|EUR|GBP|RUB|INR|CAD|AUD|HKD|NZD|SGD|CNY|RMB|JPY"
-# 🔴 K443 (D8): «USD 100» read 🟢 against «CHF 100», «EUR 100» against «100 KRW» - a code outside the 13 above left the
-# slice's figure BARE, and a bare figure holds every currency. Every other active code of ISO 4217 List One (SIX, the
-# maintenance agency, published 2026-09-17, 178 codes, read 2026-12-26) is a currency - except the codes that are
-# English words or common capitals (ALL, AMD, BAM, BOB, CUP, CVE, GEL, MAD, MOP, NAD, PEN, SOS, TOP, TRY) and USN, XTS,
-# XXX (no currencies). These are read in CAPITALS only, before a figure and after it.
-_ISO_MORE = (
-    "AED AFN AOA ARS AWG AZN BBD BDT BHD BIF BMD BND BOV BRL BSD BTN BWP BYN BZD CDF CHE CHF CHW CLF CLP COP COU CRC "
-    "CZK DJF DKK DOP DZD EGP ERN ETB FJD FKP GHS GIP GMD GNF GTQ GYD HNL HTG HUF IDR ILS IQD IRR ISK JMD JOD KES KGS "
-    "KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MDL MGA MKD MMK MNT MRU MUR MVR MWK MXN MXV MYR MZN NGN NIO "
-    "NOK NPR OMR PAB PGK PHP PKR PLN PYG QAR RON RSD RWF SAR SBD SCR SDG SEK SHP SLE SRD SSP STN SVC SYP SZL THB TJS "
-    "TMT TND TTD TWD TZS UAH UGX UYI UYU UYW UZS VED VES VND VUV WST XAD XAF XAG XAU XBA XBB XBC XBD XCD XCG XDR XOF "
-    "XPD XPF XPT XSU XUA YER ZAR ZMW ZWG").split()
-_CODES.update((c, c) for c in _ISO_MORE)
-_MORE_RX = "|".join(_ISO_MORE)
-_ALL_CODES_RX = "%s|%s" % (_CODE_RX, _MORE_RX)
+# criterion. Each amount keeps its currency marker; `SliceIndex.holds` says when a slice's marker holds a sentence's.
+# K440o2b (K440n D5, ledger E-1772): the codes, signs and words, and the reader of a marker, live in `money` - ONE table,
+# read by this module's amounts and by a salary side's declared currency (`salary.said`); `money`'s docstring keeps the
+# history of each part (K439u's «C$» / «A$», K443's ISO 4217 codes, K440o2b's «R$» and the Unicode chart's signs).
+_DOLLARS, _CODE_RX, _MORE_RX, _ALL_CODES_RX = money.DOLLARS, money.CODE_RX, money.MORE_RX, money.ALL_CODES_RX
 _AMOUNT_RES = (
     # a «$» glued to letters is that country's dollar («C$100» read as «$100» - US dollars - before K439x).
     # 🔴 K443 (D7): «CAD $700» and «$700 CAD» held a sentence's «US$700» - the code beside a «$» names that dollar.
-    re.compile(r"(?<![A-Za-z])(?:(?P<pre3>%s)\s|(?P<pre>US|U\.S\.)\s?|(?P<pre2>[A-Z][A-Za-z]{0,2}))?\$\s?%s%s"
-               r"(?:\s?(?P<post>%s)\b)?" % (_ALL_CODES_RX, _NUM, _MULT, _ALL_CODES_RX)),
+    re.compile(r"%s\s?%s%s(?:\s?(?P<post>%s)\b)?" % (money.DOLLAR_RX, _NUM, _MULT, _ALL_CODES_RX)),
     re.compile(r"\b(?P<code>%s|Rs\.?)\s?%s%s" % (_ALL_CODES_RX, _NUM, _MULT)),     # K382d: India's «Rs.» and INR
-    re.compile("(?P<sym>[€£₽₹])\\s?%s%s" % (_NUM, _MULT)),
+    re.compile("(?P<sym>%s)\\s?%s%s" % (money.SYM_RX, _NUM, _MULT)),
     re.compile(r"(?<![\w.,])%s%s\s*(?:(?P<acode>%s|(?-i:%s))\b|(?:(?P<adj>U\.?S\.?|Canadian|Australian|Hong Kong|"
                r"New Zealand|Singapore)\s+)?(?P<dol>dollars?)\b|(?P<aword>euro|ruble|rouble|rupee|yen|yuan)s?\b|"
-               r"(?P<rub>руб(?:л[а-яё]*|\.|(?![а-яё])))|(?P<asym>[€£₽₹]))" % (_NUM, _MULT, _CODE_RX, _MORE_RX), re.I),
+               r"(?P<rub>руб(?:л[а-яё]*|\.|(?![а-яё])))|(?P<asym>%s))" % (_NUM, _MULT, _CODE_RX, _MORE_RX, money.SYM_RX),
+               re.I),
 )
 _MULTS = {"thousand": 10 ** 3, "k": 10 ** 3, "million": 10 ** 6, "mln": 10 ** 6, "m": 10 ** 6,
           "billion": 10 ** 9, "bn": 10 ** 9, "тыс": 10 ** 3, "млн": 10 ** 6, "млрд": 10 ** 9,
@@ -170,27 +148,9 @@ def _mult(m):
 
 def _cur(m):
     """The currency marker of an amount match (K439x): an ISO code, «$» for a dollar sign or the word «dollars» standing
-    alone, «<letters>$» for a dollar of a prefix krokai does not know («R$», «MX$»)."""
-    g = m.groupdict()
-    if g.get("post") or g.get("pre3"):              # K443 (D7): «$700 CAD», «CAD $700»
-        return _CODES[(g.get("post") or g["pre3"]).upper()]
-    if g.get("pre"):
-        return "USD"
-    if g.get("pre2"):
-        return _DOLLAR_PRE.get(g["pre2"]) or _CODES.get(g["pre2"]) or g["pre2"] + "$"     # K443: «CAD$700»
-    if "pre" in g:
-        return "$"
-    if g.get("code"):
-        return _CODES[g["code"].upper()]
-    if g.get("sym") or g.get("asym"):
-        return _SYMBOLS[g.get("sym") or g.get("asym")]
-    if g.get("acode"):
-        return _CODES[g["acode"].upper()]
-    if g.get("dol"):
-        return _ADJ.get(re.sub(r"\s+", " ", g["adj"]).lower()) if g.get("adj") else "$"
-    if g.get("aword"):
-        return _WORDS[g["aword"].lower()]
-    return "RUB" if g.get("rub") else None
+    alone, «<letters>$» for a dollar of a prefix krokai does not know («MX$»). K440o2b: read by `money.marker`, the
+    reader a salary side's declared currency goes through too (`money.signs_in`)."""
+    return money.marker(m.groupdict())
 
 
 BARE = ""                               # K439x: a figure the slice prints with no currency beside it

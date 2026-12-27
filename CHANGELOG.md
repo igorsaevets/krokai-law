@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A salary or remuneration, part 2 - pay through a company the person owns, and currency signs (EB-2 NIW, EB-1A,
+  O-1A, O-1B).** An own side whose pay parts include «profit» reads one line in `petition status`: a company's profit,
+  dividend or distribution, where the criterion's words speak of pay for services - what the record shows was paid for
+  services is the attorney's reading. The support slot takes two new kinds, `ownership` (who owns the paying company,
+  who set the pay) and `bank-statement` (the deposits behind an amount); the own-company line names both; the intake kit
+  (revision 31) asks for the own company's records and bank statements, with its Russian text; the pay-record question
+  asks whether an amount was pay or a share of profit, who set the pay and what shows who owns the payer (reworded at
+  revision 31) - one text in all five categories that share these slots. A sign that names ONE currency now reads as its
+  code for a fact check and for a salary side's `--currency` alike: «R$» BRL (Lei nº 9.069/1995) and every
+  single-country sign of the Unicode 18.0 Currency Symbols chart (₴ UAH, ₸ KZT, ₪ ILS ...); «$», «¥», «₩» and «Rs.» read
+  as before. The table and the reader of a marker moved into a new primitive module, `krokai/money.py`, so the salary
+  module reads them without an import cycle.
+
 - **EB-2 NIW, criterion (D), part 1 - the pay's work beside the area claimed, an offer of later pay, the criterion's
   spelling.** `petition status salary` sets each own pay record's occupation as banked (`--occupation`), its payer and
   its SOC or occupation code beside casefile.json «occupation» and «field» and the questionnaire's answers - values

@@ -142,12 +142,18 @@ facts add --exhibit <id> --from <words> --to <words>
                            contract|offer|...> --set payer=<as printed> --set date=YYYY-MM-DD
                            banks the figure, which document it is, who paid and its date in
                            ONE fact; a record behind an amount (a bonus or commission plan,
-                           an equity grant or valuation, an hours record) is --slot
-                           <criterion>/support --for F-n; a benchmark never takes a slot.
+                           an equity grant or valuation, an hours record, who owns the paying
+                           company and who set the pay, a bank statement of the deposits) is
+                           --slot <criterion>/support --for F-n (--set kind=ownership,
+                           kind=bank-statement ...); a benchmark never takes a slot.
                            `petition status` names a record dated after the received day, a
                            figure resting on the person's own words or a letter, pay from a
-                           company the person owns, a record paying another name, an own side
-                           with no record - lines to read. A wage table's title, column
+                           company the person owns (and the two supports a person adds beside
+                           it), a pay part «profit» (a share of a company's profit, where the
+                           criterion's words speak of pay for services), a record paying
+                           another name, an own side with no record, and in EB-2 NIW each own
+                           record's occupation beside the matter's occupation and field and an
+                           offer of later pay - lines to read. A wage table's title, column
                            header and footnote slice apart from the row (--title-from /
                            --title-to, --header-..., --note-..., the same file): statistic
                            and unit held on the header, period and place on the title, pay
@@ -165,7 +171,9 @@ facts add --exhibit <id> --from <words> --to <words>
                            («42.3 million» = «42,300,000»; «$312» is not «$312 million»); an amount
                            keeps its currency - a value the slice prints only in another currency
                            («RUB 312,000,000» for «$312 million», «CAD $700» for «US$700») reads
-                           NOT_IN_SLICE. Both ends of a range are figures («$2-3 million»), a glued
+                           NOT_IN_SLICE. A sign that names one currency reads as its code, for a
+                           fact check and a side's --currency alike («R$» BRL, «₴» UAH); «$»,
+                           «¥» and «₩» name none. Both ends of a range are figures («$2-3 million»), a glued
                            minus is a sign, a percent needs a percent; a notation krokai does not
                            read («1.234.567 €») is held only by the same characters and named.
                            A workbook (.xlsx) is sliced by CELL, never by --from / --to:
