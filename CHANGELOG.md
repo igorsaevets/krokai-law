@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (B) - each job of the ten years read as the base reads a job; the writer of each letter; its
+  own research protocol.** `petition status experience` names a job whose fact rests on the client's own statement, a
+  job with no schedule or time basis or no duties (8 C.F.R. § 204.5(g)(1)), two periods that overlap, a period that
+  runs past the day the petition was received (read as work after that day), and a schedule banked with no time basis.
+  A job takes `--set time-basis=full-time|part-time` as its letter prints it - looked for in the slice, never read
+  out of the schedule's words; a part-time job is named beside (k)(3)(ii)(B). Each job's letter is set beside the
+  letters register: no register line names the writer (g)(1) asks for and a ready `krokai letters add` (the kind left
+  to the person), another kind or an exclusion is named, an unreadable register is named once. `agents --petition
+  eb2-niw --criterion experience` prints the criterion's reading list, passages to bank, ten questions and when to
+  stop; step two gains a line on the years themselves. Lines to read - never a sum of years, a length or an exit code.
+
 - **EB-2 NIW, criterion (A) - each award's field beside the field the petition claims; its own research protocol.**
   `petition status academic-record` sets each award's field, as banked (or «no field banked»), beside casefile.json
   «occupation» and «field» and the client's «occupation» and «field-of-endeavor» answers - values only: which of them

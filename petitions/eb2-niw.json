@@ -653,6 +653,11 @@
        "type": "text"
       },
       {
+       "id": "time-basis",
+       "type": "vocab",
+       "vocab": "time-bases"
+      },
+      {
        "id": "duties",
        "type": "text"
       },
@@ -660,6 +665,10 @@
        "id": "language",
        "type": "lang"
       }
+     ],
+     "checks": [
+      "before-filing",
+      "jobs"
      ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists the jobs; the team asks each employer for its letter",
@@ -679,7 +688,76 @@
      ],
      "question": "For each job in your field, the newest first: the employer as it names itself, your title, the dates, whether it was full-time, and whether the employer can give a letter that says so."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Letters from employers",
+      "address": "8 C.F.R. § 204.5(g)(1)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(k)(3)(iii)"
+     },
+     {
+      "label": "Definitions",
+      "address": "8 C.F.R. § 204.5(k)(2)"
+     },
+     {
+      "label": "The endeavor and the area",
+      "address": "6 USCIS-PM F.5(D)(1)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "8 C.F.R. § 204.5(g)(1)'s sentence on letters from current or former employers or trainers - the writer's name, address and title, a specific description of the duties - and its sentence on other documentation when such evidence is unavailable",
+     "where comparable evidence is offered: 8 C.F.R. § 204.5(k)(3)(iii)'s sentence, from its own copy",
+     "each employer's letter as one fact per job (--slot experience/position): its employer, title, period, schedule or time-basis and duties, sliced from the letter's own sentence"
+    ],
+    "review": [
+     [
+      "Full-time, as the letter says it",
+      "Does each employer's letter say whether the work was full-time, in its own words - banked as the schedule, or as the time-basis the letter prints - and how do the AAO's decisions on this criterion read a letter that does not say it, in their own PDFs?"
+     ],
+     [
+      "Duties beyond titles and dates",
+      "Does each letter describe the duties the person performed, as 8 C.F.R. § 204.5(g)(1) asks of it, and how do the AAO's decisions on this criterion read a letter that gives the months and years of each position with no details of the work, in their own PDFs?"
+     ],
+     [
+      "Written for the employer",
+      "Is each letter written for a current or former employer - not by an accountant, a client, a colleague or a neighbour of the person - with its writer's name, address and title, and how do the AAO's decisions on this criterion read a letter from someone who was not the employer, in their own PDFs?"
+     ],
+     [
+      "The person's own company",
+      "Where the work was for a company the person owns, or self-employment, who wrote the letter, what other documentation of that work does the record hold - 8 C.F.R. § 204.5(g)(1) on evidence that is unavailable - and how do the AAO's decisions on this criterion read such work, in their own PDFs?"
+     ],
+     [
+      "The occupation of the endeavor",
+      "Is each job in the occupation for which the person is being sought - the occupation of the proposed endeavor, not a neighbouring administrative or managerial one - and how does 6 USCIS-PM F.5(D)(1) read beside it in your copy?"
+     ],
+     [
+      "Work before filing",
+      "Is every period the letters show on or before the day the petition was received, and what does 8 C.F.R. § 103.2(b)(1) say in your copy - `petition status experience` names a period that runs past that day?"
+     ],
+     [
+      "The dates of each job",
+      "Does each letter give the dates of the work - its first and last month or day, not only a number of years - and, where two periods overlap, does the record say whether they were two jobs at once or one job banked twice?"
+     ],
+     [
+      "No letter from an employer",
+      "Where no employer can give a letter, does the record say why and what it offers in its place under 8 C.F.R. § 204.5(g)(1) and 8 C.F.R. § 204.5(k)(3)(iii), and what does 6 USCIS-PM F.5 say of comparable evidence in your copy?"
+     ],
+     [
+      "An earlier finding",
+      "Where an earlier decision in the case credited this criterion, does each letter still show it as the record stands - the AAO reviews each question anew - and what does the record hold beyond that earlier finding?"
+     ],
+     [
+      "The years and the final merits",
+      "Beyond the years themselves, what does the record show of expertise significantly above that ordinarily encountered - 8 C.F.R. § 204.5(k)(2) - and how do the AAO's decisions read many years of experience in the final merits determination, in their own PDFs?"
+     ]
+    ],
+    "stop": "stop when each job is banked from its own letter with its employer, period, schedule or time-basis and duties as printed, each letter's writer is in the letters register, a person has read every line of `petition status experience` and set each job's occupation beside the endeavor's - whether the letters carry the criterion is the attorney's."
+   }
   },
   {
    "id": "license",
@@ -1235,6 +1313,10 @@
      [
       "The area and the endeavor",
       "Is the area of exceptional ability the letter claims directly related to the proposed endeavor, sharing its skills, knowledge or expertise - and how does 6 USCIS-PM F.5(D)(1) read in your copy?"
+     ],
+     [
+      "Ten years in the occupation",
+      "Where the ten years of 8 C.F.R. § 204.5(k)(3)(ii)(B) are argued, what does the record show of expertise significantly above that ordinarily encountered beyond the years themselves - 8 C.F.R. § 204.5(k)(2) and 6 USCIS-PM F.5(B)(2) in your copy?"
      ],
      [
       "One diploma, two questions",

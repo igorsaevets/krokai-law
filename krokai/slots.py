@@ -199,6 +199,10 @@ PART_RECORDS = ("credits", "billing", "contract", "program", "statement", "lette
 # advisory). As the evaluation words it, never whether the joining holds
 EVALUATION_JOINS = ("one-credential", "several-credentials", "education-and-experience")
 JOINS_WORDS = {"several-credentials": "several credentials", "education-and-experience": "education and experience"}
+# K440i (K440h D2): whether a job was full-time or part-time, as its letter prints it and the person sets it - a closed
+# value held to the slice (`VOCAB_RX`); krokai reads no words of the free-text schedule and turns no hours into a
+# fraction (no decision K440h opened counts one)
+TIME_BASES = ("full-time", "part-time")
 # K439u2-b (K439u2 P3, P4): the comparison flags an own side takes beside --slot <a salary criterion>/<its anchor> -
 # `salary.problems` validates them (it refuses --statistic and a survey's --source-kind on an own side)
 OWN_FLAGS = ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency", "prospective")
@@ -458,9 +462,12 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "success-kinds": SUCCESS_KINDS, "success-measures": SUCCESS_MEASURES, "figure-whose": FIGURE_WHOSE,
           "figure-sources": FIGURE_SOURCES, "part-records": PART_RECORDS,
           # K440c2: what a credential evaluation says it rests on
-          "evaluation-joins": EVALUATION_JOINS}
+          "evaluation-joins": EVALUATION_JOINS,
+          # K440i: a job's time basis (the ten-years anchor)
+          "time-bases": TIME_BASES}
 # the per-value slice words the code has; a vocabulary without them: untestable
-VOCAB_RX = {"measures": _MEASURE_RX, "success-measures": _SUCCESS_RX}
+VOCAB_RX = {"measures": _MEASURE_RX, "success-measures": _SUCCESS_RX,
+            "time-bases": {"full-time": r"\bfull[\s-]?time\b", "part-time": r"\bpart[\s-]?time\b"}}
 # K439o (K439n2 D2): the guide's own reading of a non-artistic occasion, set beside a trade fair, a talk, a shop -
 # what the occasion was stays the attorney's reading (6 USCIS-PM F.2(B)(1); 8 C.F.R. § 204.5(h)(4))
 _NON_ARTISTIC = ("the guide reads non-artistic exhibitions or showcases only as part of a properly supported claim of "
@@ -846,7 +853,12 @@ VOCAB_READ = {
     "part-records": {
         "letter": "a letter about the person's part, not the work's own record - credits, billing, a contract or a "
                   "program is what a person adds beside it",
-        "other": "a record of another kind - what it shows of the person's part is the attorney's reading"}}
+        "other": "a record of another kind - what it shows of the person's part is the attorney's reading"},
+    # K440i (K440h D2): a job the person states was part-time - the letters AAO decisions read for (k)(3)(ii)(B) were
+    # weighed on whether they say the work was full-time (MAR282025_06B5203, FEB252025_05B5203, re-opened by K440h)
+    "time-bases": {
+        "part-time": "8 C.F.R. § 204.5(k)(3)(ii)(B) speaks of full-time experience - which periods count is the "
+                     "attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -938,7 +950,13 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # 🟡 lead per pair: one award in two documents (a diploma and its transcript) reads as two awards; a
           # transcript is its award's companion. Measured on the same sample: a diploma and its transcript banked as
           # two credentials read with no line
-          "same-award")
+          "same-award",
+          # K440i (K440h D1, D2, D6): the anchor's facts are jobs - the base job's lines without its degree (the client's
+          # own statement, no schedule or time basis, no duties, two periods overlapping; a period past the received day
+          # read as work), a schedule with no time basis, and each job's letter beside the letters register. Measured
+          # on K440g's sample m2 at e3296f9: a part-time job, a job with no duties, a client's letter and four writers
+          # nobody recorded read as values only, while the base printed these lines on the same letters
+          "jobs")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1739,6 +1757,10 @@ def _slot_problems(s, n, anc):
                                                               for a in anc["attrs"])):
         out.append("check after-degree sets a period here beside the anchor's date «%s» (and provisional, if "
                    "declared) - a companion with per: anchor" % DEGREE_DATES[0])
+    # K440i (K440h D1): the job lines read the anchor's own facts - a period, and a time basis if declared
+    if "jobs" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("period") or {}).get("type") == "period"
+                                      and (ids.get("time-basis") or {}).get("vocab", "time-bases") == "time-bases"):
+        out.append("check jobs reads the period (and time-basis, vocab time-bases) of an anchor slot")
     # K440c7 (L3): the certificate's date stands for the anchor's provisional date - a companion bound by fact with a
     # date attribute «date», beside an anchor that declares both of a degree's dates
     if "provisional-date" in n["checks"] and not (
@@ -1978,6 +2000,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         if not _degree_dates(d, anc, filed, named, p):    # K440c3 (K440b D7): a degree's two dates beside the day
             _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
+    if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
+        _job_anchor_lines(named, anc, anchors, seen or {})
     _leads(rep, anc, anchors, seen, maps)
     if "one-document" in anc["checks"]:               # K440f (K440e D1): one document banked in two criteria's anchors
         _one_document_lines(rep, cat, crit_id, anc, anchors, bank or {})
@@ -2049,7 +2073,8 @@ def _after_filing(d, anc, filed, named, slot=None):
         return
     the = received_words(filed)
     one_value = _one(v) is not None
-    if slot is not None and "after-degree" in slot["checks"]:
+    # K440i (K440h D1): the ten-years anchor's jobs (check «jobs») read as the base's job after the degree reads them
+    if (slot is not None and "after-degree" in slot["checks"]) or (slot is None and "jobs" in anc["checks"]):
         # K440c3 (K440b D7): a job's period is the work itself, not the day a document was made - measured on main
         # 977037d (K440c3's before arm, the sample's day moved to 2017-01-10): two jobs that began after the received
         # day read «a later document may record earlier facts»
@@ -3316,22 +3341,93 @@ def _after_degree(named, s, i, mine, seen, p=None):
                              "attorney's reading%s" % (c["id"], c["exhibit"], per, i["id"], cv,
                                                        " and before its provisional date %s" % pw if prov else "",
                                                        "" if prov else hint))
-        if layers.get(c["id"]) == "client-statements":
-            named.append("%s (%s): rests on the client's own statement (exhibits/client-statements/) - 8 C.F.R. § "
-                         "204.5(k)(3)(i)(B) asks letters from current or former employers for these years"
-                         % (c["id"], c["exhibit"]))
-        miss = [w for k, w in (("schedule", "no schedule (whether the letter says full-time)"),
-                               ("duties", "no duties (8 C.F.R. § 204.5(g)(1) asks the letter to describe them)"))
-                if not c["values"].get(k)]
-        if miss:
-            named.append("%s (%s): %s banked in «%s» - bank each as the letter prints it, or record that it prints none"
-                         % (c["id"], c["exhibit"], " and ".join(miss), s["label"]))
+        _job_reads(named, c, s["label"], layers, "8 C.F.R. § 204.5(k)(3)(i)(B)")
+    _overlaps(named, held)
+
+
+# K440i (K440h D1): the words a job's missing schedule reads with - the base's after its degree (byte-identical since
+# K440c2: the selftest pins them), the ten-years anchor's with its own address (E-1648) and its time basis
+NO_SCHEDULE = "no schedule (whether the letter says full-time)"
+NO_SCHEDULE_TEN = ("no schedule or time-basis (whether the letter says full-time: 8 C.F.R. § 204.5(k)(3)(ii)(B) speaks "
+                   "of full-time experience)")
+NO_DUTIES = "no duties (8 C.F.R. § 204.5(g)(1) asks the letter to describe them)"
+
+
+def _job_reads(named, c, label, layers, address, schedule=NO_SCHEDULE, sched=("schedule",)):
+    """K440i (K440h D1): one job's own lines, factored out of `_after_degree` for the ten-years anchor - its fact sliced
+    from the client's own statement (`layers`: the layer folder of its file) beside the address that asks letters from
+    employers, and no schedule (none of the keys `sched` banked) or no duties banked."""
+    if layers.get(c["id"]) == "client-statements":
+        named.append("%s (%s): rests on the client's own statement (exhibits/client-statements/) - %s asks letters from "
+                     "current or former employers for these years" % (c["id"], c["exhibit"], address))
+    miss = [w for keys, w in ((sched, schedule), (("duties",), NO_DUTIES)) if not any(c["values"].get(k) for k in keys)]
+    if miss:
+        named.append("%s (%s): %s banked in «%s» - bank each as the letter prints it, or record that it prints none"
+                     % (c["id"], c["exhibit"], " and ".join(miss), label))
+
+
+def _overlaps(named, held):
+    """K440i: `[(span, fact)]` of jobs - each two whose periods overlap, one line (factored out of `_after_degree`)."""
     held.sort(key=lambda x: (x[0][0], x[1]["id"]))
     for n, (a, ca) in enumerate(held):
         for b, cb in held[n + 1:]:
             if b[0] <= a[1]:
                 named.append("%s and %s: their periods overlap (%s, %s) - two jobs at once, or one job banked twice: "
                              "read both" % (ca["id"], cb["id"], ca["values"]["period"], cb["values"]["period"]))
+
+
+def _job_anchor_lines(named, anc, anchors, seen):
+    """K440i (K440h D1, D2, D6): the ten-years anchor's jobs (check «jobs») - the base job's lines without its degree
+    (`_job_reads`, `_overlaps`; the received day's line is `_after_filing`'s), a schedule banked with no time basis
+    (the person sets full-time or part-time as the letter prints it; krokai reads no words of the schedule), and each
+    job's letter beside the letters register (`seen["register"]`, read by `criteria._slot_seen`): a letter with no
+    register line names 8 C.F.R. § 204.5(g)(1)'s writer and the command that records it, a letter registered under
+    another kind names that kind. Never a sum of years, a length, a fraction or a gap - the attorney's reading."""
+    layers = seen.get("layers") or {}
+    if seen.get("layers_error") and anchors:
+        named.append("the folders of the jobs' files could not be read (%s) - whether one rests on the client's own "
+                     "statement is not shown here" % seen["layers_error"])
+    held = []
+    for d in anchors:
+        per = d["values"].get("period") or ""
+        sp = span(per) if per else None
+        if sp:
+            held.append((sp, d))
+        _job_reads(named, d, anc["label"], layers, "8 C.F.R. § 204.5(k)(3)(ii)(B)", NO_SCHEDULE_TEN,
+                   ("schedule", "time-basis"))
+        if d["values"].get("schedule") and not d["values"].get("time-basis"):
+            named.append("%s (%s): its schedule «%s» is banked with no time-basis - set full-time or part-time as the "
+                         "letter prints it (--set time-basis=full-time or part-time, when the fact is banked again)"
+                         % (d["id"], d["exhibit"], d["values"]["schedule"]))
+    _overlaps(named, held)
+    reg = seen.get("register") or {}
+    if reg.get("error"):
+        if anchors:
+            named.append("the letters register could not be read (%s) - who wrote each job's letter is not shown here"
+                         % reg["error"])
+        return
+    exs = {}
+    for d in anchors:
+        if d["exhibit"] not in ("", "?") and layers.get(d["id"]) != "client-statements":
+            exs.setdefault(d["exhibit"], []).append(d["id"])
+    for ex, fids in exs.items():
+        kind = (reg.get("kinds") or {}).get(ex)
+        if ex in (reg.get("excluded") or ()):
+            named.append("%s (%s): its letter is excluded from the letters register - who wrote it (8 C.F.R. § "
+                         "204.5(g)(1): the writer's name, address and title) is recorded nowhere krokai reads; "
+                         "`krokai letters %s` shows why" % (", ".join(fids), ex, ex))
+        elif not kind:
+            # the kind stays the person's: a letter from a customer or a colleague copied in as employer-letter would hide
+            # the line below (an agent runs a printed command as it stands - the K316 field study)
+            named.append("%s (%s): no letters-register line - 8 C.F.R. § 204.5(g)(1): the letter includes its writer's "
+                         "name, address and title; record who wrote it and what it is (kind employer-letter for the "
+                         "employer's own letter): `krokai letters add %s --kind <kind> --name-from \"<the name as "
+                         "printed>\" --position-from \"<the title as printed>\" --date-from \"<the date as printed>\" "
+                         "--by <who>`" % (", ".join(fids), ex, ex))
+        elif kind != "employer-letter":
+            named.append("%s (%s): registered in the letters register as kind «%s», not employer-letter - 8 C.F.R. § "
+                         "204.5(k)(3)(ii)(B) names letters from current or former employers: who wrote it is the "
+                         "attorney's reading" % (", ".join(fids), ex, kind))
 
 
 def _same_level(named, s, anc, i, mine):

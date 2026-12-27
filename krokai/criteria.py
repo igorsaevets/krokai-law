@@ -1148,6 +1148,7 @@ def _slot_seen(cfg, cat, crit_id, bank):
     chk = set((anc or {}).get("checks") or ())
     comp = [s["id"] for s in sl if s["kind"] == "companion" and "same-measure" in s["checks"]]    # K439x2b (E7)
     jobs = [s["id"] for s in sl if s["kind"] == "companion" and "after-degree" in s["checks"]]     # K440c2 (D3)
+    jobs += [anc["id"]] if anc and "jobs" in chk else []          # K440i (K440h D1): the ten-years anchor's own jobs
     if not anc or not (chk & {"byline", "same-text", "listed"} or comp or jobs):
         return None
     from . import letter_register as LR
@@ -1164,6 +1165,15 @@ def _slot_seen(cfg, cat, crit_id, bank):
             seen["layers"] = {f: lay.get(p, (None, None))[0] for f, p in held.items() if p}
         except Exception as exc:                                       # noqa: BLE001 - a view's lead (E-1645)
             seen["layers"], seen["layers_error"] = {}, type(exc).__name__
+    if "jobs" in chk:
+        # K440i (K440h D6): who wrote each job's letter is the letters register's - registered kinds and exclusions, or
+        # why it could not be read (K380e3's contract: the k380e3 probe raises RuntimeError from `load` on purpose)
+        try:
+            entries, _problems, _exists = LR.load(cfg.root)
+            seen["register"] = {"kinds": {e: entries[e]["kind"].get("kind") or "?" for e in LR.registered(entries)},
+                                "excluded": sorted(e for e, v in entries.items() if v["excluded"])}
+        except Exception as exc:                                       # noqa: BLE001 - a view's line (E-1645)
+            seen["register"] = {"error": type(exc).__name__}
     if comp:
         seen["money_differs"] = _money_differs(cat, crit_id, bank, comp)
     if "byline" in chk:

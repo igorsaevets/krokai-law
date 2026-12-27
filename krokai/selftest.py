@@ -50526,7 +50526,10 @@ def suite_k440c2_niw_base_slots(tmp):
        # K440c7: + «provisional», the degree's certificate (L3) - its own suite pins it
        and list(sl) == ["degree", "provisional", "evaluation", "position", "entry"] and sl["degree"]["kind"] == "anchor"
        and sl["evaluation"].get("per") == "anchor" == sl["position"].get("per")
-       and shape(sl["position"]) == shape(exp) and ("duties", "text") in shape(exp)
+       # K440i (K440h D2): the ten-years anchor alone adds time-basis - its part-time line cites (k)(3)(ii)(B), a line
+       # the base's job after the degree must never print; one shape otherwise
+       and shape(sl["position"]) == [x for x in shape(exp) if x[0] != "time-basis"] and ("duties", "text") in shape(exp)
+       and ("time-basis", "vocab") in shape(exp)
        and [a.get("vocab") for a in sl["evaluation"]["attrs"] if a["id"] == "joins"] == ["evaluation-joins"]
        and [sl[k]["proof"] for k in sl] == [["credential-record"], ["provisional-certificate"], ["credential-evaluation"],
                                             ["experience-letter"], ["occupation-entry-source"]]
@@ -51554,6 +51557,185 @@ def suite_k440f2_niw_academic_record_lines(tmp):
        (ra, own, every, oa[-600:]))
 
 
+def suite_k440i_niw_experience_lines(tmp):
+    """K440i (2026-12-27, K440h D1, D2, D6, D9): EB-2 NIW's ten years of full-time experience (8 C.F.R. §
+    204.5(k)(3)(ii)(B)). The anchor experience/position carries the check «jobs»: the base job's lines without its
+    degree (the client's own statement beside (k)(3)(ii)(B), no schedule or time-basis, no duties, two periods
+    overlapping, a period past the received day read as work), a closed time-basis (full-time | part-time) held to the
+    slice, a schedule banked with no time-basis, and each job's letter beside the letters register (no line: the writer
+    (g)(1) names and a command whose kind stays the person's; another kind named; an exclusion named; an unreadable
+    register named once). The criterion carries its own protocol, step two one line on the years. Measured on main
+    e3296f9 (K440g's sample m2): a part-time job, a job with no duties and four letters whose writers nobody recorded
+    read as values only, while the base printed these lines on the same letters. Never a sum, a length or a fraction."""
+    import re as _re
+    import subprocess as _sp
+    import sys as _sys
+    import types as _types
+    from . import petitions as P
+    from . import protocol as PR
+    from . import slots as S
+    from .citations import load_packs
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    niw = P.load("eb2-niw")
+    crit = next((c for c in niw["criteria"] if c.get("id") == "experience"), {})
+    pos = next((s for s in crit.get("slots") or () if s.get("id") == "position"), {})
+    pro = P.protocol_of(niw, "experience") or {}
+    fm = P.protocol_of(niw, "final-merits") or {}
+
+    # P1 - the data: checks, the closed time-basis, the protocol block, step two's line; an anchor with jobs and no
+    # period refused
+    prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+    gen = [a for _l, a, _s in PR.GENERAL]
+    items = [a for _g, _l, a in P.items(niw)]
+    cited = [m.group(0) for s in prose for m in _re.finditer(r"\d+ C\.F\.R\. § [0-9.]+(?:\([0-9a-z]+\))*", s)]
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    names = [n for n, _q in pro.get("review") or ()]
+    fmn = [n for n, _q in fm.get("review") or ()]
+    bad1 = _json_copy(niw)
+    b1 = next(s for s in next(c for c in bad1["criteria"] if c["id"] == "experience")["slots"] if s["id"] == "position")
+    b1["attrs"] = [a for a in b1["attrs"] if a["id"] != "period"]
+    ok("k440i data: the ten-years anchor carries the checks before-filing and jobs and a time-basis of the closed "
+       "vocabulary full-time / part-time (each value's words looked for in the slice); its own protocol - read, bank, "
+       "review, stop - ten questions of its own, none a generic one's name, no verdict word, every law address the "
+       "category's or a general rule's, no AAO file id; step two's line on the years stands before its last; an "
+       "anchor with jobs and no period is refused",
+       pos.get("checks") == ["before-filing", "jobs"]
+       and {"id": "time-basis", "type": "vocab", "vocab": "time-bases"} in (pos.get("attrs") or [])
+       and S.VOCABS.get("time-bases") == ("full-time", "part-time")
+       and set(S.VOCAB_RX.get("time-bases") or {}) == {"full-time", "part-time"}
+       and P.problems(niw, load_packs(["us-federal", "us-immigration"])) == []
+       and set(pro) == set(P.PROTOCOL) and len(names) == 10 == len(set(names))
+       and not set(names) & {n for _k, n, _q, _s in PR.REVIEW}
+       and not [s for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+       and all(a in items + gen for a in cited) and not _re.search(r"[A-Z]{3}\d{6}_\d\dB\d{4}", " ".join(prose))
+       and fmn[-2:] == ["Ten years in the occupation", "One diploma, two questions"]
+       and "8 C.F.R. § 204.5(k)(3)(ii)(B)" in fm["review"][-2][1]
+       and any("check jobs reads the period" in x for x in S.data_problems(bad1)),
+       (pos.get("checks"), names, fmn[-2:], S.data_problems(bad1)[-1:]))
+
+    # P2 - the lines, on a bank read by the slot layer itself: five jobs, a received day, the register's three states
+    def job(ex, sl, **v):
+        return dict({"exhibit": ex, "slot": "experience/position", "slice": sl}, **v)
+    bank = {
+        "F-001": job("B-1", "Example Bridge Consultants: from August 2012 to March 2018, full-time, 40 hours per week, "
+                     "load rating of highway bridges.", employer="Example Bridge Consultants", period="2012-08..2018-03",
+                     schedule="full-time, 40 hours per week", duties="load rating of highway bridges",
+                     **{S._key("time-basis"): "full-time"}),
+        "F-002": job("B-2", "Example Highway Authority: September 2009 to June 2012, part-time, 20 hours per week.",
+                     employer="Example Highway Authority", period="2009-09..2012-06",
+                     schedule="part-time, 20 hours per week", **{S._key("time-basis"): "part-time"}),
+        "F-003": job("B-3", "Sample Structural Consulting: January 2018 to May 2021, 40 hours per week, railway "
+                     "bridges.", employer="Sample Structural Consulting", period="2018-01..2021-05",
+                     schedule="40 hours per week", duties="railway bridges"),
+        "F-004": job("B-4", "Statement: from June 2021 to January 2025 I worked for Example Design Studio.",
+                     employer="Example Design Studio", period="2021-06..2025-01"),
+        "F-005": job("B-5", "Example Rail Office: from July 2005 to August 2009, design reviews.",
+                     employer="Example Rail Office", period="2005-07..2009-08", duties="design reviews",
+                     **{S._key("time-basis"): "full-time"})}
+    filed = {"date": "2024-06-01", "label": "petition", "days": 1}
+    seen = {"layers": {"F-004": "client-statements", "F-001": "letters"},
+            "register": {"kinds": {"B-2": "letter"}, "excluded": ["B-3"]}}
+    cfg0 = _types.SimpleNamespace(root="")
+    named = S.report(cfg0, niw, "experience", bank, filed=filed, seen=seen)["named"]
+    one = lambda s: [ln for ln in named if s in ln]                        # noqa: E731
+    f4day = one("F-004 (B-4): its period 2021-06..2025-01 holds 2024-06-01")
+    ok("k440i lines: a part-time job reads its time-basis line beside (k)(3)(ii)(B); a job with no duties, a client's "
+       "statement, a job with neither schedule nor time-basis, a schedule with no time-basis and two overlapping "
+       "periods read one line each in this criterion's own words; a period holding the received day reads as work, "
+       "never «dated»; a time-basis the slice does not print rests on the person's word; no sum, length or fraction",
+       one("F-002 (B-2): time-basis «part-time» - 8 C.F.R. § 204.5(k)(3)(ii)(B) speaks of full-time experience - "
+           "which periods count is the attorney's reading")
+       and one("F-002 (B-2): %s banked in «The job and the employer's letter»" % S.NO_DUTIES)
+       and one("F-003 (B-3): its schedule «40 hours per week» is banked with no time-basis - set full-time or "
+               "part-time as the letter prints it")
+       and one("F-001 and F-003: their periods overlap (2012-08..2018-03, 2018-01..2021-05)")
+       and one("F-004 (B-4): rests on the client's own statement (exhibits/client-statements/) - 8 C.F.R. § "
+               "204.5(k)(3)(ii)(B) asks letters from current or former employers for these years")
+       and one("F-004 (B-4): %s and %s banked in" % (S.NO_SCHEDULE_TEN, S.NO_DUTIES))
+       and len(f4day) == 1 and "the months after that day are work after it" in f4day[0]
+       and not [ln for ln in named if ln.startswith("F-004") and "dated" in ln]
+       and one("F-005 (B-5): the time-basis «full-time» is not in its slice - it rests on your word there")
+       and not [ln for ln in named if ln.startswith(("F-001 (B-1): no schedule", "F-005 (B-5): no schedule",
+                                                    "F-001 (B-1): its schedule", "F-001 (B-1): the time-basis"))]
+       and not [ln for ln in named if _re.search(r"(?i)\btotal\b|\b\d+(\.\d+)? years?\b|\bfraction\b", ln)],
+       named)
+    err = S.report(cfg0, niw, "experience", bank, filed=filed, seen=dict(seen, register={"error": "RuntimeError"}))
+    ok("k440i register: a letter with no register line names the writer of 8 C.F.R. § 204.5(g)(1) and the command, "
+       "its kind left to the person; a letter registered as another kind and an excluded one are named; a client's "
+       "statement reads no register line; an unreadable register is named once, never as «no line»",
+       one("F-001 (B-1): no letters-register line - 8 C.F.R. § 204.5(g)(1): the letter includes its writer's name, "
+           "address and title")
+       and "`krokai letters add B-1 --kind <kind> --name-from" in one("F-001 (B-1): no letters-register line")[0]
+       and one("F-005 (B-5): no letters-register line")
+       and one("F-002 (B-2): registered in the letters register as kind «letter», not employer-letter")
+       and one("F-003 (B-3): its letter is excluded from the letters register")
+       and not one("(B-4): no letters-register line") and not one("(B-4): its letter")
+       and [ln for ln in err["named"] if "letters register could not be read" in ln] ==
+       ["the letters register could not be read (RuntimeError) - who wrote each job's letter is not shown here"]
+       and not [ln for ln in err["named"] if "no letters-register line" in ln],
+       (named, err["named"]))
+    bank_b = {"F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
+                        "name": "Bachelor of Science", "date": "2017-03-01",
+                        "slice": "Example State University. Bachelor of Science, conferred on March 1, 2017."},
+              "F-002": {"exhibit": "A-2", "slot": "base/position", "for": "F-001", "employer": "Example Shop",
+                        "period": "2018-01..2018-06", "slice": "Example Shop: January 2018 to June 2018."}}
+    nb = S.report(cfg0, niw, "base", bank_b, seen={"layers": {"F-002": "client-statements"}})["named"]
+    ok("k440i base: the base's job after the degree reads its client-statement and no-schedule lines word for word as "
+       "before the factoring - its own address, no time-basis",
+       "F-002 (A-2): rests on the client's own statement (exhibits/client-statements/) - 8 C.F.R. § 204.5(k)(3)(i)(B) "
+       "asks letters from current or former employers for these years" in nb
+       and "F-002 (A-2): no schedule (whether the letter says full-time) and no duties (8 C.F.R. § 204.5(g)(1) asks "
+       "the letter to describe them) banked in «The job after the degree and the employer's letter» - bank each as "
+       "the letter prints it, or record that it prints none" in nb
+       and not [ln for ln in nb if "time-basis" in ln], nb)
+
+    # P3 - the commands on a fresh matter: the layer and the register read by the criteria layer, the protocol printed
+    root = os.path.join(tmp, "k440i-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    for folder, ex, text in (("letters", "B-1", "Example Highway Authority certifies that the person worked from "
+                              "September 2009 to June 2012 as an engineering assistant, part-time, 20 hours per week."),
+                             ("client-statements", "B-2", "Statement: from June 2021 to January 2025 I worked for "
+                              "Example Design Studio.")):
+        os.makedirs(os.path.join(root, "exhibits", folder), exist_ok=True)
+        with open(os.path.join(root, "exhibits", folder, ex + ".txt"), "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+    f1 = kro(root, "facts", "add", "--exhibit", "B-1", "--from", "Example Highway Authority", "--to",
+             "20 hours per week.", "--slot", "experience/position", "--set", "employer=Example Highway Authority",
+             "--set", "period=2009-09..2012-06", "--set", "time-basis=part-time", "--apply")
+    f2 = kro(root, "facts", "add", "--exhibit", "B-2", "--from", "Statement: from June 2021", "--to",
+             "Example Design Studio.", "--slot", "experience/position", "--set", "employer=Example Design Studio",
+             "--set", "period=2021-06..2025-01", "--apply")
+    r1 = kro(root, "petition", "status", "experience")
+    kro(root, "letters", "add", "B-1", "--kind", "letter", "--name-from", "Example Highway Authority", "--by",
+        "K440i", "--apply")
+    r2 = kro(root, "petition", "status", "experience")
+    r3 = kro(root, "agents", "--petition", "eb2-niw", "--criterion", "experience")
+    r4 = kro(root, "petition", "map")
+    ok("k440i printout: `petition status experience` on a fresh matter names the part-time job, the client's statement "
+       "beside (k)(3)(ii)(B) and the letter with no register line, then the kind once a person registers it as a "
+       "letter; `agents` prints the criterion's own questions; `petition map` runs - each a line, exit 0",
+       f1[0] == 0 and f2[0] == 0 and r1[0] == 0 and r2[0] == 0 and r3[0] == 0 and r4[0] == 0
+       and "F-001 (B-1): time-basis «part-time» - 8 C.F.R. § 204.5(k)(3)(ii)(B)" in r1[1]
+       and "F-002 (B-2): rests on the client's own statement (exhibits/client-statements/) - 8 C.F.R. § "
+           "204.5(k)(3)(ii)(B)" in r1[1]
+       and "F-001 (B-1): no letters-register line" in r1[1] and "(B-2): no letters-register line" not in r1[1]
+       and "F-001 (B-1): registered in the letters register as kind «letter», not employer-letter" in r2[1]
+       and "F-001 (B-1): no letters-register line" not in r2[1]
+       and "  - Full-time, as the letter says it: " in r3[1] and "Letters from employers" in r3[1],
+       (f1[1][-300:], f2[1][-300:], r1[1][-900:], r2[1][-600:], r3[0], r4[0]))
+
+
 def _json_copy(x):
     import json as _json
     return _json.loads(_json.dumps(x))
@@ -52233,6 +52415,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440c7_niw_provisional(tmp)
         suite_k440f_niw_academic_record(tmp)
         suite_k440f2_niw_academic_record_lines(tmp)
+        suite_k440i_niw_experience_lines(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
