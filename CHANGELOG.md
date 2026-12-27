@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the base's dates beside the day the petition was received.** A degree certificate dated after that day
+  read only «whether it counts is the attorney's reading», and a provisional certificate's date was never set beside
+  the day. `petition status base` now names a degree conferred after the received day whose provisional certificate is
+  dated on or before it - with 6 USCIS-PM F.5's footnote 8: whether every requirement was complete by the provisional
+  date is a case-specific analysis - and a provisional date after the day, or one the day falls within. A job that
+  starts after the day, or whose period holds it, is named as work after that day; it used to read «a later document
+  may record earlier facts», words written for a document's own date. The base's protocol asks whether the degree and
+  each month the draft counts stand by that day. Never whether the degree was complete or a month counts.
 - **EB-2 NIW: the base holds the degree, its evaluation and the jobs after it.** `petition status base` read «krokai's
   data has no slots for it yet». The base now has evidence slots: `--slot base/degree` (the institution, the degree,
   its conferral date and any provisional certificate's date, the field, the programme's length as the school prints

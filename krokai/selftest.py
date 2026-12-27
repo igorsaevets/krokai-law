@@ -50626,6 +50626,74 @@ def suite_k440c2_niw_base_slots(tmp):
        (s0[1][-600:], f1[1][-600:], f2[1][-600:], sb[1][-1500:], ag[1][-900:]))
 
 
+def suite_k440c3_niw_base_dates(tmp):
+    """K440c3 (2026-12-27, decision K440b D7): the base's dates beside the petition's received day. Measured on main
+    977037d with the sample's day moved earlier: a degree certificate dated after the day with a provisional
+    certificate before it read the generic «whether it counts» line - nothing of 6 USCIS-PM F.5 footnote 8 - a
+    provisional date after the day was never read at all, and a job that began after the day read «a later document
+    may record earlier facts». Synthetic bank, no matter folder."""
+    import types as _types
+    from . import petitions as P
+    from . import slots as S
+    niw = P.load("eb2-niw")
+    deg = next(s for s in S.slots_of(niw, "base") if s["id"] == "degree")
+
+    def named(day, prov="2016-07-15", conf="2017-03-01"):
+        bank = {"F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
+                          "name": "Bachelor of Science", "conferred": conf, "provisional": prov,
+                          "slice": "Example State University. Bachelor of Science, conferred on March 1, 2017."},
+                "F-002": {"exhibit": "A-2", "slot": "base/position", "for": "F-001", "employer": "Example Analytics",
+                          "period": "2016-09..2019-08", "schedule": "full-time", "duties": "sales reports",
+                          "slice": "Example Analytics: September 2016 to August 2019, full-time, sales reports."},
+                "F-003": {"exhibit": "A-3", "slot": "base/position", "for": "F-001", "employer": "Example Retail",
+                          "period": "2019-09..2021-12", "schedule": "full-time", "duties": "forecasts",
+                          "slice": "Example Retail: September 2019 to December 2021, full-time, forecasts."}}
+        filed = {"date": day, "label": "the letter", "days": 1}
+        return S.report(_types.SimpleNamespace(root=""), niw, "base", bank, filed=filed)["named"]
+    early, both, late = named("2017-01-10"), named("2016-06-01"), named("2025-03-03")
+    within = named("2017-01-10", prov="2017-01")
+    has = lambda ns, s: any(s in ln for ln in ns)                         # noqa: E731
+    ok("k440c3 degree at filing: a degree certificate dated after the received day with a provisional one on or before "
+       "it is ONE line naming F.5 footnote 8 (not the generic line); both dates after the day: the generic line and "
+       "the provisional date's own; a provisional month the day falls within is named; a day after both: silent; the "
+       "degree's dates stay conferred, then provisional",
+       [a["id"] for a in deg["attrs"] if a["type"] == "date"] == ["conferred", "provisional"]
+       and has(early, "F-001 (A-1): its conferral date 2017-03-01 is after 2017-01-10, the day «the letter» was received "
+               "(casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12)) - and its provisional "
+               "date 2016-07-15 is on or before that day: 6 USCIS-PM F.5 footnote 8: whether every substantive "
+               "requirement of the degree was complete by the provisional date is a case-specific analysis")
+       and not has(early, "F-001 (A-1): dated 2017-03-01") and not has(early, "F-001 (A-1): its provisional date")
+       and has(both, "F-001 (A-1): dated 2017-03-01 - after 2016-06-01, the day «the letter» was received")
+       and sum(ln.startswith("F-001 (A-1): dated 2017-03-01") for ln in both) == 1
+       and has(both, "F-001 (A-1): its provisional date 2016-07-15 is after 2016-06-01, the day «the letter» was "
+               "received (casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12)) - what the "
+               "record shows of the degree on that day is the attorney's reading")
+       and not has(both, "footnote 8: whether every substantive requirement of the degree was complete by the "
+                   "provisional date is a case-specific analysis; what the record")
+       and has(within, "F-001 (A-1): dated 2017-03-01 - after 2017-01-10, the day «the letter» was received")
+       and has(within, "F-001 (A-1): its provisional date 2017-01 - 2017-01-10, the day «the letter» was received "
+               "(casefile.json «filed»), falls within it: which came first is for the certificate to show")
+       and not has(within, "footnote 8: whether every substantive requirement of the degree was complete by the "
+                   "provisional date is a case-specific analysis; what the record")
+       and not any(ln.startswith("F-001 (A-1): its") or ln.startswith("F-001 (A-1): dated") for ln in late),
+       (early, both, within, late))
+    ok("k440c3 jobs at filing: a job that starts after the received day and one whose period holds it are named as "
+       "work after that day - never «a later document may record earlier facts»; a job wholly before it is silent",
+       has(early, "F-003 (A-3): its period 2019-09..2021-12 starts after 2017-01-10, the day «the letter» was received "
+               "(casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12)) - all of it is work "
+               "after that day: which months count is the attorney's reading")
+       and has(early, "F-002 (A-2): its period 2016-09..2019-08 holds 2017-01-10, the day «the letter» was received "
+               "(casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12)) - the months after "
+               "that day are work after it")
+       and not any("a later document may record" in ln or "falls within this run" in ln for ln in early + both)
+       and not any("was received" in ln for ln in late if ln.startswith(("F-002 ", "F-003 "))), (early, late))
+    rev = dict((P.protocol_of(niw, "base") or {}).get("review") or ())
+    q = rev.get("The degree and the years at filing", "")
+    ok("k440c3 protocol: the base's review asks whether the degree and the counted months stand by the received day, "
+       "with the provisional certificate and 8 C.F.R. § 103.2(b)(1)",
+       q.endswith("?") and "provisional certificate" in q and "8 C.F.R. § 103.2(b)(1)" in q, sorted(rev))
+
+
 def _json_copy(x):
     import json as _json
     return _json.loads(_json.dumps(x))
@@ -51298,6 +51366,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439z4_final_merits_listings(tmp)
         suite_k440c_niw_base_routes(tmp)
         suite_k440c2_niw_base_slots(tmp)
+        suite_k440c3_niw_base_dates(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

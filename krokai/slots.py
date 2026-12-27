@@ -1904,7 +1904,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
                              d["id"], d["exhibit"], d["was"], d["values"]["since"],
                              ", until %s" % d["values"]["until"] if d["values"]["until"] else ", no until"))
         _look(d, anc["attrs"], d["exhibit"], named, maps, fix="%s/%s" % (crit_id, anc["id"]))
-        _after_filing(d, anc, filed, named)
+        if not _degree_dates(d, anc, filed, named):       # K440c3 (K440b D7): a degree's two dates beside the day
+            _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
     _leads(rep, anc, anchors, seen, maps)
     _stands_in(rep, cat, anc, anchors, bank)          # K439z3b (K439z3 E4): comparable evidence beside its criterion
@@ -1971,6 +1972,19 @@ def _after_filing(d, anc, filed, named, slot=None):
         return
     the = received_words(filed)
     one_value = _one(v) is not None
+    if slot is not None and "after-degree" in slot["checks"]:
+        # K440c3 (K440b D7): a job's period is the work itself, not the day a document was made - measured on main
+        # 977037d (K440c3's before arm, the sample's day moved to 2017-01-10): two jobs that began after the received
+        # day read «a later document may record earlier facts»
+        if sp[0] > day[0]:
+            named.append("%s (%s): its period %s starts after %s, %s (casefile.json «filed»; %s) - all of it is work after "
+                         "that day: which months count is the attorney's reading"
+                         % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
+        else:
+            named.append("%s (%s): its period %s holds %s, %s (casefile.json «filed»; %s) - the months after that day are "
+                         "work after it: which months count is the attorney's reading"
+                         % (d["id"], d["exhibit"], v, filed["date"], the, FILED_AT))
+        return
     if slot is not None:
         of = ("a record about %s, the %s it is banked for" % (", ".join(d.get("for") or ()), anc["id"])
               if d.get("for") else "a record banked for no %s" % anc["id"])
@@ -2010,6 +2024,51 @@ def _after_filing(d, anc, filed, named, slot=None):
         named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within this run: the days the %s's own "
                      "record must show are the ones on or before %s (%s)" % (
                          d["id"], d["exhibit"], v, filed["date"], the, noun, filed["date"], FILED_AT))
+
+
+DEGREE_DATES = ("conferred", "provisional")
+
+
+def _degree_dates(d, anc, filed, named):
+    """K440c3 (K440b D7): a degree's conferral and provisional dates, each beside the petition's received day - for an
+    anchor whose date attributes are «conferred» and «provisional» (eb2-niw's base degree). Measured on main 977037d
+    (K440c3's before arm, sample m2 with its day moved to 2017-01-10, then 2016-06-01): a conferral date after the day
+    read the generic line, and the provisional date was never set beside the day at all - 6 USCIS-PM F.5 footnote 8
+    calls whether every substantive requirement was complete as of a provisional certificate's date a case-specific
+    analysis. A conferral date after the day (or one the day falls within) with a provisional date on or before the day:
+    ONE line naming the footnote, in place of the generic one; otherwise the generic line for the conferral date, then
+    a line of its own for a provisional date after the day or one the day falls within. True when the anchor is a
+    degree (the caller then prints nothing more); never whether the degree was complete or counts."""
+    ids = {a["id"] for a in anc["attrs"] if a.get("type") == "date"}
+    if not all(k in ids for k in DEGREE_DATES):
+        return False
+    if not filed or "before-filing" not in anc["checks"]:
+        return True
+    day = _one(filed.get("date"))
+    cv, pv = d["values"].get("conferred") or "", d["values"].get("provisional") or ""
+    conf, prov = (_one(cv) if cv else None), (_one(pv) if pv else None)
+    if not day:
+        return True
+    the = received_words(filed)
+    if conf and conf[1] >= day[0] and prov and prov[1] <= day[0]:
+        head = ("its conferral date %s is after %s, %s" % (cv, filed["date"], the) if conf[0] > day[0] else
+                "its conferral date %s - %s, %s, falls within it" % (cv, filed["date"], the))
+        named.append("%s (%s): %s (casefile.json «filed»; %s) - and its provisional date %s is on or before that day: 6 "
+                     "USCIS-PM F.5 footnote 8: whether every substantive requirement of the degree was complete by the "
+                     "provisional date is a case-specific analysis; what the record shows of the degree on that day is "
+                     "the attorney's reading" % (d["id"], d["exhibit"], head, FILED_AT, pv))
+        return True
+    _after_filing(d, anc, filed, named)                 # the conferral date: the line every anchor's first date gets
+    if prov and prov[1] >= day[0]:
+        if prov[0] > day[0]:
+            named.append("%s (%s): its provisional date %s is after %s, %s (casefile.json «filed»; %s) - what the record "
+                         "shows of the degree on that day is the attorney's reading"
+                         % (d["id"], d["exhibit"], pv, filed["date"], the, FILED_AT))
+        else:
+            named.append("%s (%s): its provisional date %s - %s, %s (casefile.json «filed»), falls within it: which came "
+                         "first is for the certificate to show (%s)" % (d["id"], d["exhibit"], pv, filed["date"], the,
+                                                                       FILED_AT))
+    return True
 
 
 def _pays(anc):
