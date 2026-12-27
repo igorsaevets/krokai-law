@@ -2002,6 +2002,10 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         _on_letter(d, anc, letters, named)
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
         _job_anchor_lines(named, anc, anchors, seen or {})
+        _two_questions(named, cat, crit_id, anc["id"], "after-degree", bank or {})   # K440i2 (K440h D4)
+    for s in slots:                                   # K440i2 (K440h D4): the base's job read for the ten years too
+        if s["kind"] != "anchor" and "after-degree" in s["checks"]:
+            _two_questions(named, cat, crit_id, s["id"], "jobs", bank or {})
     _leads(rep, anc, anchors, seen, maps)
     if "one-document" in anc["checks"]:               # K440f (K440e D1): one document banked in two criteria's anchors
         _one_document_lines(rep, cat, crit_id, anc, anchors, bank or {})
@@ -3428,6 +3432,52 @@ def _job_anchor_lines(named, anc, anchors, seen):
             named.append("%s (%s): registered in the letters register as kind «%s», not employer-letter - 8 C.F.R. § "
                          "204.5(k)(3)(ii)(B) names letters from current or former employers: who wrote it is the "
                          "attorney's reading" % (", ".join(fids), ex, kind))
+
+
+TWO_QUESTIONS = ("the job after the degree (8 C.F.R. § 204.5(k)(3)(i)(B): progressive post-baccalaureate experience in "
+                 "the specialty) and the ten years (8 C.F.R. § 204.5(k)(3)(ii)(B): full-time experience in the "
+                 "occupation)")
+
+
+def _two_questions(named, cat, crit_id, slot_id, other_check, bank):
+    """K440i2 (K440h D4): a job's letter read for two questions - the base's job after the degree (a slot with the
+    check after-degree) and the ten years (an anchor with the check jobs). One fact banked in both slots (the comma
+    list), or two facts of one exhibit whose slices nest (spacing and case aside), one in each slot: one 🟡 line in
+    BOTH statuses naming the two questions, values only - each question stays its own, and which months count for
+    each is the attorney's reading. `one-document` stays anchor-only (base/position is a companion); silent when no
+    fact is read twice, so a matter without one prints what it printed before."""
+    here = (crit_id, slot_id)
+    order = [h for h, _c in holders(cat)]                # the base first - the comma list's order
+    there = [(h, s["id"]) for h in order if h != crit_id for s in slots_of(cat, h) if other_check in s["checks"]]
+    if not there or not bank:
+        return
+    for fid in sorted(bank):
+        e = bank[fid] or {}
+        pl = placements(e, cat)
+        if here not in pl:
+            continue
+        both = [t for t in there if t in pl]
+        if both:
+            named.append("%s (%s) is read for two questions - banked as %s: %s - each question stays its own; which "
+                         "months count for each is the attorney's reading" % (
+                             fid, e.get("exhibit") or "?", " and ".join("%s/%s" % p for p in sorted(
+                                 [here] + both, key=lambda p: order.index(p[0]))), TWO_QUESTIONS))
+            continue
+        mine = " ".join((e.get("slice") or "").split()).casefold()
+        for gid in sorted(bank):
+            g = bank[gid] or {}
+            if gid == fid or (g.get("exhibit") or "?") != (e.get("exhibit") or "?"):
+                continue
+            gpl = placements(g, cat)
+            hit = [t for t in there if t in gpl and here not in gpl]
+            theirs = " ".join((g.get("slice") or "").split()).casefold()
+            if not hit or not mine or not theirs or (mine not in theirs and theirs not in mine):
+                continue
+            pair = sorted([here, hit[0]], key=lambda p: order.index(p[0]))
+            named.append("%s (%s) and %s (%s): one slice of one exhibit banked twice - as %s/%s here and as %s/%s: read "
+                         "for two questions, %s; one fact holds both slots: --slot %s - each question stays its own"
+                         % (fid, e.get("exhibit") or "?", gid, g.get("exhibit") or "?", here[0], here[1], hit[0][0],
+                            hit[0][1], TWO_QUESTIONS, ",".join("%s/%s" % p for p in pair)))
 
 
 def _same_level(named, s, anc, i, mine):

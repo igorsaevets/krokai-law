@@ -627,6 +627,8 @@
    "id": "experience",
    "label": "Ten years of experience",
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(B)",
+   "field_line": "position/title",
+   "field_names": "the occupation",
    "slots": [
     {
      "id": "position",
@@ -686,7 +688,8 @@
        "the attorney"
       ]
      ],
-     "question": "For each job in your field, the newest first: the employer as it names itself, your title, the dates, whether it was full-time, and whether the employer can give a letter that says so."
+     "question": "The jobs you listed in the work section are read for this criterion too - you need not list them again. Add here only work not listed there: work for your own business, freelance or consulting work, part-time work, work before your degree - each with the dates, the hours a week and who could confirm it.",
+     "reworded": 28
     }
    ],
    "protocol": {

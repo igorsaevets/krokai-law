@@ -1391,9 +1391,13 @@ def _field_lines(cfg, sp, crit):
     from . import slots as S
     from .facts import read_bank
     sid, aid = field_line_of(crit)
+    # K440i2 (K440h D3): «field_names» - what the criterion's own words name (the ten years: «the occupation for which
+    # he or she is being sought»); «the area» by default (the academic record's, K440f2)
+    names = crit.get("field_names") if isinstance(crit.get("field_names"), str) and crit["field_names"].strip() else \
+        "the area"
     out = ["   each %s's «%s» beside the matter's field of endeavor and occupation - values only, krokai compares none "
-           "of them; which of them is the area this criterion's words name (%s) and each %s's tie to it are the "
-           "attorney's reading:" % (sid, aid, crit.get("address") or crit.get("id"), sid)]
+           "of them; which of them is %s this criterion's words name (%s) and each %s's tie to it are the "
+           "attorney's reading:" % (sid, aid, names, crit.get("address") or crit.get("id"), sid)]
     try:
         bank = read_bank(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else {}
     except Exception as exc:                                           # noqa: BLE001 - a view's line (E-1645)
@@ -1407,13 +1411,62 @@ def _field_lines(cfg, sp, crit):
         who = " ".join(x for x in (
             "«%s»" % _short(e["name"], 80) if isinstance(e.get("name"), str) and e["name"].strip() else "",
             "from «%s»" % _short(e["institution"], 80) if isinstance(e.get("institution"), str)
-            and e["institution"].strip() else "") if x)
+            and e["institution"].strip() else "",
+            # K440i2 (K440h D3): a job's employer as banked, beside its title
+            "at «%s»" % _short(e["employer"], 80) if isinstance(e.get("employer"), str)
+            and e["employer"].strip() else "") if x)
         out.append("     %s (%s)%s: %s" % (f, e.get("exhibit") or "?", " " + who if who else "",
                                          "%s «%s», as banked" % (aid, _short(v)) if v else
                                          "no %s banked (the document prints none, or it was not set)" % aid))
     if not held:
         out.append("     no %s banked yet - its slot below says how" % sid)
     return out + _casefile_lines(cfg) + _questionnaire_lines(cfg, sp, FIELD_ANSWERS)
+
+
+WORK_ANSWERS = ("owned", "no-letter")     # K440i2 (K440h D5): the work group's fields (intake kit revision 25)
+BARE_NO = ("no", "нет", "none", "n/a", "-")     # an answer that says only «no» reads no line (the kit asks «no, if ...»)
+
+
+def _work_answer_lines(cfg, sp):
+    """K440i2 (K440h D5): the work section's answers on a company the person owned and on an employer that cannot
+    write a letter, where the client wrote more than a bare no - each as the client's words, beside the job it answers
+    (its employer as the client named it). 8 C.F.R. § 204.5(g)(1) asks letters from employers and, where they are
+    unavailable, considers other documentation of the experience: whose words a letter from the person's own company
+    carries, and what stands in for a missing letter, are the attorney's reading - the AAO read self-employment and an
+    own company's letter (APR042025_04B5203, MAR252025_14B5203, MAR282025_06B5203) and left the burden where it was
+    for employers gone out of business (DEC082023_01B5203, read 2026-12-27). No companion slot yet (K440.md N15).
+    Silent with no questionnaire (the field line names it) or no such answer; a reader's failure is a line."""
+    from . import questionnaire as Q
+    rows = []
+    try:
+        p = Q._path(cfg, None)
+        if not os.path.isfile(p):
+            return []
+        with open(p, "rb") as fh:
+            parsed = Q.parse(fh.read().decode("utf-8-sig", errors="replace"))
+        if parsed.get("category") != sp.cat["id"]:
+            return []
+        rel = Q._rel(p, cfg.root)
+        ans = parsed.get("answers") or {}
+        for qid in ans:
+            m = re.match(r"work-(\d+)-(%s)$" % "|".join(re.escape(f) for f in WORK_ANSWERS), qid)
+            t = ((ans[qid] or {}).get("text") or "").strip() if m else ""
+            if not t or t.strip(" .!").casefold() in BARE_NO:
+                continue
+            emp = ((ans.get("work-%s-employer" % m.group(1)) or {}).get("text") or "").strip()
+            rows.append(((int(m.group(1)), WORK_ANSWERS.index(m.group(2))),
+                         "     questionnaire «%s» (the client's words, %s%s), job %s%s: «%s»" % (
+                             qid, rel, " line %d" % ans[qid]["line"] if ans[qid].get("line") else "", m.group(1),
+                             " at «%s»" % _short(emp, 80) if emp else "", _short(t))))
+    except Exception as exc:                                           # noqa: BLE001 - a view's line (E-1645)
+        return ["   the work section's answers could not be read here (%s)" % type(exc).__name__]
+    if not rows:
+        return []
+    return ["   the client's answers on a company the person owned or an employer that cannot write a letter (the work "
+            "section, the client's words - krokai weighs none of them): 8 C.F.R. § 204.5(g)(1) asks letters from "
+            "employers and, where they are unavailable, considers other documentation of the experience; whose words "
+            "each letter carries and what stands in for a missing one are the attorney's reading:"] + [
+                r for _k, r in sorted(rows)]
 
 
 def _occupation_lines(cfg, sp):
@@ -1531,6 +1584,9 @@ def _one(cfg, sp, row, packs, printer):
     fcrit = next((c for c in sp.cat.get("criteria") or () if isinstance(c, dict) and c.get("id") == i), None)
     if field_line_of(fcrit):                               # K440f2 (K440e D2): each award's field beside the matter's
         for line in _field_lines(cfg, sp, fcrit):
+            printer(line)
+    if any(isinstance(s, dict) and "jobs" in (s.get("checks") or ()) for s in (fcrit or {}).get("slots") or ()):
+        for line in _work_answer_lines(cfg, sp):           # K440i2 (K440h D5): the client's words on owned / no letter
             printer(line)
     cited = sorted({c for n in where for c, _m in text_ids(sp.section(n)["text"].decode("utf-8", "replace"))})
     if where:

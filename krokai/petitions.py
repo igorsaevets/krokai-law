@@ -273,6 +273,9 @@ def problems(cat, packs=None):
             if not (v.count("/") == 1 and sl.get(sid, {}).get("kind") == "anchor" and any(
                     isinstance(a, dict) and a.get("id") == aid for a in sl[sid].get("attrs") or ())):
                 out.append("%s: field_line - «<slot>/<attribute>» of one of its own anchors" % c.get("id"))
+        if isinstance(c, dict) and "field_names" in c and not (  # K440i2 (K440h D3): the words the header names
+                "field_line" in c and isinstance(c["field_names"], str) and c["field_names"].strip()):
+            out.append("%s: field_names - what this criterion's words name, words beside a field_line" % c.get("id"))
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
     if packs is not None and not out:

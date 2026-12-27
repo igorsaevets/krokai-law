@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (B), part 2 - each job's title beside the matter's occupation; one letter read for two
+  questions; the client's answers on an owned company or a missing letter; the question points at the work section.**
+  `petition status experience` sets each banked job's title and employer beside casefile.json «occupation» / «field»
+  and the client's answers - values only, «the occupation» the criterion's words name (data keys `field_line`,
+  `field_names`). A job's letter banked in both job slots, or one slice banked twice across them, reads one line in
+  both statuses naming 8 C.F.R. § 204.5(k)(3)(i)(B) and (k)(3)(ii)(B) - each question its own. The work section's
+  answers on a company the person owned, or an employer that cannot write a letter, stand once under the criterion as
+  the client's words beside (g)(1)'s other documentation (a bare no reads nothing). The criterion's question no longer
+  asks the same jobs again or which are «in your field» (intake kit revision 28; an older questionnaire names the
+  block 🟡). Never a relation judged, a count toward ten years or the exit code.
+
 - **EB-2 NIW, criterion (B) - each job of the ten years read as the base reads a job; the writer of each letter; its
   own research protocol.** `petition status experience` names a job whose fact rests on the client's own statement, a
   job with no schedule or time basis or no duties (8 C.F.R. § 204.5(g)(1)), two periods that overlap, a period that

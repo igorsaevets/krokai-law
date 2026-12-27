@@ -51736,6 +51736,198 @@ def suite_k440i_niw_experience_lines(tmp):
        (f1[1][-300:], f2[1][-300:], r1[1][-900:], r2[1][-600:], r3[0], r4[0]))
 
 
+def suite_k440i2_niw_experience_part2(tmp):
+    """K440i2 (2026-12-27, K440h D3, D4, D5, D8): EB-2 NIW's ten years, part 2 - each job's title beside the matter's
+    occupation and field (the field line, values only, «the occupation» this criterion's words name); one letter read
+    for two questions (one fact in base/position and experience/position, or two facts of one slice across them) named
+    in BOTH statuses with (k)(3)(i)(B) and (k)(3)(ii)(B), silent when nothing is read twice; the work section's answers
+    on a company the person owned or an employer that cannot write a letter set under the criterion as the client's
+    words (a bare no reads nothing) beside (g)(1); the criterion's question points at the work section (reworded at kit
+    revision 28). Measured on K440i's samples (main bcfe246): F-009 banked in both job slots and three letters banked
+    twice read no line in either status, and the questionnaire asked the same jobs twice."""
+    import json as _json
+    import subprocess as _sp
+    import sys as _sys
+    from . import petitions as P
+    from . import questionnaire as Q
+    from .citations import load_packs
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+    # P1 - the data: the field line and its words, the reworded question, the kit's revision; a field_names alone refused
+    niw = P.load("eb2-niw")
+    crit = next((c for c in niw["criteria"] if c.get("id") == "experience"), {})
+    pos = next((s for s in crit.get("slots") or () if s.get("id") == "position"), {})
+    rev = Q.load_kit().get("revision")
+    bad = _json.loads(_json.dumps(niw))
+    next(c for c in bad["criteria"] if c.get("id") == "experience").pop("field_line")
+    ok("k440i2 data: the ten years' criterion names its anchor's title as its field line, «the occupation» as what its "
+       "words name; its question points at the work section and was reworded at the kit's current revision; a "
+       "field_names with no field_line is refused",
+       crit.get("field_line") == "position/title" and crit.get("field_names") == "the occupation"
+       and (pos.get("question") or "").startswith("The jobs you listed in the work section are read for this "
+                                                  "criterion too - you need not list them again.")
+       and "in your field" not in (pos.get("question") or "") and pos.get("reworded") == 28 and rev == 28
+       and P.problems(niw, load_packs(["us-federal", "us-immigration"])) == []
+       and any("field_names" in x for x in P.problems(bad)),
+       (crit.get("field_line"), crit.get("field_names"), pos.get("reworded"), rev, P.problems(bad)[-1:]))
+
+    # the matter: a degree, a letter banked in both job slots, a letter banked twice (nested slices, one in each)
+    root = os.path.join(tmp, "k440i2-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    for folder, ex, text in (("client-documents", "A-1", "Example Technical University. Bachelor of Science in Civil "
+                              "Engineering, awarded on June 1, 2010."),
+                             ("letters", "B-1", "Alex Sample was employed by Example Bridge Consultants as a Structural "
+                              "Engineer from August 1, 2012 to March 31, 2018, full-time, 40 hours per week, and "
+                              "performed load rating of highway bridges."),
+                             ("letters", "B-2", "Alex Sample worked for Example Highway Authority as an Engineering "
+                              "Assistant from July 1, 2010 to July 31, 2012, full-time, and inspected culverts.")):
+        os.makedirs(os.path.join(root, "exhibits", folder), exist_ok=True)
+        with open(os.path.join(root, "exhibits", folder, ex + ".txt"), "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+    rcs = [kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example Technical University", "--to",
+               "June 1, 2010.", "--slot", "base/degree", "--set", "institution=Example Technical University",
+               "--set", "name=Bachelor of Science in Civil Engineering", "--set", "date=2010-06-01", "--apply")[0],
+           kro(root, "facts", "add", "--exhibit", "B-2", "--from", "Alex Sample worked", "--to", "inspected culverts.",
+               "--slot", "base/position", "--for", "F-001", "--set", "employer=Example Highway Authority",
+               "--set", "title=Engineering Assistant", "--set", "period=2010-07-01..2012-07-31",
+               "--set", "schedule=full-time", "--set", "duties=inspected culverts", "--apply")[0]]
+    s0 = kro(root, "petition", "status", "base")                     # nothing read twice yet: silent
+    rcs += [kro(root, "facts", "add", "--exhibit", "B-1", "--from", "Alex Sample was employed", "--to",
+                "highway bridges.", "--slot", "base/position,experience/position", "--for", "F-001",
+                "--set", "employer=Example Bridge Consultants", "--set", "title=Structural Engineer",
+                "--set", "period=2012-08-01..2018-03-31", "--set", "schedule=full-time, 40 hours per week",
+                "--set", "duties=load rating of highway bridges", "--apply")[0],
+            kro(root, "facts", "add", "--exhibit", "B-2", "--from", "Alex Sample worked", "--to", "July 31, 2012,",
+                "--slot", "experience/position", "--set", "employer=Example Highway Authority",
+                "--set", "title=Engineering Assistant", "--set", "period=2010-07-01..2012-07-31", "--apply")[0]]
+    cf = os.path.join(root, "casefile.json")
+    try:
+        with open(cf, encoding="utf-8") as fh:
+            cfd = _json.load(fh)
+        cfd.update(occupation="structural engineer", field="bridge monitoring")
+        with open(cf, "w", encoding="utf-8", newline="\n") as fh:
+            _json.dump(cfd, fh, ensure_ascii=False, indent=2)
+    except (OSError, ValueError) as exc:                            # a pin reads red; the run goes on (E-1643)
+        rcs.append(repr(exc))
+    qtext = ("<!-- krokai client questionnaire · intake kit revision %d · category eb2-niw -->\n"
+             "[session S1] spoke: client typed: staff channel: phone on: 2026-12-01 language: en\n\n"
+             "[answer occupation]\nbridge engineer\n[end occupation]\nby: S1\n\n"
+             "[answer crit-experience-position]\nfreelance inspections 2019-2020\n[end crit-experience-position]\n"
+             "by: S1\n\n"
+             "[answer work-1-employer]\nExample Bridge Consultants\n[end work-1-employer]\nby: S1\n\n"
+             "[answer work-1-owned]\nyes, 60%% from 2015\n[end work-1-owned]\nby: S1\n\n"
+             "[answer work-1-no-letter]\nno\n[end work-1-no-letter]\nby: S1\n\n"
+             "[answer work-2-employer]\nExample Highway Authority\n[end work-2-employer]\nby: S1\n\n"
+             "[answer work-2-owned]\nNo.\n[end work-2-owned]\nby: S1\n\n"
+             "[answer work-2-no-letter]\nthe authority was dissolved in 2013\n[end work-2-no-letter]\nby: S1\n")
+
+    def qwrite(n):
+        try:
+            os.makedirs(os.path.join(root, "client"), exist_ok=True)
+            with open(os.path.join(root, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(qtext % n)
+        except (OSError, TypeError) as exc:                         # a pin reads red; the run goes on (E-1643)
+            rcs.append(repr(exc))
+    e0 = kro(root, "petition", "status", "experience")              # no questionnaire yet: no answers' block
+    qwrite(28)
+    se = kro(root, "petition", "status", "experience")
+    sb = kro(root, "petition", "status", "base")
+    two = ("the job after the degree (8 C.F.R. § 204.5(k)(3)(i)(B): progressive post-baccalaureate experience in the "
+           "specialty) and the ten years (8 C.F.R. § 204.5(k)(3)(ii)(B): full-time experience in the occupation)")
+
+    # P2 - the field line: each job's title and employer beside the matter's occupation and field, values only
+    lines = se[1].splitlines()                                      # the block: the header's own indented lines only
+    i0 = next((k for k, ln in enumerate(lines) if ln.startswith("   each position's «title»")), len(lines))
+    blk = []
+    for ln in lines[i0 + 1:]:
+        if not ln.startswith("     "):
+            break
+        blk.append(ln)
+    blk = "\n".join(blk)
+    ok("k440i2 field line: `petition status experience` sets each job's title (with its employer) beside casefile.json "
+       "«occupation» / «field» and the client's answer, «the occupation» its words name (8 C.F.R. § 204.5(k)(3)(ii)(B)) - "
+       "values only, no relation",
+       se[0] == 0 and "   each position's «title» beside the matter's field of endeavor and occupation - values only, "
+       "krokai compares none of them; which of them is the occupation this criterion's words name (8 C.F.R. § "
+       "204.5(k)(3)(ii)(B)) and each position's tie to it are the attorney's reading:" in se[1]
+       and "     F-003 (B-1) at «Example Bridge Consultants»: title «Structural Engineer», as banked" in blk
+       and "     F-004 (B-2) at «Example Highway Authority»: title «Engineering Assistant», as banked" in blk
+       and "     casefile.json «occupation» (the team's statement): «structural engineer»" in blk
+       and "questionnaire «occupation» (the client's words, client/QUESTIONNAIRE.md line " in blk
+       and not any(w in blk for w in ("matches", "differs", "related", "same occupation")), (se[0], blk[:1500]))
+
+    # P3 - one letter read for two questions, in both statuses; silent before anything was read twice
+    line_e = "F-003 (B-1) is read for two questions - banked as base/position and experience/position: %s" % two
+    line_b = line_e
+    pair_e = ("F-004 (B-2) and F-002 (B-2): one slice of one exhibit banked twice - as experience/position here and as "
+              "base/position: read for two questions, %s; one fact holds both slots: --slot "
+              "base/position,experience/position - each question stays its own" % two)
+    pair_b = ("F-002 (B-2) and F-004 (B-2): one slice of one exhibit banked twice - as base/position here and as "
+              "experience/position: read for two questions, %s; one fact holds both slots: --slot "
+              "base/position,experience/position - each question stays its own" % two)
+    ok("k440i2 two questions: a letter banked in both job slots, and a letter banked twice across them, read one line "
+       "each in BOTH statuses naming (k)(3)(i)(B) and (k)(3)(ii)(B) - each question its own, which months count the "
+       "attorney's; a base with no letter read twice prints none",
+       rcs == [0, 0, 0, 0] and "read for two questions" not in s0[1] and sb[0] == s0[0]   # base unargued: its own exit
+       and line_e in se[1] and line_b in sb[1] and pair_e in se[1] and pair_b in sb[1]
+       and se[1].count("read for two questions") >= 2 and sb[1].count("read for two questions") >= 2
+       and "each question stays its own; which months count for each is the attorney's reading" in se[1],
+       (rcs, s0[1][-400:], [ln for ln in (se[1] + sb[1]).splitlines() if "two questions" in ln][:6]))
+
+    # P4 - the client's answers on an owned company / no letter: once, the client's words, a bare no reads nothing
+    head = ("   the client's answers on a company the person owned or an employer that cannot write a letter (the work "
+            "section, the client's words - krokai weighs none of them): 8 C.F.R. § 204.5(g)(1) asks letters from "
+            "employers and, where they are unavailable, considers other documentation of the experience; whose words "
+            "each letter carries and what stands in for a missing one are the attorney's reading:")
+    wl = [ln for ln in se[1].splitlines() if ln.startswith("     questionnaire «work-")]
+    ok("k440i2 client answers: the work section's «owned» / «no-letter» answers that say more than no stand once under "
+       "the criterion, each beside its job's employer as the client named it, with (g)(1)'s other documentation - "
+       "nothing with no questionnaire, nothing for a bare no; never the exit code",
+       se[0] == 0 and se[1].count(head) == 1 and head not in e0[1] and e0[0] == 0 and len(wl) == 2
+       and wl[0].startswith("     questionnaire «work-1-owned» (the client's words, client/QUESTIONNAIRE.md line ")
+       and wl[0].endswith("), job 1 at «Example Bridge Consultants»: «yes, 60% from 2015»")
+       and wl[1].startswith("     questionnaire «work-2-no-letter» (the client's words, client/QUESTIONNAIRE.md line ")
+       and wl[1].endswith("), job 2 at «Example Highway Authority»: «the authority was dissolved in 2013»")
+       and head not in sb[1], (se[0], wl, e0[1][-300:]))
+
+    # P5 - the questionnaire: a file made before revision 28 holding the ten years' block names it (🟡); at 28 none;
+    # a new file asks the new words
+    qwrite(27)
+    q27 = kro(root, "questionnaire")
+    qwrite(28)
+    q28 = kro(root, "questionnaire")
+    mk_root = os.path.join(tmp, "k440i2-q")
+    kro(tmp, "init", mk_root)
+    mk = kro(mk_root, "questionnaire", "make", "--category", "eb2-niw")
+    try:
+        with open(os.path.join(mk_root, "client", "QUESTIONNAIRE.md"), encoding="utf-8") as fh:
+            made = fh.read()
+    except OSError as exc:
+        made = repr(exc)
+    ag = kro(root, "agents", "--petition", "eb2-niw", "--criterion", "experience")
+    l27 = next((ln for ln in q27[1].splitlines() if ln.startswith("🟡 questions krokai's kit reworded")), "")
+    ok("k440i2 questionnaire: a file at revision 27 holding the ten years' block names it as reworded (🟡, never the "
+       "exit code), at 28 it reads no such line; `questionnaire make` and `agents` ask the new words, never «in your "
+       "field»",
+       "(intake kit revision 27): crit-experience-position - the client was asked in the older words" in l27
+       and "kit reworded" not in q28[1] and q27[0] == q28[0] and mk[0] == 0
+       and "The jobs you listed in the work section are read for this criterion too" in made
+       and "For each job in your field" not in made and ag[0] == 0
+       and "ask the client: The jobs you listed in the work section are read for this criterion too" in ag[1],
+       (q27[0], q28[0], l27 or q27[1][-600:], mk[0], made[-300:], ag[0]))
+
+
 def _json_copy(x):
     import json as _json
     return _json.loads(_json.dumps(x))
@@ -52416,6 +52608,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440f_niw_academic_record(tmp)
         suite_k440f2_niw_academic_record_lines(tmp)
         suite_k440i_niw_experience_lines(tmp)
+        suite_k440i2_niw_experience_part2(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
