@@ -1322,23 +1322,23 @@ def _short(v, cap=160):
     return v if len(v) <= cap else v[:cap - 1].rstrip() + "…"
 
 
-def _occupation_lines(cfg, sp):
-    """K440c4 (K440b D4): the occupation the base rests on, from each place that names it, side by side and each with
-    its home - casefile.json «occupation» and «field» (the team's statements), the questionnaire's «occupation»,
-    «field-of-endeavor» and «plans-endeavor» answers (the client's words), the titles of the jobs banked in the base.
-    krokai compares none of them: 6 USCIS-PM F.5(D)(1) reads the general requirements to enter the occupation
-    underlying the endeavor, never one person's credentials, and whether it is a profession (8 C.F.R. § 204.5(k)(2)) is
-    the attorney's. Measured on K440a's sample at fb45dc6: casefile.json stated the field, the base section named a
-    job title, the questionnaire asked the plans, and no view set them side by side - a letter could argue one
-    occupation in its base and another in its endeavor unseen. A reader's failure is a line, never a stop."""
-    out = ["   the occupation, where each place names it - krokai compares none of them; whether it is a profession "
-           "(8 C.F.R. § 204.5(k)(2), 6 USCIS-PM F.5(D)(1)) is the attorney's:"]
+def _casefile_lines(cfg):
+    """casefile.json «occupation» and «field» (the team's statements), one line each - `_occupation_lines`' words,
+    factored out by K440f2 for the field line, word for word."""
+    out = []
     for key, what in (("occupation", "the team's statement"), ("field", "the field of endeavor, the team's statement")):
         v = cfg.get(key)
         v = v.strip() if isinstance(v, str) else ""
         out.append("     casefile.json «%s» (%s): %s" % (key, what, "«%s»" % _short(v) if v else "not stated%s" % (
             " - the team writes it there, in its own words" if key == "occupation" else "")))
+    return out
+
+
+def _questionnaire_lines(cfg, sp, qids):
+    """The questionnaire's answers to `qids` (the client's words), one line each, or why none is read here -
+    `_occupation_lines`' words, factored out by K440f2 for the field line, word for word."""
     from . import questionnaire as Q
+    out = []
     try:
         p = Q._path(cfg, None)
         rel = Q._rel(p, cfg.root)
@@ -1350,7 +1350,7 @@ def _occupation_lines(cfg, sp):
             if parsed.get("category") != sp.cat["id"]:
                 out.append("     the questionnaire (%s): of category %s - not read here" % (
                     rel, parsed.get("category") or "unnamed"))
-            for qid in OCCUPATION_ANSWERS if parsed.get("category") == sp.cat["id"] else ():
+            for qid in qids if parsed.get("category") == sp.cat["id"] else ():
                 a = parsed["answers"].get(qid) or {}
                 t = (a.get("text") or "").strip()
                 out.append("     questionnaire «%s» (the client's words, %s%s): %s" % (
@@ -1358,6 +1358,66 @@ def _occupation_lines(cfg, sp):
                     "not answered"))
     except Exception as exc:                                           # noqa: BLE001 - a view's line (E-1645)
         out.append("     the questionnaire could not be read here (%s)" % type(exc).__name__)
+    return out
+
+
+FIELD_ANSWERS = ("occupation", "field-of-endeavor")     # K440f2: the kit's ids beside an award's field (the client's)
+
+
+def field_line_of(crit):
+    """K440f2 (K440e D2): the `(slot, attribute)` a criterion's «field_line» names («<slot>/<attribute>»), or None."""
+    v = (crit or {}).get("field_line") if isinstance(crit, dict) else None
+    return tuple(v.split("/")) if isinstance(v, str) and v.count("/") == 1 else None
+
+
+def _field_lines(cfg, sp, crit):
+    """K440f2 (K440e D2): each banked anchor's field (the attribute «field_line» names), as banked, beside
+    casefile.json «occupation» and «field» and the questionnaire's «occupation» and «field-of-endeavor» - values
+    only. 8 C.F.R. § 204.5(k)(3)(ii)(A) asks the award to relate to the area of exceptional ability; the AAO read
+    that area as the one the petition claims (MAR182026_01B5203, APR292025_12B5203) and once as the proposed
+    endeavor's field (AUG082022_02B5203): a line that named a relation, or picked which value is the area, would decide
+    what the attorney decides. Measured on K440d's samples: no view set an award's field beside the field the petition
+    claims. A reader's failure is a line, never a stop."""
+    from . import slots as S
+    from .facts import read_bank
+    sid, aid = field_line_of(crit)
+    out = ["   each %s's «%s» beside the matter's field of endeavor and occupation - values only, krokai compares none "
+           "of them; which of them is the area this criterion's words name (%s) and each %s's tie to it are the "
+           "attorney's reading:" % (sid, aid, crit.get("address") or crit.get("id"), sid)]
+    try:
+        bank = read_bank(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else {}
+    except Exception as exc:                                           # noqa: BLE001 - a view's line (E-1645)
+        bank = {}
+        out.append("     the fact bank could not be read here (%s)" % type(exc).__name__)
+    held = [(f, e) for f, e in sorted((bank or {}).items())
+            if any(c == crit.get("id") and s == sid for c, s in S.placements(e, sp.cat))]
+    for f, e in held:
+        v = e.get(S._key(aid))                             # read_bank's key of the attribute (K376)
+        v = v.strip() if isinstance(v, str) else ""
+        who = " ".join(x for x in (
+            "«%s»" % _short(e["name"], 80) if isinstance(e.get("name"), str) and e["name"].strip() else "",
+            "from «%s»" % _short(e["institution"], 80) if isinstance(e.get("institution"), str)
+            and e["institution"].strip() else "") if x)
+        out.append("     %s (%s)%s: %s" % (f, e.get("exhibit") or "?", " " + who if who else "",
+                                         "%s «%s», as banked" % (aid, _short(v)) if v else
+                                         "no %s banked (the document prints none, or it was not set)" % aid))
+    if not held:
+        out.append("     no %s banked yet - its slot below says how" % sid)
+    return out + _casefile_lines(cfg) + _questionnaire_lines(cfg, sp, FIELD_ANSWERS)
+
+
+def _occupation_lines(cfg, sp):
+    """K440c4 (K440b D4): the occupation the base rests on, from each place that names it, side by side and each with
+    its home - casefile.json «occupation» and «field» (the team's statements), the questionnaire's «occupation»,
+    «field-of-endeavor» and «plans-endeavor» answers (the client's words), the titles of the jobs banked in the base.
+    krokai compares none of them: 6 USCIS-PM F.5(D)(1) reads the general requirements to enter the occupation
+    underlying the endeavor, never one person's credentials, and whether it is a profession (8 C.F.R. § 204.5(k)(2)) is
+    the attorney's. Measured on K440a's sample at fb45dc6: casefile.json stated the field, the base section named a
+    job title, the questionnaire asked the plans, and no view set them side by side - a letter could argue one
+    occupation in its base and another in its endeavor unseen. A reader's failure is a line, never a stop."""
+    out = ["   the occupation, where each place names it - krokai compares none of them; whether it is a profession "
+           "(8 C.F.R. § 204.5(k)(2), 6 USCIS-PM F.5(D)(1)) is the attorney's:"]
+    out += _casefile_lines(cfg) + _questionnaire_lines(cfg, sp, OCCUPATION_ANSWERS)
     from . import slots as S
     from .facts import read_bank
     try:
@@ -1457,6 +1517,10 @@ def _one(cfg, sp, row, packs, printer):
             printer("   more than one route declared: argued in the alternative")
     if g == "base":                                        # K440c4 (K440b D4): the occupation, from each of its homes
         for line in _occupation_lines(cfg, sp):
+            printer(line)
+    fcrit = next((c for c in sp.cat.get("criteria") or () if isinstance(c, dict) and c.get("id") == i), None)
+    if field_line_of(fcrit):                               # K440f2 (K440e D2): each award's field beside the matter's
+        for line in _field_lines(cfg, sp, fcrit):
             printer(line)
     cited = sorted({c for n in where for c, _m in text_ids(sp.section(n)["text"].decode("utf-8", "replace"))})
     if where:

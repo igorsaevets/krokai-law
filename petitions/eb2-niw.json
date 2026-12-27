@@ -441,6 +441,7 @@
    "id": "academic-record",
    "label": "Academic record",
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(A)",
+   "field_line": "credential/field",
    "slots": [
     {
      "id": "credential",
@@ -477,6 +478,7 @@
       "one-document",
       "same-award"
      ],
+     "reworded": 27,
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the official record of each",
      "fact": "the official academic record of the award - the diploma, degree or certificate - that names the person, the institution, the award and its date",
@@ -554,7 +556,72 @@
      ],
      "question": "For {institution}: the address of its own pages about itself, and who recognizes or accredits it, if you know."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Definitions",
+      "address": "8 C.F.R. § 204.5(k)(2)"
+     },
+     {
+      "label": "A degree alone",
+      "address": "8 U.S.C. § 1153(b)(2)(C)"
+     },
+     {
+      "label": "Evaluation of education credentials",
+      "address": "6 USCIS-PM E.9"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "the guide's sentence on the mere possession of a degree, diploma, certificate or similar award",
+     "the statute's sentence on a degree, diploma, certificate or similar award, 8 U.S.C. § 1153(b)(2)(C) - from its own copy, never from the guide's quotation of it",
+     "where a foreign award's evaluation is cited: the guide's sentence on an equivalency evaluation, 6 USCIS-PM E.9"
+    ],
+    "review": [
+     [
+      "The award's field and the area",
+      "Which area does the letter read each award's field against - the area of exceptional ability it claims, or the proposed endeavor's field - and which of the two do the AAO's decisions on this criterion read it against, in their own PDFs?"
+     ],
+     [
+      "A provider of courses",
+      "Where an award comes from a provider of courses, workshops or online classes, what in the record shows the provider is a college, university, school or other institution of learning - its own pages, who accredits it - and how do the AAO's decisions on this criterion read such providers, in their own PDFs?"
+     ],
+     [
+      "What the accreditor accredits",
+      "Where the record names a body that accredits or recognizes the institution, what does that body accredit - institutions of learning, or certification programs for an occupation - and how do the AAO's decisions read such a body, in their own PDFs?"
+     ],
+     [
+      "A certificate of a certifying body",
+      "Is a certificate a certifying body issued for an exam passed in an occupation offered here as an award of an institution of learning, and how do the AAO's decisions read such certificates under this criterion and under 8 C.F.R. § 204.5(k)(3)(ii)(C), in their own PDFs?"
+     ],
+     [
+      "In place of the record",
+      "Is a document made in place of the award - a certificate of achievement in lieu of a diploma, a school official's letter written for the petition - offered as the official academic record, and how do the AAO's decisions read such documents, in their own PDFs?"
+     ],
+     [
+      "One award, two documents",
+      "Does `petition status academic-record` name one award banked twice - its transcript or statement of marks banked as a second award, or one diploma banked apart for the base and for this criterion - and what does each such line ask of the bank?"
+     ],
+     [
+      "An award after filing",
+      "Is each award dated on or before the day the petition was received, and where one is dated after it, what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "A record in another language",
+      "Is each record not in English filed with a translation the evidence record holds, and what does 8 C.F.R. § 103.2(b)(3) say in your copy?"
+     ],
+     [
+      "A foreign award's U.S. equivalence",
+      "Does the section argue a foreign award's U.S. equivalence for this criterion, and how do 6 USCIS-PM E.9 and the AAO's decisions on this criterion read that, in your copies (an evaluation is banked in the base's evaluation slot)?"
+     ],
+     [
+      "The award offered as the ability",
+      "Is the award offered as the exceptional ability itself, and what do 8 U.S.C. § 1153(b)(2)(C) and the guide's sentence on its mere possession say in your copy?"
+     ]
+    ],
+    "stop": "stop when each award is banked with its institution, name, field as printed and date, each institution's companion is banked or named empty, each transcript the institution issued is banked, each record not in English has its translation recorded and a person has read the field line of `petition status academic-record` - whether the award carries this criterion is the attorney's."
+   }
   },
   {
    "id": "experience",
@@ -1168,6 +1235,10 @@
      [
       "The area and the endeavor",
       "Is the area of exceptional ability the letter claims directly related to the proposed endeavor, sharing its skills, knowledge or expertise - and how does 6 USCIS-PM F.5(D)(1) read in your copy?"
+     ],
+     [
+      "One diploma, two questions",
+      "Where one diploma answers both the advanced degree of the base and the official academic record of 8 C.F.R. § 204.5(k)(3)(ii)(A), what else does the record show of exceptional ability beyond that one document - and what do 8 U.S.C. § 1153(b)(2)(C) and the guide's sentence on its mere possession say in your copy?"
      ]
     ],
     "stop": "stop when every criterion section this one draws on is written and checked, each item it relies on is held by the matter and the passages above are banked - how the evidence weighs together is the attorney's; a gap goes to the attorney, never written around."

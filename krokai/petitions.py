@@ -266,6 +266,13 @@ def problems(cat, packs=None):
         if isinstance(c, dict) and c.get("compares") and not (isinstance(c.get("guide"), str) and c["guide"].strip()):
             out.append("%s: compares - with guide, the address of the Policy Manual chapter its lines read"
                        % c.get("id"))
+    for c in crit:                     # K440f2 (K440e D2): a field line reads an attribute of one of its own anchors
+        if isinstance(c, dict) and "field_line" in c:
+            v, sl = c["field_line"], {s.get("id"): s for s in c.get("slots") or () if isinstance(s, dict)}
+            sid, _sep, aid = v.partition("/") if isinstance(v, str) else ("", "", "")
+            if not (v.count("/") == 1 and sl.get(sid, {}).get("kind") == "anchor" and any(
+                    isinstance(a, dict) and a.get("id") == aid for a in sl[sid].get("attrs") or ())):
+                out.append("%s: field_line - «<slot>/<attribute>» of one of its own anchors" % c.get("id"))
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
     if packs is not None and not out:

@@ -304,6 +304,8 @@ def criterion_items(cat):
                 q["proof"] = list(s["proof"])          # K377 part 2: «shown by» - the kit's documents the slot names
             if s.get("since"):                         # K439c6: added after older files were made - 🟡, never missing
                 q["since"] = s["since"]
+            if s.get("reworded"):                      # K440f2: reworded after older files were made - 🟡 in `check`
+                q["reworded"] = s["reworded"]
             out.append(q)
     return out, none
 
@@ -687,6 +689,10 @@ def validate(parsed, secs):
     return {"questions": nq, "required": req, "answered": answered, "defects": sorted(set(defects)),
             "empty_required": sorted(set(empty), key=lambda x: x[1]), "attorney_open": attorney_open,
             "unknown": unknown, "look": look, "missing": sorted(missing), "later": sorted(later),
+            # K440f2: a block this file holds whose question krokai's kit reworded after the file was made - the
+            # client read the older words (`make --update` changes no line it holds); 🟡, never the exit code
+            "reworded": sorted(qid for qid, q in singles.items() if qid in ans and isinstance(q.get("reworded"), int)
+                               and isinstance(rev, int) and rev < q["reworded"]),
             "sessions": {k: {x: v for x, v in s.items()} for k, s in sorted(sessions.items())},
             "answers": {k: {"text": v["text"], "by": v["by"], "line": v["line"]} for k, v in ans.items()}}
 
@@ -841,6 +847,12 @@ def report_lines(rep, rel):
         out.append("🟡 question blocks krokai's kit added after this file was made (intake kit revision %s): %s - `krokai "
                    "questionnaire make --update` adds them at the end; never the exit code"
                    % (rep.get("revision") or "?", ", ".join(rep["later"])))
+    if rep.get("reworded"):                                # K440f2: reworded by krokai's kit after this file was made
+        out.append("🟡 questions krokai's kit reworded after this file was made (intake kit revision %s): %s - the "
+                   "client was asked in the older words, and `krokai questionnaire make --update` changes no line this "
+                   "file holds: a new file holds the kit's words now (`krokai questionnaire make --file <a new path>`) - "
+                   "ask again where the answer may differ; never the exit code"
+                   % (rep.get("revision") or "?", ", ".join(rep["reworded"])))
     if rep["empty_required"]:
         out.append("❗ %d required, still empty:" % len(rep["empty_required"]))
         out += ["   %s (line %d)" % (i, n) for i, n in rep["empty_required"]]

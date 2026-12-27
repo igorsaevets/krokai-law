@@ -51371,6 +51371,189 @@ def suite_k440f_niw_academic_record(tmp):
        (empty["named"], empty["questions"], held["named"]))
 
 
+def suite_k440f2_niw_academic_record_lines(tmp):
+    """K440f2 (2026-12-27, K440e D2, D7, D8, D10; K440f's leftover): the reading around EB-2 NIW's official academic
+    record. `petition status academic-record` sets each award's field, as banked, beside casefile.json «occupation» and
+    «field» and the questionnaire's answers - values only, never a relation or which value is the area (the AAO read the
+    area once as the proposed endeavor's field, AUG082022_02B5203); the request list names the files the degree's line
+    links on an empty academic-record line (krokai links no file itself) and a file under both as one document read
+    twice; a questionnaire made before the kit reworded a question names that block (🟡); the criterion carries its own
+    protocol and step two one line on one diploma read twice. Measured on main c35b78d (K440f's samples m2-m4): no
+    field line, the empty line asked the client for the diploma again, the old question's file read with no line."""
+    import json as _json
+    import re as _re
+    import subprocess as _sp
+    import sys as _sys
+    from . import criteria as C
+    from . import petitions as P
+    from . import protocol as PR
+    from . import slots as S
+    from .citations import load_packs
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    niw = P.load("eb2-niw")
+    crit = next((c for c in niw["criteria"] if c.get("id") == "academic-record"), {})
+    pro = P.protocol_of(niw, "academic-record") or {}
+    fm = P.protocol_of(niw, "final-merits") or {}
+    verdict = _re.compile(r"(?i)\b(relates?|related|relating|matches|match|unrelated|in the area)\b")
+
+    # P1 - the data: the field line, the reworded mark, the protocol block, step two's line; refused shapes
+    bad1, bad2 = _json_copy(niw), _json_copy(niw)
+    c1 = next(c for c in bad1["criteria"] if c["id"] == "academic-record")
+    c1["field_line"] = "transcript/date"                             # a companion: never read by the line
+    next(s for s in next(c for c in bad2["criteria"] if c["id"] == "academic-record")["slots"]
+         if s["id"] == "credential")["reworded"] = "27"
+    prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+    gen = [a for _l, a, _s in PR.GENERAL]
+    items = [a for _g, _l, a in P.items(niw)]
+    named = [m.group(0) for s in prose for m in _re.finditer(r"\d+ C\.F\.R\. § [0-9.]+(?:\([0-9a-z]+\))*", s)]
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    names = [n for n, _q in pro.get("review") or ()]
+    ok("k440f2 data: the academic record names «credential/field» for its field line and its question's rewording "
+       "(kit revision 27); its own protocol block - read, bank, review, stop - with ten questions of its own, none a "
+       "generic one's name, no regulation adjective or verdict word, every law address the category's or a general "
+       "rule's; step two's last line asks of one diploma read twice; a field line on a companion and a rewording that "
+       "is no whole number are refused",
+       C.field_line_of(crit) == ("credential", "field") and P.problems(niw, load_packs(["us-federal", "us-immigration"]))
+       == [] and next(s for s in crit.get("slots") or () if s["id"] == "credential").get("reworded") == 27
+       and set(pro) == set(P.PROTOCOL) and len(names) == 10 == len(set(names))
+       and not set(names) & {n for _k, n, _q, _s in PR.REVIEW}
+       and not [s for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+       # k267's rule: a protocol types no address the category does not name - an AAO file id included (the ids K440e
+       # read stay in its record; the questions ask what the AAO's decisions read, `aao find` lists them)
+       and all(a in items + gen for a in named) and not _re.search(r"[A-Z]{3}\d{6}_\d\dB\d{4}", " ".join(prose))
+       and "the AAO's decisions read such a body" in " ".join(prose)
+       and [n for n, _q in fm.get("review") or ()][-1] == "One diploma, two questions"
+       and "8 C.F.R. § 204.5(k)(3)(ii)(A)" in fm["review"][-1][1] and "8 U.S.C. § 1153(b)(2)(C)" in fm["review"][-1][1]
+       and any("field_line" in x for x in P.problems(bad1)) and any("reworded" in x for x in S.data_problems(bad2)),
+       (C.field_line_of(crit), names, P.problems(bad1)[-1:], S.data_problems(bad2)[-1:]))
+
+    # the matter: two awards (one with a field, one without), casefile.json and the questionnaire's answers
+    root = os.path.join(tmp, "k440f2-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    ex = os.path.join(root, "exhibits", "client-documents")
+    os.makedirs(ex, exist_ok=True)
+    for n, body in (("A-1", "Example Technical University. Master of Science in Structural Engineering, awarded on "
+                            "June 1, 2015.\n"),
+                    ("A-2", "Example Institute. Certificate of Completion, issued on May 2, 2016.\n")):
+        with open(os.path.join(ex, n + ".txt"), "w", encoding="utf-8") as fh:
+            fh.write(body)
+    kro(root, "petition", "choose", "academic-record", "--evidence", "A-1")
+    kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example Technical University", "--to", "June 1, 2015.",
+        "--slot", "academic-record/credential", "--set", "institution=Example Technical University",
+        "--set", "name=Master of Science in Structural Engineering", "--set", "field=Structural Engineering",
+        "--set", "date=2015-06-01", "--apply")
+    kro(root, "facts", "add", "--exhibit", "A-2", "--from", "Example Institute", "--to", "May 2, 2016.",
+        "--slot", "academic-record/credential", "--set", "institution=Example Institute",
+        "--set", "name=Certificate of Completion", "--set", "date=2016-05-02", "--apply")
+    try:
+        cpath = os.path.join(root, "casefile.json")
+        with open(cpath, encoding="utf-8") as fh:
+            cf = _json.load(fh)
+        cf.update(occupation="structural engineer", field="bridge monitoring")
+        with open(cpath, "w", encoding="utf-8", newline="\n") as fh:
+            _json.dump(cf, fh, ensure_ascii=False, indent=2)
+        os.makedirs(os.path.join(root, "client"), exist_ok=True)
+        qtext = ("<!-- krokai client questionnaire · intake kit revision %d · category eb2-niw -->\n"
+                 "[session S1] spoke: client typed: staff channel: phone on: 2026-12-01 language: en\n\n"
+                 "[answer field-of-endeavor]\nbridges that report their own cracks\n[end field-of-endeavor]\nby: S1\n\n"
+                 "[answer crit-academic-record-credential]\nmy master's degree\n[end crit-academic-record-credential]\n"
+                 "by: S1\n")
+        with open(os.path.join(root, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(qtext % 26)
+    except (OSError, ValueError) as exc:                            # a pin reads red; the run goes on (E-1643)
+        qtext = repr(exc)
+    rc, out = kro(root, "petition", "status", "academic-record")
+    block = out.split("   each credential's «field»", 1)
+    block = ("   each credential's «field»" + block[1]).split("\n")[:9] if len(block) == 2 else []
+    want = ["     F-001 (A-1) «Master of Science in Structural Engineering» from «Example Technical University»: field "
+            "«Structural Engineering», as banked",
+            "     F-002 (A-2) «Certificate of Completion» from «Example Institute»: no field banked (the document prints "
+            "none, or it was not set)",
+            "     casefile.json «occupation» (the team's statement): «structural engineer»",
+            "     casefile.json «field» (the field of endeavor, the team's statement): «bridge monitoring»"]
+    ok("k440f2 field line: `petition status academic-record` sets each award's field as banked (or none banked) beside "
+       "casefile.json «occupation» and «field» and the client's «field-of-endeavor» answer, names the criterion's "
+       "address and the attorney - values only, no word of a relation",
+       block and "values only, krokai compares none of them" in block[0] and "(8 C.F.R. § 204.5(k)(3)(ii)(A))"
+       in block[0] and "the attorney's reading" in block[0] and all(w in block for w in want)
+       and any(ln.startswith("     questionnaire «field-of-endeavor» (the client's words, client/QUESTIONNAIRE.md "
+                             "line ") and ln.endswith("«bridges that report their own cracks»") for ln in block)
+       and not [ln for ln in block if verdict.search(ln)], (rc, block or out[-1500:]))
+
+    # P3 - the questionnaire made at revision 26 holds the reworded block: 🟡; the same file at 27 reads no such line
+    rq, oq = kro(root, "questionnaire")
+    try:
+        with open(os.path.join(root, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(qtext % 27)
+    except (OSError, TypeError) as exc:                             # a pin reads red; the run goes on (E-1643)
+        oq += repr(exc)
+    rq2, oq2 = kro(root, "questionnaire")
+    line = next((ln for ln in oq.splitlines() if ln.startswith("🟡 questions krokai's kit reworded")), "")
+    ok("k440f2 reworded: a questionnaire made before the kit reworded the academic record's question names that block "
+       "(🟡, the revision, `make --update` keeps the file's lines, a new file holds the kit's words) - never the exit "
+       "code; the same file at the rewording's revision reads no such line",
+       "(intake kit revision 26): crit-academic-record-credential - the client was asked in the older words" in line
+       and "`krokai questionnaire make --file <a new path>`" in line and rq == rq2
+       and "kit reworded" not in oq2, (rq, rq2, line or oq[-900:]))
+
+    # P4 - the request list: the degree's line links A-1, the academic record's line is empty, then links it too
+    rr = ""
+    try:
+        kro(root, "evidence", "add", "exhibits/client-documents/A-1.txt", "--origin", "client", "--received",
+            "2026-01-02", "--apply")
+        kro(root, "requests", "make", "--category", "eb2-niw")
+        rp = os.path.join(root, "client", "REQUESTS.md")
+        with open(rp, encoding="utf-8") as fh:
+            rr = fh.read()
+        f = "exhibits/client-documents/A-1.txt"
+        r1 = rr.replace("[answer crit-base-degree]\n\n[end crit-base-degree]\nby:",
+                        "[answer crit-base-degree]\n%s\n[end crit-base-degree]\nby: staff" % f)
+        with open(rp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(r1)
+        _r, o1 = kro(root, "requests", "--json")
+        j1 = _json.loads(o1[o1.find("{"):])
+        r2 = r1.replace("[answer crit-academic-record-credential]\n\n[end crit-academic-record-credential]\nby:",
+                        "[answer crit-academic-record-credential]\n%s\n[end crit-academic-record-credential]\nby: staff"
+                        % f)
+        with open(rp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(r2)
+        _r, o2 = kro(root, "requests", "--json")
+        j2 = _json.loads(o2[o2.find("{"):])
+    except (OSError, ValueError) as exc:                            # a pin reads red; the run goes on (E-1643)
+        j1 = j2 = {"error": repr(exc), "lines": [], "look": []}
+    it1 = next((x for x in j1["lines"] if x["line_id"] == "crit-academic-record-credential"), {})
+    ok("k440f2 requests: an empty academic-record line names the file the degree's line links in its «do» (krokai "
+       "links no file itself) in place of asking the client again; a file under both lines reads as one document read "
+       "for two questions",
+       it1.get("state") == "missing" and (it1.get("do") or "").startswith(
+           "crit-base-degree links exhibits/client-documents/A-1.txt: a file that is also this line's record - write "
+           "its path here too") and "exhibits/client-documents/a-1.txt stands under 2 lines: "
+       # the path as the record's key holds it - lower case on Windows (os.path.normcase), as it stands elsewhere
+       "crit-academic-record-credential, crit-base-degree - one document, read for two questions" in [
+           x.lower() for x in j2["look"]],
+       (it1, [x for x in j2["look"] if "stands under" in x]))
+
+    # P5 - the printout: the criterion's own block before every criterion's, its stop rule
+    ra, oa = kro(root, "agents", "--petition", "eb2-niw", "--criterion", "academic-record")
+    own, every = oa.find("  This criterion's own (krokai's category data):"), oa.find("  Every criterion's:")
+    ok("k440f2 printout: `agents --petition eb2-niw --criterion academic-record` prints the criterion's own questions "
+       "(the accreditor's, asking what the AAO's decisions read) before every criterion's, and its own stop rule",
+       ra == 0 and -1 < own < every and "What the accreditor accredits" in oa[own:every]
+       and "the AAO's decisions read such a body" in oa[own:every] and pro.get("stop", "#")[:60] in oa,
+       (ra, own, every, oa[-600:]))
+
+
 def _json_copy(x):
     import json as _json
     return _json.loads(_json.dumps(x))
@@ -52049,6 +52232,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440c6_niw_comparable_fields(tmp)
         suite_k440c7_niw_provisional(tmp)
         suite_k440f_niw_academic_record(tmp)
+        suite_k440f2_niw_academic_record_lines(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

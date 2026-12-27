@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (A) - each award's field beside the field the petition claims; its own research protocol.**
+  `petition status academic-record` sets each award's field, as banked (or «no field banked»), beside casefile.json
+  «occupation» and «field» and the client's «occupation» and «field-of-endeavor» answers - values only: which of them
+  is the area of exceptional ability, and each award's tie to it, is the attorney's reading (the AAO read that area
+  once as the proposed endeavor's field). `agents --petition eb2-niw --criterion academic-record` prints the
+  criterion's own reading list, passages to bank, ten questions (a provider of courses, what an accreditor accredits,
+  a certifying body's certificate, a document in place of the award ...) each asking how the AAO's decisions read it,
+  and its stop rule; step two asks of one diploma read for the base and for (A). An empty academic-record request line
+  names the file the degree's line links in place of asking the client again (krokai links no file itself), and a file
+  under both lines reads as one document read for two questions. `questionnaire` names a block whose question the kit
+  reworded after the file was made (🟡 - `make --update` keeps the file's lines); never the exit code.
 - **EB-2 NIW, criterion (A) - one diploma, one fact; the transcript and the institution beside the award.** One
   diploma used for the advanced degree and for the official academic record (8 C.F.R. § 204.5(k)(3)(i)(A) and
   (ii)(A)) read as two unrelated facts under two date keys, its transcript as a second award, and nothing held what the

@@ -1775,6 +1775,11 @@ def _slot_problems(s, n, anc):
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
                          or not isinstance(s["since"], int) or s["since"] < 1):
         out.append("since: the kit revision (a whole number) that added an anchor's question")
+    # K440f2: the kit revision that reworded an anchor's question - an older questionnaire keeps the words its client
+    # read (`make --update` changes no line it holds), so `questionnaire` names the block (🟡), never the exit code
+    if "reworded" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["reworded"], bool)
+                            or not isinstance(s["reworded"], int) or s["reworded"] < 1):
+        out.append("reworded: the kit revision (a whole number) that reworded an anchor's question")
     if n["kind"] == "anchor":
         if n.get("per"):
             out.append("an anchor binds to nothing - per belongs to a companion")

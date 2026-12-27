@@ -183,6 +183,25 @@ def lines_for(kit, cat):
     return out
 
 
+ONE_DOC_DO = ("%s: a file that is also this line's record - write its path here too (one document, read for two "
+              "questions; krokai links no file itself); the other records: the team obtains each, `krokai evidence "
+              "add` it and writes its path here")
+
+
+def _one_document_partners(cat):
+    """K440f2 (K440e D10): {criterion line id: [the earlier such lines' ids]} for the lines whose anchor carries the
+    `one-document` check (K440f: one diploma answers the base's degree and the academic record)."""
+    from .slots import holders, slots_of
+    seen, out = [], {}
+    for crid, _c in holders(cat):
+        for s in slots_of(cat, crid):
+            if s.get("question") and s["kind"] == "anchor" and "one-document" in (s.get("checks") or ()):
+                qid = "crit-%s-%s" % (crid, s["id"])
+                out[qid] = list(seen)
+                seen.append(qid)
+    return out
+
+
 def _named_ids(anchor, slots):
     """K411b: the kit document ids a criterion line names - `_named_docs`' order, each once."""
     out = list(anchor.get("proof") or ())
@@ -736,6 +755,7 @@ def report(cfg, parsed, kit, cat):
     for u in unl:
         if u.get("original"):
             ctx["unlinked_of"].setdefault(E._key(u["original"], root), []).append(u)
+    partners = _one_document_partners(cat)                              # K440f2 (K440e D10)
     letter_files, letter_why = _letter_files(cfg)                       # K380f (D11)
     if letter_why:
         look.append("the letters register could not be read (%s) - no line counts its letters; `krokai letters` "
@@ -846,6 +866,13 @@ def report(cfg, parsed, kit, cat):
                    "write its path here" if ln["from"] == "client" else
                    "the team obtains it again (sent back: %s); once it is on disk, `krokai evidence add` it and write "
                    "its path here") % returned[-1]["reason"])
+        if do is None and state == "missing" and not word and partners.get(ln["id"]):
+            # 🔴 K440f2 (K440e D10): the academic record's line asked the client for a diploma the degree's line already
+            # links (one document, read for two questions - K440f's `one-document`); krokai never links a file itself,
+            # so the line names those files and a person writes the path that answers it (the kit's form says so)
+            got = [(it["line_id"], it["files"]) for it in items if it["line_id"] in partners[ln["id"]] and it["files"]]
+            if got:
+                do = ONE_DOC_DO % ("; ".join("%s links %s" % (lid, ", ".join(fs)) for lid, fs in got))
         if do is None:
             do = {"missing": ("ask the client for it; once a file comes, `krokai evidence add` it and write its path "
                               "here" if ln["from"] == "client" else
@@ -884,7 +911,10 @@ def report(cfg, parsed, kit, cat):
                 notes.append(_letters_words(items[-1]["letters"]))
     for k, where in sorted(linked_at.items()):
         if len(set(where)) > 1:
-            look.append("%s stands under %d lines: %s" % (E.rel(k, root), len(set(where)), ", ".join(sorted(set(where)))))
+            pair = sorted(set(where) & set(partners))               # K440f2: the lines that read one document twice
+            look.append("%s stands under %d lines: %s%s" % (E.rel(k, root), len(set(where)), ", ".join(sorted(set(
+                where))), "" if len(pair) < 2 else " - one document, read for two questions" if len(pair) == len(set(
+                    where)) else " - %s: one document, read for two questions" % " and ".join(pair)))
     if ladder:
         look += [LADDER % ", ".join(ladder), LADDER_ABSENT]
     lang = None
