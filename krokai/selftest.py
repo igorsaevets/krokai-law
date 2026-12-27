@@ -32677,8 +32677,10 @@ def suite_k377c_niw_slots(tmp):
         notes = [it["note"] for it in crit if "note" in it]
         others = [it.get("id") for c in ("eb1a", "o1a") for s in Q.build(kit, P.load(c)) for it in s["items"]]
         # K440c2: the base's degree is asked first (the classification before any criterion)
+        # K440c6: comparable evidence's question last (its slots since D6)
         return (plans == NIW_Q and qs == ["crit-base-degree"] + [
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
+                + ["crit-comparable-substitute"]
                 and all(it.get("proof") for it in crit if "note" not in it)
                 and not any(n.endswith("the attorney asks about them.") for n in notes)   # K439u2-b: + the salary's pay record
                 and not [x for x in others if x and x.startswith("plans-niw")]), (plans, qs, notes[-1:])
@@ -32694,6 +32696,7 @@ def suite_k377c_niw_slots(tmp):
         rules = {d: kd[d].get("rule") for d in NIW_D}
         return (all(d in ids for d in NIW_D) and [i for i in ids if i.startswith("crit-")] == ["crit-base-degree"] + [
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
+                + ["crit-comparable-substitute"]                # K440c6: comparable evidence's line last (D6)
                 and any("8 C.F.R. § 204.5(g)(1)" in d and "full-time" in d for d in exp["docs"])
                 and set(rules.values()) == {"6 USCIS-PM F.5(D)(3)"} and not [i for i in eb if i.startswith("niw-")]
                 and kit["revision"] >= 5), (ids, exp["docs"], rules)       # K391c: revision 6 added card keys
@@ -39394,6 +39397,11 @@ def suite_k396d_kit_dependents(tmp):
     # K439z4: the base questions the kit added after revision 8 for every category (the field of endeavor and the
     # occupation, revision 22) are later blocks of a revision-7 file too - read from the kit, never listed by hand
     later_base = {i for i, it in items.items() if (it.get("since") or 0) > 8 and not it.get("for")}
+    # K440c6: a field the kit added to every entry of another block after revision 8 (a job's hours, an evaluation of a
+    # degree - revision 25) is a later block of that file's one entry too - read from the kit, never listed by hand
+    later_base |= {"%s-1-%s" % (it["group"], f["id"]) for s in kit["sections"] for it in s["items"]
+                   if it.get("group") and it["group"] != "child" and not it.get("for")
+                   for f in it["fields"] if (f.get("since") or 0) > 8}
     want_later = set(NEWQ) | {"child-%d-%s" % (n, f) for n in (1, 2) for f in CHF} | later_base
     ok("k396d P4: a revision-7 questionnaire with two children - no «a copied block lost a field»; the 🟡 line names the "
        "spouse's and each child's new questions; not exit 1",
@@ -50325,14 +50333,15 @@ def suite_k439z3b_comparable_slots(tmp):
        "offered for, before step two - the number does not move; no comparable evidence, no clause",
        list(off) == ["scholarly-articles", "high-salary", ""] and tail in l1 and l1.startswith("criteria argued: 0 of 10")
        and "comparable evidence offered" not in l0 and S.offered(eb, {}) == {}
-       and S.offered(P.load("eb2-niw"), bank) == {}, (l1, l0))
+       and S.offered(P.load("eb1b"), bank) == {}, (l1, l0))      # K440c6: NIW holds the slots now - EB-1B has none
 
     qs = [q for q in Q.criterion_items(eb)[0]]
     lines = [x for x in R.lines_for(kit, eb) if x["id"] == "crit-comparable-substitute"]
-    others = [c for c in ("eb1b", "eb2-niw", "o1b-arts", "o1b-mptv")
+    # K440c6: NIW asks it too since its slots (D6, kit revision 25) - the categories with no such slot never do
+    others = [c for c in ("eb1b", "o1b-arts", "o1b-mptv")
               if [q for q in Q.criterion_items(P.load(c))[0] if q["criterion"] == "comparable"]]
     ok("k439z3b intake: the questionnaire asks comparable evidence's question once, last, since 21; the request list's "
-       "one line names its two documents (why it stands in, for each substitute); no other category asks it",
+       "one line names its two documents (why it stands in, for each substitute); no category without its slots asks it",
        [q["id"] for q in qs if q["criterion"] == "comparable"] == ["crit-comparable-substitute"]
        and qs[-1]["id"] == "crit-comparable-substitute" and qs[-1].get("since") == 21 and len(lines) == 1
        and lines[0]["docs"][0].startswith(kd["comparable-offered"]["label"])
@@ -50809,8 +50818,8 @@ def suite_k440c5_niw_base_entry_evaluation(tmp):
        ent is not None and ent["kind"] == "companion" and ent.get("per") == S.MATTER
        and ent.get("routes") == ["degree", "bachelor-five-years"] and ent.get("proof") == ["occupation-entry-source"]
        and not S.data_problems(niw) and S.bind_of(ent, S.anchor_of(S.slots_of(niw, "base"))) is None
-       and doc is not None and doc.get("criterion") is True and doc.get("since") == kit.get("revision") == 24
-       and bool((ru(kit) or {}).get("label"))
+       and doc is not None and doc.get("criterion") is True and doc.get("since") == 24 <= kit.get("revision")
+       and bool((ru(kit) or {}).get("label"))                    # K440c6: the kit's revision moved past 24
        and any(p.startswith("base/entry: checks before-filing on a companion with per: matter") for p in p1)
        and any(p.startswith("base/entry: question: {institution}") for p in p2),
        (ent, S.data_problems(niw), doc, kit.get("revision"), p1[:3], p2[:3]))
@@ -50926,6 +50935,133 @@ def suite_k440c5_niw_base_entry_evaluation(tmp):
        and dl in req and "for each degree: %s" % dl not in req,
        (tied, put[0], [ln for ln in shown[1].splitlines() if "entry" in ln][:3],
         [ln for ln in mp[1].splitlines() if "entry" in ln], [ln for ln in req.splitlines() if "occupation" in ln][:3]))
+
+
+def suite_k440c6_niw_comparable_fields(tmp):
+    """K440c6 (2026-12-27, K440b D6 and D8): NIW's comparable evidence ((k)(3)(iii)) takes EB-1A's two slots in the
+    twins shape - the substitute and why its criterion does not readily apply - with its own protocol from 6 USCIS-PM
+    F.5(B)(2) (read live 2026-12-27, Current as of December 18, 2026); the questionnaire asks each job's hours, whether the
+    person owned the company and why a former employer gives no letter, and any evaluation already made of a degree (kit
+    revision 25). Measured on K440a's sample at 8bf0a25: `facts add --slot comparable/substitute` read «krokai's data has
+    no slots for comparable yet», and the questionnaire's job asked employer, place, title, dates and duties only.
+    Synthetic banks, a questionnaire rendered from a revision-24 copy of the kit, and a temporary matter through the CLI."""
+    import copy as _copy
+    import subprocess as _sp
+    import sys as _sys
+    import types as _types
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import request_list as R
+    from . import slots as S
+    niw, eb = P.load("eb2-niw"), P.load("eb1a")
+    try:
+        kit = Q.load_kit()
+    except (OSError, ValueError) as exc:                            # a pin reads red; the run goes on (E-1643)
+        kit = {"error": repr(exc), "sections": [], "documents": []}
+
+    def shape(s):
+        return (s.get("kind"), s.get("per"), [(a["id"], a["type"], a.get("vocab")) for a in s["attrs"]])
+    ns_, es_ = S.slots_of(niw, "comparable"), S.slots_of(eb, "comparable")
+    sub = next((s for s in ns_ if s["id"] == "substitute"), None)
+    at = (sub or {}).get("attrs", [{}])[0]
+    prot = (niw.get("comparable") or [{}])[0].get("protocol") or {}
+    ok("k440c6 comparable data: NIW's comparable evidence holds EB-1A's two slots in the same shape (kind, binding, "
+       "attribute ids and types), each citing 6 USCIS-PM F.5(B)(2) - never EB-1A's chapter; the substitute asks since "
+       "revision 25 and stands in for one of NIW's six criteria; its protocol reads F.5(B)(2)",
+       [s["id"] for s in ns_] == ["substitute", "why"] and [shape(s) for s in ns_] == [shape(s) for s in es_]
+       and {s.get("pm") for s in ns_} == {"6 USCIS-PM F.5(B)(2)"} and sub.get("since") == 25 <= kit.get("revision", 0)
+       and at.get("values") == [c["id"] for c in niw["criteria"]] and sub.get("checks") == es_[0].get("checks")
+       and [r.get("address") for r in prot.get("read") or ()] == ["6 USCIS-PM F.5(B)(2)"] and not S.data_problems(niw),
+       ([s["id"] for s in ns_], [s.get("pm") for s in ns_], (sub or {}).get("since"), at.get("values")))
+
+    def fact(slot, ex, sl, **kv):
+        e = {"slot": slot, "criterion": slot.split("/")[0], "exhibit": ex, "slice": sl, "sha256": ""}
+        e.update({k.replace("_", " "): v for k, v in kv.items()})
+        return e
+    lic = S.anchor_of(S.slots_of(niw, "license"))["id"]
+    bank = {"F-001": fact("comparable/substitute", "A-1", "Alex Sample, data scientist, October 3, 2024.",
+                          for_criterion="license", occupation="data scientist", date="2024-10-03"),
+            "F-002": dict(fact("comparable/why", "A-2", "No body licenses data scientists.", author="Alex Sample"),
+                          **{"for": "F-001"}),
+            "F-003": fact("license/%s" % lic, "A-3", "Certified Analytics Professional, Alex Sample.")}
+    rep = S.report(_types.SimpleNamespace(root=""), niw, "comparable", bank)
+    stand = [x for x in rep.get("named") or () if "is offered in place of" in x]
+    p_eb, e_eb = S.plan(_types.SimpleNamespace(slot="comparable/substitute",
+                                               set=["for-criterion=awards", "occupation=data scientist",
+                                                    "date=2024-10-03"]), niw, {})
+    ok("k440c6 comparable report: a substitute offered for license beside license's own banked fact reads one 🟡 lead "
+       "citing F.5(B)(2); the count's tail reads it by its criterion; an EB-1A criterion is refused with NIW's ids",
+       stand == ["F-001 (A-1) is offered in place of license, and that criterion's own slot «%s» holds F-003 too - "
+                 "whether license readily applies to the occupation is the attorney's reading; read both "
+                 "(6 USCIS-PM F.5(B)(2))" % lic]
+       and S.offered(niw, bank) == {"license": ["F-001"]} and p_eb is None
+       and any("academic-record" in x and "recognition" in x for x in e_eb), (stand, S.offered(niw, bank), e_eb))
+
+    wg = next((it for s in kit["sections"] for it in s["items"] if it.get("group") == "work"), {"fields": []})
+    eg = next((it for s in kit["sections"] for it in s["items"] if it.get("group") == "education"), {"fields": []})
+    new = {f["id"]: f for f in wg["fields"] + eg["fields"] if f.get("since") == 25}
+    texts = {c: Q.render(kit, P.load(c), Q.build(kit, P.load(c)), today="2026-12-27") for c in ("eb2-niw", "eb1a")}
+    asks = ["work-1-hours", "work-1-owned", "work-1-no-letter", "education-1-evaluation"]
+    ok("k440c6 kit fields: revision 25 adds a job's hours, whether the person owned the company and why an employer "
+       "gives no letter, and a degree's evaluation already made - optional, every category's questionnaire asks them",
+       sorted(new) == ["evaluation", "hours", "no-letter", "owned"] and not any(f.get("required") for f in new.values())
+       and new["evaluation"].get("proof") == ["credential-evaluation"] and not Q.kit_problems(kit)
+       and all("[answer %s]" % a in t for a in asks for t in texts.values()), (sorted(new), Q.kit_problems(kit)[:2]))
+
+    old = _copy.deepcopy(kit)
+    old["revision"] = 24
+    for s in old["sections"]:
+        for it in s["items"]:
+            if "fields" in it:
+                it["fields"] = [f for f in it["fields"] if f.get("since") != 25]
+    niw24 = _copy.deepcopy(niw)
+    niw24["comparable"] = [{k: v for k, v in niw24["comparable"][0].items() if k in ("label", "address")}]
+    r24 = Q.validate(Q.parse(Q.render(old, niw24, Q.build(old, niw24), today="2026-12-20")), Q.build(kit, niw))
+    want = set(asks) | {"crit-comparable-substitute"}
+    lines = R.lines_for(kit, niw)
+    cl = next((x for x in lines if x["id"] == "crit-comparable-substitute"), {})
+    ok("k440c6 older file: a revision-24 NIW questionnaire reads the four new fields and comparable evidence's question "
+       "as asked later (🟡), never as a block a person deleted; the request list's comparable line carries since 25",
+       want <= set(r24.get("later") or ()) and not want & set(r24.get("missing") or ())
+       and not [d for d in r24.get("defects") or () if "lost a field" in str(d)] and cl.get("since") == 25,
+       (sorted(want - set(r24.get("later") or ())), r24.get("defects"), cl.get("since")))
+
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    pr = kro(tmp, "agents", "--petition", "eb2-niw", "--criterion", "comparable")
+    root = os.path.join(tmp, "k440c6-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    st = kro(root, "petition", "status", "comparable")
+    ok("k440c6 comparable protocol: `agents` prints NIW's own protocol - F.5(B)(2), the witness-letters sentence, the "
+       "six criteria - and none of EB-1A's chapter; a fresh NIW matter's status lists the two slots and asks the "
+       "substitute's question",
+       pr[0] == 0 and "6 USCIS-PM F.5(B)(2)" in pr[1] and "witness letters" in pr[1] and "Outside the six" in pr[1]
+       and "F.2(B)(1)" not in pr[1] and st[0] in (0, 1) and "no slots for it yet" not in st[1]
+       and "substitute" in st[1] and "Only if your attorney asks" in st[1],
+       (pr[0], pr[1][-300:], st[0], st[1][-500:]))
+
+    ina = "8 U.S.C. § 1101(a)(32)"
+    bp = kro(tmp, "agents", "--petition", "eb2-niw", "--criterion", "base")
+    sb = kro(root, "petition", "status", "base")
+    ok("k440c6 statute address: the base names 8 U.S.C. § 1101(a)(32) among the category's addresses and its protocol "
+       "reads it, banked from the statute's own copy (8 U.S.C. § 1101 among the files to fetch); the base view lists it "
+       "with the command that fetches the statute from govinfo",
+       ina in [e.get("address") for e in niw["base"]] and "8 U.S.C. § 1101" in niw["fetch"]
+       and ina in [r["address"] for r in niw["base"][0]["protocol"]["read"]]
+       and bp[0] == 0 and ina in bp[1] and "from the statute's own copy" in bp[1]
+       and "   - %s: not downloaded" % ina in sb[1]        # K440c6: the base's own address, not the protocol's read
+       and 'the source is not on disk - 8 U.S.C. § 1101: krokai fetch "https://www.govinfo.gov/link/uscode/8/1101?' \
+           'link-type=html"' in sb[1], (bp[0], [ln for ln in sb[1].splitlines() if "1101" in ln][:2]))
 
 
 def suite_k440c3_niw_base_dates(tmp):
@@ -51671,6 +51807,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440c3_niw_base_dates(tmp)
         suite_k440c4_niw_base_routes_occupation(tmp)
         suite_k440c5_niw_base_entry_evaluation(tmp)
+        suite_k440c6_niw_comparable_fields(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

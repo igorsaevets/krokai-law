@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: comparable evidence takes its slots; the questionnaire asks a job's hours, ownership and a missing
+  letter; the statute's definition of a profession.** NIW's comparable evidence (8 C.F.R. § 204.5(k)(3)(iii)) was a
+  bare label: `facts add --slot comparable/substitute` read «krokai's data has no slots for comparable yet». It now holds
+  EB-1A's two slots in the same shape - the evidence offered in place of one of the six criteria, and why that criterion
+  does not readily apply - with its own protocol from 6 USCIS-PM F.5(B)(2); a substitute beside its criterion's own
+  banked evidence is one 🟡 lead, and the count line names it, never counted. The intake kit (revision 25) asks each
+  job's hours, whether the person owned the company and why an employer gives no letter, and any evaluation already
+  made of a degree - optional, 🟡 on an older questionnaire. The base names 8 U.S.C. § 1101(a)(32), to be banked from
+  the statute's own copy (the Policy Manual's footnote misprints one of its words); no exit code moves.
 - **EB-2 NIW: the source on the occupation's entry requirement, and the sections that cite an evaluation.** A
   published description of the occupation (an Occupational Outlook page) had no slot: the base's one anchor is the
   degree, so a companion would have been asked once per degree. A companion may now be bound to nothing (`"per":

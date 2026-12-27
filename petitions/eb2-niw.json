@@ -40,6 +40,10 @@
       "label": "Definitions: advanced degree, profession"
      },
      {
+      "address": "8 U.S.C. § 1101(a)(32)",
+      "label": "Definition of profession"
+     },
+     {
       "address": "8 C.F.R. § 204.5(k)(3)(i)",
       "label": "Advanced degree"
      },
@@ -66,6 +70,7 @@
     ],
     "bank": [
      "8 C.F.R. § 204.5(k)(2)'s definition of an advanced degree - its sentence on a bachelor's degree followed by at least five years of progressive experience in the specialty - and its definition of a profession",
+     "8 U.S.C. § 1101(a)(32)'s list of the professions, from the statute's own copy - never from a guide's or a decision's quotation of it (the Policy Manual's footnote misprints one of its words)",
      "8 C.F.R. § 204.5(k)(3)(i)(A) and (B): the official academic record of the degree, and the letters from current or former employers for the five years",
      "8 C.F.R. § 204.5(g)(1)'s sentence on what a letter of experience holds: the writer's name, address and title and a specific description of the duties",
      "6 USCIS-PM F.5(A)(2)'s sentences on a foreign degree evaluated as the equivalent of a U.S. degree",
@@ -101,6 +106,10 @@
      [
       "Duties and hours",
       "Does each employer's letter say what the person did and whether the work was full-time, or does the draft supply that itself?"
+     ],
+     [
+      "The statute from the statute",
+      "Does the draft quote 8 U.S.C. § 1101(a)(32) from the statute's own copy, or from a guide or a decision that quotes it?"
      ],
      [
       "One occupation",
@@ -361,6 +370,10 @@
   {
    "label": "Exceptional ability eligibility",
    "address": "6 USCIS-PM F.5(B)(1)"
+  },
+  {
+   "label": "Definition of profession",
+   "address": "8 U.S.C. § 1101(a)(32)"
   },
   {
    "label": "Second preference eligibility (NIW)",
@@ -835,7 +848,144 @@
  "comparable": [
   {
    "label": "Comparable evidence",
-   "address": "8 C.F.R. § 204.5(k)(3)(iii)"
+   "address": "8 C.F.R. § 204.5(k)(3)(iii)",
+   "protocol": {
+    "read": [
+     {
+      "address": "6 USCIS-PM F.5(B)(2)",
+      "label": "Exceptional ability evidence"
+     }
+    ],
+    "bank": [
+     "8 C.F.R. § 204.5(k)(3)(iii)'s own sentence, from your copy of the regulation",
+     "6 USCIS-PM F.5(B)(2)'s sentence that the petitioner may submit comparable evidence if these types of evidence do not readily apply to the beneficiary's occupation",
+     "its sentence on what officers consider: whether the criteria are readily applicable to the beneficiary's occupation and, if not, whether the evidence provided is truly comparable",
+     "its sentence on general assertions that any of the six objective criteria do not readily apply",
+     "its sentence on claims that USCIS should accept witness letters as comparable evidence",
+     "its sentence that the petitioner should explain why the evidence it has submitted is comparable"
+    ],
+    "review": [
+     [
+      "Which criterion it stands in for",
+      "Does the draft name, for each piece of comparable evidence, the one criterion of the six it stands in for - never the six as a whole?"
+     ],
+     [
+      "Why that criterion does not fit",
+      "Does the draft say why that criterion does not readily apply to the person's occupation - specific to the occupation, not a general assertion - and whose statement says so?"
+     ],
+     [
+      "The same criterion argued as well",
+      "Does the draft also argue that same criterion with its own evidence - and if so, does it still say why the criterion does not readily apply?"
+     ],
+     [
+      "The person, not the occupation",
+      "Does the draft show the criterion not fitting the occupation, or only that this person has no such evidence?"
+     ],
+     [
+      "Comparable in what respect",
+      "Does the draft explain why the evidence submitted is comparable to the criterion it stands in for, not only that the evidence exists?"
+     ],
+     [
+      "Letters as the comparable evidence",
+      "Is a letter that asks USCIS to accept something as comparable offered as the comparable evidence itself?"
+     ],
+     [
+      "Outside the six",
+      "Is comparable evidence offered for the advanced degree or the five years of experience rather than for one of the six criteria - and what do 8 C.F.R. § 204.5(k)(3)(iii) and 6 USCIS-PM F.5(B)(2) say in your copies?"
+     ],
+     [
+      "Counted toward three",
+      "Where comparable evidence is counted toward the three criteria, does the draft still weigh the whole record in the final merits step?"
+     ]
+    ],
+    "stop": "stop when each piece of comparable evidence names the criterion of the six it stands in for, its occupation is the one the record prints, a statement of why that criterion does not readily apply is banked beside it, and the passages above are banked - whether a criterion readily applies, and whether the evidence is comparable, is the attorney's."
+   },
+   "slots": [
+    {
+     "id": "substitute",
+     "kind": "anchor",
+     "label": "The evidence offered in place of one criterion's evidence",
+     "attrs": [
+      {
+       "id": "for-criterion",
+       "type": "criterion",
+       "need": true
+      },
+      {
+       "id": "occupation",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "stands-in"
+     ],
+     "since": 25,
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the attorney names the criterion it stands in for; the agent finds the document that names the person",
+     "fact": "the document of the evidence offered in place of one of the six criteria's evidence - a record of the person's work that names the person, with its date",
+     "proof": [
+      "comparable-offered"
+     ],
+     "decides": [
+      [
+       "whether the criterion it stands in for readily applies to the person's occupation",
+       "the attorney"
+      ],
+      [
+       "whether the evidence offered is comparable to that criterion's evidence",
+       "the attorney"
+      ]
+     ],
+     "question": "Only if your attorney asks: a record of your work that fits none of the questions above because of what your occupation is: what it is, its date, your occupation as your records name it, and the whole document."
+    },
+    {
+     "id": "why",
+     "kind": "companion",
+     "label": "Why that criterion does not readily apply",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "author",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the attorney, from the person's own detailed account, a job description or an industry document",
+     "fact": "the statement of why the criterion the evidence stands in for does not readily apply to the person's occupation, and why the evidence is comparable - who states it and its words, specific to the occupation",
+     "proof": [
+      "comparable-why"
+     ],
+     "decides": [
+      [
+       "whether the statement explains, specifically to the occupation, why the criterion does not readily apply and why the evidence is comparable",
+       "the attorney"
+      ]
+     ],
+     "question": "For the record offered in place of {for-criterion}: what your work involves day to day that keeps that kind of evidence from fitting your occupation - a job description, an industry document or your own detailed account."
+    }
+   ]
   }
  ],
  "prongs": {
@@ -932,6 +1082,7 @@
  "fetch": [
   "8 C.F.R. part 204",
   "8 U.S.C. § 1153",
+  "8 U.S.C. § 1101",
   "6 USCIS-PM F.5",
   "6 USCIS-PM E.9",
   "26 I&N Dec. 884"
@@ -941,6 +1092,7 @@
   "editions": {
    "8 C.F.R. part 204": "eCFR, up to date as of 2026-12-08",
    "8 U.S.C. § 1153": "U.S. Code, 2025 edition (govinfo)",
+   "8 U.S.C. § 1101": "U.S. Code, 2025 Edition (govinfo), read 2026-12-27",
    "6 USCIS-PM F.5": "USCIS Policy Manual web page, downloaded 2026-12-10",
    "26 I&N Dec. 884": "EOIR's PDF of the decision",
    "6 USCIS-PM E.9": "USCIS Policy Manual web page, read 2026-12-26 (Current as of December 18, 2026)"
