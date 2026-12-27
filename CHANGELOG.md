@@ -489,6 +489,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **A word pypdf splits inside a PDF is read whole: Matter of Dhanasar's own sentence no longer reads ALTERED.** pypdf
+  decides a space from the PDF's operators, and that rule moves between its releases: pypdf 6.21.4 printed EOIR's
+  Dhanasar as «we cons ider its potential prospective impact», so the decision's correct sentence read ALTERED and the
+  broken form VERIFIED; 7.4.2 prints that page whole but splits words in AAO decisions («indi vidual's», «th ese types
+  of evid ence»). The two-engine chooser could not see it (a few split words move no count). Now a space pypdf prints
+  between two glyphs is taken out where PyMuPDF prints none and draws the two glyphs touching on one baseline, at one
+  size, nearer than poppler's word break (0.1 of the size) - the corpus copy is repaired, the checker forgives nothing
+  new. Measured over 366 law PDFs: under pypdf 7.4.2, 373 of 1 113 pypdf-only spaces go and PyMuPDF's 1 387 own spaces
+  stay as they were; where PyMuPDF glues words pypdf spaced (two BIA decisions) the gaps stand at 0.1 or more and
+  nothing is joined; a raised footnote digit keeps its space. Without PyMuPDF the text reads as before. Cached PDF text
+  is read again once (the extractor version moved). (K448)
 - **Step two's «evidence no section declares» names the category's own chapter.** `petition status final-merits`
   pointed every category at EB-1A's 6 USCIS-PM F.2(B)(2) - an EB-1B, O-1A or O-1B reader was sent to another
   classification's guide; the line now names the category's own step two (EB-1B F.3(B)(2), O-1A M.4(C)(4), EB-2 NIW

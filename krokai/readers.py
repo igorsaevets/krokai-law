@@ -296,7 +296,7 @@ PICTURE_ADVICE = ("their words are in a picture (a scan, a photo or a screenshot
 # key, because a downloaded statute never changes and `mtime` alone therefore cannot notice that
 # the reader got better - the fix would ship, the suite would pass, and every sidecar already on
 # disk would stay exactly as wrong as before.
-EXTRACTOR_VERSION = "4"            # 4: K135 - a detached accent joined to its letter
+EXTRACTOR_VERSION = "5"            # 4: K135 - a detached accent joined to its letter; 5: K448 - pypdf's space inside a word
 
 # 🔴 K024: AN OCR TEXT LAYER IS NOT TYPESET TEXT - AND UNTIL 0.22.0 NOTHING SAID SO.
 #
@@ -1210,6 +1210,116 @@ def _pypdf_joined(pparts, plans):
     return [_apply_joins(t, p) for t, p in zip(pparts, plans)]
 
 
+# 🔴 K448 (2026-12-27): A SPACE PYPDF PUTS BETWEEN TWO GLYPHS THAT TOUCH IS ITS OWN - PYMUPDF'S GEOMETRY DECIDES.
+#
+# pypdf decides a word space from the operators (a TJ offset, a new text object, a font change), and that rule moves
+# between its releases (its own tracker, late 2026: a space after a mid-word font change since 7.1.0, closed unfixed; spaces
+# inside Type 3 words since 7.3.0). Matter of Dhanasar, the decision every EB-2 NIW petition quotes: EOIR's PDF draws «cons»
+# and «ider» as two text objects on one baseline, pypdf 6.21.4 printed «we cons ider its potential prospective impact», and
+# the decision's own sentence read ALTERED while the broken form read VERIFIED. pypdf 7.4.2 prints that page whole but splits
+# words elsewhere on the same shelves («indi vidual's», «th ese types of evid ence» in AAO decisions): measured over 366 law
+# PDFs, 449 such spaces between letters in 20 files under 7.4.2, and more under 6.21.4. The chooser cannot see it - a few
+# spaces in thousands of words move no count. PyMuPDF gives every glyph's box, so a whitespace run pypdf prints between two
+# letters or marks is taken out where PyMuPDF prints no space there and draws the two glyphs one right after the other: one
+# baseline, one size, one direction, and a gap under poppler's word break (minWordBreakSpace, 0.1 of the size; an overlap
+# past its minDupBreakOverlap, 0.2, breaks too). The same census: spaces both engines print stand at 0.105 of the size or
+# more at their thousandth percentile, letters inside a word at 0.056 or less; where PyMuPDF glued words pypdf spaced (two
+# BIA decisions, «andImmigrationServices») every gap stood at 0.1 or more and nothing is joined. A raised footnote digit is
+# on another baseline and keeps its space. Only a page whose two readings hold the same letters, and whose glyph list
+# matches PyMuPDF's text, is touched; PyMuPDF missing, a page it composed an accent on (K135), or any doubt - pypdf's text
+# stands as it was. The checker forgives nothing new: the corpus copy is repaired (AGENTS.md).
+_JOIN_GAP = 0.1
+_JOIN_OVERLAP = 0.2
+_JOIN_BASE = 0.1
+_JOIN_SIZE = 0.1
+
+
+def _nonspace(text):
+    """K448: `(seq, ws, at)` - the non-space characters of `text`, whether whitespace stands before each, and where each
+    stands in `text`."""
+    seq, ws, at, prev = [], [], [], False
+    for i, c in enumerate(text):
+        if c.isspace():
+            prev = True
+            continue
+        seq.append(c)
+        ws.append(prev)
+        at.append(i)
+        prev = False
+    return "".join(seq), ws, at
+
+
+def _touching(glyphs, seq, cand):
+    """K448: of the places `cand` (n: between non-space characters n - 1 and n of `seq`, PyMuPDF's text of a page), those
+    whose two glyphs touch - `glyphs` is PyMuPDF's glyph list of the page, `(char, bbox, origin, size, dir)` each. Nothing
+    when the glyph list's characters are not the text's (spaces aside)."""
+    gk = [k for k, g in enumerate(glyphs) if g[0] and not g[0].isspace()]
+    if len(gk) != len(seq) or any(glyphs[k][0] != c for k, c in zip(gk, seq)):
+        return []
+    out = []
+    for n in cand:
+        k1, k2 = gk[n - 1], gk[n]
+        if k2 != k1 + 1:                                    # a glyph between the two - a space PyMuPDF drew, a mark
+            continue
+        _c1, b1, o1, s1, d1 = glyphs[k1]
+        _c2, b2, o2, s2, d2 = glyphs[k2]
+        size = max(s1, s2)
+        if size <= 0 or abs(s1 - s2) > _JOIN_SIZE * size or abs(o1[1] - o2[1]) > _JOIN_BASE * size:
+            continue                                        # another size or baseline: a footnote digit, a new line
+        if min(d1[0], d2[0]) < 0.99 or max(abs(d1[1]), abs(d2[1])) > 0.01:
+            continue                                        # a turned line: its boxes do not run left to right
+        if -_JOIN_OVERLAP <= (b2[0] - b1[2]) / size < _JOIN_GAP:
+            out.append(n)
+    return out
+
+
+def _unsplit_page(fitz, pg, ptext, ftext):
+    """K448: pypdf's text `ptext` of the page `pg` with each whitespace run inside a word taken out, where PyMuPDF's text
+    `ftext` of the same page holds the same letters and its geometry proves the two glyphs touch."""
+    ps, pw, pat = _nonspace(ptext)
+    fs, fw, _fat = _nonspace(ftext)
+    if not ps or ps != fs:
+        return ptext
+    cand = [n for n in range(1, len(ps)) if pw[n] and not fw[n]]
+    if not cand:
+        return ptext
+    try:
+        raw = pg.get_text("rawdict", flags=fitz.TEXTFLAGS_TEXT)
+    except Exception:                                       # noqa: BLE001 - pypdf's text stands
+        return ptext
+    glyphs = [(ch.get("c", ""), ch["bbox"], ch["origin"], sp.get("size") or 0.0, ln.get("dir", (1.0, 0.0)))
+              for b in raw.get("blocks", ()) for ln in b.get("lines", ()) for sp in ln.get("spans", ())
+              for ch in sp.get("chars", ())]
+    join = _touching(glyphs, fs, cand)
+    if not join:
+        return ptext
+    out, last = [], 0
+    for n in join:
+        out.append(ptext[last:pat[n - 1] + 1])
+        last = pat[n]
+    out.append(ptext[last:])
+    return "".join(out)
+
+
+def _pypdf_unsplit(fitz, d, pparts, fpages, plans):
+    """K448: pypdf's page texts with the spaces inside words PyMuPDF's geometry proves taken out (`_unsplit_page`) - only
+    when both engines read the same pages, never on a page PyMuPDF composed an accent on (its text is no longer its
+    glyphs')."""
+    if len(pparts) != len(fpages) or len(fpages) != d.page_count:
+        return pparts
+    out, hit = list(pparts), False
+    for i, (pt, ft) in enumerate(zip(pparts, fpages)):
+        if plans and plans[i] is not None:
+            continue
+        try:
+            t = _unsplit_page(fitz, d[i], pt, ft)
+        except Exception:                                   # noqa: BLE001 - pypdf's text of the page stands
+            continue
+        if t is not pt:
+            out[i], hit = t, True
+    return out if hit else pparts
+
+
 # 🔴 K099c (2026-12-05): A FOOTNOTE REFERENCE IS NAMED BY THE PAGE THAT PRINTS IT - ITS TYPOGRAPHY OR ITS MARKUP, NEVER
 # ITS SHAPE.
 #
@@ -1592,6 +1702,10 @@ def read_pdf(path, cache_dir=None):
             d = fitz.open(path)
             fpages, plans = _fitz_pages(fitz, d)        # K135: a detached accent joined where the geometry proves it
             alt = "\n".join(fpages)
+            if pparts:                                  # K448: pypdf's space inside a word, where the geometry proves it
+                un = _pypdf_unsplit(fitz, d, pparts, fpages, plans)
+                if un is not pparts:
+                    primary, pparts = "\n".join(un), un
             if counts is None:              # K024: no pypdf count - the same one from PyMuPDF
                 try:
                     counts, engine = [_trace_counts(pg) for pg in d], "PyMuPDF"

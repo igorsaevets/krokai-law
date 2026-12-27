@@ -50397,6 +50397,122 @@ def suite_k439z3b_comparable_slots(tmp):
        (outs["eb1a"][0], t[:600], outs["o1a"][1][-400:]))
 
 
+def suite_k448_pypdf_split_words(tmp):
+    """K448 (2026-12-27): pypdf printed Matter of Dhanasar's «we consider its potential prospective impact» as «we cons ider
+    ...» (EOIR's PDF draws «cons» and «ider» as two text objects on one baseline), so the decision's own sentence read
+    ALTERED and the broken form VERIFIED; the chooser kept pypdf's text (a few split words move no count). A whitespace
+    run pypdf prints inside a word is now taken out where PyMuPDF prints none and its glyph boxes touch (poppler's word
+    break, 0.1 of the size); glued words PyMuPDF prints with a real gap, a raised footnote digit, a turned line, a page
+    whose readings differ - pypdf's text stands. The decision is pinned on glyph lists, no PDF engine needed."""
+    from krokai import readers as R
+
+    tch, unp = getattr(R, "_touching", None), getattr(R, "_unsplit_page", None)
+    if tch is None or unp is None:
+        ok("k448: readers has the split-word repair (_touching, _unsplit_page)", False, "missing")
+        return
+    H = (1.0, 0.0)
+
+    def glyphs(text, x0=10.0, w=5.0, size=10.0, base=100.0, gaps=None, rise=None, sizes=None, dirs=None):
+        """PyMuPDF-like glyphs of `text`, each `w` wide; gaps / rise / sizes / dirs: per character index."""
+        out, x = [], x0
+        for i, c in enumerate(text):
+            x += (gaps or {}).get(i, 0.0) * size
+            s = (sizes or {}).get(i, size)
+            y = base - (rise or {}).get(i, 0.0)
+            out.append((c, (x, y - s, x + w, y), (x, y), s, (dirs or {}).get(i, H)))
+            x += w
+        return out
+
+    class Fz(object):
+        TEXTFLAGS_TEXT = 0
+
+    class Pg(object):
+        def __init__(self, gl):
+            self.gl = gl
+
+        def get_text(self, kind="text", flags=None):
+            chars = [{"c": c, "bbox": b, "origin": o} for c, b, o, _s, _d in self.gl]
+            spans = []
+            for (c, b, o, s, d), ch in zip(self.gl, chars):
+                if not spans or spans[-1]["size"] != s:
+                    spans.append({"size": s, "chars": []})
+                spans[-1]["chars"].append(ch)
+            return {"blocks": [{"lines": [{"dir": self.gl[0][4] if self.gl else H, "spans": spans}]}]}
+
+    f1 = "we consider its"
+    g1 = glyphs(f1, gaps={7: 0.012})                            # «s|i» (index 7: «i») 0.012 of the size apart
+    got = unp(Fz, Pg(g1), "we cons ider its", f1)
+    ok("k448: a space pypdf prints between two glyphs that touch on one baseline goes («we cons ider its» -> «we "
+       "consider its»)", got == "we consider its", repr(got))
+    got = unp(Fz, Pg(g1), "we cons" + chr(10) + "ider its", f1)
+    ok("k448: so does pypdf's line break inside a word, the two glyphs on one baseline", got == "we consider its", repr(got))
+    got = unp(Fz, Pg(g1), "we cons ider its", "we cons ider its")
+    ok("k448: where PyMuPDF prints the space too, it stays", got == "we cons ider its", repr(got))
+
+    f2 = "andImmigration"
+    got = unp(Fz, Pg(glyphs(f2, gaps={3: 0.33})), "and Immigration", f2)
+    ok("k448: words PyMuPDF glues but draws a third of the size apart (two BIA decisions) keep pypdf's space",
+       got == "and Immigration", repr(got))
+    f3 = "benefit.4 An"
+    g3 = glyphs(f3, rise={8: 3.5}, sizes={8: 6.0})
+    got = unp(Fz, Pg(g3), "benefit. 4 An", f3)
+    ok("k448: a raised, smaller footnote digit keeps its space (another baseline and size)", got == "benefit. 4 An",
+       repr(got))
+    got = unp(Fz, Pg(glyphs(f1, gaps={7: 0.012})), "we cons ider it", "we consider it")
+    ok("k448: a page whose two readings hold different letters is left as pypdf printed it",
+       got == "we cons ider it", repr(got))
+    g6 = glyphs("we consider itx", gaps={7: 0.012})
+    got = unp(Fz, Pg(g6), "we cons ider its", f1)
+    ok("k448: a glyph list that is not PyMuPDF's text (spaces aside) joins nothing", got == "we cons ider its", repr(got))
+    seq = "weconsiderits"
+    n = seq.index("i")                                        # the place between «s» and «i»
+    ok("k448: an overlap past poppler's 0.2 of the size breaks the word, one inside it does not",
+       tch(glyphs(f1, gaps={7: -0.25}), seq, [n]) == [] and tch(glyphs(f1, gaps={7: -0.15}), seq, [n]) == [n],
+       repr((tch(glyphs(f1, gaps={7: -0.25}), seq, [n]), tch(glyphs(f1, gaps={7: -0.15}), seq, [n]))))
+    ok("k448: a gap at poppler's word break (0.1 of the size) is a word space; just under it is not",
+       tch(glyphs(f1, gaps={7: 0.1}), seq, [n]) == [] and tch(glyphs(f1, gaps={7: 0.099}), seq, [n]) == [n])
+    ok("k448: a turned line is never joined (its boxes do not run left to right)",
+       tch(glyphs(f1, gaps={7: 0.01}, dirs={6: (0.0, -1.0), 7: (0.0, -1.0)}), seq, [n]) == [])
+    sp = [g for g in glyphs("we cons ider its", gaps={7: 0.0}) if True]
+    ok("k448: a space glyph PyMuPDF draws between the two letters keeps the space",
+       tch(sp, seq, [n]) == [], repr(tch(sp, seq, [n])))
+
+    # --- a real PDF, when PyMuPDF is here to build it: the word drawn in two pieces that touch ----------------------------
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k448 PDF fixture pin skipped - PyMuPDF builds the fixture and is not installed here")
+        return
+    path = os.path.join(tmp, "k448-split.pdf")
+    d = fz.open()
+    pg = d.new_page()
+    font = fz.Font("helv")
+    tw = fz.TextWriter(pg.rect)
+    a = "In determining whether the proposed endeavor has national importance, we cons"
+    tw.append((60, 100), a, font=font, fontsize=10)
+    tw.write_text(pg)
+    tw2 = fz.TextWriter(pg.rect)
+    tw2.append((60 + font.text_length(a, fontsize=10), 100), "ider its potential prospective impact.", font=font,
+               fontsize=10)
+    tw2.write_text(pg)
+    d.save(path)
+    d.close()
+    text = R.read_pdf(path)
+    whole = "we consider its potential prospective impact."
+    ok("k448: krokai reads the word drawn in two touching pieces whole, and never the split form",
+       whole in " ".join(text.split()) and "cons ider" not in " ".join(text.split()), repr(text[:160]))
+    try:
+        import pypdf
+        raw = " ".join((pypdf.PdfReader(path).pages[0].extract_text() or "").split())
+        print("note: k448 fixture - pypdf %s alone prints %s" % (pypdf.__version__,
+              "the split form (repaired)" if "cons ider" in raw else "the word whole (nothing to repair)"))
+    except Exception:                                                   # noqa: BLE001 - a note only
+        pass
+
+
 def suite_k440c_niw_base_routes(tmp):
     """K440c (2026-12-26, decisions K440b D1, D5, D11): every NIW petition must first show the EB-2 base, and the base
     turns on which of the three routes of 8 C.F.R. § 204.5(k)(3) the letter argues - yet no block said which, the
@@ -54322,6 +54438,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k445_close_stale_check(tmp)
         suite_k446_impossible_date_shared_slots(tmp)
         suite_k447_bom_declared_section(tmp)
+        suite_k448_pypdf_split_words(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)
