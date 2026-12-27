@@ -32620,13 +32620,14 @@ def suite_k377c_niw_slots(tmp):
                 # K440f (K440e D3, D4): the academic record's transcript and institution are its companions
                 and [(s["id"], s["kind"]) for s in S.slots_of(niw, "academic-record")] == [
                     ("credential", "anchor"), ("transcript", "companion"), ("institution", "companion")]
-                # K440l (K440k D2): the license's companion is the issuer's record of it
+                # K440l (K440k D2): the license's companion is the issuer's record of it; K440l3 (K440k D4): and
+                # the issuer, per named body
                 and [(s["id"], s["kind"]) for s in S.slots_of(niw, "license")] == [
-                    ("license", "anchor"), ("record", "companion")],
+                    ("license", "anchor"), ("record", "companion"), ("issuer", "companion")],
                 (with_slots, kinds, pms, proofs, mem))
     chk("k377c data: NIW has slots on every exceptional-ability criterion but the salary (it compares), one anchor "
-        "each and no companion but the academic record's transcript and institution and the license's record - "
-        "membership has no admission-rules "
+        "each and no companion but the academic record's transcript and institution and the license's record and "
+        "issuer - membership has no admission-rules "
         "slot; every slot cites 6 USCIS-PM F.5(B)(2) and names criterion documents of the kit", _data)
 
     def _twin():
@@ -51622,8 +51623,10 @@ def suite_k440i_niw_experience_lines(tmp):
        and not set(names) & {n for _k, n, _q, _s in PR.REVIEW}
        and not [s for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
        and all(a in items + gen for a in cited) and not _re.search(r"[A-Z]{3}\d{6}_\d\dB\d{4}", " ".join(prose))
-       and fmn[-2:] == ["Ten years in the occupation", "One diploma, two questions"]
-       and "8 C.F.R. § 204.5(k)(3)(ii)(B)" in fm["review"][-2][1]
+       # K440l3 (K440k D9) put «A license everyone must hold» before the last line too: this pin reads K440i's line by
+       # its name, before the last (k440f2 pins the last)
+       and "Ten years in the occupation" in fmn[:-1] and fmn[-1] == "One diploma, two questions"
+       and "8 C.F.R. § 204.5(k)(3)(ii)(B)" in dict(fm["review"]).get("Ten years in the occupation", "")
        and any("check jobs reads the period" in x for x in S.data_problems(bad1)),
        (pos.get("checks"), names, fmn[-2:], S.data_problems(bad1)[-1:]))
 
@@ -52119,7 +52122,8 @@ def suite_k440l_niw_license_lines(tmp):
        and kd.get("license-issuer-record", {}).get("since") == 29 <= kit["revision"]
        and kd["license-issuer-record"].get("criterion") is True and "krokai capture" in kd["license-issuer-record"]["form"]
        and "license-issuer-record" in ru and kd.get("license-record", {}).get("label") == "The license or certificate"
-       and line.get("doc_ids") == ["license-record", "license-issuer-record"]
+       # K440l3 (K440k D4) added the issuer's pages after them (its own suite pins all three)
+       and (line.get("doc_ids") or [])[:2] == ["license-record", "license-issuer-record"]
        and any(x.startswith("for each license: The issuer's own record of the license or certificate")
                for x in line.get("docs") or ())
        and S.data_problems(niw) == []
@@ -52431,6 +52435,173 @@ def suite_k440l2_niw_license_part2(tmp):
        and "F-001 (C-6) from «Example City»: name «Business License», as banked" in out
        and "casefile.json «occupation» (the team's statement): «structural engineer»" in out,
        (a1[0], a1[1][-300:], a2[0], a3[0], a3[1][-300:], rc, rc2, out[-1500:]))
+
+
+def suite_k440l3_niw_license_part3(tmp):
+    """K440l3 (2026-12-27, K440k D4, D9, D10): EB-2 NIW's license or certification, part 3 - who the issuer is (a
+    companion per named body: what it states about itself, the law, rule, charter or accreditation it acts under, what
+    it asks before it issues - each as printed, shown by the issuer's own pages, a new kit document at revision 30), the
+    criterion's own protocol (ten questions) and step two's line on a license everyone in the field holds, the anchor's
+    fact naming the dates, a first `decides` entry, the client's question asked of every license, certification,
+    registration or permit whatever the country (reworded at revision 30) and the request line naming the license, the
+    issuer's record and the issuer's pages. Measured on main b38011b (K440k's samples m2, m4): seven licenses from six
+    issuers, not one line asking who an issuer is; the AAO denied (C) where the record held nothing on the requirements
+    for the card or the nature of the certificate. Category data and a temporary matter."""
+    import json as _json
+    import re as _re
+    import subprocess as _sp
+    from . import petitions as P
+    from . import protocol as PR
+    from . import questionnaire as Q
+    from . import request_list as R
+    from . import slots as S
+    from .citations import load_packs
+    niw = P.load("eb2-niw")
+    sl = {s["id"]: s for s in S.slots_of(niw, "license")}
+    lic, iss = sl.get("license") or {}, sl.get("issuer") or {}
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
+    line = next((ln for ln in R.lines_for(kit, niw) if ln["id"] == "crit-license-license"), {})
+    q = lic.get("question") or ""
+    ok("k440l3 data: the license's issuer is a companion per named body (states needed, authority, requires, language), "
+       "shown by the issuer's own pages - a kit document since revision 30 with a Russian text; the anchor's fact names "
+       "the dates, its first decides entry asks what the document is, its question asks every license, certification, "
+       "registration or permit whatever the country (reworded at revision 30); the request line names the license, "
+       "the issuer's record and the issuer's pages",
+       [(s["id"], s["kind"]) for s in S.slots_of(niw, "license")] == [
+           ("license", "anchor"), ("record", "companion"), ("issuer", "companion")]
+       and iss.get("per") == "issuer" and not iss.get("checks")
+       and [(a["id"], a["type"], bool(a.get("need"))) for a in iss.get("attrs") or ()] == [
+           ("states", "text", True), ("authority", "text", False), ("requires", "text", False),
+           ("language", "lang", False)]
+       and iss.get("proof") == ["issuer-profile"] and (iss.get("question") or "").startswith("For {issuer}: ")
+       and "charter or accreditation" in (iss.get("fact") or "") and "charter or accreditation" in iss.get("question")
+       and [d for d, _w in iss.get("decides") or ()] == [
+           "the issuer licenses the profession or certifies the occupation under the authority the record shows"]
+       and kd.get("issuer-profile", {}).get("since") == 30 <= kit["revision"]
+       and kd["issuer-profile"].get("criterion") is True and "krokai capture" in kd["issuer-profile"]["form"]
+       and "issuer-profile" in ru
+       and (lic.get("fact") or "").endswith("the license or certification and its dates as printed")
+       and [d for d, _w in lic.get("decides") or ()][0] == (
+           "the document is a license to practice the profession or a certification for a particular profession or "
+           "occupation")
+       and len(lic.get("decides") or ()) == 2 and lic.get("reworded") == 30 <= kit["revision"]
+       and "license, certification, registration or permit" in q and "whatever the country" in q
+       and q.endswith("If your occupation has none, say so.") and "your profession" not in q
+       and line.get("doc_ids") == ["license-record", "license-issuer-record", "issuer-profile"]
+       and any(x.startswith("for each issuer: The issuer's own pages or documents about itself")
+               for x in line.get("docs") or ())
+       and S.data_problems(niw) == [] and Q.kit_problems(kit) == [],
+       (list(sl), iss.get("attrs"), lic.get("decides"), lic.get("reworded"), line.get("doc_ids")))
+    pro = P.protocol_of(niw, "license") or {}
+    fm = P.protocol_of(niw, "final-merits") or {}
+    prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+    gen = [a for _l, a, _s in PR.GENERAL]
+    items = [a for _g, _l, a in P.items(niw)]
+    cited = [m.group(0) for s in prose for m in _re.finditer(r"\d+ C\.F\.R\. § [0-9.]+(?:\([0-9a-z]+\))*", s)]
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    names = [n for n, _q in pro.get("review") or ()]
+    fmn = [n for n, _q in fm.get("review") or ()]
+    ok("k440l3 protocol: the license criterion has its own protocol - read, bank, review, stop - ten questions of its "
+       "own, none a generic one's name, no verdict word, every law address the category's or a general rule's, no AAO "
+       "file id; step two's line on a license everyone in the field holds stands before its last",
+       set(pro) == set(P.PROTOCOL) and len(names) == 10 == len(set(names))
+       and not set(names) & {n for _k, n, _q, _s in PR.REVIEW}
+       and not [s for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+       and all(a in items + gen for a in cited) and not _re.search(r"[A-Z]{3}\d{6}_\d\dB\d{4}", " ".join(prose))
+       and {"8 C.F.R. § 204.5(k)(2)", "8 C.F.R. § 204.5(k)(3)(iii)", "8 U.S.C. § 1153(b)(2)(C)"} <= {
+           r["address"] for r in pro.get("read") or ()}
+       and names[0] == "A license or a certification" and "The issuer's authority and requirements" in names
+       and fmn[-2:] == ["A license everyone must hold", "One diploma, two questions"]
+       and "8 U.S.C. § 1153(b)(2)(C)" in fm["review"][-2][1] and not banned.search(fm["review"][-2][1])
+       and P.problems(niw, load_packs(["us-federal", "us-immigration"])) == [],
+       (names, fmn[-3:], [a for a in cited if a not in items + gen]))
+    # the CLI on a temporary matter: two licenses of two issuers, one issuer's own page banked
+    root = os.path.join(tmp, "k440l3", "m")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def read(rel):
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8") as f:
+                return f.read()
+        except OSError as exc:
+            return "%s: %s" % (type(exc).__name__, exc)
+
+    def kro(*args, at=True):
+        try:
+            p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + (["--dir", root] if at else []), cwd=here,
+                        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    touch("casefile.json", _json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md", "beneficiary": "Alex Sample",
+        "occupation": "structural engineer"}))
+    touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, a license (fixture).\n")
+    touch("exhibits/C-1 PE license.md", "Alex Sample is licensed to practice as a Professional Engineer (Civil) in "
+          "Example State. Issued on May 14, 2019.\n")
+    touch("exhibits/C-6 Business license.md", "Business License. Sample Structural Consulting may operate a business "
+          "in Example City. Issued on March 20, 2018.\n")
+    touch("exhibits/B-1 Board page.md", "About the Board. The Example State Board of Professional Engineers is the "
+          "state agency that licenses professional engineers under the Example State Engineering Practice Act. An "
+          "applicant needs an engineering degree, four years of experience and two examinations.\n")
+    kro("petition", "init", "eb2-niw")
+    a1 = kro("facts", "add", "--exhibit", "C-1", "--from", "Alex Sample is licensed", "--to", "May 14, 2019.", "--slot",
+             "license/license", "--set", "issuer=Example State Board of Professional Engineers", "--set",
+             "name=Professional Engineer (Civil)", "--set", "date=2019-05-14", "--apply")
+    a2 = kro("facts", "add", "--exhibit", "C-6", "--from", "Business License.", "--to", "March 20, 2018.", "--slot",
+             "license/license", "--set", "issuer=Example City", "--set", "name=Business License", "--set",
+             "date=2018-03-20", "--apply")
+    a3 = kro("facts", "add", "--exhibit", "B-1", "--from", "The Example State Board", "--to", "two examinations.",
+             "--slot", "license/issuer", "--set", "issuer=Example State Board of Professional Engineers", "--set",
+             "states=the state agency that licenses professional engineers", "--set",
+             "authority=the Example State Engineering Practice Act", "--set",
+             "requires=an engineering degree, four years of experience and two examinations", "--apply")
+    rc, out = kro("petition", "status", "license")
+    rca, ag = kro("agents", "--petition", "eb2-niw", "--criterion", "license", at=False)
+    rcf, agf = kro("agents", "--petition", "eb2-niw", "--criterion", "final-merits", at=False)
+    qm = kro("questionnaire", "make", "--category", "eb2-niw")
+    qtext = read("client/QUESTIONNAIRE.md")
+    touch("client/QUESTIONNAIRE.md", qtext.replace("intake kit revision %d ·" % kit["revision"],
+                                                   "intake kit revision 29 ·", 1))
+    rcq, qout = kro("questionnaire")
+    rm = kro("requests", "make", "--category", "eb2-niw")
+    rtext = read("client/REQUESTS.md")
+    touch("client/REQUESTS.md", rtext.replace("intake kit revision %d ·" % kit["revision"], "intake kit revision 29 ·",
+                                              1))
+    rcr, rout = kro("requests")
+    empty = ("🟡 Example City: nothing is banked in «The issuer: what it states about itself» for its 1 license(s) - the "
+             "companion slot is empty")
+    later = [ln for ln in rout.splitlines() if ln.startswith("   crit-license-license: ")]
+    ok("k440l3 cli: `petition status license` names the issuer whose own pages are not banked and asks for them, and "
+       "names nothing for the one banked; `agents` prints the issuer's slot, the ten questions and step two's line; a "
+       "questionnaire of revision 29 reads the license question as reworded; the request list names the issuer's pages "
+       "under the license line and, in a list of revision 29, as a document added since",
+       a1[0] == 0 and a2[0] == 0 and a3[0] == 0 and rc == 0 and empty in out
+       and "Example State Board of Professional Engineers: nothing is banked" not in out
+       and "? For Example City: the address of its own pages about itself" in out
+       and rca == 0 and "--slot license/issuer" in ag and "This criterion's own" in ag
+       and all("- %s: " % n in ag for n in names)
+       and rcf == 0 and "- A license everyone must hold: " in agf
+       and qm[0] == 0 and ("crit-license-license · For each license, certification, registration or permit you hold, "
+                           "whatever the country") in qtext
+       and any(ln.startswith("🟡 questions krokai's kit reworded after this file was made (intake kit revision 29): "
+                             "crit-license-license - ") for ln in qout.splitlines())
+       and rm[0] == 0 and "for each issuer: The issuer's own pages or documents about itself" in rtext
+       and len(later) == 1 and later[0].startswith("   crit-license-license: The issuer's own pages or documents")
+       and "a renewal among them" not in later[0],
+       (a1[0], a2[0], a3[0], a3[1][-300:], rc, out[-1200:], rca, rcf, qm[0], qout[-600:], rm[0], later, rcr))
 
 
 def _json_copy(x):
@@ -53117,6 +53288,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440i3_niw_job_letter_lines(tmp)
         suite_k440l_niw_license_lines(tmp)
         suite_k440l2_niw_license_part2(tmp)
+        suite_k440l3_niw_license_part3(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

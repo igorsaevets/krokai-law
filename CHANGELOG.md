@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (C), part 3 - who the issuer is, the criterion's own protocol, the question asked of every
+  license.** A license's issuer gets a companion slot of its own, one per named body (`--slot license/issuer --set
+  "issuer=<as its license names it>"`): what it states about itself (needed), the law, rule, charter or accreditation
+  it acts under, and what it asks before it issues (education, experience, an examination) - each as printed, shown
+  by the issuer's own pages, a new document of the intake kit (revision 30); `petition status license` names each
+  issuer with nothing banked and asks the client for its pages. `agents --petition eb2-niw --criterion license` prints
+  the criterion's own protocol - ten questions - and step two's protocol a line on a license everyone in the field
+  holds. The client's question now asks every license, certification, registration or permit, whatever the country,
+  in the person's own name or a business's, and says to answer when the occupation has none; a questionnaire made
+  before revision 30 reads it as reworded. The request list names the license, the issuer's record and the issuer's
+  pages on the license line. Lines to read, never a verdict, never the exit code.
 - **EB-2 NIW, criterion (C), part 2 - whose license, the document's own words, one document for two criteria, the
   occupation beside each license.** A license takes a new key `holder` (the person or business it names as holding
   it, as printed), set beside casefile.json «beneficiary»: a business or another person, and a business named after

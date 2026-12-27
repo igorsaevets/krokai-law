@@ -811,17 +811,22 @@
      ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the license or the issuer's record of it",
-     "fact": "the license to practice the profession, or the certification for the profession or occupation, that names the person, the issuer and the date",
+     "fact": "the license to practice the profession, or the certification for the profession or occupation, that names the person, the issuer, the license or certification and its dates as printed",
      "proof": [
       "license-record"
      ],
      "decides": [
       [
+       "the document is a license to practice the profession or a certification for a particular profession or occupation",
+       "the attorney"
+      ],
+      [
        "the license or certification is for the profession or occupation the petition names",
        "the attorney"
       ]
      ],
-     "question": "For each license to practice your profession, or certification for your profession or occupation: its name as the document gives it, who issued it, the date, and the license or certificate."
+     "question": "For each license, certification, registration or permit you hold, whatever the country: its name as the document gives it, who issued it, the dates it shows (issued, renewed, valid until), whether it is in your own name or a business's, whether your work needs it by law or by a professional body (which, if you know), the document and the issuer's record of it. If your occupation has none, say so.",
+     "reworded": 30
     },
     {
      "id": "record",
@@ -863,8 +868,116 @@
       ]
      ],
      "question": "For the license «{name}» from {issuer}: a renewal notice, a letter or certificate from the issuer about it, or the address of the issuer's online lookup of it, if you have one."
+    },
+    {
+     "id": "issuer",
+     "kind": "companion",
+     "label": "The issuer: what it states about itself",
+     "per": "issuer",
+     "attrs": [
+      {
+       "id": "states",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "authority",
+       "type": "text"
+      },
+      {
+       "id": "requires",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the team or the agent, from the issuer's own pages and documents about itself",
+     "fact": "what the issuer states about itself - the kind of body, what it licenses or certifies, the law, rule, charter or accreditation it acts under and what it asks before it issues the license or certification (education, experience, an examination), as printed",
+     "proof": [
+      "issuer-profile"
+     ],
+     "decides": [
+      [
+       "the issuer licenses the profession or certifies the occupation under the authority the record shows",
+       "the attorney"
+      ]
+     ],
+     "question": "For {issuer}: the address of its own pages about itself - what kind of body it is, the law, rule, charter or accreditation it acts under and what it asks before it issues the license or certification - if you know."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Definitions",
+      "address": "8 C.F.R. § 204.5(k)(2)"
+     },
+     {
+      "label": "The professions",
+      "address": "8 U.S.C. § 1101(a)(32)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(k)(3)(iii)"
+     },
+     {
+      "label": "A license or certification alone",
+      "address": "8 U.S.C. § 1153(b)(2)(C)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "8 C.F.R. § 204.5(k)(2)'s definition of a profession, from its own copy - and where a license to practice is argued, 8 U.S.C. § 1101(a)(32)'s list of the professions, from the statute's own copy",
+     "the statute's sentence on a license to practice or a certification for a particular profession or occupation by itself, 8 U.S.C. § 1153(b)(2)(C) - from its own copy, never from a guide's quotation of it",
+     "8 C.F.R. § 103.2(b)(1)'s sentence on the time of filing and the time after it",
+     "where comparable evidence is offered: 8 C.F.R. § 204.5(k)(3)(iii)'s sentence, from its own copy"
+    ],
+    "review": [
+     [
+      "A license or a certification",
+      "Is each document a license to practice - authority to work in the occupation, from the body that grants it - or a certification of the person's competence for a particular profession or occupation, and not a course's certificate, a permit or a card; how do the AAO's decisions on this criterion tell these apart, in their own PDFs?"
+     ],
+     [
+      "Whose license",
+      "Does each document name the person as its holder - not a business the person owns or works for - and how do the AAO's decisions on this criterion read a license that lets a company operate or sell, in their own PDFs (`petition status license` sets each holder banked beside casefile.json's beneficiary)?"
+     ],
+     [
+      "The occupation it covers",
+      "Is each license or certification for the occupation of the area the letter claims and of the proposed endeavor - its name set beside the matter's occupation on the field line of `petition status license` - and how do the AAO's decisions on this criterion read a license for another occupation, in their own PDFs?"
+     ],
+     [
+      "A license to practice the profession",
+      "Where a document is offered as a license to practice the profession, is the occupation a profession as 8 C.F.R. § 204.5(k)(2) defines it - one 8 U.S.C. § 1101(a)(32) lists, or one whose entry asks at least a United States baccalaureate degree or its foreign equivalent - and what do both say in your copies?"
+     ],
+     [
+      "Held on the day of filing",
+      "Was each license or certification issued on or before the day the petition was received and still in force on that day - `petition status license` names one dated after it and one whose last day of validity falls before it - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "Held through adjudication",
+      "Where a license or certification runs out after the day the petition was received, does the record hold the issuer's record of its renewal or of its status since, banked as the license's record, and what does 8 C.F.R. § 103.2(b)(1) say of the time after filing in your copy?"
+     ],
+     [
+      "The issuer's authority and requirements",
+      "Does the record show who the issuer is - the kind of body, the law, rule, charter or accreditation it acts under and what it asks before it issues the license or certification (education, experience, an examination) - from its own pages, banked on its issuer companion, and how do the AAO's decisions on this criterion read a card or certificate with no such record, in their own PDFs?"
+     ],
+     [
+      "A license of another country",
+      "Where a license or certification comes from another country, what does the record show of its issuer and the law it rests on there, is each document not in English filed with a translation the evidence record holds - 8 C.F.R. § 103.2(b)(3) in your copy - and how do the AAO's decisions on this criterion read a license of another country, in their own PDFs?"
+     ],
+     [
+      "No license for the occupation",
+      "Where the occupation has no license or certification, does the section say so and offer comparable evidence under 8 C.F.R. § 204.5(k)(3)(iii), banked in the comparable slot, and how do the AAO's decisions on this criterion read an occupation that asks for no license, in their own PDFs?"
+     ],
+     [
+      "One document, two criteria",
+      "Is one document - a diploma, a course's certificate - offered both as the official academic record of 8 C.F.R. § 204.5(k)(3)(ii)(A) or the base's degree and as a license or certification here (`petition status license` names it), and what does each criterion ask of its own evidence in your copy?"
+     ]
+    ],
+    "stop": "stop when each license or certification is banked with its issuer, name, holder and dates as printed, each issuer's companion is banked or named empty, each issuer's record is banked where one exists, each record not in English has its translation recorded and a person has read `petition status license` whole - whether a document is a license or certification for the occupation is the attorney's."
+   }
   },
   {
    "id": "salary",
@@ -1378,6 +1491,10 @@
      [
       "Ten years in the occupation",
       "Where the ten years of 8 C.F.R. § 204.5(k)(3)(ii)(B) are argued, what does the record show of expertise significantly above that ordinarily encountered beyond the years themselves - 8 C.F.R. § 204.5(k)(2) and 6 USCIS-PM F.5(B)(2) in your copy?"
+     ],
+     [
+      "A license everyone must hold",
+      "Where every member of the field holds the license or certification because the occupation's own law or body asks it of all who practice, what does the record show of expertise significantly above that ordinarily encountered beyond the license itself - and what do 8 U.S.C. § 1153(b)(2)(C) and 6 USCIS-PM F.5(B)(2)'s sentence on qualifications most members of a field possess say in your copies?"
      ],
      [
       "One diploma, two questions",
