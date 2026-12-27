@@ -1431,6 +1431,9 @@ def _field_lines(cfg, sp, crit):
     sl = S.slots_of(sp.cat, crit.get("id"))
     slot = next((s for s in sl if s["id"] == sid), None)
     declared = {a.get("id") for a in S.attrs_of(slot, S.anchor_of(sl))} if slot else None
+    # K440r (K440q D4): a companion keyed by name - each line names what it is banked for (a membership's association)
+    bind = S.bind_of(slot, S.anchor_of(sl)) if slot and slot.get("kind") == "companion" else None
+    bkey = S._key(bind["id"]) if bind else None
 
     def has(e, k):
         return (declared is None or k in declared) and isinstance(e.get(k), str) and e[k].strip()
@@ -1444,6 +1447,7 @@ def _field_lines(cfg, sp, crit):
                         for lab, k in (("SOC", "soc"), ("occupation code", "occ code"))
                         if side and isinstance(e.get(k), str) and e[k].strip())
         who = " ".join(x for x in (
+            "«%s»" % _short(e[bkey].strip(), 80) if bkey and isinstance(e.get(bkey), str) and e[bkey].strip() else "",
             # K440o (K440n D2): a pay record's payer as banked - which record the occupation is read from
             "paid by «%s»" % _short(e["payer"], 80) if has(e, "payer") else "",
             # K440l2 (K440k D8): a license's line names its name once - the attribute itself

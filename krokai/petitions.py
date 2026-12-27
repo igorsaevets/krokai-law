@@ -274,9 +274,14 @@ def problems(cat, packs=None):
             # record's slot never declares (`slots.OWN_FLAGS`); the AAO read a tax auditor's salary as not based on
             # the claimed area of exceptional ability (JUN112025_01B5203), and no view set the two side by side
             side = c.get("compares") == "salary" and aid == "occupation"
-            if not (v.count("/") == 1 and sl.get(sid, {}).get("kind") == "anchor" and (side or any(
+            # K440r (K440q D4): or an attribute of a companion keyed by name - each association's field as its own
+            # profile states it (EB-2's (E) membership): K440p's samples set no association's field beside the
+            # matter's in any view; a companion bound by fact (a transcript) stays refused - its facts are no anchor's
+            by_name = sl.get(sid, {}).get("kind") == "companion" and sl[sid].get("per") not in (None, "anchor", "matter")
+            if not (v.count("/") == 1 and (sl.get(sid, {}).get("kind") == "anchor" or by_name) and (side or any(
                     isinstance(a, dict) and a.get("id") == aid for a in sl[sid].get("attrs") or ()))):
-                out.append("%s: field_line - «<slot>/<attribute>» of one of its own anchors" % c.get("id"))
+                out.append("%s: field_line - «<slot>/<attribute>» of one of its own anchors, or of a companion keyed "
+                           "by name" % c.get("id"))
         # K440o (K440n D3): an own pay record banked --prospective or of kind offer is named by `petition status` -
         # EB-2's (D) reads «has commanded» and its guide is not EB-1A's (F.2(B)(1)) or O-1's rule; only where the
         # category's data says so, so the pay record's slot keeps one shape across categories (k377b)

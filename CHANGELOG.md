@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW membership in professional associations, part 1 (8 C.F.R. § 204.5(k)(3)(ii)(E)).** The membership anchor
+  takes EB-1A's checks and needed values: `petition status membership` names a membership dated after the petition was
+  received and one sliced from a support statement in the letters register. Two companions in EB-1A's and O-1A's
+  shape, in NIW's words: the admission rules for that level, in force at admission (what they ask of a member - a
+  degree, years of work, a license, dues - and every route to the level, one without a degree too), and the
+  association's own account of whom it admits and its field. Their `decides` read 8 C.F.R. § 204.5(k)(2)'s
+  profession, never EB-1A's test of the members' achievements; NIW has no review slot. A field line sets each
+  association's field beside the matter's (a field line now also reads a companion keyed by name). The client's
+  question asks what the association asked to join (intake kit revision 32: reworded). The criterion's own protocol
+  has ten questions. EB-1A's and O-1A's output does not change.
+
 - **A salary or remuneration, part 3 - two records of one pay, side by side (EB-2 NIW, EB-1A, O-1A, O-1B arts and
   MPTV).** Two own pay records of one payer (its name as banked, case and the points and commas of «Inc.» folded) for
   periods that overlap, which do not plainly agree - another figure, unit, pay part, basis or currency, or a figure

@@ -1163,6 +1163,8 @@
    "id": "membership",
    "label": "Professional associations",
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(E)",
+   "field_line": "association/field",
+   "field_names": "the profession",
    "slots": [
     {
      "id": "membership",
@@ -1177,11 +1179,13 @@
       },
       {
        "id": "level",
-       "type": "text"
+       "type": "text",
+       "need": true
       },
       {
        "id": "since",
-       "type": "date"
+       "type": "date",
+       "need": true
       },
       {
        "id": "until",
@@ -1190,27 +1194,33 @@
       {
        "id": "holder",
        "type": "vocab",
-       "vocab": "membership-holders"
+       "vocab": "membership-holders",
+       "need": true
       },
       {
        "id": "record",
        "type": "vocab",
-       "vocab": "membership-records"
+       "vocab": "membership-records",
+       "need": true
       },
       {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the document that names the person as a member",
-     "fact": "the document that shows the person is or was a member - a certificate, a card, a letter or a members' list that names the person and the association",
+     "fact": "the document that shows the person is or was a member - a certificate, an admission letter, a card or a members' list that names the person, the association, the level and the day of admission; for a past membership, what shows when it ended",
      "proof": [
       "membership-record"
      ],
      "decides": [
       [
-       "the association is an association of the person's profession",
+       "whether the association is one of a profession, read under 8 C.F.R. § 204.5(k)(2) beside its rules and its own profile, and the person a member of it at that level by the petition's filing",
        "the attorney"
       ],
       [
@@ -1218,9 +1228,178 @@
        "the attorney"
       ]
      ],
-     "question": "For each professional association you are or were a member of: its name, your level of membership, when you joined, and the certificate, card or letter that names you."
+     "question": "For each professional association you are or were a member of, past ones too, each level apart: its name, your level as the certificate prints it, when you were admitted and when it ended, whether it is in your own name or an employer's, what it asked of you to join (a degree, years of work, a license, dues), the certificate, card or letter naming you, and the address of its web pages.",
+     "reworded": 32
+    },
+    {
+     "id": "rules",
+     "kind": "companion",
+     "label": "The admission rules for that level, in force at admission",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "level",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "edition",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "prerequisites",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "routes",
+       "type": "text"
+      },
+      {
+       "id": "judges",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "parts",
+      "in-force",
+      "same-level",
+      "rests-on-letter"
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the team or the agent, from the association's own pages and documents - an archived copy for an earlier edition",
+     "fact": "the association's rules for admitting a member at that level, in the edition in force when the person was admitted - its bylaws, constitution or admission rules: what they ask of a member at that level (a degree, its level and field, years of work, a license, dues) and every route to that level they print, a route without a degree too",
+     "proof": [
+      "association-rules"
+     ],
+     "decides": [
+      [
+       "whether the rules ask each member at that level for a United States baccalaureate degree or its foreign equivalent, or the association is otherwise one of a profession, read under 8 C.F.R. § 204.5(k)(2)",
+       "the attorney"
+      ]
+     ],
+     "question": "For {association} ({level}): the rules or the application form for that level, if they are not published - what they asked of you to join (a degree, years of work, a license, dues)."
+    },
+    {
+     "id": "association",
+     "kind": "companion",
+     "label": "The association: whom it admits and its field",
+     "per": "association",
+     "attrs": [
+      {
+       "id": "field",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "scope",
+       "type": "text"
+      },
+      {
+       "id": "members",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the team or the agent, from the association's own pages about itself",
+     "fact": "what the association states about itself - whom it admits as members, the profession or field it serves, where it admits members from and how many it has, as printed",
+     "proof": [
+      "association-profile"
+     ],
+     "decides": [
+      [
+       "what kind of body the association is - an association of a profession, or a union, a trade or industry body, a licensing or registration body or a network open to anyone for dues - and whether its field is the area of exceptional ability the petition claims",
+       "the attorney"
+      ]
+     ],
+     "question": "For {association}: the address of its own web pages about itself - whom it admits as members and the field it serves - if you know it."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "Definitions",
+      "address": "8 C.F.R. § 204.5(k)(2)"
+     },
+     {
+      "label": "The professions",
+      "address": "8 U.S.C. § 1101(a)(32)"
+     },
+     {
+      "label": "The two steps",
+      "address": "6 USCIS-PM F.5(B)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(k)(3)(iii)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own",
+     "8 C.F.R. § 204.5(k)(2)'s definition of a profession, from the regulation's own copy - never from a decision's quotation of it",
+     "8 U.S.C. § 1101(a)(32)'s list of the professions, from the statute's own copy - never from the guide's quotation of it",
+     "the guide's sentence on membership in professional associations at step one, whatever the association's caliber - an entry of its own",
+     "the guide's sentence on what the evidence shows at the final merits - a degree of expertise above that ordinarily encountered - an entry of its own",
+     "8 C.F.R. § 103.2(b)(1)'s sentence on the time of filing",
+     "where comparable evidence is offered: 8 C.F.R. § 204.5(k)(3)(iii)'s sentence, from its own copy"
+    ],
+    "review": [
+     [
+      "EB-1A's test read into it",
+      "Does the section ask of the association what EB-1A's membership criterion asks - achievements of its members, judged by experts in the field - where 8 C.F.R. § 204.5(k)(3)(ii)(E) asks for membership in professional associations and 8 C.F.R. § 204.5(k)(2) defines a profession; what do both say in your copies?"
+     ],
+     [
+      "The admission rules not on file",
+      "Are each association's rules for the person's level banked on its rules companion, in the edition in force at admission - what they ask of a member (a degree, years of work, a license) and every route to that level, one without a degree too - and how do the AAO's decisions on this criterion read a membership whose requirements are not in the record, in their own PDFs?"
+     ],
+     [
+      "A body of another kind",
+      "Is the body an association of members of a profession - not a trade union, a trade or industry association, a licensing or registration body, or a network anyone may join for dues - and what does its own profile, banked on its association companion, say of whom it admits?"
+     ],
+     [
+      "Another level's rules",
+      "Are the rules banked for each membership those of the person's own level - not the Member grade's rules filed for a Student or Associate member - in the edition in force on the day of admission, as `petition status membership` sets the two levels side by side?"
+     ],
+     [
+      "Admitted after filing",
+      "Was the person a member on or before the day the petition was received - `petition status membership` names a membership dated after it - does each record show the day of admission, not an undated receipt or a dues invoice, and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "Another person's certificate",
+      "Does each record name the person as the member - not an employer's corporate membership, its designated representative or another person - and how do the AAO's decisions on this criterion read a certificate issued to someone else, in their own PDFs?"
+     ],
+     [
+      "Employment offered as membership",
+      "Is a job, an employer, a staff position or an affiliation offered as membership in an association, with no record that the person was admitted as a member?"
+     ],
+     [
+      "The definitions quoted second hand",
+      "Is 8 C.F.R. § 204.5(k)(2)'s definition of a profession quoted from the regulation's own copy - several AAO decisions print one of its words otherwise - and 8 U.S.C. § 1101(a)(32)'s list from the statute's own copy, not from the guide's, which prints one of its words otherwise?"
+     ],
+     [
+      "The caliber argued at step one",
+      "Does the section argue the association's standing at step one, where the guide counts the membership itself, and keep what the membership shows of expertise above that ordinarily encountered for the final merits - what does 6 USCIS-PM F.5(B)(2) say in your copy?"
+     ],
+     [
+      "A foreign association's degree",
+      "Where the association is in another country, do its rules for that level ask for a degree that is the foreign equivalent of a United States baccalaureate, and does the record hold an evaluation of that degree - what does 6 USCIS-PM E.9 say in your copy?"
+     ]
+    ],
+    "stop": "stop when each membership is banked with the record naming the person, the association, the level and the day of admission, each has its rules for that level in the edition then in force and its association's own profile banked or named empty, and a person has read `petition status membership` whole - whether an association is one of a profession is the attorney's."
+   }
   },
   {
    "id": "recognition",

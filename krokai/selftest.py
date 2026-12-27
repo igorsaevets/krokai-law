@@ -32614,11 +32614,14 @@ def suite_k377c_niw_slots(tmp):
         mem = [s["id"] for s in S.slots_of(niw, "membership")]
         return (with_slots == sorted(WITH + ["salary"]) and kinds == ["anchor", "companion"]   # K439u2-b: + the salary's pay record
                 and pms == ["6 USCIS-PM F.5(B)(2)"] and proofs
-                and mem == ["membership"] and niw.get("slot_schema") == 2 and not P.problems(niw, packs)
+                # K440r (K440q D3, D4): the membership's admission rules and its association are its companions
+                and mem == ["membership", "rules", "association"] and niw.get("slot_schema") == 2
+                and not P.problems(niw, packs)
                 and not S.data_problems(niw)
                 and [s["id"] for s in S.slots_of(niw, "salary")] == ["pay-record", "support"]
                 and all(s["kind"] == "anchor" for c in niw["criteria"] if not c.get("compares")
-                        and c["id"] not in ("academic-record", "license") for s in c.get("slots") or ())
+                        and c["id"] not in ("academic-record", "license", "membership") for s in c.get("slots") or ())
+                and [s["kind"] for s in S.slots_of(niw, "membership")] == ["anchor", "companion", "companion"]
                 # K440f (K440e D3, D4): the academic record's transcript and institution are its companions
                 and [(s["id"], s["kind"]) for s in S.slots_of(niw, "academic-record")] == [
                     ("credential", "anchor"), ("transcript", "companion"), ("institution", "companion")]
@@ -32628,9 +32631,9 @@ def suite_k377c_niw_slots(tmp):
                     ("license", "anchor"), ("record", "companion"), ("issuer", "companion")],
                 (with_slots, kinds, pms, proofs, mem))
     chk("k377c data: NIW has slots on every exceptional-ability criterion but the salary (it compares), one anchor "
-        "each and no companion but the academic record's transcript and institution and the license's record and "
-        "issuer - membership has no admission-rules "
-        "slot; every slot cites 6 USCIS-PM F.5(B)(2) and names criterion documents of the kit", _data)
+        "each and no companion but the academic record's transcript and institution, the license's record and issuer "
+        "and the membership's admission rules and association (K440r); every slot cites 6 USCIS-PM F.5(B)(2) and "
+        "names criterion documents of the kit", _data)
 
     def _twin():
         eb = P.load("eb1a")
@@ -32644,7 +32647,7 @@ def suite_k377c_niw_slots(tmp):
                 and "professional association" in mine["question"] and "outstanding" not in mine["question"]), (
             shape, mine["question"][:80])
     chk("k377c twin: NIW's membership anchor keeps EB-1A's attribute ids / types / vocabularies (a drifted copy "
-        "differs), its question is NIW's own - professional associations, no admission rules", _twin)
+        "differs), its question is NIW's own - professional associations, never EB-1A's words", _twin)
 
     def _prongs():
         got = [(i, lab) for i, g, lab, _a in C.ids(niw) if g == "prongs"]
@@ -44028,11 +44031,15 @@ def suite_k439e2_membership_checks(tmp):
 
     def checks(cat, sid):
         return next((s["checks"] for s in S.slots_of(cat, "membership") if s["id"] == sid), None)
+    # K440r (K440q D3, D5): EB-2 NIW's membership rules carry the same four checks; NIW has no review slot
     ok("k439e2 data: EB-1A's and O-1A's membership rules carry parts, in-force, same-level and rests-on-letter, the "
-       "review independent and rests-on-letter; EB-2 NIW's membership has no rules slot; no data problem",
+       "review independent and rests-on-letter; EB-2 NIW's membership rules the same four, and no review slot; no data "
+       "problem",
        all(checks(c, "rules") == ["parts", "in-force", "same-level", "rests-on-letter"]
            and checks(c, "review") == ["independent", "rests-on-letter"] for c in (eb, o1))
-       and checks(niw, "rules") is None and not S.data_problems(eb) and not S.data_problems(o1),
+       and checks(niw, "rules") == ["parts", "in-force", "same-level", "rests-on-letter"]
+       and checks(niw, "review") is None and not S.data_problems(eb) and not S.data_problems(o1)
+       and not S.data_problems(niw),
        [(checks(c, "rules"), checks(c, "review")) for c in (eb, o1, niw)])
     bad = copy.deepcopy(eb)
     sl = {s["id"]: s for s in next(c for c in bad["criteria"] if c["id"] == "membership")["slots"]}
@@ -44218,10 +44225,14 @@ def suite_k439e3_membership_protocol(tmp):
     rows = {cat["id"]: [a for g, _l, a in P.items(cat) if g == "protocol"] for cat in (eb, o1)}
     ok("k439e3 data: the membership criterion of EB-1A and of O-1A carries read, bank, review and stop; both files pass "
        "their own checks with the packs and every address it reads is one the category names; EB-2 NIW's membership "
-       "(the same evidence slot) carries no block",
+       "(the same evidence slot) carries a block of its own since K440r - none of EB-1A's (h) addresses",
        all(set(b) == set(P.PROTOCOL) for b in (pe, po)) and not P.problems(eb, pk) and not P.problems(o1, pk)
        and all(it["address"] in rows["eb1a"] for it in pe["read"])
-       and all(it["address"] in rows["o1a"] for it in po["read"]) and not block(niw), (sorted(pe), sorted(po), rows))
+       and all(it["address"] in rows["o1a"] for it in po["read"])
+       # K440r (K440q D9): NIW's membership reads (k)(2), the statute's list, F.5(B)(2) and comparable evidence
+       and set(block(niw) or {}) == set(P.PROTOCOL)
+       and not [it for it in (block(niw) or {}).get("read") or () if "204.5(h)" in it["address"]],
+       (sorted(pe), sorted(po), rows))
 
     p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1a", "--criterion", "membership"], cwd=repo,
                 env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
@@ -52821,7 +52832,8 @@ def suite_k440o2b_niw_salary_part2(tmp):
        "the payer (reworded at revision 31), their support names the own company's document; the five texts stay one "
        "but the guide's address; the kit (revision 31) carries that document since 31 with its Russian text; no verdict "
        "or stop-list word; every category, the kit and the slot data read clean",
-       not errs and len(cats) == 5 and kit.get("revision") == 31 and same(recs) and same(sups)
+       # K440r: the kit moved on (revision 32: NIW's membership question reworded) - 31 or later
+       not errs and len(cats) == 5 and kit.get("revision") >= 31 and same(recs) and same(sups)
        and all(r.get("reworded") == 31 and "shares, benefits or a share of profit, and which only promised; if you "
                "owned or controlled the payer, who set your pay and what shows who owns it" in r.get("question", "")
                and "(bank statements too)" in r.get("question", "") for r in recs.values())
@@ -53075,6 +53087,174 @@ def suite_k440o3_niw_salary_part3(tmp):
        all(r[0] == 0 for r in rs) and rc == 0 and out.count("two records of pay from «Example Corp, Inc.»") == 1
        and "F-001 letter: 60,904 (unit year, pay base, period 2018, USD); F-002 tax-form: 28,435.57" in out,
        ([r[0] for r in rs], [r[1][-400:] for r in rs if r[0]], rc, out[-1500:]))
+
+
+def suite_k440r_niw_membership_part1(tmp):
+    """K440r (2026-12-27, K440q D2-D5, D8, D9): EB-2 NIW's membership in professional associations, part 1 (data) -
+    the anchor takes EB-1A's checks (before-filing, rests-on-letter) and needed values; the admission rules of that
+    level (per membership) and the association (per named body) are companions of EB-1A's and O-1A's shape in NIW's
+    words - 8 C.F.R. § 204.5(k)(2)'s profession, never EB-1A's test of the members' achievements - and NIW has no review
+    slot; each association's field beside the matter's (a field line on a companion keyed by name); the question
+    reworded at kit revision 32; the criterion's own protocol (ten questions, no part-103 read entry). Measured on main
+    4e3e910 (K440p's sample m2, its officer's letter registered): a membership admitted after the received day, one
+    resting on a registered letter and seven with no admission rules read no line, where EB-1A's twin (m3) printed all
+    three. Category data and a temporary matter."""
+    import json as _json
+    import re as _re
+    import subprocess as _sp
+    from . import petitions as P
+    from . import protocol as PR
+    from . import questionnaire as Q
+    from . import request_list as R
+    from . import slots as S
+    from .citations import load_packs
+    niw, eb, o1 = P.load("eb2-niw"), P.load("eb1a"), P.load("o1a")
+    kit = Q.load_kit()
+    sl = {s["id"]: s for s in S.slots_of(niw, "membership")}
+    anc, rul, ass = sl.get("membership") or {}, sl.get("rules") or {}, sl.get("association") or {}
+    crit = next((c for c in niw["criteria"] if c.get("id") == "membership"), {})
+    line = next((ln for ln in R.lines_for(kit, niw) if ln["id"] == "crit-membership-membership"), {})
+
+    def shape(cat, sid):
+        s = next((x for x in S.slots_of(cat, "membership") if x["id"] == sid), None)
+        return s and (s["kind"], s.get("per"), [(a["id"], a["type"], a.get("vocab")) for a in s["attrs"]])
+    needed = [a["id"] for a in anc.get("attrs") or () if a.get("need")]
+    q = anc.get("question") or ""
+    docs = line.get("docs") or ()
+    ok("k440r data: NIW's membership anchor takes EB-1A's checks and needed values; its admission rules (per membership: "
+       "parts, in-force, same-level, rests-on-letter; who judged not needed) and its association (per named body) have "
+       "EB-1A's and O-1A's shape; no review slot; every slot cites 6 USCIS-PM F.5(B)(2); the question asks what the "
+       "association asked to join (reworded at kit revision 32); the request line names the record, the rules for each "
+       "membership and the association's own page; the field line reads each association's field",
+       list(sl) == ["membership", "rules", "association"]
+       and anc.get("checks") == ["before-filing", "rests-on-letter"]
+       and needed == ["association", "level", "since", "holder", "record"]
+       and rul.get("per") == "anchor" and rul.get("checks") == ["parts", "in-force", "same-level", "rests-on-letter"]
+       and [a["id"] for a in rul.get("attrs") or () if a.get("need")] == ["level", "edition", "prerequisites"]
+       and ass.get("per") == "association" and not ass.get("checks")
+       and all(shape(niw, k) == shape(eb, k) == shape(o1, k) for k in ("membership", "rules", "association"))
+       and {s.get("pm") for s in sl.values()} == {"6 USCIS-PM F.5(B)(2)"}
+       and rul.get("proof") == ["association-rules"] and ass.get("proof") == ["association-profile"]
+       and "8 C.F.R. § 204.5(k)(2)" in rul["decides"][0][0] and "baccalaureate" in rul["decides"][0][0]
+       and "8 C.F.R. § 204.5(k)(2)" in anc["decides"][0][0]
+       and "what it asked of you to join (a degree, years of work, a license, dues)" in q and "past ones too" in q
+       and anc.get("reworded") == 32 <= kit["revision"]
+       and line.get("doc_ids") == ["membership-record", "association-rules", "association-profile"]
+       and any(x.startswith("for each membership: The association's rules for that level") for x in docs)
+       and any(x.startswith("for each association: The association's own page") for x in docs)
+       and crit.get("field_line") == "association/field" and crit.get("field_names") == "the profession"
+       and not S.data_problems(niw) and not Q.kit_problems(kit),
+       (list(sl), anc.get("checks"), needed, rul.get("checks"), anc.get("reworded"), line.get("doc_ids")))
+    pro = P.protocol_of(niw, "membership") or {}
+    prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+    gen = [a for _l, a, _s in PR.GENERAL]
+    items = [a for _g, _l, a in P.items(niw)]
+    cited = [m.group(0) for s in prose for m in _re.finditer(r"\d+ C\.F\.R\. § [0-9.]+(?:\([0-9a-z]+\))*", s)]
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    names = [n for n, _q in pro.get("review") or ()]
+    reads = [r["address"] for r in pro.get("read") or ()]
+    ok("k440r protocol: the membership criterion has its own protocol - read 8 C.F.R. § 204.5(k)(2), 8 U.S.C. § "
+       "1101(a)(32), 6 USCIS-PM F.5(B)(2) and comparable evidence, never part 103 (a general line already); ten "
+       "questions of its own, none a generic one's name, no verdict word, every law address the category's or a "
+       "general rule's, no AAO file id",
+       set(pro) == set(P.PROTOCOL) and len(names) == 10 == len(set(names))
+       and not set(names) & {n for _k, n, _q, _s in PR.REVIEW}
+       and not [s for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+       and all(a in items + gen for a in cited) and not _re.search(r"[A-Z]{3}\d{6}_\d\dB\d{4}", " ".join(prose))
+       and reads == ["8 C.F.R. § 204.5(k)(2)", "8 U.S.C. § 1101(a)(32)", "6 USCIS-PM F.5(B)(2)",
+                     "8 C.F.R. § 204.5(k)(3)(iii)"]
+       and names[0] == "EB-1A's test read into it" and "The admission rules not on file" in names
+       and P.problems(niw, load_packs(["us-federal", "us-immigration"])) == [],
+       (names, reads, [a for a in cited if a not in items + gen]))
+    bad = _json.loads(_json.dumps(niw))
+    next(c for c in bad["criteria"] if c["id"] == "membership")["field_line"] = "rules/level"
+    ok("k440r field line: a field line on a companion keyed by name reads (each association's field); one on a "
+       "companion bound by fact (the rules) is refused, named",
+       not [p for p in P.problems(niw) if "field_line" in p]
+       and any("field_line - «<slot>/<attribute>» of one of its own anchors, or of a companion keyed by name" in p
+               for p in P.problems(bad)), P.problems(bad)[-2:])
+    # the CLI on a temporary matter: a Student Member's certificate with the Member level's rules banked, a membership
+    # admitted after the received day, one on a registered letter, one association's own page banked
+    root = os.path.join(tmp, "k440r", "m")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def kro(*args, at=True):
+        try:
+            p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + (["--dir", root] if at else []), cwd=here,
+                        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    touch("casefile.json", _json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case", "filed": {"date": "2025-03-03", "kind": "received"}}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+        "beneficiary": "Alex Sample", "occupation": "structural engineer",
+        "field": "structural health monitoring of highway bridges"}))
+    touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, professional associations (fixture).\n")
+    touch("exhibits/D-1 Certificate.md", "Certificate of Membership. This certifies that Alex Sample was admitted as a "
+          "Student Member of the Example Society of Bridge Engineers on March 12, 2019.\n")
+    touch("exhibits/D-2 Welcome letter.md", "Welcome to the Example Institute of Structural Engineering. Alex Sample is "
+          "admitted as a Member effective May 1, 2025.\n")
+    touch("exhibits/D-3 Letter.md", "To whom it may concern: I am the President of the Example Society of Bridge "
+          "Engineers. Alex Sample has been a Member since 2019. Dated January 20, 2025.\n")
+    touch("exhibits/D-4 Bylaws.md", "Bylaws of the Example Society of Bridge Engineers, edition of 2018. A candidate for "
+          "the grade of Member shall hold a bachelor's degree in engineering or its foreign equivalent.\n")
+    touch("exhibits/D-5 About.md", "About the Society. The Example Society of Bridge Engineers admits engineers who "
+          "design and inspect bridges.\n")
+    kro("petition", "init", "eb2-niw")
+    anchor = ["--slot", "membership/membership", "--set", "holder=person"]
+    rs = [kro("facts", "add", "--exhibit", "D-1", "--from", "This certifies that", "--to", "on March 12, 2019.",
+              "--id", "F-001", *anchor, "--set", "association=Example Society of Bridge Engineers", "--set",
+              "level=Student Member", "--set", "since=2019-03-12", "--set", "record=admitted", "--apply"),
+          kro("facts", "add", "--exhibit", "D-2", "--from", "Alex Sample is admitted", "--to", "effective May 1, 2025.",
+              "--id", "F-002", *anchor, "--set", "association=Example Institute of Structural Engineering", "--set",
+              "level=Member", "--set", "since=2025-05-01", "--set", "record=admitted", "--apply"),
+          kro("letters", "add", "D-3", "--kind", "letter", "--date-from", "Dated January", "--date-to", "20, 2025.",
+              "--no-signature-found", "--cv", "none-expected", "--by", "AB", "--apply"),
+          kro("facts", "add", "--exhibit", "D-3", "--from", "Alex Sample has been", "--to", "since 2019.", "--id",
+              "F-003", *anchor, "--set", "association=Example Society of Bridge Engineers", "--set", "level=Member",
+              "--set", "since=2019-01-01", "--set", "record=renewed-or-confirmed", "--apply"),
+          kro("facts", "add", "--exhibit", "D-4", "--from", "Bylaws of the", "--to", "its foreign equivalent.", "--id",
+              "F-004", "--slot", "membership/rules", "--for", "F-001", "--set", "level=Member", "--set",
+              "edition=edition of 2018", "--set",
+              "prerequisites=a bachelor's degree in engineering or its foreign equivalent", "--apply"),
+          kro("facts", "add", "--exhibit", "D-5", "--from", "The Example Society", "--to", "inspect bridges.", "--id",
+              "F-005", "--slot", "membership/association", "--set", "association=Example Society of Bridge Engineers",
+              "--set", "field=engineers who design and inspect bridges", "--apply")]
+    rc, out = kro("petition", "status", "membership")
+    rca, ag = kro("agents", "--petition", "eb2-niw", "--criterion", "membership", at=False)
+    rules_empty = "nothing is banked in «The admission rules for that level, in force at admission» for it"
+    ok("k440r cli: `petition status membership` names the membership admitted after the received day, the one resting "
+       "on a registered letter, the Member level's rules banked for a Student Member, the membership with no rules and "
+       "the association with no own page - each a line to read, exit 0 - and sets the banked association's field beside "
+       "the matter's; `agents` prints the two companions' commands and the ten questions",
+       all(r[0] == 0 for r in rs) and rc == 0
+       and "F-002 (D-2): dated 2025-05-01 - after 2025-03-03, the day «" in out
+       and ("F-003 (D-3): sliced from D-3, a support statement in the letters register (kind letter) - this membership "
+            "rests on its writer's word; whether the record holds the membership's own document is the attorney's "
+            "reading") in out
+       and ("F-004 (D-4): the level «Member» - not «Student Member», the level of F-001 (the membership it binds to): "
+            "rules of another level?") in out
+       and "F-002 (D-2): %s (--slot membership/rules --for F-002)" % rules_empty in out
+       and "F-001 (D-1): %s" % rules_empty not in out
+       and ("Example Institute of Structural Engineering: nothing is banked in «The association: whom it admits and its "
+            "field» for its 1 membership(s)") in out
+       and "Example Society of Bridge Engineers: nothing is banked in «The association" not in out
+       and "each association's «field» beside the matter's field of endeavor and occupation" in out
+       and ("F-005 (D-5) «Example Society of Bridge Engineers»: field «engineers who design and inspect bridges», as "
+            "banked") in out
+       and rca == 0 and "--slot membership/rules" in ag and "--slot membership/association" in ag
+       and all("- %s: " % n in ag for n in names),
+       ([r[0] for r in rs], [r[1][-300:] for r in rs if r[0]], rc, out[-2500:], rca))
 
 
 def _json_copy(x):
@@ -53765,6 +53945,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440o_niw_salary_part1(tmp)
         suite_k440o2b_niw_salary_part2(tmp)
         suite_k440o3_niw_salary_part3(tmp)
+        suite_k440r_niw_membership_part1(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
