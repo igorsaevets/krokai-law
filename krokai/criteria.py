@@ -129,15 +129,31 @@ def declared_routes(sp):
             if s["fields"].get("route")]
 
 
+def base_routes(cat, secs):
+    """K440c4: the category's base routes the BASE sections declare (the category's order, each once); `secs` the
+    workspace's sections (`_Space.secs`), [] with none - one reading for the count's state (`_route_state`) and for the
+    slots asked on a route (`slots.off_route`)."""
+    mine = {r for s in secs or () if "base" in (s["fields"].get("argues") or ()) for r in s["fields"].get("route") or ()}
+    return [r for r, _l, _a in routes_of(cat) if r in mine]
+
+
+def _seen(cfg, cat, crit_id, bank, secs=None):
+    """`_slot_seen`, and K440c4 (K440c2 L2) for the base: «routes» - the routes its sections declare, which the slot
+    report sets against each slot's own (`slots.off_route`: a job after the degree is not asked on the degree route
+    alone). The three readers of a slot report call this one (`status`, `_one`, the map)."""
+    seen = _slot_seen(cfg, cat, crit_id, bank)
+    if crit_id == STRUCTURAL[0] and routes_of(cat):
+        seen = dict(seen or {}, routes=base_routes(cat, secs))
+    return seen
+
+
 def _route_state(sp, argued):
     """`(routes, count route, open)`: the category's routes a BASE section declares (the category's order, each once),
     the route the criteria count belongs to, and whether that count's step is open - its route declared, or no route
     declared while a section argues a criterion of the count.
     🔴 K440c: k439z2's pin calls `_threshold` with a bare namespace holding the category only - the first draft read
     `sp.secs` and the full selftest died with no summary; a space with no sections declares no route."""
-    mine = {r for s in getattr(sp, "secs", None) or () if "base" in (s["fields"].get("argues") or ())
-            for r in s["fields"].get("route") or ()}
-    got = [r for r, _l, _a in routes_of(sp.cat) if r in mine]
+    got = base_routes(sp.cat, getattr(sp, "secs", None))
     cr = count_route(sp.cat)
     crit = [i for i, g, _l, _a in ids(sp.cat) if g == "criteria"]
     return got, cr, (cr in got) if got else any(c in argued for c in crit)
@@ -1005,7 +1021,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
                 if fbank is False:
                     fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
                 miss += slots.miss_items(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg),
-                                                      _registered_letters(cfg), _slot_seen(cfg, sp.cat, i, fbank)))
+                                                      _registered_letters(cfg), _seen(cfg, sp.cat, i, fbank, sp.secs)))
         elif g in ("prongs", "base"):
             miss.append(("🔴", "%s (%s): argued in no section - it is not optional%s" % (
                 i, lab, " (its routes: %s)" % ", ".join(route_ids) if g == "base" and route_ids else "")))
@@ -1297,6 +1313,66 @@ def _letter_tail(notes, why):
     return ([LR.SLOT_FOOT] if notes else []) + ([LR.SLOT_ERROR % why] if why else [])
 
 
+OCCUPATION_ANSWERS = ("occupation", "field-of-endeavor", "plans-endeavor")     # the kit's ids, the client's words
+
+
+def _short(v, cap=160):
+    v = " ".join((v or "").split())
+    return v if len(v) <= cap else v[:cap - 1].rstrip() + "…"
+
+
+def _occupation_lines(cfg, sp):
+    """K440c4 (K440b D4): the occupation the base rests on, from each place that names it, side by side and each with
+    its home - casefile.json «occupation» and «field» (the team's statements), the questionnaire's «occupation»,
+    «field-of-endeavor» and «plans-endeavor» answers (the client's words), the titles of the jobs banked in the base.
+    krokai compares none of them: 6 USCIS-PM F.5(D)(1) reads the general requirements to enter the occupation
+    underlying the endeavor, never one person's credentials, and whether it is a profession (8 C.F.R. § 204.5(k)(2)) is
+    the attorney's. Measured on K440a's sample at fb45dc6: casefile.json stated the field, the base section named a
+    job title, the questionnaire asked the plans, and no view set them side by side - a letter could argue one
+    occupation in its base and another in its endeavor unseen. A reader's failure is a line, never a stop."""
+    out = ["   the occupation, where each place names it - krokai compares none of them; whether it is a profession "
+           "(8 C.F.R. § 204.5(k)(2), 6 USCIS-PM F.5(D)(1)) is the attorney's:"]
+    for key, what in (("occupation", "the team's statement"), ("field", "the field of endeavor, the team's statement")):
+        v = cfg.get(key)
+        v = v.strip() if isinstance(v, str) else ""
+        out.append("     casefile.json «%s» (%s): %s" % (key, what, "«%s»" % _short(v) if v else "not stated%s" % (
+            " - the team writes it there, in its own words" if key == "occupation" else "")))
+    from . import questionnaire as Q
+    try:
+        p = Q._path(cfg, None)
+        rel = Q._rel(p, cfg.root)
+        if not os.path.isfile(p):
+            out.append("     the questionnaire (%s): none yet - krokai questionnaire make" % rel)
+        else:
+            with open(p, "rb") as fh:
+                parsed = Q.parse(fh.read().decode("utf-8-sig", errors="replace"))
+            if parsed.get("category") != sp.cat["id"]:
+                out.append("     the questionnaire (%s): of category %s - not read here" % (
+                    rel, parsed.get("category") or "unnamed"))
+            for qid in OCCUPATION_ANSWERS if parsed.get("category") == sp.cat["id"] else ():
+                a = parsed["answers"].get(qid) or {}
+                t = (a.get("text") or "").strip()
+                out.append("     questionnaire «%s» (the client's words, %s%s): %s" % (
+                    qid, rel, " line %d" % a["line"] if a.get("line") else "", "«%s»" % _short(t) if t else
+                    "not answered"))
+    except Exception as exc:                                           # noqa: BLE001 - a view's line (E-1645)
+        out.append("     the questionnaire could not be read here (%s)" % type(exc).__name__)
+    from . import slots as S
+    from .facts import read_bank
+    try:
+        bank = read_bank(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else {}
+    except Exception as exc:                                           # noqa: BLE001 - a view's line (E-1645)
+        bank = {}
+        out.append("     the fact bank could not be read here (%s)" % type(exc).__name__)
+    jobs = [s["id"] for s in S.slots_of(sp.cat, S.BASE) if "after-degree" in s["checks"]]
+    held = ["%s «%s»" % (f, _short((e.get("title") or "").strip(), 80)) for f, e in sorted((bank or {}).items())
+            if any(c == S.BASE and s in jobs for c, s in S.placements(e, sp.cat)) and (e.get("title") or "").strip()]
+    if jobs:
+        out.append("     the jobs banked in the base (their «title», as each slice holds it): %s" % (
+            " · ".join(held) if held else "none with a title yet"))
+    return out
+
+
 def _one(cfg, sp, row, packs, printer):
     """The one-criterion view: its sections' text cites, its law addresses, its rule from the bank or how to bank it."""
     from .exhibit_check import text_ids
@@ -1316,6 +1392,9 @@ def _one(cfg, sp, row, packs, printer):
                                                "%s --evidence <ids>" % ("|".join(addr), n)))
         if len({r for n in where for r in sp.section(n)["fields"].get("route") or ()}) > 1:
             printer("   more than one route declared: argued in the alternative")
+    if g == "base":                                        # K440c4 (K440b D4): the occupation, from each of its homes
+        for line in _occupation_lines(cfg, sp):
+            printer(line)
     cited = sorted({c for n in where for c, _m in text_ids(sp.section(n)["text"].decode("utf-8", "replace"))})
     if where:
         ev = Evidence(cfg)
@@ -1340,7 +1419,7 @@ def _one(cfg, sp, row, packs, printer):
     fbank = _read_facts(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
     if slots.slots_of(sp.cat, i):
         rep = slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg), _registered_letters(cfg),
-                           _slot_seen(cfg, sp.cat, i, fbank))
+                           _seen(cfg, sp.cat, i, fbank, sp.secs))
         notes, why = _letter_notes(cfg, [rep])                     # K380e3: the letters register beside each letter
         for line in slots.section_lines(rep, notes, _letter_tail(notes, why)):
             printer(line)

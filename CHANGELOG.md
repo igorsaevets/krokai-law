@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the base asked on its declared route, and the occupation beside the field.** A base section that
+  declared the degree route (8 C.F.R. § 204.5(k)(3)(i)(A)) was still asked for every job after the degree - the five
+  years are (k)(3)(i)(B)'s - and one declaring exceptional ability alone was asked for the degree. A base slot now names
+  the routes it is asked on («routes» in the category data): off those routes `petition status base` and the map print
+  «not asked» with the routes declared, and ask the client nothing; with no route declared everything is asked as
+  before. casefile.json takes «occupation» beside «field» - the team's statement, never computed - and `petition status
+  base` sets it beside «field», the questionnaire's «occupation», «field-of-endeavor» and «plans-endeavor» answers (each
+  with its line) and the titles of the jobs banked in the base. krokai compares none of them; whether the occupation is
+  a profession (8 C.F.R. § 204.5(k)(2), 6 USCIS-PM F.5(D)(1)) is the attorney's.
 - **EB-2 NIW: the base's dates beside the day the petition was received.** A degree certificate dated after that day
   read only «whether it counts is the attorney's reading», and a provisional certificate's date was never set beside
   the day. `petition status base` now names a degree conferred after the received day whose provisional certificate is

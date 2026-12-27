@@ -52,7 +52,8 @@ DEFAULTS = {
     "surnames": [],
     "beneficiary": "",                                             # K297b: facts import's undated omission list
     "field": "",                                                   # K439z4: the team's statement of the field
-    "client_language": "",                                         # K411b: request_list - the kit's words for the client
+    "occupation": "",                                              # K440c4: the team's statement of the occupation
+    "client_language": "",                                       # K411b: request_list - the kit's words for the client
     "request_checks": {},                                          # K411b: request_list - the team's own day and number
     "language": "en",
     "min_quote_length": 45,
@@ -201,6 +202,14 @@ TEMPLATE = {
               "field. The client's own words for it are the questionnaire's «field-of-endeavor» answer. Empty: not "
               "printed.",
     "field": "",
+
+    "_occupation": "The occupation the petition's base rests on, in the team's own words («data scientist») - a "
+                   "statement, never computed. `krokai petition status base` sets it beside the other places that "
+                   "name the occupation: «field» above, the questionnaire's «occupation», «field-of-endeavor» and "
+                   "«plans-endeavor» answers, the titles of the jobs banked in the base. The Policy Manual reads the "
+                   "occupation underlying the endeavor, never one person's credentials (6 USCIS-PM F.5(D)(1)); whether "
+                   "it is a profession (8 C.F.R. § 204.5(k)(2)) is the attorney's. Empty: named as not stated.",
+    "occupation": "",
 
     "_client_language": "The language the client reads (ru, uk, es). `krokai requests` then prints, under each document "
                         "line still missing, krokai's words for it in that language - with who made them and whether a "

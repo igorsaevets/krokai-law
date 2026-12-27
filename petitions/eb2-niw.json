@@ -159,6 +159,10 @@
      "checks": [
       "before-filing"
      ],
+     "routes": [
+      "degree",
+      "bachelor-five-years"
+     ],
      "since": 23,
      "pm": "6 USCIS-PM F.5(A)(2)",
      "gatherer": "the client sends each diploma or degree certificate, with any provisional certificate or results notice; the team banks each degree the letter relies on",
@@ -207,6 +211,10 @@
      ],
      "checks": [
       "joins"
+     ],
+     "routes": [
+      "degree",
+      "bachelor-five-years"
      ],
      "pm": "6 USCIS-PM E.9",
      "gatherer": "the client sends any evaluation already made; the attorney decides whether one is needed",
@@ -259,6 +267,9 @@
      "checks": [
       "before-filing",
       "after-degree"
+     ],
+     "routes": [
+      "bachelor-five-years"
      ],
      "pm": "6 USCIS-PM F.5(D)(1)",
      "gatherer": "the client lists the jobs after the degree; the team asks each employer for its letter",

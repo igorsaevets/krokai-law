@@ -1535,6 +1535,15 @@ def data_problems(cat):
                                    % (cid, n["id"], a.get("id")))
         for s, n in norm:
             out += ["%s/%s: %s" % (cid, n["id"], p) for p in _slot_problems(s, n, anc)]
+        # K440c4 (K440c2 L2): «routes» - the base routes a slot is asked on (`off_route`); the category's own route ids
+        # only (its «base» entries that name a «route» - `criteria.routes_of`, not imported here: criteria imports this)
+        rids = [it["route"] for it in (cat or {}).get("base") or () if isinstance(it, dict)
+                and isinstance(it.get("route"), str) and it["route"]]
+        for s, n in norm:
+            if "routes" in s and (cid != BASE or not isinstance(s["routes"], list) or not s["routes"]
+                                  or any(r not in rids for r in s["routes"])):
+                out.append("%s/%s: routes - a list of the category's base routes (%s), on a slot of the base only"
+                           % (cid, n["id"], ", ".join(rids) or "it has none"))
         legs = [(n.get("legacy") or {}).get("side") for _s, n in norm if n.get("legacy")]
         if len(set(legs)) != len(legs):
             out.append("%s: two slots read the same old side" % cid)
@@ -1933,7 +1942,9 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     for fid, ex, sid in rep["stray"]:
         named.append("%s (%s): its «Slot» %s/%s is not in this category's data - krokai reads nothing of it here"
                      % (fid, ex, crit_id, sid))
-    if not anchors:
+    if not anchors and off_route(anc, (seen or {}).get("routes")):
+        rep["off_route"] = off_route(anc, (seen or {}).get("routes"))   # K440c4 (L2): not asked - no line, no question
+    elif not anchors:
         named.append("nothing is banked in its anchor slot «%s» yet (%s)" % (anc["id"], command(crit_id, anc, anc)))
         rep["questions"].insert(0, anc["question"])
     # K439x2b: a question is asked once - measured on the K439w sample, the comparison's «For The Northern Line: ...»
@@ -2660,6 +2671,20 @@ def not_asked(slot, d):
     return None
 
 
+def off_route(slot, routes):
+    """K440c4 (K440c2 L2): the base routes the sections declare, when none of them is a route the slot is asked on (its
+    «routes»), else None. `routes`: the declared routes as the caller read them (`criteria.base_routes`); None or []
+    when no section declares one - the slot is asked then, as before. A fact banked in the slot anyway is read as any
+    other. Measured on K440a's sample (m2) at fb45dc6: with its base section declaring the degree route (8 C.F.R. §
+    204.5(k)(3)(i)(A), a U.S. advanced degree or its foreign equivalent - no years of experience in its words), each degree
+    still read «nothing is banked in «The job after the degree ...» for it» and asked the client for every job; the
+    five years are (k)(3)(i)(B)'s."""
+    mine = [r for r in slot.get("routes") or () if isinstance(r, str) and r]
+    if not mine or not routes:
+        return None
+    return None if set(mine) & set(routes) else list(routes)
+
+
 def _ask(slot, its, anc=None):
     def one(m):
         k = m.group(1)
@@ -2906,6 +2931,8 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
         mine = [c for c in facts if i["id"] in c["for"]]
         info["by_anchor"].append((i, mine))
         na = not_asked(s, i) if not mine else None
+        if not mine and not na and off_route(s, (seen or {}).get("routes")):
+            na = ("route", off_route(s, (seen or {}).get("routes")))       # K440c4 (K440c2 L2): the sections' route
         if na:                          # K439i (K439h D2): the anchor holds the invitation itself, or none is expected
             info.setdefault("not_asked", {})[i["id"]] = na
             continue
@@ -3127,6 +3154,13 @@ def _decides(s):
     return "; ".join(["%s - %s" % (w, who) for w, who in s["decides"]] + [TOOL_LINE])
 
 
+def _route_words(s, declared):
+    """K440c4 (K440c2 L2): why a slot is not asked on the routes the sections declare - their ids, the slot's own."""
+    return "the base route%s declared: %s - «%s» is asked on %s" % (
+        "s" if len(declared) > 1 else "", ", ".join(declared), s["label"],
+        ", ".join(r for r in s.get("routes") or () if isinstance(r, str)))
+
+
 def section_lines(rep, notes=None, tail=()):
     """The console lines of `petition status <criterion>` for a criterion with slots: presence first and last. K380e3:
     `notes` ({exhibit id: words}) ends the line of each fact sliced from that exhibit - the letters register's note,
@@ -3147,7 +3181,9 @@ def section_lines(rep, notes=None, tail=()):
         if s["kind"] == "anchor":
             for d in rep["anchors"]:
                 out.append("       %s %s · %s%s" % (d["id"], d["exhibit"], _shown(d, s["attrs"]), nb(d)))
-            if not rep["anchors"]:
+            if not rep["anchors"] and rep.get("off_route"):         # K440c4 (K440c2 L2): its reason, never empty
+                out.append("       not asked: %s" % _route_words(s, rep["off_route"]))
+            elif not rep["anchors"]:
                 out.append("       empty - bank one: %s" % command(crit, s, anc))
         else:
             info = rep["companions"].get(s["id"]) or {}
@@ -3180,11 +3216,15 @@ def section_lines(rep, notes=None, tail=()):
                         for c in mine:
                             out.append("       %s ← %s %s · %s%s" % (i["id"], c["id"], c["exhibit"],
                                                                     _shown(c, attrs, pool=pool), nb(c)))
+                    elif (info.get("not_asked") or {}).get(i["id"], ("",))[0] == "route":    # K440c4 (K440c2 L2)
+                        out.append("       %s - not asked: %s" % (i["id"], _route_words(s, info["not_asked"][i["id"]][1])))
                     elif (info.get("not_asked") or {}).get(i["id"]):     # K439i: no line, no question - its reason
                         out.append("       %s - not asked: its %s is «%s»" % ((i["id"],) + info["not_asked"][i["id"]]))
                     else:
                         out.append("       %s - empty - bank one: %s" % (i["id"], command(crit, s, anc, i["id"])))
-                if not info.get("by_anchor"):
+                if not info.get("by_anchor") and rep.get("off_route") and off_route(s, rep["off_route"]):
+                    out.append("       not asked: %s" % _route_words(s, rep["off_route"]))    # K440c4 (K440c2 L2)
+                elif not info.get("by_anchor"):
                     out.append("       empty - it binds to a banked %s (--for its F-number)" % anc["id"])
         out.append("     decides: %s" % _decides(s))
     out += ["   %s" % t for t in tail]

@@ -50626,6 +50626,140 @@ def suite_k440c2_niw_base_slots(tmp):
        (s0[1][-600:], f1[1][-600:], f2[1][-600:], sb[1][-1500:], ag[1][-900:]))
 
 
+def suite_k440c4_niw_base_routes_occupation(tmp):
+    """K440c4 (2026-12-27, K440c2 L2 and K440b D4): the base asked on the routes its sections declare, and the
+    occupation set beside its other homes. Measured on K440a's sample at fb45dc6: a base section declaring the degree
+    route (8 C.F.R. § 204.5(k)(3)(i)(A)) still read «nothing is banked in «The job after the degree ...»» and asked the
+    client for every job - the five years are (k)(3)(i)(B)'s - and one declaring exceptional ability alone was asked for
+    the degree; casefile.json stated the field, the section named a job title, and no view set the occupation beside
+    them. Synthetic banks, and a temporary matter through the CLI (the code `petition status base` runs)."""
+    import json as _json
+    import subprocess as _sp
+    import sys as _sys
+    import types as _types
+    from . import config as CF
+    from . import criteria as C
+    from . import petitions as P
+    from . import slots as S
+    niw = P.load("eb2-niw")
+    deg = {"F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
+                     "name": "Bachelor of Science", "conferred": "2017-03-01",
+                     "slice": "Example State University. Bachelor of Science, conferred on March 1, 2017."}}
+
+    def rep(bank, routes, with_key=True):
+        seen = {"layers": {}, "end": "read both"}
+        if with_key:
+            seen["routes"] = routes
+        r = S.report(_types.SimpleNamespace(root=""), niw, "base", bank, seen=seen)
+        return r, "\n".join(S.section_lines(r))
+    job = "«The job after the degree and the employer's letter»"
+    on_deg, on_b5, on_none, no_key = rep(deg, ["degree"]), rep(deg, ["bachelor-five-years"]), rep(deg, []), rep(
+        deg, None, with_key=False)
+    asked = lambda r: (any("nothing is banked in %s for it" % job in n for n in r[0]["named"])       # noqa: E731
+                       and any(q.startswith("For each job after the degree") for q in r[0]["questions"]))
+    ok("k440c4 job by route: on the degree route alone the job after the degree is not asked - its reason in the slot "
+       "block, no 🟡 line, no question; the evaluation is still asked; on bachelor-five-years, with no route declared or "
+       "no routes read, it is asked as before",
+       "F-001 - not asked: the base route declared: degree - %s is asked on bachelor-five-years" % job in on_deg[1]
+       and not any(job in n for n in on_deg[0]["named"])
+       and not any(q.startswith("For each job after the degree") for q in on_deg[0]["questions"])
+       and any("nothing is banked in «The credential evaluation of that degree» for it" in n for n in on_deg[0]["named"])
+       and asked(on_b5) and asked(on_none) and asked(no_key)
+       and on_deg[0]["companions"]["position"]["not_asked"]["F-001"] == ("route", ["degree"]),
+       (on_deg[0]["named"], on_deg[0]["questions"]))
+    ea, alt = rep({}, ["exceptional-ability"]), rep({}, ["degree", "exceptional-ability"])
+    ok("k440c4 degree by route: exceptional ability alone asks no degree, no evaluation, no job - each slot names why; "
+       "argued in the alternative with the degree route, the degree is asked",
+       ea[0].get("off_route") == ["exceptional-ability"] and not ea[0]["named"] and not ea[0]["questions"]
+       and "not asked: the base route declared: exceptional-ability - «The degree and its dates» is asked on degree, "
+           "bachelor-five-years" in ea[1]
+       and "not asked: the base route declared: exceptional-ability - «The credential evaluation of that degree» is "
+           "asked on degree, bachelor-five-years" in ea[1]
+       and "empty - it binds to a banked degree" not in ea[1]
+       and not alt[0].get("off_route") and any("nothing is banked in its anchor slot «degree»" in n
+                                               for n in alt[0]["named"]),
+       (ea[0]["named"], ea[1][-600:], alt[0]["named"]))
+    bad = _json.loads(_json.dumps(niw))
+    bad["criteria"][1]["slots"][0]["routes"] = ["degree"]
+    bad2 = _json.loads(_json.dumps(niw))
+    bad2["base"][0]["slots"][2]["routes"] = ["masters"]
+    ok("k440c4 routes data: degree and evaluation on both degree routes, the job on bachelor-five-years only; «routes» "
+       "off the base, or naming no route of the category, is refused",
+       [s.get("routes") for s in S.slots_of(niw, "base")] == [["degree", "bachelor-five-years"],
+                                                             ["degree", "bachelor-five-years"], ["bachelor-five-years"]]
+       and not [p for p in S.data_problems(niw) if "routes" in p]
+       and any(p.startswith("experience/position: routes") for p in S.data_problems(bad))
+       and any(p.startswith("base/position: routes") for p in S.data_problems(bad2)),
+       ([p for p in S.data_problems(bad) if "routes" in p], [p for p in S.data_problems(bad2) if "routes" in p]))
+    secs = [{"fields": {"argues": ["base"], "route": ["bachelor-five-years", "degree"]}},
+            {"fields": {"argues": ["experience"], "route": ["exceptional-ability"]}}]
+    ok("k440c4 routes read: the base sections' routes in the category's order (another section's route is not the "
+       "base's); `_seen` carries them for the base only",
+       C.base_routes(niw, secs) == ["degree", "bachelor-five-years"] and C.base_routes(niw, None) == []
+       and (C._seen(_types.SimpleNamespace(root=""), niw, "base", {}, secs) or {}).get("routes")
+       == ["degree", "bachelor-five-years"]
+       and "routes" not in (C._seen(_types.SimpleNamespace(root=""), niw, "experience", {}, secs) or {}),
+       C.base_routes(niw, secs))
+    keys = list(CF.TEMPLATE)
+    placed = ("_occupation" in keys and "occupation" in keys and "field" in keys       # its doc, then the key itself
+              and keys.index("_occupation") == keys.index("field") + 1
+              and keys.index("occupation") == keys.index("_occupation") + 1 and CF.DEFAULTS.get("occupation") == "")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    root = os.path.join(tmp, "k440c4-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    ex = os.path.join(root, "exhibits", "client-documents")
+    os.makedirs(ex, exist_ok=True)
+    with open(os.path.join(ex, "A-1.txt"), "w", encoding="utf-8") as fh:
+        fh.write("Example State University. Bachelor of Science, conferred on March 1, 2017.\n")
+    kro(root, "petition", "choose", "base", "--route", "degree", "--evidence", "A-1")
+    kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example State University", "--to", "March 1, 2017.",
+        "--slot", "base/degree", "--set", "institution=Example State University", "--set", "name=Bachelor of Science",
+        "--set", "conferred=2017-03-01", "--apply")
+    before = kro(root, "petition", "status", "base")
+    cpath = os.path.join(root, "casefile.json")
+    try:
+        with open(cpath, encoding="utf-8") as fh:
+            cf = _json.load(fh)
+        cf["occupation"] = "data scientist"
+        with open(cpath, "w", encoding="utf-8", newline="\n") as fh:
+            _json.dump(cf, fh, ensure_ascii=False, indent=2)
+        qdir = os.path.join(root, "client")
+        os.makedirs(qdir, exist_ok=True)
+        with open(os.path.join(qdir, "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("<!-- krokai client questionnaire · intake kit revision 23 · category eb2-niw -->\n"
+                     "[session S1] spoke: client typed: staff channel: phone on: 2026-12-01 language: en\n\n"
+                     "[answer occupation]\ndata scientist\n[end occupation]\nby: S1\n")
+    except (OSError, ValueError) as exc:                            # a pin reads red; the run goes on (E-1643)
+        cf = {"error": repr(exc)}
+    after = kro(root, "petition", "status", "base")
+    ok("k440c4 occupation: casefile.json takes «occupation» right after «field», documented; `petition status base` "
+       "sets it beside «field», the questionnaire's answers (with their line) and the jobs banked - not stated, then "
+       "stated; and the CLI asks no job on the degree route",
+       placed
+       and "casefile.json «occupation» (the team's statement): not stated - the team writes it there" in before[1]
+       and "the questionnaire (client/QUESTIONNAIRE.md): none yet - krokai questionnaire make" in before[1]
+       and "the jobs banked in the base (their «title», as each slice holds it): none with a title yet" in before[1]
+       and "- not asked: the base route declared: degree - %s is asked on bachelor-five-years" % job in before[1]
+       and "casefile.json «occupation» (the team's statement): «data scientist»" in after[1]
+       and "questionnaire «occupation» (the client's words, client/QUESTIONNAIRE.md line 4): «data scientist»"
+           in after[1]
+       and "questionnaire «plans-endeavor» (the client's words, client/QUESTIONNAIRE.md): not answered" in after[1]
+       and before[0] == after[0],                                   # the occupation lines move no exit code
+       (before[0], after[0], [ln for ln in after[1].splitlines() if "occupation" in ln or "questionnaire" in ln][:8],
+        [ln for ln in before[1].splitlines() if "not asked" in ln or "jobs banked" in ln], cf.get("error")))
+
+
 def suite_k440c3_niw_base_dates(tmp):
     """K440c3 (2026-12-27, decision K440b D7): the base's dates beside the petition's received day. Measured on main
     977037d with the sample's day moved earlier: a degree certificate dated after the day with a provisional
@@ -51367,6 +51501,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440c_niw_base_routes(tmp)
         suite_k440c2_niw_base_slots(tmp)
         suite_k440c3_niw_base_dates(tmp)
+        suite_k440c4_niw_base_routes_occupation(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
