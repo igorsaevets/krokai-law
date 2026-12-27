@@ -32863,8 +32863,9 @@ def suite_k393_criteria_map(tmp):
         return (rc == 0 and rs.returncode == 0 and m["schema"] == M.SCHEMA == sch["properties"]["schema"]["const"]
                 and m["reference"] == "krokai agents --map-json" and all(k in m for k in sch["required"])
                 and [r["id"] for r in rows] == want and all(all(k in r for k in row_s["required"]) for r in rows)
-                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 7
+                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 8
                 and data[0]["id"] == "base"                                  # K440c2: the base's slots, first
+                and data[-1]["id"] == "comparable"                           # K440c6: comparable evidence's slots (D6)
                 and all(c["state"] in M.Q_STATES for r in rows for c in r["questions"])
                 and all(c["state"] in M.R_STATES for r in rows for c in r["requests"])
                 and next(r for r in rows if r["id"] == "prong-1")["argued_in"] == ["01-prong-1.md"]
@@ -50149,10 +50150,12 @@ def suite_k439z2_final_merits_block(tmp):
     have = sorted((cid, i) for cid in P.available() for i, g, _l, _a in C.ids(P.load(cid))
                   if g in ("comparable", "final_merits") and P.protocol_of(P.load(cid), i))
     # K440c (K440b D5) changed it on purpose too: EB-2 NIW's step two carries its block (F.5(B)(2)'s review lines)
-    ok("k439z2 no block elsewhere: the structural blocks are EB-1A's and O-1A's step two and comparable evidence and "
-       "EB-2 NIW's step two; every other category's carries none and prints none of its lines",
-       n >= 5 and not quiet and have == [("eb1a", "comparable"), ("eb1a", "final-merits"), ("eb2-niw", "final-merits"),
-                                         ("o1a", "comparable"), ("o1a", "final-merits")], (n, quiet, have))
+    # K440c6 (K440b D6): and NIW's comparable evidence its own (F.5(B)(2)'s comparable sentences)
+    ok("k439z2 no block elsewhere: the structural blocks are EB-1A's, O-1A's and EB-2 NIW's step two and comparable "
+       "evidence; every other category's carries none and prints none of its lines",
+       n >= 5 and not quiet and have == [("eb1a", "comparable"), ("eb1a", "final-merits"), ("eb2-niw", "comparable"),
+                                         ("eb2-niw", "final-merits"), ("o1a", "comparable"), ("o1a", "final-merits")],
+       (n, quiet, have))
 
     c1 = copy.deepcopy(eb)
     c1["final_merits"].append({"label": "A second entry", "address": "6 USCIS-PM F.2(B)(2)", "protocol": {"stop": "x."}})
