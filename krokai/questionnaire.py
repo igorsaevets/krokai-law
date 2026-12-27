@@ -229,6 +229,14 @@ def document_problems(kit):
         elif d.get("criterion") and ("for" in d or "lead" in d):
             out.append("%s: a criterion's document takes no «for» or «lead» - the slots that name it decide where it "
                        "stands" % w)
+        # K440i3 (K440h D7): «same_as» - the criterion's document is the one another document's own line asks (one
+        # employer's letter answers the work section's line and the criterion lines that name it); the request list
+        # names the files one such line links on the others' empty lines, so it names a document with a line of its own
+        if "same_as" in d:
+            tgt = next((x for x in docs if isinstance(x, dict) and x.get("id") == d["same_as"]), None)
+            if not d.get("criterion") or not isinstance(tgt, dict) or tgt.get("criterion") or tgt is d:
+                out.append("%s: «same_as» stands on a criterion's document and names a document of the kit with a "
+                           "line of its own" % w)
         # K411b: «ends» - the questionnaire answer that gives the document's own last day, every entry of its group
         if "ends" in d:
             m = ENDS.match(d["ends"]) if isinstance(d["ends"], str) else None

@@ -202,6 +202,30 @@ def _one_document_partners(cat):
     return out
 
 
+MISSING_DO = {"client": "ask the client for it; once a file comes, `krokai evidence add` it and write its path here",
+              "team": "the team obtains it; once it is on disk, `krokai evidence add` it and write its path here"}
+SAME_DOC_DO = ("%s: a file there that is also this line's document - write its path here too (one document, read for "
+               "each line that asks it; what each line reads in it is the attorney's reading; krokai links no file "
+               "itself); the other records: %s")
+SAME_DOC_REST = {"client": "ask the client for each; once a file comes, `krokai evidence add` it and write its path here",
+                 "team": "the team obtains each, `krokai evidence add` it and writes its path here"}
+
+
+def _same_document_groups(kit, lines):
+    """K440i3 (K440h D7): [[line ids in file order]] - a kit document's own line and every criterion line that names a
+    document declared «same_as» it (one employer's letter answers the work section's line, the NIW base's job and the
+    ten years); only groups of two lines or more."""
+    out = []
+    for d in kit.get("documents") or ():
+        if not isinstance(d, dict) or not d.get("same_as"):
+            continue
+        grp = [ln["id"] for ln in lines if (ln["kind"] == "document" and ln["id"] == d["same_as"])
+               or (ln["kind"] == "criterion" and d["id"] in (ln.get("doc_ids") or ()))]
+        if len(grp) > 1:
+            out.append(grp)
+    return out
+
+
 def _named_ids(anchor, slots):
     """K411b: the kit document ids a criterion line names - `_named_docs`' order, each once."""
     out = list(anchor.get("proof") or ())
@@ -756,6 +780,7 @@ def report(cfg, parsed, kit, cat):
         if u.get("original"):
             ctx["unlinked_of"].setdefault(E._key(u["original"], root), []).append(u)
     partners = _one_document_partners(cat)                              # K440f2 (K440e D10)
+    same = _same_document_groups(kit, lines)                            # K440i3 (K440h D7)
     letter_files, letter_why = _letter_files(cfg)                       # K380f (D11)
     if letter_why:
         look.append("the letters register could not be read (%s) - no line counts its letters; `krokai letters` "
@@ -874,10 +899,7 @@ def report(cfg, parsed, kit, cat):
             if got:
                 do = ONE_DOC_DO % ("; ".join("%s links %s" % (lid, ", ".join(fs)) for lid, fs in got))
         if do is None:
-            do = {"missing": ("ask the client for it; once a file comes, `krokai evidence add` it and write its path "
-                              "here" if ln["from"] == "client" else
-                              "the team obtains it; once it is on disk, `krokai evidence add` it and write its path "
-                              "here"),
+            do = {"missing": MISSING_DO["client" if ln["from"] == "client" else "team"],
                   "unconfirmed": "a person confirms the lines and writes attorney, staff or client on «by:»",
                   "defect": "fix what the line names, then `krokai requests`"}.get(state, "-")
         shows = ln["shows"]
@@ -909,12 +931,34 @@ def report(cfg, parsed, kit, cat):
                                     "not_registered": sum(1 for _e, k in lt if k == "candidate")}
             if state not in RESOLVED:
                 notes.append(_letters_words(items[-1]["letters"]))
+    # 🔴 K440i3 (K440h D7): one employer's letter was asked up to three times - the work section's line (the client's)
+    # and the NIW base's and ten years' criterion lines (the team's). Measured on a copy of a matter: the letter linked
+    # on the client's line left both criterion lines asking the team for it, and linked on the ten years' line it left
+    # the client's line asking the client again. An empty line of a «same_as» group names the files each OTHER line
+    # of the group links, earlier or later in the file (the client's line comes first, the team links its letter on a
+    # later line); a person writes the path that answers it - krokai links no file itself
+    byid = {it["line_id"]: it for it in items}
+    for grp in same:
+        for lid in grp:
+            it = byid.get(lid)
+            if it is None or it["state"] != "missing" or it["returned"] or it["do"] not in MISSING_DO.values():
+                continue
+            got = [(o, byid[o]["files"]) for o in grp if o != lid and o in byid and byid[o]["files"]]
+            if got:
+                it["do"] = SAME_DOC_DO % ("; ".join("%s links %s" % (o, ", ".join(fs)) for o, fs in got),
+                                          SAME_DOC_REST["client" if it["from"] == "client" else "team"])
     for k, where in sorted(linked_at.items()):
         if len(set(where)) > 1:
             pair = sorted(set(where) & set(partners))               # K440f2: the lines that read one document twice
+            tail = "" if len(pair) < 2 else " - one document, read for two questions" if len(pair) == len(set(
+                where)) else " - %s: one document, read for two questions" % " and ".join(pair)
+            for grp in same:                                        # K440i3: the lines of one «same_as» group
+                sg = sorted(set(where) & set(grp))
+                if len(sg) > 1:
+                    tail += " - one document, read for each line that asks it" if len(sg) == len(set(
+                        where)) else " - %s: one document, read for each line that asks it" % ", ".join(sg)
             look.append("%s stands under %d lines: %s%s" % (E.rel(k, root), len(set(where)), ", ".join(sorted(set(
-                where))), "" if len(pair) < 2 else " - one document, read for two questions" if len(pair) == len(set(
-                    where)) else " - %s: one document, read for two questions" % " and ".join(pair)))
+                where))), tail))
     if ladder:
         look += [LADDER % ", ".join(ladder), LADDER_ABSENT]
     lang = None

@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (B), part 3 - one employer's letter is named once on the request list, with one description.**
+  The work section's «Letter from the employer» line and the NIW base's and ten years' criterion lines ask for one
+  letter: the kit's `experience-letter` is declared `same_as` employer-letter (`intake kit` data, checked), and an
+  EMPTY line of that group names the files each other line of it links - earlier or later in the file - instead of
+  asking the client or the team again; the look line names a file the group's lines hold as «one document, read for
+  each line that asks it». krokai links no file itself. The employer letter's form now holds what the criterion's
+  letter asks - the writer's name, address and title, the job title, the dates, the hours a week and whether it was
+  full-time or part-time, the duties (8 C.F.R. § 204.5(g)(1)) - in English and Russian; a list made before keeps its
+  words. Never what USCIS requires, never the exit code.
 - **EB-2 NIW, criterion (B), part 2 - each job's title beside the matter's occupation; one letter read for two
   questions; the client's answers on an owned company or a missing letter; the question points at the work section.**
   `petition status experience` sets each banked job's title and employer beside casefile.json «occupation» / «field»

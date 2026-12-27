@@ -51928,6 +51928,147 @@ def suite_k440i2_niw_experience_part2(tmp):
        (q27[0], q28[0], l27 or q27[1][-600:], mk[0], made[-300:], ag[0]))
 
 
+def suite_k440i3_niw_job_letter_lines(tmp):
+    """K440i3 (2026-12-27, K440h D7): one employer's letter is asked by up to three request lines - the work section's
+    «Letter from the employer» (the client's) and the NIW base's and ten years' criterion lines (the team's, kit
+    document «experience-letter», declared «same_as» employer-letter). An empty line of that group names the files
+    each other line of it links, earlier or later in the file; krokai links no file itself. One description for one
+    letter: the employer letter's form holds 8 C.F.R. § 204.5(g)(1)'s elements (the writer's name, address and title,
+    the duties) and the hours a week, full-time or part-time, in English and Russian. Measured on K440i2's sample m2
+    (main 89c7f01): B-1 linked on employer-letter left both criterion lines «the team obtains it»; linked on the ten
+    years' line it left employer-letter «ask the client for it»."""
+    import json as _json
+    import subprocess as _sp
+    import sys as _sys
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import request_list as R
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc), ""
+        return p.returncode, p.stdout or "", p.stderr or ""
+
+    # P1 - the data: one description in both texts, English and Russian; «same_as» declared and checked
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    emp, exp = kd["employer-letter"], kd["experience-letter"]
+    ru = kit["client_text"]["ru"]["documents"]
+    want = ("signed and dated", "the writer's name, address and title", "the dates of the work", "the hours a week",
+            "a description of the duties")
+    bad1 = _json.loads(_json.dumps(kit))
+    next(d for d in bad1["documents"] if d["id"] == "experience-letter")["same_as"] = "no-such-document"
+    bad2 = _json.loads(_json.dumps(kit))
+    next(d for d in bad2["documents"] if d["id"] == "employer-letter")["same_as"] = "experience-letter"
+    ok("k440i3 data: the employer letter's form and the experience letter's texts hold the same elements - signed and "
+       "dated, the writer's name, address and title, the dates, the hours a week, the duties - with «whether it was "
+       "full-time or part-time» and the job title on the work section's line, «linked here again» on the criterion's; "
+       "the Russian texts beside them; «same_as» names employer-letter, and a «same_as» on a document with a line of "
+       "its own, or naming no document, is refused",
+       all(w in emp["form"] for w in want) and "whether it was full-time or part-time" in emp["form"]
+       and "the job title" in emp["form"] and all(w in exp["form"] for w in want[:2] + want[3:])
+       and "whether it was full-time" in exp["label"] and "the dates of the work" in exp["label"]
+       and "is linked here again - one letter, read for each line that asks it" in exp["form"]
+       and exp.get("same_as") == "employer-letter" and emp.get("same_as") is None
+       and "часов в неделю" in ru["employer-letter"]["form"] and "полной или частичной" in ru["employer-letter"]["form"]
+       and "адресом и должностью автора" in ru["employer-letter"]["form"]
+       and "описанием обязанностей" in ru["employer-letter"]["form"]
+       and "часов в неделю" in ru["experience-letter"]["form"]
+       and "записывают и здесь" in ru["experience-letter"]["form"] and "K440i3" in kit["client_text"]["ru"]["note"]
+       and Q.document_problems(kit) == [] and any("same_as" in x for x in Q.document_problems(bad1))
+       and any("same_as" in x for x in Q.document_problems(bad2)),
+       (emp["form"], exp["form"], Q.document_problems(bad1)[-1:], Q.document_problems(bad2)[-1:]))
+
+    # P2 - the group: NIW's three lines in file order; no other category's list holds a «same_as» group
+    niw = P.load("eb2-niw")
+    groups = R._same_document_groups(kit, R.lines_for(kit, niw))
+    others = {c: R._same_document_groups(kit, R.lines_for(kit, P.load(c))) for c in P.available() if c != "eb2-niw"}
+    ok("k440i3 groups: NIW's request list holds one «same_as» group - the work section's employer letter, the base's "
+       "line and the ten years' line, in file order; no other category's list holds one",
+       groups == [["employer-letter", "crit-base-degree", "crit-experience-position"]] and others
+       and not [c for c, g in others.items() if g], (groups, others))
+
+    # the matter: a fresh NIW list, two letters taken in from the client
+    root = os.path.join(tmp, "k440i3-m")
+    kro(tmp, "init", root)
+    mk = kro(root, "requests", "make", "--category", "eb2-niw")
+    os.makedirs(os.path.join(root, "exhibits", "letters"), exist_ok=True)
+    for ex, text in (("B-1", "Alex Sample was employed by Example Bridge Consultants as a Structural Engineer from "
+                      "August 1, 2012 to March 31, 2018, full-time, 40 hours per week."),
+                     ("B-2", "Alex Sample worked for Example Highway Authority as an Engineering Assistant from July "
+                      "1, 2010 to July 31, 2012, full-time.")):
+        with open(os.path.join(root, "exhibits", "letters", ex + ".txt"), "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+    ev = [kro(root, "evidence", "add", "exhibits/letters/%s.txt" % ex, "--origin", "client", "--received",
+              "2026-12-20", "--apply")[0] for ex in ("B-1", "B-2")]
+    rq = os.path.join(root, "client", "REQUESTS.md")
+    try:
+        with open(rq, encoding="utf-8") as fh:
+            made = fh.read()
+    except OSError:
+        made = ""
+    b1, b2 = "exhibits/letters/B-1.txt", "exhibits/letters/B-2.txt"
+
+    def links(spec):
+        t = made
+        for lid, files in spec.items():
+            t = t.replace("[answer %s]\n\n[end %s]\nby:" % (lid, lid),
+                          "[answer %s]\n%s\n[end %s]\nby: staff" % (lid, "\n".join(files), lid))
+        with open(rq, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(t)
+        rc, out, err = kro(root, "requests", "--json")
+        try:
+            data = _json.loads(out)
+        except ValueError:
+            return rc, {}, [], (out + err)[-400:]
+        return rc, {it["line_id"]: it for it in data.get("lines") or ()}, data.get("look") or [], err[-200:]
+
+    def do(rows, lid):
+        return (rows.get(lid) or {}).get("do")
+
+    # P3 - linked on the client's line: both criterion lines name the file; the other lines as before
+    rc3, r3, l3, e3 = links({"employer-letter": [b1]})
+    fwd = R.SAME_DOC_DO % ("employer-letter links %s" % b1, R.SAME_DOC_REST["team"])
+    ok("k440i3 linked on the client's line: the base's and the ten years' empty lines name the employer letter's file "
+       "(«a file there that is also this line's document ... krokai links no file itself», the team obtains the "
+       "others); the client's line is received; the diploma's and the academic record's lines read as before; the "
+       "made list asks the letter in the new words",
+       mk[0] == 0 and ev == [0, 0] and (r3.get("employer-letter") or {}).get("state") == "received"
+       and do(r3, "crit-base-degree") == fwd and do(r3, "crit-experience-position") == fwd
+       and do(r3, "diploma") == R.MISSING_DO["client"]
+       and do(r3, "crit-academic-record-credential") == R.MISSING_DO["team"]
+       and "wanted as: %s" % emp["form"] in made and exp["form"] in made,
+       (mk[0], ev, rc3, e3, do(r3, "crit-base-degree"), do(r3, "diploma")))
+
+    # P4 - linked on the ten years' line (a LATER line): the client's line names it and asks the client for the others
+    rc4, r4, l4, e4 = links({"crit-experience-position": [b1]})
+    ok("k440i3 linked on a criterion line: the work section's empty line, earlier in the file, names the ten years' "
+       "file and asks the client for each other letter; the base's line names it with the team's words",
+       do(r4, "employer-letter") == R.SAME_DOC_DO % ("crit-experience-position links %s" % b1,
+                                                       R.SAME_DOC_REST["client"])
+       and do(r4, "crit-base-degree") == R.SAME_DOC_DO % ("crit-experience-position links %s" % b1,
+                                                         R.SAME_DOC_REST["team"])
+       and (r4.get("crit-experience-position") or {}).get("state") == "received",
+       (rc4, e4, do(r4, "employer-letter"), do(r4, "crit-base-degree")))
+
+    # P5 - one file on two lines of the group: the look line; the empty line names both lines' files
+    rc5, r5, l5, e5 = links({"employer-letter": [b1], "crit-experience-position": [b1, b2]})
+    look = ("%s stands under 2 lines: crit-experience-position, employer-letter - one document, read for each line that "
+            "asks it" % b1).lower()
+    ok("k440i3 one file on two lines: the look line names the group's lines - one document, read for each line that "
+       "asks it; the base's empty line names each other line's files; nothing reads «read for two questions»",
+       any(x.lower() == look for x in l5) and not [x for x in l5 if "two questions" in x]
+       and do(r5, "crit-base-degree") == R.SAME_DOC_DO % ("employer-letter links %s; crit-experience-position links "
+                                                         "%s, %s" % (b1, b1, b2), R.SAME_DOC_REST["team"]),
+       (rc5, e5, l5, do(r5, "crit-base-degree")))
+
+
 def _json_copy(x):
     import json as _json
     return _json.loads(_json.dumps(x))
@@ -52609,6 +52750,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440f2_niw_academic_record_lines(tmp)
         suite_k440i_niw_experience_lines(tmp)
         suite_k440i2_niw_experience_part2(tmp)
+        suite_k440i3_niw_job_letter_lines(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)
