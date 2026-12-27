@@ -492,8 +492,12 @@ VOCAB_READ = {
     # membership, and a membership held in an employer's or an institution's name
     "membership-records": {v: "not an admission - whether the person is a member at that level is the attorney's "
                               "reading" for v in ("nominated", "invited", "applied", "certified-or-licensed")},
+    # K440r2 (K440q D7): «other» too - MAY282026_03B5203 p.4: «neither of these certificates were issued to the
+    # Beneficiary»
     "membership-holders": {"employer-or-institution": "held in the name of an employer or an institution - whether the "
-                                                      "person is a member at that level is the attorney's reading"},
+                                                      "person is a member at that level is the attorney's reading",
+                           "other": "held in a name neither the person's nor an employer's or an institution's - "
+                                    "whose membership it is, is the attorney's reading"},
     # K439g (K439f D1): what the item prints about how it was made - never «nothing-printed» (silence is no «not paid»)
     "published-media": {"social-post": "a post on a social media account - what it is under the criterion's words is "
                                        "the attorney's reading"},
@@ -973,7 +977,13 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # banked in both (one fact, or two facts of one slice) is named in BOTH statuses, with no comma-list advice.
           # Measured on the same sample: a diploma banked as an academic record (F-001) and as a license (F-002) read
           # with no line in either status
-          "two-criteria")
+          "two-criteria",
+          # K440r2 (K440q D6): a membership's slices - the anchor's and the association companion's - read for the words
+          # of other kinds of bodies (BODY_WORDS): a union, a trade or industry association, a licensing or registration
+          # body, a body open to anyone - one 🟡 lead per fact, never a refusal. Measured on K440p's NIW sample at
+          # 535f8e2: a registration with a regional engineering council (F-006) and a network open to «enthusiasts»
+          # (F-003) stood in the membership slot with no line
+          "body-words")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1710,11 +1720,18 @@ def _slot_problems(s, n, anc):
     if "byline" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("author") or {}).get("type") == "text"):
         out.append("check byline sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
     # K440l2 (K440k D5): a license's holder too - the person or business the document names as holding it
+    # K440r2 (K440q D7): a membership's member too - the name the record prints as the member
     if "listed" in n["checks"] and not (n["kind"] == "anchor" and "text" in ((ids.get("author") or {}).get("type"),
                                                                            (ids.get("credit") or {}).get("type"),
-                                                                           (ids.get("holder") or {}).get("type"))):
+                                                                           (ids.get("holder") or {}).get("type"),
+                                                                           (ids.get("member") or {}).get("type"))):
         out.append("check listed sets an anchor's author or credit (a text attribute) beside casefile.json "
-                   "«beneficiary», or a license's holder")
+                   "«beneficiary», a license's holder or a membership's member")
+    # K440r2 (K440q D6): an anchor's slices, or a companion's keyed by name (the association's own pages)
+    if "body-words" in n["checks"] and not (n["kind"] == "anchor" or (n["kind"] == "companion"
+                                                                      and n.get("per") not in (None, "anchor",
+                                                                                               MATTER))):
+        out.append("check body-words reads the slices of an anchor, or of a companion keyed by name")
     if "same-text" in n["checks"] and n["kind"] != "anchor":
         out.append("check same-text compares the texts of an anchor's exhibits")
     if "captured" in n["checks"] and not (n["kind"] == "anchor" and any(a.get("vocab") in WEB_VALUES for a in at)
@@ -1830,6 +1847,13 @@ def _slot_problems(s, n, anc):
     if "since" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["since"], bool)
                          or not isinstance(s["since"], int) or s["since"] < 1):
         out.append("since: the kit revision (a whole number) that added an anchor's question")
+    # K440r2 (K440q D13; the gap K440r measured): the kit revision at which a companion's documents joined its
+    # category's line - an older request list names the line's block but not them (`request_list.check`'s later_docs).
+    # A key of its own: «since» on a companion stays refused (k439c6 - it speaks of an anchor's question)
+    if "joined" in s and (n["kind"] != "companion" or not s.get("proof") or isinstance(s["joined"], bool)
+                          or not isinstance(s["joined"], int) or s["joined"] < 1):
+        out.append("joined: the kit revision (a whole number) at which a companion's documents joined its category's "
+                   "line")
     # K440f2: the kit revision that reworded an anchor's question - an older questionnaire keeps the words its client
     # read (`make --update` changes no line it holds), so `questionnaire` names the block (🟡), never the exit code
     if "reworded" in s and (n["kind"] != "anchor" or not s.get("question") or isinstance(s["reworded"], bool)
@@ -2053,6 +2077,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     _leads(rep, anc, anchors, seen, maps)
     if "kind-words" in anc["checks"]:                 # K440l2 (K440k D6): the slice's words for another kind
         _kind_lines(rep, cat, crit_id, anc, anchors)
+    if "body-words" in anc["checks"]:                 # K440r2 (K440q D6): the slice's words for another kind of body
+        _body_lines(rep, cat, crit_id, anc, anchors)
     if "two-criteria" in anc["checks"]:               # K440l2 (K440k D7): one document offered for two criteria
         _two_criteria(named, cat, crit_id, anc["id"], "one-document", bank or {})
     if "one-document" in anc["checks"]:               # K440f (K440e D1): one document banked in two criteria's anchors
@@ -2075,6 +2101,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
             others = [c for t in slots if t["kind"] == "companion" and t["id"] != s["id"] and not bind_of(t, anc)
                       for c in held[t["id"]]]
             _by_fact(rep, s, anc, facts, attrs, maps, info, letters, filed, others, seen)
+        if "body-words" in s["checks"]:               # K440r2 (K440q D6): the association's own pages
+            _body_lines(rep, cat, crit_id, s, facts)
     for fid, ex in rep["pre"]:
         named.append("%s (%s): banked for %s before its slots existed (no «Slot» line) - re-bank it with %s"
                      % (fid, ex, crit_id, "--slot %s/%s" % (crit_id, anc["id"])))
@@ -2548,6 +2576,9 @@ def _listed_lines(rep, anchors, lst, anc=None):
     if lst.get("attr") == "holder":                     # K440l2 (K440k D5): a license's holder, in its own words
         _holder_lines(rep, anchors, bene, how)
         return
+    if lst.get("attr") == "member":                     # K440r2 (K440q D7): a membership's member, in its own words
+        _member_lines(rep, anchors, bene, how)
+        return
     if lst.get("attr") == "credit":
         # K439r2 (ledger E-1648): a display's credit stands beside a work - its lines speak of the work shown; an
         # anchor with no «work» (a role) gets lines in its own words. K439r measured the display's words («the name
@@ -2740,6 +2771,56 @@ def _holder_lines(rep, anchors, bene, how):
     if empty:
         named.append("%s: no holder banked - the name each license prints as holding it (the person, or a business) "
                      "is not set beside casefile.json «beneficiary»: re-bank each with `--set \"holder=<as printed>\"`"
+                     % ", ".join("%s (%s)" % (d["id"], d["exhibit"]) for d in empty))
+
+
+def _member_lines(rep, anchors, bene, how):
+    """K440r2 (K440q D7): the «listed» lines of a membership's member - the name the record prints as the member, as
+    banked (`criteria._holder_how` matched it: a company's membership naming the person as its representative reads
+    «with») - in the membership's own words (ledger E-1648). Silent when the member is casefile.json «beneficiary» whole
+    and alone; a 🟡 line, never a verdict, otherwise. The AAO: «neither of these certificates were issued to the
+    Beneficiary» (MAY282026_03B5203 p.4); a corporate membership's certificate prints the organization's name (an
+    association's own manual, read 2026-12-27: «the member is the organization: its name goes on the certificate»).
+    K440p's NIW sample banks a corporate membership (F-008) whose holder is a vocabulary value only. Memberships with no
+    member banked share ONE line, as licenses with no holder do: every membership banked before K440r2 lacks it."""
+    named = rep["named"]
+    if not bene:
+        rep["searched"].append("the members of %d membership(s) were set beside no name: casefile.json «beneficiary» is "
+                               "empty" % len(anchors))
+        return
+    rep["searched"].append("the members of %d membership(s) for casefile.json «beneficiary» (%s; a member that is the "
+                           "person's name whole and alone is silent - beside other words, by an initial only, in another "
+                           "script, not at all or not banked is named)" % (len(anchors), ", ".join("«%s»" % b
+                                                                                                  for b in bene)))
+    empty = []
+    for d in anchors:
+        k, b, mine, theirs = how.get(d["id"]) or ("whole", "", (), ())
+        me = d["values"].get("member") or ""
+        if k == "with":
+            named.append("%s (%s): its member «%s» names casefile.json «beneficiary» «%s» beside other words - a "
+                         "company's or an institution's membership naming the person as its representative, or the "
+                         "person with a title: whose membership it is, is the attorney's reading - read the member in "
+                         "its slice" % (d["id"], d["exhibit"], me, b))
+        elif k == "initial":
+            named.append("%s (%s): its member «%s» matches casefile.json «beneficiary» «%s» only by an initial - whether "
+                         "the name printed is the person's is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], me, b, LISTED_LINK))
+        elif k == "script":
+            named.append("%s (%s): its member «%s» stands in another script (%s) than casefile.json «beneficiary» (%s: "
+                         "%s) - krokai compares no name across scripts; whether the name printed is the person's is "
+                         "the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], me, " / ".join(s.lower() for s in mine),
+                             " / ".join(s.lower() for s in theirs), ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "none":
+            named.append("%s (%s): its member «%s» does not name casefile.json «beneficiary» (%s) whole or by its "
+                         "initials - a membership held by a company, an institution or another person: whose membership "
+                         "it is, is the attorney's reading - read the member in its slice; %s" % (
+                             d["id"], d["exhibit"], me, ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "empty":
+            empty.append(d)
+    if empty:
+        named.append("%s: no member banked - the name each record prints as the member (the person, or a company) is "
+                     "not set beside casefile.json «beneficiary»: re-bank each with `--set \"member=<as printed>\"`"
                      % ", ".join("%s (%s)" % (d["id"], d["exhibit"]) for d in empty))
 
 
@@ -3030,6 +3111,70 @@ def _kind_lines(rep, cat, crit_id, anc, anchors):
     rep["searched"].append("the slices of %d %s(s) for the words of other kinds of documents (%s; a closed word table - "
                            "another language or another word is not matched)" % (
                                len(anchors), anc["id"], ", ".join(k for k, _rx in KIND_WORDS)))
+
+
+BODY_WORDS = (
+    # APR092025_04B5203 (trade unions); 6 USCIS-PM F.2 names union membership among what does not suffice. A bare
+    # «union» is left out: the American Geophysical Union, the International Astronomical Union, IUPAC and a
+    # «non-union» line would read as unions. A union whose name says «Society of Professional ...» prints its local and
+    # its federation (speea.org/about-speea, read 2026-12-27: «IFPTE Local 2001», «AFL-CIO»); «local 3,000 members» is
+    # no local
+    ("a union", re.compile(
+        _W + r"(?:labou?r|trade|trades|craft|industrial|independent|professional) unions?|union (?:local|dues|card|"
+        r"steward|shop|hall|contract)s?|local unions?|afl-cio|labou?r (?:organi[sz]ation|federation|congress)s?|"
+        r"collective(?:ly)? (?:bargain(?:ing)?|agreements?|labou?r agreements?)|bargaining (?:unit|agent|"
+        r"representative|right)s?|local \d{1,5}(?!\d)(?![.,]\d)" + _E)),
+    # MAY282026_02B5203 (trade associations): a body whose members are companies
+    ("a trade or industry association", re.compile(
+        _W + r"(?:trade|industry) (?:associations?|organi[sz]ations?|groups?|bod(?:y|ies))|chambers? of commerce|"
+        r"business (?:associations?|councils?)|employers'? (?:associations?|organi[sz]ations?|federations?)|"
+        r"member (?:companies|firms|businesses)|associations? of (?:[^\W\d_]+ ){0,2}(?:companies|firms|"
+        r"manufacturers|businesses|employers)" + _E)),
+    # JUL252024_10B5203 (licensing agencies). «licensed», «licensure» and «registered» alone are left out: a
+    # professional association's rules ask for a license («be a licensed Professional Engineer», ASCE's rules)
+    ("a licensing or registration body", re.compile(
+        _W + r"licens(?:ing|ure) (?:boards?|bod(?:y|ies)|authorit(?:y|ies)|agenc(?:y|ies)|councils?)|boards? of "
+        r"(?:licensure|registration|examiners)|registration (?:boards?|bod(?:y|ies)|authorit(?:y|ies)|councils?|"
+        r"laws?|acts?)|regulatory (?:boards?|bod(?:y|ies)|authorit(?:y|ies)|agenc(?:y|ies)|councils?)|regulat(?:es|ing) "
+        r"the (?:practice|profession)|statutory (?:regulators?|bod(?:y|ies))|professional registration" + _E)),
+    # K440q D6 (a network open for dues): open to anyone who pays - «open to all» alone is left out («open to all
+    # members»), and so are dues and fees (every association charges them)
+    ("a body open to anyone", re.compile(
+        _W + r"open to (?:anyone|anybody|everyone|all who|all interested|the (?:general )?public|any (?:person|"
+        r"individual))|anyone (?:can|may|who wishes to) (?:join|become a member)|no (?:formal )?(?:qualifications?|"
+        r"requirements?|prerequisites?) (?:are |is )?(?:required|needed|necessary)|enthusiasts?|hobbyists?" + _E)),
+)
+
+
+def _body_lines(rep, cat, crit_id, slot, facts):
+    """K440r2 (K440q D6): a membership's fact whose slice holds the words of another kind of body (BODY_WORDS) - one 🟡
+    lead per fact naming each kind with the words found, beside the criterion's own name and address; read on the
+    anchor's slices (the record that names the person) and on the association companion's (its own pages). Measured on
+    K440p's NIW sample at 535f8e2: a registration «under the council's professional registration law» (F-006) and a
+    network «open to students, professionals and enthusiasts» (F-003) read as memberships with no line. What the body
+    is stays the attorney's reading; never a refusal, never the exit code."""
+    if not facts:
+        return
+    c = _crit(cat, crit_id) or {}
+    what = "%s (%s)" % (c.get("label") or crit_id, c.get("address") or crit_id)
+    for d in facts:
+        text, hits = _fold(d.get("slice") or ""), []
+        for kind, rx in BODY_WORDS:
+            words = []
+            for x in rx.finditer(text):
+                if x.group(0) not in words:
+                    words.append(x.group(0))
+            if words:
+                hits.append("%s (%s)" % (kind, ", ".join("«%s»" % w for w in words[:3])))
+        if hits:
+            body = (d.get("values") or {}).get("association") or ""
+            rep["named"].append("%s (%s): its slice holds the words of another kind of body - %s - beside %s: what "
+                                "kind of body %s is, is the attorney's reading - read its slice" % (
+                                    d["id"], d["exhibit"], "; ".join(hits), what,
+                                    "«%s»" % body.strip() if body.strip() else "the association"))
+    rep["searched"].append("the slices of %d %s fact(s) for the words of other kinds of bodies (%s; a closed word table "
+                           "- another language or another word is not matched)" % (
+                               len(facts), slot["id"], ", ".join(k for k, _rx in BODY_WORDS)))
 
 
 def _same_work_lines(rep, anc, anchors):

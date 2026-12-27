@@ -43841,7 +43841,8 @@ def suite_k439e_membership(tmp):
     ok("k439e data: EB-1A and O-1A hold membership, rules (parts), review (independent) and association with one shape, "
        "each its own chapter; the new documents are criterion documents «since» 11 with a Russian text; no problems",
        [s["id"] for s in se] == ["membership", "rules", "review", "association"] and shape(se) == shape(so)
-       and se[0]["checks"] == ["before-filing", "rests-on-letter"]
+       # K440r2 (K440q D6, D7): the membership's member and its body's words read after these two
+       and se[0]["checks"][:2] == ["before-filing", "rests-on-letter"]
        # K439e2 (K439d D5 c-e): the rules and the review carry their reading lines' checks after the K439e ones
        and se[1]["checks"][:1] == ["parts"] and se[2]["checks"][:1] == ["independent"]
        and se[1]["per"] == se[2]["per"] == "anchor"
@@ -52277,8 +52278,9 @@ def suite_k440l2_niw_license_part2(tmp):
        and crit.get("field_line") == "license/name" and crit.get("field_names") == "the profession or occupation"
        and S.data_problems(niw) == []
        and any("check kind-words reads an anchor's facts - an anchor slot" in x for x in probs)
+       # K440r2 (K440q D7): the refusal names a membership's member too
        and any("check listed sets an anchor's author or credit (a text attribute) beside casefile.json «beneficiary», "
-               "or a license's holder" in x for x in probs),
+               "a license's holder or a membership's member" in x for x in probs),
        (at, lic.get("checks"), crit.get("field_line"), probs[:4]))
     end = "each asks its own evidence; what the document is under each is the attorney's reading"
     pe = "Alex Sample is licensed to practice as a Professional Engineer (Civil) in Example State. Issued on May 14, 2019."
@@ -53127,11 +53129,12 @@ def suite_k440r_niw_membership_part1(tmp):
        "association asked to join (reworded at kit revision 32); the request line names the record, the rules for each "
        "membership and the association's own page; the field line reads each association's field",
        list(sl) == ["membership", "rules", "association"]
-       and anc.get("checks") == ["before-filing", "rests-on-letter"]
+       # K440r2 (K440q D6, D7): the member's printed name (listed) and the body's words read after these two
+       and (anc.get("checks") or [])[:2] == ["before-filing", "rests-on-letter"]
        and needed == ["association", "level", "since", "holder", "record"]
        and rul.get("per") == "anchor" and rul.get("checks") == ["parts", "in-force", "same-level", "rests-on-letter"]
        and [a["id"] for a in rul.get("attrs") or () if a.get("need")] == ["level", "edition", "prerequisites"]
-       and ass.get("per") == "association" and not ass.get("checks")
+       and ass.get("per") == "association" and (ass.get("checks") or []) in ([], ["body-words"])
        and all(shape(niw, k) == shape(eb, k) == shape(o1, k) for k in ("membership", "rules", "association"))
        and {s.get("pm") for s in sl.values()} == {"6 USCIS-PM F.5(B)(2)"}
        and rul.get("proof") == ["association-rules"] and ass.get("proof") == ["association-profile"]
@@ -53255,6 +53258,175 @@ def suite_k440r_niw_membership_part1(tmp):
        and rca == 0 and "--slot membership/rules" in ag and "--slot membership/association" in ag
        and all("- %s: " % n in ag for n in names),
        ([r[0] for r in rs], [r[1][-300:] for r in rs if r[0]], rc, out[-2500:], rca))
+
+
+def suite_k440r2_niw_membership_part2(tmp):
+    """K440r2 (2026-12-27, K440q D6, D7, D13): membership in associations, part 2 (engine) - a membership's slices read
+    for the words of other kinds of bodies (a union, a trade or industry association, a licensing or registration body,
+    a body open to anyone: BODY_WORDS) on the anchor and on the association companion, in EB-1A's, NIW's and O-1A's
+    twins; the member's printed name (`member`, check listed) set beside casefile.json «beneficiary»; «other» holders
+    named; and a request list made before a companion joined its category's line names that companion's documents
+    («joined»). Measured on main 535f8e2 (K440p's NIW sample): a revision-31 request list read byte-identical though the
+    membership line had gained the association's rules and its own pages, and a registration with a council and a
+    network «open to ... enthusiasts» stood as memberships with no line. Category data, the word table and a temporary
+    matter."""
+    import json as _json
+    import subprocess as _sp
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import request_list as R
+    from . import slots as S
+    kit = Q.load_kit()
+    cats = {c: P.load(c) for c in ("eb1a", "eb2-niw", "o1a")}
+    sl = {c: {s["id"]: s for s in S.slots_of(cat, "membership")} for c, cat in cats.items()}
+
+    def line(c):
+        return next((ln for ln in R.lines_for(kit, cats[c]) if ln["id"] == "crit-membership-membership"), {})
+    mem = {c: [(a["id"], a["type"], bool(a.get("need"))) for a in sl[c]["membership"]["attrs"] if a["id"] == "member"]
+           for c in cats}
+    ok("k440r2 data: the membership anchor of EB-1A, NIW and O-1A holds «member» (text, not needed) and the checks "
+       "listed and body-words; each association companion body-words; NIW's rules and association joined its line at "
+       "kit revision 32 (no later than the kit's), EB-1A's and O-1A's companions carry no «joined»; the NIW line's "
+       "joined documents are the rules and the association's page, EB-1A's none; no data problems",
+       all(mem[c] == [("member", "text", False)] for c in cats)
+       and all(sl[c]["membership"]["checks"] == ["before-filing", "rests-on-letter", "listed", "body-words"]
+               for c in cats)
+       and all(sl[c]["association"]["checks"] == ["body-words"] for c in cats)
+       and sl["eb2-niw"]["rules"].get("joined") == sl["eb2-niw"]["association"].get("joined") == 32 <= kit["revision"]
+       and not [s for c in ("eb1a", "o1a") for s in sl[c].values() if "joined" in s]
+       and line("eb2-niw").get("doc_joined") == {"association-rules": 32, "association-profile": 32}
+       and line("eb1a").get("doc_joined") == {} and line("o1a").get("doc_joined") == {}
+       and not any(S.data_problems(cat) for cat in cats.values()),
+       (mem, [sl[c]["membership"]["checks"] for c in cats], line("eb2-niw").get("doc_joined")))
+    niw = cats["eb2-niw"]
+
+    def bad(edit):
+        c = _json_copy(niw)
+        edit(next(x for x in c["criteria"] if x["id"] == "membership")["slots"])
+        return [p for p in S.data_problems(c) if p.startswith("membership/")]
+    b1 = bad(lambda s: s[0].update(joined=32))
+    b2 = bad(lambda s: s[1].update(joined="32"))
+    b3 = bad(lambda s: s[1].update(since=32))
+    b4 = bad(lambda s: s[1]["checks"].append("body-words"))
+    ok("k440r2 refused: «joined» on an anchor or as a string, «since» on a companion (k439c6's rule stands), body-words "
+       "on a companion bound by fact - each named",
+       any("membership/membership: joined: the kit revision" in p for p in b1)
+       and any("membership/rules: joined: the kit revision" in p for p in b2)
+       and any("membership/rules: since: the kit revision" in p for p in b3)
+       and any("membership/rules: check body-words reads the slices of an anchor, or of a companion keyed by name" in p
+               for p in b4), (b1, b2, b3, b4))
+
+    def kinds(text):
+        f = S._fold(text)
+        return [k for k, rx in S.BODY_WORDS if rx.search(f)]
+    texts = [
+        ("SPEEA IFPTE Local 2001 is a local affiliate of the International Federation of Professional and Technical "
+         "Engineers (IFPTE), AFL-CIO.", ["a union"]),
+        ("an independent union in four separate bargaining units", ["a union"]),
+        ("Member of the American Geophysical Union since 2019", []),
+        ("International Astronomical Union - Individual Member", []),
+        ("keeping non-union aerospace professionals informed", []),
+        ("the Society has local 3,000 members", []),
+        ("a trade association whose member companies make steel", ["a trade or industry association"]),
+        ("the licensing board that regulates the practice of engineering", ["a licensing or registration body"]),
+        ("registered under the council's professional registration law", ["a licensing or registration body"]),
+        ("A candidate for Fellow shall be a licensed Professional Engineer. Open to all members who qualify.", []),
+        ("open to students, professionals and enthusiasts; annual dues $49", ["a body open to anyone"]),
+        ("membership is open to anyone; no qualifications are required", ["a body open to anyone"])]
+    got = [(t[:30], kinds(t), want) for t, want in texts]
+    ok("k440r2 words: a union by its local, its federation or bargaining - never by «union» alone (AGU, IAU, «non-union», "
+       "«local 3,000»); a trade association by its member companies; a licensing or registration body; a body open to "
+       "anyone - never by a license a member holds or by dues",
+       all(k == w for _t, k, w in got), [g for g in got if g[1] != g[2]])
+    # the CLI on a temporary NIW matter
+    root = os.path.join(tmp, "k440r2", "m")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def kro(*args):
+        try:
+            p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=here, env=env,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    touch("casefile.json", _json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case", "filed": {"date": "2025-03-03", "kind": "received"}}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+        "beneficiary": "Alex Sample", "occupation": "structural engineer", "field": "bridge engineering"}))
+    touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, professional associations (fixture).\n")
+    touch("exhibits/D-1 Certificate.md", "This certifies that Alex Sample was admitted as a Member of the Example "
+          "Society of Bridge Engineers on March 12, 2019.\n")
+    touch("exhibits/D-2 Corporate.md", "Corporate member: Example Bridge Engineering Inc. Designated representative: "
+          "Alex Sample.\n")
+    touch("exhibits/D-3 Card.md", "Example Engineers Union, IFPTE Local 1234, AFL-CIO. Member card: Alex Sample. "
+          "Covered by the collective bargaining agreement.\n")
+    touch("exhibits/D-4 Lab.md", "Laboratory membership: Example Engineering Lab, admitted 2020.\n")
+    touch("exhibits/D-5 About.md", "About us. Example Engineers Union is IFPTE Local 1234, AFL-CIO.\n")
+    kro("petition", "init", "eb2-niw")
+    base = ["--slot", "membership/membership", "--set", "level=Member", "--set", "record=admitted"]
+    rs = [kro("facts", "add", "--exhibit", "D-1", "--from", "This certifies", "--to", "March 12, 2019.", "--id", "F-001",
+              *base, "--set", "association=Example Society of Bridge Engineers", "--set", "since=2019-03-12",
+              "--set", "holder=person", "--set", "member=Alex Sample", "--apply"),
+          kro("facts", "add", "--exhibit", "D-2", "--from", "Corporate member:", "--to", "Alex Sample.", "--id", "F-002",
+              *base, "--set", "association=Example Society of Bridge Engineers", "--set", "since=2024-01-01",
+              "--set", "holder=employer-or-institution", "--set", "member=Example Bridge Engineering Inc.", "--apply"),
+          kro("facts", "add", "--exhibit", "D-3", "--from", "Example Engineers Union,", "--to", "bargaining agreement.",
+              "--id", "F-003", *base, "--set", "association=Example Engineers Union", "--set", "since=2021-03-01",
+              "--set", "holder=person", "--apply"),
+          kro("facts", "add", "--exhibit", "D-4", "--from", "Laboratory membership:", "--to", "admitted 2020.", "--id",
+              "F-004", *base, "--set", "association=Example Engineering Lab", "--set", "since=2020-01-01",
+              "--set", "holder=other", "--set", "member=Example Engineering Lab", "--apply"),
+          kro("facts", "add", "--exhibit", "D-5", "--from", "Example Engineers Union is", "--to", "AFL-CIO.", "--id",
+              "F-005", "--slot", "membership/association", "--set", "association=Example Engineers Union",
+              "--set", "field=engineers", "--apply")]
+    rc, out = kro("petition", "status", "membership")
+    ok("k440r2 cli: `petition status membership` names the member printed as a company (F-002) and as another name "
+       "(F-004), the membership with no member banked (F-003) in one line, the «other» holder, a union's words on the "
+       "anchor's card and on the association's own page - lines to read, exit 0; the person's own name is silent",
+       all(r[0] == 0 for r in rs) and rc == 0
+       and ("F-002 (D-2): its member «Example Bridge Engineering Inc.» does not name casefile.json «beneficiary» "
+            "(«Alex Sample») whole or by its initials - a membership held by a company, an institution or another "
+            "person: whose membership it is, is the attorney's reading") in out
+       and "F-004 (D-4): its member «Example Engineering Lab» does not name" in out
+       and "F-001 (D-1): its member" not in out
+       and ("F-003 (D-3): no member banked - the name each record prints as the member (the person, or a company) is "
+            "not set beside casefile.json «beneficiary»: re-bank each with `--set \"member=<as printed>\"`") in out
+       and ("F-004 (D-4): holder «other» - held in a name neither the person's nor an employer's or an institution's - "
+            "whose membership it is, is the attorney's reading") in out
+       and ("F-003 (D-3): its slice holds the words of another kind of body - a union («local 1234», «afl-cio», "
+            "«collective bargaining») - beside ") in out
+       and "what kind of body «Example Engineers Union» is, is the attorney's reading - read its slice" in out
+       and "F-005 (D-5): its slice holds the words of another kind of body - a union («local 1234», «afl-cio»)" in out
+       and "F-001 (D-1): its slice holds the words" not in out,
+       ([r[0] for r in rs], [r[1][-300:] for r in rs if r[0]], rc, out[-2500:]))
+    # the request list: made now (revision of the kit) it names every document; read as revision 31 - made before
+    # NIW's membership gained its companions - it names the two documents the line gained, never the exit code
+    rm, _o = kro("requests", "make", "--category", "eb2-niw")
+    req = os.path.join(root, "client", "REQUESTS.md")
+    r1, now = kro("requests")
+    txt = open(req, encoding="utf-8").read() if os.path.isfile(req) else ""
+    head = "intake kit revision %d · category eb2-niw" % kit["revision"]
+    with open(req, "w", encoding="utf-8", newline="\n") as f:
+        f.write(txt.replace(head, "intake kit revision 31 · category eb2-niw", 1))
+    r2, old = kro("requests")
+    later = "documents krokai's kit added to a line after this file was made (intake kit revision 31)"
+    ok("k440r2 requests: a request list made at the kit's revision names no document as added later; the same list read "
+       "as revision 31 names, under the membership's line, the association's rules and its own page - the exit code "
+       "the same",
+       rm == 0 and head in txt and later.replace("31", str(kit["revision"])) not in now and "added to a line" not in now
+       and later in old and r1 == r2
+       and ("   crit-membership-membership: The association's rules for that level of membership, in the edition in "
+            "force when the person was admitted; The association's own page or document about itself") in old,
+       (rm, r1, r2, [x for x in old.splitlines() if "crit-membership" in x or "added to a line" in x][:3]))
 
 
 def _json_copy(x):
@@ -53946,6 +54118,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440o2b_niw_salary_part2(tmp)
         suite_k440o3_niw_salary_part3(tmp)
         suite_k440r_niw_membership_part1(tmp)
+        suite_k440r2_niw_membership_part2(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

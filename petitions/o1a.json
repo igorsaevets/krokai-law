@@ -536,6 +536,10 @@
        "need": true
       },
       {
+       "id": "member",
+       "type": "text"
+      },
+      {
        "id": "record",
        "type": "vocab",
        "vocab": "membership-records",
@@ -548,7 +552,9 @@
      ],
      "checks": [
       "before-filing",
-      "rests-on-letter"
+      "rests-on-letter",
+      "listed",
+      "body-words"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the client lists them; the agent finds the document that names the person as a member",
@@ -708,6 +714,9 @@
        "id": "language",
        "type": "lang"
       }
+     ],
+     "checks": [
+      "body-words"
      ],
      "pm": "2 USCIS-PM M.4(C)(2)",
      "gatherer": "the team or the agent, from the association's own pages about itself",

@@ -177,7 +177,8 @@ def lines_for(kit, cat):
                                                                    % (label, qid),
                         "kind": "criterion", "form": None, "when": None, "lead": False, "from": "team",
                         "rule": None, "shows": [qid], "gatherer": s.get("gatherer"), "docs": named,
-                        "doc_ids": _named_ids(s, sl)})          # K411b: their words in the client's language
+                        "doc_ids": _named_ids(s, sl),           # K411b: their words in the client's language
+                        "doc_joined": _named_joined(s, sl)})    # K440r2: documents a companion brought later
             if s.get("since"):                         # K439c6: a line added after older lists were made - 🟡
                 out[-1]["since"] = s["since"]
     return out
@@ -233,6 +234,25 @@ def _named_ids(anchor, slots):
         if o["kind"] == "companion":
             out += list(o.get("proof") or ())
     return list(dict.fromkeys(out))
+
+
+def _named_joined(anchor, slots):
+    """K440r2 (K440q D13): {kit document id: the kit revision a companion's «joined» names} for the documents a
+    criterion line names only through companions that joined the category's line later - the anchor's own documents
+    and those of a companion with no «joined» are no newcomers. Measured by K440r on K440p's NIW sample: a revision-31
+    request list read byte-identical after NIW's membership gained the association's rules and its own pages; both kit
+    documents are older than 31 (EB-1A asked them first), so their own «since» said nothing."""
+    old = set(anchor.get("proof") or ())
+    for o in slots:
+        if o["kind"] == "companion" and not isinstance(o.get("joined"), int):
+            old.update(o.get("proof") or ())
+    out = {}
+    for o in slots:
+        if o["kind"] == "companion" and isinstance(o.get("joined"), int) and not isinstance(o["joined"], bool):
+            for d in o.get("proof") or ():
+                if d not in old:
+                    out[d] = min(out.get(d, o["joined"]), o["joined"])
+    return out
 
 
 def _named_docs(kit, anchor, slots):
@@ -752,8 +772,10 @@ def report(cfg, parsed, kit, cat):
     for ln in lines:
         if ln["kind"] != "criterion" or ln["id"] not in ans or not isinstance(rev, int):
             continue
+        # K440r2: or a kit document older than the file that a companion brought to this line later («joined»)
         new = [kd[d]["label"] for d in ln.get("doc_ids") or ()
-               if d in kd and isinstance(kd[d].get("since"), int) and rev < kd[d]["since"]]
+               if d in kd and ((isinstance(kd[d].get("since"), int) and rev < kd[d]["since"])
+                               or rev < ((ln.get("doc_joined") or {}).get(d) or 0))]
         if new:
             later_docs.append((ln["id"], new))
     events, bad = E.read(root)

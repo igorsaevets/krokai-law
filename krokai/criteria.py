@@ -1191,8 +1191,11 @@ def _slot_seen(cfg, cat, crit_id, bank):
         # K439o2 (K439n2 D8): the slot's own attribute - an article's author, a display's printed credit; K440l2 (K440k
         # D5): a license's holder - the person or business the document names as holding it
         ids = {a.get("id"): a for a in anc.get("attrs") or ()}
-        attr = next((k for k in ("author", "credit", "holder") if (ids.get(k) or {}).get("type") == "text"), "credit")
-        how = {"credit": _credit_how, "holder": _holder_how}.get(attr, _listed_how)
+        # K440r2 (K440q D7): a membership's member - the license holder's reading (a company naming the person beside
+        # its own name reads «with»)
+        attr = next((k for k in ("author", "credit", "holder", "member") if (ids.get(k) or {}).get("type") == "text"),
+                    "credit")
+        how = {"credit": _credit_how, "holder": _holder_how, "member": _holder_how}.get(attr, _listed_how)
         seen["listed"] = {"bene": bene, "attr": attr, "how": {f: how(bene, (e.get(attr) or "").strip()) for f, e in mine}}
     if "same-text" in chk:
         items = []

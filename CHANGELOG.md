@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **Membership in associations, part 2 - what the body is, whose membership it is, and older request lists (EB-2
+  NIW, EB-1A, O-1A).** `petition status membership` reads each membership's slice, and each association's own pages
+  banked beside it, for the words of another kind of body - a union (its local, its federation, collective
+  bargaining), a trade or industry association (member companies), a licensing or registration body, a body open to
+  anyone - one line per fact, the attorney's reading; «union» alone is never read as a union (the American Geophysical
+  Union). A membership's `member` (the name the record prints as the member, `--set "member=<as printed>"`) is set
+  beside casefile.json «beneficiary»: a company's or another name is named, the person's own name is silent, memberships
+  with no member banked share one line; a holder «other» is named. A request list made before NIW's membership asked for
+  each association's admission rules and its own pages now names those two documents under the membership's line (a
+  companion's «joined» kit revision) - never the exit code.
 - **EB-2 NIW membership in professional associations, part 1 (8 C.F.R. § 204.5(k)(3)(ii)(E)).** The membership anchor
   takes EB-1A's checks and needed values: `petition status membership` names a membership dated after the petition was
   received and one sliced from a support statement in the letters register. Two companions in EB-1A's and O-1A's

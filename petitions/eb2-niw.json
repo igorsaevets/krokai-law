@@ -1198,6 +1198,10 @@
        "need": true
       },
       {
+       "id": "member",
+       "type": "text"
+      },
+      {
        "id": "record",
        "type": "vocab",
        "vocab": "membership-records",
@@ -1210,7 +1214,9 @@
      ],
      "checks": [
       "before-filing",
-      "rests-on-letter"
+      "rests-on-letter",
+      "listed",
+      "body-words"
      ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the document that names the person as a member",
@@ -1275,6 +1281,7 @@
       "same-level",
       "rests-on-letter"
      ],
+     "joined": 32,
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the team or the agent, from the association's own pages and documents - an archived copy for an earlier edition",
      "fact": "the association's rules for admitting a member at that level, in the edition in force when the person was admitted - its bylaws, constitution or admission rules: what they ask of a member at that level (a degree, its level and field, years of work, a license, dues) and every route to that level they print, a route without a degree too",
@@ -1313,6 +1320,10 @@
        "type": "lang"
       }
      ],
+     "checks": [
+      "body-words"
+     ],
+     "joined": 32,
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the team or the agent, from the association's own pages about itself",
      "fact": "what the association states about itself - whom it admits as members, the profession or field it serves, where it admits members from and how many it has, as printed",
