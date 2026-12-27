@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (D), part 1 - the pay's work beside the area claimed, an offer of later pay, the criterion's
+  spelling.** `petition status salary` sets each own pay record's occupation as banked (`--occupation`), its payer and
+  its SOC or occupation code beside casefile.json «occupation» and «field» and the questionnaire's answers - values
+  only, krokai compares none of them. An own pay record banked `--prospective`, or of kind `offer`, reads one line:
+  (D) speaks of pay the person has commanded; whether your copy of the category's guide (6 USCIS-PM F.5) speaks of an
+  offer, as EB-1A's guide and O-1's rule do, is the attorney's reading - EB-1A's high salary stays silent, and no
+  comparison names an offer. `agents --petition eb2-niw --criterion salary` asks whether each quotation keeps the
+  spelling the regulation prints («renumeration»: a corrected word reads ALTERED, a [sic] VERIFIED), how a salary
+  site's printout was compiled, and whether the pay was for work in the area of exceptional ability claimed.
 - **EB-2 NIW, criterion (C), part 3 - who the issuer is, the criterion's own protocol, the question asked of every
   license.** A license's issuer gets a companion slot of its own, one per named body (`--slot license/issuer --set
   "issuer=<as its license names it>"`): what it states about itself (needed), the law, rule, charter or accreditation

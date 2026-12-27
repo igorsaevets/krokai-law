@@ -2013,6 +2013,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     # attribute) - {} for a criterion with no slot that carries the check provisional-date
     prov = rep["provisional"] = _provisional(crit_id, slots, anc, anchors, held, (seen or {}).get("routes"))
     recs = record_slots(slots)                          # K440l (K440k D2): the issuer's record of each license
+    crit = _crit(cat, crit_id) or {}
+    offer = (crit.get("guide") or "its guide") if crit.get("offer_line") is True else None    # K440o (K440n D3)
     for d in anchors:
         if d.get("was"):        # K439r (K439q2 D2): an old «period» read as since / until (`_fact`), never dropped
             named.append("%s (%s): banked with the period «%s» before this slot held since and until - read here as "
@@ -2029,6 +2031,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         _expiry_line(d, anc, filed, named, crit_id, records=[(r, c) for r in recs for c in held[r["id"]]
                                                              if d["id"] in c["for"]], rec_slots=recs)   # K440l (D1)
         _on_letter(d, anc, letters, named)
+        if offer:                                     # K440o (K440n D3): an offer of pay, where the category says so
+            _offer_line(d, (bank or {}).get(d["id"]) or {}, offer, named)
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
         _job_anchor_lines(named, anc, anchors, seen or {})
         _two_questions(named, cat, crit_id, anc["id"], "after-degree", bank or {})   # K440i2 (K440h D4)
@@ -2331,6 +2335,24 @@ def _provisional_lines(d, p, anc, named):
 def _pays(anc):
     """K439u2-b: the pay record's shape - an anchor with a «payer» attribute; its lines speak of pay (ledger E-1648)."""
     return any(a.get("id") == "payer" for a in (anc or {}).get("attrs") or ())
+
+
+def _offer_line(d, e, guide, named):
+    """K440o (K440n D3): an own pay record banked --prospective, or of kind offer, named once - only where the
+    criterion's data says «offer_line» (EB-2 NIW's (D)). (D) reads «has commanded»; EB-1A's guide (6 USCIS-PM
+    F.2(B)(1)) says a credible contract or job offer may show the person has been able to command the pay and O-1's
+    rule reads «will command», while F.5 as read on 2026-12-27 (current as of December 18, 2026) prints no sentence
+    on an offer, and the AAO would not consider employment or salary that began after filing (APR102025_03B5203). The
+    line points at the reader's own copy of the guide rather than saying what it prints: a guide changes, a pointer
+    does not. In a salary comparison an offer stays unnamed (salary.py's docstring)."""
+    why = [w for w, on in (("banked as prospective (--prospective)",
+                            (e.get("prospective") or "").strip().lower() == "yes"),
+                           ("a record of kind offer", d["values"].get("kind") == "offer")) if on]
+    if why:
+        named.append("%s (%s): %s - pay for later work, where this criterion's words speak of pay the person has "
+                     "commanded: whether your copy of this category's guide (%s) speaks of an offer of pay, as EB-1A's "
+                     "guide (6 USCIS-PM F.2(B)(1)) and O-1's rule (8 C.F.R. § 214.2(o)(3)(iii)(B)(8)) do, and how an "
+                     "offer reads here are the attorney's reading" % (d["id"], d["exhibit"], ", ".join(why), guide))
 
 
 def _on_letter(d, anc, letters, named):

@@ -1434,10 +1434,18 @@ def _field_lines(cfg, sp, crit):
 
     def has(e, k):
         return (declared is None or k in declared) and isinstance(e.get(k), str) and e[k].strip()
+    # K440o (K440n D2): a salary criterion's field line reads the own side's occupation flag, which the pay record's
+    # slot does not declare (`petitions.problems` admits it) - the side's SOC and occupation code as banked beside it
+    side = crit.get("compares") == "salary" and declared is not None and aid not in declared
     for f, e in held:
         v = e.get(S._key(aid))                             # read_bank's key of the attribute (K376)
         v = v.strip() if isinstance(v, str) else ""
+        codes = "".join("; %s «%s» as banked" % (lab, _short(e[k].strip(), 40))
+                        for lab, k in (("SOC", "soc"), ("occupation code", "occ code"))
+                        if side and isinstance(e.get(k), str) and e[k].strip())
         who = " ".join(x for x in (
+            # K440o (K440n D2): a pay record's payer as banked - which record the occupation is read from
+            "paid by «%s»" % _short(e["payer"], 80) if has(e, "payer") else "",
             # K440l2 (K440k D8): a license's line names its name once - the attribute itself
             "«%s»" % _short(e["name"], 80) if aid != "name" and has(e, "name") else "",
             "from «%s»" % _short(e["institution"], 80) if has(e, "institution") else "",
@@ -1445,9 +1453,9 @@ def _field_lines(cfg, sp, crit):
             "from «%s»" % _short(e["issuer"], 80) if has(e, "issuer") else "",
             # K440i2 (K440h D3): a job's employer as banked, beside its title
             "at «%s»" % _short(e["employer"], 80) if has(e, "employer") else "") if x)
-        out.append("     %s (%s)%s: %s" % (f, e.get("exhibit") or "?", " " + who if who else "",
-                                         "%s «%s», as banked" % (aid, _short(v)) if v else
-                                         "no %s banked (the document prints none, or it was not set)" % aid))
+        out.append("     %s (%s)%s: %s%s" % (f, e.get("exhibit") or "?", " " + who if who else "",
+                                           "%s «%s», as banked" % (aid, _short(v)) if v else
+                                           "no %s banked (the document prints none, or it was not set)" % aid, codes))
     if not held:
         out.append("     no %s banked yet - its slot below says how" % sid)
     return out + _casefile_lines(cfg) + _questionnaire_lines(cfg, sp, FIELD_ANSWERS)

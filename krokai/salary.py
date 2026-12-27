@@ -23,9 +23,11 @@ A sentence citing both sides prints them side by side, names each attribute that
 it the words for that kind FROM THE USER'S BANK (sliced from their copy), or a ready `bank add` dry run. It never says
 whether the figures may be compared, never touches the exit code or a citation verdict, and never prints the law's
 words from krokai's own data: `_PM` holds only the search anchors `bank add` slices with. Titles are never judged by
-their words - the SOC code settles the occupation. A prospective salary is never named for being prospective (the
-Policy Manual: a credible contract or job offer may establish that the person has been able to command it; O-1 says
-«will command»).
+their words - the SOC code settles the occupation. In a comparison a prospective salary is never named for being
+prospective (EB-1A's guide, 6 USCIS-PM F.2(B)(1): a credible contract or job offer may establish that the person has
+been able to command it; O-1 says «will command»). Whether `petition status` names an offer is the category's call,
+by its data (K440o, criterion key «offer_line»): EB-2's (D) reads «has commanded» and its guide is F.5, not F.2 -
+`slots._offer_line` names an own pay record banked --prospective or of kind offer there, and nowhere else.
 """
 from __future__ import annotations
 

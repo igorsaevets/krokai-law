@@ -52604,6 +52604,159 @@ def suite_k440l3_niw_license_part3(tmp):
        (a1[0], a2[0], a3[0], a3[1][-300:], rc, out[-1200:], rca, rcf, qm[0], qout[-600:], rm[0], later, rcr))
 
 
+def suite_k440o_niw_salary_part1(tmp):
+    """K440o (2026-12-27, K440n D1, D2, D3, D7): EB-2 NIW's salary, part 1 - the criterion's spelling (a review line:
+    (D) prints «renumeration»; a word corrected inside a quotation reads ALTERED, a [sic] VERIFIED), the source's own
+    account and the occupation's level asked of the area claimed (JUN112025_01B5203: a tax auditor's salary for a
+    claimed foreign-trade consultant), the field line (each own pay record's occupation flag, its SOC and occupation
+    code beside the matter's occupation and field) and the offer line (an own pay record banked --prospective or of
+    kind offer, named only where the criterion says «offer_line»: (D) reads «has commanded», EB-1A's guide F.2(B)(1)
+    and O-1's rule speak of later pay, F.5 does not). D6 (two read addresses) stood already: `protocol.GENERAL` prints
+    both for every criterion. Measured on main 17dc830 (K440m's sample m2): an offer of later pay named nowhere, no
+    view set a pay record's work beside the area claimed; EB-1A's views read byte-identical after (the after arm).
+    Category data and two temporary matters."""
+    import json as _json
+    import re as _re
+    import subprocess as _sp
+    from . import petitions as P
+    from . import protocol as PR
+    from . import slots as S
+    from .citations import load_packs
+
+    def load(cid):
+        try:
+            return P.load(cid), ""
+        except ValueError as exc:      # a malformed category is refused at load: the pins read it, the run goes on
+            return {}, "%s: %s" % (cid, exc)                                       # (E-1643: no summary otherwise)
+    niw, err = load("eb2-niw")
+    crit = S._crit(niw, "salary") or {} if niw else {}
+    pro = crit.get("protocol") or {}
+    rv = {n: q for n, q in pro.get("review") or ()}
+    names = [n for n, _q in pro.get("review") or ()] or [""]
+    prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    keyed = [(c, cr.get("id")) for c in P.available() for cr in load(c)[0].get("criteria") or ()
+             if isinstance(cr, dict) and ("offer_line" in cr or (cr.get("compares") and "field_line" in cr))]
+
+    def refused(crit_id, key, value, words):
+        if not niw:
+            return False
+        cat = _json.loads(_json.dumps(niw))
+        S._crit(cat, crit_id)[key] = value
+        return any(words in p for p in P.problems(cat))
+    refusals = [refused("membership", "offer_line", True, "offer_line - true, on a criterion that compares salary"),
+                refused("salary", "offer_line", "yes", "offer_line - true, on a criterion that compares salary"),
+                refused("salary", "field_line", "pay-record/soc", "field_line - «<slot>/<attribute>»"),
+                refused("license", "field_line", "license/occupation", "field_line - «<slot>/<attribute>»")]
+    ok("k440o data: NIW salary names its field line (the own side's occupation, «the area of the exceptional "
+       "ability») and the offer line; its review opens with the criterion's spelling ([sic] VERIFIED, a corrected word "
+       "ALTERED), asks the source's own account right after the payer's own figures and the occupation's level of the "
+       "area claimed; no quotation mark, stop-list or verdict word; only NIW salary carries either key; the offer key "
+       "off a salary criterion or not true, another side flag, a side flag off a salary criterion are refused",
+       crit.get("field_line") == "pay-record/occupation"
+       and crit.get("field_names") == "the area of the exceptional ability" and crit.get("offer_line") is True
+       and names[0] == "The criterion's spelling" and len(names) == 10 == len(set(names))
+       and names[names.index("The payer's own figures") + 1] == "The source's own account"
+       and all(w in rv["The criterion's spelling"] for w in ("[sic]", "VERIFIED", "ALTERED", "letter for letter"))
+       and rv["The occupation's level"].endswith("in the area of exceptional ability the petition claims?")
+       and "how they were compiled, how many reported them" in rv["The source's own account"]
+       and not P._protocol_problems(pro) and not [s for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+       and keyed == [("eb2-niw", "salary")] and all(refusals) and not err
+       and not P.problems(niw, load_packs(["us-federal", "us-immigration"])) and not S.data_problems(niw),
+       (err[:300], names, keyed, refusals, [s[:60] for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]))
+    try:
+        text = "\n".join(PR.protocol_text(niw, "salary"))
+    except Exception as exc:                                                         # noqa: BLE001 - a red pin
+        text = "%s: %s" % (type(exc).__name__, exc)
+    ok("k440o protocol: `agents` prints the new and the reworded review lines in their places, and both 8 C.F.R. "
+       "§ 103.2 addresses D6 named stand among the general rules every criterion prints (the read list keeps "
+       "comparable evidence only)",
+       "  - The criterion's spelling: Does each quotation of the criterion's words" in text
+       and -1 < text.find("  - The payer's own figures: ") < text.find("  - The source's own account: ")
+       < text.find("  - The occupation's level: ") and "the area of exceptional ability the petition claims?" in text
+       and "8 C.F.R. § 103.2(b)(1) (Eligibility at filing) and 8 C.F.R. § 103.2(b)(3) (Full translations)" in text
+       and [r["address"] for r in pro.get("read") or ()] == ["8 C.F.R. § 204.5(k)(3)(iii)"],
+       text[-700:])
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def matter(name, cat, crit_id):
+        """Three own pay records in a fresh matter of `cat`: one paid (its occupation in the slice), one offer (kind
+        offer), one contract banked --prospective (a SOC, no occupation); then `petition status <crit_id>`."""
+        root = os.path.join(tmp, "k440o", name)
+
+        def touch(rel, text):
+            p = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+
+        def kro(*args):
+            try:
+                p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=here, env=env,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+            except (OSError, _sp.SubprocessError) as exc:           # a pin reads red; the run goes on (E-1643)
+                return 99, "%s: %s" % (type(exc).__name__, exc)
+            return p.returncode, (p.stdout or "") + (p.stderr or "")
+        touch("casefile.json", _json.dumps({
+            "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+            "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+            "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md", "beneficiary": "Alex Sample",
+            "occupation": "foreign trade consultant", "field": "trade compliance for small exporters"}))
+        touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, a salary (fixture).\n")
+        touch("exhibits/E-1 Pay statement.md", "Earnings statement. Employer: Example Revenue Office. Employee: Alex "
+              "Sample. Position: Tax Auditor. Annual base salary: $88,000.00. Pay date: March 15, 2024.\n")
+        touch("exhibits/E-2 Offer letter.md", "Offer letter. Example Trade Partners LLC offers Alex Sample the position "
+              "of Foreign Trade Consultant at an annual base salary of $120,000.00, starting September 1, 2025. Dated "
+              "May 2, 2025.\n")
+        touch("exhibits/E-3 Consulting contract.md", "Consulting contract. Example Logistics Inc. engages Alex Sample "
+              "from October 1, 2025 at a monthly fee of $9,000.00. Signed June 10, 2025.\n")
+        kro("petition", "init", cat)
+        s = "%s/pay-record" % crit_id
+        rs = [kro("facts", "add", "--exhibit", "E-1", "--from", "Earnings statement.", "--to", "March 15, 2024.",
+                  "--side", "own", "--occupation", "Tax Auditor", "--unit", "year", "--pay", "base", "--currency",
+                  "USD", "--slot", s, "--set", "kind=pay-statement", "--set", "payer=Example Revenue Office", "--set",
+                  "date=2024-03-15", "--apply"),
+              kro("facts", "add", "--exhibit", "E-2", "--from", "Offer letter.", "--to", "May 2, 2025.", "--side", "own",
+                  "--occupation", "Foreign Trade Consultant", "--unit", "year", "--pay", "base", "--currency", "USD",
+                  "--slot", s, "--set", "kind=offer", "--set", "payer=Example Trade Partners LLC", "--set",
+                  "date=2025-05-02", "--apply"),
+              kro("facts", "add", "--exhibit", "E-3", "--from", "Consulting contract.", "--to", "June 10, 2025.",
+                  "--side", "own", "--soc", "13-1041", "--unit", "month", "--pay", "total", "--currency", "USD",
+                  "--prospective", "--slot", s, "--set", "kind=contract", "--set", "payer=Example Logistics Inc.",
+                  "--set", "date=2025-06-10", "--apply")]
+        return rs, kro("petition", "status", crit_id)
+    rs, (rc, out) = matter("niw", "eb2-niw", "salary")
+    head = ("each pay-record's «occupation» beside the matter's field of endeavor and occupation - values only, krokai "
+            "compares none of them; which of them is the area of the exceptional ability this criterion's words name "
+            "(8 C.F.R. § 204.5(k)(3)(ii)(D))")
+    ok("k440o field: NIW `petition status salary` sets each own pay record's occupation as banked, its payer and its "
+       "SOC beside the matter's occupation and field - values only",
+       all(r[0] == 0 for r in rs) and rc == 0 and head in out
+       and "F-001 (E-1) paid by «Example Revenue Office»: occupation «Tax Auditor», as banked" in out
+       and "F-002 (E-2) paid by «Example Trade Partners LLC»: occupation «Foreign Trade Consultant», as banked" in out
+       and ("F-003 (E-3) paid by «Example Logistics Inc.»: no occupation banked (the document prints none, or it was "
+            "not set); SOC «13-1041» as banked") in out
+       and "casefile.json «occupation» (the team's statement): «foreign trade consultant»" in out,
+       ([r[0] for r in rs], [r[1][-300:] for r in rs if r[0]], rc, out[-1500:]))
+    offers = [ln.strip() for ln in out.splitlines()
+              if "pay for later work" in ln and not ln.lstrip().startswith("🟡 salary:")]
+    ok("k440o offer: the offer (kind offer) and the contract banked --prospective each read one line naming why, the "
+       "category's guide and EB-1A's and O-1's addresses; the paid record reads none",
+       len(offers) == 2 and offers[0].startswith("🟡 F-002 (E-2): a record of kind offer - pay for later work")
+       and offers[1].startswith("🟡 F-003 (E-3): banked as prospective (--prospective) - pay for later work")
+       and all("whether your copy of this category's guide (6 USCIS-PM F.5) speaks of an offer of pay" in x
+               and "(6 USCIS-PM F.2(B)(1))" in x and "(8 C.F.R. § 214.2(o)(3)(iii)(B)(8))" in x for x in offers),
+       offers)
+    rse, (rce, oute) = matter("eb1a", "eb1a", "high-salary")
+    ok("k440o eb1a: the same three pay records in EB-1A's high-salary read no offer line and no field line - its data "
+       "carries neither key, and its guide speaks of an offer",
+       all(r[0] == 0 for r in rse) and rce == 0 and "F-003 (E-3)" in oute and "pay for later work" not in oute
+       and "beside the matter's field of endeavor" not in oute,
+       ([r[0] for r in rse], [r[1][-300:] for r in rse if r[0]], rce, oute[-900:]))
+
+
 def _json_copy(x):
     import json as _json
     return _json.loads(_json.dumps(x))
@@ -53289,6 +53442,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440l_niw_license_lines(tmp)
         suite_k440l2_niw_license_part2(tmp)
         suite_k440l3_niw_license_part3(tmp)
+        suite_k440o_niw_salary_part1(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

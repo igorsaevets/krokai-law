@@ -985,6 +985,9 @@
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(D)",
    "compares": "salary",
    "guide": "6 USCIS-PM F.5",
+   "field_line": "pay-record/occupation",
+   "field_names": "the area of the exceptional ability",
+   "offer_line": true,
    "slots": [
     {
      "id": "pay-record",
@@ -1109,6 +1112,10 @@
     ],
     "review": [
      [
+      "The criterion's spelling",
+      "Does each quotation of the criterion's words keep the spelling your copy of the regulation prints, letter for letter - a [sic] after a word reads VERIFIED, a word corrected inside the quotation reads ALTERED - and is a guide's or a decision's own wording quoted under its own address, never as the regulation's?"
+     ],
+     [
       "Paid, or promised",
       "Does the record show pay the person has commanded, as this criterion's words put it, rather than pay offered for later work - and how do those words read in your copy of the regulation?"
      ],
@@ -1129,8 +1136,12 @@
       "Is a benchmark taken from the payer's own records or from one employer's pay data - and how do the decisions you rely on, read in your own copies, take such figures?"
      ],
      [
+      "The source's own account",
+      "Does each salary site or survey printout show the period its figures cover, how they were compiled, how many reported them and the place - and how do the decisions you rely on, read in your own copies, take a printout that does not?"
+     ],
+     [
       "The occupation's level",
-      "Does the benchmark's occupation match the person's work, its level and its duties - and is a group's figure (a SOC code ending in 0) set beside one occupation's?"
+      "Does the benchmark's occupation match the person's work, its level and its duties, is a group's figure (a SOC code ending in 0) set beside one occupation's - and is the person's own pay for work in the area of exceptional ability the petition claims?"
      ],
      [
       "A figure on a letter",

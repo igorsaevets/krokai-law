@@ -270,9 +270,18 @@ def problems(cat, packs=None):
         if isinstance(c, dict) and "field_line" in c:
             v, sl = c["field_line"], {s.get("id"): s for s in c.get("slots") or () if isinstance(s, dict)}
             sid, _sep, aid = v.partition("/") if isinstance(v, str) else ("", "", "")
-            if not (v.count("/") == 1 and sl.get(sid, {}).get("kind") == "anchor" and any(
-                    isinstance(a, dict) and a.get("id") == aid for a in sl[sid].get("attrs") or ())):
+            # K440o (K440n D2): or, on a salary criterion's anchor, the own side's occupation - a side flag the pay
+            # record's slot never declares (`slots.OWN_FLAGS`); the AAO read a tax auditor's salary as not based on
+            # the claimed area of exceptional ability (JUN112025_01B5203), and no view set the two side by side
+            side = c.get("compares") == "salary" and aid == "occupation"
+            if not (v.count("/") == 1 and sl.get(sid, {}).get("kind") == "anchor" and (side or any(
+                    isinstance(a, dict) and a.get("id") == aid for a in sl[sid].get("attrs") or ()))):
                 out.append("%s: field_line - «<slot>/<attribute>» of one of its own anchors" % c.get("id"))
+        # K440o (K440n D3): an own pay record banked --prospective or of kind offer is named by `petition status` -
+        # EB-2's (D) reads «has commanded» and its guide is not EB-1A's (F.2(B)(1)) or O-1's rule; only where the
+        # category's data says so, so the pay record's slot keeps one shape across categories (k377b)
+        if isinstance(c, dict) and "offer_line" in c and not (c["offer_line"] is True and c.get("compares") == "salary"):
+            out.append("%s: offer_line - true, on a criterion that compares salary" % c.get("id"))
         if isinstance(c, dict) and "field_names" in c and not (  # K440i2 (K440h D3): the words the header names
                 "field_line" in c and isinstance(c["field_names"], str) and c["field_names"].strip()):
             out.append("%s: field_names - what this criterion's words name, words beside a field_line" % c.get("id"))
