@@ -52860,10 +52860,10 @@ def suite_k440o2b_niw_salary_part2(tmp):
             "amounts ₴": SA.amounts("Оклад ₴ 30 000"), "amounts ₽": SA.amounts("Оклад ₽ 30 000")}
     ok("k440o2b said: a salary side's --currency BRL is said by «R$» and UAH by «₴»; «$» stays US dollars, «Rs.» INR, «¥» "
        "and «₩» unread, «CR$» no real, a code as before; a «₴» beside a grouped figure marks an amount (the small-figure "
-       "pass keeps its four signs - «₽ 30 000» also reads 30 there, as on main)",
+       "pass keeps its four signs; since K440o3 «₽ 30 000» reads 30 000 alone, no first group)",
        said["BRL R$"] and said["UAH ₴"] and said["USD $"] and not said["USD R$"] and said["INR Rs."]
        and not said["JPY ¥"] and not said["KRW ₩"] and not said["BRL CR$"] and said["BRL code"]
-       and said["amounts ₴"] == [("30 000", 30000.0)] and said["amounts ₽"] == [("30 000", 30000.0), ("30", 30.0)],
+       and said["amounts ₴"] == [("30 000", 30000.0)] and said["amounts ₽"] == [("30 000", 30000.0)],
        said)
 
     # --- the slot report's lines, each pinned whole (ledger E-1648): EB-2 NIW and EB-1A read the same words
@@ -52955,6 +52955,126 @@ def suite_k440o2b_niw_salary_part2(tmp):
        and not [ln for ln in rs[0][1].splitlines() if "currency" in ln and "rests on your word" in ln]
        and docs.get("pay-own-company", {}).get("label", "?") in reqs,
        ([r[0] for r in rs], [r[1][-400:] for r in rs if r[0]], rc, out[-1200:], rq[0], reqs[-600:]))
+
+
+def suite_k440o3_niw_salary_part3(tmp):
+    """K440o3 (2026-12-27, K440n D8, as its measurement amended it): a salary or remuneration, part 3 - two own pay
+    records of one payer for an overlapping period that do not plainly agree read one line naming both, each with its
+    figures as its slice prints them, unit, pay parts, period and currency - in all FIVE categories that share the pay
+    record's slots (one engine, ledger E-1643). The AAO's own records: a CPA's monthly R$ figure for 2019-2021 beside the
+    yearly income tax statements (AUG142024_07B5203), a stated yearly salary beside the same year's Form W-2
+    (FEB072020_02B4203). Measured before the build: on K440o's sample m2 an offer's «$165,000.00, starting» read no
+    amount and a letter's «R$ 30.000,00» read 30.00 - the amount reader is fixed with it. A raise across periods, two
+    records that print the same figure and another payer's record read nothing. Readers, in-memory banks and one
+    temporary matter; invented names."""
+    import json as _json
+    import subprocess as _sp
+    from . import petitions as P
+    from . import salary as SA
+    from . import slots as S
+
+    cases = {"We offer a base salary of $165,000.00, starting June 1, 2025.": [("165,000.00", 165000.0)],
+             "a monthly salary of R$ 30.000,00 as a civil engineer": [], "R$ 30.000 por mes": [],
+             "Оклад ₽ 30 000": [("30 000", 30000.0)], "$95.50, and $0.10": [("95.50", 95.5), ("0.10", 0.1)],
+             "Box 1 Wages: $338,500.00, Box 5: $342,000.00.": [("338,500.00", 338500.0), ("342,000.00", 342000.0)],
+             "$1,234,567.89": [("1,234,567.89", 1234567.89)], "1,234,5678 units": [], "salary of $150,000.":
+             [("150,000", 150000.0)]}
+    got = {t: SA.amounts(t) for t in cases}
+    ok("k440o3 reader: a sentence's comma after a figure ends it («$165,000.00, starting»), a figure in a notation krokai "
+       "does not read is no amount («R$ 30.000,00» was 30.00, «R$ 30.000» 30.0), a space-grouped «₽ 30 000» reads once; "
+       "cents, a long figure and a broken group read as before",
+       all(got[t] == w for t, w in cases.items()), [(t, got[t]) for t, w in cases.items() if got[t] != w])
+
+    def rec(ex, sl, kind, payer, unit, pay, period, cur):
+        return {"slot": "salary/pay-record", "criterion": "salary", "side": "own", "exhibit": ex, "slice": sl,
+                "kind": kind, "payer": payer, "date": "2025-01-31", "unit": unit, "pay": pay, "period": period,
+                "currency": cur}
+    bank = {"F-001": rec("A-1", "declaration: a monthly salary equivalent to R$ 30.000,00 in 2019-2021", "letter",
+                         "Example Ltda.", "month", "base", "2019-2021", "BRL"),
+            "F-002": rec("A-2", "Total Taxable Income 24,000.00 Calendar Year 2019, BRL", "tax-form", "EXAMPLE LTDA",
+                         "year", "total", "2019", "BRL"),
+            "F-003": rec("A-3", "Form W-2 2023: wages $142,500.00.", "tax-form", "Example Corp, Inc.", "year", "total",
+                         "2023", "USD"),
+            "F-004": rec("A-4", "Annual base salary: $150,000.00, from April 2025.", "pay-statement", "Example Corp Inc",
+                         "year", "base", "2025", "USD"),
+            "F-005": rec("A-5", "Our letter: an annual salary of $60,904, paid in 2018.", "letter",
+                         "Example Corp, Inc.", "year", "base", "2018", "USD"),
+            "F-006": rec("A-6", "Form W-2 2018: wages $28,435.57.", "tax-form", "Example Corp, Inc.", "year", "total",
+                         "2018", "USD"),
+            "F-007": rec("A-7", "Form W-2 2020: wages $120,000.00.", "tax-form", "Example Corp, Inc.", "year", "total",
+                         "2020", "USD"),
+            "F-008": rec("A-8", "Wage transcript 2020: $120,000.00 from Example Corp.", "tax-form", "Example Corp Inc.",
+                         "year", "total", "2020", "USD"),
+            "F-009": rec("A-9", "Form 1099 2020: $9,000.00.", "tax-form", "Other Client LLC", "year", "total", "2020",
+                         "USD")}
+    tail = ": whether the two records agree, and which one the figure rests on, is the attorney's reading"
+    aao = ("F-001 (A-1) and F-002 (A-2): two records of pay from «Example Ltda.» for an overlapping period that do not "
+           "plainly agree - F-001 letter: no figure krokai reads in its slice (unit month, pay base, period 2019-2021, "
+           "BRL); F-002 tax-form: 24,000.00 (unit year, pay total, period 2019, BRL)" + tail)
+    w2 = ("F-005 (A-5) and F-006 (A-6): two records of pay from «Example Corp, Inc.» for an overlapping period that do "
+          "not plainly agree - F-005 letter: 60,904 (unit year, pay base, period 2018, USD); F-006 tax-form: 28,435.57 "
+          "(unit year, pay total, period 2018, USD)" + tail)
+    five = (("eb2-niw", "salary"), ("eb1a", "high-salary"), ("o1a", "high-salary"), ("o1b-arts", "high-salary"),
+            ("o1b-mptv", "high-salary"))
+    lines = {}
+    for c, crit in five:
+        b = {f: dict(e, slot=e["slot"].replace("salary/", crit + "/"), criterion=crit) for f, e in bank.items()}
+        try:
+            lines[c] = [x for x in S.report(None, P.load(c), crit, b)["named"] if "two records of pay" in x]
+        except Exception as exc:                                                     # noqa: BLE001 - a red pin
+            lines[c] = ["%s: %s" % (type(exc).__name__, exc)]
+    ok("k440o3 report: a CPA's monthly figure for a span beside a yearly tax statement of one payer (folded: «Example "
+       "Ltda.» = «EXAMPLE LTDA») reads one line, its figure in a notation krokai does not read named so; a stated "
+       "yearly salary beside the same year's W-2 one line; a raise across periods, two records that print the same "
+       "figure («Example Corp, Inc.» = «Example Corp Inc.») and another payer's record none - each line pinned whole",
+       lines.get("eb2-niw") == [aao, w2], lines.get("eb2-niw"))
+    ok("k440o3 five: the same two lines in all five categories that hold the pay record (eb2-niw salary; eb1a, o1a, "
+       "o1b-arts, o1b-mptv high-salary) - one engine",
+       all(lines.get(c) == [aao, w2] for c, _cr in five), {c: [x[:70] for x in v] for c, v in lines.items()})
+
+    # --- end to end: `facts add` banks two records of one payer, `petition status salary` sets them side by side
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+    root = os.path.join(tmp, "k440o3", "niw")
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def kro(*args):
+        try:
+            p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=here, env=env,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    touch("casefile.json", _json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md", "beneficiary": "Alex Sample"}))
+    touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, a salary (fixture).\n")
+    touch("exhibits/E-1 Salary letter.md", "Salary letter. Example Corp, Inc. paid Alex Sample an annual salary of "
+          "$60,904, in 2018. Dated March 1, 2019.\n")
+    touch("exhibits/E-2 Form W-2 2018.md", "Form W-2 2018. Employer: Example Corp Inc. Wages, tips, other "
+          "compensation: $28,435.57. Issued January 31, 2019.\n")
+    kro("petition", "init", "eb2-niw")
+    rs = [kro("facts", "add", "--exhibit", "E-1", "--from", "Salary letter.", "--to", "March 1, 2019.", "--side", "own",
+              "--occupation", "Engineer", "--unit", "year", "--pay", "base", "--period", "2018", "--currency", "USD",
+              "--slot", "salary/pay-record", "--set", "kind=letter", "--set", "payer=Example Corp, Inc.", "--set",
+              "date=2019-03-01", "--apply"),
+          kro("facts", "add", "--exhibit", "E-2", "--from", "Form W-2 2018.", "--to", "January 31, 2019.", "--side",
+              "own", "--occupation", "Engineer", "--unit", "year", "--pay", "total", "--period", "2018", "--currency",
+              "USD", "--slot", "salary/pay-record", "--set", "kind=tax-form", "--set", "payer=Example Corp Inc.",
+              "--set", "date=2019-01-31", "--apply")]
+    rc, out = kro("petition", "status", "salary")
+    ok("k440o3 cli: `facts add` banks a letter and a W-2 of one payer for 2018; `petition status salary` prints one line "
+       "naming both with their figures, and exits 0 (a line to read, never the exit code)",
+       all(r[0] == 0 for r in rs) and rc == 0 and out.count("two records of pay from «Example Corp, Inc.»") == 1
+       and "F-001 letter: 60,904 (unit year, pay base, period 2018, USD); F-002 tax-form: 28,435.57" in out,
+       ([r[0] for r in rs], [r[1][-400:] for r in rs if r[0]], rc, out[-1500:]))
 
 
 def _json_copy(x):
@@ -53644,6 +53764,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440l3_niw_license_part3(tmp)
         suite_k440o_niw_salary_part1(tmp)
         suite_k440o2b_niw_salary_part2(tmp)
+        suite_k440o3_niw_salary_part3(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

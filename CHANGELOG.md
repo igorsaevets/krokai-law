@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A salary or remuneration, part 3 - two records of one pay, side by side (EB-2 NIW, EB-1A, O-1A, O-1B arts and
+  MPTV).** Two own pay records of one payer (its name as banked, case and the points and commas of «Inc.» folded) for
+  periods that overlap, which do not plainly agree - another figure, unit, pay part, basis or currency, or a figure
+  krokai does not read - read one line in `petition status`, naming both with their figures as their slices print
+  them; which record the figure rests on is the attorney's reading. The AAO's own records: a CPA's monthly salary
+  figure for three years beside the yearly income tax statements, a stated yearly salary beside the same year's Form
+  W-2. A raise across periods, two records that print the same figure and another payer's record read nothing; never
+  the exit code. The amount reader the salary comparison uses now ends a figure at a sentence's comma («$165,000.00,
+  starting» read no amount), reads no amount in a notation krokai does not read («R$ 30.000,00» read 30.00) and reads
+  a space-grouped «₽ 30 000» once (it also read 30).
 - **A salary or remuneration, part 2 - pay through a company the person owns, and currency signs (EB-2 NIW, EB-1A,
   O-1A, O-1B).** An own side whose pay parts include «profit» reads one line in `petition status`: a company's profit,
   dividend or distribution, where the criterion's words speak of pay for services - what the record shows was paid for

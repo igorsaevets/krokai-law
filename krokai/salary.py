@@ -698,15 +698,21 @@ _YTD = re.compile(r"\byear[\s-]+to[\s-]+date\b|\bytd\b")
 # sentence's figure by presence - any one of them passes. An amount is a figure grouped by thousands (Indian
 # «12,00,000» too) or written with cents, beside a currency mark or with its cents: «400,000 shares» is a count. Measured
 # on sample 08's banked own sides before the rule was kept (F-002, F-003 named; F-004's share count not).
-_FIGURE = re.compile(r"(?<![\w.,])\d{1,3}(?:(?:,\d{2})*,\d{3}|(?:[ ,]\d{3})+)(?:\.\d+)?(?![\w,]|\.\d)"
-                     r"|(?<![\w.,])\d+\.\d{2}(?![\w.,]\d)")
+# K440o3 (measured on K440o's sample m2 before the two records of one pay were set side by side): an offer's «$165,000.00,
+# starting June 1» read NO amount - a sentence's comma after the figure was taken for a thousands group - and a
+# Brazilian letter's «R$ 30.000,00» read 30.00, the first «30.00» of a figure in a notation krokai does not read (the
+# fact check holds such a figure only by its characters: AGENTS.md). A comma or a point stops a figure only where a
+# digit follows it; the cents pass reads no digit right after its two decimals.
+_FIGURE = re.compile(r"(?<![\w.,])\d{1,3}(?:(?:,\d{2})*,\d{3}|(?:[ ,]\d{3})+)(?:\.\d+)?(?!\w|[.,]\d)"
+                     r"|(?<![\w.,])\d+\.\d{2}(?!\d|[\w.,]\d)")
 # K440o2b: the signs beside a grouped figure are `money`'s table (+ «$» and «¥», marks of an amount though they name no
 # one currency) - a Ukrainian statement's «₴ 30 000» is an amount here as it is to the fact check. The small-figure
-# pass keeps its four signs: on a space-grouped figure it also reads the first group («₽ 30 000» -> 30 000 and 30, on
-# main 6d539d7 too - backlog K430's note), and the new signs would carry that into every such statement
+# pass keeps its four signs. K440o3: it read the first group of a space-grouped figure too («₽ 30 000» -> 30 000 and
+# 30 - backlog K430's note) and «R$ 30.000» as 30.0 - a figure followed by a group of three, or written with three
+# decimals, is no small figure («$50» is never read inside «$500,111» either)
 _MARK = re.compile(r"[$¥%s]|\b(?:usd|eur|gbp|cad|aud|inr|rub|cny|jpy|rmb|rs|rupees?|dollars?|euros?|"
                    r"(?:ruble|rouble)s?|yuan|yen|pounds?)\b" % "".join(money.SYMBOLS))
-_MARK_SMALL = re.compile(r"[$€£₹₽¥]\s?\d+(?:\.\d+)?(?!\d|[.,]\d)")    # «$50» is never read inside «$500,111»
+_MARK_SMALL = re.compile(r"[$€£₹₽¥]\s?\d+(?:\.\d{1,2}(?!\d))?(?!\d|[.,]\d| \d{3}(?!\d))")
 
 
 def amounts(text):

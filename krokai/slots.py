@@ -2042,6 +2042,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
             _offer_line(d, (bank or {}).get(d["id"]) or {}, offer, named)
         if anc.get("own_side"):                       # K440o2b (K440n D4 a): a share of a company's profit
             _profit_line(d, (bank or {}).get(d["id"]) or {}, named)
+    if anc.get("own_side"):                           # K440o3 (K440n D8): two records of one payer's pay, side by side
+        _two_records(named, anchors, bank or {})
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
         _job_anchor_lines(named, anc, anchors, seen or {})
         _two_questions(named, cat, crit_id, anc["id"], "after-degree", bank or {})   # K440i2 (K440h D4)
@@ -2378,6 +2380,54 @@ def _profit_line(d, e, named):
                      "criterion's words speak of pay for services: what the record shows was paid to the person for "
                      "services, and what it shows as a share of the company's profit, are the attorney's reading"
                      % (d["id"], d["exhibit"]))
+
+
+def _two_records(named, anchors, bank):
+    """K440o3 (K440n D8, as its measurement amended it): two own pay records of one payer (as banked, folded: case,
+    spaces, and the points and commas of «Inc.» / «, Inc.»), for periods that overlap (`salary.period_of`: months, or
+    years where a fiscal year's months are unknown), that do not plainly agree, named once - each with its figures as
+    its slice prints them, its unit, pay parts, period and currency. Plainly agree: one unit, the same pay parts, basis
+    and currency, and a figure both slices print. The AAO's records, read 2026-12-27: a CPA's «monthly salary
+    equivalent to R$ 30.000,00» for 2019-2021 beside the income tax statements' yearly «Total Taxable Income»
+    (24,000.00 in 2019) - «The Petitioner must resolve this inconsistency in the record with independent, objective
+    evidence pointing to where the truth lies. Matter of Ho, 19 I&N Dec. 582, 591-92 (BIA 1988)» (AUG142024_07B5203,
+    the (D) criterion); an accountant's R$ 860.718,00 for 2016 beside a tax document's income of R$ 850.250,00 in 2016
+    (APR042023_01B5203, (D)); stated yearly salaries beside the same year's Forms W-2 - «Although we acknowledge that
+    certain discrepancies between IRS Forms W-2 and asserted salaries could be possible» (FEB072020_02B4203). K440n D8
+    asked for one unit and the same pay parts: its own case differs in both (a month beside a year, a salary beside a
+    total), so the line prints them instead. Measured before the build: 13 sample banks, 58 own sides, no two of one
+    payer for an overlapping period. A figure krokai does not read («R$ 30.000,00») agrees with nothing, and the line
+    says so. Never whether a record is right."""
+    from . import salary
+    rows = []
+    for d in anchors:
+        e = bank.get(d["id"]) or {}
+        sd = salary.side_of(e)
+        payer = (d["values"].get("payer") or "").strip()
+        key = " ".join(re.sub(r"[.,]", " ", salary._fold(payer)).split())
+        per = salary.period_of(sd["period"]) if sd else None
+        if sd and sd["side"] == "own" and key and per:
+            rows.append((d, sd, key, payer, per, salary.amounts(e.get("slice"))))
+    for i, (a, sa, ka, pa, qa, ma) in enumerate(rows):
+        for b, sb, kb, _pb, qb, mb in rows[i + 1:]:
+            both = qa[2] is not None and qb[2] is not None
+            if ka != kb or not ((qa[2] & qb[2]) if both else (qa[1] & qb[1])):
+                continue
+            if all(sa[k] == sb[k] for k in ("unit", "pay", "basis", "currency")) and any(
+                    abs(x - y) < 0.005 for _s, x in ma for _t, y in mb):
+                continue
+            named.append("%s (%s) and %s (%s): two records of pay from «%s» for an overlapping period that do not "
+                         "plainly agree - %s; %s: whether the two records agree, and which one the figure rests on, is "
+                         "the attorney's reading" % (a["id"], a["exhibit"], b["id"], b["exhibit"], pa,
+                                                     _record_words(a, sa, ma), _record_words(b, sb, mb)))
+
+
+def _record_words(d, sd, am):
+    """One record of `_two_records`' line: its kind, its figures as the slice prints them, unit, pay, period."""
+    return "%s %s: %s (unit %s, pay %s, period %s%s)" % (
+        d["id"], d["values"].get("kind") or "record", ", ".join(s for s, _v in am) or "no figure krokai reads in its "
+        "slice", sd["unit"] or "not stated", sd["pay"] or "not stated", sd["period"],
+        ", %s" % sd["currency"] if sd["currency"] else "")
 
 
 def _on_letter(d, anc, letters, named):

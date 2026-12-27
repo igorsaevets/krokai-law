@@ -150,7 +150,10 @@ facts add --exhibit <id> --from <words> --to <words>
                            figure resting on the person's own words or a letter, pay from a
                            company the person owns (and the two supports a person adds beside
                            it), a pay part «profit» (a share of a company's profit, where the
-                           criterion's words speak of pay for services), a record paying
+                           criterion's words speak of pay for services), two records of one
+                           payer for an overlapping period that do not plainly agree (another
+                           figure, unit or pay part, or a figure krokai does not read - both
+                           set side by side), a record paying
                            another name, an own side with no record, and in EB-2 NIW each own
                            record's occupation beside the matter's occupation and field and an
                            offer of later pay - lines to read. A wage table's title, column
