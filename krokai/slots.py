@@ -1077,14 +1077,22 @@ def slots_of(cat, crit_id):
     return out
 
 
+# K440c5 (K440b D4, K440c4 §3): a companion bound to NOTHING - `"per": "matter"`, asked once in the matter whatever its
+# anchors hold, never --for, never a name. The EB-2 NIW base's one anchor is the degree, while the source on the
+# occupation's entry requirement is one per petition: 6 USCIS-PM F.5(D)(1) reads the general requirements to enter the
+# occupation, never one person's credentials (read live 2026-12-27). Bound to the degree, it was asked once per degree;
+# measured on K440a's sample at b0b3677, its page (A-11) could be banked in no slot of the base at all.
+MATTER = "matter"
+
+
 def anchor_of(slots):
     return next((s for s in slots if s["kind"] == "anchor"), None)
 
 
 def bind_of(slot, anchor):
-    """The anchor attribute a companion binds by NAME, or None (bound by fact, or an anchor)."""
+    """The anchor attribute a companion binds by NAME, or None (bound by fact, bound to nothing, or an anchor)."""
     per = slot.get("per")
-    if slot["kind"] != "companion" or not per or per == "anchor" or not anchor:
+    if slot["kind"] != "companion" or not per or per in ("anchor", MATTER) or not anchor:
         return None
     return next((a for a in anchor["attrs"] if a["id"] == per), None)
 
@@ -1361,8 +1369,11 @@ def plan(a, cat, bank):
         fors.append("F-%03d" % int(x[2:]))
     by_fact = [(c, s, anc) for c, s, anc in pairs if s.get("per") == "anchor"]
     if fors and not by_fact:
-        out.append("--for goes with a slot bound by fact (its data says per: anchor) - %s binds by name or is an anchor"
-                   % ", ".join("%s/%s" % (c, s["id"]) for c, s, _a in pairs))
+        # K440c5: a slot bound to nothing (per: matter) is asked once in the matter - its words, not «by name»
+        out.append("--for goes with a slot bound by fact (its data says per: anchor) - %s %s" % (
+            ", ".join("%s/%s" % (c, s["id"]) for c, s, _a in pairs),
+            "binds to nothing (per: matter): it is banked once in the matter, with no --for"
+            if all(s.get("per") == MATTER for _c, s, _a in pairs) else "binds by name or is an anchor"))
     for c, s, anc in by_fact:
         if not fors:
             out.append("--slot %s/%s is bound to its %s by fact: --for F-n (the %s's id in the fact bank)"
@@ -1638,7 +1649,7 @@ def _slot_problems(s, n, anc):
                                             and anc and any(a.get("id") == "level" and a.get("type") == "text"
                                                             for a in anc["attrs"])):
         out.append("check same-level sets a text level here beside the anchor's level - a companion with per: anchor")
-    if "fits-medium" in n["checks"] and not (n["kind"] == "companion" and n.get("per") not in (None, "anchor")
+    if "fits-medium" in n["checks"] and not (n["kind"] == "companion" and n.get("per") not in (None, "anchor", MATTER)
                                              and (ids.get("measure") or {}).get("vocab") == "measures"
                                              and anc and any(a.get("id") == "medium" and a.get("vocab") ==
                                                              "published-media" for a in anc["attrs"])):
@@ -1668,7 +1679,7 @@ def _slot_problems(s, n, anc):
         out.append("check same-role sets an anchor's organization (its by-name text attribute), its start (its first "
                    "date) and its end (a date «until») beside the other anchors'")
     # K439r2 (K439q2 D8): a companion keyed by name - the part of its body its facts speak of beside each anchor's
-    if "same-unit" in n["checks"] and not (n["kind"] == "companion" and n.get("per") not in (None, "anchor")
+    if "same-unit" in n["checks"] and not (n["kind"] == "companion" and n.get("per") not in (None, "anchor", MATTER)
                                            and (ids.get("unit") or {}).get("type") == "text"
                                            and anc and any(a.get("id") == "unit" and a.get("type") == "text"
                                                            for a in anc["attrs"])):
@@ -1740,14 +1751,19 @@ def _slot_problems(s, n, anc):
     else:
         per = n.get("per")
         if not per:
-            out.append("a companion says per: anchor (bound by fact) or per: <an attribute of the anchor> (by name)")
-        elif per != "anchor":
+            out.append("a companion says per: anchor (bound by fact), per: <an attribute of the anchor> (by name) or "
+                       "per: matter (bound to nothing, asked once in the matter)")
+        elif per not in ("anchor", MATTER):
             b = next((a for a in (anc or {}).get("attrs") or () if a.get("id") == per), None)
             if not b or b.get("type") != "text":
                 out.append("per «%s»: no text attribute of the anchor by that id" % per)
             elif per in ids:
                 out.append("per «%s»: the name it binds by is the anchor's - not declared again here" % per)
-        known = {"dates"} | {a.get("id") for a in (anc or {}).get("attrs") or ()}
+        if per == MATTER and n["checks"]:    # K440c5: no check of krokai's reads a fact bound to nothing yet
+            out.append("checks %s on a companion with per: matter - none of krokai's checks reads a fact bound to "
+                       "nothing" % ", ".join(map(str, n["checks"])))
+        # K440c5: a question bound to nothing names no anchor's value - there is none to fill it with
+        known = {"dates"} | ({a.get("id") for a in (anc or {}).get("attrs") or ()} if per != MATTER else set())
         for ph in _PLACE_RX.findall(s.get("question") or ""):
             if ph not in known:
                 out.append("question: {%s} - only {dates} and the anchor's attributes (%s)" % (ph, ", ".join(
@@ -1927,6 +1943,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         attrs = attrs_of(s, anc)
         if b:
             _by_name(rep, s, anc, b, facts, attrs, maps, info)
+        elif s.get("per") == MATTER:                 # K440c5 (K440b D4): bound to nothing - asked once in the matter
+            _by_matter(rep, s, facts, attrs, maps, info, seen)
         else:
             # K439k3: the other companions bound by fact - the letters-only line reads them (`_by_fact`)
             others = [c for t in slots if t["kind"] == "companion" and t["id"] != s["id"] and not bind_of(t, anc)
@@ -2875,6 +2893,25 @@ def _echoes(c, phrases):
     return [p for p in phrases if re.search(r"(?<!\w)%s(?!\w)" % re.escape(_fold(p)), text)]
 
 
+def _by_matter(rep, s, facts, attrs, maps, info, seen=None):
+    """K440c5 (K440b D4): a companion bound to nothing (`per: matter`, MATTER) - each fact's values looked for in its
+    slice, a «For» line named (it binds to no anchor); asked ONCE whatever the anchors hold: off the declared base
+    routes it is not asked (`off_route`, K440c4), else an empty slot is one named line and one question."""
+    named = rep["named"]
+    info["matter"] = facts
+    for c in facts:
+        if c["for"]:
+            named.append("%s (%s): its «For» names %s - «%s» binds to nothing (per: matter): re-bank it without --for"
+                         % (c["id"], c["exhibit"], ", ".join(c["for"]), s["label"]))
+        _look(c, attrs, c["exhibit"], named, maps)
+    na = off_route(s, (seen or {}).get("routes")) if not facts else None
+    if na:
+        info["not_asked"] = {MATTER: ("route", na)}
+    elif not facts:
+        named.append("nothing is banked in «%s» yet (%s)" % (s["label"], command(rep["criterion"], s, rep["anchor"])))
+        rep["questions"].append(s["question"])
+
+
 def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, others=None, seen=None):
     """K439k3: `others` - the facts of the criterion's OTHER companions bound by fact (`report` reads them): the
     letters-only line says no document made apart from the petition is banked beside the letters, so it reads them
@@ -3147,6 +3184,8 @@ def _kind_words(s, anc):
     b = bind_of(s, anc)
     if b:
         return "companion, one dossier per %s" % (b.get("noun") or b["id"])
+    if s.get("per") == MATTER:                      # K440c5: bound to nothing
+        return "companion, once in the matter - bound to no %s" % anc["id"]
     return "companion of each %s, bound by --for" % anc["id"]
 
 
@@ -3209,6 +3248,14 @@ def section_lines(rep, notes=None, tail=()):
                 for o, near in info["orphans"]:
                     out.append("       %s - %s facts banked, but no %s of this criterion names it%s" % (
                         o, s["id"], anc["id"], " (a misspelt name? closest: %s)" % near if near else ""))
+            elif s.get("per") == MATTER:                    # K440c5 (K440b D4): bound to nothing, once in the matter
+                for c in info.get("matter") or ():
+                    out.append("       %s %s · %s%s" % (c["id"], c["exhibit"], _shown(c, attrs), nb(c)))
+                na = (info.get("not_asked") or {}).get(MATTER)
+                if not info.get("matter") and na:
+                    out.append("       not asked: %s" % _route_words(s, na[1]))
+                elif not info.get("matter"):
+                    out.append("       empty - bank one: %s" % command(crit, s, anc))
             else:
                 for i, mine in info.get("by_anchor") or ():
                     if mine:

@@ -199,6 +199,12 @@ def _cells(rep, notes=None):
                               for f in g["facts"]]
                 if not g["facts"] and not g.get("not_asked"):   # K439m: not asked for a name (its anchors' kind)
                     c["empty_for"].append(g["label"])
+        elif s.get("per") == "matter":      # K440c5 (K440b D4): bound to nothing - held once in the matter, or empty
+            c["matter"] = True
+            c["held"] += [_reg({"fact": f["id"], "exhibit": f["exhibit"], "for": "the matter"}, notes)
+                          for f in info.get("matter") or ()]
+            if not info.get("matter") and not (info.get("not_asked") or {}).get("matter"):
+                c["empty_for"].append("the matter")
         else:
             for a, mine in info.get("by_anchor") or ():
                 c["held"] += [_reg({"fact": f["id"], "exhibit": f["exhibit"], "for": a["id"]}, notes) for f in mine]
@@ -379,8 +385,9 @@ def _row_lines(row, m):
         out.append("     %s (anchor): %s" % (a["slot"], ("%d held - %s" % (len(a["held"]), _held(a["held"])))
                                              if a["held"] else "empty"))
         for c in row["companions"]:
-            kind = "one dossier per %s" % c["per"] if c["per"] else "one per %s" % a["slot"]
-            if not a["held"] and not c["held"]:
+            kind = ("once in the matter" if c.get("matter") else "one dossier per %s" % c["per"] if c["per"]
+                    else "one per %s" % a["slot"])
+            if not a["held"] and not c["held"] and not c.get("matter"):     # K440c5: asked whatever the anchors hold
                 said = "nothing to hold yet - no %s is banked" % a["slot"]
             else:
                 bits = (["held for %s" % _held_for(c["held"])] if c["held"] else []) + (

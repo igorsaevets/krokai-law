@@ -107,11 +107,15 @@
       "Is the occupation named the same way in every section, in casefile.json and in the questionnaire?"
      ],
      [
+      "The occupation's entry wording",
+      "Does the draft read a published source's wording on entry - a typical path, what most occupations of a group require, a share of respondents - as the minimum requirement for entry that 8 C.F.R. § 204.5(k)(2) speaks of - and is the source's occupation the one casefile.json and the endeavor name?"
+     ],
+     [
       "The route",
       "Does each base section declare its route, and does a section on the exceptional-ability route read three of the six criteria as the end of the question?"
      ]
     ],
-    "stop": "stop when each degree the letter relies on is banked with its dates, any evaluation of it beside it, each job after it with its employer, dates, schedule and duties, and the passages above are banked - whether the degree is an advanced degree or its foreign equivalent, and whether the experience is progressive and in the specialty, is the attorney's."
+    "stop": "stop when each degree the letter relies on is banked with its dates, any evaluation of it beside it, each job after it with its employer, dates, schedule and duties, a source on the occupation's entry, and the passages above are banked - whether the degree is an advanced degree or its foreign equivalent, and whether the experience is progressive and in the specialty, is the attorney's."
    },
    "slots": [
     {
@@ -284,6 +288,50 @@
       ]
      ],
      "question": "For each job after the degree from {institution}, the newest first: the employer as it names itself, your title, the dates, whether it was full-time, what you did at the start and at the end, and whether the employer can give a letter that says so."
+    },
+    {
+     "id": "entry",
+     "kind": "companion",
+     "per": "matter",
+     "label": "A published source on the occupation's entry requirement",
+     "attrs": [
+      {
+       "id": "occupation",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "requirement",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [],
+     "routes": [
+      "degree",
+      "bachelor-five-years"
+     ],
+     "pm": "6 USCIS-PM F.5(D)(1)",
+     "gatherer": "the team, from a published description of the occupation - in the source's own words and with its own date",
+     "fact": "the published source's sentence on what is needed to enter the occupation, the occupation as the source names it, and the source's own date",
+     "proof": [
+      "occupation-entry-source"
+     ],
+     "decides": [
+      [
+       "whether the occupation is a profession (8 C.F.R. § 204.5(k)(2)), read from the general requirements to enter it and not from the person's own credentials",
+       "the attorney"
+      ]
+     ],
+     "question": "Your occupation as your employer, your contracts and job postings for it name it - and any published description of it you know of that says what education people need to start working in it."
     }
    ]
   },

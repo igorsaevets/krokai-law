@@ -1295,6 +1295,7 @@ def _letter_notes(cfg, reps):
                 ids |= {c["exhibit"] for c in g["facts"]}
             for _a, mine in info.get("by_anchor") or ():
                 ids |= {c["exhibit"] for c in mine}
+            ids |= {c["exhibit"] for c in info.get("matter") or ()}      # K440c5: a companion bound to nothing
     ids.discard("?")
     if not ids:
         return {}, None
@@ -1370,7 +1371,69 @@ def _occupation_lines(cfg, sp):
     if jobs:
         out.append("     the jobs banked in the base (their «title», as each slice holds it): %s" % (
             " · ".join(held) if held else "none with a title yet"))
+    # K440c5 (K440b D4): the published source on the occupation's entry requirement (a base companion bound to nothing)
+    # - its occupation and its requirement as printed, beside the lines above. A source prints «typically need» (BLS
+    # OOH) or «Most of these occupations require» (O*NET's Job Zone, read live 2026-12-27), the regulation the minimum
+    # requirement for entry: krokai sets them side by side and reads neither as the other
+    ents = [s["id"] for s in S.slots_of(sp.cat, S.BASE) if s.get("per") == S.MATTER]
+    src = ["%s (%s) «%s» · requirement «%s»%s" % (
+        f, e.get("exhibit") or "?", _short((e.get("occupation") or "").strip(), 80),
+        _short((e.get("requirement") or "").strip(), 200),
+        " · dated %s" % e["date"].strip() if (e.get("date") or "").strip() else "")
+        for f, e in sorted((bank or {}).items()) if any(c == S.BASE and s in ents for c, s in S.placements(e, sp.cat))]
+    if ents:
+        out.append("     the published source on entry banked in the base (its «occupation» and «requirement» as each "
+                   "slice holds them; 8 C.F.R. § 204.5(k)(2) speaks of the minimum requirement for entry - what the "
+                   "source's words say of it is the attorney's reading): %s" % (
+                       " · ".join(src) if src else "none banked - the slot «%s» below says whether it is asked" % ents[0]))
     return out
+
+
+def _evaluation_cites(sp, bank):
+    """K440c5 (K440c2 L1, K440b D2): the sections whose text cites a credential evaluation - a fact banked in a base
+    slot whose check reads «joins» (the evaluation), a fact sliced from the exhibit such a fact was sliced from, or that
+    exhibit's own id - one line per section, beside 6 USCIS-PM E.9 in krokai's words (an equivalency evaluation is
+    advisory; the determination is the officer's - read live 2026-12-27). Measured on K440a's sample at b0b3677: the
+    base section cited [F-004], banked from the evaluation A-4 before the slot existed, and the base view named nothing
+    - a letter could state an evaluation's equivalence as its own fact unseen. Presence only: which words of a section
+    rest on the evaluation is the attorney's reading; never a 🟡 line or an exit code (lines after the slots)."""
+    from . import slots as S
+    from .exhibit_check import text_ids
+    from .exhibit_ids import FACT_MARKER_RE
+    bank = bank or {}
+    evs = {s["id"] for s in S.slots_of(sp.cat, S.BASE) if "joins" in s["checks"]}
+    held = {f: (e.get("exhibit") or "").strip() for f, e in sorted(bank.items())
+            if evs and any(c == S.BASE and s in evs for c, s in S.placements(e, sp.cat))}
+    of_ex = {}
+    for f, x in held.items():
+        if x:
+            of_ex.setdefault(x, []).append(f)
+    out = []
+    for sec in sp.secs if held else ():
+        if not sec.get("data"):
+            continue
+        t = (sec.get("text") or b"").decode("utf-8", "replace")
+        bits = []
+        for m in FACT_MARKER_RE.finditer(t):                # «[F-001]», «[F-001, F-002]» - never an F-1 visa
+            for n in re.findall(r"F-(\d{1,4})", m.group(1)):
+                f = "F-%03d" % int(n)
+                x = ((bank.get(f) or {}).get("exhibit") or "").strip()
+                w = ("%s (%s - the evaluation itself)" % (f, x or "?") if f in held else
+                     "%s (from %s, the exhibit %s was sliced from)" % (f, x, ", ".join(of_ex[x])) if x in of_ex else None)
+                if w and w not in bits:
+                    bits.append(w)
+        for c, _m in text_ids(t):
+            w = "Exhibit %s (the exhibit %s was sliced from)" % (c, ", ".join(of_ex[c])) if c in of_ex else None
+            if w and w not in bits:
+                bits.append(w)
+        if bits:
+            out.append("  %s cites %s" % (sec["file"], " · ".join(bits)))
+    if not out:
+        return []
+    return ["sections that cite the credential evaluation (%s) - 6 USCIS-PM E.9 reads an equivalency evaluation as "
+            "advisory and the determination as the officer's (bank its sentence from your copy); which words of a "
+            "section rest on the evaluation is the attorney's reading:" % ", ".join(
+                "%s from %s" % (f, x or "?") for f, x in held.items())] + out
 
 
 def _one(cfg, sp, row, packs, printer):
@@ -1421,7 +1484,8 @@ def _one(cfg, sp, row, packs, printer):
         rep = slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg), _registered_letters(cfg),
                            _seen(cfg, sp.cat, i, fbank, sp.secs))
         notes, why = _letter_notes(cfg, [rep])                     # K380e3: the letters register beside each letter
-        for line in slots.section_lines(rep, notes, _letter_tail(notes, why)):
+        tail = _letter_tail(notes, why) + (_evaluation_cites(sp, fbank) if g == "base" else [])    # K440c5 (L1)
+        for line in slots.section_lines(rep, notes, tail):
             printer(line)
     elif g == "final_merits":
         # K439z4 (K439z D1-D3): step two has no slots by design - its view lists the argued criteria's years and the

@@ -50507,12 +50507,14 @@ def suite_k440c2_niw_base_slots(tmp):
        "(credential-evaluation new at revision 23), the protocol block reads (g)(1) and E.9, no other category's base "
        "holds slots, and the category reads clean against the packs",
        [i for i, _c in S.holders(niw)][:2] == ["base", "academic-record"]
-       and list(sl) == ["degree", "evaluation", "position"] and sl["degree"]["kind"] == "anchor"
+       # K440c5: + «entry», a companion bound to nothing (per: matter) - its own suite pins it; the kit is at 24 since
+       and list(sl) == ["degree", "evaluation", "position", "entry"] and sl["degree"]["kind"] == "anchor"
        and sl["evaluation"].get("per") == "anchor" == sl["position"].get("per")
        and shape(sl["position"]) == shape(exp) and ("duties", "text") in shape(exp)
        and [a.get("vocab") for a in sl["evaluation"]["attrs"] if a["id"] == "joins"] == ["evaluation-joins"]
-       and [sl[k]["proof"] for k in sl] == [["credential-record"], ["credential-evaluation"], ["experience-letter"]]
-       and docs.get("credential-evaluation", {}).get("since") == 23 == kit["revision"]
+       and [sl[k]["proof"] for k in sl] == [["credential-record"], ["credential-evaluation"], ["experience-letter"],
+                                            ["occupation-entry-source"]]
+       and docs.get("credential-evaluation", {}).get("since") == 23 <= kit["revision"]
        and {"8 C.F.R. § 204.5(g)(1)", "6 USCIS-PM E.9"} <= {r["address"] for r in pro.get("read") or ()}
        and all(q.endswith("?") for _n, q in pro.get("review") or ()) and len(pro.get("bank") or ()) >= 5
        and all(not S.slots_of(P.load(c), "base") for c in P.available() if c != "eb2-niw")
@@ -50527,7 +50529,8 @@ def suite_k440c2_niw_base_slots(tmp):
        "`items` walks every holder's slots (the base's and comparable evidence's addresses reach the pack check)",
        qs and qs[0]["id"] == "crit-base-degree" and qs[0].get("since") == 23
        and crit_ids[:2] == ["crit-base-degree", "crit-academic-record-credential"]
-       and deg.get("doc_ids") == ["credential-record", "credential-evaluation", "experience-letter"]
+       and deg.get("doc_ids") == ["credential-record", "credential-evaluation", "experience-letter",
+                                  "occupation-entry-source"]                # K440c5: + the source on entry
        and its[:3] == [("slots", "base/degree", "6 USCIS-PM F.5(A)(2)"), ("slots", "base/evaluation", "6 USCIS-PM E.9"),
                        ("slots", "base/position", "6 USCIS-PM F.5(D)(1)")]
        and any(x[1] == "comparable/substitute" for x in P.items(P.load("eb1a")) if x[0] == "slots"),
@@ -50686,7 +50689,8 @@ def suite_k440c4_niw_base_routes_occupation(tmp):
     ok("k440c4 routes data: degree and evaluation on both degree routes, the job on bachelor-five-years only; «routes» "
        "off the base, or naming no route of the category, is refused",
        [s.get("routes") for s in S.slots_of(niw, "base")] == [["degree", "bachelor-five-years"],
-                                                             ["degree", "bachelor-five-years"], ["bachelor-five-years"]]
+                                                             ["degree", "bachelor-five-years"], ["bachelor-five-years"],
+                                                             ["degree", "bachelor-five-years"]]    # K440c5: + entry
        and not [p for p in S.data_problems(niw) if "routes" in p]
        and any(p.startswith("experience/position: routes") for p in S.data_problems(bad))
        and any(p.startswith("base/position: routes") for p in S.data_problems(bad2)),
@@ -50758,6 +50762,170 @@ def suite_k440c4_niw_base_routes_occupation(tmp):
        and before[0] == after[0],                                   # the occupation lines move no exit code
        (before[0], after[0], [ln for ln in after[1].splitlines() if "occupation" in ln or "questionnaire" in ln][:8],
         [ln for ln in before[1].splitlines() if "not asked" in ln or "jobs banked" in ln], cf.get("error")))
+
+
+def suite_k440c5_niw_base_entry_evaluation(tmp):
+    """K440c5 (2026-12-27, K440c2 L1 and K440b D4's second half): the sections that cite a credential evaluation named
+    beside 6 USCIS-PM E.9, and the published source on the occupation's entry requirement banked once in the matter - a
+    base companion bound to nothing (`per: matter`). Measured on K440a's sample at b0b3677: the base section cited
+    [F-004], banked from the evaluation A-4 before the slot existed, and the base view named nothing; the sample's
+    occupation page (A-11) could be banked in no slot of the base («base has no slot «entry»»). Synthetic banks, and a
+    temporary matter through the CLI (the code `petition status base` runs)."""
+    import glob as _glob
+    import json as _json
+    import subprocess as _sp
+    import sys as _sys
+    import types as _types
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import slots as S
+    niw = P.load("eb2-niw")
+    ent = next((s for s in S.slots_of(niw, "base") if s["id"] == "entry"), None)
+    bad = _json.loads(_json.dumps(niw))
+    next(s for s in bad["base"][0]["slots"] if s["id"] == "entry")["checks"] = ["before-filing"]
+    bad2 = _json.loads(_json.dumps(niw))
+    next(s for s in bad2["base"][0]["slots"] if s["id"] == "entry")["question"] = "For the degree from {institution}: it."
+    try:
+        kit = Q.load_kit()
+    except (OSError, ValueError) as exc:                            # a pin reads red; the run goes on (E-1643)
+        kit = {"error": repr(exc)}
+
+    def ru(o):
+        if isinstance(o, dict):
+            d = o.get("documents")
+            if isinstance(d, dict) and "occupation-entry-source" in d:
+                return d["occupation-entry-source"]
+            for v in o.values():
+                r = ru(v)
+                if r:
+                    return r
+        return None
+    doc = next((d for d in kit.get("documents") or () if isinstance(d, dict) and d.get("id") == "occupation-entry-source"),
+               None)
+    p1, p2 = S.data_problems(bad), S.data_problems(bad2)
+    ok("k440c5 matter slot data: the base's «entry» is a companion bound to nothing (per: matter) on both degree routes, "
+       "shown by the kit's document (its Russian text too); a check, or a question naming an anchor's value, on such a "
+       "companion is refused",
+       ent is not None and ent["kind"] == "companion" and ent.get("per") == S.MATTER
+       and ent.get("routes") == ["degree", "bachelor-five-years"] and ent.get("proof") == ["occupation-entry-source"]
+       and not S.data_problems(niw) and S.bind_of(ent, S.anchor_of(S.slots_of(niw, "base"))) is None
+       and doc is not None and doc.get("criterion") is True and doc.get("since") == kit.get("revision") == 24
+       and bool((ru(kit) or {}).get("label"))
+       and any(p.startswith("base/entry: checks before-filing on a companion with per: matter") for p in p1)
+       and any(p.startswith("base/entry: question: {institution}") for p in p2),
+       (ent, S.data_problems(niw), doc, kit.get("revision"), p1[:3], p2[:3]))
+    deg = {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
+           "name": "Bachelor of Science", "conferred": "2017-03-01",
+           "slice": "Example State University. Bachelor of Science, conferred on March 1, 2017."}
+    src = {"exhibit": "A-2", "slot": "base/entry", "occupation": "Data Scientists",
+           "requirement": "typically need at least a bachelor's degree", "date": "2025-02-01",
+           "slice": "Example Occupational Outlook - Data Scientists, February 1, 2025. Data scientists typically need at "
+                    "least a bachelor's degree to enter the occupation."}
+
+    def rep(bank, routes):
+        r = S.report(_types.SimpleNamespace(root=""), niw, "base", bank,
+                     seen={"layers": {}, "end": "read both", "routes": routes})
+        return r, "\n".join(S.section_lines(r))
+    lab = "«A published source on the occupation's entry requirement»"
+    held, empty = rep({"F-001": deg, "F-002": src}, []), rep({"F-001": deg}, [])
+    alone, ea = rep({}, ["degree"]), rep({}, ["exceptional-ability"])
+    tied = rep({"F-001": deg, "F-002": dict(src, **{"for": "F-001"})}, [])
+    cmd = [ln for ln in empty[1].splitlines() if "--slot base/entry" in ln]
+    ok("k440c5 entry report: a source banked once stands in its slot and asks nothing; empty, it is one 🟡 line and one "
+       "question - with no degree banked too; on exceptional ability alone it is not asked; a «For» line is named",
+       [c["id"] for c in (held[0]["companions"].get("entry") or {}).get("matter") or ()] == ["F-002"]
+       and ("       F-002 A-2 · occupation «Data Scientists» · requirement «typically need at least a bachelor's degree» "
+            "· date 2025-02-01") in held[1]
+       and not any(lab in n for n in held[0]["named"])
+       and "▸ entry (companion, once in the matter - bound to no degree)" in held[1]
+       and any(n.startswith("nothing is banked in %s yet (krokai facts add" % lab) for n in empty[0]["named"])
+       and any(q.startswith("Your occupation as your employer") for q in empty[0]["questions"])
+       and bool(cmd) and "--for" not in cmd[0]
+       and any(n.startswith("nothing is banked in %s yet" % lab) for n in alone[0]["named"])
+       and ("not asked: the base route declared: exceptional-ability - %s is asked on degree, bachelor-five-years" % lab)
+       in ea[1]
+       and not any(lab in n for n in ea[0]["named"]) and not any(q.startswith("Your occupation") for q in ea[0]["questions"])
+       and ("F-002 (A-2): its «For» names F-001 - %s binds to nothing (per: matter): re-bank it without --for" % lab)
+       in tied[0]["named"],
+       (held[0]["named"], empty[0]["questions"], ea[1][-500:], tied[0]["named"]))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    root = os.path.join(tmp, "k440c5-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    ex = os.path.join(root, "exhibits", "client-documents")
+    os.makedirs(ex, exist_ok=True)
+    for n, t in (("A-1", "Example State University. Bachelor of Science, conferred on March 1, 2017."),
+                 ("A-2", "Example Credential Evaluators. The degree is equivalent to a Bachelor of Science degree in "
+                         "Statistics in the United States. January 10, 2025."),
+                 ("A-3", "Example Occupational Outlook - Data Scientists, February 1, 2025. Data scientists typically "
+                         "need at least a bachelor's degree to enter the occupation.")):
+        with open(os.path.join(ex, n + ".txt"), "w", encoding="utf-8") as fh:
+            fh.write(t + "\n")
+    kro(root, "petition", "choose", "base", "--route", "degree", "--evidence", "A-1")
+    kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example State University", "--to", "March 1, 2017.",
+        "--slot", "base/degree", "--set", "institution=Example State University", "--set", "name=Bachelor of Science",
+        "--set", "conferred=2017-03-01", "--apply")
+    kro(root, "facts", "add", "--exhibit", "A-2", "--from", "The degree is equivalent", "--to", "in the United States.",
+        "--apply")                                                  # F-002: banked from the evaluation, no slot
+    secs = [f for f in _glob.glob(os.path.join(root, "case", "petition", "sections", "*.md"))
+            if "argues: base" in open(f, encoding="utf-8").read()]
+    for f in secs[:1]:
+        with open(f, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\nThe degree is equivalent to a U.S. bachelor's degree [F-002] (Exhibit A-2).\n")
+    name = os.path.basename(secs[0]) if secs else "?"
+    before = kro(root, "petition", "status", "base")
+    kro(root, "facts", "add", "--exhibit", "A-2", "--from", "Example Credential Evaluators", "--to", "January 10, 2025.",
+        "--slot", "base/evaluation", "--for", "F-001", "--set", "evaluator=Example Credential Evaluators",
+        "--set", "equates=a Bachelor of Science degree in Statistics", "--set", "joins=one-credential",
+        "--set", "date=2025-01-10", "--apply")                    # F-003
+    after = kro(root, "petition", "status", "base")
+    ok("k440c5 evaluation cites: once an evaluation is banked, `petition status base` names the section citing a fact "
+       "sliced from its exhibit and the exhibit itself, beside 6 USCIS-PM E.9 - nothing before; the exit code unmoved",
+       bool(secs) and "sections that cite the credential evaluation" not in before[1]
+       and "sections that cite the credential evaluation (F-003 from A-2) - 6 USCIS-PM E.9 reads an equivalency "
+           "evaluation as advisory" in after[1]
+       and ("%s cites F-002 (from A-2, the exhibit F-003 was sliced from) · Exhibit A-2 (the exhibit F-003 was sliced "
+            "from)" % name) in after[1]
+       and before[0] == after[0],
+       (secs, before[0], after[0], [ln for ln in after[1].splitlines() if "cite" in ln][:4]))
+    tied = kro(root, "facts", "add", "--exhibit", "A-3", "--from", "Example Occupational Outlook", "--to",
+               "to enter the occupation.", "--slot", "base/entry", "--for", "F-001", "--set", "occupation=Data Scientists",
+               "--set", "requirement=typically need at least a bachelor's degree", "--apply")
+    none = kro(root, "petition", "status", "base")
+    put = kro(root, "facts", "add", "--exhibit", "A-3", "--from", "Example Occupational Outlook", "--to",
+              "to enter the occupation.", "--slot", "base/entry", "--set", "occupation=Data Scientists",
+              "--set", "requirement=typically need at least a bachelor's degree", "--set", "date=2025-02-01", "--apply")
+    shown, mp = kro(root, "petition", "status", "base"), kro(root, "petition", "map", "--category", "eb2-niw")
+    kro(root, "requests", "make", "--category", "eb2-niw")
+    try:
+        with open(os.path.join(root, "client", "REQUESTS.md"), encoding="utf-8") as fh:
+            req = fh.read()
+    except OSError as exc:
+        req = repr(exc)
+    dl = "A published description of the occupation that says what is needed to enter it"
+    ok("k440c5 entry in the matter: --for is refused with the slot's own words; banked once, the source's occupation and "
+       "requirement stand beside the occupation's other homes and in the map; the request list names its document once",
+       tied[0] == 2 and "base/entry binds to nothing (per: matter): it is banked once in the matter, with no --for" in tied[1]
+       and "the published source on entry banked in the base" in none[1]
+       and "none banked - the slot «entry» below says whether it is asked" in none[1]
+       and put[0] == 0
+       and "F-004 (A-3) «Data Scientists» · requirement «typically need at least a bachelor's degree» · dated 2025-02-01"
+       in shown[1]
+       and "8 C.F.R. § 204.5(k)(2) speaks of the minimum requirement for entry" in shown[1]
+       and "entry (companion, once in the matter): held for the matter (F-004, A-3" in mp[1]
+       and dl in req and "for each degree: %s" % dl not in req,
+       (tied, put[0], [ln for ln in shown[1].splitlines() if "entry" in ln][:3],
+        [ln for ln in mp[1].splitlines() if "entry" in ln], [ln for ln in req.splitlines() if "occupation" in ln][:3]))
 
 
 def suite_k440c3_niw_base_dates(tmp):
@@ -51502,6 +51670,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440c2_niw_base_slots(tmp)
         suite_k440c3_niw_base_dates(tmp)
         suite_k440c4_niw_base_routes_occupation(tmp)
+        suite_k440c5_niw_base_entry_evaluation(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

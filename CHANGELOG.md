@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the source on the occupation's entry requirement, and the sections that cite an evaluation.** A
+  published description of the occupation (an Occupational Outlook page) had no slot: the base's one anchor is the
+  degree, so a companion would have been asked once per degree. A companion may now be bound to nothing (`"per":
+  "matter"` in the category data) - asked once in the matter, banked with no `--for`; the base's «entry» holds the
+  source's occupation and its requirement as printed, and `petition status base` sets them beside casefile.json
+  «occupation», the questionnaire's answers and the regulation's address (8 C.F.R. § 204.5(k)(2)). A source's
+  «typically need» is the printed word, never a verdict. The base view also names each section whose text cites the
+  credential evaluation - its fact, a fact sliced from its exhibit, or the exhibit's id - beside 6 USCIS-PM E.9. The
+  intake kit (revision 24) gains the source's document; no exit code moves.
 - **EB-2 NIW: the base asked on its declared route, and the occupation beside the field.** A base section that
   declared the degree route (8 C.F.R. § 204.5(k)(3)(i)(A)) was still asked for every job after the degree - the five
   years are (k)(3)(i)(B)'s - and one declaring exceptional ability alone was asked for the degree. A base slot now names
