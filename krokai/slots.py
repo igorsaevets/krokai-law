@@ -956,7 +956,17 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # read as work), a schedule with no time basis, and each job's letter beside the letters register. Measured
           # on K440g's sample m2 at e3296f9: a part-time job, a job with no duties, a client's letter and four writers
           # nobody recorded read as values only, while the base printed these lines on the same letters
-          "jobs")
+          "jobs",
+          # K440l2 (K440k D6): an anchor's slice read for the words of other kinds of documents (KIND_WORDS) - a course,
+          # a business, a permit, a card or pass, an access authorization - one 🟡 lead per fact, never a refusal.
+          # Measured on K440k's sample m2 at 37ea424: a 24-hour online course (C-5) and a license «to operate a
+          # business» (C-6) stood in the license slot with no line
+          "kind-words",
+          # K440l2 (K440k D7): an anchor set beside the anchors of other criteria that carry one-document - one document
+          # banked in both (one fact, or two facts of one slice) is named in BOTH statuses, with no comma-list advice.
+          # Measured on the same sample: a diploma banked as an academic record (F-001) and as a license (F-002) read
+          # with no line in either status
+          "two-criteria")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1692,9 +1702,12 @@ def _slot_problems(s, n, anc):
                    "published-media) - a companion keyed by name")
     if "byline" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("author") or {}).get("type") == "text"):
         out.append("check byline sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
+    # K440l2 (K440k D5): a license's holder too - the person or business the document names as holding it
     if "listed" in n["checks"] and not (n["kind"] == "anchor" and "text" in ((ids.get("author") or {}).get("type"),
-                                                                           (ids.get("credit") or {}).get("type"))):
-        out.append("check listed sets an anchor's author or credit (a text attribute) beside casefile.json «beneficiary»")
+                                                                           (ids.get("credit") or {}).get("type"),
+                                                                           (ids.get("holder") or {}).get("type"))):
+        out.append("check listed sets an anchor's author or credit (a text attribute) beside casefile.json "
+                   "«beneficiary», or a license's holder")
     if "same-text" in n["checks"] and n["kind"] != "anchor":
         out.append("check same-text compares the texts of an anchor's exhibits")
     if "captured" in n["checks"] and not (n["kind"] == "anchor" and any(a.get("vocab") in WEB_VALUES for a in at)
@@ -1784,6 +1797,11 @@ def _slot_problems(s, n, anc):
     # K440l (K440k D1): «expiry» is the last day of validity as printed - `_expiry_line` reads it as a date only
     if any(a.get("id") == "expiry" and a.get("type") != "date" for a in at):
         out.append("an attribute «expiry» is a date - the last day of validity as the document prints it")
+    # K440l2 (K440k D6, D7): an anchor's own - its facts' slices (kind-words), and its facts beside the anchors of the
+    # other criteria that carry one-document (two-criteria)
+    for c in ("kind-words", "two-criteria"):
+        if c in n["checks"] and n["kind"] != "anchor":
+            out.append("check %s reads an anchor's facts - an anchor slot" % c)
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -2018,7 +2036,12 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         if s["kind"] != "anchor" and "after-degree" in s["checks"]:
             _two_questions(named, cat, crit_id, s["id"], "jobs", bank or {})
     _leads(rep, anc, anchors, seen, maps)
+    if "kind-words" in anc["checks"]:                 # K440l2 (K440k D6): the slice's words for another kind
+        _kind_lines(rep, cat, crit_id, anc, anchors)
+    if "two-criteria" in anc["checks"]:               # K440l2 (K440k D7): one document offered for two criteria
+        _two_criteria(named, cat, crit_id, anc["id"], "one-document", bank or {})
     if "one-document" in anc["checks"]:               # K440f (K440e D1): one document banked in two criteria's anchors
+        _two_criteria(named, cat, crit_id, anc["id"], "two-criteria", bank or {})    # K440l2 (K440k D7): the other side
         _one_document_lines(rep, cat, crit_id, anc, anchors, bank or {})
     _stands_in(rep, cat, anc, anchors, bank)          # K439z3b (K439z3 E4): comparable evidence beside its criterion
     for s in slots:
@@ -2425,6 +2448,9 @@ def _listed_lines(rep, anchors, lst, anc=None):
     named, bene, how = rep["named"], lst.get("bene") or [], lst.get("how") or {}
     if not anchors:
         return
+    if lst.get("attr") == "holder":                     # K440l2 (K440k D5): a license's holder, in its own words
+        _holder_lines(rep, anchors, bene, how)
+        return
     if lst.get("attr") == "credit":
         # K439r2 (ledger E-1648): a display's credit stands beside a work - its lines speak of the work shown; an
         # anchor with no «work» (a role) gets lines in its own words. K439r measured the display's words («the name
@@ -2566,6 +2592,58 @@ def _named_lines(rep, anc, anchors, bene, how):
             named.append("%s (%s): no credit banked - the person's name as the %s's record prints it is not set beside "
                          "casefile.json «beneficiary» (`--set \"credit=<as printed>\"`; a record that names the %s and "
                          "no person is the attorney's reading); %s" % (d["id"], d["exhibit"], noun, noun, LISTED_LINK))
+
+
+def _holder_lines(rep, anchors, bene, how):
+    """K440l2 (K440k D5): the «listed» lines of a license's holder - the person or business the document names as
+    holding it, as banked (`criteria._holder_how` matched it) - in the license's own words (ledger E-1648). Silent when
+    the holder is casefile.json «beneficiary» whole and alone; a 🟡 line, never a verdict, for a holder that names the
+    person beside other words (a business named after the person, a firm and its owner, a title), by an initial only, in
+    another script, or not at all (a business, another person). The AAO reads (C) on the person's own license
+    (MAR112025_03B5203 p.4) and a license to operate a business apart from a license to practice a profession
+    (AUG172026_02B5203 p.3); K440k's sample m2 names its person as «owner» inside C-6's slice, so only the holder tells
+    the business apart. Licenses with no holder banked share ONE line: the attribute is new to the slot, and every
+    license banked before it lacks one - seven lines on that sample, which pushed the overview's other lines out of
+    its six."""
+    named = rep["named"]
+    if not bene:
+        rep["searched"].append("the holders of %d license(s) were set beside no name: casefile.json «beneficiary» is "
+                               "empty" % len(anchors))
+        return
+    rep["searched"].append("the holders of %d license(s) for casefile.json «beneficiary» (%s; a holder that is the "
+                           "person's name whole and alone is silent - beside other words, by an initial only, in another "
+                           "script, not at all or not banked is named)" % (len(anchors), ", ".join("«%s»" % b
+                                                                                                  for b in bene)))
+    empty = []
+    for d in anchors:
+        k, b, mine, theirs = how.get(d["id"]) or ("whole", "", (), ())
+        ho = d["values"].get("holder") or ""
+        if k == "with":
+            named.append("%s (%s): its holder «%s» names casefile.json «beneficiary» «%s» beside other words - a "
+                         "business named after the person, a firm and its owner, or the person with a title: whose "
+                         "license it is, is the attorney's reading - read the holder in its slice" % (
+                             d["id"], d["exhibit"], ho, b))
+        elif k == "initial":
+            named.append("%s (%s): its holder «%s» matches casefile.json «beneficiary» «%s» only by an initial - whether "
+                         "the name printed is the person's is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], ho, b, LISTED_LINK))
+        elif k == "script":
+            named.append("%s (%s): its holder «%s» stands in another script (%s) than casefile.json «beneficiary» (%s: "
+                         "%s) - krokai compares no name across scripts; whether the name printed is the person's is "
+                         "the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], ho, " / ".join(s.lower() for s in mine),
+                             " / ".join(s.lower() for s in theirs), ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "none":
+            named.append("%s (%s): its holder «%s» does not name casefile.json «beneficiary» (%s) whole or by its "
+                         "initials - a license held by a business or by another person: whose license it is, is the "
+                         "attorney's reading - read the holder in its slice; %s" % (
+                             d["id"], d["exhibit"], ho, ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "empty":
+            empty.append(d)
+    if empty:
+        named.append("%s: no holder banked - the name each license prints as holding it (the person, or a business) "
+                     "is not set beside casefile.json «beneficiary»: re-bank each with `--set \"holder=<as printed>\"`"
+                     % ", ".join("%s (%s)" % (d["id"], d["exhibit"]) for d in empty))
 
 
 SAME_SHOW_END = "one show or one work in two facts - a work may travel to two shows; one show counts once - read both"
@@ -2789,6 +2867,72 @@ def _measures_lines(rep, anc, anchors):
                                     d["id"], d["exhibit"], ", ".join(hits), d["values"].get(m["id"]) or "not stated"))
     rep["searched"].append("the slices of %d %s(s) for the words of each measure (%s)" % (len(anchors), anc["id"],
                                                                                          ", ".join(vals)))
+
+
+# K440l2 (K440k D6): the words of other kinds of documents than a license to practice or a certification - each kind
+# with what printed its words: the AAO decisions K440k re-opened (read on disk by K440l2, each window in its work log)
+# and I.C.E.'s certificate / certification table (credentialingexcellence.org, read live 2026-12-27: a certificate
+# program «Provides instruction and training»; a certificate «of attendance or participation»). Matched on the folded
+# slice (`_fold`); a closed table in code - another language, or a word no kind names, is not matched, and a hit is a
+# lead, never which kind the document is.
+_W, _E = r"(?<![^\W\d_])(?:", r")(?![^\W\d_])"
+KIND_WORDS = (
+    # APR082026_01B5203 p.3 «certificates of completion from workshops, training, or online classes that he
+    # attended»; SEP112026_01B5203 p.3 «has completed a two-day Cerakote training course»; AUG172026_02B5203 p.3
+    # «certificates for attending training courses and workshops». Bare «completed» and «class» are left out: a license
+    # prints «having completed the requirements», a «Class A» license
+    ("a course or training", re.compile(
+        _W + r"courses?|trainings?|workshops?|seminars?|webinars?|online class(?:es)?|classes|certificates? of "
+        r"(?:completion|attendance|participation)|completion certificates?|attended|attending|attendance" + _E)),
+    # AUG172026_02B5203 p.3 «a business license for his restaurant ... A license to operate a business is not a license
+    # to practice a profession»; MAY282026_03B5203 p.3 «its Texas Sales and Use Tax Permit»
+    ("a business", re.compile(
+        _W + r"operate (?:a|the|his|her|their|its) business|conduct(?:ing)? (?:a |the )?business|business licen[cs]es?|"
+        r"trade licen[cs]es?|business tax|business registration|doing business as|d/b/a|sales (?:and use )?tax|"
+        r"seller'?s permit" + _E)),
+    # APR172025_06B5203 p.3 «a construction permit»; a work permit, an employment authorization - leave to work, not a
+    # license to practice. The verb («permits the holder to») is not matched
+    ("a permit", re.compile(
+        _W + r"permits?(?!\s+(?:the|a|an|him|her|them|you|us|it|holders?|bearers?|licensees?)(?![^\W\d_]))|"
+        r"employment authori[sz]ation" + _E)),
+    # MAR262025_03B5203 p.4 «a Professional Identification Card» (no information on the requirements for its issuance)
+    ("a card or pass", re.compile(
+        _W + r"identity cards?|identification cards?|id cards?|badges?|union cards?|membership cards?|press cards?|"
+        r"press pass(?:es)?|access pass(?:es)?|security pass(?:es)?|access cards?" + _E)),
+    # JUN082026_01B5203 p.2-3 «an authorization for unescorted access to cargo issued by the Transportation Security
+    # Administration (TSA)» - «merely an authorization to access certain secure cargo locations»
+    ("an access authorization", re.compile(
+        _W + r"unescorted access|access authori[sz]ations?|authori[sz]ation (?:for|to) (?:unescorted )?access|"
+        r"authori[sz]ed to access|security clearances?|security threat assessments?" + _E)),
+)
+
+
+def _kind_lines(rep, cat, crit_id, anc, anchors):
+    """K440l2 (K440k D6): an anchor fact whose slice holds the words of another kind of document (KIND_WORDS) - one 🟡
+    lead per fact naming each kind with the words found, beside the criterion's own name and address. Measured on
+    K440k's sample m2 at 37ea424: a 24-hour online course (C-5, «completed the online course») and a license «to operate
+    a business» (C-6) read as licenses with no line; the AAO denied (C) on such documents (KIND_WORDS' notes). Which
+    kind of document it is stays the attorney's reading; never a refusal, never the exit code."""
+    if not anchors:
+        return
+    c = _crit(cat, crit_id) or {}
+    what = "%s (%s)" % (c.get("label") or crit_id, c.get("address") or crit_id)
+    for d in anchors:
+        text, hits = _fold(d.get("slice") or ""), []
+        for kind, rx in KIND_WORDS:
+            words = []
+            for x in rx.finditer(text):
+                if x.group(0) not in words:
+                    words.append(x.group(0))
+            if words:
+                hits.append("%s (%s)" % (kind, ", ".join("«%s»" % w for w in words[:3])))
+        if hits:
+            rep["named"].append("%s (%s): its slice holds the words of another kind of document - %s - beside %s: "
+                                "which kind of document it is, is the attorney's reading - read its slice" % (
+                                    d["id"], d["exhibit"], "; ".join(hits), what))
+    rep["searched"].append("the slices of %d %s(s) for the words of other kinds of documents (%s; a closed word table - "
+                           "another language or another word is not matched)" % (
+                               len(anchors), anc["id"], ", ".join(k for k, _rx in KIND_WORDS)))
 
 
 def _same_work_lines(rep, anc, anchors):
@@ -3553,6 +3697,54 @@ def _two_questions(named, cat, crit_id, slot_id, other_check, bank):
                          "for two questions, %s; one fact holds both slots: --slot %s - each question stays its own"
                          % (fid, e.get("exhibit") or "?", gid, g.get("exhibit") or "?", here[0], here[1], hit[0][0],
                             hit[0][1], TWO_QUESTIONS, ",".join("%s/%s" % p for p in pair)))
+
+
+def _two_criteria(named, cat, crit_id, slot_id, other_check, bank):
+    """K440l2 (K440k D7): one document offered for two criteria - a license or certification (an anchor with the check
+    two-criteria) and an academic record or the base's degree (an anchor with the check one-document). One fact banked
+    in both slots (the comma list), or two facts of one exhibit whose slices nest (spacing and case aside), one in each:
+    one 🟡 line in BOTH statuses naming the two by the category's own names and addresses - each asks its own evidence,
+    and what the document is under each is the attorney's reading. Never `one-document`'s comma-list advice: one fact
+    holding a diploma as a license is the case itself (K440k's sample m4, F-009). The pattern is `_two_questions`'
+    (K440i2). Measured on K440k's sample m2 at 37ea424: a diploma banked as an academic record (F-001) and as a license
+    (F-002) read with no line in either status; SEP112026_01B5203 p.3 and MAY092022_02B5203 p.3 read diplomas under (A)
+    and certificates under (C) apart. Silent when no fact is offered twice."""
+    here = (crit_id, slot_id)
+    order = [h for h, _c in holders(cat)]                # the base first - the comma list's order
+    there = [(h, s["id"]) for h in order if h != crit_id for s in slots_of(cat, h)
+             if s["kind"] == "anchor" and other_check in s["checks"]]
+    if not there or not bank:
+        return
+
+    def words(pair):
+        return " and ".join("%s (%s)" % ((_crit(cat, h) or {}).get("label") or h, (_crit(cat, h) or {}).get("address")
+                                         or h) for h, _s in pair)
+    end = "each asks its own evidence; what the document is under each is the attorney's reading"
+    for fid in sorted(bank):
+        e = bank[fid] or {}
+        pl = placements(e, cat)
+        if here not in pl:
+            continue
+        both = [t for t in there if t in pl]
+        if both:
+            pair = sorted([here] + both, key=lambda p: order.index(p[0]))
+            named.append("%s (%s) is banked as %s: one document offered for %s - %s" % (
+                fid, e.get("exhibit") or "?", " and ".join("%s/%s" % p for p in pair), words(pair), end))
+            continue
+        mine = " ".join((e.get("slice") or "").split()).casefold()
+        for gid in sorted(bank):
+            g = bank[gid] or {}
+            if gid == fid or (g.get("exhibit") or "?") != (e.get("exhibit") or "?"):
+                continue
+            gpl = placements(g, cat)
+            hit = [t for t in there if t in gpl and here not in gpl]
+            theirs = " ".join((g.get("slice") or "").split()).casefold()
+            if not hit or not mine or not theirs or (mine not in theirs and theirs not in mine):
+                continue
+            pair = sorted([here, hit[0]], key=lambda p: order.index(p[0]))
+            named.append("%s (%s) and %s (%s): one slice of one exhibit banked as %s/%s here and as %s/%s there: one "
+                         "document offered for %s - %s" % (fid, e.get("exhibit") or "?", gid, g.get("exhibit") or "?",
+                                                           here[0], here[1], hit[0][0], hit[0][1], words(pair), end))
 
 
 def _same_level(named, s, anc, i, mine):

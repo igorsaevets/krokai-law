@@ -52107,9 +52107,11 @@ def suite_k440l_niw_license_lines(tmp):
        "dated against the received day, shown by a document of the kit since revision 29 that names krokai capture, with "
        "a Russian text; the request line names both documents; an expiry that is no date and same-award with no words "
        "of its slot are refused",
-       [(a["id"], a["type"]) for a in lic.get("attrs") or ()] == [("issuer", "text"), ("name", "text"), ("date", "date"),
-                                                                 ("expiry", "date"), ("language", "lang")]
-       and lic.get("checks") == ["before-filing", "same-award"]
+       # K440l2 added the holder and three checks (its own suite pins the whole shape): this pin reads what K440l built -
+       # the five attributes in their order, the issue date the first date, and its two checks
+       [(a["id"], a["type"]) for a in lic.get("attrs") or () if a["id"] != "holder"] == [
+           ("issuer", "text"), ("name", "text"), ("date", "date"), ("expiry", "date"), ("language", "lang")]
+       and {"before-filing", "same-award"} <= set(lic.get("checks") or ())
        and rec.get("kind") == "companion" and rec.get("per") == "anchor" and rec.get("checks") == ["before-filing"]
        and [(a["id"], a["type"], bool(a.get("need"))) for a in rec.get("attrs") or ()] == [
            ("date", "date", True), ("status", "text", False), ("expiry", "date", False), ("language", "lang", False)]
@@ -52219,6 +52221,216 @@ def suite_k440l_niw_license_lines(tmp):
             "academic-record/transcript --for F-002 --apply; two awards of one name stay two facts - read both")
        in niw_ar(cr),
        (pair["named"], pair["searched"], dup, apart, niw_ar(cr)))
+
+
+def suite_k440l2_niw_license_part2(tmp):
+    """K440l2 (2026-12-27, K440k D5, D6, D7, D8): EB-2 NIW's license or certification, part 2 - whose license (a holder
+    set beside casefile.json «beneficiary»: a business, another person, a business named after the person), the slice's
+    own words for another kind of document (a course, a business, a permit, a card or pass, an access authorization),
+    one document offered for the academic record or the base and for the license (one line in BOTH statuses, no
+    comma-list advice), and each license's name beside the matter's occupation (values only). Measured on main 37ea424
+    (K440k's samples m2, m4): a business license held by the person's company, a 24-hour online course, a diploma banked
+    as a license and every license's occupation read with no line. Synthetic banks and a temporary matter."""
+    import copy as _copy
+    import json as _json
+    import subprocess as _sp
+    import types as _types
+    from . import criteria as CR
+    from . import petitions as P
+    from . import slots as S
+    niw = P.load("eb2-niw")
+    crit = next((c for c in niw["criteria"] if c.get("id") == "license"), {})
+    lic = (S.slots_of(niw, "license") or [{}])[0]
+    at = lic.get("attrs") or ()
+    bad = _copy.deepcopy(niw)
+    bl = next(c for c in bad["criteria"] if c["id"] == "license")
+    bl["slots"][1]["checks"] = ["before-filing", "kind-words"]
+    bl["slots"][0]["attrs"] = [a for a in bl["slots"][0]["attrs"] if a["id"] != "holder"]
+    probs = S.data_problems(bad)
+    ok("k440l2 data: the license holds a holder (text, optional) after its name and checks listed, kind-words and "
+       "two-criteria; its field line is the license's name, named «the profession or occupation»; kind-words on a "
+       "companion and listed with no holder are refused",
+       [(a["id"], a["type"]) for a in at] == [("issuer", "text"), ("name", "text"), ("holder", "text"),
+                                              ("date", "date"), ("expiry", "date"), ("language", "lang")]
+       and not next((a for a in at if a["id"] == "holder"), {"need": True}).get("need")
+       and lic.get("checks") == ["before-filing", "same-award", "listed", "kind-words", "two-criteria"]
+       and crit.get("field_line") == "license/name" and crit.get("field_names") == "the profession or occupation"
+       and S.data_problems(niw) == []
+       and any("check kind-words reads an anchor's facts - an anchor slot" in x for x in probs)
+       and any("check listed sets an anchor's author or credit (a text attribute) beside casefile.json «beneficiary», "
+               "or a license's holder" in x for x in probs),
+       (at, lic.get("checks"), crit.get("field_line"), probs[:4]))
+    end = "each asks its own evidence; what the document is under each is the attorney's reading"
+    pe = "Alex Sample is licensed to practice as a Professional Engineer (Civil) in Example State. Issued on May 14, 2019."
+
+    def lf(ex, name, holder=None, sl_=pe, issuer="Example State Board of Professional Engineers"):
+        d = {"exhibit": ex, "slot": "license/license", "issuer": issuer, "name": name, "date": "2019-05-14",
+             "slice": sl_}
+        if holder is not None:
+            d[S._key("holder")] = holder
+        return d
+
+    def rep(cid, bank, seen=None):
+        return S.report(_types.SimpleNamespace(root=""), niw, cid, bank, seen=seen)
+    biz = "Sample Structural Consulting, owner Alex Sample, is licensed to operate a business in Example City."
+    hb = {"F-002": lf("A-1", "Civil Engineer"), "F-003": lf("C-1", "Professional Engineer (Civil)", "Alex Sample"),
+          "F-004": lf("C-2", "Bridge Safety Inspector"),
+          "F-008": lf("C-6", "Business License", "Sample Structural Consulting", biz, "Example City"),
+          "F-010": lf("C-7", "Engineering Firm", "Alex Sample Engineering LLC",
+                      "Alex Sample Engineering LLC is registered as an engineering firm.")}
+    seen = CR._slot_seen({"beneficiary": "Alex Sample"}, niw, "license", hb)
+    got = rep("license", hb, seen)
+    none0 = rep("license", hb, CR._slot_seen({"beneficiary": ""}, niw, "license", hb))
+    hows = {h: CR._holder_how(["Alex Sample"], h)[0] for h in (
+        "Alex Sample", "SAMPLE, ALEX", "Alex J. Sample", "Alex Sample (licensee)", "Alex Sample Engineering LLC",
+        "Dr. Alex Sample", "Sample Structural Consulting", "A. Sample", "Алекс Сэмпл", "")}
+    has = lambda ns, s: any(s in ln for ln in ns)                         # noqa: E731
+    ok("k440l2 holder: a license's holder is set beside casefile.json «beneficiary» - a business or another person, "
+       "and a business named after the person, read one line each in the license's words; the person's own name alone "
+       "is silent; licenses with no holder share one line; no beneficiary - nothing set beside",
+       (seen or {}).get("listed", {}).get("attr") == "holder"
+       and hows == {"Alex Sample": "whole", "SAMPLE, ALEX": "whole", "Alex J. Sample": "whole",
+                    "Alex Sample (licensee)": "whole", "Alex Sample Engineering LLC": "with", "Dr. Alex Sample": "with",
+                    "Sample Structural Consulting": "none", "A. Sample": "initial", "Алекс Сэмпл": "script", "": "empty"}
+       and ("F-008 (C-6): its holder «Sample Structural Consulting» does not name casefile.json «beneficiary» («Alex "
+            "Sample») whole or by its initials - a license held by a business or by another person: whose license it "
+            "is, is the attorney's reading - read the holder in its slice; " + S.LISTED_LINK) in got["named"]
+       and ("F-010 (C-7): its holder «Alex Sample Engineering LLC» names casefile.json «beneficiary» «Alex Sample» "
+            "beside other words - a business named after the person, a firm and its owner, or the person with a title: "
+            "whose license it is, is the attorney's reading - read the holder in its slice") in got["named"]
+       and ("F-002 (A-1), F-004 (C-2): no holder banked - the name each license prints as holding it (the person, or a "
+            "business) is not set beside casefile.json «beneficiary»: re-bank each with `--set \"holder=<as printed>\"`")
+       in got["named"]
+       and not has(got["named"], "F-003 (C-1): its holder")
+       and has(got["searched"], "the holders of 5 license(s) for casefile.json «beneficiary» («Alex Sample»;")
+       and ("the holders of 5 license(s) were set beside no name: casefile.json «beneficiary» is empty")
+       in none0["searched"] and not has(none0["named"], "holder"),
+       (hows, got["named"], got["searched"], none0["named"]))
+    lab = "License or certification (8 C.F.R. § 204.5(k)(3)(ii)(C))"
+    kb = {"F-007": lf("C-5", "Finite Element Modelling", sl_="Alex Sample completed the online course Finite Element "
+                                                             "Modelling for Bridges (24 hours) on February 10, 2024."),
+          "F-008": lf("C-6", "Business License", sl_=biz, issuer="Example City"),
+          "F-011": lf("C-8", "Construction", sl_="Example County construction permit no. 4411, issued to Alex Sample."),
+          "F-012": lf("C-9", "Analyst", sl_="Professional Identification Card of Alex Sample, management analyst."),
+          "F-013": lf("C-10", "Cargo", sl_="Alex Sample holds an authorization for unescorted access to cargo areas."),
+          "F-014": lf("C-11", "Business", sl_="Business License and Sales Tax Permit of Sample Structural Consulting."),
+          "F-015": lf("C-12", "Contractor", sl_="Having completed the requirements of education, experience and "
+                                                "examination, Alex Sample is licensed as a Class A contractor; this "
+                                                "license permits the holder to contract.")}
+    kr = rep("license", kb)
+    kind = lambda f, ex, w: ("%s (%s): its slice holds the words of another kind of document - %s - beside %s: which "   # noqa: E731
+                             "kind of document it is, is the attorney's reading - read its slice" % (f, ex, w, lab))
+    mine = [x for x in kr["named"] if "another kind of document" in x]
+    ok("k440l2 kinds: a course, a business, a permit, a card or pass and an access authorization read one line each by "
+       "the slice's own words beside the criterion's name; several kinds in one slice share its line; «having "
+       "completed the requirements», «Class A» and «permits the holder» read none; no line holds a characterizing word",
+       kind("F-007", "C-5", "a course or training («course»)") in mine
+       and kind("F-008", "C-6", "a business («operate a business»)") in mine
+       and kind("F-011", "C-8", "a permit («permit»)") in mine
+       and kind("F-012", "C-9", "a card or pass («identification card»)") in mine
+       and kind("F-013", "C-10", "an access authorization («authorization for unescorted access»)") in mine
+       and kind("F-014", "C-11", "a business («business license», «sales tax»); a permit («permit»)") in mine
+       and len(mine) == 6 and not has(mine, "F-015")
+       and ("the slices of 7 license(s) for the words of other kinds of documents (a course or training, a business, a "
+            "permit, a card or pass, an access authorization; a closed word table - another language or another word "
+            "is not matched)") in kr["searched"]
+       and not any(S._STOP_RX.search(x.casefold()) for x in mine + got["named"]),
+       (mine, kr["searched"][-1:]))
+    dip = "The degree of Bachelor of Science in Civil Engineering was conferred on Alex Sample on June 30, 2012."
+    cred = {"exhibit": "A-1", "slot": "academic-record/credential", "institution": "Example Technical University",
+            "name": "Bachelor of Science in Civil Engineering", "date": "2012-06-30", "slice": dip}
+    asl = dict(lf("A-1", "Bachelor of Science in Civil Engineering", sl_=dip, issuer="Example Technical University"))
+    ms = "The degree of Master of Science was conferred on Alex Sample on June 30, 2014."
+    b2 = {"F-001": cred, "F-002": asl}
+    b9 = {"F-009": dict(cred, slot="academic-record/credential, license/license", issuer="Example Technical University")}
+    bb = {"F-010": {"exhibit": "A-3", "slot": "base/degree", "institution": "Example Technical University",
+                    "name": "Master of Science", "date": "2014-06-30", "slice": ms},
+          "F-011": dict(lf("A-3", "Master of Science", sl_=ms, issuer="Example Technical University"))}
+    apart = {"F-001": cred, "F-002": dict(asl, exhibit="A-2")}
+    ar = "Academic record (8 C.F.R. § 204.5(k)(3)(ii)(A))"
+    ad = "Advanced degree (8 C.F.R. § 204.5(k)(3)(i))"
+    two = lambda cid, bank: [x for x in rep(cid, bank)["named"] if "one document offered for" in x]   # noqa: E731
+    ok("k440l2 two criteria: a diploma banked as an academic record and as a license (two facts of one slice, or one "
+       "fact in both) reads one line in BOTH statuses naming each criterion by its name and address; the base's degree "
+       "the same; no line advises the comma list; another exhibit reads none",
+       ("F-002 (A-1) and F-001 (A-1): one slice of one exhibit banked as license/license here and as "
+        "academic-record/credential there: one document offered for %s and %s - %s" % (ar, lab, end))
+       in two("license", b2)
+       and ("F-001 (A-1) and F-002 (A-1): one slice of one exhibit banked as academic-record/credential here and as "
+            "license/license there: one document offered for %s and %s - %s" % (ar, lab, end))
+       in two("academic-record", b2)
+       and all(("F-009 (A-1) is banked as academic-record/credential and license/license: one document offered for %s "
+                "and %s - %s" % (ar, lab, end)) in two(c, b9) for c in ("license", "academic-record"))
+       and ("F-010 (A-3) and F-011 (A-3): one slice of one exhibit banked as base/degree here and as license/license "
+            "there: one document offered for %s and %s - %s" % (ad, lab, end)) in two("base", bb)
+       and ("F-011 (A-3) and F-010 (A-3): one slice of one exhibit banked as license/license here and as base/degree "
+            "there: one document offered for %s and %s - %s" % (ad, lab, end)) in two("license", bb)
+       and not any("--slot" in x or "one fact holds" in x for c in ("license", "academic-record", "base")
+                   for b in (b2, b9, bb) for x in two(c, b))
+       and not two("license", apart) and not two("academic-record", apart),
+       (two("license", b2), two("academic-record", b2), two("license", b9), two("base", bb)))
+    # the CLI: the holder and the field line through `petition status license` on a temporary matter
+    root = os.path.join(tmp, "k440l2", "m")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def kro(*args):
+        try:
+            p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=here, env=env,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    touch("casefile.json", _json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case"}], "citation_packs": ["us-federal"],
+        "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md", "beneficiary": "Alex Sample",
+        "occupation": "structural engineer"}))
+    touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, a license (fixture).\n")
+    touch("exhibits/C-6 Business license.md", "Business License\n\n" + biz + " Issued on March 20, 2018.\n")
+    touch("exhibits/C-1 PE license.md", pe + "\n")
+    touch("exhibits/A-1 Diploma.md", dip + "\n")
+    kro("petition", "init", "eb2-niw")
+    a1 = kro("facts", "add", "--exhibit", "C-6", "--from", "Sample Structural Consulting, owner", "--to",
+             "March 20, 2018.", "--slot", "license/license", "--set", "issuer=Example City", "--set",
+             "name=Business License", "--set", "holder=Sample Structural Consulting", "--set", "date=2018-03-20",
+             "--apply")
+    a2 = kro("facts", "add", "--exhibit", "C-1", "--from", "Alex Sample is licensed", "--to", "May 14, 2019.", "--slot",
+             "license/license", "--set", "issuer=Example State Board of Professional Engineers", "--set",
+             "name=Professional Engineer (Civil)", "--set", "date=2019-05-14", "--apply")
+    a3 = kro("facts", "add", "--exhibit", "A-1", "--from", "The degree of Bachelor", "--to", "June 30, 2012.", "--slot",
+             "academic-record/credential,license/license", "--set", "institution=Example Technical University",
+             "--set", "issuer=Example Technical University", "--set", "name=Bachelor of Science in Civil Engineering",
+             "--set", "field=Civil Engineering", "--set", "date=2012-06-30", "--apply")
+    rc, out = kro("petition", "status", "license")
+    rc2, out2 = kro("petition", "status", "academic-record")
+    both = ("F-003 (A-1) is banked as academic-record/credential and license/license: one document offered for %s and "
+            "%s - %s" % (ar, lab, end))
+    ok("k440l2 cli: `petition status license` names the business license by its banked holder and by its slice's words, "
+       "the license with no holder in the shared line, and sets each license's name beside the matter's occupation - a "
+       "fact in two slots by its license's issuer once; the diploma offered for both reads one line in both statuses",
+       a1[0] == 0 and a2[0] == 0 and a3[0] == 0 and rc == 0 and rc2 == 0
+       and "F-003 (A-1) from «Example Technical University»: name «Bachelor of Science in Civil Engineering», as banked"
+       in out and both in out and both in out2
+       and ("F-003 (A-1) «Bachelor of Science in Civil Engineering» from «Example Technical University»: field «Civil "
+            "Engineering», as banked") in out2
+       and ("F-001 (C-6): its holder «Sample Structural Consulting» does not name casefile.json «beneficiary» («Alex "
+            "Sample») whole or by its initials") in out
+       and "F-002 (C-1), F-003 (A-1): no holder banked - the name each license prints as holding it" in out
+       and "F-001 (C-6): its slice holds the words of another kind of document - a business («operate a business»)" in out
+       and ("each license's «name» beside the matter's field of endeavor and occupation - values only, krokai compares "
+            "none of them; which of them is the profession or occupation this criterion's words name (8 C.F.R. § "
+            "204.5(k)(3)(ii)(C))") in out
+       and "F-001 (C-6) from «Example City»: name «Business License», as banked" in out
+       and "casefile.json «occupation» (the team's statement): «structural engineer»" in out,
+       (a1[0], a1[1][-300:], a2[0], a3[0], a3[1][-300:], rc, rc2, out[-1500:]))
 
 
 def _json_copy(x):
@@ -52904,6 +53116,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440i2_niw_experience_part2(tmp)
         suite_k440i3_niw_job_letter_lines(tmp)
         suite_k440l_niw_license_lines(tmp)
+        suite_k440l2_niw_license_part2(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

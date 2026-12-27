@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (C), part 2 - whose license, the document's own words, one document for two criteria, the
+  occupation beside each license.** A license takes a new key `holder` (the person or business it names as holding
+  it, as printed), set beside casefile.json «beneficiary»: a business or another person, and a business named after
+  the person, read one line each; licenses with no holder share one line. A slice holding the words of another kind of
+  document - a course or training, a business («operate a business»), a permit, a card or pass, an access
+  authorization (a closed word table, English only) - reads one lead per fact. A diploma or degree banked as an
+  academic record or the base's degree and as a license (one fact, or two facts of one slice) reads one line in both
+  statuses naming each criterion, with no advice to bank it once. Each license's name stands beside casefile.json
+  «occupation» and «field» and the client's answers - values only. Lines to read, never a verdict, never the exit code.
 - **EB-2 NIW, criterion (C), part 1 - a license's dates beside the received day, the issuer's record of a license,
   one license banked twice.** `petition status license` dates each license or certification against casefile.json
   «filed» (8 C.F.R. § 103.2(b)(1)): one issued after that day is named, and a new key `expiry` (the last day of

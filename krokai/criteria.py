@@ -1188,10 +1188,11 @@ def _slot_seen(cfg, cat, crit_id, bank):
     if "listed" in chk:
         from .facts_import import beneficiary_names
         bene = beneficiary_names(cfg)
-        # K439o2 (K439n2 D8): the slot's own attribute - an article's author, a display's printed credit
+        # K439o2 (K439n2 D8): the slot's own attribute - an article's author, a display's printed credit; K440l2 (K440k
+        # D5): a license's holder - the person or business the document names as holding it
         ids = {a.get("id"): a for a in anc.get("attrs") or ()}
-        attr = "author" if (ids.get("author") or {}).get("type") == "text" else "credit"
-        how = _credit_how if attr == "credit" else _listed_how
+        attr = next((k for k in ("author", "credit", "holder") if (ids.get(k) or {}).get("type") == "text"), "credit")
+        how = {"credit": _credit_how, "holder": _holder_how}.get(attr, _listed_how)
         seen["listed"] = {"bene": bene, "attr": attr, "how": {f: how(bene, (e.get(attr) or "").strip()) for f, e in mine}}
     if "same-text" in chk:
         items = []
@@ -1291,6 +1292,25 @@ def _credit_how(bene, credit):
     while prev != rest:
         prev, rest = rest, _BRACKETS_RX.sub(" ", rest)
     return ("list", got[1], (), ()) if _LIST_RX.search(rest) else got
+
+
+def _holder_how(bene, holder):
+    """K440l2 (K440k D5): how casefile.json «beneficiary» stands in a license's banked holder - `_listed_how`'s answer,
+    and «with» for a whole match beside other words: outside the matched name and outside brackets the holder holds a
+    letter or a digit - a business named after the person («Alex Sample Engineering LLC»), a firm and its owner, the
+    person with a title. «Sample, Alex» (one name, reversed), «Alex J. Sample» and «Alex Sample (licensee)» stay
+    silent. A list mark is not enough here, as it is for a credit (`_credit_how`): a business named after the person
+    holds none, and the name alone tells it apart (K440k's sample m2, C-6)."""
+    got = _listed_how(bene, holder)
+    if got[0] != "whole":
+        return got
+    from . import letter_register as LR
+    hit = LR._name_hit(LR._name_words(got[1]), LR._tokens(holder))
+    rest = (holder[:hit[0]] + " " + holder[hit[1]:]) if hit else holder
+    prev = None
+    while prev != rest:
+        prev, rest = rest, _BRACKETS_RX.sub(" ", rest)
+    return ("with", got[1], (), ()) if re.search(r"[^\W_]", rest) else got
 
 
 def _letter_notes(cfg, reps):
@@ -1405,16 +1425,26 @@ def _field_lines(cfg, sp, crit):
         out.append("     the fact bank could not be read here (%s)" % type(exc).__name__)
     held = [(f, e) for f, e in sorted((bank or {}).items())
             if any(c == crit.get("id") and s == sid for c, s in S.placements(e, sp.cat))]
+    # K440l2 (K440k D8): a line names what the field line's slot declares - a fact banked in two slots holds both slots'
+    # keys (K440k's sample m4, F-009: the credential's institution and the license's issuer), and the other slot's key
+    # is not this one's
+    sl = S.slots_of(sp.cat, crit.get("id"))
+    slot = next((s for s in sl if s["id"] == sid), None)
+    declared = {a.get("id") for a in S.attrs_of(slot, S.anchor_of(sl))} if slot else None
+
+    def has(e, k):
+        return (declared is None or k in declared) and isinstance(e.get(k), str) and e[k].strip()
     for f, e in held:
         v = e.get(S._key(aid))                             # read_bank's key of the attribute (K376)
         v = v.strip() if isinstance(v, str) else ""
         who = " ".join(x for x in (
-            "«%s»" % _short(e["name"], 80) if isinstance(e.get("name"), str) and e["name"].strip() else "",
-            "from «%s»" % _short(e["institution"], 80) if isinstance(e.get("institution"), str)
-            and e["institution"].strip() else "",
+            # K440l2 (K440k D8): a license's line names its name once - the attribute itself
+            "«%s»" % _short(e["name"], 80) if aid != "name" and has(e, "name") else "",
+            "from «%s»" % _short(e["institution"], 80) if has(e, "institution") else "",
+            # K440l2 (K440k D8): a license's issuer as banked, beside its name
+            "from «%s»" % _short(e["issuer"], 80) if has(e, "issuer") else "",
             # K440i2 (K440h D3): a job's employer as banked, beside its title
-            "at «%s»" % _short(e["employer"], 80) if isinstance(e.get("employer"), str)
-            and e["employer"].strip() else "") if x)
+            "at «%s»" % _short(e["employer"], 80) if has(e, "employer") else "") if x)
         out.append("     %s (%s)%s: %s" % (f, e.get("exhibit") or "?", " " + who if who else "",
                                          "%s «%s», as banked" % (aid, _short(v)) if v else
                                          "no %s banked (the document prints none, or it was not set)" % aid))

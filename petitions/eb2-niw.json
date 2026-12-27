@@ -766,6 +766,8 @@
    "id": "license",
    "label": "License or certification",
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(C)",
+   "field_line": "license/name",
+   "field_names": "the profession or occupation",
    "slots": [
     {
      "id": "license",
@@ -784,6 +786,10 @@
        "need": true
       },
       {
+       "id": "holder",
+       "type": "text"
+      },
+      {
        "id": "date",
        "type": "date"
       },
@@ -798,7 +804,10 @@
      ],
      "checks": [
       "before-filing",
-      "same-award"
+      "same-award",
+      "listed",
+      "kind-words",
+      "two-criteria"
      ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the license or the issuer's record of it",
