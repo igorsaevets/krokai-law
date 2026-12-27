@@ -25,10 +25,6 @@
    "address": "8 C.F.R. § 204.5(k)(4)(ii)"
   },
   {
-   "label": "Second preference eligibility",
-   "address": "6 USCIS-PM F.5(D)(1)"
-  },
-  {
    "label": "Waiver eligibility",
    "address": "6 USCIS-PM F.5(D)(2)"
   }
@@ -40,23 +36,38 @@
   },
   {
    "label": "U.S. or foreign degree",
-   "address": "8 C.F.R. § 204.5(k)(3)(i)(A)"
+   "address": "8 C.F.R. § 204.5(k)(3)(i)(A)",
+   "route": "degree"
   },
   {
    "label": "Bachelor's and five years",
-   "address": "8 C.F.R. § 204.5(k)(3)(i)(B)"
+   "address": "8 C.F.R. § 204.5(k)(3)(i)(B)",
+   "route": "bachelor-five-years"
   },
   {
    "label": "Exceptional ability",
-   "address": "8 C.F.R. § 204.5(k)(3)(ii)"
+   "address": "8 C.F.R. § 204.5(k)(3)(ii)",
+   "route": "exceptional-ability"
   },
   {
-   "label": "Advanced degree guidance",
+   "label": "Advanced degree eligibility",
    "address": "6 USCIS-PM F.5(A)(1)"
   },
   {
-   "label": "Exceptional ability guidance",
+   "label": "Foreign equivalent degrees",
+   "address": "6 USCIS-PM F.5(A)(2)"
+  },
+  {
+   "label": "Exceptional ability eligibility",
    "address": "6 USCIS-PM F.5(B)(1)"
+  },
+  {
+   "label": "Second preference eligibility (NIW)",
+   "address": "6 USCIS-PM F.5(D)(1)"
+  },
+  {
+   "label": "Evaluation of education credentials",
+   "address": "6 USCIS-PM E.9"
   }
  ],
  "threshold": {
@@ -548,10 +559,64 @@
    }
   ]
  },
- "final_merits": [],
+ "final_merits": [
+  {
+   "label": "Step two: final merits",
+   "address": "6 USCIS-PM F.5(B)(2)",
+   "protocol": {
+    "read": [
+     {
+      "label": "Exceptional ability eligibility",
+      "address": "6 USCIS-PM F.5(B)(1)"
+     },
+     {
+      "label": "Second preference eligibility (NIW)",
+      "address": "6 USCIS-PM F.5(D)(1)"
+     },
+     {
+      "label": "A degree alone",
+      "address": "8 U.S.C. § 1153(b)(2)(C)"
+     },
+     {
+      "label": "Definitions",
+      "address": "8 C.F.R. § 204.5(k)(2)"
+     }
+    ],
+    "bank": [
+     "the sentence of 6 USCIS-PM F.5(B)(2) on the final merits determination, after the criteria are met",
+     "the sentence of 6 USCIS-PM F.5(B)(2) on qualifications that most members of a field possess",
+     "the sentence of 8 U.S.C. § 1153(b)(2)(C) on a degree, a license or a certification by itself",
+     "the sentences of 6 USCIS-PM F.5(D)(1) on the area of exceptional ability and the proposed endeavor"
+    ],
+    "review": [
+     [
+      "The count as the conclusion",
+      "Does the section rest on how many criteria the letter argues, as if three of six settled this step, rather than on what the evidence shows weighed together - and what does 6 USCIS-PM F.5(B)(2) say in your copy?"
+     ],
+     [
+      "What most members hold",
+      "Is a qualification that most members of the field hold - a degree, a license, a membership, years of work - offered as expertise above the ordinary, and how does 6 USCIS-PM F.5(B)(2) read on it in your copy?"
+     ],
+     [
+      "A degree or license alone",
+      "Is a degree, a license or a certification offered by itself as the exceptional ability - and what does 8 U.S.C. § 1153(b)(2)(C) say in your copy?"
+     ],
+     [
+      "A letter written for the petition",
+      "Does a criterion rest on a letter prepared for the petition where documents made at the time of the facts are missing - and what does 6 USCIS-PM F.5(B)(2) say of such letters in your copy?"
+     ],
+     [
+      "The area and the endeavor",
+      "Is the area of exceptional ability the letter claims directly related to the proposed endeavor, sharing its skills, knowledge or expertise - and how does 6 USCIS-PM F.5(D)(1) read in your copy?"
+     ]
+    ],
+    "stop": "stop when every criterion section this one draws on is written and checked, each item it relies on is held by the matter and the passages above are banked - how the evidence weighs together is the attorney's; a gap goes to the attorney, never written around."
+   }
+  }
+ ],
  "other": [
   {
-   "label": "Advanced degree evidence",
+   "label": "STEM advanced degrees",
    "address": "6 USCIS-PM F.5(D)(4)"
   },
   {
@@ -563,6 +628,7 @@
   "8 C.F.R. part 204",
   "8 U.S.C. § 1153",
   "6 USCIS-PM F.5",
+  "6 USCIS-PM E.9",
   "26 I&N Dec. 884"
  ],
  "read": {
@@ -571,7 +637,8 @@
    "8 C.F.R. part 204": "eCFR, up to date as of 2026-12-08",
    "8 U.S.C. § 1153": "U.S. Code, 2025 edition (govinfo)",
    "6 USCIS-PM F.5": "USCIS Policy Manual web page, downloaded 2026-12-10",
-   "26 I&N Dec. 884": "EOIR's PDF of the decision"
+   "26 I&N Dec. 884": "EOIR's PDF of the decision",
+   "6 USCIS-PM E.9": "USCIS Policy Manual web page, read 2026-12-26 (Current as of December 18, 2026)"
   }
  }
 }

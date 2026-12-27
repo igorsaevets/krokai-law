@@ -20668,7 +20668,9 @@ def suite_k266c_petition_selection(tmp):
             clash = False
         except ValueError:
             clash = True
-        return (len(got) == 6 and niw[:1] == ["base"] and niw[-3:] == ["prong-1", "prong-2", "prong-3"]
+        # K440c (K440b D5): eb2-niw names its step two after the prongs, as EB-1A does after its criteria
+        return (len(got) == 6 and niw[:1] == ["base"]
+                and niw[-4:] == ["prong-1", "prong-2", "prong-3", "final-merits"]
                 and eb1a[0] == "one-time" and eb1a[-1] == "final-merits" and clash), got
     pin("criterion ids: the category ids + base / one-time / comparable / prong-N / final-merits, a clash refused",
         ids_ok)
@@ -50135,10 +50137,11 @@ def suite_k439z2_final_merits_block(tmp):
     # step its own (M.4's words) - the four blocks that exist are named; every other one still prints none of the lines
     have = sorted((cid, i) for cid in P.available() for i, g, _l, _a in C.ids(P.load(cid))
                   if g in ("comparable", "final_merits") and P.protocol_of(P.load(cid), i))
-    ok("k439z2 no block elsewhere: the structural blocks are EB-1A's and O-1A's step two and comparable evidence; "
-       "every other category's carries none and prints none of its lines",
-       n >= 5 and not quiet and have == [("eb1a", "comparable"), ("eb1a", "final-merits"), ("o1a", "comparable"),
-                                         ("o1a", "final-merits")], (n, quiet, have))
+    # K440c (K440b D5) changed it on purpose too: EB-2 NIW's step two carries its block (F.5(B)(2)'s review lines)
+    ok("k439z2 no block elsewhere: the structural blocks are EB-1A's and O-1A's step two and comparable evidence and "
+       "EB-2 NIW's step two; every other category's carries none and prints none of its lines",
+       n >= 5 and not quiet and have == [("eb1a", "comparable"), ("eb1a", "final-merits"), ("eb2-niw", "final-merits"),
+                                         ("o1a", "comparable"), ("o1a", "final-merits")], (n, quiet, have))
 
     c1 = copy.deepcopy(eb)
     c1["final_merits"].append({"label": "A second entry", "address": "6 USCIS-PM F.2(B)(2)", "protocol": {"stop": "x."}})
@@ -50178,11 +50181,14 @@ def suite_k439z2_final_merits_block(tmp):
     le, lo, ln = line(eb, ce[:3]), line(o1, co[:3]), line(niw, [])
     ld = line(eb, ce[:1], {ce[1]: ["x.md"]})
     step = " · then Step two: final merits (6 USCIS-PM F.2(B)(2))"
+    # K440c (K440b D5): EB-2 NIW's data names its step two now (F.5(B)(2)) - printed after the count while no base
+    # route says otherwise (a bare space holds no section, so no route); `suite_k440c_niw_base_routes` pins the routes
     ok("k439z2 count line: after the count EB-1A names step two by its own label and address, O-1A its totality step, "
-       "the declared-but-empty tail still before it; EB-2 NIW, whose data names none, prints no such clause; the count "
-       "itself unchanged",
+       "the declared-but-empty tail still before it; EB-2 NIW its own step two (K440c); the count itself unchanged",
        le.startswith("criteria argued: 3 of 10 - at least 3 (8 C.F.R. § 204.5(h)(3))") and le.endswith(step)
-       and lo.endswith(" · then Totality of the evidence (2 USCIS-PM M.4(C)(4))") and " · then " not in ln
+       and lo.endswith(" · then Totality of the evidence (2 USCIS-PM M.4(C)(4))")
+       and ln.endswith(" - only for the exceptional-ability base route · then Step two: final merits (6 USCIS-PM "
+                       "F.5(B)(2))")
        and ld.endswith("· 1 more declared in a section with no text yet (%s)%s" % (ce[1], step)), (le, lo, ln, ld))
 
     note = "  Left out for this criterion by krokai's category data: Impact inside the employer only."
@@ -50345,6 +50351,129 @@ def suite_k439z3b_comparable_slots(tmp):
        and "  Its research reads also: 2 USCIS-PM M.4(C)(4) (Evaluating the totality)." in outs["o1a"][1]
        and "6 USCIS-PM F.2" not in outs["o1a"][1].split("Research protocol")[-1].split("5. Search")[0],
        (outs["eb1a"][0], t[:600], outs["o1a"][1][-400:]))
+
+
+def suite_k440c_niw_base_routes(tmp):
+    """K440c (2026-12-26, decisions K440b D1, D5, D11): every NIW petition must first show the EB-2 base, and the base
+    turns on which of the three routes of 8 C.F.R. § 204.5(k)(3) the letter argues - yet no block said which, the
+    criteria count read the same on a degree route as on the exceptional-ability route, eb2-niw had no step two though
+    6 USCIS-PM F.5(B)(2) describes one, and the base read no F.5(A)(2), F.5(D)(1) or E.9 (the live outline, read
+    2026-12-26). The route is the drafter's statement, never krokai's reading. Synthetic exhibits, a temporary matter."""
+    import subprocess as _sp
+    import sys as _sys
+    from . import criteria as C
+    from . import petitions as P
+    from .citations import load_packs
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+    niw = P.load("eb2-niw")
+    base = {it["address"]: it for it in niw["base"]}
+    std = [it["address"] for it in niw["standard"]]
+    oth = {it["address"]: it["label"] for it in niw["other"]}
+    ok("k440c data: the base reads F.5(A)(2), F.5(D)(1) (moved out of «standard» - one home) and E.9, its three routes "
+       "named on their own addresses, the live titles on F.5(A)(1) / (B)(1), F.5(D)(4) titled STEM, E.9 fetched; the "
+       "category reads clean against the packs",
+       "6 USCIS-PM F.5(A)(2)" in base and "6 USCIS-PM F.5(D)(1)" in base and "6 USCIS-PM E.9" in base
+       and "6 USCIS-PM F.5(D)(1)" not in std and oth.get("6 USCIS-PM F.5(D)(4)") == "STEM advanced degrees"
+       and base["6 USCIS-PM F.5(A)(1)"]["label"] == "Advanced degree eligibility"
+       and base["6 USCIS-PM F.5(B)(1)"]["label"] == "Exceptional ability eligibility"
+       and C.routes_of(niw) == [("degree", "U.S. or foreign degree", "8 C.F.R. § 204.5(k)(3)(i)(A)"),
+                                ("bachelor-five-years", "Bachelor's and five years", "8 C.F.R. § 204.5(k)(3)(i)(B)"),
+                                ("exceptional-ability", "Exceptional ability", "8 C.F.R. § 204.5(k)(3)(ii)")]
+       and C.count_route(niw) == "exceptional-ability" and "6 USCIS-PM E.9" in niw["fetch"]
+       and not P.problems(niw, load_packs(["us-federal", "us-immigration"])),
+       (sorted(base), std, oth, C.routes_of(niw)))
+    pro = P.protocol_of(niw, "final-merits")
+    ok("k440c step two data: eb2-niw's final merits is a structural id at 6 USCIS-PM F.5(B)(2) with its own reading "
+       "list (8 U.S.C. § 1153(b)(2)(C) among it) and review lines; the other categories keep no base routes",
+       ("final-merits", "final_merits", "Step two: final merits", ["6 USCIS-PM F.5(B)(2)"]) in C.ids(niw)
+       and "8 U.S.C. § 1153(b)(2)(C)" in [r["address"] for r in pro.get("read") or ()]
+       and [n for n, _q in pro.get("review") or ()][:3] == ["The count as the conclusion", "What most members hold",
+                                                            "A degree or license alone"]
+       and all(not C.routes_of(P.load(c)) for c in P.available() if c != "eb2-niw"), pro)
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    root = os.path.join(tmp, "k440c-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    ex = os.path.join(root, "exhibits", "client-documents")
+    os.makedirs(ex, exist_ok=True)
+    for i, t in ((1, "Example University. Bachelor of Science in Statistics, conferred to Alex Sample."),
+                 (2, "Example Analytics Ltd. Alex Sample worked here as a data analyst."),
+                 (3, "Example Society of Data Science Professionals. Alex Sample is a member.")):
+        with open(os.path.join(ex, "A-%d.txt" % i), "w", encoding="utf-8") as fh:
+            fh.write(t + "\n")
+    b1 = kro(root, "petition", "choose", "base", "--evidence", "A-1", "A-2")
+    secs = os.path.join(root, "case", "petition", "sections")
+    name = next((n for n in sorted(os.listdir(secs)) if n.endswith("-base.md")), "") if os.path.isdir(secs) else ""
+    path = os.path.join(secs, name)
+
+    def raw():
+        return open(path, "rb").read() if name and os.path.isfile(path) else b""
+    with open(path, "ab") as fh:
+        fh.write(b"\nAlex Sample holds a bachelor's degree [A-1] and five years of work after it [A-2].\n")
+    before = raw()
+    s0 = kro(root, "petition", "status")
+    odd = kro(root, "petition", "choose", "base", "--route", "masters", "--section", name, "--evidence", "A-1")
+    wrong = kro(root, "petition", "choose", "membership", "--route", "degree", "--evidence", "A-3")
+    same = raw() == before
+    r1 = kro(root, "petition", "choose", "base", "--route", "bachelor-five-years", "--section", name, "--evidence", "A-1")
+    f1, _x, _p = C.read_block(raw())
+    ok("k440c route: `petition choose base --route` writes the route into the base section's block; a route outside the "
+       "category's list, or given with another criterion, is refused (exit 2) and nothing is written",
+       b1[0] == 0 and odd[0] == 2 and "masters: not a route of eb2-niw" in odd[1] and "nothing written" in odd[1]
+       and wrong[0] == 2 and "give it with the criterion base" in wrong[1] and same and r1[0] == 0
+       and f1.get("route") == ["bachelor-five-years"] and f1.get("argues") == ["base"]
+       and "route bachelor-five-years" in r1[1], (b1, odd, wrong, r1, f1))
+    s1 = kro(root, "petition", "status")
+    sb = kro(root, "petition", "status", "base")
+    ok("k440c route status: no route -> the base row and a 🟡 say so, with the command; a declared route -> the row and "
+       "`status base` name it beside its address",
+       "· no route declared" in s0[1] and "🟡 base: no route declared in %s" % name in s0[1]
+       and "· route bachelor-five-years" in s1[1] and "🟡 base: no route declared" not in s1[1]
+       and "%s: route bachelor-five-years (8 C.F.R. § 204.5(k)(3)(i)(B))" % name in sb[1]
+       and "its routes: degree (8 C.F.R. § 204.5(k)(3)(i)(A))" in sb[1], (s0[1][-1500:], sb[1][-1500:]))
+    m1 = kro(root, "petition", "choose", "membership", "--evidence", "A-3")
+    mname = next((n for n in sorted(os.listdir(secs)) if n.endswith("-membership.md")), "")
+    with open(os.path.join(secs, mname), "ab") as fh:
+        fh.write(b"\nAlex Sample is a member of the Example Society [A-3].\n")
+    s2 = kro(root, "petition", "status")
+    line2 = next((ln for ln in s2[1].splitlines() if ln.startswith("criteria argued:")), "")
+    ok("k440c threshold: on a degree route the count says it belongs to the exceptional-ability route, which no base "
+       "section declares (🟡), and names no step two after it; step two's «argued in no section» stays silent",
+       m1[0] == 0 and line2.startswith("criteria argued: 1 of 6 - at least 3 (8 C.F.R. § 204.5(k)(3)(ii)) - only for "
+                                       "the exceptional-ability route, which no base section declares (declared: "
+                                       "bachelor-five-years)")
+       and "then Step two" not in line2 and "🟡 criteria argued: 1 of 6" in s2[1]
+       and "final-merits (Step two: final merits): argued in no section" not in s2[1], (line2, s2[1][-1500:]))
+    r2 = kro(root, "petition", "choose", "base", "--route", "exceptional-ability", "--section", name, "--evidence", "A-1")
+    s3 = kro(root, "petition", "status")
+    sb3 = kro(root, "petition", "status", "base")
+    line3 = next((ln for ln in s3[1].splitlines() if ln.startswith("criteria argued:")), "")
+    ok("k440c threshold alternative: with the exceptional-ability route declared too, the count reads as it always did "
+       "and names step two after it (F.5(B)(2)); `status base` names the alternative; step two is asked",
+       r2[0] == 0 and C.read_block(raw())[0].get("route") == ["bachelor-five-years", "exceptional-ability"]
+       and line3.endswith("- only for the exceptional-ability base route · then Step two: final merits (6 USCIS-PM "
+                          "F.5(B)(2))")
+       and "more than one route declared: argued in the alternative" in sb3[1]
+       and "🟡 final-merits (Step two: final merits): argued in no section" in s3[1], (line3, sb3[1][-900:]))
+    mpath = os.path.join(secs, mname)
+    data = open(mpath, "rb").read()
+    open(mpath, "wb").write(data.replace(b"argues: membership", b"argues: membership\nroute: degree", 1))
+    s4 = kro(root, "petition", "status")
+    sf = kro(root, "petition", "status", "final-merits")
+    ok("k440c route misplaced: a route on a section that argues no base is 🔴; `status final-merits` works for NIW and "
+       "points at the category's own step two, never EB-1A's chapter",
+       "🔴 %s declares the route «degree» and argues no base" % ("case/petition/sections/" + mname) in s4[1]
+       and sf[0] in (0, 1) and "what step two may also weigh (6 USCIS-PM F.5(B)(2))" in sf[1]
+       and "F.2(B)(2)" not in sf[1], (s4[1][-1200:], sf[1][-1200:]))
 
 
 def suite_k439z4_final_merits_listings(tmp):
@@ -51012,6 +51141,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)
         suite_k439z4_final_merits_listings(tmp)
+        suite_k440c_niw_base_routes(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

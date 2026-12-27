@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the base section declares its route, and the criteria count says which route it belongs to.** The base
+  turns on which of the three routes of 8 C.F.R. § 204.5(k)(3) the letter argues, yet no block said which and the
+  count read the same on a degree route as on exceptional ability. `petition choose base --route degree |
+  bachelor-five-years | exceptional-ability` writes the route into the base section's block (twice: argued in the
+  alternative); a route outside the category's list, or given with another criterion, is refused and nothing is
+  written. `petition status` names the declared route on the base row, or «no route declared» with a 🟡 and the
+  command; `status base` lists the routes with their addresses; a route on a section that argues no base is 🔴. With
+  routes declared and exceptional ability not among them, the count line says it is only for that route, «which no base
+  section declares», and names no step two. eb2-niw gains its step two - «Step two: final merits», 6 USCIS-PM
+  F.5(B)(2), with its own reading list and review lines (`agents --petition eb2-niw --criterion final-merits`, `petition
+  status final-merits`) - asked only on the exceptional-ability route. The base now also reads 6 USCIS-PM F.5(A)(2),
+  F.5(D)(1) (moved out of «standard») and E.9, a source the category fetches; F.5(A)(1), (B)(1) and (D)(4) carry their
+  live titles. The route is the drafter's statement, never krokai's reading. (K440c)
 - **Step two lists the years and the evidence no section declares; the field of endeavor is asked and stated.** The
   final merits weigh acclaim kept up over time with no fixed time frame, yet nothing set an argued criterion's years
   side by side. `petition status final-merits` now lists, per criterion argued, the years its anchor facts hold (a
@@ -271,6 +284,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **Step two's «evidence no section declares» names the category's own chapter.** `petition status final-merits`
+  pointed every category at EB-1A's 6 USCIS-PM F.2(B)(2) - an EB-1B, O-1A or O-1B reader was sent to another
+  classification's guide; the line now names the category's own step two (EB-1B F.3(B)(2), O-1A M.4(C)(4), EB-2 NIW
+  F.5(B)(2) ...). (K440c)
+- **A whole Policy Manual chapter cited reads «exists» when its copy is on disk.** A chapter with no lettered sections
+  (6 USCIS-PM E.9) read «not checked - a Policy Manual path deeper than a section and its numbered part» beside its own
+  downloaded copy; the copy bound to the chapter now answers for it. (K440c)
 - **A quotation filed at two places no longer borrows its law address from the other place.** Measured: a letter
   quoting one sentence of 8 C.F.R. § 204.5(h)(3) under § 204.5(h)(3) and, later, under § 214.2(o)(3)(iv) read VERIFIED
   with its address MATCHED, and `check --filing` exited 0 - the citations of every place were folded together, so the

@@ -763,6 +763,10 @@ def _existence(h, secs, root):
     if not copies:
         return {"state": "not checked", "why": "the cited section's own text is not in your corpus"}
     if h["kind"] == "pm":
+        # K440c: a whole chapter cited (6 USCIS-PM E.9 has no lettered sections) - the copy bound to that chapter IS it;
+        # «a path deeper than a section» was the answer for a path of no level at all
+        if not h["path"]:
+            return {"state": "exists"}
         ds = [_pm_deepest(t, h["path"]) for _p, t in copies]
         if any(d is None for d in ds):
             return {"state": "not checked", "why": "a Policy Manual path deeper than a section and its numbered part"}

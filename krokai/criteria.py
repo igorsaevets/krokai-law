@@ -46,8 +46,10 @@ import re
 
 from . import workspace as W
 
-KEYS = ("argues", "evidence", "rule", "summary", "summary_of", "written_from")
-LISTS = ("argues", "evidence", "rule", "written_from")
+# K440c (K440b D1): «route» - the base routes a section argues (EB-2 NIW: 8 C.F.R. § 204.5(k)(3)), several = argued in
+# the alternative; the values are the category's own (`routes_of`), written by `petition choose base --route`
+KEYS = ("argues", "route", "evidence", "rule", "summary", "summary_of", "written_from")
+LISTS = ("argues", "route", "evidence", "rule", "written_from")
 STRUCTURAL = ("base", "one-time", "comparable", "final-merits")
 HASH = 16                                     # hex of a sha256 kept in a block: change detection, not security
 FROM_WORDS, TO_WORDS = 8, 6                   # a ready `bank add` command's anchors: unique enough, short enough to read
@@ -102,6 +104,42 @@ def ids(cat):
                              "(%s, prong-N)" % (cat.get("id"), i, ", ".join(STRUCTURAL)))
         seen.add(i)
     return out
+
+
+def routes_of(cat):
+    """K440c (K440b D1): `[(route id, label, address)]` - the base entries that name a route (EB-2 NIW's three of 8 C.F.R.
+    § 204.5(k)(3)), in the file's order; [] for a category without them. The route a section argues is a STATEMENT in
+    its block (`route:`), never inferred from its evidence: the base turns on which route the letter argues."""
+    return [(it["route"], it.get("label") or "", it.get("address") or "") for it in cat.get("base") or ()
+            if isinstance(it, dict) and isinstance(it.get("route"), str) and it["route"]]
+
+
+def count_route(cat):
+    """The route the criteria count belongs to - the base route at the threshold's own address (EB-2 NIW: (k)(3)(ii),
+    exceptional ability) - or None."""
+    th = cat.get("threshold") if isinstance(cat.get("threshold"), dict) else {}
+    return next((r for r, _l, a in routes_of(cat) if a and a == th.get("address")), None)
+
+
+def declared_routes(sp):
+    """The routes the sections declare, `[(section file, [route ids])]` in the manifest's order (a section with none
+    left out)."""
+    return [(s["file"], list(s["fields"].get("route") or ())) for s in getattr(sp, "secs", None) or ()
+            if s["fields"].get("route")]
+
+
+def _route_state(sp, argued):
+    """`(routes, count route, open)`: the category's routes a BASE section declares (the category's order, each once),
+    the route the criteria count belongs to, and whether that count's step is open - its route declared, or no route
+    declared while a section argues a criterion of the count.
+    🔴 K440c: k439z2's pin calls `_threshold` with a bare namespace holding the category only - the first draft read
+    `sp.secs` and the full selftest died with no summary; a space with no sections declares no route."""
+    mine = {r for s in getattr(sp, "secs", None) or () if "base" in (s["fields"].get("argues") or ())
+            for r in s["fields"].get("route") or ()}
+    got = [r for r, _l, _a in routes_of(sp.cat) if r in mine]
+    cr = count_route(sp.cat)
+    crit = [i for i, g, _l, _a in ids(sp.cat) if g == "criteria"]
+    return got, cr, (cr in got) if got else any(c in argued for c in crit)
 
 
 # ------------------------------------------------------------------------------------------------ the block
@@ -527,10 +565,10 @@ def _filing_profile(cfg, printer, set_it=True):
 
 
 # ------------------------------------------------------------------------------------------------ choose
-def choose(cfg, criterion, evidence, section=None, rules=(), printer=print):
-    """`krokai petition choose <criterion> --evidence <ids> [--section <file>] [--rule <bank ids>]`: declare that a
-    section argues the criterion on that evidence - a new section file, or (`--section`) an existing one. Nothing is
-    written when any id is unknown. 0 written, 1 refused, 2 could not run."""
+def choose(cfg, criterion, evidence, section=None, rules=(), printer=print, routes=()):
+    """`krokai petition choose <criterion> --evidence <ids> [--section <file>] [--rule <bank ids>] [--route <r>]`: declare
+    that a section argues the criterion on that evidence - a new section file, or (`--section`) an existing one. Nothing
+    is written when any id is unknown. 0 written, 1 refused, 2 could not run (an unknown criterion or route)."""
     sp = _Space(cfg)
     rc = sp.load(printer)
     if rc:
@@ -539,6 +577,21 @@ def choose(cfg, criterion, evidence, section=None, rules=(), printer=print):
     if criterion not in known:
         printer("🔴 %s is not a criterion of %s. Its ids: %s" % (criterion, sp.cat["id"], ", ".join(known)))
         return 2
+    # K440c (K440b D1): the route is the base's alone and comes from the category's closed list - a value outside it
+    # would sit in the block as a route no reader knows; nothing is written
+    rts = [t for x in routes or () for t in _SPLIT.split(x) if t]
+    if rts:
+        allowed = [r for r, _l, _a in routes_of(sp.cat)]
+        if criterion != "base" or not allowed:
+            printer("🔴 --route names the route a base section argues - %s; nothing written" % (
+                "%s has no base routes" % sp.cat["id"] if not allowed else "give it with the criterion base, not %s"
+                % criterion))
+            return 2
+        odd = [r for r in rts if r not in allowed]
+        if odd:
+            printer("🔴 %s: not a route of %s - its routes: %s; nothing written" % (
+                ", ".join(odd), sp.cat["id"], "; ".join("%s (%s)" % (r, a) for r, _l, a in routes_of(sp.cat))))
+            return 2
     ev, bad = Evidence(cfg), []
     got = []
     for t in [t for x in evidence or () for t in _SPLIT.split(x) if t]:
@@ -579,9 +632,10 @@ def choose(cfg, criterion, evidence, section=None, rules=(), printer=print):
         if os.path.exists(path):
             printer("🔴 %s exists and is not in the manifest's order - nothing written" % W._rel(path, cfg.root))
             return 1
-    for k, new in (("argues", [criterion]), ("evidence", got), ("rule", rl)):
+    for k, new in (("argues", [criterion]), ("route", rts), ("evidence", got), ("rule", rl)):
         cur = list(f.get(k) or [])
-        f[k] = cur + [v for v in new if v not in cur]
+        if cur or new:
+            f[k] = cur + [v for v in new if v not in cur]
     out = with_block(data, f, x)
     os.makedirs(sdir, exist_ok=True)
     if section:
@@ -594,9 +648,10 @@ def choose(cfg, criterion, evidence, section=None, rules=(), printer=print):
             fh.write(out)
         sp.m["order"].append({"file": os.path.basename(path), "kind": "criterion"})
     sp.save()
-    printer("%s argues %s (%s) - evidence %s%s." % (W._rel(path, cfg.root), criterion, known[criterion][1],
-                                                     ", ".join(f["evidence"]),
-                                                     "; rule %s" % ", ".join(f["rule"]) if f.get("rule") else ""))
+    printer("%s argues %s (%s) - evidence %s%s%s." % (W._rel(path, cfg.root), criterion, known[criterion][1],
+                                                       ", ".join(f["evidence"]),
+                                                       "; rule %s" % ", ".join(f["rule"]) if f.get("rule") else "",
+                                                       "; route %s" % ", ".join(f["route"]) if f.get("route") else ""))
     if not section:
         printer("A new section, last in the manifest's «order» (move it there by hand). Write the argument below its "
                 "block; the block is never letter text.")
@@ -815,9 +870,18 @@ def _threshold(sp, argued, declared=None, offered=None):
     # prints nothing. Never a word of krokai's on what the step decides
     step = next(((it.get("label"), it["address"]) for it in sp.cat.get("final_merits") or ()
                  if isinstance(it, dict) and it.get("address")), None)
-    tail += (" · then %s (%s)" % step) if step else ""
+    then = (" · then %s (%s)" % step) if step else ""
     if sp.cat.get("base"):
-        return ("🟡" if 0 < n < need else None), line + " - only for the exceptional-ability base route" + tail
+        # 🔴 K440c (K440b D1): the count is the exceptional-ability route's (8 C.F.R. § 204.5(k)(3)(ii)); a letter on a
+        # degree route that also argued criteria read the count - and its step two - as if they decided its base. With
+        # base routes declared and the count's not among them, the line says so and names no step after it
+        got, cr, _open = _route_state(sp, argued)
+        if got and cr and cr not in got:
+            return ("🟡" if n else None), line + (" - only for the %s route, which no base section declares (declared: "
+                                                 "%s)" % (cr, ", ".join(got))) + tail
+        return ("🟡" if 0 < n < need else None), line + " - only for the %s base route" % (
+            cr or "exceptional-ability") + tail + then
+    tail += then
     if "one-time" in argued:
         return None, line + " - or the one-time achievement, which a section argues" + tail
     return ("🔴" if n < need else None), line + (", or the one-time achievement" if th.get("one_time") else "") + tail
@@ -879,6 +943,7 @@ def status(cfg, criterion=None, printer=print, findings=None):
             printer("letter: " + ln)
             miss.append(("🔴", ln))
     own_state = list(miss)                        # K332: the letter's state - `close` [11] prints it itself
+    route_ids = [r for r, _l, _a in routes_of(sp.cat)]
     for line in pet.get("problems") or ():
         miss.append(("🔴", line))
     for s in sp.secs:
@@ -898,6 +963,14 @@ def status(cfg, criterion=None, printer=print, findings=None):
         for c in s["fields"].get("argues") or ():
             if c not in {i for i, *_r in known}:
                 miss.append(("🔴", "%s argues «%s» - not a criterion of %s" % (rel, c, sp.cat["id"])))
+        # K440c (K440b D1): a route is read only on a base section, and only from the category's own list
+        for r in s["fields"].get("route") or ():
+            if "base" not in (s["fields"].get("argues") or ()):
+                miss.append(("🔴", "%s declares the route «%s» and argues no base - a route belongs to the base "
+                                   "section" % (rel, r)))
+            elif r not in route_ids:
+                miss.append(("🔴", "%s declares the route «%s» - not a route of %s (%s)" % (
+                    rel, r, sp.cat["id"], ", ".join(route_ids) or "it has none")))
     rows = []
     from . import slots                                    # K376
     from .facts import read_bank as _read_facts
@@ -933,9 +1006,16 @@ def status(cfg, criterion=None, printer=print, findings=None):
                 miss += slots.miss_items(slots.report(cfg, sp.cat, i, fbank, _evidence_live(cfg), _filed_day(cfg),
                                                       _registered_letters(cfg), _slot_seen(cfg, sp.cat, i, fbank)))
         elif g in ("prongs", "base"):
-            miss.append(("🔴", "%s (%s): argued in no section - it is not optional" % (i, lab)))
-        elif g == "final_merits":
+            miss.append(("🔴", "%s (%s): argued in no section - it is not optional%s" % (
+                i, lab, " (its routes: %s)" % ", ".join(route_ids) if g == "base" and route_ids else "")))
+        elif g == "final_merits" and (not route_ids or _route_state(sp, argued)[2]):
+            # K440c (K440b D1, D5): EB-2 NIW's step two weighs the exceptional-ability route's criteria - asked only
+            # when a base section declares that route, or none declares a route and a section argues a criterion
             miss.append(("🟡", "%s (%s): argued in no section" % (i, lab)))
+        if where and g == "base" and route_ids and not _route_state(sp, argued)[0]:
+            miss.append(("🟡", "base: no route declared in %s - krokai petition choose base --route <%s> --section "
+                               "<file> --evidence <ids> (the route is the drafter's statement, never krokai's reading)"
+                         % (", ".join(where), "|".join(route_ids))))
     printer("")
     # K405d (design K405b D8): beside each criterion, what a person stated about arguing it - printed, never in `miss`
     # (D7: no exit code and no `findings` read the register)
@@ -946,6 +1026,9 @@ def status(cfg, criterion=None, printer=print, findings=None):
             found = len([1 for e in evs if e[1]])
             bits = [_where(where, empty), "evidence %d (%d held)" % (len(evs), found),
                     "bank %s" % (", ".join(e["id"] for e, _w in ents) or "-")]
+            if g == "base" and route_ids:                  # K440c (K440b D1): the route as the sections state it
+                got = _route_state(sp, argued)[0]
+                bits.append("route %s" % ", ".join(got) if got else "no route declared")
         else:
             bits = ["candidate"]
         if cmp is not None and i in cmp["per"]:
@@ -1208,6 +1291,18 @@ def _one(cfg, sp, row, packs, printer):
     printer("")
     for t, kind, eid, detail in evs:
         printer("   evidence %s: %s%s" % (t, detail, "" if kind else "  🔴"))
+    rts = routes_of(sp.cat)
+    if g == "base" and rts:                                # K440c (K440b D1): each section's route, as it states it
+        addr = {r: a for r, _l, a in rts}
+        printer("   its routes: %s" % " · ".join("%s (%s)" % (r, a) for r, _l, a in rts))
+        for n in where:
+            got = sp.section(n)["fields"].get("route") or []
+            printer("   %s: %s" % (n, "route %s" % ", ".join("%s (%s)" % (r, addr.get(r, "not a route of %s"
+                                                                                 % sp.cat["id"])) for r in got)
+                                   if got else "no route declared - krokai petition choose base --route <%s> --section "
+                                               "%s --evidence <ids>" % ("|".join(addr), n)))
+        if len({r for n in where for r in sp.section(n)["fields"].get("route") or ()}) > 1:
+            printer("   more than one route declared: argued in the alternative")
     cited = sorted({c for n in where for c, _m in text_ids(sp.section(n)["text"].decode("utf-8", "replace"))})
     if where:
         ev = Evidence(cfg)
@@ -1394,8 +1489,13 @@ def _undeclared_lines(cfg, sp, bank):
         disk, _p = exhibits_on_disk([cfg.abs(d) for d in cfg["exhibits"] or () if d], recorded=recorded_ids(cfg))
     except (KeyError, OSError, TypeError, ValueError):
         disk = {}
-    out = ["   evidence no section's block declares - what step two may also weigh (6 USCIS-PM F.2(B)(2)); whether any "
-           "of it belongs in the letter is the attorney's reading:"]
+    # 🔴 K440c: the line named EB-1A's chapter (F.2(B)(2)) for every category - an NIW or O-1A step two pointed its
+    # reader at another classification's guide; the address is the category's own step two (EB-2 NIW: F.5(B)(2), «all
+    # the evidence together», read live 2026-12-26)
+    step = next((it["address"] for it in sp.cat.get("final_merits") or () if isinstance(it, dict) and it.get("address")),
+                None)
+    out = ["   evidence no section's block declares - what step two may also weigh%s; whether any of it belongs in the "
+           "letter is the attorney's reading:" % (" (%s)" % step if step else "")]
 
     def where(names):
         names = sorted(set(names))

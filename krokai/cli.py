@@ -1022,7 +1022,7 @@ def cmd_petition_init(a):
 def cmd_petition_choose(a):
     from .config import load
     from .criteria import choose
-    return choose(load(a.dir), a.criterion, a.evidence, section=a.section, rules=a.rule or ())
+    return choose(load(a.dir), a.criterion, a.evidence, section=a.section, rules=a.rule or (), routes=a.route or ())
 
 
 def cmd_petition_confirm(a):
@@ -3161,6 +3161,9 @@ def build_parser():
     q.add_argument("--section", metavar="FILE", help="an existing section of the manifest's order (a split letter)")
     q.add_argument("--rule", nargs="+", metavar="BANK_ID", help="bank entry ids its rule rests on, beyond the "
                                                                 "entries banked at the criterion's own address")
+    q.add_argument("--route", action="append", metavar="ROUTE",
+                   help="the base only (EB-2 NIW): the route the section argues - degree, bachelor-five-years or "
+                        "exceptional-ability (8 C.F.R. § 204.5(k)(3)); give it twice for routes argued in the alternative")
     q.set_defaults(fn=cmd_petition_choose)
     q = bank_common(psub.add_parser(
         "confirm", help="record that a section's «summary:» says what it argues now; with --from, that it is written "
