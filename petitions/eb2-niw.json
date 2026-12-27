@@ -1414,8 +1414,10 @@
   },
   {
    "id": "recognition",
-   "label": "Recognition for contributions",
+   "label": "Recognition for achievements and contributions",
    "address": "8 C.F.R. § 204.5(k)(3)(ii)(F)",
+   "field_line": "giver/field",
+   "field_names": "the industry or field",
    "slots": [
     {
      "id": "recognition",
@@ -1426,7 +1428,7 @@
        "id": "source",
        "type": "text",
        "need": true,
-       "noun": "source"
+       "noun": "giver"
       },
       {
        "id": "name",
@@ -1434,7 +1436,13 @@
       },
       {
        "id": "achievement",
-       "type": "text"
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "contribution",
+       "type": "text",
+       "need": true
       },
       {
        "id": "date",
@@ -1442,23 +1450,38 @@
        "need": true
       },
       {
+       "id": "doc-kind",
+       "type": "vocab",
+       "vocab": "recognition-records",
+       "need": true
+      },
+      {
+       "id": "recipient",
+       "type": "text"
+      },
+      {
        "id": "language",
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "listed"
+     ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the certificate, letter or other record of each",
-     "fact": "the document that records the recognition - a certificate, a letter, an award or another record from the peers, the government body or the professional or business organization that gave it, naming the person, what it recognizes and its date",
+     "fact": "the document that records the recognition - a certificate, a letter, an award or another record from the peers, the government body or the professional or business organization that gave it, naming the person, the achievement and the contribution to the industry or field it recognizes, and its date",
      "proof": [
       "recognition-record"
      ],
      "decides": [
       [
-       "the recognition is for achievements and contributions to the industry or field",
+       "the recognition is for achievements and for contributions to the industry or field - not only to an employer, a client or a project - and what its record shows of their significance",
        "the attorney"
       ],
       [
-       "who gave it - peers, a government body, or a professional or business organization",
+       "who gave it, as the giver's own record states: peers, a governmental entity, or a professional or business organization",
        "the attorney"
       ],
       [
@@ -1466,9 +1489,122 @@
        "the attorney"
       ]
      ],
-     "question": "For each recognition of your achievements or contributions to your field - by colleagues, a government body, or a professional or business organization: what it was, who gave it, the date, what it was for, and the certificate, letter or other record of it."
+     "question": "For each recognition of your work by colleagues in your field, a government body, or a professional or business organization: what it was, who gave it and what kind of body that is, the name it was given to as the record prints it, its date, the achievement and the contribution to the industry or field it names, and its record; for a letter, who wrote it, when, and whether for this petition.",
+     "reworded": 33
+    },
+    {
+     "id": "giver",
+     "kind": "companion",
+     "label": "The giver: what it is, its field and who chooses",
+     "per": "source",
+     "attrs": [
+      {
+       "id": "kind",
+       "type": "vocab",
+       "vocab": "giver-kinds",
+       "need": true
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "field",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "chosen-by",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "independent"
+     ],
+     "joined": 33,
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the team or the agent, from the giver's own pages and documents about itself",
+     "fact": "what the giver states about itself - what kind of body it is (a government body, an association of a profession, a company) or who the people are, the industry or field it serves and who decides whom it recognizes, as printed",
+     "proof": [
+      "recognition-giver"
+     ],
+     "decides": [
+      [
+       "whether the giver is one the criterion names - peers, a governmental entity, or a professional or business organization - and what it is to the person",
+       "the attorney"
+      ]
+     ],
+     "question": "For {source}: the address of its own pages about itself - what kind of body it is, its field and who decides whom it recognizes - if you know it."
     }
-   ]
+   ],
+   "protocol": {
+    "read": [
+     {
+      "label": "The two steps",
+      "address": "6 USCIS-PM F.5(B)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(k)(3)(iii)"
+     },
+     {
+      "label": "Interested government agencies",
+      "address": "6 USCIS-PM F.5(D)(5)"
+     }
+    ],
+    "bank": [
+     "the criterion's words, whole - an entry of its own, from the regulation's own copy: never from a decision's quotation of them, which may print one of its words otherwise or leave out half of what it asks",
+     "the guide's sentence on formal recognition made at the time of the claimed contributions and achievements beside letters prepared for the petition - an entry of its own",
+     "the guide's sentence on what the evidence shows at the final merits - a degree of expertise above that ordinarily encountered - an entry of its own",
+     "8 C.F.R. § 103.2(b)(1)'s sentence on the time of filing",
+     "where comparable evidence is offered: 8 C.F.R. § 204.5(k)(3)(iii)'s sentence, from its own copy"
+    ],
+    "review": [
+     [
+      "EB-1A's tests read into it",
+      "Does the section ask of a recognition what EB-1A's criteria for prizes and for original contributions ask, where 8 C.F.R. § 204.5(k)(3)(ii)(F) names recognition for achievements and for contributions to the industry or field, and who gives it - what do both say in your copies?"
+     ],
+     [
+      "An achievement with no contribution",
+      "Does each record name, beside the person's achievement, a contribution to the industry or field - `petition status recognition` names a recognition banked with no contribution - and how do the AAO's decisions on this criterion read a record of personal achievements alone, in their own PDFs?"
+     ],
+     [
+      "A contribution to an employer only",
+      "Is the contribution each record names one to the industry or field, or only to an employer, a client or a project - and does the record show it reached beyond them?"
+     ],
+     [
+      "What the giver is",
+      "What does each giver's own record state of itself, banked on its giver companion, and how is the giver tied to the person (an employer, a client, the petitioner) - `petition status recognition` sets each giver's kind and relation apart?"
+     ],
+     [
+      "A letter as the record",
+      "Is a letter written for the petition, or general praise from colleagues, offered as the record of a recognition - what does 6 USCIS-PM F.5(B)(2) say in your copy of formal recognition made at the time beside letters prepared for the petition?"
+     ],
+     [
+      "Given after filing",
+      "Was each recognition given on or before the day the petition was received - `petition status recognition` names one dated after it - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
+     ],
+     [
+      "Another name on the record",
+      "Does each record name the person as its recipient - not a team, an employer, a product or another person - as `petition status recognition` sets each recipient beside the beneficiary casefile.json names?"
+     ],
+     [
+      "The criterion quoted second hand",
+      "Is the criterion quoted from the regulation's own copy - several AAO decisions print one of its words otherwise, and one leaves out half of what it asks?"
+     ],
+     [
+      "A prong's letter offered here",
+      "Is a letter from an interested government agency, which the guide reads for the prongs (6 USCIS-PM F.5(D)(5)), also offered as this criterion's record - and is each read for what it answers?"
+     ]
+    ],
+    "stop": "stop when each recognition is banked with its giver, its recipient as printed, the achievement and the contribution it names and its date, each giver's own record is banked on its giver companion or named empty, and a person has read `petition status recognition` whole - whether a recognition is the criterion's is the attorney's."
+   }
   }
  ],
  "comparable": [

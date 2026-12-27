@@ -1193,9 +1193,12 @@ def _slot_seen(cfg, cat, crit_id, bank):
         ids = {a.get("id"): a for a in anc.get("attrs") or ()}
         # K440r2 (K440q D7): a membership's member - the license holder's reading (a company naming the person beside
         # its own name reads «with»)
-        attr = next((k for k in ("author", "credit", "holder", "member") if (ids.get(k) or {}).get("type") == "text"),
-                    "credit")
-        how = {"credit": _credit_how, "holder": _holder_how, "member": _holder_how}.get(attr, _listed_how)
+        # K440u (K440t D5): a recognition's recipient - the license holder's reading too (a team or an employer named
+        # beside the person reads «with»)
+        attr = next((k for k in ("author", "credit", "holder", "member", "recipient")
+                     if (ids.get(k) or {}).get("type") == "text"), "credit")
+        how = {"credit": _credit_how, "holder": _holder_how, "member": _holder_how,
+               "recipient": _holder_how}.get(attr, _listed_how)
         seen["listed"] = {"bene": bene, "attr": attr, "how": {f: how(bene, (e.get(attr) or "").strip()) for f, e in mine}}
     if "same-text" in chk:
         items = []

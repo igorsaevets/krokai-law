@@ -207,6 +207,16 @@ JOINS_WORDS = {"several-credentials": "several credentials", "education-and-expe
 # value held to the slice (`VOCAB_RX`); krokai reads no words of the free-text schedule and turns no hours into a
 # fraction (no decision K440h opened counts one)
 TIME_BASES = ("full-time", "part-time")
+# K440u (K440t D1): what the giver of a recognition IS, as a person states it from the giver's own record - the four
+# kinds 8 C.F.R. § 204.5(k)(3)(ii)(F) names (live eCFR read 2026-12-27; the 1991 rule's page 60908 prints the same
+# «governmental entities») and «other». What the giver is TO THE PERSON is a second value, the shared «relations»
+# (an employer or a publisher is literally a business organization: the two never share one list); whether its
+# recognition is the criterion's is the attorney's reading
+GIVER_KINDS = ("peers", "governmental-entity", "professional-organization", "business-organization", "other")
+# K440u (K440t D3): what the record of a recognition is - «letter» is the value `letter_register.candidate_sources`
+# reads (a fact whose «Doc kind» is letter is a candidate of the letters register), as significance-kinds' «letter»
+RECOGNITION_RECORDS = ("award", "certificate", "appreciation", "letter", "article", "grant-or-fellowship", "invitation",
+                       "other")
 # K439u2-b (K439u2 P3, P4): the comparison flags an own side takes beside --slot <a salary criterion>/<its anchor> -
 # `salary.problems` validates them (it refuses --statistic and a survey's --source-kind on an own side)
 OWN_FLAGS = ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency", "prospective")
@@ -468,7 +478,9 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           # K440c2: what a credential evaluation says it rests on
           "evaluation-joins": EVALUATION_JOINS,
           # K440i: a job's time basis (the ten-years anchor)
-          "time-bases": TIME_BASES}
+          "time-bases": TIME_BASES,
+          # K440u: a recognition's giver and its record (EB-2 NIW, 8 C.F.R. § 204.5(k)(3)(ii)(F))
+          "giver-kinds": GIVER_KINDS, "recognition-records": RECOGNITION_RECORDS}
 # the per-value slice words the code has; a vocabulary without them: untestable
 VOCAB_RX = {"measures": _MEASURE_RX, "success-measures": _SUCCESS_RX,
             "time-bases": {"full-time": r"\bfull[\s-]?time\b", "part-time": r"\bpart[\s-]?time\b"}}
@@ -869,7 +881,38 @@ VOCAB_READ = {
     # weighed on whether they say the work was full-time (MAR282025_06B5203, FEB252025_05B5203, re-opened by K440h)
     "time-bases": {
         "part-time": "8 C.F.R. § 204.5(k)(3)(ii)(B) speaks of full-time experience - which periods count is the "
-                     "attorney's reading"}}
+                     "attorney's reading"},
+    # K440u (K440t D1): a giver's kind is a person's statement (a vocabulary is never looked for in the slice) - each
+    # value reads what the giver's own record states of itself; «other» names the criterion's kinds by its address
+    "giver-kinds": {
+        "peers": "stated as the person's peers - who they are in the industry or field, as their own records state, "
+                 "and whether their recognition is the criterion's, is the attorney's reading",
+        "governmental-entity": "stated as a governmental entity - what the body's own record states of itself, and "
+                               "whether its recognition is the criterion's, is the attorney's reading",
+        "professional-organization": "stated as a professional organization - what its own record states of itself "
+                                     "(whom it admits, the field it serves), and whether its recognition is the "
+                                     "criterion's, is the attorney's reading",
+        "business-organization": "stated as a business organization - what its own record states of itself, and what "
+                                 "it is to the person (its relation), is the attorney's reading",
+        "other": "another kind of giver - 8 C.F.R. § 204.5(k)(3)(ii)(F) names peers, governmental entities, and "
+                 "professional or business organizations; what this giver is, is the attorney's reading"},
+    # K440u (K440t D3): a recognition's record - an award and a certificate read no line; 6 USCIS-PM F.5(B)(2) weighs
+    # formal recognition contemporaneous with the claimed contributions and achievements beside letters prepared for
+    # the petition (the guide's sentence, read in krokai's copy of 2026-12-27); AAO SEP112026_01B5203: media articles
+    # that do not mention the petitioner by name; JAN212026_09B5203: certificates of appreciation whose significance
+    # was not explained
+    "recognition-records": {
+        "appreciation": "thanks for a service, a project or a donation - what achievement and what contribution to "
+                        "the industry or field it recognizes is the attorney's reading",
+        "letter": "a letter about the person - whether it was written at the time of the achievement or for the "
+                  "petition is the attorney's reading (6 USCIS-PM F.5(B)(2) sets formal recognition made at the time "
+                  "beside letters prepared for the petition)",
+        "article": "an article about the person or the work - who wrote it, whether it names the person, and what "
+                   "recognition by whom it records is the attorney's reading",
+        "grant-or-fellowship": "funding for work - what it recognizes of work already done is the attorney's reading",
+        "invitation": "an invitation to speak, judge or join - what it recognizes, and whether the person took it up, "
+                      "is the attorney's reading",
+        "other": "a record of another kind - what it shows of a recognition is the attorney's reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -1721,12 +1764,15 @@ def _slot_problems(s, n, anc):
         out.append("check byline sets an anchor's author (a text attribute) beside casefile.json «beneficiary»")
     # K440l2 (K440k D5): a license's holder too - the person or business the document names as holding it
     # K440r2 (K440q D7): a membership's member too - the name the record prints as the member
+    # K440u (K440t D5): a recognition's recipient too - the name its record prints as the recipient (a text attribute:
+    # EB-1A's award «recipient» is a vocabulary of postures and carries no «listed»)
     if "listed" in n["checks"] and not (n["kind"] == "anchor" and "text" in ((ids.get("author") or {}).get("type"),
                                                                            (ids.get("credit") or {}).get("type"),
                                                                            (ids.get("holder") or {}).get("type"),
-                                                                           (ids.get("member") or {}).get("type"))):
+                                                                           (ids.get("member") or {}).get("type"),
+                                                                           (ids.get("recipient") or {}).get("type"))):
         out.append("check listed sets an anchor's author or credit (a text attribute) beside casefile.json "
-                   "«beneficiary», a license's holder or a membership's member")
+                   "«beneficiary», a license's holder, a membership's member or a recognition's recipient")
     # K440r2 (K440q D6): an anchor's slices, or a companion's keyed by name (the association's own pages)
     if "body-words" in n["checks"] and not (n["kind"] == "anchor" or (n["kind"] == "companion"
                                                                       and n.get("per") not in (None, "anchor",
@@ -2486,6 +2532,13 @@ def _on_letter(d, anc, letters, named):
                      % (d["id"], d["exhibit"], d["exhibit"], kind, anc["id"], anc["id"]))
 
 
+def _gives(s):
+    """K440u (K440t D1): a companion about the giver of a recognition - one that declares a «giver-kinds» attribute;
+    its relation line speaks of the giver's tie to the person, never of a measure (ledger E-1648). The vocabulary's
+    presence carries the place, as `_figures` and `_stands` read theirs: no line branches on a slot id."""
+    return any(a.get("vocab") == "giver-kinds" for a in (s or {}).get("attrs") or ())
+
+
 def _figures(anc):
     """K439x2b (K439x2 E17): the record of a work's figure - an anchor with a «figure-for» attribute; its lines speak of
     the figure, never «the record's own record» (ledger E-1648)."""
@@ -2578,6 +2631,9 @@ def _listed_lines(rep, anchors, lst, anc=None):
         return
     if lst.get("attr") == "member":                     # K440r2 (K440q D7): a membership's member, in its own words
         _member_lines(rep, anchors, bene, how)
+        return
+    if lst.get("attr") == "recipient":                  # K440u (K440t D5): a recognition's recipient, in its own words
+        _recipient_lines(rep, anchors, bene, how)
         return
     if lst.get("attr") == "credit":
         # K439r2 (ledger E-1648): a display's credit stands beside a work - its lines speak of the work shown; an
@@ -2822,6 +2878,56 @@ def _member_lines(rep, anchors, bene, how):
         named.append("%s: no member banked - the name each record prints as the member (the person, or a company) is "
                      "not set beside casefile.json «beneficiary»: re-bank each with `--set \"member=<as printed>\"`"
                      % ", ".join("%s (%s)" % (d["id"], d["exhibit"]) for d in empty))
+
+
+def _recipient_lines(rep, anchors, bene, how):
+    """K440u (K440t D5): the «listed» lines of a recognition's recipient - the name its record prints as the recipient,
+    as banked (`criteria._holder_how` matched it: a team, an employer or co-recipients named beside the person read
+    «with») - in the recognition's own words (ledger E-1648). Silent when the recipient is casefile.json «beneficiary»
+    whole and alone; a 🟡 line, never a verdict, otherwise. The AAO: «Many of the media articles , however, do not
+    mention the Petitioner by name» (SEP112026_01B5203, re-opened by K440t); EB-1A's guide reads a team award by whether
+    the person is one of its recipients (6 USCIS-PM F.2(B)(1)). Recognitions with no recipient banked share ONE line:
+    every recognition banked before K440u lacks it."""
+    named = rep["named"]
+    if not bene:
+        rep["searched"].append("the recipients of %d recognition(s) were set beside no name: casefile.json "
+                               "«beneficiary» is empty" % len(anchors))
+        return
+    rep["searched"].append("the recipients of %d recognition(s) for casefile.json «beneficiary» (%s; a recipient that is "
+                           "the person's name whole and alone is silent - beside other words, by an initial only, in "
+                           "another script, not at all or not banked is named)" % (
+                               len(anchors), ", ".join("«%s»" % b for b in bene)))
+    empty = []
+    for d in anchors:
+        k, b, mine, theirs = how.get(d["id"]) or ("whole", "", (), ())
+        me = d["values"].get("recipient") or ""
+        if k == "with":
+            named.append("%s (%s): its recipient «%s» names casefile.json «beneficiary» «%s» beside other words - a "
+                         "team, an employer or co-recipients named with the person: whose recognition it is, and the "
+                         "person's part in it, is the attorney's reading - read the recipient in its slice"
+                         % (d["id"], d["exhibit"], me, b))
+        elif k == "initial":
+            named.append("%s (%s): its recipient «%s» matches casefile.json «beneficiary» «%s» only by an initial - "
+                         "whether the name printed is the person's is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], me, b, LISTED_LINK))
+        elif k == "script":
+            named.append("%s (%s): its recipient «%s» stands in another script (%s) than casefile.json «beneficiary» "
+                         "(%s: %s) - krokai compares no name across scripts; whether the name printed is the person's "
+                         "is the attorney's reading; %s" % (
+                             d["id"], d["exhibit"], me, " / ".join(s.lower() for s in mine),
+                             " / ".join(s.lower() for s in theirs), ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "none":
+            named.append("%s (%s): its recipient «%s» does not name casefile.json «beneficiary» (%s) whole or by its "
+                         "initials - a recognition of a team, an employer, a product or another person: whose "
+                         "recognition it is, is the attorney's reading - read the recipient in its slice; %s" % (
+                             d["id"], d["exhibit"], me, ", ".join("«%s»" % x for x in bene), LISTED_LINK))
+        elif k == "empty":
+            empty.append(d)
+    if empty:
+        named.append("%s: no recipient banked - the name each record prints as the recipient (the person, a team or a "
+                     "company) is not set beside casefile.json «beneficiary»: re-bank each with "
+                     "`--set \"recipient=<as printed>\"`" % ", ".join("%s (%s)" % (d["id"], d["exhibit"])
+                                                                      for d in empty))
 
 
 SAME_SHOW_END = "one show or one work in two facts - a work may travel to two shows; one show counts once - read both"
@@ -3436,7 +3542,15 @@ def _by_name(rep, s, anc, b, facts, attrs, maps, info):
                 named.append("%s (%s): the period the %s is for is not stated (--set \"period=…\")"
                              % (c["id"], where, "figure" if figured else "description"))
             rel = c["values"].get("relation")
-            if "independent" in s["checks"] and rel and rel != "independent":
+            if "independent" in s["checks"] and rel and rel != "independent" and _gives(s):
+                # K440u (K440t D1, ledger E-1648): a recognition's giver - «the employer's statement - not an independent
+                # measure» spoke of an outlet's figures; the giver's relation is what the giver is to the person (AAO
+                # APR082026_01B5203 «beyond his former employer», MAR282025_06B5203 customers' letters, re-opened by
+                # K440t) - the value as stated, never which givers count
+                named.append("%s (%s): its relation to the person is stated as «%s», not independent - whether a "
+                             "recognition from it reaches beyond that tie, to the industry or field, is the attorney's "
+                             "reading" % (c["id"], where, rel))
+            elif "independent" in s["checks"] and rel and rel != "independent":
                 named.append("%s (%s): %s - not an independent measure" % (c["id"], where, _says(rel, noun)))
             if provs and rel == "independent" and not c["values"].get("provider"):
                 named.append("%s (%s): an independent figure with no provider banked - who measured it is not stated "

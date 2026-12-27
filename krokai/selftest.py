@@ -32619,8 +32619,12 @@ def suite_k377c_niw_slots(tmp):
                 and not P.problems(niw, packs)
                 and not S.data_problems(niw)
                 and [s["id"] for s in S.slots_of(niw, "salary")] == ["pay-record", "support"]
+                # K440u (K440t D1): the recognition's giver is its companion, per named giver
                 and all(s["kind"] == "anchor" for c in niw["criteria"] if not c.get("compares")
-                        and c["id"] not in ("academic-record", "license", "membership") for s in c.get("slots") or ())
+                        and c["id"] not in ("academic-record", "license", "membership", "recognition")
+                        for s in c.get("slots") or ())
+                and [(s["id"], s["kind"]) for s in S.slots_of(niw, "recognition")] == [
+                    ("recognition", "anchor"), ("giver", "companion")]
                 and [s["kind"] for s in S.slots_of(niw, "membership")] == ["anchor", "companion", "companion"]
                 # K440f (K440e D3, D4): the academic record's transcript and institution are its companions
                 and [(s["id"], s["kind"]) for s in S.slots_of(niw, "academic-record")] == [
@@ -32675,8 +32679,8 @@ def suite_k377c_niw_slots(tmp):
     def _stop():
         t = copy.deepcopy(niw)
         cr = next(c for c in t["criteria"] if c["id"] == "recognition")
-        cr["slots"][0]["question"] = cr["slots"][0]["question"].replace("your achievements", "your outstanding "
-                                                                       "achievements")
+        # K440u (K440t D9): the question reworded at kit revision 33 asks of «your work»
+        cr["slots"][0]["question"] = cr["slots"][0]["question"].replace("your work", "your outstanding work")
         named = [x for x in S.data_problems(t) if "outstanding" in x]
         return not S.data_problems(niw) and len(named) == 1 and "recognition/recognition" in named[0], named
     chk("k377c stop-list: every NIW slot string passes; a characterizing word put into a copy's question is named",
@@ -52278,9 +52282,9 @@ def suite_k440l2_niw_license_part2(tmp):
        and crit.get("field_line") == "license/name" and crit.get("field_names") == "the profession or occupation"
        and S.data_problems(niw) == []
        and any("check kind-words reads an anchor's facts - an anchor slot" in x for x in probs)
-       # K440r2 (K440q D7): the refusal names a membership's member too
+       # K440r2 (K440q D7): the refusal names a membership's member too; K440u (K440t D5): and a recognition's recipient
        and any("check listed sets an anchor's author or credit (a text attribute) beside casefile.json «beneficiary», "
-               "a license's holder or a membership's member" in x for x in probs),
+               "a license's holder, a membership's member or a recognition's recipient" in x for x in probs),
        (at, lic.get("checks"), crit.get("field_line"), probs[:4]))
     end = "each asks its own evidence; what the document is under each is the attorney's reading"
     pe = "Alex Sample is licensed to practice as a Professional Engineer (Civil) in Example State. Issued on May 14, 2019."
@@ -53434,6 +53438,229 @@ def _json_copy(x):
     return _json.loads(_json.dumps(x))
 
 
+def suite_k440u_niw_recognition(tmp):
+    """K440u (2026-12-27, K440t D1-D9, D14): EB-2 NIW's recognition criterion (8 C.F.R. § 204.5(k)(3)(ii)(F)) - the
+    anchor names the giver, the achievement AND the contribution to the industry or field (both needed), the record's
+    kind (a NEW vocabulary whose «letter» makes the fact a candidate of the letters register) and the recipient its
+    record prints (`listed`), dated against the received day; a giver companion per named giver - what it IS (a NEW
+    vocabulary: the regulation's four kinds and «other») apart from what it is TO THE PERSON (the shared relations,
+    `independent`, in the giver's own words), its field on the criterion's field line; the question reworded and the
+    giver's request line at kit revision 33; the criterion's own protocol (nine questions, no part-103 read entry).
+    Measured on main 742e82a (K440s's sample m2): an award after the received day, the employer's award, a letter
+    written for the petition (no register candidate) and a team's article read no line, while EB-1A's twins on the same
+    records (m3) printed the after-filing and independent-source lines; m3 reads byte-identical after the build.
+    Category data, an in-memory report and a temporary matter."""
+    import json as _json
+    import re as _re
+    import subprocess as _sp
+    import types as _types
+    from . import petitions as P
+    from . import protocol as PR
+    from . import questionnaire as Q
+    from . import request_list as R
+    from . import slots as S
+    from .citations import load_packs
+    niw = P.load("eb2-niw")
+    kit = Q.load_kit()
+    crit = next((c for c in niw["criteria"] if c.get("id") == "recognition"), {})
+    sl = {s["id"]: s for s in S.slots_of(niw, "recognition")}
+    anc, giv = sl.get("recognition") or {}, sl.get("giver") or {}
+    docs = {d["id"]: d for d in kit["documents"]}
+    ru = kit["client_text"]["ru"]["documents"]
+    line = next((ln for ln in R.lines_for(kit, niw) if ln["id"] == "crit-recognition-recognition"), {})
+    reads = S.VOCAB_READ
+    notes = [w for k in ("giver-kinds", "recognition-records") for w in (reads.get(k) or {}).values()]
+    words = notes + [d[0] for s in (anc, giv) for d in s.get("decides") or ()] + [
+        crit.get("label") or "", anc.get("question") or "", giv.get("question") or "", anc.get("fact") or "",
+        giv.get("fact") or ""]
+    bad = _json.loads(_json.dumps(niw))
+    # a copy with a recipient that is no text (a crash here would end the whole run with no summary - E-1643)
+    ba = next((s for c in bad["criteria"] if c["id"] == "recognition" for s in c.get("slots") or ()
+               if s["id"] == "recognition"), {"attrs": []})
+    next((a for a in ba["attrs"] if a["id"] == "recipient"), {}).update({"type": "vocab", "vocab": "award-recipients"})
+    ok("k440u data: NIW's recognition anchor holds source (the giver), name, achievement, contribution, date, doc-kind, "
+       "recipient and language - achievement, contribution and doc-kind needed - with before-filing, rests-on-letter "
+       "and listed; a giver companion per named giver (kind, relation with independent, field, chosen-by; joined at "
+       "kit revision 33, the request document recognition-giver with its Russian text); the question reworded at 33; "
+       "two new vocabularies whose reading notes hold no stop-list word (an award and a certificate read none); the "
+       "field line reads each giver's field; `listed` refuses a recipient that is no text",
+       [a["id"] for a in anc.get("attrs") or ()] == ["source", "name", "achievement", "contribution", "date",
+                                                     "doc-kind", "recipient", "language"]
+       and [a["id"] for a in anc.get("attrs") or () if a.get("need")] == ["source", "achievement", "contribution",
+                                                                          "date", "doc-kind"]
+       and anc.get("checks") == ["before-filing", "rests-on-letter", "listed"]
+       and anc.get("reworded") == 33 <= kit["revision"]
+       and giv.get("per") == "source" and giv.get("checks") == ["independent"] and giv.get("joined") == 33
+       and [(a["id"], a.get("vocab")) for a in giv.get("attrs") or ()] == [
+           ("kind", "giver-kinds"), ("relation", "relations"), ("field", None), ("chosen-by", None), ("language", None)]
+       and giv.get("proof") == ["recognition-giver"] and docs.get("recognition-giver", {}).get("since") == 33
+       and "recognition-giver" in ru and {s.get("pm") for s in sl.values()} == {"6 USCIS-PM F.5(B)(2)"}
+       and crit.get("label") == "Recognition for achievements and contributions"
+       and crit.get("field_line") == "giver/field" and crit.get("field_names") == "the industry or field"
+       and S.VOCABS.get("giver-kinds") == S.GIVER_KINDS
+       and S.VOCABS.get("recognition-records") == S.RECOGNITION_RECORDS and "letter" in S.RECOGNITION_RECORDS
+       and set(reads.get("giver-kinds") or ()) == set(S.GIVER_KINDS)
+       and set(reads.get("recognition-records") or ()) == set(S.RECOGNITION_RECORDS) - {"award", "certificate"}
+       and line.get("doc_ids") == ["recognition-record", "recognition-giver"]
+       and not [w for w in words if S._STOP_RX.search(w.lower())]
+       and not S.data_problems(niw) and not Q.kit_problems(kit)
+       and any("or a recognition's recipient" in x for x in S.data_problems(bad)),
+       ([a["id"] for a in anc.get("attrs") or ()], anc.get("checks"), giv.get("checks"), line.get("doc_ids"),
+        [w[:50] for w in words if S._STOP_RX.search(w.lower())], S.data_problems(niw)[:2]))
+    pro = P.protocol_of(niw, "recognition") or {}
+    prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+    gen = [a for _l, a, _s in PR.GENERAL]
+    items = [a for _g, _l, a in P.items(niw)]
+    cited = [m.group(0) for s in prose for m in _re.finditer(r"\d+ C\.F\.R\. § [0-9.]+(?:\([0-9a-z]+\))*", s)]
+    banned = _re.compile(r"(?i)\b(required|must|eligib\w*|accepted|approved?|sufficient|cleared|met|ready to file)\b")
+    names = [n for n, _q in pro.get("review") or ()]
+    reads_ = [r["address"] for r in pro.get("read") or ()]
+    ok("k440u protocol: the recognition criterion has its own protocol - read 6 USCIS-PM F.5(B)(2), comparable "
+       "evidence and F.5(D)(5) (the agencies' letters, read for the prongs), never part 103 (a general line already); "
+       "nine questions of its own, none a generic one's name, no verdict or stop-list word, every law address the "
+       "category's or a general rule's, no AAO file id; the category passes its checks with the packs",
+       set(pro) == set(P.PROTOCOL) and len(names) == 9 == len(set(names))
+       and not set(names) & {n for _k, n, _q, _s in PR.REVIEW}
+       and not [s for s in prose if S._STOP_RX.search(s.lower()) or banned.search(s)]
+       and all(a in items + gen for a in cited) and not _re.search(r"[A-Z]{3}\d{6}_\d\dB\d{4}", " ".join(prose))
+       and reads_ == ["6 USCIS-PM F.5(B)(2)", "8 C.F.R. § 204.5(k)(3)(iii)", "6 USCIS-PM F.5(D)(5)"]
+       and names[:2] == ["EB-1A's tests read into it", "An achievement with no contribution"]
+       and "A letter as the record" in names and "What the giver is" in names
+       and P.problems(niw, load_packs(["us-federal", "us-immigration"])) == [],
+       (names, reads_, [a for a in cited if a not in items + gen]))
+    # every relations value once on the giver (ledger E-1648): the giver's words, never an outlet's «measure»
+    cfg = _types.SimpleNamespace(root="")
+    bank = {}
+    for k, rel in enumerate(S.RELATIONS, 1):
+        g = "Example Giver %d" % k
+        bank["F-%03d" % k] = {"exhibit": "D-%d" % k, "slot": "recognition/recognition", "criterion": "recognition",
+                              S._key("source"): g, S._key("achievement"): "the method",
+                              S._key("contribution"): "a contribution", S._key("date"): "2022-01-01",
+                              S._key("doc-kind"): "award",
+                              "slice": "%s gave its award for the method, a contribution, in 2022-01-01." % g}
+        bank["F-%03d" % (100 + k)] = {"exhibit": "D-%d" % k, "slot": "recognition/giver", "criterion": "recognition",
+                                      S._key("source"): g, S._key("kind"): "business-organization",
+                                      S._key("relation"): rel, S._key("field"): "bridges",
+                                      "slice": "%s serves bridges." % g}
+    try:
+        rep = S.report(cfg, niw, "recognition", bank, letters={})
+        nm = "\n".join(rep["named"])
+    except Exception as exc:                                                         # noqa: BLE001 - a pin reads red
+        nm = "%s: %s" % (type(exc).__name__, exc)
+    want = ["F-%03d (Example Giver %d): its relation to the person is stated as «%s», not independent - whether a "
+            "recognition from it reaches beyond that tie, to the industry or field, is the attorney's reading"
+            % (100 + k, k, rel) for k, rel in enumerate(S.RELATIONS, 1) if rel != "independent"]
+    ind = S.RELATIONS.index("independent") + 1
+    ok("k440u relations: each relations value but «independent» reads the giver's own line on the giver companion - "
+       "never «not an independent measure» (an outlet's figure); each giver's stated kind reads its note",
+       all(w in nm for w in want) and "not an independent measure" not in nm
+       and "F-%03d (Example Giver %d): its relation" % (100 + ind, ind) not in nm
+       and nm.count("kind «business-organization» - stated as a business organization") == len(S.RELATIONS),
+       [w[:70] for w in want if w not in nm] + [nm[:600]])
+    # the CLI on a temporary matter: a society's award, the employer's award, a letter written for the petition, an
+    # award after the received day, a team's article naming no contribution, the society's own page
+    root = os.path.join(tmp, "k440u", "m")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def touch(rel, text):
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def kro(*args, at=True):
+        try:
+            p = _sp.run([sys.executable, "-m", "krokai"] + list(args) + (["--dir", root] if at else []), cwd=here,
+                        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    touch("casefile.json", _json.dumps({
+        "bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md", "sources": ["law"],
+        "drafts": [{"tier": "A", "label": "filed", "path": "case", "filed": {"date": "2025-03-03", "kind": "received"}}],
+        "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md",
+        "beneficiary": "Alex Sample", "occupation": "structural engineer",
+        "field": "structural health monitoring of highway bridges"}))
+    touch("law/8CFR-204.md", "# 8 CFR 204.5 (fixture)\n\n(k) Exceptional ability, recognition (fixture).\n")
+    touch("exhibits/D-1 Award.md", "The Example Society of Bridge Engineers presents its Award for Bridge Monitoring "
+          "to Alex Sample for the wireless strain-sensor method, adopted in the Society's inspection guidelines. "
+          "October 14, 2022.\n")
+    touch("exhibits/D-2 Employee award.md", "Example Bridge Engineering Inc. names Alex Sample its Engineer of the "
+          "Year 2021 for leading the company's sensor retrofit program. December 10, 2021.\n")
+    touch("exhibits/letters/D-3 Letter.md", "To whom it may concern: I am a former colleague of Alex Sample. The "
+          "wireless strain-sensor method is a contribution to our field. Dated January 15, 2025.\n")
+    touch("exhibits/D-4 Award.md", "The Example Institute of Structural Engineering presents its Innovation Award "
+          "2025 to Alex Sample for the sensor network, which shortened inspection cycles. June 10, 2025.\n")
+    touch("exhibits/D-5 Article.md", "Example Bridge Monthly, April 3, 2024. Engineers at Example Bridge Engineering "
+          "Inc., led by Alex Sample, installed wireless strain sensors on twelve state bridges.\n")
+    touch("exhibits/D-6 About.md", "About the Society. The Example Society of Bridge Engineers is a professional "
+          "association of engineers who design and inspect bridges.\n")
+    kro("petition", "init", "eb2-niw")
+    R_ = ["--slot", "recognition/recognition"]
+    rs = [kro("facts", "add", "--exhibit", "D-1", "--from", "The Example Society", "--to", "October 14, 2022.", "--id",
+              "F-001", *R_, "--set", "source=Example Society of Bridge Engineers", "--set",
+              "name=Award for Bridge Monitoring", "--set", "achievement=the wireless strain-sensor method", "--set",
+              "contribution=adopted in the Society's inspection guidelines", "--set", "date=2022-10-14", "--set",
+              "doc-kind=award", "--set", "recipient=Alex Sample", "--apply"),
+          kro("facts", "add", "--exhibit", "D-2", "--from", "Example Bridge Engineering", "--to", "December 10, 2021.",
+              "--id", "F-002", *R_, "--set", "source=Example Bridge Engineering Inc.", "--set",
+              "name=Engineer of the Year 2021", "--set", "achievement=leading the company's sensor retrofit program",
+              "--set", "contribution=the company's sensor retrofit program", "--set", "date=2021-12-10", "--set",
+              "doc-kind=award", "--set", "recipient=Alex Sample", "--apply"),
+          kro("facts", "add", "--exhibit", "D-3", "--from", "I am a former", "--to", "January 15, 2025.", "--id",
+              "F-003", *R_, "--set", "source=a former colleague", "--set",
+              "achievement=wireless strain-sensor method", "--set", "contribution=a contribution to our field",
+              "--set", "date=2025-01-15", "--set", "doc-kind=letter", "--set", "recipient=Alex Sample", "--apply"),
+          kro("facts", "add", "--exhibit", "D-4", "--from", "The Example Institute", "--to", "June 10, 2025.", "--id",
+              "F-004", *R_, "--set", "source=Example Institute of Structural Engineering", "--set",
+              "name=Innovation Award 2025", "--set", "achievement=the sensor network", "--set",
+              "contribution=shortened inspection cycles", "--set", "date=2025-06-10", "--set", "doc-kind=award",
+              "--set", "recipient=Alex Sample", "--apply"),
+          kro("facts", "add", "--exhibit", "D-5", "--from", "Example Bridge Monthly", "--to", "twelve state bridges.",
+              "--id", "F-005", *R_, "--set", "source=Example Bridge Monthly", "--set",
+              "achievement=installed wireless strain sensors on twelve state bridges", "--set", "date=2024-04-03",
+              "--set", "doc-kind=article", "--set",
+              "recipient=Engineers at Example Bridge Engineering Inc., led by Alex Sample", "--apply"),
+          kro("facts", "add", "--exhibit", "D-6", "--from", "The Example Society", "--to", "inspect bridges.", "--id",
+              "F-006", "--slot", "recognition/giver", "--set", "source=Example Society of Bridge Engineers", "--set",
+              "kind=professional-organization", "--set", "relation=independent", "--set",
+              "field=engineers who design and inspect bridges", "--apply"),
+          kro("facts", "add", "--exhibit", "D-2", "--from", "Example Bridge Engineering", "--to", "Year 2021", "--id",
+              "F-007", "--slot", "recognition/giver", "--set", "source=Example Bridge Engineering Inc.", "--set",
+              "kind=business-organization", "--set", "relation=employer", "--apply")]
+    rcl, lt = kro("letters")
+    rs.append(kro("letters", "add", "D-3", "--kind", "letter", "--date-from", "Dated January", "--date-to", "15, 2025.",
+                  "--no-signature-found", "--cv", "none-expected", "--by", "AB", "--apply"))
+    rc, out = kro("petition", "status", "recognition")
+    rca, ag = kro("agents", "--petition", "eb2-niw", "--criterion", "recognition", at=False)
+    ok("k440u cli: a recognition letter (doc-kind letter) is a candidate of the letters register and, once registered, "
+       "`petition status recognition` names it as resting on its writer's word; it names the award dated after the "
+       "received day, the employer's award by its giver's relation, the article whose recipient names the person "
+       "beside other words and that names no contribution, the giver with no own page, each giver's field beside the "
+       "matter's - each a line to read, exit 0; the recipient «Alex Sample» reads silent; `agents` prints the giver's "
+       "command and the nine questions",
+       all(r[0] == 0 for r in rs) and rc == 0 and "candidates not registered 1" in lt
+       and ("F-003 (D-3): sliced from D-3, a support statement in the letters register (kind letter) - this "
+            "recognition rests on its writer's word") in out
+       and "F-003 (D-3): doc-kind «letter» - a letter about the person" in out
+       and "F-004 (D-4): dated 2025-06-10 - after 2025-03-03, the day «" in out
+       and ("F-007 (Example Bridge Engineering Inc.): its relation to the person is stated as «employer», not "
+            "independent") in out
+       and "F-005 (D-5): no contribution banked" in out
+       and ("F-005 (D-5): its recipient «Engineers at Example Bridge Engineering Inc., led by Alex Sample» names "
+            "casefile.json «beneficiary» «Alex Sample» beside other words") in out
+       and "F-001 (D-1): its recipient" not in out
+       and ("Example Institute of Structural Engineering: nothing is banked in «The giver: what it is, its field and "
+            "who chooses» for its 1 recognition(s)") in out
+       and "each giver's «field» beside the matter's field of endeavor and occupation" in out
+       and ("F-006 (D-6) «Example Society of Bridge Engineers»: field «engineers who design and inspect bridges», as "
+            "banked") in out
+       and rca == 0 and "--slot recognition/giver" in ag and all("- %s: " % n in ag for n in names),
+       ([r[0] for r in rs], [r[1][-300:] for r in rs if r[0]], rcl, lt[-400:], rc, out[-2500:], rca))
+
+
 def suite_k439z4_final_merits_listings(tmp):
     """K439z4 (2026-12-26, decisions K439z D2, D3, D4): step two weighs the whole record, and the guide asks for acclaim
     kept up over time with no fixed time frame (6 USCIS-PM F.2(A)(1), read live 2026-12-26) - yet nothing set an argued
@@ -54119,6 +54346,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440o3_niw_salary_part3(tmp)
         suite_k440r_niw_membership_part1(tmp)
         suite_k440r2_niw_membership_part2(tmp)
+        suite_k440u_niw_recognition(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

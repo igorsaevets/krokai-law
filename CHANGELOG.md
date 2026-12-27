@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **Recognition for achievements and contributions (EB-2 NIW, 8 C.F.R. § 204.5(k)(3)(ii)(F)).** Each recognition is
+  banked with its giver, the achievement AND the contribution to the industry or field its record names (both needed:
+  a record naming an achievement only reads «no contribution banked»), its date (`before-filing`), what the record is
+  (`--set doc-kind=award|certificate|appreciation|letter|article|grant-or-fellowship|invitation|other` - a letter is a
+  candidate of the letters register, and once registered `rests-on-letter` names it) and the name it prints as the
+  recipient (`listed`, beside casefile.json «beneficiary»). A new companion per named giver
+  (`--slot recognition/giver --set "source=<giver>"`) keeps what the giver IS (`kind=peers|governmental-entity|
+  professional-organization|business-organization|other`) apart from what it is TO THE PERSON (`relation`, the shared
+  vocabulary: an employer, a client, the petitioner reads one line in the giver's own words), with its field on the
+  criterion's field line. Every line is one to read, never a verdict; the regulation's own words come from your bank.
+  The criterion has its own research protocol (`agents --petition eb2-niw --criterion recognition`); the intake kit
+  (revision 33) rewords the question and adds the giver's own page to the request list. EB-1A's output is unchanged.
+
 - **Membership in associations, part 2 - what the body is, whose membership it is, and older request lists (EB-2
   NIW, EB-1A, O-1A).** `petition status membership` reads each membership's slice, and each association's own pages
   banked beside it, for the words of another kind of body - a union (its local, its federation, collective
