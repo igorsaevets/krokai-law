@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (C), part 1 - a license's dates beside the received day, the issuer's record of a license,
+  one license banked twice.** `petition status license` dates each license or certification against casefile.json
+  «filed» (8 C.F.R. § 103.2(b)(1)): one issued after that day is named, and a new key `expiry` (the last day of
+  validity as printed, a month read to its last day) wholly before that day reads one line naming the issuer's record
+  banked for it, or the command that banks one. The issuer's own record - its online lookup kept with `krokai
+  capture`, a verification letter, a certificate of good standing, a renewal among them - is a companion of each
+  license (`--slot license/record --for F-n`: date, status as printed, expiry, language), dated the same way; the
+  kit's document `license-issuer-record` (intake kit revision 29; a request list made before names it). Two licenses
+  of one issuer and one name read one lead in the license's words (one license in two documents? its record is its
+  companion). A list to read, never a verdict on validity, never the exit code.
 - **EB-2 NIW, criterion (B), part 3 - one employer's letter is named once on the request list, with one description.**
   The work section's «Letter from the employer» line and the NIW base's and ten years' criterion lines ask for one
   letter: the kit's `experience-letter` is declared `same_as` employer-letter (`intake kit` data, checked), and an

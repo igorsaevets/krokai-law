@@ -788,9 +788,17 @@
        "type": "date"
       },
       {
+       "id": "expiry",
+       "type": "date"
+      },
+      {
        "id": "language",
        "type": "lang"
       }
+     ],
+     "checks": [
+      "before-filing",
+      "same-award"
      ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the license or the issuer's record of it",
@@ -805,6 +813,47 @@
       ]
      ],
      "question": "For each license to practice your profession, or certification for your profession or occupation: its name as the document gives it, who issued it, the date, and the license or certificate."
+    },
+    {
+     "id": "record",
+     "kind": "companion",
+     "label": "The issuer's own record of that license",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "status",
+       "type": "text"
+      },
+      {
+       "id": "expiry",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing"
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the team or the agent, from the issuer: its online lookup kept with krokai capture, or the letter or certificate the client asks the issuer for",
+     "fact": "the issuer's own record of that license - an online lookup, a verification letter or a certificate of good standing, a renewal among them - with its status, its dates and the day it was printed or written, as it shows them",
+     "proof": [
+      "license-issuer-record"
+     ],
+     "decides": [
+      [
+       "what the record shows of the license on the day the petition was received, and after it",
+       "the attorney"
+      ]
+     ],
+     "question": "For the license «{name}» from {issuer}: a renewal notice, a letter or certificate from the issuer about it, or the address of the issuer's online lookup of it, if you have one."
     }
    ]
   },

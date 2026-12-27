@@ -32616,13 +32616,17 @@ def suite_k377c_niw_slots(tmp):
                 and not S.data_problems(niw)
                 and [s["id"] for s in S.slots_of(niw, "salary")] == ["pay-record", "support"]
                 and all(s["kind"] == "anchor" for c in niw["criteria"] if not c.get("compares")
-                        and c["id"] != "academic-record" for s in c.get("slots") or ())
+                        and c["id"] not in ("academic-record", "license") for s in c.get("slots") or ())
                 # K440f (K440e D3, D4): the academic record's transcript and institution are its companions
                 and [(s["id"], s["kind"]) for s in S.slots_of(niw, "academic-record")] == [
-                    ("credential", "anchor"), ("transcript", "companion"), ("institution", "companion")],
+                    ("credential", "anchor"), ("transcript", "companion"), ("institution", "companion")]
+                # K440l (K440k D2): the license's companion is the issuer's record of it
+                and [(s["id"], s["kind"]) for s in S.slots_of(niw, "license")] == [
+                    ("license", "anchor"), ("record", "companion")],
                 (with_slots, kinds, pms, proofs, mem))
     chk("k377c data: NIW has slots on every exceptional-ability criterion but the salary (it compares), one anchor "
-        "each and no companion but the academic record's transcript and institution - membership has no admission-rules "
+        "each and no companion but the academic record's transcript and institution and the license's record - "
+        "membership has no admission-rules "
         "slot; every slot cites 6 USCIS-PM F.5(B)(2) and names criterion documents of the kit", _data)
 
     def _twin():
@@ -51770,13 +51774,15 @@ def suite_k440i2_niw_experience_part2(tmp):
     rev = Q.load_kit().get("revision")
     bad = _json.loads(_json.dumps(niw))
     next(c for c in bad["criteria"] if c.get("id") == "experience").pop("field_line")
+    # K440l: `rev == 28` read red with the product right once the kit grew to revision 29 (the license's record) - the
+    # question was reworded AT 28; the kit only grows (the neighbours' pins read `>=`)
     ok("k440i2 data: the ten years' criterion names its anchor's title as its field line, «the occupation» as what its "
-       "words name; its question points at the work section and was reworded at the kit's current revision; a "
-       "field_names with no field_line is refused",
+       "words name; its question points at the work section and was reworded at kit revision 28; a field_names with "
+       "no field_line is refused",
        crit.get("field_line") == "position/title" and crit.get("field_names") == "the occupation"
        and (pos.get("question") or "").startswith("The jobs you listed in the work section are read for this "
                                                   "criterion too - you need not list them again.")
-       and "in your field" not in (pos.get("question") or "") and pos.get("reworded") == 28 and rev == 28
+       and "in your field" not in (pos.get("question") or "") and pos.get("reworded") == 28 and rev >= 28
        and P.problems(niw, load_packs(["us-federal", "us-immigration"])) == []
        and any("field_names" in x for x in P.problems(bad)),
        (crit.get("field_line"), crit.get("field_names"), pos.get("reworded"), rev, P.problems(bad)[-1:]))
@@ -52067,6 +52073,152 @@ def suite_k440i3_niw_job_letter_lines(tmp):
        and do(r5, "crit-base-degree") == R.SAME_DOC_DO % ("employer-letter links %s; crit-experience-position links "
                                                          "%s, %s" % (b1, b1, b2), R.SAME_DOC_REST["team"]),
        (rc5, e5, l5, do(r5, "crit-base-degree")))
+
+
+def suite_k440l_niw_license_lines(tmp):
+    """K440l (2026-12-27, K440k D1, D2, D3): EB-2 NIW's license or certification, 8 C.F.R. § 204.5(k)(3)(ii)(C). The
+    license is dated against the received day (its issue date `date` stays the first date - `_after_filing` reads it);
+    an «expiry» wholly before that day reads one line naming 8 C.F.R. § 103.2(b)(1) and the record slot's command, or
+    the records banked for it; the issuer's own record (a lookup, a letter, a renewal) is a companion bound by fact,
+    dated too, its own expiry read the same way; two licenses of one issuer and one name read one lead in the license's
+    words, the credential's lines byte-identical. Measured on main 9a5b882 (K440k's sample m2): the certification dated
+    2025-09-09 after the 2025-03-03 received day, and the issuer's lookup banked as a second license, read as values
+    with no line; the card's «Expires on May 31, 2025» had no key. Synthetic banks."""
+    import copy as _copy
+    import types as _types
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import request_list as R
+    from . import slots as S
+    niw = P.load("eb2-niw")
+    sl = {s["id"]: s for s in S.slots_of(niw, "license")}
+    lic, rec = sl.get("license") or {}, sl.get("record") or {}
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
+    bad = _copy.deepcopy(niw)
+    bl = next(c for c in bad["criteria"] if c["id"] == "license")
+    bl["slots"][1]["attrs"][2]["type"] = "text"
+    bl["slots"][0]["id"] = "permit"
+    probs = S.data_problems(bad)
+    line = next((ln for ln in R.lines_for(kit, niw) if ln["id"] == "crit-license-license"), {})
+    ok("k440l data: the license holds issuer, name, date, expiry and language, the issue date first, and checks "
+       "before-filing and same-award; its record is a companion of each license (date needed, status, expiry, language) "
+       "dated against the received day, shown by a document of the kit since revision 29 that names krokai capture, with "
+       "a Russian text; the request line names both documents; an expiry that is no date and same-award with no words "
+       "of its slot are refused",
+       [(a["id"], a["type"]) for a in lic.get("attrs") or ()] == [("issuer", "text"), ("name", "text"), ("date", "date"),
+                                                                 ("expiry", "date"), ("language", "lang")]
+       and lic.get("checks") == ["before-filing", "same-award"]
+       and rec.get("kind") == "companion" and rec.get("per") == "anchor" and rec.get("checks") == ["before-filing"]
+       and [(a["id"], a["type"], bool(a.get("need"))) for a in rec.get("attrs") or ()] == [
+           ("date", "date", True), ("status", "text", False), ("expiry", "date", False), ("language", "lang", False)]
+       and rec.get("proof") == ["license-issuer-record"] and S.record_slots(S.slots_of(niw, "license")) == [rec]
+       and kd.get("license-issuer-record", {}).get("since") == 29 <= kit["revision"]
+       and kd["license-issuer-record"].get("criterion") is True and "krokai capture" in kd["license-issuer-record"]["form"]
+       and "license-issuer-record" in ru and kd.get("license-record", {}).get("label") == "The license or certificate"
+       and line.get("doc_ids") == ["license-record", "license-issuer-record"]
+       and any(x.startswith("for each license: The issuer's own record of the license or certificate")
+               for x in line.get("docs") or ())
+       and S.data_problems(niw) == []
+       and any("an attribute «expiry» is a date" in x for x in probs)
+       and any("check same-award has no words for the slot «permit»" in x for x in probs),
+       (lic.get("attrs"), lic.get("checks"), rec, line.get("doc_ids"), probs[:4]))
+    iss, nm = "Example State Board of Professional Engineers", "Professional Engineer (Civil)"
+    card = ("Alex Sample is licensed to practice as a Professional Engineer (Civil) in Example State. Issued on May 14, "
+            "2019. Expires on May 31, 2025.")
+    look = ("Name: Alex Sample. License type: Professional Engineer (Civil). Status: Active. Issued: May 14, 2019. "
+            "Renewed: May 20, 2025. Expires: May 31, 2027. Page printed on June 2, 2025.")
+
+    def lf(ex, date="2019-05-14", expiry="", issuer=iss, name=nm, sl_=card):
+        d = {"exhibit": ex, "slot": "license/license", "issuer": issuer, "name": name, "date": date, "slice": sl_}
+        if expiry:
+            d[S._key("expiry")] = expiry
+        return d
+
+    def rf(ex, for_, date="2025-06-02", expiry="2027-05-31", status="Active", sl_=look):
+        return {"exhibit": ex, "slot": "license/record", "for": for_, "date": date, S._key("status"): status,
+                S._key("expiry"): expiry, "slice": sl_}
+
+    def rep(bank, day="2025-03-03"):
+        return S.report(_types.SimpleNamespace(root=""), niw, "license", bank,
+                        filed={"date": day, "label": "the letter", "days": 1} if day else None)
+    has = lambda ns, s: any(s in ln for ln in ns)                         # noqa: E731
+    at = ("the day «the letter» was received (casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), "
+          "(b)(12))")
+    cmd = ('krokai facts add --exhibit <id> --from "<its first words>" --to "<its last words>" --slot license/record '
+           '--for F-003 --set "date=YYYY-MM-DD" --apply')
+    late = rep({"F-005": lf("C-3", "2025-09-09", sl_="Certified on September 9, 2025.")})["named"]
+    gone = rep({"F-003": lf("C-1", expiry="2025-02-28")})["named"]
+    month = rep({"F-003": lf("C-1", expiry="2025-02")})["named"]
+    held = rep({"F-003": lf("C-1", expiry="2025-02-28"), "F-009": rf("C-2", "F-003")})["named"]
+    quiet = [rep({"F-003": lf("C-1", expiry=e)})["named"] for e in ("2025-03-03", "2025-05-31", "2025-03")]
+    noday = rep({"F-003": lf("C-1", expiry="2025-02-28")}, day=None)["named"]
+    head = "F-003 (C-1): its expiry %s is before 2025-03-03, " + at + (" - the last day of validity this document "
+                                                                       "prints is before that day: whether the license "
+                                                                       "was renewed by then is for the issuer's record "
+                                                                       "to show")
+    ok("k440l dates: a license dated after the received day reads the received-day line; an expiry wholly before that "
+       "day reads one line naming 8 C.F.R. § 103.2(b)(1) and the record slot's command (a month: its last day), or the "
+       "record banked for it; an expiry on or after the day, within its month, or no received day reads none",
+       ("F-005 (C-3): dated 2025-09-09 - after 2025-03-03, " + at + " - whether it counts is the attorney's reading")
+       in late
+       and (head % "2025-02-28") + ": " + cmd in gone and (head % "2025-02") + ": " + cmd in month
+       and (head % "2025-02-28") + " - banked for it: F-009 (C-2, expiry 2027-05-31) - read both" in held
+       and not has(held, "--slot license/record --for F-003 --set")
+       and not any(has(q, "its expiry") for q in quiet) and not has(noday, "its expiry"),
+       (late, gone, month, held, quiet, noday))
+    after = rep({"F-003": lf("C-1"), "F-009": rf("C-2", "F-003")})
+    ended = rep({"F-003": lf("C-1"), "F-009": rf("C-2", "F-003", date="2025-01-10", expiry="2024-12-31",
+                                                 status="Delinquent")})
+    empty = rep({"F-003": lf("C-1")})
+    words = " ".join(after["named"] + ended["named"] + empty["named"]).casefold()
+    ok("k440l record: the issuer's record bound to a license is dated against the received day and its own expiry read "
+       "the same way, each line naming the license it is banked for; an empty record reads «nothing is banked» and asks "
+       "the client once; no line calls a license lapsed, valid or invalid",
+       ("F-009 (C-2): dated 2025-06-02 - after 2025-03-03, " + at + " - a record about F-003, the license it is banked "
+        "for: a later document may record earlier facts - which facts it dates, and whether they count, is the "
+        "attorney's reading") in after["named"]
+       and ("F-009 (C-2): its expiry 2024-12-31 is before 2025-03-03, " + at + " - a record about F-003, the license it "
+            "is banked for: the last day of validity it prints is before that day - what it shows of the license on that "
+            "day is the attorney's reading") in ended["named"]
+       and not has(after["named"], "its expiry") and not has(after["named"], "nothing is banked in «The issuer's own")
+       and ("F-003 (C-1): nothing is banked in «The issuer's own record of that license» for it (--slot license/record "
+            "--for F-003)") in empty["named"]
+       and ("For the license «Professional Engineer (Civil)» from Example State Board of Professional Engineers: a "
+            "renewal notice, a letter or certificate from the issuer about it, or the address of the issuer's online "
+            "lookup of it, if you have one.") in empty["questions"]
+       and not any(w in words for w in ("lapsed", "invalid", "not valid", "is valid", "expired")),
+       (after["named"], ended["named"], empty["named"], empty["questions"]))
+    pair = rep({"F-003": lf("C-1"), "F-004": lf("C-2", "2025-05-20", issuer="example state board of professional "
+                                                                            "engineers.", sl_=look)}, day=None)
+    dup = rep({"F-003": lf("C-1"), "F-009": lf("C-1")}, day=None)["named"]
+    apart = rep({"F-003": lf("C-1"), "F-004": lf("C-2", issuer="Example Board of Bridge Inspectors")}, day=None)["named"]
+    niw_ar = lambda bank: S.report(_types.SimpleNamespace(root=""), niw, "academic-record", bank)["named"]   # noqa: E731
+    dip = "The degree of Master of Science in Structural Engineering was conferred on Alex Sample on June 30, 2019."
+    cr = {"F-002": {"exhibit": "A-1", "slot": "academic-record/credential", "institution": "Example Technical University",
+                    "name": "Master of Science", "date": "2019-06-30", "slice": dip},
+          "F-003": {"exhibit": "A-2", "slot": "academic-record/credential", "institution": "example technical university.",
+                    "name": "Master of Science", "date": "2019-06-30",
+                    "slice": "Transcript. Master of Science, Example Technical University."}}
+    ok("k440l same license: two licenses of one issuer (case and punctuation aside) and one name read one lead in the "
+       "license's words with the record slot's command; one exhibit reads one document banked twice; another issuer "
+       "reads none; the award's lines and search line stay byte-identical",
+       ("F-003 (C-1) and F-004 (C-2): the same issuer «Example State Board of Professional Engineers» and the same name "
+        "«Professional Engineer (Civil)» - one license in two documents? the issuer's record of a license, a renewal "
+        "among them, is its companion: " + cmd + "; two licenses of one name stay two facts - read both") in pair["named"]
+       and ("the issuers and names of 2 license(s) for one license banked twice (an issuer's name with case, punctuation "
+            "and a company suffix aside; another spelling or language is not matched)") in pair["searched"]
+       and ("F-003 (C-1) and F-009 (C-1): the same issuer «Example State Board of Professional Engineers» and the same "
+            "name «Professional Engineer (Civil)», both from C-1 - one document banked twice for one license: one fact "
+            "holds it - read both") in dup
+       and not has(apart, "the same issuer") and not has(pair["named"] + dup, "award")
+       and ("F-002 (A-1) and F-003 (A-2): the same institution «Example Technical University» and the same award «Master "
+            "of Science» - one award in two documents? a transcript or list of courses is its award's companion: krokai "
+            "facts add --exhibit <id> --from \"<its first words>\" --to \"<its last words>\" --slot "
+            "academic-record/transcript --for F-002 --apply; two awards of one name stay two facts - read both")
+       in niw_ar(cr),
+       (pair["named"], pair["searched"], dup, apart, niw_ar(cr)))
 
 
 def _json_copy(x):
@@ -52751,6 +52903,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440i_niw_experience_lines(tmp)
         suite_k440i2_niw_experience_part2(tmp)
         suite_k440i3_niw_job_letter_lines(tmp)
+        suite_k440l_niw_license_lines(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

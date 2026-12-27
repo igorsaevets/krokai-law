@@ -1776,6 +1776,14 @@ def _slot_problems(s, n, anc):
                                             and any(a.get("noun") and a.get("type") == "text" for a in at)):
         out.append("check same-award sets an anchor's institution (its by-name text attribute) and its award (a text "
                    "attribute «name») beside the other anchors'")
+    # K440l (K440k D3, ledger E-1648): the lines name the slot's own thing - a slot with no words of its own would
+    # borrow the award's
+    elif "same-award" in n["checks"] and n["id"] not in SAME_AWARD_WORDS:
+        out.append("check same-award has no words for the slot «%s» - its lines name the slot's own thing (words: %s)"
+                   % (n["id"], ", ".join(sorted(SAME_AWARD_WORDS))))
+    # K440l (K440k D1): «expiry» is the last day of validity as printed - `_expiry_line` reads it as a date only
+    if any(a.get("id") == "expiry" and a.get("type") != "date" for a in at):
+        out.append("an attribute «expiry» is a date - the last day of validity as the document prints it")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -1986,6 +1994,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     # K440c7 (L3): per degree, the provisional date the lines read and what holds it (its certificate, else its own
     # attribute) - {} for a criterion with no slot that carries the check provisional-date
     prov = rep["provisional"] = _provisional(crit_id, slots, anc, anchors, held, (seen or {}).get("routes"))
+    recs = record_slots(slots)                          # K440l (K440k D2): the issuer's record of each license
     for d in anchors:
         if d.get("was"):        # K439r (K439q2 D2): an old «period» read as since / until (`_fact`), never dropped
             named.append("%s (%s): banked with the period «%s» before this slot held since and until - read here as "
@@ -1999,6 +2008,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
             _provisional_lines(d, p, anc, named)
         if not _degree_dates(d, anc, filed, named, p):    # K440c3 (K440b D7): a degree's two dates beside the day
             _after_filing(d, anc, filed, named)
+        _expiry_line(d, anc, filed, named, crit_id, records=[(r, c) for r in recs for c in held[r["id"]]
+                                                             if d["id"] in c["for"]], rec_slots=recs)   # K440l (D1)
         _on_letter(d, anc, letters, named)
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
         _job_anchor_lines(named, anc, anchors, seen or {})
@@ -2130,6 +2141,56 @@ def _after_filing(d, anc, filed, named, slot=None):
         named.append("%s (%s): dated %s - %s, %s (casefile.json «filed»), falls within this run: the days the %s's own "
                      "record must show are the ones on or before %s (%s)" % (
                          d["id"], d["exhibit"], v, filed["date"], the, noun, filed["date"], FILED_AT))
+
+
+def record_slots(slots):
+    """K440l (K440k D2): the companions bound by fact that hold a record of their anchor's validity - those declaring a
+    date attribute «expiry» (eb2-niw's license/record: the issuer's lookup, letter or certificate, a renewal among
+    them)."""
+    return [s for s in slots if s["kind"] == "companion" and s.get("per") == "anchor"
+            and any(a.get("id") == "expiry" and a.get("type") == "date" for a in s["attrs"])]
+
+
+def _expiry_line(d, anc, filed, named, crit_id=None, slot=None, records=(), rec_slots=()):
+    """K440l (K440k D1, D2): an «expiry» - the last day of validity a document prints - wholly before the petition's
+    received day (every day the value can mean is before it: «2025-02» ends 2025-02-28): one 🟡 line, never the exit
+    code; nothing with no received day recorded, no expiry banked or an expiry on or after that day. 8 C.F.R. §
+    103.2(b)(1): eligible at the time of filing and through adjudication; the AAO denied (C) on a license or
+    certificate issued after filing (APR012025_03B5203 p.3, SEP112026_01B5203 p.3, re-opened by K440k) and read what
+    the issuer's own record showed (JUN082026_01B5203 p.3: only a 2010 notice of «initial eligibility»). Measured on
+    main 9a5b882 (K440k's sample m2): a license whose card printed «Expires on May 31, 2025» had no key to bank it and
+    read no line under any received day. The anchor's line names the records banked for it (`records`: [(slot, fact)])
+    or the record slots' ready commands (`rec_slots`); a record's line (`slot`) names the anchor it is banked for. No
+    line for an expiry after the day: whether it held through adjudication is the attorney's reading - krokai reads
+    recorded days, never the run's clock (K440k R5)."""
+    s = slot or anc
+    if not filed or "before-filing" not in s["checks"]:
+        return
+    if not any(a.get("id") == "expiry" and a.get("type") == "date" for a in s["attrs"]):
+        return
+    v = d["values"].get("expiry")
+    sp = span(v) if v else None
+    day = _one(filed.get("date"))
+    if not sp or not day or sp[1] >= day[0]:
+        return
+    head = "%s (%s): its expiry %s is before %s, %s (casefile.json «filed»; %s)" % (
+        d["id"], d["exhibit"], v, filed["date"], received_words(filed), FILED_AT)
+    if slot is not None:
+        of = ("a record about %s, the %s it is banked for" % (", ".join(d.get("for") or ()), anc["id"])
+              if d.get("for") else "a record banked for no %s" % anc["id"])
+        named.append("%s - %s: the last day of validity it prints is before that day - what it shows of the %s on "
+                     "that day is the attorney's reading" % (head, of, anc["id"]))
+        return
+    if records:
+        tail = " - banked for it: %s - read both" % ", ".join(
+            "%s (%s%s)" % (c["id"], c["exhibit"], ", expiry %s" % c["values"]["expiry"] if c["values"].get("expiry")
+                           else "") for _s, c in records)
+    elif rec_slots:
+        tail = ": " + "; ".join(command(crit_id, r, anc, for_id=d["id"], optional=False) for r in rec_slots)
+    else:
+        tail = ""
+    named.append("%s - the last day of validity this document prints is before that day: whether the %s was renewed "
+                 "by then is for the issuer's record to show%s" % (head, anc["id"], tail))
 
 
 # K440f (K440e D1): the degree's first date is «date» - the key academic-record's credential reads too, so one
@@ -2601,6 +2662,17 @@ def _same_role_lines(rep, anc, anchors):
                            "spelling or language is not matched)" % (len(anchors), noun, noun))
 
 
+# K440l (K440k D3, ledger E-1648): the words of each slot's same-award lines - (the by-name noun, the name's noun, the
+# thing counted once, the companion clause, the names searched, the by-name phrase). The credential's are K440f's,
+# byte-identical (k440f's pins); a license banked twice is one license in two documents - the issuer's lookup or a
+# renewal banked as a second license (K440k's sample m2: F-003, the license, and F-004, the issuer's lookup of it)
+SAME_AWARD_WORDS = {
+    "credential": ("institution", "award", "award", "a transcript or list of courses is its award's companion",
+                   "the institutions and award names", "an institution's name"),
+    "license": ("issuer", "name", "license", "the issuer's record of a license, a renewal among them, is its companion",
+                "the issuers and names", "an issuer's name")}
+
+
 def _same_award_lines(rep, anc, anchors):
     """K440f (K440e D4): two anchors whose institutions fold to one (`_org_fold`: case, punctuation and a company
     suffix aside) and whose award names fold to one (`_fold`) - one 🟡 lead per pair: one award in two documents (a
@@ -2608,10 +2680,13 @@ def _same_award_lines(rep, anc, anchors):
     award's companion (the criterion's companions bound by fact, each with its ready command). 8 C.F.R. §
     204.5(k)(3)(ii)(A) asks the official academic record of an award; MAR082021_01B5203 names diplomas, transcripts
     and other documents describing the coursework as the official documents beside each other. Never a merge, never
-    which document counts - read both."""
+    which document counts - read both. K440l (K440k D3): the words are the slot's own (`SAME_AWARD_WORDS`) - a license
+    and its issuer's record, a renewal among them, banked as two licenses read in the license's words."""
     org = next((a["id"] for a in anc["attrs"] if a.get("noun") and a.get("type") == "text"), None)
-    if org is None:
+    words = SAME_AWARD_WORDS.get(anc["id"])
+    if org is None or words is None:
         return
+    noun, nm, thing, clause, names, phrase = words
     by_fact = [s for s in rep["slots"] if s["kind"] == "companion" and s.get("per") == "anchor"]
     rows = [(d, _org_fold(d["values"].get(org)), _fold(d["values"].get("name"))) for d in anchors]
     for i, (a, ka, na) in enumerate(rows):
@@ -2621,20 +2696,19 @@ def _same_award_lines(rep, anc, anchors):
             if a["exhibit"] == b["exhibit"]:
                 # K440f: measured on K440d's sample m4 - a diploma banked once for both questions (F-008) beside the
                 # same slice banked for this criterion alone (F-002) read «one award in two documents?»: one exhibit
-                rep["named"].append("%s (%s) and %s (%s): the same institution «%s» and the same award «%s», both from "
-                                    "%s - one document banked twice for one award: one fact holds it - read both"
-                                    % (a["id"], a["exhibit"], b["id"], b["exhibit"], a["values"][org],
-                                       a["values"]["name"], a["exhibit"]))
+                rep["named"].append("%s (%s) and %s (%s): the same %s «%s» and the same %s «%s», both from %s - one "
+                                    "document banked twice for one %s: one fact holds it - read both"
+                                    % (a["id"], a["exhibit"], b["id"], b["exhibit"], noun, a["values"][org], nm,
+                                       a["values"]["name"], a["exhibit"], thing))
                 continue
             how = "; ".join(command(rep["criterion"], s, anc, for_id=a["id"], optional=False) for s in by_fact)
-            rep["named"].append("%s (%s) and %s (%s): the same institution «%s» and the same award «%s» - one award in "
-                                "two documents? a transcript or list of courses is its award's companion%s; two "
-                                "awards of one name stay two facts - read both"
-                                % (a["id"], a["exhibit"], b["id"], b["exhibit"], a["values"][org], a["values"]["name"],
-                                   (": " + how) if how else ""))
-    rep["searched"].append("the institutions and award names of %d %s(s) for one award banked twice (an "
-                           "institution's name with case, punctuation and a company suffix aside; another spelling or "
-                           "language is not matched)" % (len(anchors), anc["id"]))
+            rep["named"].append("%s (%s) and %s (%s): the same %s «%s» and the same %s «%s» - one %s in two documents? "
+                                "%s%s; two %ss of one name stay two facts - read both"
+                                % (a["id"], a["exhibit"], b["id"], b["exhibit"], noun, a["values"][org], nm,
+                                   a["values"]["name"], thing, clause, (": " + how) if how else "", thing))
+    rep["searched"].append("%s of %d %s(s) for one %s banked twice (%s with case, punctuation and a company suffix "
+                           "aside; another spelling or language is not matched)" % (names, len(anchors), anc["id"],
+                                                                                    thing, phrase))
 
 
 def _one_document_lines(rep, cat, crit_id, anc, anchors, bank):
@@ -3190,6 +3264,7 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
                                                         " for %s" % ", ".join(c["for"]) if c["for"] else ""))
         if "before-filing" in s["checks"]:          # K439k (K439j D5): the companion's own date
             _after_filing(c, anc, filed, named, slot=s)
+            _expiry_line(c, anc, filed, named, slot=s)  # K440l (K440k D2): a record whose validity ended before
         said = _echoes(c, echo) if echo and _is_letter(c, attrs, letters) else []
         if said:                                    # K439k (K439j D10): F.2(B)(3) «merely reiterate USCIS' definitions»
             # K439r (E-1648): the words name the anchor - «what it says others did with the work» was the contribution
