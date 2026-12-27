@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the degree's provisional certificate, banked from its own copy.** On the bachelor-plus-five-years route
+  the date on a provisional certificate can decide whether a job that starts before the degree's conferral counts
+  (6 USCIS-PM F.5(A)(2) footnote 8; Matter of O-A-, Inc., Adopted Decision 2017-03), yet krokai could bank it only as
+  an attribute of the degree, sliced from the degree certificate that does not print it - «rests on your word» on every
+  such matter. `facts add --slot base/provisional --for F-n` now banks the certificate or results notice as a companion
+  of its degree: the job lines and the degree's date lines read its date and name it, a degree attribute that differs
+  reads one 🟡 line naming both, and the attribute's own line names the command. A degree with no provisional date and
+  no job before its conferral is not asked, and nothing is asked off the route. The request list names the document
+  (intake kit revision 26); no exit code moves.
 - **EB-2 NIW: comparable evidence takes its slots; the questionnaire asks a job's hours, ownership and a missing
   letter; the statute's definition of a profession.** NIW's comparable evidence (8 C.F.R. § 204.5(k)(3)(iii)) was a
   bare label: `facts add --slot comparable/substitute` read «krokai's data has no slots for comparable yet». It now holds

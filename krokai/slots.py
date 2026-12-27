@@ -921,7 +921,14 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # the conferral date (and on or after a provisional date: 6 USCIS-PM F.5 footnote 8), a job resting on the
           # client's own statement, no schedule or no duties banked, two periods overlapping. Measured on the same
           # sample: a job from 2016-09 under a degree conferred 2017-03-01 read with no line
-          "after-degree")
+          "after-degree",
+          # K440c7 (K440c6 §5, L3): the degree's provisional certificate or results notice, banked from its own slice
+          # as a companion of the degree - where one is banked, the job lines and the degree's date lines read ITS
+          # date (`_provisional`), not the degree's «provisional» attribute. Measured on main 624d9f0 (K440a's sample
+          # m2): the certificate A-1 could not be banked as the degree's (exit 2), and the date that decides whether a
+          # job before the conferral counts (6 USCIS-PM F.5 footnote 8) read «rests on your word», sliced from the
+          # degree certificate, which does not print it
+          "provisional-date")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1722,6 +1729,13 @@ def _slot_problems(s, n, anc):
                                                               for a in anc["attrs"])):
         out.append("check after-degree sets a period here beside the anchor's conferred date (and provisional, if "
                    "declared) - a companion with per: anchor")
+    # K440c7 (L3): the certificate's date stands for the anchor's provisional date - a companion bound by fact with a
+    # date attribute «date», beside an anchor that declares both of a degree's dates
+    if "provisional-date" in n["checks"] and not (
+            by_fact and (ids.get("date") or {}).get("type") == "date" and anc
+            and all(any(a.get("id") == k and a.get("type") == "date" for a in anc["attrs"]) for k in DEGREE_DATES)):
+        out.append("check provisional-date reads a date «date» here as the anchor's provisional date (the anchor "
+                   "declares conferred and provisional dates) - a companion with per: anchor")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -1822,11 +1836,13 @@ def _unread_day(a, v):
     return None
 
 
-def _look(d, attrs, where, named, maps, need=True, fix=None):
+def _look(d, attrs, where, named, maps, need=True, fix=None, skip=()):
     """The named lines of one fact: needed values not banked, values not in the slice, a language with no
     translation recorded. K439e: `need=False` - a part of a «parts» companion, its needed values read per anchor.
     K439g: `fix` - the «<criterion>/<slot>» an old `--side item|context` fact is banked again in (its flags hold none
-    of the attributes added since K376: principle 4, an old bank keeps working and is told what it lacks)."""
+    of the attributes added since K376: principle 4, an old bank keeps working and is told what it lacks).
+    K440c7 (L3): `skip` - attribute ids whose «not in its slice» line the caller prints itself (a degree's provisional
+    date beside its certificate's, `_provisional_lines`)."""
     miss = [a["id"] for a in attrs if a.get("need") and not d["values"].get(a["id"])] if need else []
     if miss:
         named.append("%s (%s): no %s banked - bank each from its copy, or record why the copy prints none%s"
@@ -1842,7 +1858,7 @@ def _look(d, attrs, where, named, maps, need=True, fix=None):
             named.append("%s (%s): the %s «%s» is %s - no line that times it (the received day, a period that covers "
                          "it) can read it; bank the fact again with the date its copy prints" % (d["id"], where, a["id"],
                                                                                                 v, why))
-        elif v and find(a, v, d["slice"])[0] is False:
+        elif v and a["id"] not in skip and find(a, v, d["slice"])[0] is False:
             named.append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
                          % (d["id"], where, a["id"], v))
     for a in attrs:                       # K439c2 (K439b D5 a-b): a posture to read before filing, printed as banked
@@ -1922,14 +1938,21 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
     maps = translation_maps(live) + (live or {}, getattr(cfg, "root", "") or "")   # K378g: + the record and the root
     named = rep["named"]
     anchors = rep["anchors"] = held[anc["id"]]
+    # K440c7 (L3): per degree, the provisional date the lines read and what holds it (its certificate, else its own
+    # attribute) - {} for a criterion with no slot that carries the check provisional-date
+    prov = rep["provisional"] = _provisional(crit_id, slots, anc, anchors, held, (seen or {}).get("routes"))
     for d in anchors:
         if d.get("was"):        # K439r (K439q2 D2): an old «period» read as since / until (`_fact`), never dropped
             named.append("%s (%s): banked with the period «%s» before this slot held since and until - read here as "
                          "since %s%s: re-bank it with --set since=<day> --set until=<day> from its copy" % (
                              d["id"], d["exhibit"], d["was"], d["values"]["since"],
                              ", until %s" % d["values"]["until"] if d["values"]["until"] else ", no until"))
-        _look(d, anc["attrs"], d["exhibit"], named, maps, fix="%s/%s" % (crit_id, anc["id"]))
-        if not _degree_dates(d, anc, filed, named):       # K440c3 (K440b D7): a degree's two dates beside the day
+        p = prov.get(d["id"])
+        _look(d, anc["attrs"], d["exhibit"], named, maps, fix="%s/%s" % (crit_id, anc["id"]),
+              skip=("provisional",) if p else ())
+        if p:
+            _provisional_lines(d, p, anc, named)
+        if not _degree_dates(d, anc, filed, named, p):    # K440c3 (K440b D7): a degree's two dates beside the day
             _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
     _leads(rep, anc, anchors, seen, maps)
@@ -2058,8 +2081,10 @@ def _after_filing(d, anc, filed, named, slot=None):
 DEGREE_DATES = ("conferred", "provisional")
 
 
-def _degree_dates(d, anc, filed, named):
-    """K440c3 (K440b D7): a degree's conferral and provisional dates, each beside the petition's received day - for an
+def _degree_dates(d, anc, filed, named, p=None):
+    """K440c7 (L3): `p` - `_provisional`'s entry for this degree: its provisional date is the one its certificate
+    prints where one is banked (the line names that fact), else its own attribute, as before.
+    K440c3 (K440b D7): a degree's conferral and provisional dates, each beside the petition's received day - for an
     anchor whose date attributes are «conferred» and «provisional» (eb2-niw's base degree). Measured on main 977037d
     (K440c3's before arm, sample m2 with its day moved to 2017-01-10, then 2016-06-01): a conferral date after the day
     read the generic line, and the provisional date was never set beside the day at all - 6 USCIS-PM F.5 footnote 8
@@ -2074,7 +2099,9 @@ def _degree_dates(d, anc, filed, named):
     if not filed or "before-filing" not in anc["checks"]:
         return True
     day = _one(filed.get("date"))
-    cv, pv = d["values"].get("conferred") or "", d["values"].get("provisional") or ""
+    cv = d["values"].get("conferred") or ""
+    pv = (p["date"] if p else d["values"].get("provisional")) or ""
+    pw = pv + _by_words(p)                              # K440c7: «2016-07-15 (F-015, A-1)» when its certificate holds it
     conf, prov = (_one(cv) if cv else None), (_one(pv) if pv else None)
     if not day:
         return True
@@ -2085,19 +2112,80 @@ def _degree_dates(d, anc, filed, named):
         named.append("%s (%s): %s (casefile.json «filed»; %s) - and its provisional date %s is on or before that day: 6 "
                      "USCIS-PM F.5 footnote 8: whether every substantive requirement of the degree was complete by the "
                      "provisional date is a case-specific analysis; what the record shows of the degree on that day is "
-                     "the attorney's reading" % (d["id"], d["exhibit"], head, FILED_AT, pv))
+                     "the attorney's reading" % (d["id"], d["exhibit"], head, FILED_AT, pw))
         return True
     _after_filing(d, anc, filed, named)                 # the conferral date: the line every anchor's first date gets
     if prov and prov[1] >= day[0]:
         if prov[0] > day[0]:
             named.append("%s (%s): its provisional date %s is after %s, %s (casefile.json «filed»; %s) - what the record "
                          "shows of the degree on that day is the attorney's reading"
-                         % (d["id"], d["exhibit"], pv, filed["date"], the, FILED_AT))
+                         % (d["id"], d["exhibit"], pw, filed["date"], the, FILED_AT))
         else:
             named.append("%s (%s): its provisional date %s - %s, %s (casefile.json «filed»), falls within it: which came "
-                         "first is for the certificate to show (%s)" % (d["id"], d["exhibit"], pv, filed["date"], the,
+                         "first is for the certificate to show (%s)" % (d["id"], d["exhibit"], pw, filed["date"], the,
                                                                        FILED_AT))
     return True
+
+
+def _by_words(p):
+    """K440c7 (L3): « (F-015, A-1)» - the certificate a provisional date is read from; empty for the degree's own
+    attribute (or no entry)."""
+    return " (%s, %s)" % (p["by"]["id"], p["by"]["exhibit"]) if p and p.get("by") else ""
+
+
+def _provisional(crit_id, slots, anc, anchors, held, routes=None):
+    """K440c7 (K440c6 §5, L3): per degree, {"date", "by", "certs", "attr", "early", "slot", "crit", "off"} - the
+    provisional date the job and date lines read: the EARLIEST date its own certificates or results notices print where
+    one is banked (a companion with the check provisional-date, bound by --for; `by` the fact read), else the degree's
+    own «provisional» attribute; `certs` every banked one with a date krokai reads; `early` - a job banked for the
+    degree (a companion with the check after-degree) whose period starts before its conferral date; `off` - the
+    sections' declared routes when the certificate's slot is not asked on them (`off_route`). {} when no companion of
+    the criterion carries the check. 6 USCIS-PM F.5 footnote 8 and Matter of O-A-, Inc., Adopted Decision 2017-03
+    look to the date of the provisional certificate; which date that is, and whether it counts, is the attorney's
+    reading - krokai reads the earliest only so that every line names the footnote's question."""
+    ps = next((s for s in slots if s["kind"] == "companion" and s.get("per") == "anchor"
+               and "provisional-date" in s["checks"]), None)
+    if ps is None:
+        return {}
+    jobs = [c for s in slots if s["kind"] == "companion" and "after-degree" in s["checks"] for c in held.get(s["id"]) or ()]
+    out = {}
+    for i in anchors:
+        certs = sorted(((_one(c["values"].get("date") or "")[0], c["values"]["date"], c)
+                        for c in held.get(ps["id"]) or () if i["id"] in c["for"] and c["values"].get("date")
+                        and _one(c["values"]["date"])), key=lambda x: (x[0], x[2]["id"]))
+        attr = i["values"].get("provisional") or ""
+        conf = _one(i["values"].get("conferred") or "")
+        early = bool(conf) and any(i["id"] in c["for"] and span(c["values"].get("period") or "")
+                                   and span(c["values"]["period"])[0] < conf[0] for c in jobs)
+        out[i["id"]] = {"date": certs[0][1] if certs else attr, "by": certs[0][2] if certs else None, "certs": certs,
+                        "attr": attr, "early": early, "slot": ps, "crit": crit_id, "off": off_route(ps, routes)}
+    return out
+
+
+def _provisional_lines(d, p, anc, named):
+    """K440c7 (L3): the degree's own «provisional» attribute beside its certificates (`_provisional`). No certificate
+    banked: the attribute's «not in its slice» line, as `_look` prints it, plus the certificate's command (none off
+    the slot's routes). Certificates banked: silent when the attribute is empty or equals the date they print; else
+    ONE 🟡 line naming every date and what holds it - the lines read the earliest a certificate prints."""
+    a = next((x for x in anc["attrs"] if x.get("id") == "provisional"), None)
+    attr = p["attr"]
+    # `_look`'s own order: a date no reader turns into days gets its «not a date» line there, never this one
+    loose = bool(attr) and a is not None and not _unread_day(a, attr) and find(a, attr, d["slice"])[0] is False
+    if not p["certs"]:
+        if loose:
+            named.append("%s (%s): the provisional «%s» is not in its slice - it rests on your word there%s"
+                         % (d["id"], d["exhibit"], attr, "" if p["off"] else
+                            "; bank the certificate or results notice that prints it: %s"
+                            % command(p["crit"], p["slot"], anc, d["id"], optional=False)))
+        return
+    dates = [v for _k, v, _c in p["certs"]]
+    if (not attr or attr in dates) and len(set(dates)) == 1:
+        return
+    held = (["the degree's own «provisional» %s (%s)" % (attr, "resting on your word there" if loose else "in its slice")]
+            if attr and attr not in dates else []) + ["%s (%s) %s" % (c["id"], c["exhibit"], v) for _k, v, c in p["certs"]]
+    named.append("%s (%s): its provisional dates differ - %s: the lines here read %s%s, the earliest its certificates "
+                 "print; which date the certificate carries, and whether it counts, is the attorney's reading (6 "
+                 "USCIS-PM F.5 footnote 8)" % (d["id"], d["exhibit"], ", ".join(held), p["date"], _by_words(p)))
 
 
 def _pays(anc):
@@ -2973,6 +3061,17 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
         if na:                          # K439i (K439h D2): the anchor holds the invitation itself, or none is expected
             info.setdefault("not_asked", {})[i["id"]] = na
             continue
+        if not mine and "provisional-date" in s["checks"]:
+            # K440c7 (L3): a certificate is asked for a degree only where a provisional date is in play - the degree's
+            # own attribute banked (its line, `_provisional_lines`, carries the command), or a job banked for it that
+            # starts before its conferral date (the job's line, `_after_degree`, names the slot); else not asked: most
+            # degrees have no provisional certificate, and an empty line per degree would ask for one that never was
+            p = (rep.get("provisional") or {}).get(i["id"]) or {}
+            if p.get("attr") or p.get("early"):
+                rep["questions"].append(_ask(s, [i], anc))
+            else:
+                info.setdefault("not_asked", {})[i["id"]] = ("provisional", "")
+            continue
         if not mine:
             named.append("%s (%s): nothing is banked in «%s» for it (--slot %s/%s --for %s)" % (
                 i["id"], i["exhibit"], s["label"], rep["criterion"], s["id"], i["id"]))
@@ -2994,8 +3093,8 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
             _same_measure(named, i, mine, (seen or {}).get("money_differs") or {})
         if "joins" in s["checks"]:                  # K440c2 (K440b D2)
             _joins(named, i, mine)
-        if "after-degree" in s["checks"]:           # K440c2 (K440b D3)
-            _after_degree(named, s, i, mine, seen or {})
+        if "after-degree" in s["checks"]:           # K440c2 (K440b D3); K440c7: the provisional date `_provisional` read
+            _after_degree(named, s, i, mine, seen or {}, (rep.get("provisional") or {}).get(i["id"]))
         if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
@@ -3059,24 +3158,31 @@ def _joins(named, i, mine):
                 "not banked (--set \"length=<as the school prints it>\" on %s, from its copy)" % i["id"]))
 
 
-def _after_degree(named, s, i, mine, seen):
-    """K440c2 (K440b D3): the jobs banked for one degree, from their dates and folders only - a period whose first day
+def _after_degree(named, s, i, mine, seen, p=None):
+    """K440c7 (L3): `p` - `_provisional`'s entry for the degree: the provisional date read is its certificate's where one
+    is banked (the line names that fact), else the degree's own attribute; a job before the conferral with no
+    provisional date at all names the certificate's slot (none off its routes).
+    K440c2 (K440b D3): the jobs banked for one degree, from their dates and folders only - a period whose first day
     is before the degree's conferral date (with a provisional date banked on or before that first day: 6 USCIS-PM F.5
     footnote 8 - the provisional date counts toward post-baccalaureate experience only where every substantive
     requirement is shown complete by then, Matter of O-A-, Inc., Adopted Decision 2017-03), a job whose fact is sliced
     from the client's own statement (`layers`: the layer folder of its file, `criteria._slot_seen`), a job with no
     schedule or no duties banked, two jobs whose periods overlap. Never a sum of years, never a word on progression or
     the specialty, never a gap between jobs - those are the attorney's reading of the letters."""
-    cv, pv = i["values"].get("conferred") or "", i["values"].get("provisional") or ""
+    cv = i["values"].get("conferred") or ""
+    pv = (p["date"] if p else i["values"].get("provisional")) or ""
     conf, prov = _one(cv), _one(pv)
+    pw = pv + _by_words(p)
+    hint = ("; a provisional certificate's or results notice's date, if one was issued: --slot %s/%s --for %s (6 "
+            "USCIS-PM F.5 footnote 8)" % (p["crit"], p["slot"]["id"], i["id"]) if p and not p["off"] else "")
     layers = seen.get("layers") or {}
     if seen.get("layers_error") and mine:
         named.append("%s (%s): the folders of its jobs' files could not be read (%s) - whether one rests on the client's "
                      "own statement is not shown here" % (i["id"], i["exhibit"], seen["layers_error"]))
     held = []
     for c in mine:
-        p = c["values"].get("period") or ""
-        sp = span(p) if p else None
+        per = c["values"].get("period") or ""          # K440c7: «per», not «p» - p is the provisional entry now
+        sp = span(per) if per else None
         if sp:
             held.append((sp, c))
         if sp and conf and sp[0] < conf[0]:
@@ -3085,12 +3191,13 @@ def _after_degree(named, s, i, mine, seen):
                              "%s - 6 USCIS-PM F.5 footnote 8: whether every substantive requirement of the degree was "
                              "complete by the provisional date is a case-specific analysis; the provisional date counts "
                              "toward post-baccalaureate experience only where that is shown (Matter of O-A-, Inc., "
-                             "Adopted Decision 2017-03)" % (c["id"], c["exhibit"], p, i["id"], cv, pv))
+                             "Adopted Decision 2017-03)" % (c["id"], c["exhibit"], per, i["id"], cv, pw))
             else:
                 named.append("%s (%s): its period %s starts before %s's conferral date %s%s - the experience counted "
                              "is the experience after the degree (6 USCIS-PM F.5(D)(1)); which months count is the "
-                             "attorney's reading" % (c["id"], c["exhibit"], p, i["id"], cv,
-                                                     " and before its provisional date %s" % pv if prov else ""))
+                             "attorney's reading%s" % (c["id"], c["exhibit"], per, i["id"], cv,
+                                                       " and before its provisional date %s" % pw if prov else "",
+                                                       "" if prov else hint))
         if layers.get(c["id"]) == "client-statements":
             named.append("%s (%s): rests on the client's own statement (exhibits/client-statements/) - 8 C.F.R. § "
                          "204.5(k)(3)(i)(B) asks letters from current or former employers for these years"
@@ -3265,6 +3372,10 @@ def section_lines(rep, notes=None, tail=()):
                                                                     _shown(c, attrs, pool=pool), nb(c)))
                     elif (info.get("not_asked") or {}).get(i["id"], ("",))[0] == "route":    # K440c4 (K440c2 L2)
                         out.append("       %s - not asked: %s" % (i["id"], _route_words(s, info["not_asked"][i["id"]][1])))
+                    elif (info.get("not_asked") or {}).get(i["id"], ("",))[0] == "provisional":    # K440c7 (L3)
+                        out.append("       %s - not asked: no provisional date is banked for it and no job banked for "
+                                   "it starts before its conferral date - if a certificate was issued: %s"
+                                   % (i["id"], command(crit, s, anc, i["id"], optional=False)))
                     elif (info.get("not_asked") or {}).get(i["id"]):     # K439i: no line, no question - its reason
                         out.append("       %s - not asked: its %s is «%s»" % ((i["id"],) + info["not_asked"][i["id"]]))
                     else:

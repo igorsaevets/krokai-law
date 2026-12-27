@@ -50520,12 +50520,13 @@ def suite_k440c2_niw_base_slots(tmp):
        "holds slots, and the category reads clean against the packs",
        [i for i, _c in S.holders(niw)][:2] == ["base", "academic-record"]
        # K440c5: + «entry», a companion bound to nothing (per: matter) - its own suite pins it; the kit is at 24 since
-       and list(sl) == ["degree", "evaluation", "position", "entry"] and sl["degree"]["kind"] == "anchor"
+       # K440c7: + «provisional», the degree's certificate (L3) - its own suite pins it
+       and list(sl) == ["degree", "provisional", "evaluation", "position", "entry"] and sl["degree"]["kind"] == "anchor"
        and sl["evaluation"].get("per") == "anchor" == sl["position"].get("per")
        and shape(sl["position"]) == shape(exp) and ("duties", "text") in shape(exp)
        and [a.get("vocab") for a in sl["evaluation"]["attrs"] if a["id"] == "joins"] == ["evaluation-joins"]
-       and [sl[k]["proof"] for k in sl] == [["credential-record"], ["credential-evaluation"], ["experience-letter"],
-                                            ["occupation-entry-source"]]
+       and [sl[k]["proof"] for k in sl] == [["credential-record"], ["provisional-certificate"], ["credential-evaluation"],
+                                            ["experience-letter"], ["occupation-entry-source"]]
        and docs.get("credential-evaluation", {}).get("since") == 23 <= kit["revision"]
        and {"8 C.F.R. § 204.5(g)(1)", "6 USCIS-PM E.9"} <= {r["address"] for r in pro.get("read") or ()}
        and all(q.endswith("?") for _n, q in pro.get("review") or ()) and len(pro.get("bank") or ()) >= 5
@@ -50541,10 +50542,11 @@ def suite_k440c2_niw_base_slots(tmp):
        "`items` walks every holder's slots (the base's and comparable evidence's addresses reach the pack check)",
        qs and qs[0]["id"] == "crit-base-degree" and qs[0].get("since") == 23
        and crit_ids[:2] == ["crit-base-degree", "crit-academic-record-credential"]
-       and deg.get("doc_ids") == ["credential-record", "credential-evaluation", "experience-letter",
-                                  "occupation-entry-source"]                # K440c5: + the source on entry
-       and its[:3] == [("slots", "base/degree", "6 USCIS-PM F.5(A)(2)"), ("slots", "base/evaluation", "6 USCIS-PM E.9"),
-                       ("slots", "base/position", "6 USCIS-PM F.5(D)(1)")]
+       and deg.get("doc_ids") == ["credential-record", "provisional-certificate", "credential-evaluation",
+                                  "experience-letter", "occupation-entry-source"]   # K440c5: + entry; K440c7: + L3's
+       and its[:4] == [("slots", "base/degree", "6 USCIS-PM F.5(A)(2)"),
+                       ("slots", "base/provisional", "6 USCIS-PM F.5(A)(2)"),           # K440c7 (L3)
+                       ("slots", "base/evaluation", "6 USCIS-PM E.9"), ("slots", "base/position", "6 USCIS-PM F.5(D)(1)")]
        and any(x[1] == "comparable/substitute" for x in P.items(P.load("eb1a")) if x[0] == "slots"),
        (qs[:1], crit_ids[:3], deg.get("doc_ids"), its[:3]))
     deg_slice = ("Example State University. Bachelor of Science in Statistics, a three-year programme, conferred on "
@@ -50593,8 +50595,10 @@ def suite_k440c2_niw_base_slots(tmp):
        and not has("F-003 (A-3): rests on") and not has("F-006 (A-6): its period")
        and not any(w in ln.lower() for ln in named for w in ("progressive", "years in total", " gap")), named)
     bad = _json_copy(niw)
-    bad["base"][0]["slots"][1]["attrs"] = [a for a in bad["base"][0]["slots"][1]["attrs"] if a["id"] != "joins"]
-    bad["base"][0]["slots"][0]["checks"] = ["before-filing", "after-degree"]
+    # K440c7: the slots by their ids - base/provisional (L3) now stands second
+    bs = {s["id"]: s for s in bad["base"][0]["slots"]}
+    bs["evaluation"]["attrs"] = [a for a in bs["evaluation"]["attrs"] if a["id"] != "joins"]
+    bs["degree"]["checks"] = ["before-filing", "after-degree"]
     probs = S.data_problems(bad)
     ok("k440c2 slot data: check joins without an evaluation-joins attribute, and after-degree on an anchor, are refused",
        any("check joins sets an evaluation's joins" in p for p in probs)
@@ -50697,10 +50701,12 @@ def suite_k440c4_niw_base_routes_occupation(tmp):
     bad = _json.loads(_json.dumps(niw))
     bad["criteria"][1]["slots"][0]["routes"] = ["degree"]
     bad2 = _json.loads(_json.dumps(niw))
-    bad2["base"][0]["slots"][2]["routes"] = ["masters"]
+    # K440c7: the slot by its id - base/provisional (L3) now stands second, and an index named another slot
+    next(s for s in bad2["base"][0]["slots"] if s["id"] == "position")["routes"] = ["masters"]
     ok("k440c4 routes data: degree and evaluation on both degree routes, the job on bachelor-five-years only; «routes» "
        "off the base, or naming no route of the category, is refused",
        [s.get("routes") for s in S.slots_of(niw, "base")] == [["degree", "bachelor-five-years"],
+                                                             ["bachelor-five-years"],               # K440c7: provisional
                                                              ["degree", "bachelor-five-years"], ["bachelor-five-years"],
                                                              ["degree", "bachelor-five-years"]]    # K440c5: + entry
        and not [p for p in S.data_problems(niw) if "routes" in p]
@@ -51133,6 +51139,114 @@ def suite_k440c3_niw_base_dates(tmp):
     ok("k440c3 protocol: the base's review asks whether the degree and the counted months stand by the received day, "
        "with the provisional certificate and 8 C.F.R. § 103.2(b)(1)",
        q.endswith("?") and "provisional certificate" in q and "8 C.F.R. § 103.2(b)(1)" in q, sorted(rev))
+
+
+def suite_k440c7_niw_provisional(tmp):
+    """K440c7 (2026-12-27, K440c6 §5, L3): the degree's provisional certificate or results notice is banked from its own
+    slice as a companion of the degree (`--slot base/provisional --for F-n`, check provisional-date); the job lines and
+    the degree's date lines read its date where it is banked, a degree attribute that differs reads ONE line naming both,
+    and nothing is asked off the bachelor-five-years route. Measured on main 624d9f0 (K440a's sample m2): the
+    certificate A-1 could not be banked as the degree's (exit 2), and F-012's provisional date read «rests on your
+    word», sliced from the degree certificate, which does not print it - the date that decides whether a job before the
+    conferral counts (6 USCIS-PM F.5(A)(2) footnote 8, read live 2026-12-27; Matter of O-A-, Inc., Adopted Decision
+    2017-03, the PDF the footnote links). Synthetic banks, no matter folder."""
+    import copy as _copy
+    import types as _types
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import slots as S
+    niw = P.load("eb2-niw")
+    sl = {s["id"]: s for s in S.slots_of(niw, "base")}
+    pv = sl.get("provisional") or {}
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
+    bad = _copy.deepcopy(niw)
+    for a in next(s for s in bad["base"][0]["slots"] if s["id"] == "degree")["attrs"]:
+        if a["id"] == "provisional":
+            a["id"] = "provisional-day"
+    ok("k440c7 provisional data: base/provisional is a companion of each degree (date, language), its check "
+       "provisional-date, asked on bachelor-five-years only, at F.5(A)(2), its document in the kit since revision 26 with "
+       "a Russian text; the check is refused beside an anchor without the two degree dates",
+       pv.get("kind") == "companion" and pv.get("per") == "anchor"
+       and [(a["id"], a["type"], bool(a.get("need"))) for a in pv.get("attrs") or ()] == [
+           ("date", "date", True), ("language", "lang", False)]
+       and pv.get("checks") == ["provisional-date"] and pv.get("routes") == ["bachelor-five-years"]
+       and pv.get("pm") == "6 USCIS-PM F.5(A)(2)" and pv.get("proof") == ["provisional-certificate"]
+       and kd.get("provisional-certificate", {}).get("since") == 26 <= kit["revision"]
+       and "provisional-certificate" in ru and S.data_problems(niw) == []
+       and any("check provisional-date" in x for x in S.data_problems(bad)), (pv, S.data_problems(bad)[:3]))
+    deg = "Example State University. Bachelor of Science, conferred on March 1, 2017."
+
+    def rep(prov="", certs=(), job="2016-09..2019-08", day=None, routes=None):
+        bank = {"F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
+                          "name": "Bachelor of Science", "conferred": "2017-03-01", "slice": deg},
+                "F-002": {"exhibit": "A-2", "slot": "base/position", "for": "F-001", "employer": "Example Analytics",
+                          "period": job, "schedule": "full-time", "duties": "sales reports",
+                          "slice": "Example Analytics: September 2016 to August 2019, full-time, sales reports."}}
+        if prov:
+            bank["F-001"]["provisional"] = prov
+        for n, (ex, d, words) in enumerate(certs):
+            bank["F-%03d" % (3 + n)] = {"exhibit": ex, "slot": "base/provisional", "for": "F-001", "date": d,
+                                          "slice": "Provisional Certificate. Results declared on %s." % words}
+        return S.report(_types.SimpleNamespace(root=""), niw, "base", bank,
+                        filed={"date": day, "label": "the letter", "days": 1} if day else None,
+                        seen={"routes": routes} if routes else None)
+    has = lambda ns, s: any(s in ln for ln in ns)                         # noqa: E731
+    loose = "F-001 (A-1): the provisional «%s» is not in its slice - it rests on your word there"
+    fn8 = ("F-002 (A-2): its period 2016-09..2019-08 starts before F-001's conferral date 2017-03-01 and after its "
+           "provisional date %s - 6 USCIS-PM F.5 footnote 8")
+    same = rep("2016-07-15", [("A-3", "2016-07-15", "July 15, 2016")])["named"]
+    only = rep("", [("A-3", "2016-07-15", "July 15, 2016")])["named"]
+    ok("k440c7 certificate read: with the certificate banked, the job line reads ITS date and names it; the degree's "
+       "own attribute of the same date reads no «rests on your word» line (the certificate's slice holds it)",
+       has(same, fn8 % "2016-07-15 (F-003, A-3)") and has(only, fn8 % "2016-07-15 (F-003, A-3)")
+       and not has(same, loose % "2016-07-15") and not has(same + only, "its provisional dates differ"), (same, only))
+    dif = rep("2016-06-30", [("A-3", "2016-07-15", "July 15, 2016")])["named"]
+    two = rep("", [("A-3", "2016-07-15", "July 15, 2016"), ("A-4", "2016-08-01", "August 1, 2016")])["named"]
+    ok("k440c7 dates differ: a degree attribute and a certificate that differ read ONE line naming both (the lines read "
+       "the certificate's); two certificates of different dates read one line naming both (the earliest read)",
+       sum("its provisional dates differ" in ln for ln in dif) == 1
+       and has(dif, "F-001 (A-1): its provisional dates differ - the degree's own «provisional» 2016-06-30 (resting on "
+                    "your word there), F-003 (A-3) 2016-07-15: the lines here read 2016-07-15 (F-003, A-3)")
+       and not has(dif, loose % "2016-06-30") and has(dif, fn8 % "2016-07-15 (F-003, A-3)")
+       and sum("its provisional dates differ" in ln for ln in two) == 1
+       and has(two, "F-003 (A-3) 2016-07-15, F-004 (A-4) 2016-08-01: the lines here read 2016-07-15 (F-003, A-3)"),
+       (dif, two))
+    at = rep("", [("A-3", "2016-07-15", "July 15, 2016")], day="2017-01-10")["named"]
+    ok("k440c7 degree at filing: a degree certificate dated after the received day reads the certificate's date in its "
+       "footnote-8 line, naming it",
+       has(at, "F-001 (A-1): its conferral date 2017-03-01 is after 2017-01-10, the day «the letter» was received "
+               "(casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12)) - and its provisional "
+               "date 2016-07-15 (F-003, A-3) is on or before that day: 6 USCIS-PM F.5 footnote 8")
+       and not has(at, "F-001 (A-1): dated 2017-03-01"), at)
+    attr = rep("2016-07-15")
+    none = rep("", job="2017-04..2019-08")
+    early = rep("")
+    ask = "For the degree from Example State University: the provisional certificate or results notice"
+    hint = ("; a provisional certificate's or results notice's date, if one was issued: --slot base/provisional --for "
+            "F-001 (6 USCIS-PM F.5 footnote 8)")
+    ok("k440c7 asked: the attribute alone - its line carries the certificate's command and the client is asked; a job "
+       "before the conferral with no provisional date - the job line names the slot and the client is asked; neither - "
+       "not asked (no line, no question, its reason in the listing)",
+       has(attr["named"], (loose % "2016-07-15") + "; bank the certificate or results notice that prints it: krokai "
+                          "facts add --exhibit <id>")
+       and has(attr["named"], "--slot base/provisional --for F-001 --set \"date=YYYY-MM-DD\" --apply")
+       and has(attr["questions"], ask) and has(early["questions"], ask)
+       and any(ln.endswith("which months count is the attorney's reading" + hint) for ln in early["named"])
+       and not has(none["questions"], ask) and not has(none["named"], "base/provisional")
+       and has(S.section_lines(none), "F-001 - not asked: no provisional date is banked for it and no job banked for it "
+                                      "starts before its conferral date"),
+       (attr["named"], early["named"], none["questions"]))
+    off = rep("2016-07-15", routes=["degree"])
+    off2 = rep("", routes=["degree"])
+    ok("k440c7 off route: on the degree route only, the attribute's line is `_look`'s own (no command), the job line names "
+       "no slot, the client is not asked, and the listing says why",
+       (loose % "2016-07-15") in off["named"] and not has(off["named"] + off2["named"], "base/provisional")
+       and not has(off["questions"] + off2["questions"], ask)
+       and has(S.section_lines(off), "F-001 - not asked: the base route declared: degree - «The provisional certificate "
+                                     "or results notice of that degree» is asked on bachelor-five-years"),
+       (off["named"], off2["named"]))
 
 
 def _json_copy(x):
@@ -51811,6 +51925,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440c4_niw_base_routes_occupation(tmp)
         suite_k440c5_niw_base_entry_evaluation(tmp)
         suite_k440c6_niw_comparable_fields(tmp)
+        suite_k440c7_niw_provisional(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

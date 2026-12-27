@@ -96,6 +96,10 @@
       "Does the draft count a job that starts before the degree's conferral date with no word on the provisional certificate's date and on when every requirement of the degree was complete?"
      ],
      [
+      "The certificate's own record",
+      "Does a provisional date the draft relies on stand in the certificate or results notice itself, beside the statement of marks or transcript issued with it - or only in the team's word on the degree certificate, which does not print it?"
+     ],
+     [
       "The degree and the years at filing",
       "Was the degree conferred, and each month of the experience the draft counts gained, by the day the petition was received - where the degree certificate is dated after that day and a provisional certificate before it, does the draft say when every requirement of the degree was complete - and what does 8 C.F.R. § 103.2(b)(1) say in your copy?"
      ],
@@ -190,6 +194,42 @@
       ]
      ],
      "question": "For each degree or diploma your petition relies on, the newest first: the institution and the degree as the diploma names them, the field, how long the programme was as the school states it, the day the degree was conferred, and the date of any provisional certificate or results notice issued before it."
+    },
+    {
+     "id": "provisional",
+     "kind": "companion",
+     "per": "anchor",
+     "label": "The provisional certificate or results notice of that degree",
+     "attrs": [
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "provisional-date"
+     ],
+     "routes": [
+      "bachelor-five-years"
+     ],
+     "pm": "6 USCIS-PM F.5(A)(2)",
+     "gatherer": "the client sends the provisional certificate or results notice the institution issued before the diploma, where one was issued, with the statement of marks or transcript issued with it; the team banks its date from the certificate itself",
+     "fact": "the certificate's or notice's own sentence that names the person, the degree and the date it was issued or the results declared",
+     "proof": [
+      "provisional-certificate"
+     ],
+     "decides": [
+      [
+       "whether every substantive requirement of the degree was complete, and the degree approved, by the certificate's date - and so whether that date counts toward post-baccalaureate experience (6 USCIS-PM F.5 footnote 8 and the decision it cites)",
+       "the attorney"
+      ]
+     ],
+     "question": "For the degree from {institution}: the provisional certificate or results notice issued before the diploma, if there was one - its date as it prints it, every page, and the statement of marks or transcript issued with it."
     },
     {
      "id": "evaluation",
