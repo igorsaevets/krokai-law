@@ -32616,11 +32616,14 @@ def suite_k377c_niw_slots(tmp):
                 and not S.data_problems(niw)
                 and [s["id"] for s in S.slots_of(niw, "salary")] == ["pay-record", "support"]
                 and all(s["kind"] == "anchor" for c in niw["criteria"] if not c.get("compares")
-                        for s in c.get("slots") or ()),
+                        and c["id"] != "academic-record" for s in c.get("slots") or ())
+                # K440f (K440e D3, D4): the academic record's transcript and institution are its companions
+                and [(s["id"], s["kind"]) for s in S.slots_of(niw, "academic-record")] == [
+                    ("credential", "anchor"), ("transcript", "companion"), ("institution", "companion")],
                 (with_slots, kinds, pms, proofs, mem))
     chk("k377c data: NIW has slots on every exceptional-ability criterion but the salary (it compares), one anchor "
-        "each and no companion - membership has no admission-rules slot; every slot cites 6 USCIS-PM F.5(B)(2) and "
-        "names criterion documents of the kit", _data)
+        "each and no companion but the academic record's transcript and institution - membership has no admission-rules "
+        "slot; every slot cites 6 USCIS-PM F.5(B)(2) and names criterion documents of the kit", _data)
 
     def _twin():
         eb = P.load("eb1a")
@@ -50553,7 +50556,7 @@ def suite_k440c2_niw_base_slots(tmp):
                  "March 1, 2017; provisional certificate of July 15, 2016.")
     bank = {
         "F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
-                  "name": "Bachelor of Science", "conferred": "2017-03-01", "provisional": "2016-07-15",
+                  "name": "Bachelor of Science", "date": "2017-03-01", "provisional": "2016-07-15",
                   "length": "a three-year programme", "slice": deg_slice},
         "F-002": {"exhibit": "A-2", "slot": "base/evaluation", "for": "F-001", "evaluator": "Example Evaluators",
                   "equates": "a U.S. Bachelor of Science", "joins": "several-credentials",
@@ -50627,7 +50630,7 @@ def suite_k440c2_niw_base_slots(tmp):
             fh.write(t + "\n")
     f1 = kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example State University", "--to", "March 1, 2017.",
              "--slot", "base/degree", "--set", "institution=Example State University",
-             "--set", "name=Bachelor of Science", "--set", "conferred=2017-03-01", "--category", "eb2-niw", "--apply")
+             "--set", "name=Bachelor of Science", "--set", "date=2017-03-01", "--category", "eb2-niw", "--apply")
     f2 = kro(root, "facts", "add", "--exhibit", "A-2", "--from", "from January 2017", "--to", "freelance analyst.",
              "--slot", "base/position", "--for", "F-001", "--set", "employer=freelance analyst",
              "--set", "period=2017-01..2019-03", "--category", "eb2-niw", "--apply")
@@ -50662,7 +50665,7 @@ def suite_k440c4_niw_base_routes_occupation(tmp):
     from . import slots as S
     niw = P.load("eb2-niw")
     deg = {"F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
-                     "name": "Bachelor of Science", "conferred": "2017-03-01",
+                     "name": "Bachelor of Science", "date": "2017-03-01",
                      "slice": "Example State University. Bachelor of Science, conferred on March 1, 2017."}}
 
     def rep(bank, routes, with_key=True):
@@ -50747,7 +50750,7 @@ def suite_k440c4_niw_base_routes_occupation(tmp):
     kro(root, "petition", "choose", "base", "--route", "degree", "--evidence", "A-1")
     kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example State University", "--to", "March 1, 2017.",
         "--slot", "base/degree", "--set", "institution=Example State University", "--set", "name=Bachelor of Science",
-        "--set", "conferred=2017-03-01", "--apply")
+        "--set", "date=2017-03-01", "--apply")
     before = kro(root, "petition", "status", "base")
     cpath = os.path.join(root, "casefile.json")
     try:
@@ -50833,7 +50836,7 @@ def suite_k440c5_niw_base_entry_evaluation(tmp):
        and any(p.startswith("base/entry: question: {institution}") for p in p2),
        (ent, S.data_problems(niw), doc, kit.get("revision"), p1[:3], p2[:3]))
     deg = {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
-           "name": "Bachelor of Science", "conferred": "2017-03-01",
+           "name": "Bachelor of Science", "date": "2017-03-01",
            "slice": "Example State University. Bachelor of Science, conferred on March 1, 2017."}
     src = {"exhibit": "A-2", "slot": "base/entry", "occupation": "Data Scientists",
            "requirement": "typically need at least a bachelor's degree", "date": "2025-02-01",
@@ -50892,7 +50895,7 @@ def suite_k440c5_niw_base_entry_evaluation(tmp):
     kro(root, "petition", "choose", "base", "--route", "degree", "--evidence", "A-1")
     kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example State University", "--to", "March 1, 2017.",
         "--slot", "base/degree", "--set", "institution=Example State University", "--set", "name=Bachelor of Science",
-        "--set", "conferred=2017-03-01", "--apply")
+        "--set", "date=2017-03-01", "--apply")
     kro(root, "facts", "add", "--exhibit", "A-2", "--from", "The degree is equivalent", "--to", "in the United States.",
         "--apply")                                                  # F-002: banked from the evaluation, no slot
     secs = [f for f in _glob.glob(os.path.join(root, "case", "petition", "sections", "*.md"))
@@ -51087,7 +51090,7 @@ def suite_k440c3_niw_base_dates(tmp):
 
     def named(day, prov="2016-07-15", conf="2017-03-01"):
         bank = {"F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
-                          "name": "Bachelor of Science", "conferred": conf, "provisional": prov,
+                          "name": "Bachelor of Science", "date": conf, "provisional": prov,
                           "slice": "Example State University. Bachelor of Science, conferred on March 1, 2017."},
                 "F-002": {"exhibit": "A-2", "slot": "base/position", "for": "F-001", "employer": "Example Analytics",
                           "period": "2016-09..2019-08", "schedule": "full-time", "duties": "sales reports",
@@ -51103,8 +51106,8 @@ def suite_k440c3_niw_base_dates(tmp):
     ok("k440c3 degree at filing: a degree certificate dated after the received day with a provisional one on or before "
        "it is ONE line naming F.5 footnote 8 (not the generic line); both dates after the day: the generic line and "
        "the provisional date's own; a provisional month the day falls within is named; a day after both: silent; the "
-       "degree's dates stay conferred, then provisional",
-       [a["id"] for a in deg["attrs"] if a["type"] == "date"] == ["conferred", "provisional"]
+       "degree's dates stay date, then provisional (K440f: «date», the key academic-record's credential reads too)",
+       [a["id"] for a in deg["attrs"] if a["type"] == "date"] == ["date", "provisional"]
        and has(early, "F-001 (A-1): its conferral date 2017-03-01 is after 2017-01-10, the day «the letter» was received "
                "(casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12)) - and its provisional "
                "date 2016-07-15 is on or before that day: 6 USCIS-PM F.5 footnote 8: whether every substantive "
@@ -51180,7 +51183,7 @@ def suite_k440c7_niw_provisional(tmp):
 
     def rep(prov="", certs=(), job="2016-09..2019-08", day=None, routes=None):
         bank = {"F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
-                          "name": "Bachelor of Science", "conferred": "2017-03-01", "slice": deg},
+                          "name": "Bachelor of Science", "date": "2017-03-01", "slice": deg},
                 "F-002": {"exhibit": "A-2", "slot": "base/position", "for": "F-001", "employer": "Example Analytics",
                           "period": job, "schedule": "full-time", "duties": "sales reports",
                           "slice": "Example Analytics: September 2016 to August 2019, full-time, sales reports."}}
@@ -51247,6 +51250,125 @@ def suite_k440c7_niw_provisional(tmp):
        and has(S.section_lines(off), "F-001 - not asked: the base route declared: degree - «The provisional certificate "
                                      "or results notice of that degree» is asked on bachelor-five-years"),
        (off["named"], off2["named"]))
+
+
+def suite_k440f_niw_academic_record(tmp):
+    """K440f (2026-12-27, K440e D1, D3, D4, D5, D9): EB-2 NIW's official academic record, 8 C.F.R. §
+    204.5(k)(3)(ii)(A). One diploma for the base and (A) is one fact under ONE date key (the base degree's «conferred»,
+    never released, is «date»); two facts banked from one slice of one exhibit, one in each, read one line naming one
+    document banked twice and the comma list; two credentials of one institution and one award name read one line (a
+    transcript is its award's companion); the credential is dated against the received day (8 C.F.R. § 103.2(b)(1));
+    the transcript and the institution are companions whose empty slots read «nothing is banked», never a verdict.
+    Measured on main 2e49b23 (K440d's samples m2-m4): F-001 (base/degree, «Conferred») and F-002 (academic-record, «Date»),
+    one slice of A-1, and A-2's transcript banked as a second credential, all read with no line. Synthetic banks."""
+    import copy as _copy
+    import types as _types
+    from . import petitions as P
+    from . import questionnaire as Q
+    from . import slots as S
+    niw = P.load("eb2-niw")
+    sl = {s["id"]: s for s in S.slots_of(niw, "academic-record")}
+    deg = next(s for s in S.slots_of(niw, "base") if s["id"] == "degree")
+    cr, tr, ins = sl.get("credential") or {}, sl.get("transcript") or {}, sl.get("institution") or {}
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    ru = ((kit.get("client_text") or {}).get("ru") or {}).get("documents") or {}
+    bad = _copy.deepcopy(niw)
+    bs = {s["id"]: s for s in bad["criteria"][0]["slots"]}
+    bs["transcript"]["checks"] = ["same-award", "one-document"]
+    probs = S.data_problems(bad)
+    ok("k440f data: the credential checks before-filing, one-document and same-award; the degree one-document; the "
+       "transcript a companion of each award, the institution one dossier per institution with the institution "
+       "question moved to it, its document in the kit since revision 27 with a Russian text; the anchor's question asks "
+       "every award; both checks are refused on a companion",
+       cr.get("checks") == ["before-filing", "one-document", "same-award"] and "one-document" in deg.get("checks", [])
+       and [a["id"] for a in deg["attrs"] if a["type"] == "date"] == ["date", "provisional"]
+       and tr.get("kind") == "companion" and tr.get("per") == "anchor" and tr.get("proof") == ["credential-record"]
+       and [(a["id"], a["type"], bool(a.get("need"))) for a in tr.get("attrs") or ()] == [
+           ("date", "date", False), ("language", "lang", False)]
+       and ins.get("kind") == "companion" and ins.get("per") == "institution" and ins.get("proof") == [
+           "institution-profile"]
+       and [(a["id"], bool(a.get("need"))) for a in ins.get("attrs") or ()] == [
+           ("states", True), ("recognition", False), ("language", False)]
+       and [d[0] for d in cr.get("decides") or ()] == ["the award relates to the area of the person's ability"]
+       and [d[0] for d in ins.get("decides") or ()] == [
+           "the institution is a college, university, school or other institution of learning"]
+       and "or a transcript" not in cr.get("fact", "") and "relates to your field" not in cr.get("question", "")
+       and "whatever its field" in cr.get("question", "")
+       and kd.get("institution-profile", {}).get("since") == 27 <= kit["revision"] and "institution-profile" in ru
+       and S.data_problems(niw) == []
+       and any("check same-award" in x for x in probs) and any("check one-document" in x for x in probs),
+       (cr.get("checks"), tr, ins, probs[:3]))
+    dip = "The degree of Master of Science in Structural Engineering was conferred on Alex Sample on June 30, 2019."
+
+    def fact(ex, slot, date="2019-06-30", inst="Example Technical University", name="Master of Science", sl_=dip):
+        return {"exhibit": ex, "slot": slot, "institution": inst, "name": name, "date": date, "slice": sl_}
+
+    def rep(bank, crit="academic-record", day=None):
+        return S.report(_types.SimpleNamespace(root=""), niw, crit, bank,
+                        filed={"date": day, "label": "the letter", "days": 1} if day else None)
+    has = lambda ns, s: any(s in ln for ln in ns)                         # noqa: E731
+    two = {"F-001": fact("A-1", "base/degree"), "F-002": fact("A-1", "academic-record/credential")}
+    ar, base = rep(two)["named"], rep(two, "base")["named"]
+    one = rep({"F-001": fact("A-1", "base/degree, academic-record/credential")})["named"]
+    one_b = rep({"F-001": fact("A-1", "base/degree, academic-record/credential")}, "base")["named"]
+    other = rep({"F-001": fact("A-1", "base/degree"), "F-002": fact("A-2", "academic-record/credential")})["named"]
+    late = rep({"F-001": fact("A-1", "base/degree", "2019-07-01"), "F-002": fact("A-1", "academic-record/credential")})
+    ok("k440f one document: one slice of one exhibit banked as the base's degree and as the academic record reads one "
+       "line in each report naming the comma list - each question stays its own, a date that differs is named; one "
+       "fact in both slots, or another exhibit, reads none",
+       ("F-002 (A-1) and F-001 (A-1): one slice of one exhibit banked twice - as academic-record/credential here and as "
+        "base/degree: one document read for two questions; one fact holds both slots: --slot "
+        "base/degree,academic-record/credential - each question stays its own") in ar
+       and ("F-001 (A-1) and F-002 (A-1): one slice of one exhibit banked twice - as base/degree here and as "
+            "academic-record/credential: one document read for two questions; one fact holds both slots: --slot "
+            "base/degree,academic-record/credential - each question stays its own") in base
+       and has(late["named"], "--slot base/degree,academic-record/credential («date» 2019-06-30 here, 2019-07-01 there)")
+       and not has(one + one_b + other, "banked twice"), (ar, base, late["named"], one, other))
+    pair = {"F-002": fact("A-1", "academic-record/credential"),
+            "F-003": fact("A-2", "academic-record/credential", inst="example technical university.",
+                          sl_="Transcript. Master of Science, Example Technical University.")}
+    same = rep(pair)["named"]
+    dup = rep({"F-002": fact("A-1", "academic-record/credential"),
+               "F-008": fact("A-1", "base/degree, academic-record/credential")})["named"]
+    apart = rep({"F-002": fact("A-1", "academic-record/credential"),
+                 "F-003": fact("A-2", "academic-record/credential", inst="Example State College")})["named"]
+    ok("k440f same award: two credentials of one institution (case and punctuation aside) and one award name read one "
+       "lead with the transcript's ready command; from one exhibit, one document banked twice; another institution "
+       "reads none",
+       ("F-002 (A-1) and F-003 (A-2): the same institution «Example Technical University» and the same award «Master of "
+        "Science» - one award in two documents? a transcript or list of courses is its award's companion: krokai facts "
+        "add --exhibit <id> --from \"<its first words>\" --to \"<its last words>\" --slot academic-record/transcript "
+        "--for F-002 --apply; two awards of one name stay two facts - read both") in same
+       and ("F-002 (A-1) and F-008 (A-1): the same institution «Example Technical University» and the same award «Master "
+            "of Science», both from A-1 - one document banked twice for one award: one fact holds it - read both") in dup
+       and not has(apart, "the same award"), (same, dup, apart))
+    after = rep({"F-002": fact("A-1", "academic-record/credential", "2027-01-05")}, day="2026-12-01")
+    before = rep({"F-002": fact("A-1", "academic-record/credential", "2026-11-05")}, day="2026-12-01")
+    ok("k440f before filing: an award dated after the received day reads the received-day line (8 C.F.R. §"
+       " 103.2(b)(1)); one dated before reads none",
+       has(after["named"], "F-002 (A-1): dated 2027-01-05 - after 2026-12-01, the day «the letter» was received "
+                           "(casefile.json «filed»; eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12))")
+       and not has(before["named"], "the day «the letter» was received"), (after["named"], before["named"]))
+    empty = rep({"F-002": fact("A-1", "academic-record/credential")})
+    held = rep({"F-002": fact("A-1", "academic-record/credential"),
+                "F-004": {"exhibit": "A-4", "slot": "academic-record/institution",
+                          "institution": "Example Technical University", "states": "a public university",
+                          "slice": "Example Technical University is a public university that awards degrees."}})
+    words = " ".join(empty["named"] + held["named"]).casefold()
+    ok("k440f companions: an empty transcript and an empty institution read «nothing is banked» with their slots and "
+       "ask the client once each; a banked institution leaves its line; no line says what the institution is",
+       "F-002 (A-1): nothing is banked in «The transcript or list of courses of that award» for it (--slot "
+       "academic-record/transcript --for F-002)" in empty["named"]
+       and ("Example Technical University: nothing is banked in «The institution: what it states about itself» for its "
+            "1 credential(s) - the companion slot is empty") in empty["named"]
+       and not has(held["named"], "Example Technical University: nothing is banked")
+       and ("For Example Technical University: the address of its own pages about itself, and who recognizes or "
+            "accredits it, if you know.") in empty["questions"]
+       and ("For the award from Example Technical University: its transcript, statement of marks or list of courses, if "
+            "the institution issued one - every page, as issued.") in empty["questions"]
+       and "not an institution" not in words and "is an institution" not in words and "accredited" not in words,
+       (empty["named"], empty["questions"], held["named"]))
 
 
 def _json_copy(x):
@@ -51926,6 +52048,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440c5_niw_base_entry_evaluation(tmp)
         suite_k440c6_niw_comparable_fields(tmp)
         suite_k440c7_niw_provisional(tmp)
+        suite_k440f_niw_academic_record(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

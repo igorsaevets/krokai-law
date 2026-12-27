@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW, criterion (A) - one diploma, one fact; the transcript and the institution beside the award.** One
+  diploma used for the advanced degree and for the official academic record (8 C.F.R. § 204.5(k)(3)(i)(A) and
+  (ii)(A)) read as two unrelated facts under two date keys, its transcript as a second award, and nothing held what the
+  AAO turned on - whether the provider of a certificate is an institution of learning. The base degree's date key is
+  now `date`, the key the academic record reads (one fact in both slots: `--slot
+  base/degree,academic-record/credential`); `petition status` names two facts banked from one slice of one exhibit, one
+  in each slot, and two credentials of one institution and one award name; the credential is dated against the
+  received day (8 C.F.R. § 103.2(b)(1)); `academic-record/transcript` (per award) and `academic-record/institution`
+  (per institution: what it states about itself, who recognizes or accredits it, as printed) are companions whose
+  empty slots read «nothing is banked» - whether a body is an institution of learning stays the attorney's. The
+  client's question asks every award, whatever its field; kit revision 27 names the institution's own pages.
 - **EB-2 NIW: the degree's provisional certificate, banked from its own copy.** On the bachelor-plus-five-years route
   the date on a provisional certificate can decide whether a job that starts before the degree's conferral counts
   (6 USCIS-PM F.5(A)(2) footnote 8; Matter of O-A-, Inc., Adopted Decision 2017-03), yet krokai could bank it only as

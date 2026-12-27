@@ -928,7 +928,17 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # m2): the certificate A-1 could not be banked as the degree's (exit 2), and the date that decides whether a
           # job before the conferral counts (6 USCIS-PM F.5 footnote 8) read «rests on your word», sliced from the
           # degree certificate, which does not print it
-          "provisional-date")
+          "provisional-date",
+          # K440f (K440e D1): an anchor read with another criterion's anchor that carries the check too - two facts
+          # banked from one slice of one exhibit, one in each, are named as one document banked twice, with the comma
+          # list that banks it once. Measured on K440d's sample m2: one diploma banked as the base's degree (F-001)
+          # and as the academic record (F-002), under two date keys, read as two unrelated facts with no line
+          "one-document",
+          # K440f (K440e D4): two anchors whose institution names fold to one and whose award names are the same - one
+          # 🟡 lead per pair: one award in two documents (a diploma and its transcript) reads as two awards; a
+          # transcript is its award's companion. Measured on the same sample: a diploma and its transcript banked as
+          # two credentials read with no line
+          "same-award")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1725,17 +1735,25 @@ def _slot_problems(s, n, anc):
         out.append("check joins sets an evaluation's joins (vocab evaluation-joins) and equates (text) beside the "
                    "anchor's length - a companion with per: anchor")
     if "after-degree" in n["checks"] and not (by_fact and (ids.get("period") or {}).get("type") == "period"
-                                              and anc and any(a.get("id") == "conferred" and a.get("type") == "date"
+                                              and anc and any(a.get("id") == DEGREE_DATES[0] and a.get("type") == "date"
                                                               for a in anc["attrs"])):
-        out.append("check after-degree sets a period here beside the anchor's conferred date (and provisional, if "
-                   "declared) - a companion with per: anchor")
+        out.append("check after-degree sets a period here beside the anchor's date «%s» (and provisional, if "
+                   "declared) - a companion with per: anchor" % DEGREE_DATES[0])
     # K440c7 (L3): the certificate's date stands for the anchor's provisional date - a companion bound by fact with a
     # date attribute «date», beside an anchor that declares both of a degree's dates
     if "provisional-date" in n["checks"] and not (
             by_fact and (ids.get("date") or {}).get("type") == "date" and anc
             and all(any(a.get("id") == k and a.get("type") == "date" for a in anc["attrs"]) for k in DEGREE_DATES)):
         out.append("check provisional-date reads a date «date» here as the anchor's provisional date (the anchor "
-                   "declares conferred and provisional dates) - a companion with per: anchor")
+                   "declares the dates «%s» and «%s») - a companion with per: anchor" % DEGREE_DATES)
+    # K440f (K440e D1, D4): an anchor's own - read beside the other criteria's anchors (one-document) and beside the
+    # other anchors of its slot by its by-name text attribute and a text attribute «name» (same-award)
+    if "one-document" in n["checks"] and n["kind"] != "anchor":
+        out.append("check one-document sets an anchor beside another criterion's anchor - an anchor slot")
+    if "same-award" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("name") or {}).get("type") == "text"
+                                            and any(a.get("noun") and a.get("type") == "text" for a in at)):
+        out.append("check same-award sets an anchor's institution (its by-name text attribute) and its award (a text "
+                   "attribute «name») beside the other anchors'")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -1956,6 +1974,8 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
             _after_filing(d, anc, filed, named)
         _on_letter(d, anc, letters, named)
     _leads(rep, anc, anchors, seen, maps)
+    if "one-document" in anc["checks"]:               # K440f (K440e D1): one document banked in two criteria's anchors
+        _one_document_lines(rep, cat, crit_id, anc, anchors, bank or {})
     _stands_in(rep, cat, anc, anchors, bank)          # K439z3b (K439z3 E4): comparable evidence beside its criterion
     for s in slots:
         if s["kind"] != "companion":
@@ -2078,14 +2098,16 @@ def _after_filing(d, anc, filed, named, slot=None):
                          d["id"], d["exhibit"], v, filed["date"], the, noun, filed["date"], FILED_AT))
 
 
-DEGREE_DATES = ("conferred", "provisional")
+# K440f (K440e D1): the degree's first date is «date» - the key academic-record's credential reads too, so one
+# diploma banked once in both slots carries ONE date (the key was «conferred» from K440c2 to K440f, never released)
+DEGREE_DATES = ("date", "provisional")
 
 
 def _degree_dates(d, anc, filed, named, p=None):
     """K440c7 (L3): `p` - `_provisional`'s entry for this degree: its provisional date is the one its certificate
     prints where one is banked (the line names that fact), else its own attribute, as before.
     K440c3 (K440b D7): a degree's conferral and provisional dates, each beside the petition's received day - for an
-    anchor whose date attributes are «conferred» and «provisional» (eb2-niw's base degree). Measured on main 977037d
+    anchor whose date attributes are «date» and «provisional» (eb2-niw's base degree). Measured on main 977037d
     (K440c3's before arm, sample m2 with its day moved to 2017-01-10, then 2016-06-01): a conferral date after the day
     read the generic line, and the provisional date was never set beside the day at all - 6 USCIS-PM F.5 footnote 8
     calls whether every substantive requirement was complete as of a provisional certificate's date a case-specific
@@ -2099,7 +2121,7 @@ def _degree_dates(d, anc, filed, named, p=None):
     if not filed or "before-filing" not in anc["checks"]:
         return True
     day = _one(filed.get("date"))
-    cv = d["values"].get("conferred") or ""
+    cv = d["values"].get(DEGREE_DATES[0]) or ""
     pv = (p["date"] if p else d["values"].get("provisional")) or ""
     pw = pv + _by_words(p)                              # K440c7: «2016-07-15 (F-015, A-1)» when its certificate holds it
     conf, prov = (_one(cv) if cv else None), (_one(pv) if pv else None)
@@ -2154,7 +2176,7 @@ def _provisional(crit_id, slots, anc, anchors, held, routes=None):
                         for c in held.get(ps["id"]) or () if i["id"] in c["for"] and c["values"].get("date")
                         and _one(c["values"]["date"])), key=lambda x: (x[0], x[2]["id"]))
         attr = i["values"].get("provisional") or ""
-        conf = _one(i["values"].get("conferred") or "")
+        conf = _one(i["values"].get(DEGREE_DATES[0]) or "")
         early = bool(conf) and any(i["id"] in c["for"] and span(c["values"].get("period") or "")
                                    and span(c["values"]["period"])[0] < conf[0] for c in jobs)
         out[i["id"]] = {"date": certs[0][1] if certs else attr, "by": certs[0][2] if certs else None, "certs": certs,
@@ -2545,6 +2567,95 @@ def _same_role_lines(rep, anc, anchors):
                            "spelling or language is not matched)" % (len(anchors), noun, noun))
 
 
+def _same_award_lines(rep, anc, anchors):
+    """K440f (K440e D4): two anchors whose institutions fold to one (`_org_fold`: case, punctuation and a company
+    suffix aside) and whose award names fold to one (`_fold`) - one 🟡 lead per pair: one award in two documents (a
+    diploma and its transcript, banked as two awards) or two awards of one name; a transcript or list of courses is its
+    award's companion (the criterion's companions bound by fact, each with its ready command). 8 C.F.R. §
+    204.5(k)(3)(ii)(A) asks the official academic record of an award; MAR082021_01B5203 names diplomas, transcripts
+    and other documents describing the coursework as the official documents beside each other. Never a merge, never
+    which document counts - read both."""
+    org = next((a["id"] for a in anc["attrs"] if a.get("noun") and a.get("type") == "text"), None)
+    if org is None:
+        return
+    by_fact = [s for s in rep["slots"] if s["kind"] == "companion" and s.get("per") == "anchor"]
+    rows = [(d, _org_fold(d["values"].get(org)), _fold(d["values"].get("name"))) for d in anchors]
+    for i, (a, ka, na) in enumerate(rows):
+        for b, kb, nb in rows[i + 1:]:
+            if not ka or not na or ka != kb or na != nb:
+                continue
+            if a["exhibit"] == b["exhibit"]:
+                # K440f: measured on K440d's sample m4 - a diploma banked once for both questions (F-008) beside the
+                # same slice banked for this criterion alone (F-002) read «one award in two documents?»: one exhibit
+                rep["named"].append("%s (%s) and %s (%s): the same institution «%s» and the same award «%s», both from "
+                                    "%s - one document banked twice for one award: one fact holds it - read both"
+                                    % (a["id"], a["exhibit"], b["id"], b["exhibit"], a["values"][org],
+                                       a["values"]["name"], a["exhibit"]))
+                continue
+            how = "; ".join(command(rep["criterion"], s, anc, for_id=a["id"], optional=False) for s in by_fact)
+            rep["named"].append("%s (%s) and %s (%s): the same institution «%s» and the same award «%s» - one award in "
+                                "two documents? a transcript or list of courses is its award's companion%s; two "
+                                "awards of one name stay two facts - read both"
+                                % (a["id"], a["exhibit"], b["id"], b["exhibit"], a["values"][org], a["values"]["name"],
+                                   (": " + how) if how else ""))
+    rep["searched"].append("the institutions and award names of %d %s(s) for one award banked twice (an "
+                           "institution's name with case, punctuation and a company suffix aside; another spelling or "
+                           "language is not matched)" % (len(anchors), anc["id"]))
+
+
+def _one_document_lines(rep, cat, crit_id, anc, anchors, bank):
+    """K440f (K440e D1): an anchor fact of this criterion beside the anchor facts of the OTHER criteria whose anchor
+    carries the check one-document too - two facts banked from one exhibit, one slice inside the other (spacing and
+    case aside), one in each slot: one 🟡 line per pair naming one document read for two questions and the comma list
+    that banks it in both slots as ONE fact; a key both slots declare whose two values differ is named. The questions
+    stay apart - 8 C.F.R. § 204.5(k)(3)(i)(A) and (ii)(A) each ask an official academic record, and the AAO reads
+    them apart (one met, the other not: FEB252025_05B5203, JAN072026_02B5203): never «one answer», never which counts.
+    A fact banked once in both slots reads no line."""
+    here = (crit_id, anc["id"])
+    order = [h for h, _c in holders(cat)]                # the base first, then the criteria - the comma list's order
+    others = []
+    for oc in order:
+        if oc == crit_id:
+            continue
+        oa = anchor_of(slots_of(cat, oc))
+        if oa is not None and "one-document" in oa["checks"]:
+            others.append((oc, oa))
+    if not others or not anchors:
+        return
+    for oc, oa in others:
+        there = (oc, oa["id"])
+        both = ",".join("%s/%s" % p for p in sorted((here, there), key=lambda p: order.index(p[0])
+                                                     if p[0] in order else len(order)))
+        keys = [a["id"] for a in anc["attrs"] if any(b["id"] == a["id"] for b in oa["attrs"])]
+        n = 0
+        for d in anchors:
+            if there in placements(bank.get(d["id"]) or {}, cat):
+                continue                                 # one fact in both slots - nothing to name
+            mine = " ".join((d.get("slice") or "").split()).casefold()
+            for fid in sorted(bank or {}):
+                e = bank[fid]
+                if fid == d["id"] or (e.get("exhibit") or "?") != d["exhibit"]:
+                    continue
+                pl = placements(e, cat)
+                if there not in pl or here in pl:
+                    continue
+                n += 1
+                theirs = " ".join((e.get("slice") or "").split()).casefold()
+                if not mine or not theirs or (mine not in theirs and theirs not in mine):
+                    continue
+                diff = ["«%s» %s here, %s there" % (k, d["values"].get(k), (e.get(_key(k)) or "").strip())
+                        for k in keys if d["values"].get(k) and (e.get(_key(k)) or "").strip()
+                        and d["values"][k] != (e.get(_key(k)) or "").strip()]
+                rep["named"].append("%s (%s) and %s (%s): one slice of one exhibit banked twice - as %s/%s here and "
+                                    "as %s/%s: one document read for two questions; one fact holds both slots: "
+                                    "--slot %s%s - each question stays its own" % (
+                                        d["id"], d["exhibit"], fid, e.get("exhibit") or "?", crit_id, anc["id"], oc,
+                                        oa["id"], both, (" (%s)" % "; ".join(diff)) if diff else ""))
+        rep["searched"].append("the slices of %d %s(s) beside the %d fact(s) of the same exhibits banked as %s/%s, for "
+                               "one document banked twice (one slice inside the other)" % (len(anchors), anc["id"], n,
+                                                                                         oc, oa["id"]))
+
+
 def _measures_lines(rep, anc, anchors):
     """K439x2b (K439w D3, K439x2 E12): an anchor fact whose slice speaks of more than one measure (the measure
     vocabulary's slice words, VOCAB_RX) - one 🟡 line naming each measure with the words found and the measure banked.
@@ -2676,6 +2787,8 @@ def _leads(rep, anc, anchors, seen, maps):
         _same_show_lines(rep, anc, anchors)
     if "same-role" in chk:
         _same_role_lines(rep, anc, anchors)
+    if "same-award" in chk:                     # K440f (K440e D4): one award in two documents
+        _same_award_lines(rep, anc, anchors)
     if "one-measure" in chk:                    # K439x2b (K439x2 E12): on an anchor, a per-fact reading of its slice
         _measures_lines(rep, anc, anchors)
     if "same-work" in chk:
@@ -3169,7 +3282,7 @@ def _after_degree(named, s, i, mine, seen, p=None):
     from the client's own statement (`layers`: the layer folder of its file, `criteria._slot_seen`), a job with no
     schedule or no duties banked, two jobs whose periods overlap. Never a sum of years, never a word on progression or
     the specialty, never a gap between jobs - those are the attorney's reading of the letters."""
-    cv = i["values"].get("conferred") or ""
+    cv = i["values"].get(DEGREE_DATES[0]) or ""
     pv = (p["date"] if p else i["values"].get("provisional")) or ""
     conf, prov = _one(cv), _one(pv)
     pw = pv + _by_words(p)

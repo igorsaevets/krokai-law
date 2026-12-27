@@ -148,7 +148,7 @@
        "need": true
       },
       {
-       "id": "conferred",
+       "id": "date",
        "type": "date",
        "need": true
       },
@@ -174,7 +174,8 @@
       }
      ],
      "checks": [
-      "before-filing"
+      "before-filing",
+      "one-document"
      ],
      "routes": [
       "degree",
@@ -471,9 +472,14 @@
        "type": "lang"
       }
      ],
+     "checks": [
+      "before-filing",
+      "one-document",
+      "same-award"
+     ],
      "pm": "6 USCIS-PM F.5(B)(2)",
      "gatherer": "the client lists them; the agent finds the official record of each",
-     "fact": "the official academic record that shows the award - the diploma, degree or certificate, or a transcript, that names the person, the institution, the award and its date",
+     "fact": "the official academic record of the award - the diploma, degree or certificate - that names the person, the institution, the award and its date",
      "proof": [
       "credential-record"
      ],
@@ -481,13 +487,72 @@
       [
        "the award relates to the area of the person's ability",
        "the attorney"
-      ],
+      ]
+     ],
+     "question": "For each degree, diploma, certificate or similar award you hold from a college, university, school or other place of learning - every one, whatever its field, and a degree you already listed for your education again: its name as the document gives it, the institution, the field, the date, and the diploma or certificate itself."
+    },
+    {
+     "id": "transcript",
+     "kind": "companion",
+     "label": "The transcript or list of courses of that award",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the client sends the transcript, statement of marks or list of courses the institution issued with the award, where one was issued",
+     "fact": "the transcript or list of courses of that award, every page, as the institution issued it",
+     "proof": [
+      "credential-record"
+     ],
+     "decides": [
+      [
+       "what the courses show of the award's field",
+       "the attorney"
+      ]
+     ],
+     "question": "For the award from {institution}: its transcript, statement of marks or list of courses, if the institution issued one - every page, as issued."
+    },
+    {
+     "id": "institution",
+     "kind": "companion",
+     "label": "The institution: what it states about itself",
+     "per": "institution",
+     "attrs": [
+      {
+       "id": "states",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "recognition",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.5(B)(2)",
+     "gatherer": "the team or the agent, from the institution's own pages and documents about itself",
+     "fact": "what the institution states about itself - the kind of body, what it awards, who recognizes or accredits it, as printed",
+     "proof": [
+      "institution-profile"
+     ],
+     "decides": [
       [
        "the institution is a college, university, school or other institution of learning",
        "the attorney"
       ]
      ],
-     "question": "For each degree, diploma, certificate or similar award from a college, university, school or other place of learning that relates to your field: its name as the document gives it, the institution, the field, the date, and the diploma, certificate or transcript."
+     "question": "For {institution}: the address of its own pages about itself, and who recognizes or accredits it, if you know."
     }
    ]
   },
