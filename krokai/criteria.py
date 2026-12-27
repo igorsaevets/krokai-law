@@ -80,7 +80,8 @@ def ids(cat):
         return default
     out = []
     if addrs(cat.get("base")):
-        out.append(("base", "base", "Base eligibility", addrs(cat.get("base"))))
+        from .slots import BASE_LABEL                       # K440c2: one home, the slot block's first line reads it too
+        out.append(("base", "base", BASE_LABEL, addrs(cat.get("base"))))
     one = th.get("one_time")
     if isinstance(one, dict) and one.get("address"):
         out.append(("one-time", "threshold", one.get("label") or "One-time achievement", [one["address"]]))
@@ -1130,11 +1131,23 @@ def _slot_seen(cfg, cat, crit_id, bank):
     anc = S.anchor_of(sl) if sl else None
     chk = set((anc or {}).get("checks") or ())
     comp = [s["id"] for s in sl if s["kind"] == "companion" and "same-measure" in s["checks"]]    # K439x2b (E7)
-    if not anc or not (chk & {"byline", "same-text", "listed"} or comp):
+    jobs = [s["id"] for s in sl if s["kind"] == "companion" and "after-degree" in s["checks"]]     # K440c2 (D3)
+    if not anc or not (chk & {"byline", "same-text", "listed"} or comp or jobs):
         return None
     from . import letter_register as LR
     mine = [(f, e) for f, e in sorted((bank or {}).items()) if (crit_id, anc["id"]) in S.placements(e, cat)]
     seen = {"end": LR.LEAD_END}
+    if jobs:
+        # K440c2 (K440b D3): the layer folder of each job's file - a job sliced from the client's own statement is named
+        # beside (k)(3)(i)(B)'s letters from employers; the evidence record decides a derived file's folder (K379c)
+        held = {f: (e.get("file") or "").strip() for f, e in sorted((bank or {}).items())
+                if any(c == crit_id and s in jobs for c, s in S.placements(e, cat))}
+        try:
+            from .evidence import fact_layers
+            lay = fact_layers(cfg, sorted({p for p in held.values() if p})) if any(held.values()) else {}
+            seen["layers"] = {f: lay.get(p, (None, None))[0] for f, p in held.items() if p}
+        except Exception as exc:                                       # noqa: BLE001 - a view's lead (E-1645)
+            seen["layers"], seen["layers_error"] = {}, type(exc).__name__
     if comp:
         seen["money_differs"] = _money_differs(cat, crit_id, bank, comp)
     if "byline" in chk:

@@ -32676,7 +32676,9 @@ def suite_k377c_niw_slots(tmp):
         qs = [it["id"] for it in crit if "note" not in it]
         notes = [it["note"] for it in crit if "note" in it]
         others = [it.get("id") for c in ("eb1a", "o1a") for s in Q.build(kit, P.load(c)) for it in s["items"]]
-        return (plans == NIW_Q and qs == ["crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
+        # K440c2: the base's degree is asked first (the classification before any criterion)
+        return (plans == NIW_Q and qs == ["crit-base-degree"] + [
+                    "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
                 and all(it.get("proof") for it in crit if "note" not in it)
                 and not any(n.endswith("the attorney asks about them.") for n in notes)   # K439u2-b: + the salary's pay record
                 and not [x for x in others if x and x.startswith("plans-niw")]), (plans, qs, notes[-1:])
@@ -32690,7 +32692,7 @@ def suite_k377c_niw_slots(tmp):
         exp = next(x for x in ln if x["id"] == "crit-experience-position")
         eb = [x["id"] for c in ("eb1a", "o1a") for x in R.lines_for(kit, P.load(c))]
         rules = {d: kd[d].get("rule") for d in NIW_D}
-        return (all(d in ids for d in NIW_D) and [i for i in ids if i.startswith("crit-")] == [
+        return (all(d in ids for d in NIW_D) and [i for i in ids if i.startswith("crit-")] == ["crit-base-degree"] + [
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
                 and any("8 C.F.R. § 204.5(g)(1)" in d and "full-time" in d for d in exp["docs"])
                 and set(rules.values()) == {"6 USCIS-PM F.5(D)(3)"} and not [i for i in eb if i.startswith("niw-")]
@@ -32834,7 +32836,7 @@ def suite_k393_criteria_map(tmp):
     chk("k393 NIW: base and the salary named, each prong's row says it takes no slots, prong-1 argued in its section, "
         "and the prongs' kit blocks listed ONCE with their states - no prong per question", lambda: (
             rc_n == 0 and all(rc == 0 for rc, _o in setup_n)
-            and after(lines_n, "  base - ") == "     " + M.NO_SLOTS
+            and after(lines_n, "  base - ") == "     degree (anchor): empty"          # K440c2: the base has slots
             and "it compares two figures" in after(lines_n, "  salary - ")
             and all(after(lines_n, "  prong-%d - " % k) == "     " + M.PRONG for k in (1, 2, 3))
             # K335: the section holds only its block - declared, not argued yet
@@ -32858,7 +32860,8 @@ def suite_k393_criteria_map(tmp):
         return (rc == 0 and rs.returncode == 0 and m["schema"] == M.SCHEMA == sch["properties"]["schema"]["const"]
                 and m["reference"] == "krokai agents --map-json" and all(k in m for k in sch["required"])
                 and [r["id"] for r in rows] == want and all(all(k in r for k in row_s["required"]) for r in rows)
-                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 6
+                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 7
+                and data[0]["id"] == "base"                                  # K440c2: the base's slots, first
                 and all(c["state"] in M.Q_STATES for r in rows for c in r["questions"])
                 and all(c["state"] in M.R_STATES for r in rows for c in r["requests"])
                 and next(r for r in rows if r["id"] == "prong-1")["argued_in"] == ["01-prong-1.md"]
@@ -50476,6 +50479,158 @@ def suite_k440c_niw_base_routes(tmp):
        and "F.2(B)(2)" not in sf[1], (s4[1][-1200:], sf[1][-1200:]))
 
 
+def suite_k440c2_niw_base_slots(tmp):
+    """K440c2 (2026-12-27, decisions K440b D10, D2, D3): the EB-2 base held only addresses - `petition status base`
+    read «krokai's data has no slots for it yet» on a sample whose bachelor's came in two certificates (a provisional
+    one, then the degree), joined to a one-year diploma by an evaluation, with a job starting between the two dates, a
+    stretch on the client's own word and a letter that never says full-time. The base now holds the degree, its
+    evaluation and the jobs after it (bound to the degree by fact) and a protocol block; experience/position and
+    base/position keep one shape. From dates and folders only - never a sum of years or a word on progression.
+    Synthetic exhibits, a temporary matter."""
+    import subprocess as _sp
+    import sys as _sys
+    import types as _types
+    from . import petitions as P
+    from . import slots as S
+    from .citations import load_packs
+    from .questionnaire import criterion_items, load_kit
+    from .request_list import lines_for
+    niw = P.load("eb2-niw")
+    kit = load_kit()
+    sl = {s["id"]: s for s in S.slots_of(niw, "base")}
+    shape = lambda s: [(a["id"], a["type"]) for a in s["attrs"]]          # noqa: E731
+    exp = next((s for s in S.slots_of(niw, "experience") if s["id"] == "position"), {"attrs": []})
+    docs = {d["id"]: d for d in kit["documents"]}
+    pro = P.protocol_of(niw, "base")
+    ok("k440c2 data: the base is eb2-niw's FIRST slot holder (degree anchor; evaluation and position bound to it by "
+       "fact), base/position and experience/position keep one shape with «duties», each slot names a kit document "
+       "(credential-evaluation new at revision 23), the protocol block reads (g)(1) and E.9, no other category's base "
+       "holds slots, and the category reads clean against the packs",
+       [i for i, _c in S.holders(niw)][:2] == ["base", "academic-record"]
+       and list(sl) == ["degree", "evaluation", "position"] and sl["degree"]["kind"] == "anchor"
+       and sl["evaluation"].get("per") == "anchor" == sl["position"].get("per")
+       and shape(sl["position"]) == shape(exp) and ("duties", "text") in shape(exp)
+       and [a.get("vocab") for a in sl["evaluation"]["attrs"] if a["id"] == "joins"] == ["evaluation-joins"]
+       and [sl[k]["proof"] for k in sl] == [["credential-record"], ["credential-evaluation"], ["experience-letter"]]
+       and docs.get("credential-evaluation", {}).get("since") == 23 == kit["revision"]
+       and {"8 C.F.R. § 204.5(g)(1)", "6 USCIS-PM E.9"} <= {r["address"] for r in pro.get("read") or ()}
+       and all(q.endswith("?") for _n, q in pro.get("review") or ()) and len(pro.get("bank") or ()) >= 5
+       and all(not S.slots_of(P.load(c), "base") for c in P.available() if c != "eb2-niw")
+       and not P.problems(niw, load_packs(["us-federal", "us-immigration"])), (list(sl), shape(exp), pro))
+    qs, _none = criterion_items(niw)
+    lines = lines_for(kit, niw)
+    crit_ids = [x["id"] for x in lines if x["kind"] == "criterion"]
+    deg = next((x for x in lines if x["id"] == "crit-base-degree"), {})
+    its = [x for x in P.items(niw) if x[0] == "slots"]
+    ok("k440c2 asked first: the questionnaire's first criterion question and the request list's first criterion line "
+       "are the base's degree (since 23); the line names the degree's, the evaluation's and the letters' documents; "
+       "`items` walks every holder's slots (the base's and comparable evidence's addresses reach the pack check)",
+       qs and qs[0]["id"] == "crit-base-degree" and qs[0].get("since") == 23
+       and crit_ids[:2] == ["crit-base-degree", "crit-academic-record-credential"]
+       and deg.get("doc_ids") == ["credential-record", "credential-evaluation", "experience-letter"]
+       and its[:3] == [("slots", "base/degree", "6 USCIS-PM F.5(A)(2)"), ("slots", "base/evaluation", "6 USCIS-PM E.9"),
+                       ("slots", "base/position", "6 USCIS-PM F.5(D)(1)")]
+       and any(x[1] == "comparable/substitute" for x in P.items(P.load("eb1a")) if x[0] == "slots"),
+       (qs[:1], crit_ids[:3], deg.get("doc_ids"), its[:3]))
+    deg_slice = ("Example State University. Bachelor of Science in Statistics, a three-year programme, conferred on "
+                 "March 1, 2017; provisional certificate of July 15, 2016.")
+    bank = {
+        "F-001": {"exhibit": "A-1", "slot": "base/degree", "institution": "Example State University",
+                  "name": "Bachelor of Science", "conferred": "2017-03-01", "provisional": "2016-07-15",
+                  "length": "a three-year programme", "slice": deg_slice},
+        "F-002": {"exhibit": "A-2", "slot": "base/evaluation", "for": "F-001", "evaluator": "Example Evaluators",
+                  "equates": "a U.S. Bachelor of Science", "joins": "several-credentials",
+                  "slice": "Example Evaluators: taken together, equivalent to a U.S. Bachelor of Science."},
+        "F-003": {"exhibit": "A-3", "slot": "base/position", "for": "F-001", "employer": "Example Analytics",
+                  "period": "2016-09..2019-08", "schedule": "full-time", "duties": "sales reports",
+                  "slice": "Example Analytics: September 2016 to August 2019, full-time, sales reports."},
+        "F-004": {"exhibit": "A-4", "slot": "base/position", "for": "F-001", "employer": "Example Shop",
+                  "period": "2016-01..2016-06", "schedule": "part-time", "duties": "inventory counts",
+                  "slice": "Example Shop: January 2016 to June 2016, part-time, inventory counts."},
+        "F-005": {"exhibit": "A-5", "slot": "base/position", "for": "F-001", "employer": "Example Retail",
+                  "period": "2019-06..2020-01", "slice": "Example Retail: June 2019 to January 2020."},
+        "F-006": {"exhibit": "A-6", "slot": "base/position", "for": "F-001", "employer": "Example Consulting",
+                  "period": "2020-02..2021-12", "schedule": "full-time", "duties": "forecasts",
+                  "slice": "Example Consulting: February 2020 to December 2021, full-time, forecasts."}}
+    rep = S.report(_types.SimpleNamespace(root=""), niw, "base", bank, seen={"layers": {"F-006": "client-statements",
+                                                                                       "F-003": "letters"}})
+    named = rep["named"]
+    has = lambda s: any(s in ln for ln in named)                           # noqa: E731
+    ok("k440c2 evaluation: an evaluation that joins several credentials is named with F.5(A)(2) and E.9; the U.S. "
+       "degree it names stands beside the degree's own length; one that rests on one credential says nothing of it",
+       has("F-002 (A-2): the evaluation joins several credentials into one degree (joins several-credentials) - read "
+           "6 USCIS-PM F.5(A)(2) and E.9 beside it")
+       and has("F-002 (A-2): equates «a U.S. Bachelor of Science» - F-001's length as its own record prints it: «a "
+               "three-year programme»")
+       and not any("joins one-credential" in ln for ln in named), named)
+    ok("k440c2 jobs: a job starting after the provisional date and before the conferral date names F.5 footnote 8; one "
+       "starting before both names both dates; one with no schedule and no duties is named; two overlapping periods "
+       "are named; one on the client's own statement is named beside (k)(3)(i)(B); never a sum of years or "
+       "«progressive»",
+       has("F-003 (A-3): its period 2016-09..2019-08 starts before F-001's conferral date 2017-03-01 and after its "
+           "provisional date 2016-07-15 - 6 USCIS-PM F.5 footnote 8")
+       and has("F-004 (A-4): its period 2016-01..2016-06 starts before F-001's conferral date 2017-03-01 and before "
+               "its provisional date 2016-07-15")
+       and has("F-005 (A-5): no schedule (whether the letter says full-time) and no duties (8 C.F.R. § 204.5(g)(1)")
+       and has("F-003 and F-005: their periods overlap (2016-09..2019-08, 2019-06..2020-01)")
+       and has("F-006 (A-6): rests on the client's own statement (exhibits/client-statements/) - 8 C.F.R. § "
+               "204.5(k)(3)(i)(B) asks letters from current or former employers")
+       and not has("F-003 (A-3): rests on") and not has("F-006 (A-6): its period")
+       and not any(w in ln.lower() for ln in named for w in ("progressive", "years in total", " gap")), named)
+    bad = _json_copy(niw)
+    bad["base"][0]["slots"][1]["attrs"] = [a for a in bad["base"][0]["slots"][1]["attrs"] if a["id"] != "joins"]
+    bad["base"][0]["slots"][0]["checks"] = ["before-filing", "after-degree"]
+    probs = S.data_problems(bad)
+    ok("k440c2 slot data: check joins without an evaluation-joins attribute, and after-degree on an anchor, are refused",
+       any("check joins sets an evaluation's joins" in p for p in probs)
+       and any("base/degree: check after-degree sets a period here" in p for p in probs), probs)
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", TEMP=tmp, TMP=tmp,
+               PYTHONPATH=os.pathsep.join([here] + [p for p in [os.environ.get("PYTHONPATH")] if p]))
+
+    def kro(cwd, *args):
+        try:
+            p = _sp.run([_sys.executable, "-m", "krokai"] + list(args), cwd=cwd, env=env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=300)
+        except (OSError, _sp.SubprocessError) as exc:               # a pin reads red; the run goes on (E-1643)
+            return 99, "%s: %s" % (type(exc).__name__, exc)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    root = os.path.join(tmp, "k440c2-m")
+    kro(tmp, "init", root)
+    kro(root, "petition", "init", "eb2-niw")
+    s0 = kro(root, "petition", "status", "base")
+    for folder, i, t in (("client-documents", 1, "Example State University. The degree of Bachelor of Science was "
+                                                 "conferred on March 1, 2017."),
+                         ("client-statements", 2, "Statement: from January 2017 to March 2019 I worked as a freelance "
+                                                  "analyst.")):
+        os.makedirs(os.path.join(root, "exhibits", folder), exist_ok=True)
+        with open(os.path.join(root, "exhibits", folder, "A-%d.txt" % i), "w", encoding="utf-8") as fh:
+            fh.write(t + "\n")
+    f1 = kro(root, "facts", "add", "--exhibit", "A-1", "--from", "Example State University", "--to", "March 1, 2017.",
+             "--slot", "base/degree", "--set", "institution=Example State University",
+             "--set", "name=Bachelor of Science", "--set", "conferred=2017-03-01", "--category", "eb2-niw", "--apply")
+    f2 = kro(root, "facts", "add", "--exhibit", "A-2", "--from", "from January 2017", "--to", "freelance analyst.",
+             "--slot", "base/position", "--for", "F-001", "--set", "employer=freelance analyst",
+             "--set", "period=2017-01..2019-03", "--category", "eb2-niw", "--apply")
+    sb = kro(root, "petition", "status", "base")
+    ag = kro(root, "agents", "--petition", "eb2-niw", "--criterion", "base")
+    mp = kro(root, "petition", "map")
+    ok("k440c2 cli: `facts add --slot base/...` banks the degree and a job bound to it; `petition status base` sets the "
+       "job beside the degree (the client's own statement named through its folder); `agents --criterion base` "
+       "prints the base's own protocol block and each slot's command; `petition map` fills the base's row",
+       f1[0] == 0 and f2[0] == 0 and "evidence slots: krokai's data has no slots for it yet" not in sb[1]
+       and "degree (anchor): 1 held" in mp[1]
+       and "F-002 (A-2): its period 2017-01..2019-03 starts before F-001's conferral date 2017-03-01" in sb[1]
+       and "F-002 (A-2): rests on the client's own statement" in sb[1]
+       and "Years added up from dates" in ag[1] and "--slot base/position --for" in ag[1],
+       (s0[1][-600:], f1[1][-600:], f2[1][-600:], sb[1][-1500:], ag[1][-900:]))
+
+
+def _json_copy(x):
+    import json as _json
+    return _json.loads(_json.dumps(x))
+
+
 def suite_k439z4_final_merits_listings(tmp):
     """K439z4 (2026-12-26, decisions K439z D2, D3, D4): step two weighs the whole record, and the guide asks for acclaim
     kept up over time with no fixed time frame (6 USCIS-PM F.2(A)(1), read live 2026-12-26) - yet nothing set an argued
@@ -51142,6 +51297,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k439z3b_comparable_slots(tmp)
         suite_k439z4_final_merits_listings(tmp)
         suite_k440c_niw_base_routes(tmp)
+        suite_k440c2_niw_base_slots(tmp)
         suite_k379c_client_words(tmp)
         suite_k378c_translations(tmp)
         suite_k378d_language(tmp)

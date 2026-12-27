@@ -35,6 +35,9 @@ __all__ = ["SCHEMA", "REFERENCE", "build", "render", "run", "json_schema"]
 SCHEMA = 1
 REFERENCE = "krokai agents --map-json"
 NO_SLOTS = "no slots in krokai's data - nothing here was checked"
+# the row groups whose data may hold evidence slots (`slots._crit` resolves each): K439c6 the one-time route, K439z3b
+# comparable evidence, K440c2 the base - its degree, the degree's evaluation and the jobs after it (K440b D10)
+SLOT_GROUPS = ("base", "criteria", "threshold", "comparable")
 COMPARES = ("no slots: it compares two figures (the petitioner's and the field's) - `krokai petition status %s` sets "
             "them side by side")
 # K439u2-b (K439u2 P5): a salary criterion holds slots now (the own side's record) - its row keeps the comparison's
@@ -231,14 +234,14 @@ def build(cfg, cid=None, folder=None):
     reps = {}                    # K380e3: every slot report first - the letters register is read once for the map
     filed, letters = _filed_day(cfg), _registered_letters(cfg)          # K439c4: read once, beside every report
     for i, g, lab, addrs in rows_ids:
-        # K439c6: one-time; K439z3b (K439z3 E2): comparable evidence's slots too
-        sl = S.slots_of(cat, i) if g in ("criteria", "threshold", "comparable") and S._crit(cat, i) else []
+        # K439c6: one-time; K439z3b (K439z3 E2): comparable evidence's slots too; K440c2: the base's (its degree)
+        sl = S.slots_of(cat, i) if g in SLOT_GROUPS and S._crit(cat, i) else []
         if sl and S.anchor_of(sl):
             reps[i] = S.report(cfg, cat, i, fbank, live, filed, letters, _slot_seen(cfg, cat, i, fbank))   # K439g2
     notes, why = _letter_notes(cfg, list(reps.values()))
     rows = []
     for i, g, lab, addrs in rows_ids:
-        crit = S._crit(cat, i) if g in ("criteria", "threshold", "comparable") else None
+        crit = S._crit(cat, i) if g in SLOT_GROUPS else None
         sl = S.slots_of(cat, i) if crit else []
         row = {"id": i, "group": g, "label": lab, "addresses": list(addrs),
                "argued_in": list(ws["_argued"].get(i, [])) if ws["read"] else None,

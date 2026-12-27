@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the base holds the degree, its evaluation and the jobs after it.** `petition status base` read «krokai's
+  data has no slots for it yet». The base now has evidence slots: `--slot base/degree` (the institution, the degree,
+  its conferral date and any provisional certificate's date, the field, the programme's length as the school prints
+  it), and, bound to that degree with `--for`, `base/evaluation` (who made it, the U.S. degree it names, and whether it
+  rests on one credential, several, or education and experience together) and `base/position` (the shape of
+  experience/position, which gains `duties`, so one letter is banked for both). `status base` and `petition map` set
+  them side by side and name, from dates and folders only, five things: an evaluation joining several credentials
+  (6 USCIS-PM F.5(A)(2), E.9); a job starting before the conferral date, with F.5's footnote on a provisional
+  certificate when it starts after that date; a job resting on the client's own statement; no schedule or no duties
+  banked; two overlapping periods. It never sums years and never says whether the experience is progressive.
+  `agents --criterion base` prints the base's own protocol. The questionnaire and the request list ask about the degree
+  first, with a new kit document: a credential evaluation (kit revision 23).
 - **EB-2 NIW: the base section declares its route, and the criteria count says which route it belongs to.** The base
   turns on which of the three routes of 8 C.F.R. § 204.5(k)(3) the letter argues, yet no block said which and the
   count read the same on a degree route as on exceptional ability. `petition choose base --route degree |

@@ -99,7 +99,9 @@ def load(cid, folder=None):
 # explained, acclaim kept up over time, the person's own standing). Its block lives on the FIRST entry of its group,
 # beside the address it reads, as the one-time route's lives on `threshold.one_time` (K439c6); comparable evidence's
 # the same way (K439z3 fills it). (structural id, the category group that holds it)
-STRUCTURAL_PROTOCOL = (("comparable", "comparable"), ("final-merits", "final_merits"))
+# K440c2 (K440b D10): the base too - EB-2's degree, its evaluation and the jobs after it - `agents --criterion base`
+# printed only the generic list. Its block is on the first entry of «base», beside 8 C.F.R. § 204.5(k)(3)(i).
+STRUCTURAL_PROTOCOL = (("base", "base"), ("comparable", "comparable"), ("final-merits", "final_merits"))
 
 
 def protocol_holders(cat):
@@ -151,9 +153,10 @@ def items(cat):
             add(g, it)
     # 🔴 K377 (C14): a criterion's evidence slots cite the Policy Manual too - `library --category` and the pack check
     # walked every group but the slots, so a slot's `pm` address was never read against a copy or the packs
-    one = th.get("one_time") if isinstance(th.get("one_time"), dict) else {}
-    holders = [(c.get("id"), c) for c in cat.get("criteria") or () if isinstance(c, dict)] + [("one-time", one)]
-    for cid, c in holders:                              # K439c6: the one-time route's slots and protocol too
+    # K440c2: the slots' own walk (`slots.holders`) - this list kept the criteria and the one-time route only, so the
+    # slots of comparable evidence (K439z3b) and of the base never reached the pack check or `library --category`
+    from .slots import holders
+    for cid, c in holders(cat):                         # K439c6: the one-time route's slots and protocol too
         for s in (c.get("slots") if isinstance(c.get("slots"), list) else ()) or ():
             if isinstance(s, dict) and s.get("pm"):
                 add("slots", {"label": "%s/%s" % (cid, s.get("id")), "address": s["pm"]})

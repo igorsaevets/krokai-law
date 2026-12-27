@@ -32,7 +32,245 @@
  "base": [
   {
    "label": "Advanced degree",
-   "address": "8 C.F.R. § 204.5(k)(3)(i)"
+   "address": "8 C.F.R. § 204.5(k)(3)(i)",
+   "protocol": {
+    "read": [
+     {
+      "address": "8 C.F.R. § 204.5(k)(2)",
+      "label": "Definitions: advanced degree, profession"
+     },
+     {
+      "address": "8 C.F.R. § 204.5(k)(3)(i)",
+      "label": "Advanced degree"
+     },
+     {
+      "address": "8 C.F.R. § 204.5(g)(1)",
+      "label": "Letters of experience"
+     },
+     {
+      "address": "6 USCIS-PM F.5(A)(1)",
+      "label": "Advanced degree eligibility"
+     },
+     {
+      "address": "6 USCIS-PM F.5(A)(2)",
+      "label": "Foreign equivalent degrees"
+     },
+     {
+      "address": "6 USCIS-PM F.5(D)(1)",
+      "label": "Second preference eligibility (NIW)"
+     },
+     {
+      "address": "6 USCIS-PM E.9",
+      "label": "Evaluation of education credentials"
+     }
+    ],
+    "bank": [
+     "8 C.F.R. § 204.5(k)(2)'s definition of an advanced degree - its sentence on a bachelor's degree followed by at least five years of progressive experience in the specialty - and its definition of a profession",
+     "8 C.F.R. § 204.5(k)(3)(i)(A) and (B): the official academic record of the degree, and the letters from current or former employers for the five years",
+     "8 C.F.R. § 204.5(g)(1)'s sentence on what a letter of experience holds: the writer's name, address and title and a specific description of the duties",
+     "6 USCIS-PM F.5(A)(2)'s sentences on a foreign degree evaluated as the equivalent of a U.S. degree",
+     "6 USCIS-PM F.5(A)'s footnote on the date of a provisional certificate, with the decision it cites",
+     "6 USCIS-PM F.5(D)(1)'s sentence that the experience follows the completion of the bachelor's degree",
+     "6 USCIS-PM E.9's sentence that an equivalency evaluation is advisory and the final determination rests with the officer"
+    ],
+    "review": [
+     [
+      "Years added up from dates",
+      "Does the draft add up years, or call the experience progressive, from the dates alone - with no letter that says what the work was at the start and at the end?"
+     ],
+     [
+      "The evaluation as the petition's own fact",
+      "Does the draft state an evaluation's equivalence as a fact of its own, rather than as an advisory opinion that USCIS weighs?"
+     ],
+     [
+      "Two credentials as one degree",
+      "Does the draft treat two credentials, or education and experience, as one degree because an evaluation joins them?"
+     ],
+     [
+      "Experience before the degree",
+      "Does the draft count a job that starts before the degree's conferral date with no word on the provisional certificate's date and on when every requirement of the degree was complete?"
+     ],
+     [
+      "The client's own word",
+      "Does a stretch of the experience rest only on the client's own statement, where the regulation asks letters from current or former employers?"
+     ],
+     [
+      "Duties and hours",
+      "Does each employer's letter say what the person did and whether the work was full-time, or does the draft supply that itself?"
+     ],
+     [
+      "One occupation",
+      "Is the occupation named the same way in every section, in casefile.json and in the questionnaire?"
+     ],
+     [
+      "The route",
+      "Does each base section declare its route, and does a section on the exceptional-ability route read three of the six criteria as the end of the question?"
+     ]
+    ],
+    "stop": "stop when each degree the letter relies on is banked with its dates, any evaluation of it beside it, each job after it with its employer, dates, schedule and duties, and the passages above are banked - whether the degree is an advanced degree or its foreign equivalent, and whether the experience is progressive and in the specialty, is the attorney's."
+   },
+   "slots": [
+    {
+     "id": "degree",
+     "kind": "anchor",
+     "label": "The degree and its dates",
+     "attrs": [
+      {
+       "id": "institution",
+       "type": "text",
+       "need": true,
+       "noun": "institution"
+      },
+      {
+       "id": "name",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "conferred",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "provisional",
+       "type": "date"
+      },
+      {
+       "id": "country",
+       "type": "text"
+      },
+      {
+       "id": "field",
+       "type": "text"
+      },
+      {
+       "id": "length",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing"
+     ],
+     "since": 23,
+     "pm": "6 USCIS-PM F.5(A)(2)",
+     "gatherer": "the client sends each diploma or degree certificate, with any provisional certificate or results notice; the team banks each degree the letter relies on",
+     "fact": "the diploma or degree certificate that names the person, the institution, the degree, its field and the day it was conferred - and, where one was issued, the provisional certificate's or results notice's date",
+     "proof": [
+      "credential-record"
+     ],
+     "decides": [
+      [
+       "whether the degree is a U.S. advanced degree, a U.S. bachelor's degree, or a foreign equivalent of either",
+       "the attorney"
+      ]
+     ],
+     "question": "For each degree or diploma your petition relies on, the newest first: the institution and the degree as the diploma names them, the field, how long the programme was as the school states it, the day the degree was conferred, and the date of any provisional certificate or results notice issued before it."
+    },
+    {
+     "id": "evaluation",
+     "kind": "companion",
+     "label": "The credential evaluation of that degree",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "evaluator",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "equates",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "joins",
+       "type": "vocab",
+       "vocab": "evaluation-joins",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "joins"
+     ],
+     "pm": "6 USCIS-PM E.9",
+     "gatherer": "the client sends any evaluation already made; the attorney decides whether one is needed",
+     "fact": "the evaluation's sentence that names the U.S. degree it equates the person's degree to, who made it, its date, and whether it rests on one credential, several, or education and experience together",
+     "proof": [
+      "credential-evaluation"
+     ],
+     "decides": [
+      [
+       "what the evaluation's equivalence rests on, and whether the petition relies on it - the final determination rests with USCIS (6 USCIS-PM E.9)",
+       "the attorney"
+      ]
+     ],
+     "question": "For the degree from {institution}: any credential evaluation already made of it - who made it, when, the U.S. degree it names, and every page."
+    },
+    {
+     "id": "position",
+     "kind": "companion",
+     "label": "The job after the degree and the employer's letter",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "employer",
+       "type": "text",
+       "need": true,
+       "noun": "employer"
+      },
+      {
+       "id": "title",
+       "type": "text"
+      },
+      {
+       "id": "period",
+       "type": "period",
+       "need": true
+      },
+      {
+       "id": "schedule",
+       "type": "text"
+      },
+      {
+       "id": "duties",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "after-degree"
+     ],
+     "pm": "6 USCIS-PM F.5(D)(1)",
+     "gatherer": "the client lists the jobs after the degree; the team asks each employer for its letter",
+     "fact": "the letter from a current or former employer that names the person, the job title, the dates of the work, whether it was full-time, and what the person did there",
+     "proof": [
+      "experience-letter"
+     ],
+     "decides": [
+      [
+       "the letters together show at least five years of progressive post-baccalaureate experience in the specialty",
+       "the attorney"
+      ]
+     ],
+     "question": "For each job after the degree from {institution}, the newest first: the employer as it names itself, your title, the dates, whether it was full-time, what you did at the start and at the end, and whether the employer can give a letter that says so."
+    }
+   ]
   },
   {
    "label": "U.S. or foreign degree",
@@ -164,6 +402,10 @@
       },
       {
        "id": "schedule",
+       "type": "text"
+      },
+      {
+       "id": "duties",
        "type": "text"
       },
       {

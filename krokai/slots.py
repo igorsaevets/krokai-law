@@ -193,6 +193,12 @@ FIGURE_WHOSE = ("the-person", "a-group", "the-production", "unknown")
 FIGURE_SOURCES = ("the-person", "a-party", "a-tracker", "a-certifier", "a-chart", "a-publication", "a-government",
                   "other")
 PART_RECORDS = ("credits", "billing", "contract", "program", "statement", "letter", "other")
+# K440c2 (K440b D2): what a credential evaluation itself says it rests on - one credential, several joined into one
+# degree, or education and experience together (AAO MAR302026_03B5203: a three-year degree cannot be supplemented by
+# experience or other education to equate to a four-year one - the officer's reading; 6 USCIS-PM E.9: an evaluation is
+# advisory). As the evaluation words it, never whether the joining holds
+EVALUATION_JOINS = ("one-credential", "several-credentials", "education-and-experience")
+JOINS_WORDS = {"several-credentials": "several credentials", "education-and-experience": "education and experience"}
 # K439u2-b (K439u2 P3, P4): the comparison flags an own side takes beside --slot <a salary criterion>/<its anchor> -
 # `salary.problems` validates them (it refuses --statistic and a survey's --source-kind on an own side)
 OWN_FLAGS = ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency", "prospective")
@@ -450,7 +456,9 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "pay-records": PAY_RECORDS, "pay-from": PAY_FROM, "pay-support": PAY_SUPPORT,
           # K439x2b: a work's figures, whose they are, who reported them, and the person's part in the work
           "success-kinds": SUCCESS_KINDS, "success-measures": SUCCESS_MEASURES, "figure-whose": FIGURE_WHOSE,
-          "figure-sources": FIGURE_SOURCES, "part-records": PART_RECORDS}
+          "figure-sources": FIGURE_SOURCES, "part-records": PART_RECORDS,
+          # K440c2: what a credential evaluation says it rests on
+          "evaluation-joins": EVALUATION_JOINS}
 # the per-value slice words the code has; a vocabulary without them: untestable
 VOCAB_RX = {"measures": _MEASURE_RX, "success-measures": _SUCCESS_RX}
 # K439o (K439n2 D2): the guide's own reading of a non-artistic occasion, set beside a trade fair, a talk, a shop -
@@ -903,7 +911,17 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # holds facts too (F.2 asks first whether the criteria readily apply to the occupation, then whether the
           # evidence is truly comparable; M.4 asks why the criterion is not readily applicable): read both, never a
           # verdict on whether it readily applies
-          "stands-in")
+          "stands-in",
+          # K440c2 (K440b D2): a credential evaluation bound by fact to the degree - one that joins several credentials,
+          # or education and experience, into one degree is named; the U.S. degree it names is printed beside the
+          # programme's length as the degree's record prints it. Measured on K440a's sample: the evaluation that joins
+          # a three-year bachelor's and a one-year diploma read with no line
+          "joins",
+          # K440c2 (K440b D3): the jobs bound by fact to the degree, from their dates only - a period starting before
+          # the conferral date (and on or after a provisional date: 6 USCIS-PM F.5 footnote 8), a job resting on the
+          # client's own statement, no schedule or no duties banked, two periods overlapping. Measured on the same
+          # sample: a job from 2016-09 under a degree conferred 2017-03-01 read with no line
+          "after-degree")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -986,6 +1004,14 @@ def _normal(s):
 
 ONE_TIME = "one-time"
 COMPARABLE = "comparable"
+# 🔴 K440c2 (K440b D10): the base - EB-2's degree (8 C.F.R. § 204.5(k)(3)(i)) - was a structural id with addresses and
+# no evidence slots: `petition status base` printed «krokai's data has no slots for it yet» on a sample whose degree
+# came in two certificates, joined to a second credential by an evaluation, with a job starting between the two dates.
+# Its slots and protocol live on the FIRST entry of «base», beside the regulation's address, as comparable's do.
+BASE = "base"
+# the base's name in every view (`criteria.ids`, `status`, the map) - its first entry's own label names the regulation's
+# paragraph («Advanced degree»), so the slot block's first line read another name than the protocol's title (k267)
+BASE_LABEL = "Base eligibility"
 
 
 def _crit(cat, crit_id):
@@ -1000,8 +1026,8 @@ def _crit(cat, crit_id):
         th = (cat or {}).get("threshold")
         one = th.get("one_time") if isinstance(th, dict) else None
         return one if isinstance(one, dict) else None
-    if crit_id == COMPARABLE:
-        g = (cat or {}).get("comparable")
+    if crit_id in (COMPARABLE, BASE):                  # K440c2: the base the same way - its group's first entry
+        g = (cat or {}).get(crit_id)
         first = g[0] if isinstance(g, list) and g else None
         return first if isinstance(first, dict) else None
     return next((c for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id") == crit_id), None)
@@ -1010,8 +1036,13 @@ def _crit(cat, crit_id):
 def holders(cat):
     """[(id, data)] of every place that may hold slots, in the order the questionnaire and the request list ask them:
     the criteria, then the one-time route when its data carries slots (K439c6), then comparable evidence when its
-    first entry carries slots (K439z3b: asked last - «only if your attorney asks») - the one walk the readers share."""
-    out = [(c["id"], c) for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id")]
+    first entry carries slots (K439z3b: asked last - «only if your attorney asks») - the one walk the readers share.
+    K440c2: the base FIRST when its first entry carries slots - the degree is what the officer reads before any
+    criterion (6 USCIS-PM F.5: the classification, then the waiver), so the questionnaire and the request list ask it
+    first."""
+    base = _crit(cat, BASE)
+    out = [(BASE, base)] if base is not None and "slots" in base else []
+    out += [(c["id"], c) for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id")]
     one = _crit(cat, ONE_TIME)
     if one is not None and "slots" in one:
         out.append((ONE_TIME, one))
@@ -1658,6 +1689,19 @@ def _slot_problems(s, n, anc):
     if "stands-in" in n["checks"] and not (n["kind"] == "anchor" and any(a.get("type") == "criterion" for a in at)):
         out.append("check stands-in sets an anchor's criterion attribute (type criterion) beside that criterion's own "
                    "anchor slot")
+    # K440c2 (K440b D2, D3): an evaluation's «joins» (vocab evaluation-joins) beside its degree's length; a job's period
+    # beside its degree's conferral date - each a companion bound by fact to that degree
+    if "joins" in n["checks"] and not (by_fact and (ids.get("joins") or {}).get("vocab") == "evaluation-joins"
+                                       and (ids.get("equates") or {}).get("type") == "text"
+                                       and anc and any(a.get("id") == "length" and a.get("type") == "text"
+                                                       for a in anc["attrs"])):
+        out.append("check joins sets an evaluation's joins (vocab evaluation-joins) and equates (text) beside the "
+                   "anchor's length - a companion with per: anchor")
+    if "after-degree" in n["checks"] and not (by_fact and (ids.get("period") or {}).get("type") == "period"
+                                              and anc and any(a.get("id") == "conferred" and a.get("type") == "date"
+                                                              for a in anc["attrs"])):
+        out.append("check after-degree sets a period here beside the anchor's conferred date (and provisional, if "
+                   "declared) - a companion with per: anchor")
     # K439i (K439h D2): a companion bound by fact that is not asked for an anchor holding one of these values - the
     # invitation of an act whose own record is the invitation, an appointment or a count. Measured on sample 08 at
     # f2988e0: seven «nothing is banked in «The request to judge»» lines and seven questions, one of them asking for the
@@ -2825,6 +2869,10 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
             _same_level(named, s, anc, i, mine)
         if "same-measure" in s["checks"]:
             _same_measure(named, i, mine, (seen or {}).get("money_differs") or {})
+        if "joins" in s["checks"]:                  # K440c2 (K440b D2)
+            _joins(named, i, mine)
+        if "after-degree" in s["checks"]:           # K440c2 (K440b D3)
+            _after_degree(named, s, i, mine, seen or {})
         if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
@@ -2867,6 +2915,75 @@ def _in_force(named, s, i, mine, day_attr):
         else:
             named.append("%s (%s): its period %s holds only part of %s - which edition applied on the day is for the "
                          "record to show" % (c["id"], c["exhibit"], p, when))
+
+
+def _joins(named, i, mine):
+    """K440c2 (K440b D2): each evaluation banked for one degree - one that says it joins several credentials, or
+    education and experience, into one degree is named with the chapters that read such a joining (6 USCIS-PM F.5(A)(2)
+    on foreign equivalent degrees; E.9: an evaluation is advisory, the final determination is the officer's); the U.S.
+    degree it names is printed beside the programme's length as the degree's own record prints it (an evaluation may
+    restate a length - the school's record is the one set beside it). Never whether the equivalence holds."""
+    ln = i["values"].get("length") or ""
+    for c in mine:
+        j, eq = c["values"].get("joins") or "", c["values"].get("equates") or ""
+        if j in JOINS_WORDS:
+            named.append("%s (%s): the evaluation joins %s into one degree (joins %s) - read 6 USCIS-PM F.5(A)(2) and E.9 "
+                         "beside it: what the evaluation rests on, and the weight it carries, is the attorney's reading"
+                         % (c["id"], c["exhibit"], JOINS_WORDS[j], j))
+        if eq:
+            named.append("%s (%s): equates «%s» - %s's length as its own record prints it: %s" % (
+                c["id"], c["exhibit"], eq, i["id"], "«%s»" % ln if ln else
+                "not banked (--set \"length=<as the school prints it>\" on %s, from its copy)" % i["id"]))
+
+
+def _after_degree(named, s, i, mine, seen):
+    """K440c2 (K440b D3): the jobs banked for one degree, from their dates and folders only - a period whose first day
+    is before the degree's conferral date (with a provisional date banked on or before that first day: 6 USCIS-PM F.5
+    footnote 8 - the provisional date counts toward post-baccalaureate experience only where every substantive
+    requirement is shown complete by then, Matter of O-A-, Inc., Adopted Decision 2017-03), a job whose fact is sliced
+    from the client's own statement (`layers`: the layer folder of its file, `criteria._slot_seen`), a job with no
+    schedule or no duties banked, two jobs whose periods overlap. Never a sum of years, never a word on progression or
+    the specialty, never a gap between jobs - those are the attorney's reading of the letters."""
+    cv, pv = i["values"].get("conferred") or "", i["values"].get("provisional") or ""
+    conf, prov = _one(cv), _one(pv)
+    layers = seen.get("layers") or {}
+    if seen.get("layers_error") and mine:
+        named.append("%s (%s): the folders of its jobs' files could not be read (%s) - whether one rests on the client's "
+                     "own statement is not shown here" % (i["id"], i["exhibit"], seen["layers_error"]))
+    held = []
+    for c in mine:
+        p = c["values"].get("period") or ""
+        sp = span(p) if p else None
+        if sp:
+            held.append((sp, c))
+        if sp and conf and sp[0] < conf[0]:
+            if prov and prov[1] <= sp[0]:
+                named.append("%s (%s): its period %s starts before %s's conferral date %s and after its provisional date "
+                             "%s - 6 USCIS-PM F.5 footnote 8: whether every substantive requirement of the degree was "
+                             "complete by the provisional date is a case-specific analysis; the provisional date counts "
+                             "toward post-baccalaureate experience only where that is shown (Matter of O-A-, Inc., "
+                             "Adopted Decision 2017-03)" % (c["id"], c["exhibit"], p, i["id"], cv, pv))
+            else:
+                named.append("%s (%s): its period %s starts before %s's conferral date %s%s - the experience counted "
+                             "is the experience after the degree (6 USCIS-PM F.5(D)(1)); which months count is the "
+                             "attorney's reading" % (c["id"], c["exhibit"], p, i["id"], cv,
+                                                     " and before its provisional date %s" % pv if prov else ""))
+        if layers.get(c["id"]) == "client-statements":
+            named.append("%s (%s): rests on the client's own statement (exhibits/client-statements/) - 8 C.F.R. § "
+                         "204.5(k)(3)(i)(B) asks letters from current or former employers for these years"
+                         % (c["id"], c["exhibit"]))
+        miss = [w for k, w in (("schedule", "no schedule (whether the letter says full-time)"),
+                               ("duties", "no duties (8 C.F.R. § 204.5(g)(1) asks the letter to describe them)"))
+                if not c["values"].get(k)]
+        if miss:
+            named.append("%s (%s): %s banked in «%s» - bank each as the letter prints it, or record that it prints none"
+                         % (c["id"], c["exhibit"], " and ".join(miss), s["label"]))
+    held.sort(key=lambda x: (x[0][0], x[1]["id"]))
+    for n, (a, ca) in enumerate(held):
+        for b, cb in held[n + 1:]:
+            if b[0] <= a[1]:
+                named.append("%s and %s: their periods overlap (%s, %s) - two jobs at once, or one job banked twice: "
+                             "read both" % (ca["id"], cb["id"], ca["values"]["period"], cb["values"]["period"]))
 
 
 def _same_level(named, s, anc, i, mine):
@@ -3049,7 +3166,7 @@ def protocol_lines(cat, crit_id):
         return []
     out = ["Evidence slots for %s - %s (krokai's category data - what the criterion needs; the law's words come from "
            "your bank). One fact = one short slice: the sentence its values stand in."
-           % (crit_id, (_crit(cat, crit_id) or {}).get("label") or crit_id)]
+           % (crit_id, BASE_LABEL if crit_id == BASE else (_crit(cat, crit_id) or {}).get("label") or crit_id)]
     for s in slots:
         out.append("- %s (%s): %s · %s" % (s["id"], _kind_words(s, anc), s["label"], s["pm"]))
         out.append("  %s" % command(crit_id, s, anc, optional=False))
