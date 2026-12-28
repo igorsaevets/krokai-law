@@ -105,11 +105,17 @@ STRUCTURAL_PROTOCOL = (("base", "base"), ("comparable", "comparable"), ("final-m
 
 
 def protocol_holders(cat):
-    """[(id, data)] of every place that may carry a `protocol` block: each criterion, the one-time route, then the
-    first entry of «comparable» and of «final_merits» - the one walk `items`, `problems` and `protocol.render` share."""
+    """[(id, data)] of every place that may carry a `protocol` block: each criterion, the one-time route, each prong's
+    item (K440x), then the first entry of «comparable» and of «final_merits» - the one walk `items`, `problems` and
+    `protocol.render` share."""
     th = cat.get("threshold") if isinstance(cat.get("threshold"), dict) else {}
     one = th.get("one_time") if isinstance(th.get("one_time"), dict) else {}
     out = [(c.get("id"), c) for c in cat.get("criteria") or () if isinstance(c, dict)] + [("one-time", one)]
+    # K440x (K440w D1, D10): a prong's own item of `prongs.items` - the first prong carries its protocol block there,
+    # beside its id and label (`agents --criterion prong-1` printed only the generic list)
+    pr = cat.get("prongs") if isinstance(cat.get("prongs"), dict) else {}
+    its = pr.get("items") if isinstance(pr.get("items"), list) else []
+    out += [(it.get("id"), it) for it in its if isinstance(it, dict)]
     for sid, group in STRUCTURAL_PROTOCOL:
         g = cat.get(group)
         if isinstance(g, list) and g and isinstance(g[0], dict):
@@ -118,7 +124,8 @@ def protocol_holders(cat):
 
 
 def protocol_of(cat, cid):
-    """The `protocol` block of one id of `criteria.ids` - {} when its data carries none (a prong, the base route)."""
+    """The `protocol` block of one id of `criteria.ids` - {} when its data carries none (a prong whose item has no
+    block, a route)."""
     for i, data in protocol_holders(cat):
         if i == cid:
             pro = data.get("protocol")

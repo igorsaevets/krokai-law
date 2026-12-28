@@ -20,9 +20,13 @@ list's. Another category's map of the same matter reads the same facts - a slot 
 category (the twin rule, K377b) - while the questionnaire, the request list and the sections are read only when they
 are written for the map's category: their ids are another category's questions otherwise.
 
-THE PRONGS. Matter of Dhanasar's prongs take no slots (K377c, decision 1): the intake kit asks about them in questions
-and documents whose «why» / «rule» cites the prongs' own addresses. The map lists those once, under the rows that cite
-them, with their states - and names no prong per question: which answer argues which prong is the drafter's."""
+THE PRONGS. A prong whose own item carries slots has a row of cells like a criterion's (K440x, decision K440w D1):
+Matter of Dhanasar's first prong focuses on the specific endeavor (26 I&N Dec. at 889) - one thing an anchor holds - and
+on K440v's invented sample its row read «no slots» beside seven records a reader needed set side by side. The second
+and third prongs take no slots (K377c, decision 1: each is weighed from several kinds of evidence): the intake kit asks
+about them in questions and documents whose «why» / «rule» cites the prongs' own addresses. The map lists those once,
+under the rows that cite them, with their states - and names no prong per question: which answer argues which prong is
+the drafter's."""
 from __future__ import annotations
 
 import json
@@ -36,14 +40,17 @@ SCHEMA = 1
 REFERENCE = "krokai agents --map-json"
 NO_SLOTS = "no slots in krokai's data - nothing here was checked"
 # the row groups whose data may hold evidence slots (`slots._crit` resolves each): K439c6 the one-time route, K439z3b
-# comparable evidence, K440c2 the base - its degree, the degree's evaluation and the jobs after it (K440b D10)
-SLOT_GROUPS = ("base", "criteria", "threshold", "comparable")
+# comparable evidence, K440c2 the base - its degree, the degree's evaluation and the jobs after it (K440b D10); K440x a
+# prong whose own item carries slots (K440w D1: the first prong reads the endeavor)
+SLOT_GROUPS = ("base", "criteria", "threshold", "comparable", "prongs")
 COMPARES = ("no slots: it compares two figures (the petitioner's and the field's) - `krokai petition status %s` sets "
             "them side by side")
 # K439u2-b (K439u2 P5): a salary criterion holds slots now (the own side's record) - its row keeps the comparison's
 # pointer beside the cells, so the map still says where the two figures are set side by side
 COMPARED = ("it compares two figures (the petitioner's and the field's) - `krokai petition status %s` sets them side by "
             "side; its slots hold the record of the petitioner's own pay")
+# K440x: printed only beside a prong whose item carries no slots - the second and third (K377c decision 1); the first's
+# row has cells once its item carries slots (K440w D1)
 PRONG = ("no slots: a prong rests on several kinds of evidence - the questionnaire and the request list ask about it in "
          "the blocks listed under the prongs")
 TOGETHER = ("the questionnaire and the request list ask about %s together (their «why» / «rule» cites the address "

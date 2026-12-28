@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A prong of Matter of Dhanasar may hold evidence slots and its own research protocol (EB-2 NIW, first step).** A
+  prong's own entry in the category data (`prongs.items`) can now carry slots and a protocol block, as a criterion's
+  does: `petition status`, `petition map`, `agents --petition eb2-niw --criterion <prong>`, the questionnaire, the
+  request list and the data checks read them, asking a prong after the criteria and before comparable evidence. Matter
+  of Dhanasar's first prong focuses on the specific endeavor the person proposes (26 I&N Dec. 884, 889) - one thing
+  krokai can hold and set side by side; the second and third prongs keep no slots. No prong carries slots in this step,
+  so every view reads as before; the first prong's slots come next.
 - **Recognition for achievements and contributions (EB-2 NIW, 8 C.F.R. § 204.5(k)(3)(ii)(F)).** Each recognition is
   banked with its giver, the achievement AND the contribution to the industry or field its record names (both needed:
   a record naming an achievement only reads «no contribution banked»), its date (`before-filing`), what the record is

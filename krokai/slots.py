@@ -1135,7 +1135,28 @@ def _crit(cat, crit_id):
         g = (cat or {}).get(crit_id)
         first = g[0] if isinstance(g, list) and g else None
         return first if isinstance(first, dict) else None
+    if isinstance(crit_id, str) and _PRONG_ID.match(crit_id):     # K440x: a prong's own item (`_prong_items`)
+        return next((it for it in _prong_items(cat) if it.get("id") == crit_id), None)
     return next((c for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id") == crit_id), None)
+
+
+# 🔴 K440x (decision K440w D1): Matter of Dhanasar's first prong «focuses on the specific endeavor that the foreign
+# national proposes to undertake» (26 I&N Dec. at 889) - it reads ONE thing, the endeavor, which an anchor can hold; K377c
+# decision 1 («the prongs take no slots»: a prong is weighed from several kinds of evidence) stands for the second and
+# third. Measured on K440v's invented sample (an endeavor stated four ways, a sector report that never names it, an
+# agency's conditional letter, an expert's letter stating the conclusion, one company's letter of intent for its own
+# clients, an article after filing, a later different endeavor): `petition status prong-1` printed «krokai's data has no
+# slots for it yet» and nothing on any of them, and the letters register saw none of the three letters. A prong's slots
+# and protocol live on its own item of `prongs.items`, beside its id and label; a file written before K377c (bare
+# `prongs.labels`) carries none.
+_PRONG_ID = re.compile(r"prong-\d{1,2}$")
+
+
+def _prong_items(cat):
+    """The dict items of the category's `prongs.items`, in the file's order ([] for none, or for a pre-K377c file)."""
+    pr = (cat or {}).get("prongs")
+    its = pr.get("items") if isinstance(pr, dict) else None
+    return [it for it in its if isinstance(it, dict)] if isinstance(its, list) else []
 
 
 def holders(cat):
@@ -1144,13 +1165,16 @@ def holders(cat):
     first entry carries slots (K439z3b: asked last - «only if your attorney asks») - the one walk the readers share.
     K440c2: the base FIRST when its first entry carries slots - the degree is what the officer reads before any
     criterion (6 USCIS-PM F.5: the classification, then the waiver), so the questionnaire and the request list ask it
-    first."""
+    first. K440x: a prong whose own item carries slots, after the criteria and the one-time route."""
     base = _crit(cat, BASE)
     out = [(BASE, base)] if base is not None and "slots" in base else []
     out += [(c["id"], c) for c in (cat or {}).get("criteria") or () if isinstance(c, dict) and c.get("id")]
     one = _crit(cat, ONE_TIME)
     if one is not None and "slots" in one:
         out.append((ONE_TIME, one))
+    # K440x (K440w D1): a prong whose item carries slots, after the criteria - the classification is read before the
+    # waiver (6 USCIS-PM F.5(D)) - and before comparable evidence, which is asked last («only if your attorney asks»)
+    out += [(it["id"], it) for it in _prong_items(cat) if it.get("id") and "slots" in it]
     cmp_ = _crit(cat, COMPARABLE)
     if cmp_ is not None and "slots" in cmp_:
         out.append((COMPARABLE, cmp_))

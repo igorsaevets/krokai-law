@@ -50397,6 +50397,70 @@ def suite_k439z3b_comparable_slots(tmp):
        (outs["eb1a"][0], t[:600], outs["o1a"][1][-400:]))
 
 
+def suite_k440x_prong_slots(tmp):
+    """K440x part 1 (2026-12-27, decision K440w D1): Matter of Dhanasar's first prong «focuses on the specific endeavor»
+    (26 I&N Dec. at 889) - one thing an anchor holds - while every walk read slots and protocol blocks only from the
+    criteria, the one-time route, the base and comparable evidence: on K440v's invented sample `petition status prong-1`
+    printed «krokai's data has no slots for it yet» beside seven records, and `agents --criterion prong-1` the generic
+    list. A prong's own item of `prongs.items` may now carry slots and a protocol block (asked after the criteria, before
+    comparable evidence); the second and third prongs keep K377c decision 1. Pinned on an in-memory copy of eb2-niw
+    whose first prong carries a minimal pair; the shipped data gives the prong its slots in the build's second part."""
+    import copy
+    from krokai import criteria_map as M, petitions as P, protocol as PR, slots as S
+
+    niw = P.load("eb2-niw")
+    cat = copy.deepcopy(niw)
+    it = next((x for x in (cat.get("prongs") or {}).get("items") or () if x.get("id") == "prong-1"), None)
+    if it is None:
+        ok("k440x: eb2-niw names a prong-1 item", False, (cat.get("prongs") or {}).get("items"))
+        return
+    it["slots"] = [
+        {"id": "endeavor", "kind": "anchor", "label": "The endeavor as one record states it",
+         "attrs": [{"id": "what", "type": "text", "need": True}, {"id": "date", "type": "date", "need": True},
+                   {"id": "language", "type": "lang"}],
+         "checks": ["before-filing"], "pm": "6 USCIS-PM F.5(D)(3)",
+         "gatherer": "the client states it; the agent finds each record that describes it",
+         "fact": "the sentence of one record that describes the work the person proposes to do", "proof": ["niw-plan"],
+         "decides": [["what the endeavor is, as each record describes it", "the attorney"]],
+         "question": "Describe the work you propose to do in the United States, and name each document that describes it."},
+        {"id": "impact", "kind": "companion", "per": "anchor", "label": "A record offered on its importance",
+         "attrs": [{"id": "writer", "type": "text", "need": True}, {"id": "date", "type": "date", "need": True}],
+         "checks": ["before-filing"], "pm": "6 USCIS-PM F.5(D)(3)",
+         "gatherer": "the team or the agent, from the record itself",
+         "fact": "the sentence of the record that speaks of the work's importance, with who wrote it and when",
+         "proof": ["niw-impact"], "decides": [["what the record says of the work beyond its field", "the attorney"]],
+         "question": "For each record about the importance of your work: who wrote it and when."}]
+    it["protocol"] = {"read": [{"label": "The first prong", "address": "26 I&N Dec. 884"}],
+                      "bank": ["the decision's sentence on the first prong - an entry of its own, from its own copy"],
+                      "review": [["An occupation as the endeavor", "Is the endeavor stated as a job title or a field?"]],
+                      "stop": "stop when each statement is banked with its date and a person has read the status whole."}
+    hs = [h for h, _c in S.holders(cat)]
+    at = lambda h: hs.index(h) if h in hs else -1                                       # noqa: E731 - main: absent
+    ok("k440x walks: a prong's own item carries slots and a protocol block - `slots._crit` / `slots_of` read them, "
+       "`holders` asks the prong after the criteria and before comparable evidence, `protocol_of` returns its block, the "
+       "map's slot groups name the prongs; the data checks pass it",
+       [s["id"] for s in S.slots_of(cat, "prong-1")] == ["endeavor", "impact"] and at("prong-1") == at("recognition") + 1
+       and hs[-1:] == ["comparable"] and "prong-2" not in hs and P.problems(cat) == [] and S.data_problems(cat) == []
+       and sorted(P.protocol_of(cat, "prong-1")) == ["bank", "read", "review", "stop"] and "prongs" in M.SLOT_GROUPS,
+       (hs, P.problems(cat), S.data_problems(cat), sorted(P.protocol_of(cat, "prong-1"))))
+    bad = copy.deepcopy(cat)
+    next(x for x in bad["prongs"]["items"] if x.get("id") == "prong-1")["slots"][0].pop("question")
+    dp = S.data_problems(bad)
+    ok("k440x data check: the walk reaches a prong's slots - one with no question is named",
+       any("prong-1" in p and "question" in p for p in dp), dp)
+    txt = "\n".join(PR.render(cat, "prong-1"))
+    sl = "\n".join(S.protocol_lines(cat, "prong-1"))
+    ok("k440x protocol: `agents --criterion prong-1` prints the prong's own block and its slots' commands",
+       "An occupation as the endeavor" in txt and "Evidence slots for prong-1 - Merit and national importance" in sl
+       and "--slot prong-1/endeavor" in sl, (txt[-600:], sl[:400]))
+    # the second and third prongs keep K377c decision 1 in the shipped data: no slots, no block, the map's PRONG note
+    two = [(p, S.slots_of(niw, p), P.protocol_of(niw, p)) for p in ("prong-2", "prong-3")]
+    ok("k440x shipped: prong-2 and prong-3 carry no slots and no block (K377c decision 1); `_crit` finds each item",
+       all(not s and not b for _p, s, b in two) and all((S._crit(niw, p) or {}).get("id") == p for p in
+                                                       ("prong-1", "prong-2", "prong-3"))
+       and M.PRONG.startswith("no slots: a prong rests on several kinds of evidence"), two)
+
+
 def suite_k448_pypdf_split_words(tmp):
     """K448 (2026-12-27): pypdf printed Matter of Dhanasar's «we consider its potential prospective impact» as «we cons ider
     ...» (EOIR's PDF draws «cons» and «ider» as two text objects on one baseline), so the decision's own sentence read
@@ -54439,6 +54503,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k446_impossible_date_shared_slots(tmp)
         suite_k447_bom_declared_section(tmp)
         suite_k448_pypdf_split_words(tmp)
+        suite_k440x_prong_slots(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)
