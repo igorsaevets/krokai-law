@@ -32700,7 +32700,8 @@ def suite_k377c_niw_slots(tmp):
         # K440c6: comparable evidence's question last (its slots since D6)
         return (plans == NIW_Q and qs == ["crit-base-degree"] + [
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
-                + ["crit-prong-1-endeavor", "crit-comparable-substitute"]     # K440x2: the first prong's endeavor
+                + ["crit-prong-1-endeavor", "crit-prong-2-position",          # K440x2: the first prong's endeavor
+                   "crit-comparable-substitute"]                              # K440z3: the second prong's records
                 and all(it.get("proof") for it in crit if "note" not in it)
                 and not any(n.endswith("the attorney asks about them.") for n in notes)   # K439u2-b: + the salary's pay record
                 and not [x for x in others if x and x.startswith("plans-niw")]), (plans, qs, notes[-1:])
@@ -32716,7 +32717,8 @@ def suite_k377c_niw_slots(tmp):
         rules = {d: kd[d].get("rule") for d in NIW_D}
         return (all(d in ids for d in NIW_D) and [i for i in ids if i.startswith("crit-")] == ["crit-base-degree"] + [
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
-                + ["crit-prong-1-endeavor", "crit-comparable-substitute"]  # K440c6: comparable last (D6); K440x2
+                + ["crit-prong-1-endeavor", "crit-prong-2-position",       # K440c6: comparable last (D6); K440x2
+                   "crit-comparable-substitute"]                           # K440z3: the second prong's records
                 and any("8 C.F.R. § 204.5(g)(1)" in d and "full-time" in d for d in exp["docs"])
                 and set(rules.values()) == {"6 USCIS-PM F.5(D)(3)"} and not [i for i in eb if i.startswith("niw-")]
                 and kit["revision"] >= 5), (ids, exp["docs"], rules)       # K391c: revision 6 added card keys
@@ -32861,8 +32863,10 @@ def suite_k393_criteria_map(tmp):
             rc_n == 0 and all(rc == 0 for rc, _o in setup_n)
             and after(lines_n, "  base - ") == "     degree (anchor): empty"          # K440c2: the base has slots
             and "it compares two figures" in after(lines_n, "  salary - ")
-            # K440x2: the first prong holds its own slots (the endeavor); the second and third keep the PRONG note
-            and all(after(lines_n, "  prong-%d - " % k) == "     " + M.PRONG for k in (2, 3))
+            # K440x2: the first prong holds its own slots (the endeavor); K440z3: the second its position; the
+            # third keeps the PRONG note
+            and after(lines_n, "  prong-3 - ") == "     " + M.PRONG
+            and after(lines_n, "  prong-2 - Well positioned to advance") == "     position (anchor): empty"
             and after(lines_n, "  prong-1 - Merit and national importance · declared in 01-prong-1.md - no text yet")
             == "     endeavor (anchor): empty"
             # K335: the section holds only its block - declared, not argued yet
@@ -32886,10 +32890,10 @@ def suite_k393_criteria_map(tmp):
         return (rc == 0 and rs.returncode == 0 and m["schema"] == M.SCHEMA == sch["properties"]["schema"]["const"]
                 and m["reference"] == "krokai agents --map-json" and all(k in m for k in sch["required"])
                 and [r["id"] for r in rows] == want and all(all(k in r for k in row_s["required"]) for r in rows)
-                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 9  # K440x2
+                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 10  # K440z3
                 and data[0]["id"] == "base"                                  # K440c2: the base's slots, first
                 # K440c6: comparable evidence's slots (D6); K440x2: then the first prong's, in `criteria.ids`'s order
-                and [r["id"] for r in data][-2:] == ["comparable", "prong-1"]
+                and [r["id"] for r in data][-3:] == ["comparable", "prong-1", "prong-2"]      # K440z3: the second prong
                 and all(c["state"] in M.Q_STATES for r in rows for c in r["questions"])
                 and all(c["state"] in M.R_STATES for r in rows for c in r["requests"])
                 and next(r for r in rows if r["id"] == "prong-1")["argued_in"] == ["01-prong-1.md"]
@@ -50439,7 +50443,8 @@ def suite_k440x2_prong1_lines(tmp):
        and {"gains", "own-figures", "independent"} <= set(im.get("checks") or ())
        and "national importance" in (im.get("echo") or ()) and "22 I&N Dec. 169" in niw["fetch"]
        and S.data_problems(niw) == [] and P.problems(niw, CI.load_packs(["us-federal", "us-immigration"])) == []
-       and kit.get("revision") == 34 and [(q["id"], q.get("since")) for q in blocks] == [("crit-prong-1-endeavor", 34)],
+       # K440z3: revision 35 adds prong-2's position-record (its own pin, k440z3 data); prong-1's block stays at 34
+       and kit.get("revision") >= 34 and [(q["id"], q.get("since")) for q in blocks] == [("crit-prong-1-endeavor", 34)],
        ([a.get("id") for a in en.get("attrs", ())], en.get("checks"), S.MAX_ATTRS, S.data_problems(niw)[:2],
         kit.get("revision"), [(q["id"], q.get("since")) for q in blocks]))
     txt = "\n".join(PR.render(niw, "prong-1"))
@@ -50607,14 +50612,82 @@ def suite_k440z2_prong_engine(tmp):
        and C.beside_lines(cat, p2(cat)["beside"], {}) == [head + ": nothing banked there yet"]
        and not any("F-00%d" % k in ln for k in (2, 3, 4) for ln in S.report(_Cfg(), cat, "prong-1", bank)["named"]),
        got)
-    # the shipped data carries no `beside` and no anchor echo / own-figures / independent until part 2: every view of
-    # the 47 the build compares reads byte-identical (the arms, `K440z2-work`)
+    # K440z3 (the data part): prong-2/position is the one shipped anchor carrying echo, own-figures and independent,
+    # and prong-2 the one item carrying `beside` - the first prong's statements at its head
     uses = [(c, s["id"]) for c in S.criterion_ids(niw) + ["prong-1", "prong-2", "prong-3"] for s in
             S.slots_of(niw, c) or () if s["kind"] == "anchor" and (s.get("echo") or {"independent", "own-figures"} &
                                                                      set(s["checks"]))]
-    ok("k440z2 shipped: no category item carries beside, and no shipped anchor carries echo, own-figures or "
-       "independent yet (the build's second part gives prong-2 its own)",
-       not uses and not any("beside" in x for x in niw["prongs"]["items"]), uses)
+    bes = [(x["id"], x["beside"]) for x in niw["prongs"]["items"] if "beside" in x]
+    ok("k440z2 shipped: only prong-2 carries beside (prong-1/endeavor: date, stage, what, through), and only its "
+       "anchor position carries echo, own-figures and independent",
+       uses == [("prong-2", "position")] and bes == [("prong-2", {"anchor": "prong-1/endeavor",
+                                                                  "attrs": ["date", "stage", "what", "through"]})],
+       (uses, bes))
+
+
+def suite_k440z3_prong2_data(tmp):
+    """K440z3 (2026-12-28, the build's data part; decisions K440z D2, D3, D6, D11): EB-2 NIW's second prong gets its
+    anchor `prong-2/position` - one fact per record offered for the person's position (26 I&N Dec. 884, 890; 6
+    USCIS-PM F.5(D)(3)): nine attributes with three vocabularies of its own (the factor, what the record is, what it
+    commits to), the per-record checks part 1 gave an anchor (independent, own-figures, the prong's phrases as echo),
+    the first prong's statements at its head (`beside`) and kit revision 35's position-record. Read on main e899bcc
+    before: `petition status prong-2` on K440y's sample listed the section's facts and named none; a registered letter
+    under the anchor would have printed «this position rests on its writer's word; whether the record holds the
+    position's own document» (ledger E-1648); a plan's «in 2025, to install» printed «2025,» as a figure."""
+    from krokai import petitions as P, questionnaire as Q, slots as S
+
+    niw = P.load("eb2-niw")
+    pos = next((s for s in S.slots_of(niw, "prong-2") or () if s["id"] == "position"), {})
+    p2 = next((x for x in niw["prongs"]["items"] if x.get("id") == "prong-2"), {})
+    kit = Q.load_kit()
+    docs = {x.get("id"): x for x in kit.get("documents") or () if isinstance(x, dict)}
+    blocks = [(q["id"], q.get("since"), q.get("proof")) for q in Q.criterion_items(niw)[0]
+              if q.get("criterion") == "prong-2"]
+    ok("k440z3 data: prong-2 holds the anchor position (factor, what, role, writer, kind, relation, date, doc-kind, "
+       "commitment; before-filing, independent, rests-on-letter, own-figures; six echo phrases), beside "
+       "prong-1/endeavor, the field line on what; three vocabularies of its own; kit revision 35 asks it",
+       [a["id"] for a in pos.get("attrs", ())] == ["factor", "what", "role", "writer", "kind", "relation", "date",
+                                                   "doc-kind", "commitment"]
+       and [a.get("vocab") for a in pos["attrs"] if a.get("vocab")] == ["position-factors", "writer-kinds",
+                                                                       "relations", "position-records", "commitments"]
+       and pos.get("checks") == ["before-filing", "independent", "rests-on-letter", "own-figures"]
+       and len(pos.get("echo") or ()) == 6 and "positioned to advance" in pos["echo"] and pos.get("since") == 35
+       and p2.get("beside") == {"anchor": "prong-1/endeavor", "attrs": ["date", "stage", "what", "through"]}
+       and p2.get("field_line") == "position/what"
+       and S.VOCABS["position-factors"][:5] == ("education-skills-knowledge", "record-of-success", "plan",
+                                                 "progress", "interest-or-support")
+       and "interest-only" in S.VOCABS["commitments"] and S.own_docs(pos) == ("plan", "statement")
+       and S.data_problems(niw) == [] and kit.get("revision") == 35
+       and docs.get("position-record", {}).get("since") == 35
+       and blocks == [("crit-prong-2-position", 35, ["position-record"])],
+       ([a.get("id") for a in pos.get("attrs", ())], pos.get("checks"), kit.get("revision"), blocks,
+        S.data_problems(niw)[:2]))
+
+    class _Cfg(object):
+        root = ""
+
+    def fact(fid, ex, sl_, **v):
+        e = {"exhibit": ex, "slice": sl_, "slot": "prong-2/position", "sha256": ex}
+        e.update({S._key(k.replace("_", "-")): x for k, x in v.items()})
+        return fid, e
+    lett = ("I am a co-founder of Example Bridge Sensing LLC. Alex Sample is well positioned to advance the proposed "
+            "endeavor. Dated February 21, 2025.")
+    plan = ("I plan to hire two technicians in 2025, to install sensors on twenty state bridges in 2025 and 2026, and "
+            "to raise $250,000, by 2028.")
+    bank = dict([fact("F-001", "D-16", lett, factor="record-of-success", writer="Riley Example",
+                      kind="the-person-or-own-company", relation="petitioner", date="2025-02-21", doc_kind="letter"),
+                 fact("F-002", "D-18", plan, factor="plan", kind="the-person-or-own-company", relation="petitioner",
+                      date="2025-02-20", doc_kind="statement")])
+    j = "\n".join(S.report(_Cfg(), niw, "prong-2", bank, letters={"D-16": "letter"})["named"])
+    ok("k440z3 lines: on the shipped anchor a co-founder's registered letter reads its echo, its relation and «what it "
+       "says of the person rests on its writer's word» (never «the position's own document»); a plan's years followed "
+       "by a comma are no figures, its amount is",
+       "F-001 (D-16): a letter whose slice holds the criterion's own words («well positioned», «positioned to "
+       "advance», «advance the proposed endeavor»)" in j
+       and "F-001 (D-16): relation petitioner, as banked - not an independent source" in j
+       and "(kind letter) - what it says of the person rests on its writer's word; what the records it speaks of show "
+       "is the attorney's reading" in j and "position's own document" not in j
+       and "F-002 (D-18): doc-kind statement - the figures its slice prints («$250,000») rest on" in j, j)
 
 
 def suite_k440x_prong_slots(tmp):
@@ -50654,6 +50727,11 @@ def suite_k440x_prong_slots(tmp):
                       "bank": ["the decision's sentence on the first prong - an entry of its own, from its own copy"],
                       "review": [["An occupation as the endeavor", "Is the endeavor stated as a job title or a field?"]],
                       "stop": "stop when each statement is banked with its date and a person has read the status whole."}
+    # K440z3: the shipped prong-2 carries its anchor and `beside` (prong-1/endeavor's date, stage, what, through) - the
+    # walk is measured on prong-1 alone, as before the data part
+    p2x = next(x for x in cat["prongs"]["items"] if x.get("id") == "prong-2")
+    for k in ("slots", "beside", "field_line", "field_names"):
+        p2x.pop(k, None)
     hs = [h for h, _c in S.holders(cat)]
     at = lambda h: hs.index(h) if h in hs else -1                                       # noqa: E731 - main: absent
     ok("k440x walks: a prong's own item carries slots and a protocol block - `slots._crit` / `slots_of` read them, "
@@ -50673,10 +50751,13 @@ def suite_k440x_prong_slots(tmp):
     ok("k440x protocol: `agents --criterion prong-1` prints the prong's own block and its slots' commands",
        "An occupation as the endeavor" in txt and "Evidence slots for prong-1 - Merit and national importance" in sl
        and "--slot prong-1/endeavor" in sl, (txt[-600:], sl[:400]))
-    # the second and third prongs keep K377c decision 1 in the shipped data: no slots, no block, the map's PRONG note
+    # K440z3: prong-2 carries its anchor `position` (the data part; its protocol block is the build's next part); the
+    # third prong keeps K377c decision 1 in the shipped data: no slots, no block, the map's PRONG note
     two = [(p, S.slots_of(niw, p), P.protocol_of(niw, p)) for p in ("prong-2", "prong-3")]
-    ok("k440x shipped: prong-2 and prong-3 carry no slots and no block (K377c decision 1); `_crit` finds each item",
-       all(not s and not b for _p, s, b in two) and all((S._crit(niw, p) or {}).get("id") == p for p in
+    ok("k440x shipped: prong-2 carries one slot (position) and no block yet, prong-3 no slots and no block (K377c "
+       "decision 1); `_crit` finds each item",
+       [s["id"] for s in two[0][1]] == ["position"] and not two[0][2] and not two[1][1] and not two[1][2]
+       and all((S._crit(niw, p) or {}).get("id") == p for p in
                                                        ("prong-1", "prong-2", "prong-3"))
        and M.PRONG.startswith("no slots: a prong rests on several kinds of evidence"), two)
 
@@ -54726,6 +54807,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440x_prong_slots(tmp)
         suite_k440x2_prong1_lines(tmp)
         suite_k440z2_prong_engine(tmp)
+        suite_k440z3_prong2_data(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)

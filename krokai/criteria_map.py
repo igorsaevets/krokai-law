@@ -455,12 +455,20 @@ def render(m):
                     # K440x2: a prong holding its own slots (the first prong's endeavor) still shares the kit's prong
                     # questions and lines with the others - listed ONCE under the rows citing the same address, never
                     # under its own row and again under the next (K393: «no prong per question»)
-                    or (group == "prongs" and row["slots"] == "data" and rows[k + 1]["slots"] == "none"
-                        and [c["id"] for c in rows[k + 1]["questions"]] == [c["id"] for c in rest_q]
-                        and [c["id"] for c in rows[k + 1]["requests"]] == [c["id"] for c in rest_r]))):
+                    # K440z3: the second prong holds its own slots too - a prong joins on the shared kit questions and
+                    # lines alone (its own «crit-» lines print under its row), or the blocks printed twice (arm z3)
+                    or (group == "prongs" and row["slots"] == "data"
+                        and [c["id"] for c in rows[k + 1]["questions"] if not c["id"].startswith("crit-")]
+                        == [c["id"] for c in rest_q]
+                        and [c["id"] for c in rows[k + 1]["requests"] if not c["id"].startswith("crit-")]
+                        == [c["id"] for c in rest_r]))):
             k += 1
             same.append(rows[k])
             out += _row_lines(rows[k], m)
+            if rows[k]["slots"] == "data":
+                out += [ln.replace("       ", "     ", 1) for ln in _kit_lines(
+                    [c for c in rows[k]["questions"] if c["id"].startswith("crit-")],
+                    [c for c in rows[k]["requests"] if c["id"].startswith("crit-")], m)]
         if rest_q or rest_r:
             if len(same) > 1:
                 out.append("     " + TOGETHER % ", ".join(r["id"] for r in same))

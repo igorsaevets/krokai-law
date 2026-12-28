@@ -245,6 +245,18 @@ COMPANY_GAINS = ("employer", "own-company", "other-company", "clients")
 # text attribute of the ANCHOR)
 WRITER_KINDS = ("governmental", "quasi-governmental", "academic", "trade-or-professional-body", "company", "media",
                 "the-person-or-own-company", "other")
+# K440z3 (K440z D2): the second prong of Matter of Dhanasar - one fact per record offered for the person's position
+# (26 I&N Dec. 884, 890; 6 USCIS-PM F.5(D)(3)). «position-factors»: the factor a person reads the record under, in the
+# guide's order (a record offered for two factors is banked once per factor), never looked for in the slice;
+# «position-records»: what the record is (plan and statement read as the person's own document, OWN_DOCS);
+# «commitments»: what an interest or support record commits to, as a person reads its words - never an order of
+# strength (AAO AUG172026_01B5203: the evidence SCOPS listed for the prong «may be helpful» and is «not required»)
+POSITION_FACTORS = ("education-skills-knowledge", "record-of-success", "plan", "progress", "interest-or-support",
+                    "other")
+POSITION_RECORDS = ("degree-or-license", "patent-or-application", "publication-or-citations", "article", "plan",
+                    "report", "letter", "contract-or-order", "investment-or-term-sheet", "grant-or-award",
+                    "admission-or-program", "statement", "other")
+COMMITMENTS = ("contract-or-order", "stated-commitment", "non-binding", "interest-only", "not-stated")
 # K439u2-b (K439u2 P3, P4): the comparison flags an own side takes beside --slot <a salary criterion>/<its anchor> -
 # `salary.problems` validates them (it refuses --statistic and a survey's --source-kind on an own side)
 OWN_FLAGS = ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency", "prospective")
@@ -511,7 +523,9 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           "giver-kinds": GIVER_KINDS, "recognition-records": RECOGNITION_RECORDS,
           # K440x2: the first prong of Matter of Dhanasar - its statements of the endeavor and its importance records
           "endeavor-through": ENDEAVOR_THROUGH, "endeavor-records": ENDEAVOR_RECORDS, "filing-stages": FILING_STAGES,
-          "impact-records": IMPACT_RECORDS, "impact-gains": IMPACT_GAINS, "writer-kinds": WRITER_KINDS}
+          "impact-records": IMPACT_RECORDS, "impact-gains": IMPACT_GAINS, "writer-kinds": WRITER_KINDS,
+          # K440z3: the second prong - the factor a record is offered for, what it is and what it commits to
+          "position-factors": POSITION_FACTORS, "position-records": POSITION_RECORDS, "commitments": COMMITMENTS}
 # the per-value slice words the code has; a vocabulary without them: untestable
 VOCAB_RX = {"measures": _MEASURE_RX, "success-measures": _SUCCESS_RX,
             "time-bases": {"full-time": r"\bfull[\s-]?time\b", "part-time": r"\bpart[\s-]?time\b"}}
@@ -2634,10 +2648,22 @@ def _on_letter(d, anc, letters, named):
                      "evidence itself is the attorney's reading (%s)" % (
                          d["id"], d["exhibit"], d["exhibit"], kind,
                          d["values"].get(_stands(anc)["id"]) or "a criterion not banked yet", anc.get("pm") or ""))
+    elif kind and _positions(anc):
+        # K440z3 (K440z2 record §5.2, ledger E-1648): a record of the person's position - the generic line would print
+        # «this position rests on its writer's word; whether the record holds the position's own document»
+        named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - what it says of "
+                     "the person rests on its writer's word; what the records it speaks of show is the attorney's "
+                     "reading" % (d["id"], d["exhibit"], d["exhibit"], kind))
     elif kind:
         named.append("%s (%s): sliced from %s, a support statement in the letters register (kind %s) - this %s rests on "
                      "its writer's word; whether the record holds the %s's own document is the attorney's reading"
                      % (d["id"], d["exhibit"], d["exhibit"], kind, anc["id"], anc["id"]))
+
+
+def _positions(s):
+    """K440z3: an anchor of the second prong of Matter of Dhanasar - one that declares a «position-factors» attribute
+    (the vocabulary's presence carries the place, as `_gives` reads its own)."""
+    return any(a.get("vocab") == "position-factors" for a in (s or {}).get("attrs") or ())
 
 
 def _gives(s):
@@ -3830,7 +3856,9 @@ _MONTH_BEFORE_RX = re.compile(r"\b(?:%s)[a-z]*\.?\s*$" % "|".join(m[:3] for m in
 OWN_SIDE = ("petitioner", "employer")
 # K440z2 (K440z D3): per doc-kind vocabulary, the values that are the person's own document - the first prong's business
 # plan (K440x2); a vocabulary not named here reads only the relation and the writer's kind
-OWN_DOCS = {"impact-records": ("business-plan",)}
+OWN_DOCS = {"impact-records": ("business-plan",),
+            # K440z3 (K440z D3): the second prong's plan and the person's own statement
+            "position-records": ("plan", "statement")}
 
 
 def own_docs(slot):
@@ -3847,7 +3875,10 @@ def _own_figures(c, named, docs=()):
            "relation %s" % v["relation"] if v.get("relation") in OWN_SIDE else
            "writer kind the-person-or-own-company" if v.get("kind") == "the-person-or-own-company" else None)
     sl = c.get("slice") or ""
-    figs = [m.group(0).strip() for m in _FIGURE_RX.finditer(sl) if not _YEAR_RX.fullmatch(m.group(0).strip())
+    # K440z3: a trailing comma is the sentence's («in 2025, to install» - K440z3's sample m2y printed «2025,» and
+    # «2026,» as the plan's figures: the year test saw the comma)
+    figs = [m.group(0).strip().rstrip(",") for m in _FIGURE_RX.finditer(sl)
+            if not _YEAR_RX.fullmatch(m.group(0).strip().rstrip(","))
             and not _MONTH_BEFORE_RX.search(sl[max(0, m.start() - 12):m.start()])] if why else []
     figs = list(dict.fromkeys(figs))
     if figs:

@@ -22,6 +22,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the second prong of Matter of Dhanasar holds the records of the person's position** (26 I&N Dec. 884,
+  890; 6 USCIS-PM F.5(D)(3)). `--slot prong-2/position` banks one fact per record offered for the person's position:
+  the factor a person reads it under (education, skills and knowledge; a record of success; a plan; progress; interest
+  or support; other), what it is about, the person's own part as printed, its writer, the writer's kind and relation,
+  its date, what kind of document it is (a degree, a patent or application, a publication, a plan, a report, a letter,
+  a contract or order, an investment or term sheet, a grant, an admission to a program, a statement) and what it
+  commits to (a contract or order, a stated commitment, non-binding, interest only, not stated) - each a person's
+  statement, never an order of strength. `petition status prong-2` sets the first prong's statements of the endeavor
+  at its head (date, stage, what, through whom), each record's subject beside casefile «occupation» and «field», and
+  names per record a relation that is no independent source, figures resting on the person's own plan or statement, a
+  letter repeating the prong's words, a record dated after the received day and a registered letter's words resting
+  on its writer - reading lines, never a verdict and never the exit code. Kit revision 35 asks for the records
+  (`position-record`). A year followed by a comma is no longer printed as a figure of the person's own document.
+
 - **A criterion's anchor runs the per-record checks a companion runs, and one prong's view may set another prong's
   records at its head.** An anchor slot's `independent` check passed krokai's data check and printed nothing (only a
   companion read it); `echo` (a letter repeating the criterion's own phrases) and `own-figures` (figures in the

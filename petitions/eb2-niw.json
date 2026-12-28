@@ -2004,7 +2004,103 @@
    },
    {
     "id": "prong-2",
-    "label": "Well positioned to advance"
+    "label": "Well positioned to advance",
+    "field_line": "position/what",
+    "field_names": "the endeavor",
+    "beside": {
+     "anchor": "prong-1/endeavor",
+     "attrs": [
+      "date",
+      "stage",
+      "what",
+      "through"
+     ]
+    },
+    "slots": [
+     {
+      "id": "position",
+      "kind": "anchor",
+      "label": "A record offered for the person's position",
+      "attrs": [
+       {
+        "id": "factor",
+        "type": "vocab",
+        "vocab": "position-factors",
+        "need": true
+       },
+       {
+        "id": "what",
+        "type": "text"
+       },
+       {
+        "id": "role",
+        "type": "text"
+       },
+       {
+        "id": "writer",
+        "type": "text"
+       },
+       {
+        "id": "kind",
+        "type": "vocab",
+        "vocab": "writer-kinds"
+       },
+       {
+        "id": "relation",
+        "type": "vocab",
+        "vocab": "relations"
+       },
+       {
+        "id": "date",
+        "type": "date",
+        "need": true
+       },
+       {
+        "id": "doc-kind",
+        "type": "vocab",
+        "vocab": "position-records",
+        "need": true
+       },
+       {
+        "id": "commitment",
+        "type": "vocab",
+        "vocab": "commitments"
+       }
+      ],
+      "checks": [
+       "before-filing",
+       "independent",
+       "rests-on-letter",
+       "own-figures"
+      ],
+      "echo": [
+       "well positioned",
+       "well-positioned",
+       "positioned to advance",
+       "advance the proposed endeavor",
+       "advance the endeavor",
+       "record of success"
+      ],
+      "since": 35,
+      "pm": "6 USCIS-PM F.5(D)(3)",
+      "gatherer": "the client gives each record; the team banks one fact per record and factor, as printed, with its date, its writer and what it says the person did",
+      "fact": "a record offered for the person's position to advance the endeavor - a degree, a patent, a publication, a plan, a report of progress, a contract or order, an investment, a grant, an admission, a letter - as printed: what it is about, the person's own part, who wrote it and its date",
+      "proof": [
+       "position-record"
+      ],
+      "decides": [
+       [
+        "which factor each record speaks to, the person's own part in it, and what an interest or support record commits to",
+        "the attorney"
+       ],
+       [
+        "the person's position to advance the endeavor as the second prong of Dhanasar (26 I&N Dec. 884, 890) reads the records",
+        "the attorney"
+       ]
+      ],
+      "question": "For each document that shows your own part in the work you propose - a degree or license, a patent or application, a publication, a plan, a report of progress, a contract or order, an investment or term sheet, a grant or award, an admission to a program, a letter: what it is, its date, who wrote it, what it says you did, and what it commits to."
+     }
+    ]
    },
    {
     "id": "prong-3",
