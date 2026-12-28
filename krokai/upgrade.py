@@ -196,9 +196,17 @@ def _locked_launchers(dirs=None):
     return locked
 
 
+def _pip_requirement():
+    """K438: `krokai[<the extras this install holds>]>=<this version>` - a bare `krokai` left pypdf below the new floor
+    (engines.py, «floors»). Read from metadata, nothing imported: pip may have to replace a PyMuPDF file."""
+    from .engines import upgrade_requirement
+    return upgrade_requirement()
+
+
 def _cmd_for(layout, root):
     if layout == "pip":
-        return "%s -m pip install -U krokai" % sys.executable
+        from .engines import _python
+        return '%s -m pip install -U "%s"' % (_python(), _pip_requirement())
     if layout == "git":
         return "git -C \"%s\" pull --ff-only" % root
     for name, _marker, cmd in MANAGERS:
@@ -209,7 +217,7 @@ def _cmd_for(layout, root):
 
 def _run_update(layout, root):
     if layout == "pip":
-        return subprocess.call([sys.executable, "-m", "pip", "install", "-U", "krokai"])
+        return subprocess.call([sys.executable, "-m", "pip", "install", "-U", _pip_requirement()])
     for name, _marker, cmd in MANAGERS:
         if layout == name:
             exe = shutil.which(cmd[0])
@@ -273,6 +281,15 @@ def _refresh_hooks(a):
         subprocess.check_call(cmd, env=_fresh_env())
     except subprocess.CalledProcessError as exc:
         print("the assistant block refresh exited %d. Run by hand:\n  %s" % (exc.returncode, " ".join(cmd)))
+
+
+def _floor_lines(version):
+    """K438: the libraries the update left below the floor the installed krokai (`version`, read by a fresh process)
+    declares, with the one command - presence and versions from metadata, never an import."""
+    from . import engines as E
+    have = {p: E.installed_version(p) is not None for _x, ps in E.EXTRAS for p in ps}
+    low = E.below_floor(have=have, floors_=E.floors(version=version))
+    return E.floor_lines(low, version=version)
 
 
 def _fresh_env():
@@ -375,6 +392,10 @@ def cmd_upgrade(a):
             print("  a) `%s -m pip install -U --user krokai`  (user site)" % sys.executable)
             print("  b) install into a virtual environment: "
                   "`python -m venv .venv && .venv/bin/pip install -U krokai`")
+            # K438: the extras are named now - one pip cannot install stops the whole update (the lower bound keeps
+            # pip from reaching for an older krokai instead). krokai alone still updates:
+            print("If pip named an optional library it could not install: `%s -m pip install -U krokai` updates "
+                  "krokai alone, and `krokai doctor` then names any library below its floor." % sys.executable)
         return ret
     elif not moved and latest and latest != __version__:
         if layout == "uv":
@@ -393,6 +414,14 @@ def cmd_upgrade(a):
 
     if not getattr(a, "skip_hooks", False):
         _refresh_hooks(a)
+
+    # K438: a clone's pull moves krokai and never its libraries, so an engine can stand below the floor the NEW copy
+    # declares - named here, with the one command. Read from pyproject.toml / the new metadata, nothing imported.
+    low = _floor_lines(now_v)
+    if low:
+        print()
+        for ln in low:
+            print(ln)
 
     print("\n🔴 hooks take effect at the NEXT session start, not this one.")
     if moved:

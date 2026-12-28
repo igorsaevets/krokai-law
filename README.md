@@ -532,7 +532,8 @@ python -m krokai upgrade         # or:  python /path/to/krokai-law/krokai upgrad
 It detects whether this copy lives under `site-packages` (uses pip), in a git clone (uses git),
 or in a copied folder (prints how to re-copy), runs the right tool, refreshes the hooks in the
 current matter, and prints what changed. `--dry-run` reports the detected layout and the exact
-command it would run without touching anything.
+command it would run without touching anything. In a pip install it names the extras whose libraries are
+installed, so a raised floor reaches them; `krokai doctor` names a library below its floor, with the one command.
 
 A pipx or uv tool install is updated through its own manager (`pipx upgrade krokai`, `uv tool upgrade
 krokai`); then `upgrade` refreshes the hooks AND the assistant block of the matter it runs in, reads the

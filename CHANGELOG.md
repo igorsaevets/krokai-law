@@ -549,6 +549,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **`krokai upgrade` in a pip install brings the optional libraries to krokai's floors, and `doctor` names one below
+  them.** `upgrade` ran `pip install -U krokai`, which names no extra, so pip kept every library as it was - measured,
+  an install upgraded to 0.36.0 kept pypdf 6.21.4 under 0.36.0's own floor (7.4.2), and that pypdf reads some
+  decisions' words differently (a correct quotation of Matter of Dhanasar read ALTERED). It now runs
+  `pip install -U "krokai[<the extras whose libraries are installed>]>=<installed version>"`: pip lifts exactly what the
+  new floors no longer admit, and the lower bound makes a library pip cannot install stop the update loudly instead of
+  pip reaching for an older krokai. `krokai doctor` compares each installed engine with the floor this krokai declares
+  and names one below it with the one command for this install (pip, pipx, uv tool, a clone); `upgrade` says the same
+  after a clone's `git pull`, which never moves the libraries. An `upgrade` runs the code of the version already
+  installed, so this works from the upgrade AFTER this release: this time, run `krokai doctor` and the command it
+  prints (or `python -m pip install -U "krokai[all]"`).
 - **The repair of split words no longer takes real word spaces out of scanned AAO decisions.** On an OCR text layer
   (the AAO's decisions: invisible text, each word its own run, stretched by the OCR engine to the box it found in the
   scan) the repair below read «of Dhanasar» as one word: the engine drew «of» wider than its letters, so its box ended

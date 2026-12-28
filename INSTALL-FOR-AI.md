@@ -332,7 +332,9 @@ Before touching anything, it prints:
 If the versions match, it says so and refreshes the hooks in the current matter (useful if the
 matter has moved). Otherwise:
 
-- **`pip` layout** → `pip install -U krokai`
+- **`pip` layout** → `pip install -U "krokai[<extras>]>=<this version>"` - the extras whose libraries are installed
+  (`all` when all three are), so pip lifts any library below the new release's floor; a bare `pip install -U krokai`
+  left pypdf below it. `krokai doctor` names a library below its floor, with the one command for this install.
 - **`git` layout** → `git pull --ff-only` in the clone root
 - **`copy` layout** → prints the ZIP URL and the exact re-copy steps, exits 1
 

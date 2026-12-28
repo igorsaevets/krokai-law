@@ -51115,6 +51115,136 @@ def suite_k449b_ocr_stretched_runs(tmp):
             "«ofDhanasar» (its own glue; krokai's reading stands, the OCR advisory names it)"))
 
 
+def suite_k438_engine_floors(tmp):
+    """K438: `upgrade` hands pip the extras an install holds, and `doctor` / `upgrade` name an installed engine below the
+    floor this krokai declares, with the one command that lifts it (engines.py, «floors»)."""
+    import argparse
+    import contextlib
+    from krokai import engines as E, upgrade as UP, cli as C, __version__ as V
+
+    # -- the floors: read where this copy keeps them, every one judgeable here
+    fl = E.floors()
+    ok("k438: this krokai's floors are read (pyproject.toml beside a clone, else the installed metadata) and each is "
+       "judged by `admits` - a new operator turns this red instead of skipping a floor",
+       set(fl) == {"pypdf", "pymupdf", "mammoth", "requests"}
+       and all(E.admits(specs, w) is not None for specs in fl.values() for _op, w in specs), repr(fl))
+    clone = os.path.join(tmp, "k438-clone")
+    other = os.path.join(tmp, "k438-other")
+    for root, name in ((clone, "krokai"), (other, "not-krokai")):
+        os.makedirs(os.path.join(root, "krokai"), exist_ok=True)
+        io.open(os.path.join(root, "pyproject.toml"), "w", encoding="utf-8").write(
+            '[project]\nname = "%s"\n[project.optional-dependencies]\npdf = ["pypdf>=9.9", "pymupdf>=1.24,!=1.26.5"]\n'
+            'all = ["pypdf>=9.9", "requests>=3", "other-lib>=1"]\n' % name)
+    got = E.floors(pkg_dir=os.path.join(clone, "krokai"))
+    ok("k438: pyproject.toml beside the package is read first (a clone's next build), `pdf` and `all` merged, other "
+       "libraries left out; another project's file is not krokai's; an installed krokai of another version is not this one",
+       got == {"pypdf": ((">=", "9.9"),), "pymupdf": ((">=", "1.24"), ("!=", "1.26.5")), "requests": ((">=", "3"),)}
+       and E._pyproject_requires(os.path.join(other, "krokai")) is None
+       and E._metadata_requires(version="0.0.0.not-this-one") is None, repr(got))
+
+    # -- admits: the operators the floors use, as PEP 440 orders versions
+    P = ((">=", "7.4.2"),)
+    M = ((">=", "1.24"), ("!=", "1.26.5"), ("!=", "1.26.6"))
+    table = [(P, "6.21.4", False), (P, "7.4.2", True), (P, "7.4.2rc1", False), (P, "7.4.2.dev3", False),
+             (P, "7.5.0", True), (P, "7.4.2.post1", True), (P, "7.4.10", True), (P, "7.10", True),
+             (M, "1.26.5", False), (M, "1.26.6", False), (M, "1.26.5.post1", True), (M, "1.23.9", False),
+             (M, "1.24", True), (M, "1.24.0", True), (M, "2.3.0", True),
+             ((("==", "1.2.*"),), "1.2.9", True), ((("==", "1.2.*"),), "1.3", False), ((("!=", "1.2.*"),), "1.2.0", False),
+             ((("~=", "1.2"),), "1.2.5", None), (P, "not a version", None)]
+    bad = [(s, v, E.admits(s, v), want) for s, v, want in table if E.admits(s, v) is not want]
+    ok("k438: `admits` - >=, != and == with their wildcards (7.4.10 above 7.4.2, a pre or dev release below its final, a "
+       "post release above it); `~=` and an unparsed version are «not judged» (None), never a pass",
+       not bad, repr(bad))
+
+    # -- below_floor: only an installed engine with a known version its floor does not admit
+    fl2 = {"pypdf": P, "pymupdf": M, "requests": ((">=", "2.33"),)}
+    have = {"pypdf": True, "pymupdf": True, "mammoth": True, "requests": False}
+    vers = {"pypdf": "6.21.4", "pymupdf": "2.3.0", "mammoth": "1.0", "requests": "2.0"}
+    rows = E.below_floor(have=have, floors_=fl2, version_of=vers.get)
+    ok("k438: below_floor names pypdf 6.21.4 under >=7.4.2 - not PyMuPDF at its floor, not mammoth (no floor), not "
+       "requests (not installed), and nothing whose version is unknown",
+       rows == [("pypdf", "6.21.4", ">=7.4.2")]
+       and E.below_floor(have=have, floors_=fl2, version_of=lambda n: None) == [], repr(rows))
+
+    # -- the one command, per layout
+    two = [("pypdf", "6.21.4", ">=7.4.2"), ("requests", "2.0", ">=2.33")]
+    cmds = {lay: E.floor_command(two, layout=lay, python="py", version="9.8.7") for lay in ("pip", "uv", "pipx", "git")}
+    uv = cmds.pop("uv")
+    ok("k438: the one command per layout - pip: krokai pinned with the extras (pip lifts what their floors no longer "
+       "admit); uv: the re-install with the extras, never `uv tool upgrade` (measured: it kept a receipt's pin and "
+       "removed a hand-installed pypdf); pipx: its pip in krokai's environment; a clone: each library with its floor",
+       cmds == {"pip": 'py -m pip install "krokai[pdf,fetch]==9.8.7"',
+                "pipx": 'pipx runpip krokai install "pypdf>=7.4.2" "requests>=2.33"',
+                "git": 'py -m pip install "pypdf>=7.4.2" "requests>=2.33"'}
+       and uv.startswith('uv tool install "krokai[all]"') and "upgrade" not in uv
+       and E.floor_command([], layout="pip") == "", repr(cmds) + " uv=" + uv)
+
+    # -- what upgrade hands pip
+    allv = dict.fromkeys(("pypdf", "pymupdf", "mammoth", "requests"), True)
+    reqs = [E.upgrade_requirement(have=allv, version="0.36.0"), E.upgrade_requirement(have={"pymupdf": True}, version="0.36.0"),
+            E.upgrade_requirement(have={"mammoth": True, "requests": True}, version="0.36.0"),
+            E.upgrade_requirement(have={}, version="0.36.0"), E.upgrade_requirement(have=allv, version="0.36.0+local")]
+    ok("k438: upgrade's requirement names the extras the install holds (any library of an extra; all three = `all`) and "
+       "a lower bound at this version, where the K003 walk-back stops; a local version gets no bound",
+       reqs == ["krokai[all]>=0.36.0", "krokai[pdf]>=0.36.0", "krokai[docx,fetch]>=0.36.0", "krokai>=0.36.0",
+                "krokai[all]"], repr(reqs))
+    calls = []
+    real_call = UP.subprocess.call
+    UP.subprocess.call = lambda args, **k: calls.append(list(args)) or 0
+    try:
+        UP._run_update("pip", tmp)
+    finally:
+        UP.subprocess.call = real_call
+    ok("k438: the pip layout's update runs `<python> -m pip install -U krokai[<installed extras>]>=<version>`, and "
+       "--dry-run prints the same requirement",
+       calls == [[sys.executable, "-m", "pip", "install", "-U", E.upgrade_requirement()]]
+       and UP._cmd_for("pip", tmp).endswith('-m pip install -U "%s"' % E.upgrade_requirement()), repr(calls))
+
+    # -- doctor and upgrade name an engine below the floor - and say nothing on a current install
+    m = os.path.join(tmp, "k438-matter")
+    with contextlib.redirect_stdout(io.StringIO()):
+        C.main(["init", m])
+    saved = (E.installed_version, E.present, UP.pypi_latest, UP._run_update, UP._installed_version, UP.detect_layout,
+             UP._read_changelog)
+    E.present = lambda: dict(allv)
+    UP.pypi_latest = lambda timeout=15: V
+    UP._run_update = lambda layout, root: 0
+    UP._installed_version = lambda: V
+    UP.detect_layout = lambda: ("git", m)
+    UP._read_changelog = lambda root: (None, "")
+    doc, upg, want = {}, {}, {}
+    try:
+        for case, ver in (("low", "6.21.4"), ("current", "999.0")):
+            E.installed_version = (lambda v: lambda n: v if n == "pypdf" else "999.0")(ver)
+            want[case] = E.floor_command(E.below_floor(), version=V)
+            o = io.StringIO()
+            with contextlib.redirect_stdout(o):
+                C.main(["doctor", "--dir", m])
+            doc[case] = o.getvalue()
+            o = io.StringIO()
+            with contextlib.redirect_stdout(o):
+                UP.cmd_upgrade(argparse.Namespace(dry_run=False, skip_hooks=True, scope="project", dir=m))
+            upg[case] = o.getvalue()
+    finally:
+        (E.installed_version, E.present, UP.pypi_latest, UP._run_update, UP._installed_version, UP.detect_layout,
+         UP._read_changelog) = saved
+
+    def block(out):
+        i = out.find("🔴 below the floor this krokai declares")
+        return out[i:].split("\n\n")[0] if i >= 0 else ""
+
+    for name, out in (("doctor", doc), ("upgrade", upg)):
+        b = block(out["low"])
+        ok("k438: %s names pypdf 6.21.4 under this krokai's floor and the one command for this layout - and prints "
+           "nothing of it on a current install" % name,
+           re.search(r"(?m)^ +pypdf +6\.21\.4 installed, this krokai asks >=", b) is not None
+           and re.search(r"(?m)^ +one command lifts it to the floor.*\n +(.+)$", b) is not None
+           and re.search(r"(?m)^ +one command lifts it to the floor.*\n +(.+)$", b).group(1) == want["low"]
+           and "below the floor" not in out["current"] and want["current"] == ""
+           and "one command adds" not in b and "LIMITED" not in b and "cannot do" not in b,
+           b[:700] or out["low"][-700:])
+
+
 def suite_k440c_niw_base_routes(tmp):
     """K440c (2026-12-26, decisions K440b D1, D5, D11): every NIW petition must first show the EB-2 base, and the base
     turns on which of the three routes of 8 C.F.R. § 204.5(k)(3) the letter argues - yet no block said which, the
@@ -55042,6 +55172,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k447_bom_declared_section(tmp)
         suite_k448_pypdf_split_words(tmp)
         suite_k449b_ocr_stretched_runs(tmp)
+        suite_k438_engine_floors(tmp)
         suite_k440x_prong_slots(tmp)
         suite_k440x2_prong1_lines(tmp)
         suite_k440z2_prong_engine(tmp)

@@ -1992,6 +1992,10 @@ def cmd_doctor(a):
     if eng.get("pypdf") and not eng.get("PyMuPDF"):
         print("   🟡 Only one PDF engine. The cross-check that catches a word-splitting extraction "
               "needs two; measured, a single engine inflated one opinion by 51 % in broken tokens.")
+    # K438: an installed engine below the floor THIS krokai declares (a pip upgrade without the extras left pypdf 6.21.4
+    # under 7.4.2 - engines.py, «floors»), with the one command that lifts it. Nothing on a current install.
+    for ln in _engines.floor_lines(_engines.below_floor(have)):
+        print(ln)
     gone = _engines.lost(have)
     if gone:
         print("   🔴 what this install cannot do:")
