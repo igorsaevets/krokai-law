@@ -273,7 +273,10 @@ def problems(cat, packs=None):
         if isinstance(c, dict) and c.get("compares") and not (isinstance(c.get("guide"), str) and c["guide"].strip()):
             out.append("%s: compares - with guide, the address of the Policy Manual chapter its lines read"
                        % c.get("id"))
-    for c in crit:                     # K440f2 (K440e D2): a field line reads an attribute of one of its own anchors
+    # K440x2 (K440w D2): a prong's own item may carry a field line too (the first prong's statements of the endeavor)
+    pr = cat.get("prongs") if isinstance(cat.get("prongs"), dict) else {}
+    pits = [x for x in (pr.get("items") if isinstance(pr.get("items"), list) else ()) if isinstance(x, dict)]
+    for c in list(crit) + pits:        # K440f2 (K440e D2): a field line reads an attribute of one of its own anchors
         if isinstance(c, dict) and "field_line" in c:
             v, sl = c["field_line"], {s.get("id"): s for s in c.get("slots") or () if isinstance(s, dict)}
             sid, _sep, aid = v.partition("/") if isinstance(v, str) else ("", "", "")

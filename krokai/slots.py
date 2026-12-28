@@ -217,6 +217,34 @@ GIVER_KINDS = ("peers", "governmental-entity", "professional-organization", "bus
 # reads (a fact whose «Doc kind» is letter is a candidate of the letters register), as significance-kinds' «letter»
 RECOGNITION_RECORDS = ("award", "certificate", "appreciation", "letter", "article", "grant-or-fellowship", "invitation",
                        "other")
+# K440x2 (K440w D2): how a statement of the proposed endeavor says it is to be furthered - 6 USCIS-PM F.5(D)(3) asks
+# whether through the person's duties at a particular employer or some other way (krokai's copy, read by K440w); the
+# AAO read an existing company against the person's own startup as material to the first prong (SEP292025_07B5203, read
+# 2026-12-28). A person's statement, never looked for in the slice; two statements that differ are set side by side
+ENDEAVOR_THROUGH = ("employer", "own-company", "self-employment", "other")
+# K440x2 (K440w D2): what the record that states the endeavor is - «letter» makes it a candidate of the letters register
+ENDEAVOR_RECORDS = ("statement", "business-plan", "letter", "contract-or-offer", "other")
+# K440x2 (K440w D2, D7): WHEN a record was offered, as a person states it - the AAO's material-change and new-evidence
+# reading turns on it, not on the record's own date (Matter of Izummi, 22 I&N Dec. 169, 175-76; 8 C.F.R. § 103.2(b)(1),
+# (b)(12)); the AAO split on whether a later description changed the endeavor or clarified it (MAR252025_09B5203 vs
+# JUL152025_01B5203, read 2026-12-28) - a reading line, never a verdict
+FILING_STAGES = ("with-petition", "rfe-response", "appeal-or-motion", "not-filed")
+# K440x2 (K440w D3): what a record offered on the endeavor's importance is (doc-kind letter: the letters register)
+IMPACT_RECORDS = ("report", "statistics", "designation", "article", "government-statement", "letter", "business-plan",
+                  "other")
+# K440x2 (K440w D4): who the record says stands to gain - a person's reading of the record, never looked for in its words.
+# The four company values are the ones the gains check reads (6 USCIS-PM F.5(D)(3) speaks of benefits to a company or
+# its clients alone); measured on K440v's sample: one company's letter of intent for its own clients and the person's
+# own business plan stood under the prong with no line
+IMPACT_GAINS = ("employer", "own-company", "other-company", "clients", "field", "region", "public", "government",
+                "not-stated")
+COMPANY_GAINS = ("employer", "own-company", "other-company", "clients")
+# K440x2 (K440w D3; the K440x record §4.1, option (a)): what the writer of an importance record IS, apart from what it is
+# TO THE PERSON (the shared «relations») - as K440u kept a giver's kind apart (GIVER_KINDS). Both are values of the
+# record's own fact: a writer companion keyed by a companion's attribute is outside K377's grammar (`bind_of` binds a
+# text attribute of the ANCHOR)
+WRITER_KINDS = ("governmental", "quasi-governmental", "academic", "trade-or-professional-body", "company", "media",
+                "the-person-or-own-company", "other")
 # K439u2-b (K439u2 P3, P4): the comparison flags an own side takes beside --slot <a salary criterion>/<its anchor> -
 # `salary.problems` validates them (it refuses --statistic and a survey's --source-kind on an own side)
 OWN_FLAGS = ("occupation", "soc", "occ_code", "unit", "pay", "basis", "period", "place", "currency", "prospective")
@@ -480,7 +508,10 @@ VOCABS = {"measures": MEASURES, "source-kinds": SOURCE_KINDS, "relations": RELAT
           # K440i: a job's time basis (the ten-years anchor)
           "time-bases": TIME_BASES,
           # K440u: a recognition's giver and its record (EB-2 NIW, 8 C.F.R. § 204.5(k)(3)(ii)(F))
-          "giver-kinds": GIVER_KINDS, "recognition-records": RECOGNITION_RECORDS}
+          "giver-kinds": GIVER_KINDS, "recognition-records": RECOGNITION_RECORDS,
+          # K440x2: the first prong of Matter of Dhanasar - its statements of the endeavor and its importance records
+          "endeavor-through": ENDEAVOR_THROUGH, "endeavor-records": ENDEAVOR_RECORDS, "filing-stages": FILING_STAGES,
+          "impact-records": IMPACT_RECORDS, "impact-gains": IMPACT_GAINS, "writer-kinds": WRITER_KINDS}
 # the per-value slice words the code has; a vocabulary without them: untestable
 VOCAB_RX = {"measures": _MEASURE_RX, "success-measures": _SUCCESS_RX,
             "time-bases": {"full-time": r"\bfull[\s-]?time\b", "part-time": r"\bpart[\s-]?time\b"}}
@@ -912,7 +943,28 @@ VOCAB_READ = {
         "grant-or-fellowship": "funding for work - what it recognizes of work already done is the attorney's reading",
         "invitation": "an invitation to speak, judge or join - what it recognizes, and whether the person took it up, "
                       "is the attorney's reading",
-        "other": "a record of another kind - what it shows of a recognition is the attorney's reading"}}
+        "other": "a record of another kind - what it shows of a recognition is the attorney's reading"},
+    # K440x2 (K440w D2, D7): a record offered after the petition - the AAO read some later descriptions as a material
+    # change (MAR252025_09B5203, SEP292025_07B5203) and some as a clarification (JUL152025_01B5203), read 2026-12-28
+    "filing-stages": {
+        "rfe-response": "offered in a response to a request for evidence - whether it clarifies the endeavor as filed "
+                        "or describes another is the attorney's reading (Matter of Izummi, 22 I&N Dec. 169, 175-76; "
+                        "eligibility at filing: 8 C.F.R. § 103.2(b)(1), (b)(12))",
+        "appeal-or-motion": "offered on an appeal or a motion - what the record held when the petition was decided, and "
+                            "what may be read at this stage, is the attorney's reading",
+        "not-filed": "not filed with the petition - whether it goes in, and as which description of the endeavor, is "
+                     "the attorney's reading"},
+    # K440x2 (K440w D5, D6): a writer's kind is a person's statement - the guide sets out the role of interested
+    # government agencies and quasi-governmental entities (6 USCIS-PM F.5(D)(5), the heading of krokai's copy)
+    "writer-kinds": {
+        "governmental": "stated as a government agency - 6 USCIS-PM F.5(D)(5) sets out the role of interested agencies; "
+                        "what the record commits to, and whether it is offered under another criterion too, is the "
+                        "attorney's reading",
+        "quasi-governmental": "stated as a quasi-governmental entity - 6 USCIS-PM F.5(D)(5) sets out the role of such "
+                              "entities; what the record commits to is the attorney's reading",
+        "the-person-or-own-company": "stated as the person or the person's own company - what it says of the endeavor "
+                                     "rests on the person's own word; what records of others show is the attorney's "
+                                     "reading"}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -1026,7 +1078,19 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # body, a body open to anyone - one 🟡 lead per fact, never a refusal. Measured on K440p's NIW sample at
           # 535f8e2: a registration with a regional engineering council (F-006) and a network open to «enthusiasts»
           # (F-003) stood in the membership slot with no line
-          "body-words")
+          "body-words",
+          # K440x2 (K440w D2): an anchor whose facts are statements of one proposed endeavor - more than one banked is
+          # listed in date order with each one's date, stage and «through»; two «through» values that differ are both
+          # named. Measured on K440v's sample: the person's statement and a later response describing another endeavor
+          # stood under the first prong with no line - whether they state one endeavor is the attorney's reading
+          "statements",
+          # K440x2 (K440w D4): a companion bound by fact whose records each name who stands to gain - every record of
+          # one anchor naming only a company or its clients is named with the values (6 USCIS-PM F.5(D)(3))
+          "gains",
+          # K440x2 (K440w D5): a companion bound by fact - a record from the person's own side (a business plan, the
+          # petitioner's or the employer's own record, the person or the person's own company as its writer) whose
+          # slice prints figures is named with them: the figures rest on the person's own document
+          "own-figures")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1044,8 +1108,11 @@ ATTR_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 # 7 keeps the slice short (K439b D4; field and prize money are asked in the question, never sliced). K439x2b (K439x2
 # E1): the record of a work's figure names its work, kind, measure, period, territory, whose figure it is, who
 # reported it and its language - kind, whose and who are postures (vocabularies with no slice words, never
-# slice-tested), so the slice stays as short as 7 kept it
-MAX_ATTRS = 8
+# slice-tested), so the slice stays as short as 7 kept it. K440x2 (the K440x record §4.1, option (a)): the first prong's
+# importance record names its writer, the place it covers, its date, what it is, who gains, when it was offered and its
+# language, and the writer's kind and its relation to the person - five postures, never slice-tested (a writer companion
+# keyed by a companion's attribute is outside K377's grammar), so the slice stays as short as 7 kept it
+MAX_ATTRS = 9
 # the keys the bank writes itself: an attribute whose line name equals one would be read as it (read_bank lowercases)
 RESERVED = ("exhibit", "file", "sha256", "page", "text layer", "sliced", "side", "criterion", "slot", "for")
 # 🔴 K377 (decision §2.7; 9 of 13 K372 answers raised UPL): words that characterize evidence - the attorney's decision.
@@ -1842,6 +1909,18 @@ def _slot_problems(s, n, anc):
                                            and (ids.get("measure") or {}).get("type") == "vocab"):
         out.append("check same-work sets an anchor's work (a text attribute «work») and its measure (a vocabulary) "
                    "beside the other anchors'")
+    # K440x2 (K440w D2, D4, D5): the first prong's three checks, each on the shape it reads
+    if "statements" in n["checks"] and not (n["kind"] == "anchor" and (ids.get("date") or {}).get("type") == "date"
+                                            and (ids.get("through") or {}).get("type") == "vocab"):
+        out.append("check statements sets an anchor's statements side by side - a date attribute «date» and a "
+                   "vocabulary «through»")
+    if "gains" in n["checks"] and not (n["kind"] == "companion" and n.get("per") == "anchor"
+                                       and (ids.get("gains") or {}).get("vocab") == "impact-gains"):
+        out.append("check gains reads a companion with per: anchor and a «gains» attribute (vocab impact-gains)")
+    if "own-figures" in n["checks"] and not (n["kind"] == "companion" and n.get("per") == "anchor" and (
+            (ids.get("relation") or {}).get("vocab") == "relations" or (ids.get("doc-kind") or {}).get("type") == "vocab")):
+        out.append("check own-figures reads a companion with per: anchor and a relation (vocab relations) or a doc-kind "
+                   "vocabulary")
     # K439z3b (K439z3 E1 / E4): a «criterion» attribute's values are computed from the category (`slots_of`), never
     # written in the data; the stands-in check reads one on an anchor
     for a in at:
@@ -3417,6 +3496,8 @@ def _leads(rep, anc, anchors, seen, maps):
         _measures_lines(rep, anc, anchors)
     if "same-work" in chk:
         _same_work_lines(rep, anc, anchors)
+    if "statements" in chk:                     # K440x2 (K440w D2): the endeavor's statements side by side
+        _statements_lines(rep, anc, anchors)
     if "captured" in chk:
         live = maps[2] if len(maps) > 2 else {}
         web = [d for d in anchors if _web_of(anc, d)]
@@ -3713,6 +3794,68 @@ def _described(named, label, its, cs, noun="body"):
                      "attorney's reading" % (label, ", ".join(other), were, noun))
 
 
+def _statements_lines(rep, anc, anchors):
+    """K440x2 (K440w D2): the anchor's statements of one proposed endeavor - more than one banked: each in date order
+    with its date, the stage it was offered at and how it says the endeavor is to be furthered; two «through» values
+    that differ: both named. Values only - two descriptions always differ in words, so no line compares «what»; whether
+    they state one endeavor (a material change, or a clarification) is the attorney's reading."""
+    named = rep["named"]
+    if len(anchors) < 2:
+        return
+    rows = sorted(anchors, key=lambda d: (d["values"].get("date") or "9999", d["id"]))
+    named.append("«%s» holds %d records, in date order: %s - whether they state one endeavor is the attorney's reading "
+                 "(Matter of Dhanasar, 26 I&N Dec. 884, 889)" % (anc["label"], len(rows), "; ".join(
+                     "%s (%s) %s, %s%s" % (d["id"], d["exhibit"], d["values"].get("date") or "no date",
+                                           d["values"].get("stage") or "stage not stated",
+                                           ", through %s" % d["values"]["through"] if d["values"].get("through")
+                                           else "") for d in rows)))
+    thr = [(d["id"], d["exhibit"], d["values"]["through"]) for d in rows if d["values"].get("through")]
+    if len({t for _i, _e, t in thr}) > 1:
+        named.append("the statements name different ways of furthering it: %s - how the endeavor is to be furthered is "
+                     "part of what 6 USCIS-PM F.5(D)(3) asks; which statement the petition stands on is the attorney's "
+                     "reading" % ", ".join("%s (%s) %s" % x for x in thr))
+
+
+# K440x2 (K440w D5): a figure a slice prints - an amount, a count, a percentage; a bare year and a day after a month name
+# are dates, never figures. Listing only: `check` holds each figure a draft cites to its slice
+_FIGURE_RX = re.compile(r"(?<![\w.,$€£])(?:US\$|\$|€|£)?\d[\d,]*(?:\.\d+)?(?:\s?(?:million|billion|thousand|percent|%))?"
+                        r"(?![\w])", re.I)
+_YEAR_RX = re.compile(r"(?:19|20)\d\d")
+_MONTH_BEFORE_RX = re.compile(r"\b(?:%s)[a-z]*\.?\s*$" % "|".join(m[:3] for m in _MONTHS), re.I)
+OWN_SIDE = ("petitioner", "employer")
+
+
+def _own_figures(c, named):
+    """K440x2 (K440w D5): a record from the person's own side whose slice prints figures, named with them."""
+    v = c["values"]
+    why = ("doc-kind business-plan" if v.get("doc-kind") == "business-plan" else
+           "relation %s" % v["relation"] if v.get("relation") in OWN_SIDE else
+           "writer kind the-person-or-own-company" if v.get("kind") == "the-person-or-own-company" else None)
+    sl = c.get("slice") or ""
+    figs = [m.group(0).strip() for m in _FIGURE_RX.finditer(sl) if not _YEAR_RX.fullmatch(m.group(0).strip())
+            and not _MONTH_BEFORE_RX.search(sl[max(0, m.start() - 12):m.start()])] if why else []
+    figs = list(dict.fromkeys(figs))
+    if figs:
+        named.append("%s (%s): %s - the figures its slice prints (%s%s) rest on the person's own document; what a record "
+                     "of others shows of them is the attorney's reading" % (
+                         c["id"], c["exhibit"], why, ", ".join("«%s»" % f for f in figs[:6]),
+                         ", ..." if len(figs) > 6 else ""))
+
+
+def _gains_line(named, s, i, mine):
+    """K440x2 (K440w D4): no record of one anchor names who gains beyond a company or its clients - the values named
+    with the guide's address; what reaches beyond them is the attorney's reading."""
+    g = [(c["id"], c["values"].get("gains")) for c in mine if c["values"].get("gains")]
+    co = [x for x in g if x[1] in COMPANY_GAINS]
+    if co and all(v in COMPANY_GAINS or v == "not-stated" for _f, v in g):
+        rest = [f for f, v in g if v == "not-stated"] + [c["id"] for c in mine if not c["values"].get("gains")]
+        named.append("%s (%s): no record banked for it in «%s» names who gains beyond a company or its clients (%s%s) "
+                     "- 6 USCIS-PM F.5(D)(3) speaks of benefits to a company or its clients alone; what reaches beyond "
+                     "them is the attorney's reading" % (i["id"], i["exhibit"], s["label"],
+                                                         ", ".join("%s %s" % x for x in co),
+                                                         "; %s not stated" % ", ".join(rest) if rest else ""))
+
+
 def _is_letter(c, attrs, letters):
     """K439k (K439j D10): a fact read as a letter - sliced from a support statement a person registered, or holding a
     vocabulary value «letter» (significance-kinds' own word); never a guess from its text."""
@@ -3789,6 +3932,8 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
         if "before-filing" in s["checks"]:          # K439k (K439j D5): the companion's own date
             _after_filing(c, anc, filed, named, slot=s)
             _expiry_line(c, anc, filed, named, slot=s)  # K440l (K440k D2): a record whose validity ended before
+        if "own-figures" in s["checks"]:            # K440x2 (K440w D5): figures from the person's own side
+            _own_figures(c, named)
         said = _echoes(c, echo) if echo and _is_letter(c, attrs, letters) else []
         if said:                                    # K439k (K439j D10): F.2(B)(3) «merely reiterate USCIS' definitions»
             # K439r (E-1648): the words name the anchor - «what it says others did with the work» was the contribution
@@ -3844,6 +3989,8 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
         if "independent" in s["checks"] and not any(c["values"].get("relation") == "independent" for c in mine):
             named.append("%s (%s): «%s» holds %s for it, none from an independent source" % (
                 i["id"], i["exhibit"], s["label"], ", ".join(c["id"] for c in mine)))
+        if "gains" in s["checks"]:                  # K440x2 (K440w D4)
+            _gains_line(named, s, i, mine)
         apart = [o for o in others or () if i["id"] in o["for"] and not _is_letter(o, (), letters)]
         if "letters-only" in s["checks"] and not apart and all(_is_letter(c, attrs, letters) for c in mine):
             # K439k (K439j D10): AAO MAR262026_02B2203 p.7 - solicited letters, preexisting independent evidence.

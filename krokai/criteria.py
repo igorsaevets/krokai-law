@@ -1630,6 +1630,13 @@ def _one(cfg, sp, row, packs, printer):
         for line in _occupation_lines(cfg, sp):
             printer(line)
     fcrit = next((c for c in sp.cat.get("criteria") or () if isinstance(c, dict) and c.get("id") == i), None)
+    if fcrit is None and isinstance(i, str) and _PRONG.match(i):
+        # K440x2 (K440w D2): a prong's own item - the first prong's statements of the endeavor beside the matter's
+        # occupation and field (6 USCIS-PM F.5(D)(3): the endeavor is more specific than the occupation); its address
+        # is the decision's (`prongs.decision`), a prong item carries none
+        from . import slots as _S
+        dec = (sp.cat.get("prongs") or {}).get("decision") or {}
+        fcrit = dict(_S._crit(sp.cat, i) or {}, address=dec.get("address") or i) if _S._crit(sp.cat, i) else None
     if field_line_of(fcrit):                               # K440f2 (K440e D2): each award's field beside the matter's
         for line in _field_lines(cfg, sp, fcrit):
             printer(line)

@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the first prong of Matter of Dhanasar reads the proposed endeavor.** `facts add --slot prong-1/endeavor`
+  banks each record that states the endeavor - what, where, through whom (an employer, the person's own company, self-
+  employment), how, its date, what the record is and when it was offered (with the petition, in a response, on appeal);
+  `--slot prong-1/impact --for F-n` banks each record offered on its importance with its writer, what the writer is and
+  is to the person, the place, the date and who it says stands to gain. `petition status prong-1` sets the statements
+  side by side in date order beside casefile.json «occupation» and «field», names two ways of furthering it, a
+  statement offered in a response (Matter of Izummi's address), records that name no one gaining beyond a company or
+  its clients, figures resting on the person's own plan and a letter repeating the prong's words - reading lines,
+  never a verdict. A letter banked here is a candidate of the letters register; `agents --criterion prong-1` prints
+  the prong's protocol; Matter of Izummi, 22 I&N Dec. 169 joins the category's law; intake kit revision 34.
+
 - **A prong of Matter of Dhanasar may hold evidence slots and its own research protocol (EB-2 NIW, first step).** A
   prong's own entry in the category data (`prongs.items`) can now carry slots and a protocol block, as a criterion's
   does: `petition status`, `petition map`, `agents --petition eb2-niw --criterion <prong>`, the questionnaire, the

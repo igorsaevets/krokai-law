@@ -449,9 +449,15 @@ def render(m):
             rest_q, rest_r = row["questions"], row["requests"]
         same = [row]
         while (k + 1 < len(rows) and rows[k + 1]["group"] == group and rest_q + rest_r
-               and [c["id"] for c in rows[k + 1]["questions"]] == [c["id"] for c in row["questions"]]
-               and [c["id"] for c in rows[k + 1]["requests"]] == [c["id"] for c in row["requests"]]
-               and rows[k + 1]["slots"] == row["slots"] == "none"):
+               and ((rows[k + 1]["slots"] == row["slots"] == "none"
+                     and [c["id"] for c in rows[k + 1]["questions"]] == [c["id"] for c in row["questions"]]
+                     and [c["id"] for c in rows[k + 1]["requests"]] == [c["id"] for c in row["requests"]])
+                    # K440x2: a prong holding its own slots (the first prong's endeavor) still shares the kit's prong
+                    # questions and lines with the others - listed ONCE under the rows citing the same address, never
+                    # under its own row and again under the next (K393: «no prong per question»)
+                    or (group == "prongs" and row["slots"] == "data" and rows[k + 1]["slots"] == "none"
+                        and [c["id"] for c in rows[k + 1]["questions"]] == [c["id"] for c in rest_q]
+                        and [c["id"] for c in rows[k + 1]["requests"]] == [c["id"] for c in rest_r]))):
             k += 1
             same.append(rows[k])
             out += _row_lines(rows[k], m)

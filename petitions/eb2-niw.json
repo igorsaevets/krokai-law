@@ -1764,7 +1764,243 @@
   "items": [
    {
     "id": "prong-1",
-    "label": "Merit and national importance"
+    "label": "Merit and national importance",
+    "field_line": "endeavor/what",
+    "field_names": "the endeavor",
+    "slots": [
+     {
+      "id": "endeavor",
+      "kind": "anchor",
+      "label": "The endeavor as a record states it",
+      "attrs": [
+       {
+        "id": "what",
+        "type": "text",
+        "need": true
+       },
+       {
+        "id": "where",
+        "type": "text"
+       },
+       {
+        "id": "through",
+        "type": "vocab",
+        "vocab": "endeavor-through"
+       },
+       {
+        "id": "how",
+        "type": "text"
+       },
+       {
+        "id": "date",
+        "type": "date",
+        "need": true
+       },
+       {
+        "id": "doc-kind",
+        "type": "vocab",
+        "vocab": "endeavor-records",
+        "need": true
+       },
+       {
+        "id": "stage",
+        "type": "vocab",
+        "vocab": "filing-stages",
+        "need": true
+       },
+       {
+        "id": "language",
+        "type": "lang"
+       }
+      ],
+      "checks": [
+       "before-filing",
+       "rests-on-letter",
+       "statements"
+      ],
+      "since": 34,
+      "pm": "6 USCIS-PM F.5(D)(3)",
+      "gatherer": "the client gives each record that states the work; the team banks each statement as offered, with its date and the stage it was offered at",
+      "fact": "a record that states the proposed endeavor - the person's own statement, a business plan, a letter, a contract or an offer - as printed: what the work is, where, through whom and how it is to be carried out, and the record's date",
+      "proof": [
+       "endeavor-record"
+      ],
+      "decides": [
+       [
+        "what the endeavor is - the specific work, not the occupation or the field - and whether the statements describe one endeavor",
+        "the attorney"
+       ],
+       [
+        "the endeavor's merit and importance as the first prong of Dhanasar (26 I&N Dec. 884, 889-90) reads them",
+        "the attorney"
+       ]
+      ],
+      "question": "Each document that states the work you propose to do - your own statement, a business plan, a letter, a contract or an offer: its date, who wrote it, and whether it went with the petition or later (a response to a request for evidence, an appeal or a motion). The work itself, in your own words, is asked in the plans part."
+     },
+     {
+      "id": "impact",
+      "kind": "companion",
+      "label": "A record on the endeavor's importance",
+      "per": "anchor",
+      "attrs": [
+       {
+        "id": "writer",
+        "type": "text",
+        "need": true
+       },
+       {
+        "id": "kind",
+        "type": "vocab",
+        "vocab": "writer-kinds",
+        "need": true
+       },
+       {
+        "id": "relation",
+        "type": "vocab",
+        "vocab": "relations",
+        "need": true
+       },
+       {
+        "id": "place",
+        "type": "text"
+       },
+       {
+        "id": "date",
+        "type": "date",
+        "need": true
+       },
+       {
+        "id": "doc-kind",
+        "type": "vocab",
+        "vocab": "impact-records",
+        "need": true
+       },
+       {
+        "id": "gains",
+        "type": "vocab",
+        "vocab": "impact-gains",
+        "need": true
+       },
+       {
+        "id": "stage",
+        "type": "vocab",
+        "vocab": "filing-stages"
+       },
+       {
+        "id": "language",
+        "type": "lang"
+       }
+      ],
+      "checks": [
+       "before-filing",
+       "independent",
+       "rests-on-letter",
+       "gains",
+       "own-figures"
+      ],
+      "echo": [
+       "national importance",
+       "substantial merit",
+       "broader implications",
+       "prospective impact",
+       "national or even global implications",
+       "economically depressed area"
+      ],
+      "pm": "6 USCIS-PM F.5(D)(3)",
+      "gatherer": "the team or the agent, from the record itself - a report, statistics, a public designation of an area, an article, a government statement, a letter or a business plan",
+      "fact": "a record offered on the endeavor's importance, as printed: who wrote it, the place it covers, its date and what it says of the work or of what the work addresses; for a business plan, its figures as printed",
+      "proof": [
+       "endeavor-importance"
+      ],
+      "decides": [
+       [
+        "what the record says of this endeavor - not only of its field or its industry - and who stands to gain beyond the person, an employer or their clients",
+        "the attorney"
+       ],
+       [
+        "each writer's basis of knowledge and tie to the person",
+        "the attorney"
+       ]
+      ],
+      "question": "For each statement of the work: each document dated before filing about its importance - a report, statistics, a public designation of an area, an article, a government statement, a letter or your business plan: who wrote it, what kind of body that is and its tie to you, the place it covers, its date, who it says stands to gain, and whether it went with the petition or later."
+     }
+    ],
+    "protocol": {
+     "read": [
+      {
+       "label": "The first prong (889-93)",
+       "address": "Matter of Dhanasar, 26 I&N Dec. 884 (AAO 2016)"
+      },
+      {
+       "label": "The endeavor and the occupation",
+       "address": "6 USCIS-PM F.5(D)(3)"
+      },
+      {
+       "label": "STEM advanced degrees",
+       "address": "6 USCIS-PM F.5(D)(4)"
+      },
+      {
+       "label": "Interested government agencies",
+       "address": "6 USCIS-PM F.5(D)(5)"
+      },
+      {
+       "label": "Entrepreneurs",
+       "address": "6 USCIS-PM F.5(D)(6)"
+      },
+      {
+       "label": "A material change (175-76)",
+       "address": "Matter of Izummi, 22 I&N Dec. 169 (Assoc. Comm'r 1998)"
+      }
+     ],
+     "bank": [
+      "Dhanasar's sentence on what the first prong focuses on (889) - an entry of its own, from the decision's own copy, never from a later decision's quotation of it",
+      "Dhanasar's sentences at 889-90 on the endeavor's importance - its prospective impact, its broader implications, and the example of employment in an economically depressed area",
+      "the guide's sentences on the endeavor and the occupation, and on an endeavor furthered through the duties at a particular employer or some other way (6 USCIS-PM F.5(D)(3))",
+      "the guide's examples of profits to an employer, of benefits to a company or its clients alone, and of interest in adoption or licensing (6 USCIS-PM F.5(D)(3))",
+      "the guide's sentence on letters from interested government agencies or quasi-governmental entities (6 USCIS-PM F.5(D)(5))",
+      "Izummi's sentences at 175 (a material change) and 176 (facts after filing), from its own copy (22 I&N Dec. 169) - the AAO's citations of it carry slips in the year and the page",
+      "8 C.F.R. § 103.2(b)(1)'s sentence on the time of filing"
+     ],
+     "review": [
+      [
+       "An occupation as the endeavor",
+       "Is the endeavor written as an occupation, a field or a job title rather than the specific work - `petition status prong-1` sets each statement beside the occupation and the field casefile.json names - and what does 6 USCIS-PM F.5(D)(3) say of the endeavor and the occupation in your copy?"
+      ],
+      [
+       "The person's record as the endeavor's importance",
+       "Does the section argue the endeavor's importance from the person's own record - education, achievements, experience - which Dhanasar reads under the second prong (26 I&N Dec. 884, 890), not the first?"
+      ],
+      [
+       "Gains to a company or its clients",
+       "Does a record show who gains beyond an employer, the person's own company or their clients - `petition status prong-1` names a statement whose records name no one else - and what do the guide's examples in 6 USCIS-PM F.5(D)(3) say in your copy?"
+      ],
+      [
+       "Figures from the person's own plan",
+       "Do the figures the section relies on - employees, revenue, sites - rest only on the person's own business plan or statement, with no record from others behind them?"
+      ],
+      [
+       "A letter that repeats the prong",
+       "Does a letter repeat the prong's words - `petition status prong-1` names a letter whose slice holds them - without the endeavor's specifics: what it is, where, and for whom?"
+      ],
+      [
+       "A letter of interest or intent",
+       "What does each letter of interest or intent commit to, on what conditions, and for whom - its writer's own work and clients, or beyond them?"
+      ],
+      [
+       "A later statement of the endeavor",
+       "Was a statement of the endeavor written after the day the petition was received, or offered in a response, an appeal or a motion - a material change, or a clarification of the endeavor as filed? What do Izummi (22 I&N Dec. 169, 175-76) and 8 C.F.R. § 103.2(b)(1) say in your copies?"
+      ],
+      [
+       "An agency letter offered twice",
+       "Is a government agency's letter offered for the prong and also as a recognition under 8 C.F.R. § 204.5(k)(3)(ii)(F) - and is each read for what it answers?"
+      ],
+      [
+       "A depressed area with no record",
+       "Where the section speaks of an economically depressed area, is a public record of that area banked - a designation or statistics - with its place set beside the endeavor's?"
+      ]
+     ],
+     "stop": "stop when each statement of the endeavor is banked with its date and stage, each importance record with its writer, the writer's kind and relation, place, date and who gains, and a person has read `petition status prong-1` whole - whether the endeavor has the merit and importance the first prong asks is the attorney's."
+    }
    },
    {
     "id": "prong-2",
@@ -1859,7 +2095,8 @@
   "8 U.S.C. § 1101",
   "6 USCIS-PM F.5",
   "6 USCIS-PM E.9",
-  "26 I&N Dec. 884"
+  "26 I&N Dec. 884",
+  "22 I&N Dec. 169"
  ],
  "read": {
   "on": "2026-12-10",
@@ -1869,7 +2106,8 @@
    "8 U.S.C. § 1101": "U.S. Code, 2025 Edition (govinfo), read 2026-12-27",
    "6 USCIS-PM F.5": "USCIS Policy Manual web page, downloaded 2026-12-10",
    "26 I&N Dec. 884": "EOIR's PDF of the decision",
-   "6 USCIS-PM E.9": "USCIS Policy Manual web page, read 2026-12-26 (Current as of December 18, 2026)"
+   "6 USCIS-PM E.9": "USCIS Policy Manual web page, read 2026-12-26 (Current as of December 18, 2026)",
+   "22 I&N Dec. 169": "EOIR's PDF of the decision, read 2026-12-28"
   }
  }
 }

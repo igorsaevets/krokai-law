@@ -20184,9 +20184,12 @@ def suite_k265b_petition_categories(tmp):
         total = sum(len(P.items(c)) for c in st["cats"].values())
         odd = sorted({(r["state"], r["address"], r["detail"]) for rows in st["res"].values() for r in rows
                       if r["state"] in ("absent", "not checked")})
-        return (n["absent"] == 0 and n["not checked"] == 0 and n["not downloaded"] == 1
-                and n["exists"] + n["shared"] == total - 1), (dict(n), odd)
-    pin("every shipped address stands in the law's shape; only the decision has no copy", green)
+        # K440x2: the first prong's protocol reads Dhanasar again and Izummi - every address without a copy is an
+        # I&N Dec. decision (the fixture writes none)
+        nd = [r for rows in st["res"].values() for r in rows if r["state"] == "not downloaded"]
+        return (n["absent"] == 0 and n["not checked"] == 0 and nd and all("I&N Dec." in r["address"] for r in nd)
+                and n["exists"] + n["shared"] == total - len(nd)), (dict(n), odd, [r["address"] for r in nd])
+    pin("every shipped address stands in the law's shape; only the decisions have no copy", green)
 
     def invented():
         c = _copy.deepcopy(st["cats"]["eb1a"])
@@ -32697,7 +32700,7 @@ def suite_k377c_niw_slots(tmp):
         # K440c6: comparable evidence's question last (its slots since D6)
         return (plans == NIW_Q and qs == ["crit-base-degree"] + [
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
-                + ["crit-comparable-substitute"]
+                + ["crit-prong-1-endeavor", "crit-comparable-substitute"]     # K440x2: the first prong's endeavor
                 and all(it.get("proof") for it in crit if "note" not in it)
                 and not any(n.endswith("the attorney asks about them.") for n in notes)   # K439u2-b: + the salary's pay record
                 and not [x for x in others if x and x.startswith("plans-niw")]), (plans, qs, notes[-1:])
@@ -32713,7 +32716,7 @@ def suite_k377c_niw_slots(tmp):
         rules = {d: kd[d].get("rule") for d in NIW_D}
         return (all(d in ids for d in NIW_D) and [i for i in ids if i.startswith("crit-")] == ["crit-base-degree"] + [
                     "crit-%s-%s" % (c, S.slots_of(niw, c)[0]["id"]) for c in WITH[:3] + ["salary"] + WITH[3:]]
-                + ["crit-comparable-substitute"]                # K440c6: comparable evidence's line last (D6)
+                + ["crit-prong-1-endeavor", "crit-comparable-substitute"]  # K440c6: comparable last (D6); K440x2
                 and any("8 C.F.R. § 204.5(g)(1)" in d and "full-time" in d for d in exp["docs"])
                 and set(rules.values()) == {"6 USCIS-PM F.5(D)(3)"} and not [i for i in eb if i.startswith("niw-")]
                 and kit["revision"] >= 5), (ids, exp["docs"], rules)       # K391c: revision 6 added card keys
@@ -32858,7 +32861,10 @@ def suite_k393_criteria_map(tmp):
             rc_n == 0 and all(rc == 0 for rc, _o in setup_n)
             and after(lines_n, "  base - ") == "     degree (anchor): empty"          # K440c2: the base has slots
             and "it compares two figures" in after(lines_n, "  salary - ")
-            and all(after(lines_n, "  prong-%d - " % k) == "     " + M.PRONG for k in (1, 2, 3))
+            # K440x2: the first prong holds its own slots (the endeavor); the second and third keep the PRONG note
+            and all(after(lines_n, "  prong-%d - " % k) == "     " + M.PRONG for k in (2, 3))
+            and after(lines_n, "  prong-1 - Merit and national importance · declared in 01-prong-1.md - no text yet")
+            == "     endeavor (anchor): empty"
             # K335: the section holds only its block - declared, not argued yet
             and "  prong-1 - Merit and national importance · declared in 01-prong-1.md - no text yet" in lines_n
             and out_n.count(M.TOGETHER % "prong-1, prong-2, prong-3") == 1
@@ -32880,9 +32886,10 @@ def suite_k393_criteria_map(tmp):
         return (rc == 0 and rs.returncode == 0 and m["schema"] == M.SCHEMA == sch["properties"]["schema"]["const"]
                 and m["reference"] == "krokai agents --map-json" and all(k in m for k in sch["required"])
                 and [r["id"] for r in rows] == want and all(all(k in r for k in row_s["required"]) for r in rows)
-                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 8
+                and all("anchor" in r and "companions" in r and "named" in r for r in data) and len(data) == 9  # K440x2
                 and data[0]["id"] == "base"                                  # K440c2: the base's slots, first
-                and data[-1]["id"] == "comparable"                           # K440c6: comparable evidence's slots (D6)
+                # K440c6: comparable evidence's slots (D6); K440x2: then the first prong's, in `criteria.ids`'s order
+                and [r["id"] for r in data][-2:] == ["comparable", "prong-1"]
                 and all(c["state"] in M.Q_STATES for r in rows for c in r["questions"])
                 and all(c["state"] in M.R_STATES for r in rows for c in r["requests"])
                 and next(r for r in rows if r["id"] == "prong-1")["argued_in"] == ["01-prong-1.md"]
@@ -43864,14 +43871,15 @@ def suite_k439e_membership(tmp):
     b1 = bad(lambda sl: sl[0].__setitem__("checks", sl[0]["checks"] + ["parts"]))
     b2 = bad(lambda sl: sl[3].__setitem__("checks", ["parts"]))
     b3 = bad(lambda sl: sl[2]["decides"][0].__setitem__(0, "whether those who judged are national experts"))
-    # K439x2b (K439x2 E1): the cap is 8 now - a NINTH attribute of the rules is refused
-    b4 = bad(lambda sl: sl[1]["attrs"].extend([{"id": "admitted", "type": "text"}, {"id": "amended", "type": "text"}]))
+    # K439x2b (K439x2 E1): the cap was 8 - a NINTH attribute of the rules was refused; K440x2: 9 now, a TENTH is
+    b4 = bad(lambda sl: sl[1]["attrs"].extend([{"id": "admitted", "type": "text"}, {"id": "amended", "type": "text"},
+                                               {"id": "edition", "type": "text"}]))
     ok("k439e refused: «parts» on an anchor or on a companion bound by name, a stop-list word in the review's attorney "
        "question, a ninth attribute of the rules (K439x2b: 8 at most)",
        any(p.startswith("membership/membership: check parts") for p in b1)
        and any(p.startswith("membership/association: check parts") for p in b2)
        and any(p.startswith("membership/review: «national»") for p in b3)
-       and "membership/rules: 9 attributes - 8 at most (a fact is one short slice)" in b4, (b1, b2, b3, b4))
+       and "membership/rules: 10 attributes - 9 at most (a fact is one short slice)" in b4, (b1, b2, b3, b4))
 
     qs, _n = Q.criterion_items(eb)
     qo, _n2 = Q.criterion_items(o1)
@@ -48673,7 +48681,8 @@ def suite_k439x2b_commercial_success(tmp):
         ru = kit["client_text"]["ru"]["documents"]
         rec, part, comp = sl.get("record") or {}, sl.get("part") or {}, sl.get("comparator") or {}
         docs = sorted({d for s in sl.values() for d in s.get("proof") or ()})
-        return (S.data_problems(eb) == [] and S.MAX_ATTRS == 8 and rec.get("kind") == "anchor"
+        # K440x2: MAX_ATTRS 9 since the first prong's importance record (two postures more); the record holds 8
+        return (S.data_problems(eb) == [] and S.MAX_ATTRS == 9 and rec.get("kind") == "anchor"
                 and [a["id"] for a in rec["attrs"]] == ["work", "kind", "measure", "period", "territory", "figure-for",
                                                         "source", "language"]
                 and rec["checks"] == ["before-filing", "rests-on-letter", "one-measure", "same-work"]
@@ -50395,6 +50404,101 @@ def suite_k439z3b_comparable_slots(tmp):
        and "  Its research reads also: 2 USCIS-PM M.4(C)(4) (Evaluating the totality)." in outs["o1a"][1]
        and "6 USCIS-PM F.2" not in outs["o1a"][1].split("Research protocol")[-1].split("5. Search")[0],
        (outs["eb1a"][0], t[:600], outs["o1a"][1][-400:]))
+
+
+def suite_k440x2_prong1_lines(tmp):
+    """K440x2 (2026-12-28, decisions K440w D2-D10): the first prong of Matter of Dhanasar reads the proposed endeavor
+    (26 I&N Dec. at 889). Measured on K440v's invented sample at 70a7a44: an endeavor stated twice (the second in a
+    response, another way of furthering it), the person's own business plan with figures, one company's letter of intent
+    for its own clients and an expert's letter repeating the prong's words stood under prong-1 with no line, and the
+    letters register saw none of the three letters. The shipped prong-1 now holds `endeavor` (anchor) and `impact`
+    (companion per anchor: the writer's kind and relation on the record itself - a writer companion keyed by a
+    companion's attribute is outside K377's grammar, so MAX_ATTRS is 9) and a protocol block; Izummi joins the law.
+    Synthetic banks through `S._key` (E-1757); the lines' words pinned (E-1648); no STOP word in krokai's new lines."""
+    from krokai import citations as CI, criteria as C, petitions as P, protocol as PR, questionnaire as Q, slots as S
+    niw = P.load("eb2-niw")
+    sl = {s["id"]: s for s in S.slots_of(niw, "prong-1")}
+    en, im = sl.get("endeavor") or {}, sl.get("impact") or {}
+    kit = Q.load_kit()
+    items = {q.get("id"): q for g in kit.get("sections") or () for q in g.get("items") or () if isinstance(q, dict)}
+    blocks = [q for q in Q.criterion_items(niw)[0] if q.get("criterion") == "prong-1"]
+    ok("k440x2 data: prong-1 holds endeavor (anchor: what, where, through, how, date, doc-kind, stage, language; checks "
+       "before-filing, rests-on-letter, statements; asked since kit revision 34) and impact (per anchor, nine attributes "
+       "with the writer's kind and relation; gains, own-figures, independent; the prong's own phrases as echo); "
+       "MAX_ATTRS 9; Izummi in fetch; the data and pack checks pass",
+       [a["id"] for a in en.get("attrs", ())] == ["what", "where", "through", "how", "date", "doc-kind", "stage",
+                                                  "language"]
+       and en.get("checks") == ["before-filing", "rests-on-letter", "statements"] and en.get("since") == 34
+       and im.get("per") == "anchor" and len(im.get("attrs", ())) == 9 == S.MAX_ATTRS
+       and [a["id"] for a in im["attrs"]][:3] == ["writer", "kind", "relation"]
+       and {"gains", "own-figures", "independent"} <= set(im.get("checks") or ())
+       and "national importance" in (im.get("echo") or ()) and "22 I&N Dec. 169" in niw["fetch"]
+       and S.data_problems(niw) == [] and P.problems(niw, CI.load_packs(["us-federal", "us-immigration"])) == []
+       and kit.get("revision") == 34 and [(q["id"], q.get("since")) for q in blocks] == [("crit-prong-1-endeavor", 34)],
+       ([a.get("id") for a in en.get("attrs", ())], en.get("checks"), S.MAX_ATTRS, S.data_problems(niw)[:2],
+        kit.get("revision"), [(q["id"], q.get("since")) for q in blocks]))
+    txt = "\n".join(PR.render(niw, "prong-1"))
+    ok("k440x2 protocol: `agents --criterion prong-1` prints the prong's own block - Izummi's material change, the "
+       "agency letters of 6 USCIS-PM F.5(D)(5), the later-statement question - and the two slots' commands",
+       "A material change (175-76)" in txt and "Interested government agencies" in txt
+       and "A later statement of the endeavor" in txt and "--slot prong-1/impact" in "\n".join(
+           S.protocol_lines(niw, "prong-1")), txt[-500:])
+
+    class _Cfg(object):
+        root = ""
+
+    def fact(fid, ex, sl_, slot, **v):
+        e = {"exhibit": ex, "slice": sl_, "slot": "prong-1/%s" % slot, "sha256": ex}
+        e.update({S._key(k.replace("_", "-")): x for k, x in v.items()})
+        return fid, e
+
+    def named(bank):
+        bank = dict(bank)
+        r = S.report(_Cfg(), niw, "prong-1", bank, seen=C._slot_seen(_Cfg(), niw, "prong-1", bank))
+        return "\n".join(r["named"])
+    st1 = "I propose to build a bridge sensor service through my company in Dayton. Dated February 20, 2025."
+    st2 = "Response, September 1, 2025: the proposed endeavor is software consulting for engineering firms."
+    plan = "Business plan, January 2025. Staffing: 18 employees by 2028. Revenue: $2.4 million in 2028. Dated March 3."
+    lett = "In my opinion the proposed endeavor has national importance for the United States. Dated January 15, 2025."
+    loi = "Example Engineering intends to license the method for its own clients. Dated February 3, 2025."
+    base = [fact("F-001", "D-1", st1, "endeavor", what="a bridge sensor service", through="own-company",
+                 date="2025-02-20", doc_kind="statement", stage="with-petition"),
+            fact("F-002", "D-8", st2, "endeavor", what="software consulting for engineering firms",
+                 through="self-employment", date="2025-09-01", doc_kind="statement", stage="rfe-response"),
+            fact("F-003", "D-2", plan, "impact", writer="Business plan", kind="the-person-or-own-company",
+                 relation="petitioner", date="2025-01", doc_kind="business-plan", gains="own-company", **{"for": "F-001"}),
+            fact("F-004", "D-5", lett, "impact", writer="In my opinion", kind="academic", relation="independent",
+                 date="2025-01-15", doc_kind="letter", gains="not-stated", **{"for": "F-001"}),
+            fact("F-005", "D-6", loi, "impact", writer="Example Engineering", kind="company", relation="licensee",
+                 date="2025-02-03", doc_kind="letter", gains="clients", **{"for": "F-001"})]
+    out = named(base)
+    stop = [ln for ln in out.splitlines() if S._STOP_RX.search(ln.lower().replace("«national importance»", ""))]
+    ok("k440x2 lines: two statements side by side in date order with their stages, two ways of furthering it named, "
+       "the response's stage read with Izummi's address, the plan's figures (not its years) as the person's own, the "
+       "company-and-clients-only gains with the guide's address, the letter holding the prong's own words - no STOP "
+       "word in krokai's new lines",
+       "holds 2 records, in date order: F-001 (D-1) 2025-02-20, with-petition, through own-company; F-002 (D-8) "
+       "2025-09-01, rfe-response, through self-employment" in out
+       and "the statements name different ways of furthering it: F-001 (D-1) own-company, F-002 (D-8) "
+       "self-employment" in out
+       and "stage «rfe-response» - offered in a response to a request for evidence" in out
+       and "Matter of Izummi, 22 I&N Dec. 169, 175-76" in out
+       and "the figures its slice prints («18», «$2.4 million») rest on the person's own document" in out
+       and "names who gains beyond a company or its clients (F-003 own-company, F-005 clients; F-004 not stated)" in out
+       and "a letter whose slice holds the criterion's own words («national importance»)" in out and not stop,
+       (out[:1500], stop[:2]))
+    one = named([base[0], fact("F-003", "D-2", plan, "impact", writer="Business plan", kind="company",
+                                relation="independent", date="2025-01", doc_kind="report", gains="public",
+                                **{"for": "F-001"})])
+    ok("k440x2 controls: one statement reads no side-by-side line; a record naming the public as gaining keeps the "
+       "gains line silent; an independent report's figures are not named as the person's own",
+       "holds 2 records" not in one and "furthering it" not in one and "gains beyond" not in one
+       and "rest on the person's own document" not in one, one[:800])
+    reworded = sorted(i for i in ("plans-endeavor", "plans-niw-impact") if (items.get(i) or {}).get("reworded") == 34)
+    ok("k440x2 kit: revision 34 rewords plans-endeavor (the work itself, through whom, when it starts) and "
+       "plans-niw-impact (public records with author and date), each marked reworded 34",
+       reworded == ["plans-endeavor", "plans-niw-impact"] and "not a job title or a field" in (
+           items.get("plans-endeavor") or {}).get("ask", ""), (reworded, (items.get("plans-endeavor") or {}).get("ask")))
 
 
 def suite_k440x_prong_slots(tmp):
@@ -54504,6 +54608,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k447_bom_declared_section(tmp)
         suite_k448_pypdf_split_words(tmp)
         suite_k440x_prong_slots(tmp)
+        suite_k440x2_prong1_lines(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)
