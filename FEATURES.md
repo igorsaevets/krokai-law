@@ -1441,6 +1441,19 @@ petition workspace - after it, or a date that day falls within, is named with 8 
 nothing until that draft records one, and an RFE response's or an earlier petition's day is never read -
 and `rests-on-letter` names an award sliced from a support statement a person registered (`krokai letters add`).
 
+**EB-1B prizes or awards, per award (K441c).** EB-1B's criterion (A) holds the same four slots as EB-1A and O-1A -
+the award, its grantor, that year's selection and recognition by others, in the same shape - in its own words and
+address (6 USCIS-PM F.3(B)(1)): the award's record says what it was given for in the academic field, the pool asked
+for is one school, department or employer, students only, a society's members or anyone in the field. Its own
+protocol (`agents --petition eb1b --criterion awards`) reads (i)(3)(i), (i)(2), (i)(3)(ii) and F.3(B)(2), banks
+criterion 1's sentences, examples, considerations and footnote 9, and asks its questions - the extraordinary-ability
+criterion's words or rules carried over, another classification's AAO decisions, international recognition asked at
+the first step, the employer's award, a shared award, funding or travel support offered as a prize, a pool of one
+school, recognition only from the grantor, a nomination or a presentation as receipt, an R1 or R2 university claimed
+(the Carnegie Classification's own page for the award's year), today's rules for an earlier year, borrowed fame -
+drawn from the AAO's non-precedent EB-1B decisions, none cited by id. The intake kit's revision 38 asks the award in the EB-1B
+questionnaire; an older questionnaire or request list names the block as one the kit added later.
+
 **The one-time award's own slots (K439c6).** `threshold.one_time` in the category data may carry `slots` (and a
 `protocol` block) like a criterion: the slot engine, `data_problems`, the questionnaire, the request list and the map
 walk the criteria and then the one-time route (`slots.holders`), by the id `one-time`. EB-1A and O-1A hold an anchor

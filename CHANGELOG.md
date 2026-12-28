@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- EB-1B: criterion (A), major prizes or awards, holds the evidence slots EB-1A and O-1A hold - each award's record
+  (what it was given for in the academic field, how it names the person, what was received), its grantor, that year's
+  selection (criteria, who could compete, how many received it) and recognition by others, checked for independence -
+  in EB-1B's own words and address (6 USCIS-PM F.3(B)(1)). `facts add --slot awards/award` works in an EB-1B matter
+  (before, it exited 2), and `petition status awards` and `petition map` name the same lines to read as for EB-1A: an
+  award dated after the received day, a fellowship or a grant offered as a win, coverage only from the grantor.
+  `agents --petition eb1b --criterion awards` prints its own research protocol - what to read and bank, twelve questions
+  for the draft drawn from the AAO's non-precedent EB-1B decisions (an award presented to the employer, open to one
+  school's students, a travel or research grant, a presentation, a best paper award shared that year), none cited by
+  id, and when to stop. Intake kit revision 38: the EB-1B questionnaire asks for every prize or award that names
+  the person; an older questionnaire or request list names the new block as one the kit added later (🟡, never the
+  exit code). Measured against main 27eb158: every EB-1A, O-1A, EB-2 NIW and O-1B protocol view byte-identical; their
+  questionnaires and request lists differ only in the kit revision on their second line.
 - EB-2 NIW: the third prong of Matter of Dhanasar - whether, on balance, waiving the job offer and the labor
   certification benefits the United States (26 I&N Dec. 884, 890-91; 6 USCIS-PM F.5(D)(3)) - holds the records offered
   on it: `prong-3/waiver`, with the factor of the guide a person reads each record under (impracticality, a benefit even

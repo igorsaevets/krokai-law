@@ -50947,6 +50947,159 @@ def suite_k440z7c_prong3_block(tmp):
        (kit.get("revision"), plans, doc.get("since")))
 
 
+def suite_k441c_eb1b_awards(tmp):
+    """K441c (2026-12-28; decisions K441b D1-D8): EB-1B criterion (A) holds EB-1A's four awards/* slots in their
+    exact shape (the k377b twins: kind, per, attribute ids / types / vocabularies) with EB-1B's own words and
+    address - 6 USCIS-PM F.3(B)(1) on each, none of the extraordinary-ability criterion's words (lesser, excellence,
+    the field of endeavor, F.2, the one-time route) - and its protocol block: four addresses to read, four passages to
+    bank, twelve questions drawn from the AAO's EB-1B decisions K441b re-opened (none cited by id: k267 prints only
+    the addresses the category file names), a stop. Intake kit revision 38: the EB-1B questionnaire asks the award (since 38), shown by the
+    award record; the request list names the award documents. Read on main 27eb158 before: `facts add --slot
+    awards/award` exited 2 in an EB-1B matter («krokai's data has no slots for awards yet») and `agents --petition
+    eb1b --criterion awards` printed no block of its own."""
+    import json
+    import re
+    import subprocess as _sp
+
+    from krokai import petitions as P
+    from krokai import questionnaire as Q
+    from krokai import request_list as R
+    from krokai import slots as S
+    from krokai.citations import load_packs
+
+    b, a, o = P.load("eb1b"), P.load("eb1a"), P.load("o1a")
+
+    def raw(c):
+        return next(x for x in c["criteria"] if x["id"] == "awards").get("slots") or []
+
+    def shape(c):
+        return [(s["id"], s.get("kind"), s.get("per"), [(x["id"], x["type"], x.get("vocab")) for x in s["attrs"]])
+                for s in raw(c)]
+    sb = {s["id"]: s for s in raw(b)}
+    prose = [str(s.get(k) or "") for s in raw(b) for k in ("label", "fact", "gatherer", "question")] + [
+        d[0] for s in raw(b) for d in s.get("decides") or ()]
+    d8 = re.compile(r"(?i)\blesser\b|excellence|field of endeavor|one-time|F\.2|204\.5\(h\)")
+    ok("k441c data: EB-1B awards holds EB-1A's four slots in their shape (O-1A's too) with its own words - F.3(B)(1) on "
+       "each, none of the extraordinary-ability criterion's words; the anchor checks the received day and a letter, "
+       "recognition its independence; slot_schema 2; the category passes its checks with the packs",
+       shape(b) == shape(a) == shape(o) and len(sb) == 4 and b.get("slot_schema") == 2
+       and all(s.get("pm") == "6 USCIS-PM F.3(B)(1)" for s in sb.values())
+       and sb["award"].get("checks") == ["before-filing", "rests-on-letter"]
+       and sb["recognition"].get("checks") == ["independent"]
+       and [s.get("proof") for s in raw(b)] == [["award-record"], ["award-grantor"], ["award-rules", "award-results"],
+                                                ["award-coverage"]]
+       and not any(d8.search(t) for t in prose) and not S.data_problems(b)
+       and P.problems(b, load_packs(["us-federal", "us-immigration"])) == [],
+       (shape(b) == shape(a), [d8.search(t).group(0) for t in prose if d8.search(t)][:3], S.data_problems(b)[:2]))
+
+    pro = P.protocol_of(b, "awards") or {}
+    names = [n for n, _q in pro.get("review") or ()]
+    asks = [q for _n, q in pro.get("review") or ()]
+    aid = re.compile(r"[A-Z]{3}\d{6}_\d{2}B(\d)\d{3}")
+    named = [q for q in asks if aid.search(q)]
+    ok("k441c protocol: EB-1B's own block - (i)(3)(i), (i)(2), (i)(3)(ii) and F.3(B)(2) to read, four passages to "
+       "bank, twelve questions (no AAO decision cited by id - k267 prints only addresses the category names; the R1 / "
+       "R2 line points at the Carnegie Classification's own page), a stop with none of the extraordinary-ability "
+       "words",
+       [r["address"] for r in pro.get("read") or ()] == ["8 C.F.R. § 204.5(i)(3)(i)", "8 C.F.R. § 204.5(i)(2)",
+                                                        "8 C.F.R. § 204.5(i)(3)(ii)", "6 USCIS-PM F.3(B)(2)"]
+       and len(pro.get("bank") or ()) == 4 and len(names) == len(set(names)) == 12 and not named
+       and sum("6 USCIS-PM F.3(B)" in q for q in asks) >= 6
+       and not P._protocol_problems(pro)
+       and not any(d8.search(s) for s in list(pro.get("bank") or ()) + [pro.get("stop") or ""])
+       and any("R1 or R2" in q and "Carnegie Classification's own page" in q for q in asks),
+       (names, [aid.findall(q) for q in named]))
+
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb1b", "--criterion", "awards"], cwd=repo,
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    t = p.stdout or ""
+    ok("k441c printout: `agents --petition eb1b --criterion awards` prints the slots' commands, then the block - each "
+       "address with its label, each passage to bank, each question once, the stop rule",
+       p.returncode == 0 and all("%s (%s)" % (r["address"], r["label"]) in t for r in pro.get("read") or ())
+       and all(s in t for s in pro.get("bank") or ()) and pro.get("review")
+       and all(t.count("  - %s: %s" % (n, q)) == 1 for n, q in pro["review"])
+       and "  For this criterion also: %s" % pro.get("stop") in t
+       and -1 < t.find("--slot awards/award") < t.find("  For this criterion also: "), (p.returncode, t[-800:]))
+
+    root = os.path.join(tmp, "k441c", "m")
+    os.makedirs(os.path.join(root, "exhibits"), exist_ok=True)
+    with io.open(os.path.join(root, "casefile.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bank": "QUOTE-BANK.md", "queue": "QUOTE-QUEUE.md", "library_index": "law/INDEX.md",
+                   "sources": ["law"], "drafts": [{"tier": "A", "label": "filed", "path": "case",
+                                                   "filed": [{"date": "2025-03-01", "kind": "received"}]}],
+                   "citation_packs": ["us-federal"], "exhibits": ["exhibits"], "fact_bank": "facts/FACT-BANK.md"}, fh)
+    for name, text in (("B-1 Early career award.md", "Synthetic test fixture. The Early Career Award 2025 of the "
+                                                     "Example Society is presented to R. Sample for computational "
+                                                     "materials research. Dated May 20, 2025."),
+                       ("B-2 Society note.md", "Synthetic test fixture. The Example Society received nominations "
+                                               "from 31 countries; one award is made each year.")):
+        with io.open(os.path.join(root, "exhibits", name), "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+
+    def kro(*args):
+        q = _sp.run([sys.executable, "-m", "krokai"] + list(args) + ["--dir", root], cwd=repo, env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        return q.returncode, (q.stdout or "") + (q.stderr or "")
+    kro("petition", "init", "eb1b")
+    r1 = kro("facts", "add", "--exhibit", "B-1", "--from", "The Early Career Award 2025", "--to", "May 20, 2025.",
+             "--slot", "awards/award", "--set", "name=Early Career Award 2025", "--set", "grantor=Example Society",
+             "--set", "date=2025-05-20", "--set", "basis=for computational materials research", "--set",
+             "recipient=person", "--set", "result=won", "--apply")
+    r2 = kro("facts", "add", "--exhibit", "B-2", "--from", "The Example Society received", "--to", "each year.",
+             "--slot", "awards/recognition", "--for", "F-001", "--set", "source=The Example Society", "--set",
+             "relation=grantor", "--apply")
+    rc, out = kro("petition", "status", "awards")
+    ok("k441c matter: in an EB-1B matter `facts add --slot awards/award` banks the award and `--slot "
+       "awards/recognition --for` its companion; `petition status awards` names the award dated after the received "
+       "day and the grantor's statement about its own award - lines to read, in no extraordinary-ability words",
+       r1[0] == 0 and r2[0] == 0 and rc == 0 and "F-001 (B-1): dated 2025-05-20 - after 2025-03-01" in out
+       and "F-002 (B-2): the grantor's statement about its own award - not an independent source" in out
+       and "6 USCIS-PM F.3(B)(1)" in out and not d8.search(out),
+       (r1[0], r1[1][-300:], r2[0], r2[1][-300:], rc, out[-1200:]))
+
+    kit = Q.load_kit()
+    kd = {d["id"]: d for d in kit["documents"]}
+    qs, none = Q.criterion_items(b)
+    q = next((x for x in qs if x["id"] == "crit-awards-award"), {})
+    aw = next((x for x in R.lines_for(kit, b) if x["id"] == "crit-awards-award"), {"docs": []})
+    ok("k441c kit: revision 38 - the EB-1B questionnaire asks the award once (since 38, shown by the award record) in "
+       "its own words; the request list names the award record, each grantor's page and each award's rules, "
+       "recipients and coverage; the other criteria still ask nothing",
+       kit["revision"] >= 38 and not Q.kit_problems(kit) and [x["id"] for x in qs] == ["crit-awards-award"]
+       and q.get("since") == 38 and q.get("proof") == ["award-record"] and "Membership" in none
+       and all(w in q.get("ask", "") for w in ("co-authors", "travel support", "who could compete"))
+       and not d8.search(q.get("ask", "")) and len(aw["docs"]) == 5
+       and aw["docs"][0].startswith(kd["award-record"]["label"] + " - "),
+       (kit["revision"], q, aw["docs"][:2], none))
+
+    import copy
+    k37 = copy.deepcopy(kit)
+    k37["revision"] = 37
+    b0 = copy.deepcopy(b)
+    next(x for x in b0["criteria"] if x["id"] == "awards").pop("slots")
+    runs = {}
+    for tag, k, c in (("old", k37, b0), ("new", kit, b)):
+        d = os.path.join(tmp, "k441c", "q-" + tag)
+        os.makedirs(d, exist_ok=True)
+        _sp.run([sys.executable, "-m", "krokai", "init"], cwd=d, env=dict(env, PYTHONPATH=repo), capture_output=True,
+                timeout=240)
+        os.makedirs(os.path.join(d, "client"), exist_ok=True)
+        with io.open(os.path.join(d, "client", "QUESTIONNAIRE.md"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(Q.render(k, c, Q.build(k, c), today="2026-12-28"))
+        r = _sp.run([sys.executable, "-m", "krokai", "questionnaire"], cwd=d, env=dict(env, PYTHONPATH=repo),
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        runs[tag] = (r.returncode, (r.stdout or "") + (r.stderr or ""))
+    ok("k441c older file: an EB-1B questionnaire made at revision 37 (no awards slots) names the award block as one "
+       "krokai's kit added after it was made, and its note «No questions ... yet» as an older krokai's - 🟡 lines, the "
+       "exit code the same as a fresh file's",
+       runs["old"][0] == runs["new"][0] and "made (intake kit revision 37): crit-awards-award - `krokai questionnaire "
+       "make --update` adds them" in runs["old"][1] and "questions exist now for: Major prizes or awards" in runs["old"][1]
+       and "crit-awards-award" not in runs["new"][1].split("questionnaire client/QUESTIONNAIRE.md")[-1][:200],
+       (runs["old"][0], runs["new"][0], runs["old"][1][-900:]))
+
+
 def suite_k440z7b_prong3_lines(tmp):
     """K440z7b (2026-12-28, the third prong's build, part 2; decisions K440z6 D5, D7, D8): the third prong's anchor
     reads its records three more ways - every record banked under a shortage of workers (6 USCIS-PM F.5(D)(3)'s
@@ -55472,6 +55625,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440z7_prong3_data(tmp)
         suite_k440z7b_prong3_lines(tmp)
         suite_k440z7c_prong3_block(tmp)
+        suite_k441c_eb1b_awards(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)

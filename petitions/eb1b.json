@@ -1,6 +1,7 @@
 {
  "_what": "One petition category: the addresses of the law it rests on, each with a short label. No law text - read the wording in your own copies (krokai quote, krokai bank add). krokai library --category <id> checks every address against your copies.",
  "schema": 1,
+ "slot_schema": 2,
  "id": "eb1b",
  "title": "EB-1B - outstanding professor or researcher",
  "form": "I-140",
@@ -35,7 +36,269 @@
   {
    "id": "awards",
    "label": "Major prizes or awards",
-   "address": "8 C.F.R. § 204.5(i)(3)(i)(A)"
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(A)",
+   "protocol": {
+    "read": [
+     {
+      "label": "Two of the six criteria",
+      "address": "8 C.F.R. § 204.5(i)(3)(i)"
+     },
+     {
+      "label": "Academic field defined",
+      "address": "8 C.F.R. § 204.5(i)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(i)(3)(ii)"
+     },
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.3(B)(2)"
+     }
+    ],
+    "bank": [
+     "the guide's sentences for criterion 1 on the beneficiary's receipt of the prizes or awards, as opposed to the employer's receipt, and on whether they are major ones for outstanding achievement in the academic field - one entry",
+     "the guide's examples of qualifying awards for criterion 1 - one entry for the list",
+     "the guide's considerations for criterion 1 with its example of an award open only to one locality, employer or school and of one open to members of an R1 or R2 doctoral university - one entry",
+     "footnote 9 of 6 USCIS-PM F.3, on the level of recognition an award holds - an entry of its own"
+    ],
+    "review": [
+     [
+      "The extraordinary-ability rules carried over",
+      "Does the section read (i)(3)(i)(A) in the words or rules of the extraordinary-ability criterion - lesser, nationally or internationally recognized, excellence, the field of endeavor, that chapter's sentence on plurals, a one-time award - which 6 USCIS-PM F.3 does not print and the outstanding professor paragraphs do not hold - what does F.3 say in your copy?"
+     ],
+     [
+      "Another classification's AAO decisions",
+      "Are the AAO decisions the section cites outstanding professor and researcher ones - uscis.gov's listing for Outstanding Professors/Researchers, file ids whose folder code is B3 (their last five characters read B3203; `krokai aao find eb1b awards` prints where) - and not extraordinary-ability ones (folder code B2) read as if they decided (i)(3)(i)(A)?"
+     ],
+     [
+      "International recognition asked at step one",
+      "Does the section treat the award's international recognition as a requirement of (i)(3)(i)(A) itself - words the paragraph does not print - and where does it argue the person's international recognition, which 6 USCIS-PM F.3(B)(2), the final merits, reads in your copy?"
+     ],
+     [
+      "The employer's or the institution's award",
+      "Does the award's own document name the person - or only the employer, the university, the lab or the product - where 6 USCIS-PM F.3(B)(1) reads the beneficiary's receipt as opposed to the employer's?"
+     ],
+     [
+      "A shared or team award",
+      "For an award shared with co-authors or a team, does a document list the person among its recipients, and does the section say how many received it that year - the number of prize recipients or awardees 6 USCIS-PM F.3(B)(1) considers?"
+     ],
+     [
+      "Funding, a fellowship or travel support as a prize",
+      "Is a grant, a fellowship, a stipend or travel support offered as a prize or award - what was it given for and to whom, does a record name the person as its awardee for achievement, and what does the grant example in 6 USCIS-PM F.3(B)(2), the final merits, say in your copy?"
+     ],
+     [
+      "A pool of one school",
+      "Was the award open only to one university, department, employer or locality, or to its students - what does that year's call say of who could compete, beside the pool of competitors 6 USCIS-PM F.3(B)(1) considers?"
+     ],
+     [
+      "Recognition only from the grantor",
+      "Does everything said about the award's standing come from its grantor, the person's university or the petitioner, with no source outside them?"
+     ],
+     [
+      "A nomination or a presentation as receipt",
+      "Is a nomination, a finalist or shortlist place, an honorable mention, or an accepted or invited presentation offered as receipt of a prize?"
+     ],
+     [
+      "An R1 or R2 university claimed",
+      "When the section says an award was open to members of an R1 or R2 doctoral university (6 USCIS-PM F.3(B)(1) and its note 11), is the designation shown from the Carnegie Classification's own page for that institution, captured with its date, in the edition that stood when the award was given?"
+     ],
+     [
+      "Today's rules for an earlier year",
+      "Are the rules, the pool and the recipients those of the year the person received the award - an archived copy of that year's page, never today's page in its place?"
+     ],
+     [
+      "Borrowed fame",
+      "Is the standing of the grantor, the conference, the university or a past recipient offered as the award's own, with nothing written about the award itself?"
+     ]
+    ],
+    "stop": "stop when every award the section offers holds the document that names the person and what it was given for, that year's rules or list of recipients with who could compete and how many received it, and a source outside the grantor, the person's university and the petitioner - an award that lacks one goes to the attorney as a gap, never written around."
+   },
+   "slots": [
+    {
+     "id": "award",
+     "kind": "anchor",
+     "label": "The prize or award",
+     "attrs": [
+      {
+       "id": "name",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "grantor",
+       "type": "text",
+       "noun": "grantor",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "basis",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "recipient",
+       "type": "vocab",
+       "vocab": "award-recipients",
+       "need": true
+      },
+      {
+       "id": "result",
+       "type": "vocab",
+       "vocab": "award-results",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter"
+     ],
+     "pm": "6 USCIS-PM F.3(B)(1)",
+     "gatherer": "the client lists them; the agent finds the document that names the person and says what the award was given for",
+     "fact": "the document that shows the person received the prize or award - a certificate, a letter or an announcement that names the person, with the award's name, who gave it, the date and what it was given for in the academic field (for a shared or team award, the list of its recipients)",
+     "proof": [
+      "award-record"
+     ],
+     "decides": [
+      [
+       "the person, not the employer or the university, is one of the award's recipients",
+       "the attorney"
+      ],
+      [
+       "what the award was given for in the academic field, and the level of recognition it holds",
+       "the attorney"
+      ]
+     ],
+     "question": "Every prize or award that names you, from study or research (department, university, conference, society, government): its name, who gave it, the date, what the document says it was for, who could compete and how many received it that year, how you are named (alone, with co-authors, in a team list), what you got (won, finalist, fellowship, grant, travel support), any money, and the whole document.",
+     "since": 38
+    },
+    {
+     "id": "grantor",
+     "kind": "companion",
+     "label": "Who gives the award",
+     "per": "grantor",
+     "attrs": [
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.3(B)(1)",
+     "gatherer": "the agent, from the grantor's own pages and other sources - about the grantor itself; each award's criteria, pool of competitors and recipients go to «selection», per award",
+     "fact": "what the grantor is - the university or department, the society, the conference, the government body or the company that gives the award, as its own pages or another source describe it",
+     "proof": [
+      "award-grantor"
+     ],
+     "decides": [
+      [
+       "who the grantor is in the academic field",
+       "the attorney"
+      ]
+     ],
+     "question": "For {grantor}: what it is (a university or department, a society, a conference, a government body, a company) and where it describes itself (your awards from it are dated {dates})."
+    },
+    {
+     "id": "selection",
+     "kind": "companion",
+     "label": "How this award was given that year",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "criteria",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "open-to",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "entrants",
+       "type": "text"
+      },
+      {
+       "id": "winners",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "judges",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.3(B)(1)",
+     "gatherer": "the agent or the team, from that year's call, rules and list of recipients - the grantor's pages, an archived copy for an earlier year",
+     "fact": "what that year's call, rules or list of recipients print about the award - the criteria used to grant it, the pool of competitors (one school, department or employer, students only, a society's members, or anyone in the field), how many entered and how many received it, who judged (counts as printed, never estimated)",
+     "proof": [
+      "award-rules",
+      "award-results"
+     ],
+     "decides": [
+      [
+       "what the criteria, the pool of competitors and the number of recipients show about the award",
+       "the attorney"
+      ]
+     ],
+     "question": "For {name} ({date}): that year's criteria, who could compete (one school or department, students only, a society's members, or anyone in the field) and the list of recipients, if you have them - do not guess numbers."
+    },
+    {
+     "id": "recognition",
+     "kind": "companion",
+     "label": "The award as others see it",
+     "per": "anchor",
+     "checks": [
+      "independent"
+     ],
+     "attrs": [
+      {
+       "id": "source",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "relation",
+       "type": "vocab",
+       "vocab": "relations",
+       "need": true
+      },
+      {
+       "id": "date",
+       "type": "date"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "pm": "6 USCIS-PM F.3(B)(1)",
+     "gatherer": "the agent, from sources other than the grantor, the petitioner and the person's university - the field's journals and societies, other universities, lists of awards in the academic field",
+     "fact": "what a source outside the grantor writes about the award itself - an article, a listing or a page, with its source and date",
+     "proof": [
+      "award-coverage"
+     ],
+     "decides": [
+      [
+       "the level of recognition the award holds in the academic field, beyond its grantor",
+       "the attorney"
+      ]
+     ],
+     "question": "For {name}: any article, listing or page outside {grantor} that writes about this award, if you know of one."
+    }
+   ]
   },
   {
    "id": "membership",
