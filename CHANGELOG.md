@@ -22,8 +22,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   record among them), its writer, date, place and what it commits to. `petition status prong-3` sets the first two
   prongs' records at its head, one list each, read-only; names the factors no record is banked under with the addresses
   that read each, and the records read under urgency or a benefit even if U.S. workers are available side by side with
-  what each commits to (6 USCIS-PM F.5(D)(5)) - presence only, never a weighing. Before, the view printed «no slots for
-  it yet» beside twelve records of an invented sample.
+  what each commits to (6 USCIS-PM F.5(D)(5)); names every record banked under a shortage of workers alone (the
+  guide's sentence on that evidence by itself), the records read under impracticality beside a labor certification
+  banked in the same slot, the places the records name beside the endeavor's own «where», each in its own words, and a
+  letter repeating the prong's own words - presence only, never a weighing. Before, the view printed «no slots for it
+  yet» beside twelve records of an invented sample.
 
 ## [0.37.0] - 2026-12-28
 

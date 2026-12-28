@@ -1035,7 +1035,12 @@ FACTOR_READ = {
                        "address": "6 USCIS-PM F.5(D)(3), (D)(4)", "at": WAIVER_AT,
                        "support": ("benefit-if-workers-available", "urgency"),
                        "noun": "the records read under benefit-if-workers-available or urgency, or banked with a "
-                               "commitment,", "commit": "6 USCIS-PM F.5(D)(5)"}}
+                               "commitment,", "commit": "6 USCIS-PM F.5(D)(5)",
+                       # K440z7b (K440z6 D8): the value the «alone» check reads every record under, and the factor and
+                       # record kind the «certification» check sets side by side - (D)(3)'s sentence on a labor shortage
+                       # in the person's occupation by itself; its factor on a labor certification impractical to obtain
+                       # and its sentence on an employer that has applied or could apply to DOL for one (K440z6's copy)
+                       "alone": "worker-shortage", "cert": ("impracticality", "labor-certification")}}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -1171,7 +1176,16 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # (AUG112026_02B5203: letters offering no firm commitment); «conditions»: a condition clause in a record's
           # own slice, one naming the petition or an immigration step apart. Measured on K440z3's sample m2y at
           # 808f2c1: D-15's term sheet «subject to the approval of the founder's immigrant petition» printed no line
-          "factors", "role", "commitment", "conditions")
+          "factors", "role", "commitment", "conditions",
+          # K440z7b (K440z6 D5, D8): the third prong's three traps the read found in AAO decisions and in both outside
+          # answers, each a reading line with its address, never a weighing. «alone»: every record banked under a
+          # shortage of workers (6 USCIS-PM F.5(D)(3) speaks of that evidence by itself); «certification»: the records
+          # read under impracticality beside a labor certification banked in the same slot; «places»: the places the
+          # records name beside the first prong's «where», each in its own words. Measured on K440z7's sample m2w at
+          # 1716b76: a labor certification another employer filed (D-30) and two records read under impracticality
+          # (D-20, D-26) stood in one slot with no line, and a designation of Example Township beside an endeavor in
+          # Dayton, Ohio printed no line
+          "alone", "certification", "places")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1823,6 +1837,12 @@ def data_problems(cat):
                                    % (cid, n["id"], a.get("id")))
         for s, n in norm:
             out += ["%s/%s: %s" % (cid, n["id"], p) for p in _slot_problems(s, n, anc)]
+            # K440z7b (K440z6 D5; ledger E-1780): places sets an anchor's text «place» beside the text «where» of an
+            # anchor its criterion's `beside` names - accepted only where both exist
+            if "places" in n["checks"] and not (n["kind"] == "anchor" and _where_anchor(cat, c) and any(
+                    a.get("id") == "place" and a.get("type") == "text" for a in n["attrs"])):
+                out.append("%s/%s: check places sets an anchor's text «place» beside the text «where» of an anchor its "
+                           "criterion's beside names" % (cid, n["id"]))
         # K440c4 (K440c2 L2): «routes» - the base routes a slot is asked on (`off_route`); the category's own route ids
         # only (its «base» entries that name a «route» - `criteria.routes_of`, not imported here: criteria imports this)
         rids = [it["route"] for it in (cat or {}).get("base") or () if isinstance(it, dict)
@@ -2023,6 +2043,19 @@ def _slot_problems(s, n, anc):
                    "commitments) and a date attribute «date»" % fname)
     if "conditions" in n["checks"] and n["kind"] != "anchor":
         out.append("check conditions reads the slices of an anchor")
+    # K440z7b (K440z6 D8; ledger E-1780): alone and certification read FACTOR_READ's «alone» / «cert» for the anchor's
+    # factor vocabulary - accepted only where the table gives them, and certification only where the «doc-kind»
+    # vocabulary holds the record kind it names (places is read in `data_problems`: it needs the criterion's beside)
+    fr = FACTOR_READ.get(fvoc) or {}
+    if "alone" in n["checks"] and not (n["kind"] == "anchor" and fr.get("alone")):
+        out.append("check alone reads an anchor with a «factor» attribute (vocab %s)"
+                   % " or ".join(sorted(v for v, r in FACTOR_READ.items() if r.get("alone"))))
+    cert = fr.get("cert")
+    if "certification" in n["checks"] and not (n["kind"] == "anchor" and cert and cert[1] in VOCABS.get(
+            (ids.get("doc-kind") or {}).get("vocab") or "", ())):
+        out.append("check certification reads an anchor with a «factor» (vocab %s) and a «doc-kind» whose vocabulary "
+                   "holds the record kind it sets beside them" % " or ".join(
+                       sorted(v for v, r in FACTOR_READ.items() if r.get("cert"))))
     # K439z3b (K439z3 E1 / E4): a «criterion» attribute's values are computed from the category (`slots_of`), never
     # written in the data; the stands-in check reads one on an anchor
     for a in at:
@@ -2327,6 +2360,12 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         _factor_lines(named, anc, anchors)
     if "commitment" in anc["checks"]:                 # K440z4 (K440z D3): what each record of support commits to
         _commitment_lines(named, anc, anchors)
+    if "alone" in anc["checks"]:                      # K440z7b (K440z6 D8): every record under a shortage of workers
+        _alone_line(named, anc, anchors)
+    if "certification" in anc["checks"]:              # K440z7b (K440z6 D8): impracticality beside a labor certification
+        _certification_line(named, anc, anchors)
+    if "places" in anc["checks"]:                     # K440z7b (K440z6 D5): the records' places beside the «where»
+        _places_line(named, anc, anchors, cat, crit, bank or {})
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
         _job_anchor_lines(named, anc, anchors, seen or {})
         _two_questions(named, cat, crit_id, anc["id"], "after-degree", bank or {})   # K440i2 (K440h D4)
@@ -4107,6 +4146,74 @@ def _commitment_lines(named, anc, anchors):
                      "%s (%s) %s %s" % (d["id"], d["exhibit"], d["values"].get("date") or "no date",
                                         d["values"].get("commitment") or "no commitment banked") for d in recs),
                                                                              fr["commit"]))
+
+
+def _alone_line(named, anc, anchors):
+    """K440z7b (K440z6 D8): every record of the anchor banked under the value FACTOR_READ names «alone» (the third
+    prong's worker-shortage) - 6 USCIS-PM F.5(D)(3)'s sentence on evidence of a labor shortage in the person's
+    occupation by itself (read in K440z6's copy). Silent with no record, or with one under any other value or none."""
+    v = (FACTOR_READ.get(_factor_vocab(anc) or "") or {}).get("alone")
+    if v and anchors and all(d["values"].get("factor") == v for d in anchors):
+        named.append("every record in «%s» is banked under %s (%s) - 6 USCIS-PM F.5(D)(3) has a sentence on evidence "
+                     "of a labor shortage in the person's occupation by itself; what the records show is the attorney's "
+                     "reading" % (anc["label"], v, ", ".join("%s %s" % (d["id"], d["exhibit"]) for d in anchors)))
+
+
+def _certification_line(named, anc, anchors):
+    """K440z7b (K440z6 D8): the records read under the factor FACTOR_READ's «cert» names (impracticality) and the
+    records of the kind it names (a labor certification), side by side with ids, exhibits, dates and relations, in
+    date order - 6 USCIS-PM F.5(D)(3) speaks of both: whether it would be impractical to obtain a labor certification,
+    and a person whose employer has applied or could apply to DOL for one (K440z6's copy). Never weighed; silent when
+    one record alone is both (a labor certification offered under that factor has nothing beside it)."""
+    fac, kind = (FACTOR_READ.get(_factor_vocab(anc) or "") or {}).get("cert") or (None, None)
+    by_date = sorted(anchors, key=lambda d: (d["values"].get("date") or "9999", d["id"]))
+    a = [d for d in by_date if fac and d["values"].get("factor") == fac]
+    b = [d for d in by_date if kind and d["values"].get("doc-kind") == kind]
+    if not (a and b) or len({d["id"] for d in a + b}) < 2:
+        return
+
+    def row(d):
+        rel = d["values"].get("relation")
+        return "%s (%s) %s %s" % (d["id"], d["exhibit"], d["values"].get("date") or "no date",
+                                  "relation %s" % rel if rel else "no relation banked")
+    named.append("records in «%s» read under %s: %s; banked there as %s: %s - 6 USCIS-PM F.5(D)(3) speaks of this "
+                 "factor and of an employer's application to DOL for a labor certification - read both; what each "
+                 "record shows is the attorney's reading" % (anc["label"], fac, " · ".join(row(d) for d in a), kind,
+                                                            " · ".join(row(d) for d in b)))
+
+
+def _where_anchor(cat, crit):
+    """K440z7b (K440z6 D5): (criterion id, slot id) of the first anchor the criterion's `beside` names that holds a text
+    «where» - the first prong's endeavor; None when no such anchor is named."""
+    bl = (crit or {}).get("beside")
+    for b in [bl] if isinstance(bl, dict) else bl if isinstance(bl, list) else ():
+        pid, _sep, sid = str((b or {}).get("anchor") or "").partition("/") if isinstance(b, dict) else ("", "", "")
+        a = anchor_of(slots_of(cat, pid)) if pid else None
+        if a and a["id"] == sid and any(x.get("id") == "where" and x.get("type") == "text" for x in a["attrs"]):
+            return pid, sid
+    return None
+
+
+def _places_line(named, anc, anchors, cat, crit, bank):
+    """K440z7b (K440z6 D5, D8): the places the anchor's records name (its text «place»), each with its fact ids, beside
+    the «where» values of the anchor its criterion's `beside` names (`_where_anchor`) - each in its own words, never
+    «same» or «different»: whether one place stands for another is the attorney's reading. Silent when no record names
+    a place."""
+    def places(rows, attr):
+        out = {}
+        for d in rows:
+            p = " ".join(str(d["values"].get(attr) or "").split())
+            if p:
+                out.setdefault(p if len(p) <= 80 else p[:77].rstrip() + "...", []).append(d["id"])
+        return " · ".join("«%s» %s" % (p, ", ".join(ids)) for p, ids in out.items())
+    mine = places(anchors, "place")
+    w = _where_anchor(cat, crit) if mine else None
+    if not w:
+        return
+    _a, rows = anchor_facts(cat, w[0], bank)
+    named.append("the places the records in «%s» name: %s - beside %s's «where», as banked there: %s - each in its own "
+                 "words; whether one place stands for another is the attorney's reading"
+                 % (anc["label"], mine, w[0], places(rows, "where") or "none banked yet"))
 
 
 def anchor_facts(cat, crit_id, bank):

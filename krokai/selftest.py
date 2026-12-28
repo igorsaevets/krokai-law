@@ -50809,8 +50809,9 @@ def suite_k440z7_prong3_data(tmp):
        [a["id"] for a in wv.get("attrs") or ()] == ["factor", "what", "writer", "kind", "relation", "date", "doc-kind",
                                                     "commitment", "place"]
        and vocab["factor"] == "waiver-factors" and vocab["doc-kind"] == "waiver-records"
-       and wv.get("checks") == ["before-filing", "independent", "rests-on-letter", "own-figures", "factors",
-                                "commitment", "conditions"] and wv.get("since") == 36
+       # K440z7b: part 2 put alone, certification and places after these seven (suite_k440z7b_prong3_lines)
+       and (wv.get("checks") or [])[:7] == ["before-filing", "independent", "rests-on-letter", "own-figures",
+                                            "factors", "commitment", "conditions"] and wv.get("since") == 36
        and [b["anchor"] for b in p3.get("beside") or ()] == ["prong-1/endeavor", "prong-2/position"]
        and S.VOCABS["waiver-factors"][-2:] == ("worker-shortage", "other") and len(S.VOCABS["waiver-records"]) == 13
        and P.problems(niw) == [] and S.data_problems(niw) == [] and all(res), (wv.get("checks"), res))
@@ -50869,6 +50870,113 @@ def suite_k440z7_prong3_data(tmp):
        "prong's first, and prints the waiver anchor's empty hint with its ready command",
        0 <= h1 < h2 and "▸ waiver (anchor) - A record offered on the balance of the waiver" in out
        and "--slot prong-3/waiver --set \"factor=<impracticality|" in out, out[:1500])
+
+
+def suite_k440z7b_prong3_lines(tmp):
+    """K440z7b (2026-12-28, the third prong's build, part 2; decisions K440z6 D5, D7, D8): the third prong's anchor
+    reads its records three more ways - every record banked under a shortage of workers (6 USCIS-PM F.5(D)(3)'s
+    sentence on that evidence by itself), the records read under impracticality beside a labor certification banked in
+    the same slot, and the places the records name beside the first prong's «where», each in its own words - and a
+    letter repeating the prong's own words is named (the echo: five phrases, measured on K440z7's sample m2w - held by
+    its two letters' slices and by no other record). Read on main 1716b76 before: on m2w a labor certification another
+    employer filed (D-30) and two records read under impracticality (D-20, D-26) stood in one slot with no line, and a
+    designation of Example Township beside an endeavor in Dayton, Ohio printed no line."""
+    import copy
+    from krokai import petitions as P, slots as S
+
+    niw = P.load("eb2-niw")
+    wv = next((s for s in S.slots_of(niw, "prong-3") or () if s["id"] == "waiver"), {})
+
+    def slot_of(cat, cid, sid):
+        return next(s for s in next(x for x in cat["prongs"]["items"] if x["id"] == cid)["slots"] if s["id"] == sid)
+
+    def problems(edit):
+        bad = copy.deepcopy(niw)
+        edit(bad)
+        return S.data_problems(bad)
+
+    def attr(cat, name):
+        return next(a for a in slot_of(cat, "prong-3", "waiver")["attrs"] if a["id"] == name)
+    on_p2 = problems(lambda c: slot_of(c, "prong-2", "position")["checks"].extend(["alone", "certification",
+                                                                                     "places"]))
+    no_beside = problems(lambda c: next(x for x in c["prongs"]["items"] if x["id"] == "prong-3").pop("beside"))
+    other_docs = problems(lambda c: attr(c, "doc-kind").update(vocab="position-records"))
+    place_date = problems(lambda c: attr(c, "place").update(type="date"))
+    ok("k440z7b data: the waiver anchor runs alone, certification and places after part 1's seven checks and names "
+       "five of the prong's own phrases; refused - the three on the second prong's anchor, places with no beside or "
+       "with a «place» that is no text, certification with a doc-kind vocabulary holding no labor certification",
+       wv.get("checks") == ["before-filing", "independent", "rests-on-letter", "own-figures", "factors", "commitment",
+                            "conditions", "alone", "certification", "places"]
+       and wv.get("echo") == ["on balance", "beneficial to the United States", "national interest",
+                              "minimum requirements", "urgent"]
+       and S.CHECKS[-3:] == ("alone", "certification", "places") and S.data_problems(niw) == []
+       and sorted(w for p in on_p2 for w in ("alone", "certification", "places") if ": check %s " % w in p)
+       == ["alone", "certification", "places"]
+       and any(": check places " in p for p in no_beside) and any(": check places " in p for p in place_date)
+       and any(": check certification " in p for p in other_docs)
+       and not any(": check certification " in p or ": check alone " in p for p in no_beside + place_date),
+       (wv.get("checks"), on_p2, no_beside, other_docs, place_date))
+
+    class _Cfg(object):
+        root = ""
+
+    def fact(fid, ex, sl_, slot="prong-3/waiver", **v):
+        e = {"exhibit": ex, "slice": sl_, "slot": slot, "sha256": ex}
+        e.update({S._key(k.replace("_", "-")): x for k, x in v.items()})
+        return fid, e
+    p1 = [fact("F-001", "D-1", "We will monitor bridges in Dayton, Ohio. February 20, 2025.", slot="prong-1/endeavor",
+               date="2025-02-20", stage="with-petition", what="monitor bridges", where="Dayton, Ohio"),
+          fact("F-002", "D-8", "We will consult across the United States. September 1, 2025.", slot="prong-1/endeavor",
+               date="2025-09-01", stage="rfe-response", what="consult", where="across the United States")]
+    p3 = [fact("F-011", "D-20", "Example Bridge Sensing LLC, organized June 1, 2023. Sole member: Alex Sample.",
+               factor="impracticality", kind="the-person-or-own-company", date="2023-06-01",
+               doc_kind="ownership-record", place="Dayton, Ohio"),
+          fact("F-012", "D-26", "A labor certification would be impractical: the national interest is urgent and the "
+               "work is beneficial to the United States. February 20, 2025.", factor="impracticality",
+               kind="the-person-or-own-company", relation="petitioner", date="2025-02-20", doc_kind="statement"),
+          fact("F-013", "D-30", "Final Determination: certified. Employer: Example Infrastructure Analytics Inc. "
+               "November 4, 2024.", factor="other", kind="company", relation="employer", date="2024-11-04",
+               doc_kind="labor-certification"),
+          fact("F-014", "D-29", "The Authority designates Example Township a priority corridor. August 20, 2024.",
+               factor="economic-impact", kind="governmental", relation="independent", date="2024-08-20",
+               doc_kind="designation", place="Example Township"),
+          fact("F-015", "D-31", "On balance, waiving the job offer is beneficial to the United States and in the "
+               "national interest. February 22, 2025.", factor="benefit-if-workers-available", kind="academic",
+               relation="independent", date="2025-02-22", doc_kind="letter")]
+    j = "\n".join(S.report(_Cfg(), niw, "prong-3", dict(p1 + p3))["named"])
+    lab = "«A record offered on the balance of the waiver»"
+    places = [x for x in j.splitlines() if x.startswith("the places the records in")]
+    ok("k440z7b lines: the records under impracticality beside the labor certification in date order with relations; "
+       "the records' places beside the first prong's «where», each in its own words; the echo on the letter only; no "
+       "alone line with the factors mixed",
+       "records in %s read under impracticality: F-011 (D-20) 2023-06-01 no relation banked · F-012 (D-26) 2025-02-20 "
+       "relation petitioner; banked there as labor-certification: F-013 (D-30) 2024-11-04 relation employer - 6 "
+       "USCIS-PM F.5(D)(3) speaks of this factor and of an employer's application to DOL for a labor certification - "
+       "read both; what each record shows is the attorney's reading" % lab in j
+       and places == ["the places the records in %s name: «Dayton, Ohio» F-011 · «Example Township» F-014 - beside "
+                      "prong-1's «where», as banked there: «Dayton, Ohio» F-001 · «across the United States» F-002 - "
+                      "each in its own words; whether one place stands for another is the attorney's reading" % lab]
+       and "F-015 (D-31): a letter whose slice holds the criterion's own words («on balance», «beneficial to the "
+       "United States», «national interest») - what it states beyond those words is the attorney's reading" in j
+       and "F-012 (D-26): a letter whose slice" not in j and "every record in" not in j, j)
+
+    alone = [(f, dict(e, **{S._key("factor"): "worker-shortage"})) for f, e in p3]
+    j2 ="\n".join(S.report(_Cfg(), niw, "prong-3", dict(p1 + alone))["named"])
+    same = [fact("F-021", "D-30", "Final Determination: denied. November 4, 2024.", factor="impracticality",
+                 date="2024-11-04", doc_kind="labor-certification")]
+    j3 = "\n".join(S.report(_Cfg(), niw, "prong-3", dict(same + [fact("F-022", "D-29", "Example Township.",
+                                                                       factor="economic-impact", date="2024-08-20",
+                                                                       doc_kind="designation",
+                                                                       place="Example Township")]))["named"])
+    ok("k440z7b alone and silence: every record under worker-shortage is named with the guide's sentence; no "
+       "certification line when the labor certification is the only record under impracticality; the places line "
+       "with the first prong holding no «where» says so",
+       "every record in %s is banked under worker-shortage (F-011 D-20, F-012 D-26, F-013 D-30, F-014 D-29, F-015 "
+       "D-31) - 6 USCIS-PM F.5(D)(3) has a sentence on evidence of a labor shortage in the person's occupation by "
+       "itself; what the records show is the attorney's reading" % lab in j2
+       and "read under impracticality" not in j2 and "read under impracticality" not in j3
+       and "«Example Township» F-022 - beside prong-1's «where», as banked there: none banked yet - each" in j3
+       and "every record in" not in j3, (j2, j3))
 
 
 def suite_k440x_prong_slots(tmp):
@@ -55286,6 +55394,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440z3_prong2_data(tmp)
         suite_k440z4_prong2_checks(tmp)
         suite_k440z7_prong3_data(tmp)
+        suite_k440z7b_prong3_lines(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)
