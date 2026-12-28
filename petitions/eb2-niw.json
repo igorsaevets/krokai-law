@@ -2297,7 +2297,85 @@
       ],
       "question": "For each document you offer on why waiving the job offer and the labor certification benefits the United States - a labor certification an employer filed for you, records of a company you own and its payroll, a letter from a government body, a document that dates the work, a record of skills a minimum requirement does not list: what it is, who wrote or issued it and when, and the place it names."
      }
-    ]
+    ],
+    "protocol": {
+     "read": [
+      {
+       "label": "The third prong (885, 887-91)",
+       "address": "Matter of Dhanasar, 26 I&N Dec. 884 (AAO 2016)"
+      },
+      {
+       "label": "The third prong's factors",
+       "address": "6 USCIS-PM F.5(D)(3)"
+      },
+      {
+       "label": "STEM advanced degrees",
+       "address": "6 USCIS-PM F.5(D)(4)"
+      },
+      {
+       "label": "Interested government agencies",
+       "address": "6 USCIS-PM F.5(D)(5)"
+      },
+      {
+       "label": "Entrepreneurs",
+       "address": "6 USCIS-PM F.5(D)(6)"
+      },
+      {
+       "label": "A material change (175-76)",
+       "address": "Matter of Izummi, 22 I&N Dec. 169 (Assoc. Comm'r 1998)"
+      }
+     ],
+     "bank": [
+      "Dhanasar's sentences at 890-91 that set the third prong and list the factors USCIS may evaluate (its note 10 beside the first), and its sentence at 891 on what the new prong does not require - entries of their own, from the decision's own copy, never from a later decision's quotation of them",
+      "the guide's sentences on the third prong in 6 USCIS-PM F.5(D)(3) - that a person is not precluded because an employer applied or could apply for a labor certification, on the self-employed person and the owner of a business that provides jobs, the factors, and its sentence on a labor shortage in the person's occupation by itself",
+      "the guide's combination of facts for the third prong in 6 USCIS-PM F.5(D)(4), its sentence on what an interested government agency can explain in 6 USCIS-PM F.5(D)(5), and its sentence on broad assertions about the economy and jobs in 6 USCIS-PM F.5(D)(6)",
+      "8 C.F.R. § 103.2(b)(1)'s sentence on the time of filing, (b)(12)'s on evidence in a response, and Izummi's sentences at 175-76, each from its own copy",
+      "Dhanasar's restatements at 887 of the third prong of NYSDOT, the decision it vacated at 888, as entries against the petition (`bank add --side con`) - `coverage` reads no decision's citation and names none, so the first question below is where a section quoting them is found"
+     ],
+     "review": [
+      [
+       "The vacated test",
+       "Does a sentence ask that the interest be harmed if a labor certification were required, or that the person serve it more than an available U.S. worker with the same minimum qualifications - NYSDOT's third prong, which Dhanasar restates at 887 and vacated at 888 (`quote` finds the restated words in Dhanasar's copy) - and what does Dhanasar at 891 say in your copy?"
+      ],
+      [
+       "A shortage offered alone",
+       "Is a shortage of workers in the person's occupation offered as the reason for the waiver - `petition status prong-3` names a slot whose every record is read under worker-shortage - what does the guide's sentence on a labor shortage by itself in 6 USCIS-PM F.5(D)(3) say in your copy, and under which prong did any decision the section cites read the shortage?"
+      ],
+      [
+       "The impracticality factor's records",
+       "Which record says why a job offer or a labor certification cannot be had for this person - Dhanasar at 890 and its note 10, the guide's sentence on the self-employed and on owners in 6 USCIS-PM F.5(D)(3) - and does a labor certification an employer filed stand beside it, as `petition status prong-3` sets them side by side?"
+      ],
+      [
+       "A time-sensitive part",
+       "Which dated record shows that a part of the work depends on time - the guide's time-sensitive public health or safety example in 6 USCIS-PM F.5(D)(3) - and was each record dated before the petition was received?"
+      ],
+      [
+       "Jobs projected, not paid",
+       "Do the jobs the section counts rest on payroll records from before the day the petition was received, or only on a plan's projections - and what do the guide's sentence on broad assertions in 6 USCIS-PM F.5(D)(6) and 8 C.F.R. § 103.2(b)(1) say in your copies?"
+      ],
+      [
+       "Skills beyond the minimum",
+       "Which skills does the section name, and why could a labor certification not carry them - Dhanasar at 885 on the minimum requirements an application may list, at 890 and its note 10, and the guide's sentence on skills in 6 USCIS-PM F.5(D)(3)?"
+      ],
+      [
+       "A letter repeating the prong",
+       "Does a letter repeat the prong's own words with no fact of its own and no stated relation to the person - `petition status prong-3` names a letter whose slice holds them?"
+      ],
+      [
+       "Another place",
+       "Does a record name a place other than the one the endeavor names - `petition status prong-3` sets each record's place beside the first prong's - and does the section say why?"
+      ],
+      [
+       "STEM facts apart",
+       "Are the degree, the technology and the position read together, as 6 USCIS-PM F.5(D)(4) lists them for the third prong, or is each offered alone?"
+      ],
+      [
+       "A decision that did not reach it",
+       "Does the section cite an AAO decision as if it decided the third prong - one that reserved the prong, sent it back to the director or held a ground not raised on appeal waived - and is each read as a non-precedent decision that binds its own parties only?"
+      ]
+     ],
+     "stop": "stop when each record the section cites is banked with its factor, writer, date, doc-kind, place and commitment, the law is banked from its copies and a person has read `petition status prong-3` whole - a gap goes to the attorney (a factor with no record, every record under worker-shortage, a labor certification beside impracticality); whether the balance favors the waiver is the attorney's."
+    }
    }
   ]
  },

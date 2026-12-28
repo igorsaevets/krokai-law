@@ -25,8 +25,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   what each commits to (6 USCIS-PM F.5(D)(5)); names every record banked under a shortage of workers alone (the
   guide's sentence on that evidence by itself), the records read under impracticality beside a labor certification
   banked in the same slot, the places the records name beside the endeavor's own «where», each in its own words, and a
-  letter repeating the prong's own words - presence only, never a weighing. Before, the view printed «no slots for it
-  yet» beside twelve records of an invented sample.
+  letter repeating the prong's own words - presence only, never a weighing. `agents --criterion prong-3` prints what to
+  read, the passages to bank, ten questions for the draft and when to stop; the client questionnaire asks four questions
+  on the prong, the request list for a labor certification an employer filed - never the petition's own Form ETA-9089.
+  Before, the view printed «no slots for it yet» beside twelve records of an invented sample.
 
 ## [0.37.0] - 2026-12-28
 

@@ -32604,7 +32604,9 @@ def suite_k377c_niw_slots(tmp):
     WITH = ["academic-record", "experience", "license", "membership", "recognition"]
     PRONGS = [("prong-1", "Merit and national importance"), ("prong-2", "Well positioned to advance"),
               ("prong-3", "Balance favors the waiver")]
-    NIW_Q = ["plans-endeavor", "plans-niw-impact", "plans-niw-record", "plans-niw-support", "plans-niw-waiver"]
+    NIW_Q = ["plans-endeavor", "plans-niw-impact", "plans-niw-record", "plans-niw-support", "plans-niw-waiver",
+             # K440z7c: kit 37 - four optional questions on the third prong after the waiver's
+             "plans-niw-labor-cert", "plans-niw-company", "plans-niw-timing", "plans-niw-government"]
     NIW_D = ["niw-plan", "niw-impact", "niw-support", "niw-funding", "niw-letters"]
 
     def _data():
@@ -50872,6 +50874,79 @@ def suite_k440z7_prong3_data(tmp):
        and "--slot prong-3/waiver --set \"factor=<impracticality|" in out, out[:1500])
 
 
+def suite_k440z7c_prong3_block(tmp):
+    """K440z7c (2026-12-28, the build's part 2b; decisions K440z6 D9-D11): the third prong of Dhanasar gets its protocol
+    block in the second prong's form - Dhanasar at 885 and 887-91, the guide's (D)(3)-(D)(6) and Izummi to read, five
+    passages to bank (Dhanasar's restatements at 887 of the test it vacated at 888 as entries against the petition: the
+    measurement found `coverage` reads no decision's citation, so the first review question carries it), ten questions
+    and a stop - and the intake kit's revision 37 asks four optional questions after the waiver's (an employer's labor
+    certification, the company, a date, a government body) and requests each labor certification an employer filed,
+    apart from the petition's own Form ETA-9089. Read on main 2f63dee before: `agents --criterion prong-3` printed the
+    waiver slot's command and no block of the prong's own."""
+    import json as _json
+    import os
+    import re
+    import subprocess as _sp
+    import sys
+    from krokai import petitions as P, slots as S, questionnaire as Q
+    from krokai.citations import load_packs
+
+    niw = P.load("eb2-niw")
+    pro = P.protocol_of(niw, "prong-3") or {}
+    prose = list(pro.get("bank") or ()) + [x for r in pro.get("review") or () for x in r] + [pro.get("stop") or ""]
+    d12 = re.compile(r"(?i)impractical\b|\burgent\b|beneficial|outweigh")
+    names = [n for n, _q in pro.get("review") or ()]
+    ok("k440z7c data: the third prong's block reads Dhanasar, the guide's (D)(3)-(D)(6) and Izummi - never the vacated "
+       "NYSDOT - banks five, reviews ten and stops within 400 characters; no word that rates evidence, none of D12's "
+       "words; the category passes its checks with the packs",
+       [r["address"] for r in pro.get("read") or ()] == [
+           "Matter of Dhanasar, 26 I&N Dec. 884 (AAO 2016)", "6 USCIS-PM F.5(D)(3)", "6 USCIS-PM F.5(D)(4)",
+           "6 USCIS-PM F.5(D)(5)", "6 USCIS-PM F.5(D)(6)", "Matter of Izummi, 22 I&N Dec. 169 (Assoc. Comm'r 1998)"]
+       and all(len(r["label"]) <= 60 and len(r["label"].split()) <= 5 for r in pro["read"])
+       and len(pro.get("bank") or ()) == 5 and len(names) == 10 and len(set(names)) == 10
+       and 0 < len(pro.get("stop") or "") <= 400 and "worker-shortage" in pro["stop"]
+       and not P._protocol_problems(pro) and not any(S._STOP_RX.search(s.lower()) for s in prose)
+       and not any(d12.search(s) for s in prose) and "22 I&N Dec. 215" not in _json.dumps(pro.get("read"))
+       and P.problems(niw, load_packs(["us-federal", "us-immigration"])) == [] and S.data_problems(niw) == [],
+       (len(pro.get("bank") or ()), names, len(pro.get("stop") or "")))
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", KROKAI_UPDATE_CHECK="0")
+    p = _sp.run([sys.executable, "-m", "krokai", "agents", "--petition", "eb2-niw", "--criterion", "prong-3"],
+                cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    t = p.stdout or ""
+    ok("k440z7c printout: `agents --petition eb2-niw --criterion prong-3` prints the block - each address with its "
+       "label, each passage to bank, each question once, the stop rule - after the waiver slot's command",
+       p.returncode == 0 and all("%s (%s)" % (r["address"], r["label"]) in t for r in pro.get("read") or ())
+       and all(s in t for s in pro.get("bank") or ()) and pro.get("review")
+       and all(t.count("  - %s: %s" % (n, q)) == 1 for n, q in pro["review"])
+       and "  For this criterion also: %s" % pro.get("stop") in t
+       and -1 < t.find("prong-3/waiver") < t.find("  For this criterion also: "), (p.returncode, t[-800:]))
+
+    kit = Q.load_kit()
+    qs = {it.get("id"): it for s in kit["sections"] for it in s["items"] if isinstance(it, dict) and "ask" in it}
+    new = ["plans-niw-labor-cert", "plans-niw-company", "plans-niw-timing", "plans-niw-government"]
+    doc = next((d for d in kit["documents"] if d["id"] == "employer-labor-certification"), {})
+    ru = kit["client_text"]["ru"]["documents"].get("employer-labor-certification") or {}
+    plans = [it.get("id") for s in Q.build(kit, niw) if s["id"] == "plans" for it in s["items"] if "note" not in it]
+    at = plans.index("plans-niw-waiver") + 1 if "plans-niw-waiver" in plans else -9
+    others = [it.get("id") for c in ("eb1a", "o1a") for s in Q.build(kit, P.load(c)) for it in s["items"]]
+    words = [qs[i]["ask"] for i in new if i in qs] + [doc.get(k, "") for k in ("label", "when", "form")]
+    ok("k440z7c kit: revision 37 asks four optional questions on the third prong right after the waiver's - an "
+       "employer's labor certification, the company, a date, a government body - and requests each labor "
+       "certification an employer filed as a line of its own (with Russian), apart from the petition's own Form "
+       "ETA-9089; no other category asks them; no word rates evidence",
+       kit["revision"] >= 37 and Q.kit_problems(kit) == []
+       and all(qs.get(i, {}).get("since") == 37 and qs[i].get("for") == ["eb2-niw"] and not qs[i].get("required")
+               for i in new)
+       and plans[at:at + 4] == new and doc.get("since") == 37 and doc.get("for") == ["eb2-niw"]
+       and not doc.get("criterion") and "never this petition's own Form ETA-9089" in doc.get("when", "")
+       and qs.get("plans-niw-labor-cert", {}).get("proof") == ["employer-labor-certification"]
+       and ru.get("label") and ru.get("form") and not [x for x in others if x in new]
+       and not any(S._STOP_RX.search(w.lower()) or d12.search(w) for w in words),
+       (kit.get("revision"), plans, doc.get("since")))
+
+
 def suite_k440z7b_prong3_lines(tmp):
     """K440z7b (2026-12-28, the third prong's build, part 2; decisions K440z6 D5, D7, D8): the third prong's anchor
     reads its records three more ways - every record banked under a shortage of workers (6 USCIS-PM F.5(D)(3)'s
@@ -51045,10 +51120,11 @@ def suite_k440x_prong_slots(tmp):
     # 3); the third prong keeps K377c decision 1 in the shipped data: no slots, no block, the map's PRONG note
     two = [(p, S.slots_of(niw, p), P.protocol_of(niw, p)) for p in ("prong-2", "prong-3")]
     # K440z7: prong-3 carries its anchor waiver (the build's part 1); its block comes with part 2
-    ok("k440x shipped: prong-2 carries one slot (position) and its block, prong-3 one slot (waiver) and no block "
-       "yet; `_crit` finds each item",
+    # K440z7c: and it does - the third prong's block (the build's part 2b)
+    ok("k440x shipped: prong-2 carries one slot (position) and its block, prong-3 one slot (waiver) and its "
+       "block; `_crit` finds each item",
        [s["id"] for s in two[0][1]] == ["position"] and two[0][2] and [s["id"] for s in two[1][1]] == ["waiver"]
-       and not two[1][2]
+       and two[1][2]
        and all((S._crit(niw, p) or {}).get("id") == p for p in
                                                        ("prong-1", "prong-2", "prong-3"))
        and M.PRONG.startswith("no slots: a prong rests on several kinds of evidence"), two)
@@ -55395,6 +55471,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440z4_prong2_checks(tmp)
         suite_k440z7_prong3_data(tmp)
         suite_k440z7b_prong3_lines(tmp)
+        suite_k440z7c_prong3_block(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)
