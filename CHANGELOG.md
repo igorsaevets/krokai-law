@@ -22,6 +22,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **EB-2 NIW: the second prong reads its records four ways, and has its research protocol** (26 I&N Dec. 884, 890;
+  6 USCIS-PM F.5(D)(3)-(6)). `petition status prong-2` names, each as a line to read with its address: a factor of
+  the guide no banked record is read under; a record of success, plan or progress with no part of the person's own
+  banked; the records of interest or support side by side in date order with what each commits to (unranked, one with
+  no commitment banked named); and a condition clause in a record's own slice - one naming the petition or an
+  immigration step apart (a term sheet «subject to the approval of the founder's immigrant petition» printed nothing
+  before). `agents --petition eb2-niw --criterion prong-2` prints the prong's block: what to read and bank (Dhanasar
+  at 890 and 893, each from its own copy; the guide's (D)(3)-(D)(6); Izummi), ten review questions for the drafter's
+  own draft, and when to stop. A record of the person's position now reads its writer-kinds line, and the field line
+  its noun, about the person and the record. The map lists the kit lines the three prongs share once.
 - **EB-2 NIW: the second prong of Matter of Dhanasar holds the records of the person's position** (26 I&N Dec. 884,
   890; 6 USCIS-PM F.5(D)(3)). `--slot prong-2/position` banks one fact per record offered for the person's position:
   the factor a person reads it under (education, skills and knowledge; a record of success; a plan; progress; interest

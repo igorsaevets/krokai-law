@@ -979,6 +979,12 @@ VOCAB_READ = {
         "the-person-or-own-company": "stated as the person or the person's own company - what it says of the endeavor "
                                      "rests on the person's own word; what records of others show is the attorney's "
                                      "reading"}}
+# K440z4 (K440z3 record §5.1, ledger E-1648): a record of the person's position (an anchor with a «position-factors»
+# attribute, `_positions`) reads its writer-kinds line about the person - the first prong's line speaks of the endeavor.
+# Measured on K440z3's sample m2y at 808f2c1: D-12, D-16 and D-18 printed «what it says of the endeavor» under prong 2
+POSITION_READ = {("writer-kinds", "the-person-or-own-company"):
+                 "stated as the person or the person's own company - what it says of the person rests on the person's "
+                 "own word; what records of others show is the attorney's reading"}
 CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slot, the orphan name, the translation
           # K439c4 (K439b D5 e-f): an anchor's own - the day it is dated against the petition's received day, and a
           # fact sliced from a support statement a person registered; the caller reads both (this layer reads neither)
@@ -1104,7 +1110,17 @@ CHECKS = ("covers", "one-measure", "independent",   # + always on: the empty slo
           # K440x2 (K440w D5): a companion bound by fact - a record from the person's own side (a business plan, the
           # petitioner's or the employer's own record, the person or the person's own company as its writer) whose
           # slice prints figures is named with them: the figures rest on the person's own document
-          "own-figures")
+          "own-figures",
+          # K440z4 (K440z D3): the second prong's anchor - the records of the person's position - read four ways, each a
+          # reading line with its address, never a verdict. «factors»: a factor of 6 USCIS-PM F.5(D)(3) no banked record
+          # is read under (JAN292026_01B5203 and MAR302026_04B5203 read the factors one by one); «role»: a record of the
+          # person's success, plan or progress with no part of the person's own banked (MAR302026_04B5203: the record
+          # «is not specific nor sufficiently detailed ... to evaluate the Petitioner's specific contributions»);
+          # «commitment»: the records of interest or support side by side with what each commits to, unranked
+          # (AUG112026_02B5203: letters offering no firm commitment); «conditions»: a condition clause in a record's
+          # own slice, one naming the petition or an immigration step apart. Measured on K440z3's sample m2y at
+          # 808f2c1: D-15's term sheet «subject to the approval of the founder's immigrant petition» printed no line
+          "factors", "role", "commitment", "conditions")
 WEB_MEDIA = ("online", "social-post")          # K439g2: an item read on a web page - its address and day matter
 # K439o2 (K439n2 D9): the web values of each vocabulary «captured» reads on an anchor - an online showcase and a venue's
 # own web page of a show are read on a web page as an online article is (the AAO reads gallery websites:
@@ -1939,6 +1955,20 @@ def _slot_problems(s, n, anc):
             (ids.get("relation") or {}).get("vocab") == "relations" or (ids.get("doc-kind") or {}).get("type") == "vocab")):
         out.append("check own-figures reads an anchor or a companion with per: anchor, with a relation (vocab relations) "
                    "or a doc-kind vocabulary")
+    # K440z4 (K440z D3): the second prong's four checks read an anchor's own facts (ledger E-1780: a check is accepted
+    # only on the kind of slot the runtime reads it on)
+    fac = (ids.get("factor") or {}).get("vocab") == "position-factors"
+    if "factors" in n["checks"] and not (n["kind"] == "anchor" and fac):
+        out.append("check factors reads an anchor with a «factor» attribute (vocab position-factors)")
+    if "role" in n["checks"] and not (n["kind"] == "anchor" and fac and (ids.get("role") or {}).get("type") == "text"):
+        out.append("check role reads an anchor with a «factor» attribute (vocab position-factors) and a text «role»")
+    if "commitment" in n["checks"] and not (n["kind"] == "anchor" and fac
+                                            and (ids.get("commitment") or {}).get("vocab") == "commitments"
+                                            and (ids.get("date") or {}).get("type") == "date"):
+        out.append("check commitment reads an anchor with a «factor» (vocab position-factors), a «commitment» (vocab "
+                   "commitments) and a date attribute «date»")
+    if "conditions" in n["checks"] and n["kind"] != "anchor":
+        out.append("check conditions reads the slices of an anchor")
     # K439z3b (K439z3 E1 / E4): a «criterion» attribute's values are computed from the category (`slots_of`), never
     # written in the data; the stands-in check reads one on an anchor
     for a in at:
@@ -2130,9 +2160,12 @@ def _look(d, attrs, where, named, maps, need=True, fix=None, skip=()):
         elif v and a["id"] not in skip and find(a, v, d["slice"])[0] is False:
             named.append("%s (%s): the %s «%s» is not in its slice - it rests on your word there"
                          % (d["id"], where, a["id"], v))
+    pos = _positions({"attrs": attrs})    # K440z4: a record of the person's position reads its own nouns (E-1648)
     for a in attrs:                       # K439c2 (K439b D5 a-b): a posture to read before filing, printed as banked
         v = d["values"].get(a["id"])
         w = VOCAB_READ.get(a.get("vocab") or "", {}).get(v or "") if a.get("type") == "vocab" else None
+        if w and pos:
+            w = POSITION_READ.get((a.get("vocab"), v), w)
         if w:
             named.append("%s (%s): %s «%s» - %s" % (d["id"], where, a["id"], v, w))
     own, of = maps[0], maps[1]
@@ -2236,6 +2269,10 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
         _anchor_record_lines(d, anc, letters, named)  # K440z2 (K440z D3): independent, own-figures, echo on an anchor
     if anc.get("own_side"):                           # K440o3 (K440n D8): two records of one payer's pay, side by side
         _two_records(named, anchors, bank or {})
+    if "factors" in anc["checks"]:                    # K440z4 (K440z D3): a factor of the guide with no record
+        _factor_lines(named, anc, anchors)
+    if "commitment" in anc["checks"]:                 # K440z4 (K440z D3): what each record of support commits to
+        _commitment_lines(named, anc, anchors)
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
         _job_anchor_lines(named, anc, anchors, seen or {})
         _two_questions(named, cat, crit_id, anc["id"], "after-degree", bank or {})   # K440i2 (K440h D4)
@@ -3906,6 +3943,84 @@ def _anchor_record_lines(d, anc, letters, named):
     if said:
         named.append("%s (%s): a letter whose slice holds the criterion's own words (%s) - what it states beyond those "
                      "words is the attorney's reading" % (d["id"], d["exhibit"], ", ".join("«%s»" % p for p in said)))
+    fac = d["values"].get("factor")
+    if "role" in chk and fac in ROLE_FACTORS and not d["values"].get("role"):
+        named.append("%s (%s): factor %s - no part of the person's own is banked (--set role=<the record's words for "
+                     "it>); what the record says the person did is the attorney's reading (%s)"
+                     % (d["id"], d["exhibit"], fac, ROLE_ADDRESS))
+    if "conditions" in chk:
+        _condition_lines(d, named)
+
+
+# K440z4 (K440z D3): the factors whose records the «role» check reads - a record of success, a plan and progress are
+# about work done or planned, where the guide asks for the person's part: a plan «the person developed, or played a
+# significant role in developing», how the person «contributed to the development of the intellectual property», the
+# person's «contribution to such growth» (6 USCIS-PM F.5(D)(3), (D)(6), read in K440y's copy); a degree and a record of
+# others' interest speak of the person by what they are
+ROLE_FACTORS = ("record-of-success", "plan", "progress")
+ROLE_ADDRESS = "6 USCIS-PM F.5(D)(3), (D)(6)"
+# K440z4 (K440z D3): a condition in a record's own words - read in its slice, never typed: the trap is the clause nobody
+# noticed (both outside readings of K440z3 proposed a typed value; the anchor holds MAX_ATTRS attributes already). The
+# Opus 4.7 agent counted the AAO's own wording in 84 decisions of 2026 («contingent» only); the records say «subject to»
+# (K440y's sample: D-4 «subject to funding», D-15 «subject to the approval of the founder's immigrant petition»)
+_CONDITION_RX = re.compile(r"(?<!\w)(?:subject to|contingent|conditioned (?:up)?on|conditional (?:up)?on|provided that"
+                           r"|upon (?:the )?approval|pending (?:the )?approval)(?!\w)", re.I)
+_IMMIGRATION_RX = re.compile(r"(?<!\w)(?:petitions?|immigrant|immigration|visas?|green card|permanent residen(?:t|ce)"
+                             r"|uscis|i-140)(?!\w)", re.I)
+# a clause ends at a semicolon, a blank line, or a full stop that is no initial («U.S. Citizenship and Immigration
+# Services» stays whole) and no decimal point («$14.4 million»)
+_END_RX = re.compile(r";|\n\s*\n|(?<!\b[A-Z])[.!?](?=\s+[A-Z0-9«\"(]|\s*$)")
+
+
+def _condition_lines(d, named):
+    """K440z4 (K440z D3): each condition clause the record's slice states - the sentence that holds a condition word,
+    printed as the slice prints it; one naming the petition or an immigration step is named apart (6 USCIS-PM F.5(D)(6)
+    speaks of an investment, a binding commitment to invest and a future intent to invest as different records). A
+    lead, as body-words is: what the record commits to on that condition is the attorney's reading."""
+    sl = d.get("slice") or ""
+    seen = []
+    ends = list(_END_RX.finditer(sl))
+    for m in _CONDITION_RX.finditer(sl):
+        a = max([e.end() for e in ends if e.end() <= m.start()], default=0)
+        b = min([e.start() for e in ends if e.start() >= m.end()], default=len(sl))
+        clause = " ".join(sl[a:b].split())
+        if len(clause) > 200:
+            clause = clause[:197].rstrip() + "..."
+        if clause and clause not in seen:
+            seen.append(clause)
+    for clause in seen[:3]:
+        if _IMMIGRATION_RX.search(clause):
+            named.append("%s (%s): its slice states a condition that names the petition or an immigration step - «%s» "
+                         "- what the record commits its writer to on that condition is the attorney's reading (6 "
+                         "USCIS-PM F.5(D)(6))" % (d["id"], d["exhibit"], clause))
+        else:
+            named.append("%s (%s): its slice states a condition - «%s» - what the record commits its writer to on that "
+                         "condition is the attorney's reading" % (d["id"], d["exhibit"], clause))
+
+
+def _factor_lines(named, anc, anchors):
+    """K440z4 (K440z D3): the factors of the guide no banked record of the position is read under - presence only, in
+    the vocabulary's order («other» is no factor of the guide). JAN292026_01B5203 reads the factors one by one."""
+    held = {d["values"].get("factor") for d in anchors}
+    none = [f for f in POSITION_FACTORS if f != "other" and f not in held]
+    if anchors and none:
+        named.append("factors of 6 USCIS-PM F.5(D)(3) no record in «%s» is banked under: %s - presence only; what the "
+                     "records show of each factor is the attorney's reading" % (anc["label"], ", ".join(none)))
+
+
+def _commitment_lines(named, anc, anchors):
+    """K440z4 (K440z D3): the records of interest or support (and any record banked with a commitment), side by side in
+    date order with what each commits to as banked - unranked (K440z D9: never an order of strength); a record of
+    interest or support with no commitment banked says so. Silent for a single record whose commitment is banked."""
+    recs = sorted((d for d in anchors if d["values"].get("factor") == "interest-or-support"
+                   or d["values"].get("commitment")), key=lambda d: (d["values"].get("date") or "9999", d["id"]))
+    if len(recs) < 2 and all(d["values"].get("commitment") for d in recs):
+        return
+    named.append("the records of interest or support in «%s», in date order, with what each commits to as banked: %s - "
+                 "unranked; what each commits its writer to, in its own words, is the attorney's reading (6 USCIS-PM "
+                 "F.5(D)(6))" % (anc["label"], " · ".join(
+                     "%s (%s) %s %s" % (d["id"], d["exhibit"], d["values"].get("date") or "no date",
+                                        d["values"].get("commitment") or "no commitment banked") for d in recs)))
 
 
 def anchor_facts(cat, crit_id, bank):

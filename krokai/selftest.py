@@ -50650,7 +50650,8 @@ def suite_k440z3_prong2_data(tmp):
                                                    "doc-kind", "commitment"]
        and [a.get("vocab") for a in pos["attrs"] if a.get("vocab")] == ["position-factors", "writer-kinds",
                                                                        "relations", "position-records", "commitments"]
-       and pos.get("checks") == ["before-filing", "independent", "rests-on-letter", "own-figures"]
+       # K440z4: the anchor's four checks of the second prong follow part 1's (K440z D3)
+       and pos.get("checks")[:4] == ["before-filing", "independent", "rests-on-letter", "own-figures"]
        and len(pos.get("echo") or ()) == 6 and "positioned to advance" in pos["echo"] and pos.get("since") == 35
        and p2.get("beside") == {"anchor": "prong-1/endeavor", "attrs": ["date", "stage", "what", "through"]}
        and p2.get("field_line") == "position/what"
@@ -50688,6 +50689,82 @@ def suite_k440z3_prong2_data(tmp):
        and "(kind letter) - what it says of the person rests on its writer's word; what the records it speaks of show "
        "is the attorney's reading" in j and "position's own document" not in j
        and "F-002 (D-18): doc-kind statement - the figures its slice prints («$250,000») rest on" in j, j)
+
+
+def suite_k440z4_prong2_checks(tmp):
+    """K440z4 (2026-12-28, the build's part 3; decisions K440z D3, D10): the second prong's anchor reads its records four
+    ways - a factor of 6 USCIS-PM F.5(D)(3) no record is banked under, a record of success, plan or progress with no
+    part of the person's own, the records of interest or support side by side with what each commits to, and a
+    condition clause in a record's own slice (one naming the petition or an immigration step apart) - and the prong
+    gets its protocol block in the first prong's form. Read on main 808f2c1 before: on K440z3's sample m2y, D-15's term
+    sheet «subject to the approval of the founder's immigrant petition» printed no line, and the writer-kinds line of a
+    record of the person's position said «what it says of the endeavor» (ledger E-1648)."""
+    import copy
+    from krokai import petitions as P, slots as S
+
+    niw = P.load("eb2-niw")
+    pos = next((s for s in S.slots_of(niw, "prong-2") or () if s["id"] == "position"), {})
+    pro = P.protocol_of(niw, "prong-2") or {}
+    bad = copy.deepcopy(niw)
+    bpos = next(s for s in next(x for x in bad["prongs"]["items"] if x["id"] == "prong-2")["slots"]
+                if s["id"] == "position")
+    next(a for a in bpos["attrs"] if a["id"] == "factor")["vocab"] = "relations"
+    probs = S.data_problems(bad)
+    ok("k440z4 data: the anchor runs factors, role, commitment and conditions after part 1's four checks; the prong's "
+       "block reads Dhanasar, the guide's (D)(3)-(D)(6) and Izummi, banks six, reviews ten and stops; a factor of "
+       "another vocabulary is refused for three of the checks",
+       pos.get("checks") == ["before-filing", "independent", "rests-on-letter", "own-figures", "factors", "role",
+                             "commitment", "conditions"]
+       and [r["address"] for r in pro.get("read") or ()] == [
+           "Matter of Dhanasar, 26 I&N Dec. 884 (AAO 2016)", "6 USCIS-PM F.5(D)(3)", "6 USCIS-PM F.5(D)(4)",
+           "6 USCIS-PM F.5(D)(5)", "6 USCIS-PM F.5(D)(6)", "Matter of Izummi, 22 I&N Dec. 169 (Assoc. Comm'r 1998)"]
+       and len(pro.get("bank") or ()) == 6 and len(pro.get("review") or ()) == 10
+       and "a condition naming the petition" in (pro.get("stop") or "") and S.data_problems(niw) == []
+       and sum(1 for p in probs if any(w in p for w in (": check factors ", ": check role ", ": check commitment "))) == 3,
+       (pos.get("checks"), len(pro.get("review") or ()), probs[:4]))
+
+    class _Cfg(object):
+        root = ""
+
+    def fact(fid, ex, sl_, **v):
+        e = {"exhibit": ex, "slice": sl_, "slot": "prong-2/position", "sha256": ex}
+        e.update({S._key(k.replace("_", "-")): x for k, x in v.items()})
+        return fid, e
+    bank = dict([
+        fact("F-001", "D-12", "In October 2024 the company installed twelve sensors on one bridge. Prepared by Alex "
+             "Sample, founder, December 2, 2024.", factor="progress", kind="the-person-or-own-company",
+             relation="petitioner", date="2024-12-02", doc_kind="report"),
+        fact("F-002", "D-15", "Example Angel Partners proposes to invest $250,000 in Example Bridge Sensing LLC, subject "
+             "to the approval of the founder's immigrant petition. Dated February 18, 2025.",
+             factor="interest-or-support", kind="company", relation="funder", date="2025-02-18",
+             doc_kind="investment-or-term-sheet", commitment="non-binding"),
+        fact("F-003", "D-4", "The Department is interested in a pilot on twenty bridges, subject to funding. Dated "
+             "February 10, 2025.", factor="interest-or-support", kind="governmental", relation="independent",
+             date="2025-02-10", doc_kind="letter", commitment="interest-only"),
+        fact("F-004", "D-14", "We would be glad to explore a pilot with you. Dated February 12, 2025.",
+             factor="interest-or-support", kind="company", relation="independent", date="2025-02-12",
+             doc_kind="letter"),
+        fact("F-005", "D-6", "Example Bridge Engineering Inc. will license the sensor, contingent upon approval by U.S. "
+             "Citizenship and Immigration Services of the petition. Dated March 1, 2025.",
+             factor="interest-or-support", kind="company", relation="licensee", date="2025-03-01",
+             doc_kind="letter", commitment="stated-commitment")])
+    j = "\n".join(S.report(_Cfg(), niw, "prong-2", bank)["named"])
+    ok("k440z4 lines: a progress record with no part of the person's own; the term sheet's condition naming the "
+       "petition apart from a letter's condition of funding; a clause holding «U.S.» read whole; the records of support "
+       "in date order, one with no commitment; the factors no record is under; the writer-kinds line about the person",
+       "F-001 (D-12): factor progress - no part of the person's own is banked (--set role=<the record's words for "
+       "it>)" in j
+       and "F-002 (D-15): its slice states a condition that names the petition or an immigration step - «Example "
+       "Angel Partners proposes to invest $250,000 in Example Bridge Sensing LLC, subject to the approval of the "
+       "founder's immigrant petition»" in j
+       and "F-003 (D-4): its slice states a condition - «The Department is interested in a pilot on twenty bridges, "
+       "subject to funding» - what the record commits its writer to" in j
+       and "contingent upon approval by U.S. Citizenship and Immigration Services of the petition» - what" in j
+       and "F-003 (D-4) 2025-02-10 interest-only · F-004 (D-14) 2025-02-12 no commitment banked · F-002 (D-15) "
+       "2025-02-18 non-binding · F-005 (D-6) 2025-03-01 stated-commitment - unranked" in j
+       and "is banked under: education-skills-knowledge, record-of-success, plan - presence only" in j
+       and "F-001 (D-12): kind «the-person-or-own-company» - stated as the person or the person's own company - what "
+       "it says of the person rests on" in j and "what it says of the endeavor" not in j, j)
 
 
 def suite_k440x_prong_slots(tmp):
@@ -50751,12 +50828,12 @@ def suite_k440x_prong_slots(tmp):
     ok("k440x protocol: `agents --criterion prong-1` prints the prong's own block and its slots' commands",
        "An occupation as the endeavor" in txt and "Evidence slots for prong-1 - Merit and national importance" in sl
        and "--slot prong-1/endeavor" in sl, (txt[-600:], sl[:400]))
-    # K440z3: prong-2 carries its anchor `position` (the data part; its protocol block is the build's next part); the
-    # third prong keeps K377c decision 1 in the shipped data: no slots, no block, the map's PRONG note
+    # K440z3: prong-2 carries its anchor `position` (the data part); K440z4: and its protocol block (the build's part
+    # 3); the third prong keeps K377c decision 1 in the shipped data: no slots, no block, the map's PRONG note
     two = [(p, S.slots_of(niw, p), P.protocol_of(niw, p)) for p in ("prong-2", "prong-3")]
-    ok("k440x shipped: prong-2 carries one slot (position) and no block yet, prong-3 no slots and no block (K377c "
+    ok("k440x shipped: prong-2 carries one slot (position) and its block, prong-3 no slots and no block (K377c "
        "decision 1); `_crit` finds each item",
-       [s["id"] for s in two[0][1]] == ["position"] and not two[0][2] and not two[1][1] and not two[1][2]
+       [s["id"] for s in two[0][1]] == ["position"] and two[0][2] and not two[1][1] and not two[1][2]
        and all((S._crit(niw, p) or {}).get("id") == p for p in
                                                        ("prong-1", "prong-2", "prong-3"))
        and M.PRONG.startswith("no slots: a prong rests on several kinds of evidence"), two)
@@ -54808,6 +54885,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440x2_prong1_lines(tmp)
         suite_k440z2_prong_engine(tmp)
         suite_k440z3_prong2_data(tmp)
+        suite_k440z4_prong2_checks(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)

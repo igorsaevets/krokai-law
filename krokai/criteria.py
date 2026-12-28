@@ -1445,9 +1445,13 @@ def _field_lines(cfg, sp, crit):
     # he or she is being sought»); «the area» by default (the academic record's, K440f2)
     names = crit.get("field_names") if isinstance(crit.get("field_names"), str) and crit["field_names"].strip() else \
         "the area"
+    # K440z4 (K440z3 record §5.2, ledger E-1648): the slot id is the noun - «each endeavor's» reads, «each position's»
+    # does not; a record of the person's position (`S._positions`) is a record
+    noun = "record" if S._positions(next((s for s in S.slots_of(sp.cat, crit.get("id")) or () if s["id"] == sid),
+                                         None)) else sid
     out = ["   each %s's «%s» beside the matter's field of endeavor and occupation - values only, krokai compares none "
            "of them; which of them is %s this criterion's words name (%s) and each %s's tie to it are the "
-           "attorney's reading:" % (sid, aid, names, crit.get("address") or crit.get("id"), sid)]
+           "attorney's reading:" % (noun, aid, names, crit.get("address") or crit.get("id"), noun)]
     try:
         bank = read_bank(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else {}
     except Exception as exc:                                           # noqa: BLE001 - a view's line (E-1645)

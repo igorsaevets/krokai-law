@@ -2071,7 +2071,11 @@
        "before-filing",
        "independent",
        "rests-on-letter",
-       "own-figures"
+       "own-figures",
+       "factors",
+       "role",
+       "commitment",
+       "conditions"
       ],
       "echo": [
        "well positioned",
@@ -2100,7 +2104,86 @@
       ],
       "question": "For each document that shows your own part in the work you propose - a degree or license, a patent or application, a publication, a plan, a report of progress, a contract or order, an investment or term sheet, a grant or award, an admission to a program, a letter: what it is, its date, who wrote it, what it says you did, and what it commits to."
      }
-    ]
+    ],
+    "protocol": {
+     "read": [
+      {
+       "label": "The second prong (890, 893)",
+       "address": "Matter of Dhanasar, 26 I&N Dec. 884 (AAO 2016)"
+      },
+      {
+       "label": "The factors and the evidence",
+       "address": "6 USCIS-PM F.5(D)(3)"
+      },
+      {
+       "label": "STEM advanced degrees",
+       "address": "6 USCIS-PM F.5(D)(4)"
+      },
+      {
+       "label": "Interested government agencies",
+       "address": "6 USCIS-PM F.5(D)(5)"
+      },
+      {
+       "label": "Entrepreneurs",
+       "address": "6 USCIS-PM F.5(D)(6)"
+      },
+      {
+       "label": "A material change (175-76)",
+       "address": "Matter of Izummi, 22 I&N Dec. 169 (Assoc. Comm'r 1998)"
+      }
+     ],
+     "bank": [
+      "Dhanasar's sentence at 890 that turns to the person and names the factors, and its sentence on not requiring a showing that the endeavor will more likely than not succeed - entries of their own, from the decision's own copy, never from a later decision's quotation of them (later decisions mix in the words at 893)",
+      "Dhanasar's sentence at 893 on what positioned that petitioner - his education, experience and expertise, his role in research projects, the sustained interest and funding of government entities - from the same copy",
+      "the guide's four factors and its list of evidence, and its sentences on letters (first-hand knowledge, specific examples, other independent evidence) and on business plans (6 USCIS-PM F.5(D)(3))",
+      "the guide's sentence on a degree in and of itself (6 USCIS-PM F.5(D)(4)) and on detailed letters of government interest (6 USCIS-PM F.5(D)(5))",
+      "the guide's sentences on general work experience, on ownership and role, on an investment or a binding commitment to invest, on an incubator's admission and on how the person contributed to intellectual property or growth (6 USCIS-PM F.5(D)(6))",
+      "8 C.F.R. § 103.2(b)(1)'s sentence on the time of filing, (b)(12)'s on evidence in a response, and Izummi's sentences at 175-76, each from its own copy"
+     ],
+     "review": [
+      [
+       "The person called well positioned",
+       "Does a sentence of the section call the person well positioned, or a record proof of it, where the records should show it - and does each such sentence cite the record it rests on?"
+      ],
+      [
+       "A factor no record speaks to",
+       "Which factor of the guide does each cited record speak to, and which factor has none - `petition status prong-2` names a factor with nothing banked - and what do 6 USCIS-PM F.5(D)(3) and Dhanasar at 890 say of the factors in your copies?"
+      ],
+      [
+       "The person's own part",
+       "What does each record say the person did, in its own words - `petition status prong-2` names a record of success, plan or progress with no part of the person's own banked - and is it the part the endeavor proposes, or a past job?"
+      ],
+      [
+       "A plan with nothing behind it",
+       "Does a plan or a projection rest only on the person's or the own company's writing, with no record of progress or of others behind it?"
+      ],
+      [
+       "What a record commits to",
+       "What does each letter, order, term sheet or investment commit its writer to, in its own words, and on what condition - `petition status prong-2` sets them side by side and names a condition clause, one naming the petition apart - without reading a missing contract as a requirement the framework does not name?"
+      ],
+      [
+       "A letter with no specific example",
+       "Does each letter describe specific examples of the person's own work from first-hand knowledge, or repeat the prong's words, state conclusions or rest on the person's own statements - `petition status prong-2` names a letter whose slice holds the prong's words?"
+      ],
+      [
+       "A later record or a changed endeavor",
+       "Is a record dated after the day the petition was received, or an endeavor changed in a response - and what do 8 C.F.R. § 103.2(b)(1), (12) and Izummi (22 I&N Dec. 169, 175-76) say in your copies?"
+      ],
+      [
+       "A degree offered alone",
+       "Is a degree, or a record of success from another field, offered as the main proof - what does 6 USCIS-PM F.5(D)(4) say of a degree in and of itself in your copy, and what stands beside it?"
+      ],
+      [
+       "The position argued under the first prong",
+       "Does the section argue the person's education, experience or support under the first prong, which Dhanasar reads under the second (26 I&N Dec. 884, 890)?"
+      ],
+      [
+       "Ownership and role offered alone",
+       "Is ownership of a company or a title offered as the person's position with no record of others - what does 6 USCIS-PM F.5(D)(6) say of ownership in your copy?"
+      ]
+     ],
+     "stop": "stop when each record of the position is banked with its factor, writer, date, doc-kind, part and commitment, every factor is read, the law is banked from its copies and a person has read `petition status prong-2` whole - a gap goes to the attorney (a factor with no record, no part of the person's own, a condition naming the petition); whether the person is well positioned is the attorney's."
+    }
    },
    {
     "id": "prong-3",
