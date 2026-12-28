@@ -10,6 +10,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
+## [Unreleased]
+
+### Added
+
+- EB-2 NIW: the third prong of Matter of Dhanasar - whether, on balance, waiving the job offer and the labor
+  certification benefits the United States (26 I&N Dec. 884, 890-91; 6 USCIS-PM F.5(D)(3)) - holds the records offered
+  on it: `prong-3/waiver`, with the factor of the guide a person reads each record under (impracticality, a benefit even
+  if U.S. workers are available, urgency, skills beyond the minimum requirements, economic impact, job creation, a STEM
+  combination, a shortage of workers, other), what kind of record it is (a labor certification, an ownership or payroll
+  record among them), its writer, date, place and what it commits to. `petition status prong-3` sets the first two
+  prongs' records at its head, one list each, read-only; names the factors no record is banked under with the addresses
+  that read each, and the records read under urgency or a benefit even if U.S. workers are available side by side with
+  what each commits to (6 USCIS-PM F.5(D)(5)) - presence only, never a weighing. Before, the view printed «no slots for
+  it yet» beside twelve records of an invented sample.
+
 ## [0.37.0] - 2026-12-28
 
 Take this update before the next petition is checked: it reads words pypdf splits inside a PDF whole (a correct

@@ -303,21 +303,29 @@ def problems(cat, packs=None):
     # K440z2 (K440z D6): a prong's view may print another prong's anchor facts at its head, read-only - Dhanasar's
     # second prong asks whether the person is well positioned to advance THE PROPOSED endeavor (26 I&N Dec. at 890), the
     # one the first prong's records state; a binding across criteria is outside K377's grammar (K440z D1 (c))
+    # K440z7 (K440z6 D6, D13): or a list of two such objects, each another prong's anchor - the third prong reads the
+    # first two together (6 USCIS-PM F.5(D)(3): the endeavor and the person's position, taken together)
     for c in list(crit) + pits:
         if not (isinstance(c, dict) and "beside" in c):
             continue
-        b = c["beside"]
-        good = c in pits and isinstance(b, dict) and set(b) == {"anchor", "attrs"} and isinstance(b["anchor"], str) \
-            and isinstance(b["attrs"], list) and 1 <= len(b["attrs"]) <= 5 and len(set(map(str, b["attrs"]))) == len(
-                b["attrs"])
-        pid, _sep, sid = b["anchor"].partition("/") if good else ("", "", "")
-        other = next((x for x in pits if x.get("id") == pid), None) if good and pid != c.get("id") else None
-        slot = next((s for s in (other or {}).get("slots") or () if isinstance(s, dict) and s.get("id") == sid), None)
-        aids = {a.get("id") for a in (slot or {}).get("attrs") or () if isinstance(a, dict)}
-        if not (slot and slot.get("kind") == "anchor" and all(a in aids for a in b["attrs"])):
-            out.append("%s: beside - on a prong's own item, {\"anchor\": \"<another prong>/<its anchor slot>\", \"attrs\": "
-                       "[1-5 attribute ids of that anchor]}: those facts, read-only, at the head of its view"
-                       % c.get("id"))
+        bs = c["beside"] if isinstance(c["beside"], list) and 1 <= len(c["beside"]) <= 2 else [c["beside"]]
+        ok_all = c in pits and not (isinstance(c["beside"], list) and len(c["beside"]) != len(bs))
+        for b in bs:
+            good = ok_all and isinstance(b, dict) and set(b) == {"anchor", "attrs"} and isinstance(b["anchor"], str) \
+                and isinstance(b["attrs"], list) and 1 <= len(b["attrs"]) <= 5 and len(set(map(str, b["attrs"]))) == \
+                len(b["attrs"])
+            pid, _sep, sid = b["anchor"].partition("/") if good else ("", "", "")
+            other = next((x for x in pits if x.get("id") == pid), None) if good and pid != c.get("id") else None
+            slot = next((s for s in (other or {}).get("slots") or () if isinstance(s, dict) and s.get("id") == sid),
+                        None)
+            aids = {a.get("id") for a in (slot or {}).get("attrs") or () if isinstance(a, dict)}
+            if not (slot and slot.get("kind") == "anchor" and all(a in aids for a in b["attrs"])) or (
+                    len(bs) == 2 and bs[0].get("anchor") == bs[1].get("anchor") if all(
+                        isinstance(x, dict) for x in bs) else False):
+                out.append("%s: beside - on a prong's own item, {\"anchor\": \"<another prong>/<its anchor slot>\", "
+                           "\"attrs\": [1-5 attribute ids of that anchor]}, or a list of two such for two different "
+                           "anchors: those facts, read-only, at the head of its view" % c.get("id"))
+                break
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
     if packs is not None and not out:

@@ -2187,7 +2187,107 @@
    },
    {
     "id": "prong-3",
-    "label": "Balance favors the waiver"
+    "label": "Balance favors the waiver",
+    "beside": [
+     {
+      "anchor": "prong-1/endeavor",
+      "attrs": [
+       "date",
+       "stage",
+       "what",
+       "where"
+      ]
+     },
+     {
+      "anchor": "prong-2/position",
+      "attrs": [
+       "factor",
+       "doc-kind",
+       "date",
+       "commitment"
+      ]
+     }
+    ],
+    "slots": [
+     {
+      "id": "waiver",
+      "kind": "anchor",
+      "label": "A record offered on the balance of the waiver",
+      "attrs": [
+       {
+        "id": "factor",
+        "type": "vocab",
+        "vocab": "waiver-factors",
+        "need": true
+       },
+       {
+        "id": "what",
+        "type": "text"
+       },
+       {
+        "id": "writer",
+        "type": "text"
+       },
+       {
+        "id": "kind",
+        "type": "vocab",
+        "vocab": "writer-kinds"
+       },
+       {
+        "id": "relation",
+        "type": "vocab",
+        "vocab": "relations"
+       },
+       {
+        "id": "date",
+        "type": "date",
+        "need": true
+       },
+       {
+        "id": "doc-kind",
+        "type": "vocab",
+        "vocab": "waiver-records",
+        "need": true
+       },
+       {
+        "id": "commitment",
+        "type": "vocab",
+        "vocab": "commitments"
+       },
+       {
+        "id": "place",
+        "type": "text"
+       }
+      ],
+      "checks": [
+       "before-filing",
+       "independent",
+       "rests-on-letter",
+       "own-figures",
+       "factors",
+       "commitment",
+       "conditions"
+      ],
+      "since": 36,
+      "pm": "6 USCIS-PM F.5(D)(3)",
+      "gatherer": "the client gives each record; the team banks one fact per record and factor, as printed, with its date, its writer, the place it names and what it commits to",
+      "fact": "a record offered on whether waiving the job offer and the labor certification benefits the United States - a labor certification filed for the person, an ownership or payroll record, a dated plan, a letter, a government statement, statistics - as printed: what it is about, its writer, its date, the place it names and what it commits to",
+      "proof": [
+       "waiver-record"
+      ],
+      "decides": [
+       [
+        "which factor of the guide each record is read under and what each record commits its writer to",
+        "the attorney"
+       ],
+       [
+        "whether, on balance, waiving the job offer and the labor certification benefits the United States, as the third prong of Dhanasar (26 I&N Dec. 884, 890-91) reads the records",
+        "the attorney"
+       ]
+      ],
+      "question": "For each document you offer on why waiving the job offer and the labor certification benefits the United States - a labor certification an employer filed for you, records of a company you own and its payroll, a letter from a government body, a document that dates the work, a record of skills a minimum requirement does not list: what it is, who wrote or issued it and when, and the place it names."
+     }
+    ]
    }
   ]
  },

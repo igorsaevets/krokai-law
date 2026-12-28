@@ -1665,11 +1665,13 @@ def _one(cfg, sp, row, packs, printer):
         from . import slots as _S
         dec = (sp.cat.get("prongs") or {}).get("decision") or {}
         fcrit = dict(_S._crit(sp.cat, i) or {}, address=dec.get("address") or i) if _S._crit(sp.cat, i) else None
-    if isinstance((fcrit or {}).get("beside"), dict):     # K440z2 (K440z D6): another prong's anchor, read-only
+    bes = (fcrit or {}).get("beside")                     # K440z2 (K440z D6): another prong's anchor, read-only
+    if isinstance(bes, (dict, list)) and bes:             # K440z7 (K440z6 D6): or two of them, in the list's order
         from .facts import read_bank as _rb
-        for line in beside_lines(sp.cat, fcrit["beside"], _rb(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank")
-                                 else None):
-            printer(line)
+        bank = _rb(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank") else None
+        for b in bes if isinstance(bes, list) else [bes]:
+            for line in beside_lines(sp.cat, b, bank) if isinstance(b, dict) else ():
+                printer(line)
     if field_line_of(fcrit):                               # K440f2 (K440e D2): each award's field beside the matter's
         for line in _field_lines(cfg, sp, fcrit):
             printer(line)
