@@ -300,6 +300,24 @@ def problems(cat, packs=None):
         if isinstance(c, dict) and "field_names" in c and not (  # K440i2 (K440h D3): the words the header names
                 "field_line" in c and isinstance(c["field_names"], str) and c["field_names"].strip()):
             out.append("%s: field_names - what this criterion's words name, words beside a field_line" % c.get("id"))
+    # K440z2 (K440z D6): a prong's view may print another prong's anchor facts at its head, read-only - Dhanasar's
+    # second prong asks whether the person is well positioned to advance THE PROPOSED endeavor (26 I&N Dec. at 890), the
+    # one the first prong's records state; a binding across criteria is outside K377's grammar (K440z D1 (c))
+    for c in list(crit) + pits:
+        if not (isinstance(c, dict) and "beside" in c):
+            continue
+        b = c["beside"]
+        good = c in pits and isinstance(b, dict) and set(b) == {"anchor", "attrs"} and isinstance(b["anchor"], str) \
+            and isinstance(b["attrs"], list) and 1 <= len(b["attrs"]) <= 5 and len(set(map(str, b["attrs"]))) == len(
+                b["attrs"])
+        pid, _sep, sid = b["anchor"].partition("/") if good else ("", "", "")
+        other = next((x for x in pits if x.get("id") == pid), None) if good and pid != c.get("id") else None
+        slot = next((s for s in (other or {}).get("slots") or () if isinstance(s, dict) and s.get("id") == sid), None)
+        aids = {a.get("id") for a in (slot or {}).get("attrs") or () if isinstance(a, dict)}
+        if not (slot and slot.get("kind") == "anchor" and all(a in aids for a in b["attrs"])):
+            out.append("%s: beside - on a prong's own item, {\"anchor\": \"<another prong>/<its anchor slot>\", \"attrs\": "
+                       "[1-5 attribute ids of that anchor]}: those facts, read-only, at the head of its view"
+                       % c.get("id"))
     from .slots import data_problems                                   # K376: a criterion's evidence slots
     out.extend(data_problems(cat))
     if packs is not None and not out:

@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- **A criterion's anchor runs the per-record checks a companion runs, and one prong's view may set another prong's
+  records at its head.** An anchor slot's `independent` check passed krokai's data check and printed nothing (only a
+  companion read it); `echo` (a letter repeating the criterion's own phrases) and `own-figures` (figures in the
+  person's own plan or statement) were refused on an anchor. Each now runs on an anchor's own facts, every line naming
+  the value as banked - never a verdict. A prong's item may name another prong's anchor and up to five of its
+  attributes (`"beside": {"anchor": "prong-1/endeavor", "attrs": [...]}`): `petition status` prints those facts first,
+  in date order, read-only - the second prong of Matter of Dhanasar is read against the endeavor the first prong's
+  records state (26 I&N Dec. 884, 890). The shipped data uses neither yet: every view reads as before (47 compared,
+  byte-identical); EB-2 NIW's second prong takes them in the next build.
+
 - **EB-2 NIW: the first prong of Matter of Dhanasar reads the proposed endeavor.** `facts add --slot prong-1/endeavor`
   banks each record that states the endeavor - what, where, through whom (an employer, the person's own company, self-
   employment), how, its date, what the record is and when it was offered (with the petition, in a response, on appeal);

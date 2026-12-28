@@ -45451,13 +45451,18 @@ def suite_k439k_contributions(tmp):
             c["slots"][0]["echo"] = ["original contributions"]
         if c["id"] == "published-material":
             c["slots"][2]["checks"] = list(c["slots"][2]["checks"]) + ["before-filing"]
+            # K440z2 (K440z D3): echo on an anchor is read now (the second prong's records are anchor facts) - the
+            # refusal this pin held moves to a companion keyed by name, which nothing reads it on
+            c["slots"][2]["echo"] = ["published material"]
     probs = S.data_problems(bad)
-    ok("k439k data checks: before-filing on a companion keyed by name, letters-only and echo on an anchor are refused; "
-       "the companion bound by fact dates itself",
+    ok("k439k data checks: before-filing on a companion keyed by name, letters-only on an anchor and echo on a "
+       "companion keyed by name are refused (K440z2: echo on an anchor is read); the companion bound by fact dates "
+       "itself",
        "published-material/outlet: check before-filing reads an anchor's date attribute" in probs
        and "original-contributions/contribution: check letters-only reads the facts bound to one anchor - a companion "
            "with per: anchor" in probs
-       and any(p.startswith("original-contributions/contribution: echo: ") for p in probs)
+       and any(p.startswith("published-material/outlet: echo: ") for p in probs)
+       and not any(p.startswith("original-contributions/contribution: echo: ") for p in probs)
        and not any(p.startswith("original-contributions/significance") for p in probs), probs)
 
     m, codes = matter("new", new)
@@ -50501,6 +50506,117 @@ def suite_k440x2_prong1_lines(tmp):
            items.get("plans-endeavor") or {}).get("ask", ""), (reworded, (items.get("plans-endeavor") or {}).get("ask")))
 
 
+def suite_k440z2_prong_engine(tmp):
+    """K440z2 part 1 (2026-12-28, decisions K440z D3, D6): Matter of Dhanasar's second prong asks whether the person is
+    well positioned to advance THE PROPOSED endeavor (26 I&N Dec. at 890); its records - a degree, a plan, an order, a
+    co-founder's letter - are the person's own, so they sit in an anchor of the prong's own. Read on main b456899 before
+    the build: an anchor's `independent` passed the data check and printed nothing (only companions read it); `echo` and
+    `own-figures` were refused on an anchor; no prong's view read another's records. An anchor now runs the three
+    per-record checks with the banked value in each line, and a prong item's `beside` prints another prong's anchor facts
+    at the head of its view, read-only. Pinned on an in-memory copy of eb2-niw whose second prong carries a minimal
+    anchor; the shipped data gives the prong its slot in the build's second part."""
+    import copy
+    from krokai import criteria as C, petitions as P, slots as S
+
+    if not (hasattr(C, "beside_lines") and hasattr(S, "anchor_facts") and hasattr(S, "own_docs")):
+        ok("k440z2: criteria.beside_lines, slots.anchor_facts and slots.own_docs exist", False, "missing")
+        return
+    niw = P.load("eb2-niw")
+    cat = copy.deepcopy(niw)
+    it = next((x for x in (cat.get("prongs") or {}).get("items") or () if x.get("id") == "prong-2"), None)
+    if it is None or not S.slots_of(niw, "prong-1"):
+        ok("k440z2: eb2-niw names a prong-2 item and prong-1 holds slots", False, (cat.get("prongs") or {}).get("items"))
+        return
+    it["beside"] = {"anchor": "prong-1/endeavor", "attrs": ["date", "stage", "what", "through"]}
+    it["slots"] = [{"id": "position", "kind": "anchor", "label": "A record of the person's position",
+                    "attrs": [{"id": "what", "type": "text", "need": True}, {"id": "writer", "type": "text"},
+                              {"id": "relation", "type": "vocab", "vocab": "relations"},
+                              {"id": "date", "type": "date", "need": True},
+                              {"id": "doc-kind", "type": "vocab", "vocab": "impact-records"}],
+                    "checks": ["independent", "own-figures"], "echo": ["well positioned", "positioned to advance"],
+                    "pm": "6 USCIS-PM F.5(D)(3)", "gatherer": "the team or the agent, from the record itself",
+                    "fact": "the sentence of one record about the person's own part in the work", "proof": ["niw-plan"],
+                    "decides": [["what the record shows of the person's part", "the attorney"]],
+                    "question": "For each document about your own part in the work: what it is, who wrote it and when."}]
+    ok("k440z2 data: an anchor may carry echo and own-figures (independent always passed there); a prong item's beside "
+       "names another prong's anchor and 1-5 of its attributes; the data checks pass it",
+       P.problems(cat) == [] and S.data_problems(cat) == [], (P.problems(cat), S.data_problems(cat)))
+
+    def p2(c):
+        return next(x for x in c["prongs"]["items"] if x.get("id") == "prong-2")
+
+    def refused(edit, word):
+        bad = copy.deepcopy(cat)
+        edit(bad)
+        out = P.problems(bad)
+        return any(word in p for p in out), out
+    pos = lambda c: p2(c)["slots"][0]                                                    # noqa: E731
+    cases = [
+        (lambda c: p2(c).update(beside={"anchor": "prong-2/position", "attrs": ["date"]}), "prong-2: beside"),
+        (lambda c: p2(c).update(beside={"anchor": "prong-1/impact", "attrs": ["writer"]}), "prong-2: beside"),
+        (lambda c: p2(c).update(beside={"anchor": "prong-1/endeavor", "attrs": ["date", "nonesuch"]}), "prong-2: beside"),
+        (lambda c: p2(c).update(beside={"anchor": "prong-1/endeavor", "attrs": ["date", "date"]}), "prong-2: beside"),
+        (lambda c: p2(c).update(beside="prong-1/endeavor"), "prong-2: beside"),
+        (lambda c: next(x for x in c["criteria"] if x.get("id") == "license").update(
+            beside={"anchor": "prong-1/endeavor", "attrs": ["date"]}), "license: beside"),
+        (lambda c: pos(c).update(echo=["one", "two", "three", "four", "five", "six", "seven"]), "echo:"),
+        (lambda c: pos(c).update(attrs=[a for a in pos(c)["attrs"] if a["id"] not in ("relation", "doc-kind")],
+                                 checks=["own-figures"]), "check own-figures"),
+    ]
+    res = [refused(e, w) for e, w in cases]
+    ok("k440z2 data: refused - beside naming its own prong, a companion, an unknown or a repeated attribute, a bare "
+       "string, beside on a criterion; seven echo phrases; own-figures on an anchor with neither relation nor doc-kind",
+       all(r for r, _o in res), [o for r, o in res if not r])
+
+    class _Cfg(object):
+        root = ""
+
+    def fact(fid, ex, sl_, slot, **v):
+        e = {"exhibit": ex, "slice": sl_, "slot": slot, "sha256": ex}
+        e.update({S._key(k.replace("_", "-")): x for k, x in v.items()})
+        return fid, e
+    plan = "Business plan of Sample Bridge LLC, March 2025: 18 hires by 2028 and $2.4 million in revenue."
+    lett = "As her co-founder Jordan Example says she is well positioned to advance the proposed endeavor. April 2, 2025."
+    rpt = "Example County's report of the pilot inspection, May 20, 2025, lists the sensors installed."
+    bank = dict([fact("F-001", "D-1", "I propose a bridge sensor service through my company.", "prong-1/endeavor",
+                      what="a bridge sensor service", through="own-company", date="2025-02-20", doc_kind="statement",
+                      stage="with-petition"),
+                 fact("F-002", "D-2", plan, "prong-2/position", what="Business plan", writer="Sample Bridge LLC",
+                      relation="petitioner", date="2025-03", doc_kind="business-plan"),
+                 fact("F-003", "D-3", lett, "prong-2/position", what="the proposed endeavor", writer="Jordan Example",
+                      relation="co-author", date="2025-04-02", doc_kind="letter"),
+                 fact("F-004", "D-4", rpt, "prong-2/position", what="the pilot inspection", writer="Example County",
+                      relation="independent", date="2025-05-20", doc_kind="report")])
+    named = S.report(_Cfg(), cat, "prong-2", bank)["named"]
+    ok("k440z2 anchor checks: each record names its own posture as banked - a relation other than independent, the "
+       "person's own plan with the figures its slice prints, a letter holding the prong's own phrases; an independent "
+       "report reads none of them (the line's words pinned, E-1648)",
+       named == ["F-002 (D-2): relation petitioner, as banked - not an independent source",
+                 "F-002 (D-2): doc-kind business-plan - the figures its slice prints («18», «$2.4 million») rest on the "
+                 "person's own document; what a record of others shows of them is the attorney's reading",
+                 "F-003 (D-3): relation co-author, as banked - not an independent source",
+                 "F-003 (D-3): a letter whose slice holds the criterion's own words («well positioned», «positioned to "
+                 "advance») - what it states beyond those words is the attorney's reading"], named)
+    head = "   beside it, prong-1's «%s» (prong-1/endeavor), as banked there - read-only" % S.anchor_of(
+        S.slots_of(cat, "prong-1"))["label"]
+    got = C.beside_lines(cat, p2(cat)["beside"], bank)
+    ok("k440z2 beside: the second prong's view heads with the first prong's anchor facts as banked there - the named "
+       "attributes in their order, read-only; an empty first prong says so; prong-1's own report reads no prong-2 fact",
+       got == [head + ":", "      F-001 (D-1): date 2025-02-20 · stage with-petition · what «a bridge sensor service» "
+                           "· through own-company"]
+       and C.beside_lines(cat, p2(cat)["beside"], {}) == [head + ": nothing banked there yet"]
+       and not any("F-00%d" % k in ln for k in (2, 3, 4) for ln in S.report(_Cfg(), cat, "prong-1", bank)["named"]),
+       got)
+    # the shipped data carries no `beside` and no anchor echo / own-figures / independent until part 2: every view of
+    # the 47 the build compares reads byte-identical (the arms, `K440z2-work`)
+    uses = [(c, s["id"]) for c in S.criterion_ids(niw) + ["prong-1", "prong-2", "prong-3"] for s in
+            S.slots_of(niw, c) or () if s["kind"] == "anchor" and (s.get("echo") or {"independent", "own-figures"} &
+                                                                     set(s["checks"]))]
+    ok("k440z2 shipped: no category item carries beside, and no shipped anchor carries echo, own-figures or "
+       "independent yet (the build's second part gives prong-2 its own)",
+       not uses and not any("beside" in x for x in niw["prongs"]["items"]), uses)
+
+
 def suite_k440x_prong_slots(tmp):
     """K440x part 1 (2026-12-27, decision K440w D1): Matter of Dhanasar's first prong «focuses on the specific endeavor»
     (26 I&N Dec. at 889) - one thing an anchor holds - while every walk read slots and protocol blocks only from the
@@ -54609,6 +54725,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k448_pypdf_split_words(tmp)
         suite_k440x_prong_slots(tmp)
         suite_k440x2_prong1_lines(tmp)
+        suite_k440z2_prong_engine(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)

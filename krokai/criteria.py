@@ -1358,6 +1358,30 @@ def _short(v, cap=160):
     return v if len(v) <= cap else v[:cap - 1].rstrip() + "…"
 
 
+def beside_lines(cat, beside, bank):
+    """K440z2 (K440z D6): another prong's anchor facts at the head of a prong's view, read-only - one line each, in date
+    order, the attributes `beside` names, as banked there. Never compared with this prong's records and never bound to
+    them: whether a record advances that endeavor is the attorney's reading (the protocol block says what to read)."""
+    from . import slots as _S
+    pid, _sep, sid = (beside.get("anchor") or "").partition("/")
+    anc, rows = _S.anchor_facts(cat, pid, bank)
+    if anc is None or anc["id"] != sid:
+        return []
+    head = "   beside it, %s's «%s» (%s/%s), as banked there - read-only" % (pid, anc["label"], pid, sid)
+    if not rows:
+        return [head + ": nothing banked there yet"]
+    kinds = {a["id"]: a.get("type") for a in anc["attrs"]}
+    da = next((a["id"] for a in anc["attrs"] if a.get("type") == "date"), None)
+    out = [head + ":"]
+    for d in sorted(rows, key=lambda r: ((r["values"].get(da) or "9999") if da else "", r["id"])):
+        v = d["values"]
+        bits = [("%s «%s»" if kinds.get(a) == "text" else "%s %s") % (a, _short(v[a])) for a in beside["attrs"]
+                if v.get(a)]
+        out.append("      %s (%s): %s" % (d["id"], d["exhibit"], " · ".join(bits) if bits else
+                                          "none of %s banked" % ", ".join(beside["attrs"])))
+    return out
+
+
 def _casefile_lines(cfg):
     """casefile.json «occupation» and «field» (the team's statements), one line each - `_occupation_lines`' words,
     factored out by K440f2 for the field line, word for word."""
@@ -1637,6 +1661,11 @@ def _one(cfg, sp, row, packs, printer):
         from . import slots as _S
         dec = (sp.cat.get("prongs") or {}).get("decision") or {}
         fcrit = dict(_S._crit(sp.cat, i) or {}, address=dec.get("address") or i) if _S._crit(sp.cat, i) else None
+    if isinstance((fcrit or {}).get("beside"), dict):     # K440z2 (K440z D6): another prong's anchor, read-only
+        from .facts import read_bank as _rb
+        for line in beside_lines(sp.cat, fcrit["beside"], _rb(cfg.abs(cfg["fact_bank"])) if cfg.get("fact_bank")
+                                 else None):
+            printer(line)
     if field_line_of(fcrit):                               # K440f2 (K440e D2): each award's field beside the matter's
         for line in _field_lines(cfg, sp, fcrit):
             printer(line)

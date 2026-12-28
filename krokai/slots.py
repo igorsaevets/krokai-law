@@ -1828,11 +1828,13 @@ def _slot_problems(s, n, anc):
     # K439k (K439j D10): the criterion's own words a letter may repeat (6 USCIS-PM F.2(B)(3): letters that merely
     # reiterate USCIS' definitions) - phrases of the law's wording, so never scanned for STOP_WORDS (they are the words
     # a letter is named for repeating); a fact read as a letter whose slice holds one is named
+    # K440z2 (K440z D3): or on an anchor - the second prong's records are its anchor's own facts (a co-founder's letter
+    # banked as a record of the person's position holds «well positioned» there, not in a companion)
     ec = s.get("echo")
-    if ec is not None and (not by_fact or not isinstance(ec, list) or not ec or len(ec) > 6 or any(
-            not isinstance(p, str) or not 3 <= len(p.strip()) <= 80 for p in ec)):
-        out.append("echo: up to 6 of the criterion's own phrases (3-80 characters each) on a companion with per: "
-                   "anchor - a letter's slice holding one is named")
+    if ec is not None and (not (by_fact or n["kind"] == "anchor") or not isinstance(ec, list) or not ec or len(ec) > 6
+                           or any(not isinstance(p, str) or not 3 <= len(p.strip()) <= 80 for p in ec)):
+        out.append("echo: up to 6 of the criterion's own phrases (3-80 characters each) on an anchor or a companion "
+                   "with per: anchor - a letter's slice holding one is named")
     if "rests-on-letter" in n["checks"] and n["kind"] != "anchor" and not by_fact:
         out.append("check rests-on-letter names an anchor's facts or a companion's bound to one (per: anchor)")
     if "parts" in n["checks"] and not by_fact:
@@ -1917,10 +1919,12 @@ def _slot_problems(s, n, anc):
     if "gains" in n["checks"] and not (n["kind"] == "companion" and n.get("per") == "anchor"
                                        and (ids.get("gains") or {}).get("vocab") == "impact-gains"):
         out.append("check gains reads a companion with per: anchor and a «gains» attribute (vocab impact-gains)")
-    if "own-figures" in n["checks"] and not (n["kind"] == "companion" and n.get("per") == "anchor" and (
+    # K440z2 (K440z D3): or an anchor - a business plan offered for the person's position is the second prong's own
+    # record; which doc-kind values are the person's own side is the vocabulary's (OWN_DOCS)
+    if "own-figures" in n["checks"] and not ((by_fact or n["kind"] == "anchor") and (
             (ids.get("relation") or {}).get("vocab") == "relations" or (ids.get("doc-kind") or {}).get("type") == "vocab")):
-        out.append("check own-figures reads a companion with per: anchor and a relation (vocab relations) or a doc-kind "
-                   "vocabulary")
+        out.append("check own-figures reads an anchor or a companion with per: anchor, with a relation (vocab relations) "
+                   "or a doc-kind vocabulary")
     # K439z3b (K439z3 E1 / E4): a «criterion» attribute's values are computed from the category (`slots_of`), never
     # written in the data; the stands-in check reads one on an anchor
     for a in at:
@@ -2215,6 +2219,7 @@ def report(cfg, cat, crit_id, bank, live=None, filed=None, letters=None, seen=No
             _offer_line(d, (bank or {}).get(d["id"]) or {}, offer, named)
         if anc.get("own_side"):                       # K440o2b (K440n D4 a): a share of a company's profit
             _profit_line(d, (bank or {}).get(d["id"]) or {}, named)
+        _anchor_record_lines(d, anc, letters, named)  # K440z2 (K440z D3): independent, own-figures, echo on an anchor
     if anc.get("own_side"):                           # K440o3 (K440n D8): two records of one payer's pay, side by side
         _two_records(named, anchors, bank or {})
     if "jobs" in anc["checks"]:                       # K440i (K440h D1, D2, D6): the ten-years anchor's jobs
@@ -3823,12 +3828,22 @@ _FIGURE_RX = re.compile(r"(?<![\w.,$€£])(?:US\$|\$|€|£)?\d[\d,]*(?:\.\d+)?
 _YEAR_RX = re.compile(r"(?:19|20)\d\d")
 _MONTH_BEFORE_RX = re.compile(r"\b(?:%s)[a-z]*\.?\s*$" % "|".join(m[:3] for m in _MONTHS), re.I)
 OWN_SIDE = ("petitioner", "employer")
+# K440z2 (K440z D3): per doc-kind vocabulary, the values that are the person's own document - the first prong's business
+# plan (K440x2); a vocabulary not named here reads only the relation and the writer's kind
+OWN_DOCS = {"impact-records": ("business-plan",)}
 
 
-def _own_figures(c, named):
-    """K440x2 (K440w D5): a record from the person's own side whose slice prints figures, named with them."""
+def own_docs(slot):
+    """K440z2 (K440z D3): the doc-kind values of a slot's vocabulary that read as the person's own side (OWN_DOCS)."""
+    a = next((x for x in (slot or {}).get("attrs") or () if isinstance(x, dict) and x.get("id") == "doc-kind"), None)
+    return OWN_DOCS.get((a or {}).get("vocab"), ())
+
+
+def _own_figures(c, named, docs=()):
+    """K440x2 (K440w D5): a record from the person's own side whose slice prints figures, named with them. K440z2:
+    `docs` - the slot's own-document values (`own_docs`); on an anchor or a companion bound by fact alike."""
     v = c["values"]
-    why = ("doc-kind business-plan" if v.get("doc-kind") == "business-plan" else
+    why = ("doc-kind %s" % v["doc-kind"] if v.get("doc-kind") and v["doc-kind"] in docs else
            "relation %s" % v["relation"] if v.get("relation") in OWN_SIDE else
            "writer kind the-person-or-own-company" if v.get("kind") == "the-person-or-own-company" else None)
     sl = c.get("slice") or ""
@@ -3840,6 +3855,37 @@ def _own_figures(c, named):
                      "of others shows of them is the attorney's reading" % (
                          c["id"], c["exhibit"], why, ", ".join("«%s»" % f for f in figs[:6]),
                          ", ..." if len(figs) > 6 else ""))
+
+
+def _anchor_record_lines(d, anc, letters, named):
+    """K440z2 (K440z D3): three per-record checks a companion bound by fact runs (`_by_fact`), on an anchor's own fact -
+    the second prong's records of the person's position are its anchor's facts, not a companion's. Read on main b456899
+    before the build: an anchor's `independent` passed `data_problems` and printed nothing (only `_by_name` and
+    `_by_fact` read it - no shipped anchor declared it), and `echo` / `own-figures` were refused on an anchor. Each line
+    names the banked value, never a borrowed noun: `_says` puts the anchor's id in two relations' words («the grantor's
+    statement about its own position», ledger E-1648)."""
+    chk = anc["checks"]
+    rel = d["values"].get("relation")
+    if "independent" in chk and rel and rel != "independent":
+        named.append("%s (%s): relation %s, as banked - not an independent source" % (d["id"], d["exhibit"], rel))
+    if "own-figures" in chk:
+        _own_figures(d, named, own_docs(anc))
+    echo = [p for p in anc.get("echo") or () if isinstance(p, str) and p.strip()]
+    said = _echoes(d, echo) if echo and _is_letter(d, anc["attrs"], letters) else []
+    if said:
+        named.append("%s (%s): a letter whose slice holds the criterion's own words (%s) - what it states beyond those "
+                     "words is the attorney's reading" % (d["id"], d["exhibit"], ", ".join("«%s»" % p for p in said)))
+
+
+def anchor_facts(cat, crit_id, bank):
+    """K440z2 (K440z D6): (the anchor slot, the facts banked in it) of one criterion, each read as `report` reads it -
+    for another criterion's view, read-only (`criteria.beside_lines`); (None, []) when the criterion has no anchor."""
+    sl = slots_of(cat, crit_id)
+    anc = anchor_of(sl) if sl else None
+    if anc is None:
+        return None, []
+    return anc, [_fact(fid, bank[fid], attrs_of(anc, anc)) for fid in sorted(bank or {})
+                 if (crit_id, anc["id"]) in placements(bank[fid], cat)]
 
 
 def _gains_line(named, s, i, mine):
@@ -3933,7 +3979,7 @@ def _by_fact(rep, s, anc, facts, attrs, maps, info, letters=None, filed=None, ot
             _after_filing(c, anc, filed, named, slot=s)
             _expiry_line(c, anc, filed, named, slot=s)  # K440l (K440k D2): a record whose validity ended before
         if "own-figures" in s["checks"]:            # K440x2 (K440w D5): figures from the person's own side
-            _own_figures(c, named)
+            _own_figures(c, named, own_docs(s))
         said = _echoes(c, echo) if echo and _is_letter(c, attrs, letters) else []
         if said:                                    # K439k (K439j D10): F.2(B)(3) «merely reiterate USCIS' definitions»
             # K439r (E-1648): the words name the anchor - «what it says others did with the work» was the contribution
