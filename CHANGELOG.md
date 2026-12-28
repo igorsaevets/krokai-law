@@ -549,6 +549,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Fixed
 
+- **The repair of split words no longer takes real word spaces out of scanned AAO decisions.** On an OCR text layer
+  (the AAO's decisions: invisible text, each word its own run, stretched by the OCR engine to the box it found in the
+  scan) the repair below read «of Dhanasar» as one word: the engine drew «of» wider than its letters, so its box ended
+  just before «Dhanasar» and the space pypdf 6.x printed went - a correct quotation of the decision read ALTERED and
+  `check --filing` said «to fix». Measured over 166 law PDFs under pypdf 6.21.4: 395 real word spaces in 133 decisions,
+  every one after a run larger than the next. On a page krokai counts as OCR (the same rule `library` uses) a space is
+  now taken out only where the first run is no larger than the next; a typeset page joins as before, and so does a word
+  the OCR split into two runs of one size. pypdf 7.1.0 and later print no space there at all («Matter ofDhanasar», 1 771
+  such places after a stretched run on the same shelf): neither the layer's boxes nor the blank on the scan tells that
+  apart from a word the OCR split, so that reading stands and the OCR advisory beside the flag names it - compare the
+  page image. Cached PDF text is read again once (the extractor version moved). (K449b)
 - **A word pypdf splits inside a PDF is read whole: Matter of Dhanasar's own sentence no longer reads ALTERED.** pypdf
   decides a space from the PDF's operators, and that rule moves between its releases: pypdf 6.21.4 printed EOIR's
   Dhanasar as «we cons ider its potential prospective impact», so the decision's correct sentence read ALTERED and the

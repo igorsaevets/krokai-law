@@ -296,7 +296,8 @@ PICTURE_ADVICE = ("their words are in a picture (a scan, a photo or a screenshot
 # key, because a downloaded statute never changes and `mtime` alone therefore cannot notice that
 # the reader got better - the fix would ship, the suite would pass, and every sidecar already on
 # disk would stay exactly as wrong as before.
-EXTRACTOR_VERSION = "5"            # 4: K135 - a detached accent joined to its letter; 5: K448 - pypdf's space inside a word
+EXTRACTOR_VERSION = "6"            # 4: K135 - a detached accent joined to its letter; 5: K448 - pypdf's space inside a word
+#                                    6: K449b - no K448 join after an OCR run stretched against the next
 
 # 🔴 K024: AN OCR TEXT LAYER IS NOT TYPESET TEXT - AND UNTIL 0.22.0 NOTHING SAID SO.
 #
@@ -1233,6 +1234,26 @@ _JOIN_OVERLAP = 0.2
 _JOIN_BASE = 0.1
 _JOIN_SIZE = 0.1
 
+# 🔴 K449b (2026-12-28): ON AN OCR LAYER THE BOXES ARE THE OCR ENGINE'S, NOT THE PRESS'S - A RUN STRETCHED AGAINST THE
+# NEXT HIDES ITS BLANK.
+#
+# K448's proof is typographic: a typeset glyph's box is where the press put the letter. An OCR layer (the AAO's decisions:
+# Adobe Paper Capture, invisible text in render mode 3, each word its own run positioned by its own text matrix) draws
+# each run stretched to the box the engine found in the scan. «Matter of Dhanasar»: «of» is drawn 1.195 times wider than
+# high, without its trailing space, and its stretched letters end 0.097 of the size before «Dhanasar» - under K448's
+# 0.1, so the space pypdf 6.x printed went, and a correct quotation of the decision read ALTERED (`check --filing`: «to
+# fix»). Measured on 166 law PDFs under pypdf 6.21.4: K448 took out 395 real word spaces in 133 AAO decisions, and every
+# one sat after a run larger than the next (PyMuPDF's size grows with the stretch: 12.79 against 11.70 here; the smallest
+# difference 1.8 %); of the 352 joins it made right there (a possessive, a comma, a word the OCR split in two), 342 did
+# not. So on a page krokai counts as OCR (`OCR_PAGE_SHARE` of its characters invisible, `_classify`'s rule) a space is
+# taken out only where the first glyph is not larger than the second by more than half a percent: a squeezed or equal
+# run's box is no wider than its letters, a stretched one's is. Under pypdf 7.4.2 this changes nothing measured (all 99
+# OCR joins had the first run equal or smaller). pypdf 7.1.0 and later print no space there at all («ofDhanasar», 1 771
+# function-word glues after a stretched run on the same shelf): that reading stands, because neither the layer's boxes
+# nor the scan's own blank between the two letters (0.08 - 0.20 of the size between words, up to 0.15 inside a word the
+# OCR split into runs) separates a lost space from a split word - the OCR advisory names it to the drafter.
+_JOIN_OCR_WIDER = 0.005
+
 
 def _nonspace(text):
     """K448: `(seq, ws, at)` - the non-space characters of `text`, whether whitespace stands before each, and where each
@@ -1249,10 +1270,11 @@ def _nonspace(text):
     return "".join(seq), ws, at
 
 
-def _touching(glyphs, seq, cand):
+def _touching(glyphs, seq, cand, ocr=False):
     """K448: of the places `cand` (n: between non-space characters n - 1 and n of `seq`, PyMuPDF's text of a page), those
     whose two glyphs touch - `glyphs` is PyMuPDF's glyph list of the page, `(char, bbox, origin, size, dir)` each. Nothing
-    when the glyph list's characters are not the text's (spaces aside)."""
+    when the glyph list's characters are not the text's (spaces aside). K449b: on an OCR page (`ocr`), never after a
+    glyph larger than the next (its run stretched against the next: its box is wider than its letters)."""
     gk = [k for k, g in enumerate(glyphs) if g[0] and not g[0].isspace()]
     if len(gk) != len(seq) or any(glyphs[k][0] != c for k, c in zip(gk, seq)):
         return []
@@ -1268,14 +1290,17 @@ def _touching(glyphs, seq, cand):
             continue                                        # another size or baseline: a footnote digit, a new line
         if min(d1[0], d2[0]) < 0.99 or max(abs(d1[1]), abs(d2[1])) > 0.01:
             continue                                        # a turned line: its boxes do not run left to right
+        if ocr and s1 - s2 > _JOIN_OCR_WIDER * size:
+            continue                                        # K449b: an OCR run stretched against the next - its blank hides
         if -_JOIN_OVERLAP <= (b2[0] - b1[2]) / size < _JOIN_GAP:
             out.append(n)
     return out
 
 
-def _unsplit_page(fitz, pg, ptext, ftext):
+def _unsplit_page(fitz, pg, ptext, ftext, ocr=False):
     """K448: pypdf's text `ptext` of the page `pg` with each whitespace run inside a word taken out, where PyMuPDF's text
-    `ftext` of the same page holds the same letters and its geometry proves the two glyphs touch."""
+    `ftext` of the same page holds the same letters and its geometry proves the two glyphs touch (K449b: `ocr` - the page
+    is an OCR layer, `_touching`)."""
     ps, pw, pat = _nonspace(ptext)
     fs, fw, _fat = _nonspace(ftext)
     if not ps or ps != fs:
@@ -1290,7 +1315,7 @@ def _unsplit_page(fitz, pg, ptext, ftext):
     glyphs = [(ch.get("c", ""), ch["bbox"], ch["origin"], sp.get("size") or 0.0, ln.get("dir", (1.0, 0.0)))
               for b in raw.get("blocks", ()) for ln in b.get("lines", ()) for sp in ln.get("spans", ())
               for ch in sp.get("chars", ())]
-    join = _touching(glyphs, fs, cand)
+    join = _touching(glyphs, fs, cand, ocr)
     if not join:
         return ptext
     out, last = [], 0
@@ -1301,18 +1326,24 @@ def _unsplit_page(fitz, pg, ptext, ftext):
     return "".join(out)
 
 
-def _pypdf_unsplit(fitz, d, pparts, fpages, plans):
+def _ocr_page(vis, inv):
+    """K449b: a page krokai counts as an OCR layer - `OCR_PAGE_SHARE` of its characters invisible (`_classify`'s rule)."""
+    return inv > 0 and inv >= OCR_PAGE_SHARE * (vis + inv)
+
+
+def _pypdf_unsplit(fitz, d, pparts, fpages, plans, counts=None):
     """K448: pypdf's page texts with the spaces inside words PyMuPDF's geometry proves taken out (`_unsplit_page`) - only
     when both engines read the same pages, never on a page PyMuPDF composed an accent on (its text is no longer its
-    glyphs')."""
+    glyphs'). K449b: `counts` - the pypdf pass's (visible, invisible) characters per page; an OCR page joins less."""
     if len(pparts) != len(fpages) or len(fpages) != d.page_count:
         return pparts
+    ocr = [_ocr_page(*c) for c in counts] if counts and len(counts) == len(pparts) else [False] * len(pparts)
     out, hit = list(pparts), False
     for i, (pt, ft) in enumerate(zip(pparts, fpages)):
         if plans and plans[i] is not None:
             continue
         try:
-            t = _unsplit_page(fitz, d[i], pt, ft)
+            t = _unsplit_page(fitz, d[i], pt, ft, ocr[i])
         except Exception:                                   # noqa: BLE001 - pypdf's text of the page stands
             continue
         if t is not pt:
@@ -1703,7 +1734,7 @@ def read_pdf(path, cache_dir=None):
             fpages, plans = _fitz_pages(fitz, d)        # K135: a detached accent joined where the geometry proves it
             alt = "\n".join(fpages)
             if pparts:                                  # K448: pypdf's space inside a word, where the geometry proves it
-                un = _pypdf_unsplit(fitz, d, pparts, fpages, plans)
+                un = _pypdf_unsplit(fitz, d, pparts, fpages, plans, counts)
                 if un is not pparts:
                     primary, pparts = "\n".join(un), un
             if counts is None:              # K024: no pypdf count - the same one from PyMuPDF

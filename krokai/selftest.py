@@ -50955,6 +50955,166 @@ def suite_k448_pypdf_split_words(tmp):
         pass
 
 
+def _k449b_pdf(path, words, mode):
+    """K449b: a one-page PDF whose line is drawn the way an OCR engine draws it - each word its own run, positioned by
+    its own text matrix, in render mode `mode` (3: invisible, an OCR layer; 0: typeset). `words`: (string, horizontal
+    scale, the gap after the run in units of the size). Helvetica, 11.7 high; written by hand so no engine shapes it."""
+    from krokai import _pdfengine
+    font = _pdfengine.load().Font("helv")
+    ops, x = ["BT", "/F1 1 Tf", "%d Tr" % mode], 72.0
+    for w, h, gap in words:
+        ops.append("%.4f 0 0 11.7 %.4f 700 Tm (%s) Tj" % (h, x, w))
+        x += font.text_length(w, fontsize=1) * h + gap * (h * 11.7) ** 0.5
+    ops.append("ET")
+    stream = chr(10).join(ops).encode("latin-1")
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> "
+            b"/Contents 5 0 R >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            b"<< /Length %d >>" % len(stream) + b"\nstream\n" + stream + b"\nendstream"]
+    out, offs = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    for o in offs:
+        out += b"%010d 00000 n \n" % o
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n" % (len(objs) + 1, xref) + b"%%EOF\n"
+    with open(path, "wb") as fh:
+        fh.write(bytes(out))
+
+
+def suite_k449b_ocr_stretched_runs(tmp):
+    """K449b (2026-12-28): K448's join took out a real word space on the AAO's OCR layers - «Matter of Dhanasar»: the OCR
+    engine draws «of» stretched to its box (1.195 times wider than high, no trailing space), its box ends 0.097 of the
+    size before «Dhanasar», under K448's 0.1, and pypdf 6.x's space went; a correct quotation read ALTERED and `check
+    --filing` «to fix». On 166 law PDFs (pypdf 6.21.4) 395 such spaces went in 133 decisions, every one after a run larger
+    than the next. On a page krokai counts as OCR the join now needs the first glyph no larger than the second (half a
+    percent); a typeset page, an equal or a squeezed OCR run join as before."""
+    from krokai import readers as R
+
+    tch, unp, ocrp = getattr(R, "_touching", None), getattr(R, "_pypdf_unsplit", None), getattr(R, "_ocr_page", None)
+    if tch is None or unp is None or ocrp is None:
+        ok("k449b: readers has the OCR-page join rule (_touching, _pypdf_unsplit, _ocr_page)", False, "missing")
+        return
+    H = (1.0, 0.0)
+
+    def run(pieces, base=100.0):
+        """Glyphs of runs `pieces` = [(text, size, gap before the run in units of the larger size)], each glyph 5 wide
+        times its size / 10."""
+        out, x, prev = [], 10.0, None
+        for text, size, gap in pieces:
+            if prev is not None:
+                x += gap * max(prev, size)
+            for c in text:
+                w = 0.5 * size
+                out.append((c, (x, base - size, x + w, base), (x, base), size, H))
+                x += w
+            prev = size
+        return out
+
+    seq = "MatterofDhanasar"
+    n = seq.index("D")
+    stretched = run([("Matter", 11.7, 0.0), ("of", 12.79, 0.25), ("Dhanasar", 11.7, 0.097)])
+    ok("k449b: on an OCR page a run stretched against the next («of» 12.79 before «Dhanasar» 11.70, 0.097 apart) keeps "
+       "pypdf's space", tch(stretched, seq, [n], True) == [], repr(tch(stretched, seq, [n], True)))
+    ok("k449b: the same glyphs on a typeset page join as K448 joins them (its rule unchanged)",
+       tch(stretched, seq, [n], False) == [n] and tch(stretched, seq, [n]) == [n], repr(tch(stretched, seq, [n], False)))
+    split = run([("compar", 9.8, 0.0), ("able", 9.8, 0.03)])
+    ok("k449b: a word the OCR split into two runs of one size (« compar | able ») still joins on an OCR page",
+       tch(split, "comparable", [6], True) == [6], repr(tch(split, "comparable", [6], True)))
+    squeezed = run([("85", 10.83, 0.0), (",", 11.8, 0.04)])
+    ok("k449b: a run narrower than the next («85» 10.83 before «,» 11.80) still joins on an OCR page",
+       tch(squeezed, "85,", [2], True) == [2], repr(tch(squeezed, "85,", [2], True)))
+    near = run([("compar", 9.84, 0.0), ("able", 9.8, 0.03)])      # 0.41 % larger
+    far = run([("compar", 9.86, 0.0), ("able", 9.8, 0.03)])       # 0.61 % larger
+    ok("k449b: «larger» means past half a percent of the size (0.41 % joins, 0.61 % does not)",
+       tch(near, "comparable", [6], True) == [6] and tch(far, "comparable", [6], True) == [],
+       repr((tch(near, "comparable", [6], True), tch(far, "comparable", [6], True))))
+    ok("k449b: an OCR page is krokai's own (`_classify`'s share): all invisible, half invisible yes; typeset, under half, "
+       "no text no", ocrp(0, 120) and ocrp(60, 60) and not ocrp(120, 0) and not ocrp(61, 59) and not ocrp(0, 0))
+
+    class Fz(object):
+        TEXTFLAGS_TEXT = 0
+
+    class Pg(object):
+        def __init__(self, gl):
+            self.gl = gl
+
+        def get_text(self, kind="text", flags=None):
+            spans = []
+            for c, b, o, s, _d in self.gl:
+                if not spans or spans[-1]["size"] != s:
+                    spans.append({"size": s, "chars": []})
+                spans[-1]["chars"].append({"c": c, "bbox": b, "origin": o})
+            return {"blocks": [{"lines": [{"dir": H, "spans": spans}]}]}
+
+    class Doc(object):
+        def __init__(self, pages):
+            self.pages, self.page_count = pages, len(pages)
+
+        def __getitem__(self, i):
+            return self.pages[i]
+
+    p_text, f_text = "Matter of Dhanasar", "Matter ofDhanasar"
+    doc = Doc([Pg(stretched), Pg(stretched)])
+    got = unp(Fz, doc, [p_text, p_text], [f_text, f_text], None, [(0, 16), (16, 0)])
+    ok("k449b: the pypdf pass's render-mode counts reach the join - the OCR page keeps «of Dhanasar», the typeset page "
+       "with the same glyphs joins", got == [p_text, "Matter ofDhanasar"], repr(got))
+    got = unp(Fz, doc, [p_text, p_text], [f_text, f_text], None)
+    ok("k449b: with no counts every page is read as typeset (K448's rule), never as OCR",
+       got == ["Matter ofDhanasar", "Matter ofDhanasar"], repr(got))
+
+    # --- real PDFs (PyMuPDF builds nothing; the bytes are written by hand): the layer the AAO's decisions carry ---------
+    try:
+        from krokai import _pdfengine
+        fz = _pdfengine.load()
+    except ImportError:
+        fz = None
+    if fz is None:
+        print("note: k449b PDF fixture pins skipped - PyMuPDF measures the fixture and is not installed here")
+        return
+    words = [("stated ", 1.0, 0.0), ("in ", 1.0, 0.0), ("Matter ", 1.0, 0.0), ("of", 1.195, 0.097),
+             ("Dhanasar ", 1.0, 0.0), ("as ", 1.0, 0.0), ("a ", 1.0, 0.0), ("means", 1.0, 0.0)]
+    words = [(w, 11.7 * h, g) for w, h, g in words]
+    texts = {}
+    for mode, name in ((3, "ocr"), (0, "typeset")):
+        path = os.path.join(tmp, "k449b-%s.pdf" % name)
+        _k449b_pdf(path, words, mode)
+        d = fz.open(path)
+        fpages, plans = R._fitz_pages(fz, d)
+        texts[name] = (d, fpages, plans)
+    d, fpages, plans = texts["ocr"]
+    flat = " ".join(fpages[0].split())
+    ps = flat.replace("ofDhanasar", "of Dhanasar")
+    ok("k449b fixture: PyMuPDF reads the OCR-shaped line with «of» glued to «Dhanasar», as on the AAO's PDFs",
+       "Matter ofDhanasar as" in flat, repr(flat))
+    tr = R._trace_counts(d[0])
+    got = unp(fz, d, [ps], fpages, plans, [tr])
+    ok("k449b fixture: on the render-mode-3 page (PyMuPDF counts it invisible) pypdf's «of Dhanasar» stands",
+       R._ocr_page(*tr) and got == [ps], repr((tr, got)))
+    d2, fpages2, plans2 = texts["typeset"]
+    tr2 = R._trace_counts(d2[0])
+    got2 = unp(fz, d2, [ps], fpages2, plans2, [tr2])
+    ok("k449b fixture: the typeset twin - the same runs, visible - is joined as K448 joins (its rule unchanged)",
+       not R._ocr_page(*tr2) and got2 != [ps] and "ofDhanasar" in got2[0], repr((tr2, got2)))
+    d.close()
+    d2.close()
+    text = " ".join(R.read_pdf(os.path.join(tmp, "k449b-ocr.pdf")).split())
+    try:
+        import pypdf
+        raw = " ".join((pypdf.PdfReader(os.path.join(tmp, "k449b-ocr.pdf")).pages[0].extract_text() or "").split())
+    except Exception:                                                   # noqa: BLE001 - no pypdf: nothing to compare
+        raw = None
+    if raw is not None:
+        ok("k449b fixture: krokai never takes out the space pypdf prints after the stretched OCR run (read_pdf)",
+           ("of Dhanasar" in raw) <= ("of Dhanasar" in text), repr((raw, text)))
+        print("note: k449b fixture - pypdf %s alone prints %s" % (
+            pypdf.__version__, "«of Dhanasar» (the join is declined)" if "of Dhanasar" in raw else
+            "«ofDhanasar» (its own glue; krokai's reading stands, the OCR advisory names it)"))
+
+
 def suite_k440c_niw_base_routes(tmp):
     """K440c (2026-12-26, decisions K440b D1, D5, D11): every NIW petition must first show the EB-2 base, and the base
     turns on which of the three routes of 8 C.F.R. § 204.5(k)(3) the letter argues - yet no block said which, the
@@ -54881,6 +55041,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k446_impossible_date_shared_slots(tmp)
         suite_k447_bom_declared_section(tmp)
         suite_k448_pypdf_split_words(tmp)
+        suite_k449b_ocr_stretched_runs(tmp)
         suite_k440x_prong_slots(tmp)
         suite_k440x2_prong1_lines(tmp)
         suite_k440z2_prong_engine(tmp)
