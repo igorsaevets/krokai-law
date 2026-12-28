@@ -2391,7 +2391,7 @@ def build_parser():
     # K401b: the commands are listed by stage of work (`matter.help_listing`, from `matter.COMMANDS`) in the
     # description; argparse's own flat list - and the usage line that printed every name twice - is suppressed.
     from . import matter
-    intro = ("Check that every quotation of law in your documents is really in the source.\n"
+    intro = ("Check every quotation of law against its source and every fact against its exhibit.\n"
              "An AI assistant: read the rules at the end of this help before you rely on any result.")
     ap = argparse.ArgumentParser(
         prog="krokai",

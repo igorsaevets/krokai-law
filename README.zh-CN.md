@@ -1,26 +1,26 @@
-# KrokAI Law — 免费法律引文核查工具：逐字核对 AI 起草的引文
+# KrokAI Law — 用 AI 起草的 USCIS 移民申请的免费引文与证据核查工具
 
 [![selftest](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml/badge.svg)](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml)
 
-**AI 起草申请书，KrokAI Law 把其中的引文和真正的原文逐字核对——在你提交之前。**
+**AI 起草申请书，KrokAI Law 把每一处引文与你硬盘上的法律对照，把每一个事实与它所出自的证据对照——并指出一切缺乏依据的内容，在你提交之前。**
 
 *[English](https://github.com/igorsaevets/krokai-law/blob/main/README.md) · [Русский](https://github.com/igorsaevets/krokai-law/blob/main/README.ru.md) · 简体中文 · [Español](https://github.com/igorsaevets/krokai-law/blob/main/README.es.md) · [हिन्दी](https://github.com/igorsaevets/krokai-law/blob/main/README.hi.md)*
 
 <div itemscope itemtype="https://schema.org/SoftwareApplication">
 
-<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> 是一款免费、开源的命令行工具：它把你法律文书中的引文与你下载到本地的法律原文逐字比对，告诉你哪些引文对不上、差在哪里。它在你自己的电脑上运行：核查不会上传你的任何内容，判定结果也不由任何 AI 模型给出。</span>
+<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> 是一个免费、开源的命令行工作空间，为用 AI 助手撰写的 USCIS 移民申请而设。它把每一处引文与你下载的法律对照，把每一个日期、金额和数字与所出自的证据原文位置绑定，按标准（criterion）保存申请——连同每个标准所凭借的证据——并指出有何差异、有何缺失以及有何缺乏依据，在提交任何内容之前。它在你自己的电脑上运行：核查不会上传你的任何内容，判定结果也不由任何 AI 模型给出。</span>
 
 | | |
 |---|---|
-| **痛点** | ChatGPT、Claude、Gemini 或 DeepSeek 几分钟就能写出一份 USCIS 移民申请（petition）、一份 RFE 补件回复或一份法律文书（brief）——但它放进引号里的内容，有一部分在原文里根本不存在（也就是所谓的 AI"幻觉"）。编造或被篡改的引文看起来和真的一模一样，而签字的人要为它负责 |
-| **问题** | 手工核对意味着为每一处引文打开原文，而"这个案子存不存在？"的检查查不出最常见的缺陷：被截掉的限制条件、原文写的是 `must` 你写成了 `may`、正确的文字挂在错误的出处下 |
-| **价值** | 你提交的文件中每一处 45 个字符以上的引文都在你持有的原文副本中逐字确认——或者被指出具体差在哪里和它所在的页码——在提交之前；较短的短语会被列出为未检查，所以没有任何内容被悄悄跳过 |
-| **解决方案** | 把你依据的法律放在一个文件夹里（`krokai fetch` 逐字节下载，中间没有任何 AI 模型），照常写作，运行 `krokai check` |
+| **痛点** | ChatGPT、Claude、Gemini 或 DeepSeek 几分钟就能写出一份 USCIS 移民申请、一份 RFE 补件回复或一份法律文书——但它放进引号里的内容，有一部分在原文里根本不存在（AI"幻觉"），它作为事实陈述的内容——日期、奖项、薪资——有一部分不在任何证据里。编造的引文或事实看起来和真的一模一样，而签字的人要为它负责 |
+| **问题** | 手工核对意味着为每一处引文打开原文、为每一个事实打开证据，而"这个案子存不存在？"的检查查不出最常见的缺陷：被截掉的限制条件、原文写的是 `must` 你写成了 `may`、正确的文字挂在错误的出处下、换了一年的数字 |
+| **价值** | 你提交的文件中每一处 45 个字符以上的引文都在你持有的原文副本中逐字确认——或者被指出具体差在哪里和它所在的页码；每一处标为 `[F-012]` 的事实都被绑到其证据自己的文字上；每一项标准都显示其证据支持了什么、哪里仍为空——在提交任何内容之前；较短的短语会被列出为未检查，所以没有任何内容被悄悄跳过 |
+| **解决方案** | 把法律放在一个文件夹里（`krokai fetch` 逐字节下载，中间没有任何 AI 模型），随着客户文件到达逐一登记（`krokai evidence add`），从中切出事实（`krokai facts add`），按标准将信件分节（`krokai petition init`），并运行 `krokai check`——`krokai next` 会告诉你还剩什么 |
 | **价格** | 免费，<a itemprop="license" href="https://github.com/igorsaevets/krokai-law/blob/main/LICENSE">MIT 许可证</a>，无需账号，无需 API key |
 
 </div>
 
-**"无幻觉 AI"（AI without hallucinations）？** 没有任何助手能保证做到。法律检索服务商曾声称它们的方法能"消除"（"eliminating"）或"避免"（"avoid[ing]"）AI 幻觉，或保证法律引文"无幻觉"（"hallucination-free"）；一项针对这些检索工具的研究——它们在 2024 年初接受了法律检索问题的测试——题为 *Hallucination-Free?*，发现 LexisNexis 和 Thomson Reuters 的工具 "each hallucinate between 17% and 33% of the time"（大意：幻觉率各在 17% 到 33% 之间）（[Magesh et al.](https://arxiv.org/abs/2405.20362)）。这是检索回答的错误率，不是草稿中引文的错误率——它说明了这种承诺值多少。你能拥有的是一份提交前每一处引文都已与原文比对、或被明确列为未比对的文件。这就是这个工具的用途。
+**"无幻觉 AI"（AI without hallucinations）？** 没有任何助手能保证做到。法律检索服务商曾声称它们的方法能"消除"（"eliminating"）或"避免"（"avoid[ing]"）AI 幻觉，或保证法律引文"无幻觉"（"hallucination-free"）；一项针对这些检索工具的研究——它们在 2024 年初接受了法律检索问题的测试——题为 *Hallucination-Free?*，发现 LexisNexis 和 Thomson Reuters 的工具 "each hallucinate between 17% and 33% of the time"（大意：幻觉率各在 17% 到 33% 之间）（[Magesh et al.](https://arxiv.org/abs/2405.20362)）。这是检索回答的错误率，不是草稿中引文的错误率——它说明了这种承诺值多少。你能拥有的是一份提交前每一处引文和每一个事实都已与原文比对、或被明确列为未比对的文件。这就是这个工具的用途。
 
 ## 使用场景：用 AI 起草的 EB-2 NIW 移民申请
 
@@ -51,15 +51,17 @@ OK verified                     1       0       0       0
 
 **它不是律师，也不提供法律意见。** `verified` 意味着这些文字出现在你持有的原文副本中——不代表这条规则现行有效（[`verified` 不代表什么](#判定结果用大白话说)）。
 
-## 它今天检查什么
+## 它今天能做什么
 
-- **每一处 45 个字符以上引文的文字**，与你硬盘上的副本对照——在还原 PDF 和网页对文本的处理（合字、软连字符、换行连字符、排版引号）之后——以及紧跟在引文后面的内容（`but`、`unless`、`if`、`provided that`）。判定结果写明差在哪里；较短的短语会在 `REPORT.md` 中被列为未检查。
-- **页码。** PDF 页码和原文自己印的页码；对于 I&N Dec. 和 Federal Register 引用，`check` 会指出精确页码（pincite）指向的页与文字实际所在的页不同。
-- **裁决的哪个部分。** 在 I&N Dec. 裁决中：正文意见、仅编者摘要，还是反对意见。
-- **不存在的引用**——就 EOIR 的列表和 CourtListener 所知。I&N Dec. 引用与 EOIR 自己发布的裁决列表离线比对；联邦判例汇编引用通过 CourtListener 查询（opt-in，仅发送引用编号）。
-- **证据（exhibits）。** `check-exhibits` 交叉核对申请文书引用的证据与其证据清单以及硬盘上的文件；归于某一证据的引文会在该证据自己的文件中查找；`facts` 保存某句话以 `[F-012]` 引用的日期、金额和数字，以及它们切自哪份证据。
-- **未完成的提交文件。** 提交件草稿中未填写的模板占位符会被指出，`close` 会因此拒绝通过。
-- **你的原文来源。** `fetch` 和 `fetch-precedent` 逐字节下载法律（判例只有在你指定的当事人、主题和法院出现在文本中时才保留）；`library --refresh` 指出发布方已修订的法律文件；`library --suggest-fetches` 为每一份缺失的原文打印下载命令。
+工作按客户的节奏进行——`krokai next` 会列出你的案件中每一步以及谁来做。其中一部分已经在 `main` 上，但还没发布到 PyPI：尚未发布的内容见 [CHANGELOG](https://github.com/igorsaevets/krokai-law/blob/main/CHANGELOG.md)。
+
+- **你所依据的法律。** `fetch`、`fetch-precedent` 和 `fetch-aao` 逐字节下载一项法规、政策手册的一章、一份先例或一份 AAO 裁决，中间没有任何 AI 模型（先例只有在你指定的当事人、主题和法院出现在文本中时才保留；AAO 裁决只有在其自己的第一页证明其 id 时才保留）；`aao find` 指向讨论某一标准的 AAO 裁决；`dates` 说明每份副本有多旧；`library --refresh` 以及可选的 `check --ecfr` 和 `check --pm-history` 指出发布方在你的副本之后改了什么；`research` 记录每一次法律搜索。
+- **每一处引文。** 每一处 45 个字符以上引文的文字，与你硬盘上的副本对照——在还原 PDF 和网页对文本的处理（合字、软连字符、换行连字符、排版引号）之后——以及紧跟在引文后面的内容（`but`、`unless`、`if`、`provided that`）；较短的短语会在 `REPORT.md` 中被列为未检查。判定结果写明差在哪里、原文自己印的页码，以及指向别处的 pincite；在 I&N Dec. 裁决中——正文意见、仅 headnote，还是反对意见。I&N Dec. 引用离线与 EOIR 自己的列表比对；联邦判例汇编引用通过 CourtListener，opt-in，仅发送引用编号。
+- **客户的文件。** `evidence add` 在每份文件到达时登记——其 sha256、是谁交来的、收到的日期——并指出被修改或消失的原件；`evidence derive` 连同译者证明一起登记一份译文；`evidence text` 列出图像页、读起来像相似拉丁字母的 OCR 层以及未登记译文的文件；`capture` 保存网页，附带地址和阅读的时间；`labels` 在副本上盖证据标签，并证明每一页未被修改；`check-exhibits` 和 `petition index` 让证据清单、引用和文件保持一致。
+- **每一个事实。** `facts add` 从证据中切出日期、金额或数字，`check` 把每一个以 `[F-012]` 引用的句子绑到该切片上；`facts import` 接受外部提取工具的表格（电子表格、聊天模型的表格）并仅把它自己在证据中找到的行入库。薪资比较把当事人的薪资和薪资基准并排——职业代码、时段、地点、币种、统计量——并且从不说明它们是否可以比较。
+- **按标准的申请。** `petition init <分类>` 把信件按标准分成一节一节——EB-1A、EB-2 NIW、EB-1B、O-1A、O-1B。EB-1A、O-1A 和 EB-2 NIW 的每个标准（连同 EB-2 基础和 *Matter of Dhanasar* 的第一项要求）都有证据槽——一个奖项及其授予者、一篇文章及其刊物、一项会员资格及其准入规则——用来说明切片支持了什么、哪里为空；`petition status` 和 `petition map` 显示这些：只有存在与否，从不作判定，也不向门槛计数。`agents --petition <分类> --criterion <id>` 为某一项标准打印研究协议。
+- **客户。** `questionnaire make` 由分类生成客户问卷，`requests make` 生成文件请求清单；`card` 把客户的数据（姓名、出生日期、护照、雇主）并排放在所有出现的地方——答卷、证据、填好的 I-140 或 I-765；`letters` 维护推荐信登记：谁签的、如何认识客户、CV——每一项都从信件本身切出；`check` 指出由不同签名人署名、却共享大段相同文字的信件。
+- **提交前的一个判定。** `check --filing` 把退出码变成一个判定：证据引文只有在其自己的证据中含有这些文字时才通过，被删除的证据永远不通过，未检查的内容永远不算通过；`close --filing` 以此为准。`decide` 记录某人做出的决定（信件主张的标准、已阅读的标记段落）；`SIGNER.md` 是给签字人的一页——已经比对了什么以及还需要一个人读什么。未填的模板占位符会被指出，`close` 会因此拒绝通过。
 - **你的论证与你自己的引文库。** `coverage` 指出草稿依据了你的引文库标为对你不利的规则；`appendix` 用对每一条目的重新检查来重建法律依据附录。
 - **离开你电脑的内容。** `gate` 在任何内容发给外部 AI 之前拦下凭据和个人身份信息——读取 Word 文件、PDF 以及文件包的每一部分，包括批注和修订。
 - **第二意见。** `review` 询问多个模型并以同样的方式检查*它们的*引文；`check --judge`（opt-in）让一个模型重新排列阅读清单，从不改变判定。
@@ -67,8 +69,11 @@ OK verified                     1       0       0       0
 
 ## 即将推出（工具中尚未包含）
 
-已计划，而且工具比这个页面更新得快——[发布说明](https://github.com/igorsaevets/krokai-law/releases)记录了已交付的功能：
+大致按此顺序，而且工具比这个页面更新得快——[发布说明](https://github.com/igorsaevets/krokai-law/releases)记录了已交付的功能：
 
+- **I-140 的其余标准**——EB-2 NIW 的 *Matter of Dhanasar* 第二和第三项要求（当事人推进该项目的能力；豁免利弊的权衡），然后是 EB-1B 的六项标准和 O-1B 的标准，每一项都配有其证据槽和研究协议。
+- **提交日**——每份表格的版次、费用及其支付形式、签名，当天读取、永不留存；提交内容的快照（信件、证据、法律和检查记录，各哈希一次）。
+- **提交后**——收到的 RFE 或 NOID 被拆分为其中的请求、截止日期以及它援引的权威依据，并按请求逐条映射回复；判定之后，基于否决理由构建的上诉或动议工作区。
 - **本仓库中的演示案件**——上文的那封信和两份公开原文——让你可以自己运行这个示例。
 - **一个 MCP 服务器**，让 AI 助手可以直接调用检查，而不必通过终端。
 - **浏览器中的单条引文核查**，无需安装，以及为从不打开终端的人准备的安装程序。
@@ -120,7 +125,7 @@ krokai check
 
 ### 我自己用 ChatGPT 或 Claude 写 EB-2 NIW 或 EB-1A 申请信（DIY），它检查什么？
 
-草稿中每一处 45 个字符以上的引文——USCIS 政策手册、8 C.F.R.、INA、AAO 和 BIA 的裁决——都会与你硬盘上那份原文的副本比对，并标出每个字所在的页码；较短的短语会被列为未检查。它不评判申请本身的胜算，也不判断证据是否满足标准。
+草稿中每一处 45 个字符以上的引文——USCIS 政策手册、8 C.F.R.、INA、AAO 和 BIA 的裁决——都会与你硬盘上那份原文的副本比对，并标出每个字所在的页码；较短的短语会被列为未检查。每一个被句子标为 `[F-012]` 的日期、金额和数字，都会与它所出自的证据原文位置比对。并且，按标准逐一显示某一切片满足了哪些证据槽、哪些仍为空。它不评判申请本身的胜算，也不判断证据是否满足标准。
 
 ### 我的文书会离开我的电脑吗？
 

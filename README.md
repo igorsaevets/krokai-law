@@ -1,21 +1,21 @@
-# KrokAI Law — free legal citation checker for AI-drafted quotations
+# KrokAI Law — free citation and evidence checker for USCIS petitions drafted with AI
 
 [![selftest](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml/badge.svg)](https://github.com/igorsaevets/krokai-law/actions/workflows/selftest.yml)
 
-**AI drafts the petition. KrokAI Law checks its quotations word for word against the real source — before you file.**
+**AI drafts the petition. KrokAI Law holds every quotation to the law on your disk and every fact to the exhibit it came from — and names what nothing holds, before you file.**
 
 *English · [Русский](https://github.com/igorsaevets/krokai-law/blob/main/README.ru.md) · [简体中文](https://github.com/igorsaevets/krokai-law/blob/main/README.zh-CN.md) · [Español](https://github.com/igorsaevets/krokai-law/blob/main/README.es.md) · [हिन्दी](https://github.com/igorsaevets/krokai-law/blob/main/README.hi.md)*
 
 <div itemscope itemtype="https://schema.org/SoftwareApplication">
 
-<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> is a free, open-source command-line tool that compares the quoted passages in your legal documents with the text of the law you downloaded, and tells you which quotations do not match and how. It runs on your computer: the check uploads nothing of yours, and no AI model decides the verdict.</span>
+<span itemprop="description"><strong itemprop="name">KrokAI Law</strong> is a free, open-source command-line workspace for a USCIS petition written with an AI assistant. It compares every quotation with the law you downloaded, ties every date, amount and number to the passage of the exhibit it was sliced from, keeps the petition criterion by criterion with the evidence each one holds, and names what differs, what is missing and what nothing holds — before anything is filed. It runs on your computer: the check uploads nothing of yours, and no AI model decides a verdict.</span>
 
 | | |
 |---|---|
-| **The pain** | ChatGPT, Claude or Gemini drafts a USCIS petition, an RFE response or a brief in minutes — and some of what it puts in quotation marks is not in the source (an AI "hallucination"). An invented or altered quotation looks exactly like a real one, and the person who signs pays for it |
-| **The problem** | checking by hand means opening the source for every quotation, and "is the case real?" checks miss the commonest defects: a condition cut off, `may` where the rule says `must`, the right words under the wrong citation |
-| **The value** | every quotation of 45 characters or more in what you file is confirmed word for word in your copy of the source — or named, with what differs and the page it stands on — before anything is filed; shorter phrases are listed as not examined, so nothing is skipped silently |
-| **The solution** | keep the law you rely on in one folder (`krokai fetch` downloads it byte for byte, no AI model in between), write as usual, run `krokai check` |
+| **The pain** | ChatGPT, Claude or Gemini drafts a USCIS petition, an RFE response or a brief in minutes — and some of what it puts in quotation marks is not in the source (an AI "hallucination"), some of what it states as fact — a date, an award, a salary — is in no exhibit. An invented quotation or fact looks exactly like a real one, and the person who signs pays for it |
+| **The problem** | checking by hand means opening the source for every quotation and the exhibit for every fact, and "is the case real?" checks miss the commonest defects: a condition cut off, `may` where the rule says `must`, the right words under the wrong citation, a figure from another year |
+| **The value** | every quotation of 45 characters or more in what you file is confirmed word for word in your copy of the source — or named, with what differs and the page it stands on; every fact marked `[F-012]` is held to its exhibit's own words; each criterion shows what its evidence holds and what is still empty — before anything is filed; shorter phrases are listed as not examined, so nothing is skipped silently |
+| **The solution** | keep the law in one folder (`krokai fetch` downloads it byte for byte, no AI model in between), record the client's documents as they arrive (`krokai evidence add`), slice the facts from them (`krokai facts add`), keep the letter as sections per criterion (`krokai petition init`), and run `krokai check` — `krokai next` says what is left |
 | **The price** | free, <a itemprop="license" href="https://github.com/igorsaevets/krokai-law/blob/main/LICENSE">MIT licence</a>, no account, no API key |
 
 </div>
@@ -26,8 +26,8 @@ citations; a study of those research tools, evaluated in early 2024 on legal-res
 titled *Hallucination-Free?*, found that the tools of LexisNexis and Thomson Reuters "each hallucinate
 between 17% and 33% of the time" ([Magesh et al.](https://arxiv.org/abs/2405.20362)). That is an error
 rate of research answers, not of quotations in drafts — and it shows what such a promise is worth. What
-you can have is a filing in which every quotation was compared with its source, or named as not
-compared, before it went out. That is what this tool is for.
+you can have is a filing in which every quotation and every fact was compared with its source, or
+named as not compared, before it went out. That is what this tool is for.
 
 ## Use case: an EB-2 NIW petition drafted with AI
 
@@ -68,33 +68,56 @@ documents - never the argument or the package.
 **It is not a lawyer and gives no advice.** `verified` means the words are in your copy of the source —
 not that the rule is still in force ([what `verified` does not mean](#the-verdicts-in-plain-words)).
 
-## What it checks today
+## What it does today
 
-- **The words of every quotation of 45 characters or more**, against the copies on your disk — after
-  undoing what PDFs and web pages do to text (ligatures, soft hyphens, line-wrap hyphenation, typographic
-  quotes) — and what comes right after them (`but`, `unless`, `if`, `provided that`). The verdict names
-  what differs; shorter phrases are listed in `REPORT.md` as not examined.
-- **The page.** The PDF page and the page the source prints; for I&N Dec. and Federal Register citations
-  `check` names a pincite that points at another page than the words stand on.
-- **The part of a decision.** In an I&N Dec. decision: the opinion, the headnote only, or a dissent.
-- **Citations that do not exist** — as far as EOIR's lists and CourtListener know. I&N Dec. citations
-  against EOIR's own lists of published decisions, offline; federal reporter citations through
-  CourtListener, opt-in, sending only the citation numbers.
-- **Exhibits.** `check-exhibits` cross-checks the exhibits a petition cites with its exhibit list and the
-  files on disk; a quotation attributed to an exhibit is looked up in that exhibit's own file; `facts`
-  holds the dates, amounts and numbers a sentence cites as `[F-012]` to the exhibit they were sliced from;
-  `facts import` takes an outside extractor's table of facts (a sheet, a chat model's table) and banks only the
-  rows whose words krokai located and sliced from the exhibit itself, naming every other row and what no row shows:
-  the dated sentences no row covers and, once casefile.json names the beneficiary, the undated ones about them or
-  giving an opinion - the letter's praise an extraction leaves out most often.
-- **A filing left unfinished.** An unfilled template placeholder in a filed draft is named, and `close`
+The work in the order it happens with a client - `krokai next` lists each step for your matter, with who does
+it. Some of it is on `main` ahead of the latest PyPI release: the
+[CHANGELOG](https://github.com/igorsaevets/krokai-law/blob/main/CHANGELOG.md) names what is not released yet.
+
+- **The law you rely on.** `fetch`, `fetch-precedent` and `fetch-aao` download a regulation, a Policy
+  Manual chapter, a precedent or an AAO decision byte for byte, no AI model in between (a precedent is
+  kept only if the party, subject and court you name are in its text; an AAO decision only if its own
+  first page proves its id); `aao find` points at AAO decisions that discuss a criterion; `dates` says
+  how old each copy is; `library --refresh` and the opt-in `check --ecfr` and `check --pm-history` name
+  what the publisher has changed since your copy; `research` logs every search for law.
+- **Every quotation.** The words of every quotation of 45 characters or more, against the copies on your
+  disk — after undoing what PDFs and web pages do to text (ligatures, soft hyphens, line-wrap
+  hyphenation, typographic quotes) — and what comes right after them (`but`, `unless`, `if`, `provided
+  that`); shorter phrases are listed in `REPORT.md` as not examined. The verdict names what differs, the
+  page the source prints and a pincite that points elsewhere; in an I&N Dec. decision, the opinion, the
+  headnote only or a dissent. I&N Dec. citations are read against EOIR's own lists, offline; federal
+  reporter citations through CourtListener, opt-in, sending only the citation numbers.
+- **The client's documents.** `evidence add` records each file as it arrives — its sha256, who handed it
+  in, the day received — and names an original that changed or vanished; `evidence derive` records a
+  translation with its certificate; `evidence text` lists picture pages, an OCR layer that reads as
+  look-alike letters and documents with no translation recorded; `capture` keeps a web page with the
+  address and the time it was read; `labels` stamps exhibit labels on copies, every page proved
+  unchanged; `check-exhibits` and `petition index` keep the exhibit list, the citations and the files in
+  step.
+- **Every fact.** `facts add` slices a date, an amount or a number from its exhibit, and `check` holds
+  each sentence citing `[F-012]` to that slice; `facts import` takes an outside extractor's table (a
+  sheet, a chat model's table) and banks only the rows it located in the exhibit itself. A salary
+  comparison sets the person's pay and the wage benchmark side by side — occupation code, period, place,
+  currency, statistic — and never says whether they may be compared.
+- **The petition, criterion by criterion.** `petition init <category>` keeps the letter as one section
+  per criterion — EB-1A, EB-2 NIW, EB-1B, O-1A, O-1B. Each criterion of EB-1A, O-1A and EB-2 NIW (with
+  the EB-2 base and the first prong of *Matter of Dhanasar*) has evidence slots — an award and its
+  grantor, an article and its outlet, a membership and the rules it was admitted under — that say what a
+  slice holds and what is empty; `petition status` and `petition map` show it: presence only, never a
+  verdict or a count toward the threshold. `agents --petition <category> --criterion <id>` prints the
+  research protocol for one criterion.
+- **The client.** `questionnaire make` writes the client questionnaire and `requests make` the document
+  request list, both from the category; `card` sets the client's data (names, dates of birth, passport,
+  employers) side by side wherever it occurs — the answers, the exhibits, a filled I-140 or I-765;
+  `letters` keeps the support-letters register: who signed, how they know the client, the CV, each
+  sliced from the letter itself; `check` names letters by different signers that share long runs of the
+  same words.
+- **One decision before filing.** `check --filing` makes the exit code one decision: an evidence
+  quotation passes only when its own exhibit holds the words, a removed exhibit never passes, and nothing
+  checked is never a pass; `close --filing` gates on it. `decide` records what a person decided (the
+  criteria the letter argues, the flagged passages read); `SIGNER.md` is one page for whoever signs — what
+  was compared and what a person must still read. An unfilled template placeholder is named, and `close`
   refuses on it.
-- **One decision before filing.** `check --filing` makes the exit code one decision: an evidence quotation
-  passes only when its own exhibit holds the words, and a removed exhibit never passes; `close --filing`
-  gates on it. A plain `check` prints that decision beside its own.
-- **Your sources.** `fetch` and `fetch-precedent` download law byte for byte (a precedent is kept only if
-  the party, subject and court you name are in its text); `library --refresh` names the law files the
-  publisher has revised; `library --suggest-fetches` prints the download command for every missing source.
 - **Your argument against your own bank.** `coverage` names a draft that rests on a rule your bank marks
   against you; `appendix` rebuilds the legal appendix with a fresh check of every entry.
 - **What leaves your computer.** `gate` stops credentials and personal identifiers before anything is
@@ -107,9 +130,18 @@ not that the rule is still in force ([what `verified` does not mean](#the-verdic
 
 ## Coming next (not in the tool yet)
 
-Planned, and the tool moves faster than this page — the [releases](https://github.com/igorsaevets/krokai-law/releases)
-say what has shipped:
+Planned, roughly in this order, and the tool moves faster than this page — the
+[releases](https://github.com/igorsaevets/krokai-law/releases) say what has shipped:
 
+- **The rest of the I-140 criteria** — the second and third prongs of *Matter of Dhanasar* for EB-2 NIW
+  (the person's position to advance the endeavor; the balance of the waiver), then EB-1B's six criteria
+  and O-1B's, each with its evidence slots and research protocol.
+- **The filing day** — each form's edition, the fee and its payment form, the signatures, read on the
+  day and never stored; a snapshot of what was filed (the letter, the exhibits, the law and the check
+  record, hashed once).
+- **After filing** — a received RFE or NOID read into its requests, its deadline and the authorities it
+  cites, and the response mapped request by request; after a decision, an appeal or motion workspace
+  built from the denial's grounds.
 - **The demo matter in this repository** — the letter and the two public sources above — so you can run
   the example yourself.
 - **An MCP server**, so an AI assistant can call the check directly rather than through a terminal.
@@ -200,8 +232,10 @@ unless the words are real and come from another decision you have (the
 
 Every quotation of 45 characters or more in the draft — of the USCIS Policy Manual, 8 C.F.R., the INA,
 AAO and BIA decisions — against the copy of that source on your disk, with the page each word stands
-on; shorter phrases are listed as not examined. It does not judge the petition's merits or whether the
-evidence meets the criteria.
+on; shorter phrases are listed as not examined. Every date, amount and number a sentence marks `[F-012]`,
+against the passage of the exhibit it was sliced from. And, criterion by criterion, which evidence slots
+a slice holds and which are still empty. It does not judge the petition's merits or whether the evidence
+meets the criteria.
 
 ### Does my draft leave my computer?
 

@@ -12,6 +12,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ## [Unreleased]
 
+### Changed
+
+- **krokai describes itself as what it has become.** The README (with its Russian, Spanish, Chinese and Hindi
+  translations), the package summary and the first line of `krokai --help` describe a workspace for a USCIS
+  petition written with an AI assistant - every quotation held to the law on your disk, every fact to its
+  exhibit, each criterion's evidence slots - not a quotation checker alone; «Coming next» names the I-140
+  criteria still to come, the filing day and the steps after filing. No command changed.
+
 ### Added
 
 - **A criterion's anchor runs the per-record checks a companion runs, and one prong's view may set another prong's

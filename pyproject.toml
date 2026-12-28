@@ -41,7 +41,7 @@ build-backend = "hatchling.build"
 [project]
 name = "krokai"
 dynamic = ["version"]
-description = "AI citation and quote checker for legal documents: checks every quotation in a draft against the actual source text on your own disk. A grounded citation does not prove the quote is real."
+description = "Free, open-source workspace for USCIS petitions written with an AI assistant (EB-1A, EB-2 NIW, EB-1B, O-1): checks every quotation word for word against the law on your disk, ties every date, amount and number to the exhibit it came from, and names what each criterion still lacks - before you file. A grounded citation does not prove the quote is real."
 readme = "README.md"
 # 3.11 (K003, 2026-11-23): 3.9 and 3.10 are end-of-life; GitHub's ubuntu-latest has no 3.9 to test
 # on; PyMuPDF 2.x and today's onnxruntime start at 3.11; pip on 3.9 cannot use the Windows
@@ -54,7 +54,8 @@ license-files = ["LICENSE"]
 authors = [{ name = "Igor Saevets" }]
 keywords = ["citations", "hallucination", "legal", "verification", "quotes", "llm", "fact-checking",
             "citation-checker", "immigration", "uscis", "legal-tech", "citation-verification",
-            "case-law", "ai-hallucination", "eb2-niw", "eb1a"]
+            "case-law", "ai-hallucination", "eb2-niw", "eb1a", "eb1b", "o1-visa", "i-140", "petition",
+            "green-card", "legal-ai", "immigration-law", "evidence"]
 
 classifiers = [
     "Development Status :: 4 - Beta",
