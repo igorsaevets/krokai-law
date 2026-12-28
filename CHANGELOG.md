@@ -10,7 +10,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
      commands out of. Exempting a declared file is auditable; exempting a filename is the
      allowlist mistake that shipped a mangled LICENSE in a sibling project. -->
 
-## [Unreleased]
+## [0.37.0] - 2026-12-28
+
+Take this update before the next petition is checked: it reads words pypdf splits inside a PDF whole (a correct
+quotation of Matter of Dhanasar read ALTERED), and it holds the evidence of each I-140 criterion in its own slots.
+What changes for you, in short:
+
+- 🔴 A pip install, once: 0.36.0's `krokai upgrade` updates krokai and leaves an old pypdf where it is. Afterwards run
+  `krokai doctor` - it now names a PDF engine below the floor this krokai declares, with the one command that lifts
+  it - or `python -m pip install -U "krokai[all]"`. From 0.37.0 on, `krokai upgrade` hands pip the extras you
+  installed, so the next upgrade lifts the engine itself.
+- A word pypdf splits is read whole: EOIR's Matter of Dhanasar under pypdf 6.21.4, AAO decisions («indi vidual's»)
+  under 7.4.2; on a scanned decision's text layer the real word spaces are kept.
+- EB-1A and O-1A: each criterion holds its evidence per item - an award, a membership, a published item, a judging
+  act, a contribution, an article, an exhibition, a role, a salary record, a work's commercial figure - and
+  `krokai agents --petition eb1a --criterion <id>` prints the criterion's own research protocol.
+- EB-2 NIW: the base (the degree, its evaluation, the jobs after it), the six criteria and the first two prongs of
+  Matter of Dhanasar hold their evidence and print their protocols.
+- The fact check holds a figure's scale and an amount's currency, a figure the slice does not print no longer
+  passes, and law words cited to an exhibit are asked of that exhibit.
+
+How to take it: «Upgrading from 0.36.0» at the end of this section - then `check` once in each matter.
 
 ### Changed
 
@@ -747,12 +767,39 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   absent (EB-1A / EB-1B, in USCIS's words), not compared, exhibits the index leaves out of a criterion its sections
   declare them under (five named), lines to read, or nothing differs; no line when step [17] prints none. How the files
   travel to an online upload (step [18]) is never on the page. No exit code, result.json key or REPORT.md line moves.
-
-### Fixed
-
 - `krokai card` printed «NOTHING COMPARED: each field holds one occurrence» - and step [15] «each holds one
   occurrence» - when a field held two occurrences set side by side (another script, a date krokai does not read); both
   now say how many fields stand side by side.
+
+### Security
+
+- **pypdf before 7.5.0: one more advisory, and no release that fixes it yet.** pypdf's maintainers published
+  GHSA-rvrg-hgq3-7xhv on the project's own advisory page (medium, «Possible large memory usage for decoded streams»;
+  published 2026-12-14, updated 2026-12-28): every release before 7.5.0 is affected. On 2026-12-28 PyPI's newest pypdf
+  is 7.4.2 and GitHub's reviewed database does not hold the advisory yet, so the floor stays `pypdf>=7.4.2`; krokai
+  raises it when 7.5.0 is published. krokai uses pypdf only to read PDFs: a crafted PDF could make it use too much
+  memory.
+
+### Upgrading from 0.36.0
+
+Measured on Windows on throwaway installs of 0.36.0 from PyPI with `[all]` and the PDF engine an earlier upgrade left
+behind (pypdf 6.21.4), each with a matter 0.36.0 made, with pipx 1.22.0 and uv 0.14.0:
+
+- 🔴 Installed with pip: `python -m krokai upgrade` (0.36.0's code) takes 0.37.0 and leaves pypdf 6.21.4. Then
+  `krokai doctor` names pypdf below this release's floor with one command; run as printed, it installed pypdf 7.4.2,
+  and `doctor` named nothing afterwards. `python -m pip install -U "krokai[all]"` did the same. From 0.37.0 on,
+  `python -m krokai upgrade` names the extras you installed: run once more, it lifted pypdf 6.21.4 to 7.4.2.
+  `krokai upgrade` run through the install's `krokai.exe` still stops before pip, changes nothing and prints the
+  `python -m krokai upgrade` command.
+- Installed with pipx: `pipx upgrade krokai` took 0.37.0, and pypdf read 7.4.2 after it. 0.36.0's own
+  `krokai upgrade` ends in pipx's traceback (`PermissionError`, WinError 32), and the install reads 0.37.0 afterwards
+  all the same.
+- Installed as a uv tool: `uv tool upgrade krokai`. 0.36.0's own `krokai upgrade` took 0.37.0 while printing «Failed
+  to install entrypoint»; `uv tool upgrade krokai` then had nothing to do, and pypdf read 7.4.2. A uv install pinned
+  to a version stays on it; `uv tool install krokai@latest` takes the new release.
+- A matter 0.36.0 made: `krokai doctor` found its assistant block current in all three layouts and named no engine
+  below a floor after each upgrade; `evidence`, `letters`, `check`, `check --filing` and `next` ran on it without an
+  error.
 
 ## [0.36.0] - 2026-12-23
 
