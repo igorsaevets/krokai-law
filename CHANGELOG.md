@@ -14,6 +14,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- EB-1B: criterion (B), membership in associations in the academic field, holds the evidence slots EB-1A, O-1A and
+  EB-2 NIW hold for a membership - the membership's record (the association, the level, the day of admission, whose
+  membership it is, how the record came), the admission rules for that level in the edition in force at admission,
+  and the association's own profile - in EB-1B's own words and address (6 USCIS-PM F.3(B)(1)), read against the
+  guide's two factors (a level of education or years of experience in a particular field; a fee or a subscription).
+  EB-1B declares no slot for who judged the admission: its regulation holds no such clause, and a declared slot would
+  ask every client for that record; who selects the candidates stays a value of the rules, banked where they print
+  it. `facts add --slot membership/membership` works in an EB-1B matter (before, it exited 2), and `petition status
+  membership` names what EB-1A's names: an admission after the received day, an invitation or a nomination in place of
+  an admission, rules with no edition, of another level or not in force that day, an association with no profile.
+  `agents --petition eb1b --criterion membership` prints its own research protocol - what to read and bank, twelve
+  questions for the draft (the extraordinary-ability rules carried over, a senior grade or a fellow title taken as
+  the test, admission on years in the field, a degree, a fee or a subscription, a university committee or an editorial board offered as an
+  association, a funding fellowship offered as a fellow grade, an office offered as membership), none cited by id,
+  and when to stop. Intake kit revision 39: the EB-1B questionnaire asks for every association the person belongs or
+  belonged to, each level apart; an older questionnaire or request list names the new block as one the kit added
+  later (🟡, never the exit code). Measured against main 573949f: every EB-1A, O-1A, EB-2 NIW and O-1B protocol view
+  and EB-1B's awards view byte-identical; their questionnaires and request lists differ only in the kit revision on
+  their second line.
 - EB-1B: criterion (A), major prizes or awards, holds the evidence slots EB-1A and O-1A hold - each award's record
   (what it was given for in the academic field, how it names the person, what was received), its grantor, that year's
   selection (criteria, who could compete, how many received it) and recognition by others, checked for independence -

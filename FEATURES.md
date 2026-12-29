@@ -1454,6 +1454,20 @@ school, recognition only from the grantor, a nomination or a presentation as rec
 drawn from the AAO's non-precedent EB-1B decisions, none cited by id. The intake kit's revision 38 asks the award in the EB-1B
 questionnaire; an older questionnaire or request list names the block as one the kit added later.
 
+**EB-1B membership, per membership (K441f).** EB-1B's criterion (B) holds three of the four membership slots EB-1A
+and O-1A hold - the membership, the admission rules of that level and the association's profile, in the same shape,
+as EB-2 NIW's - in its own words and address (6 USCIS-PM F.3(B)(1)): the association is one in the academic field, and
+the rules are read against the guide's two factors. It declares no slot for who judged the admission (8 C.F.R. §
+204.5(i)(3)(i)(B) holds no clause on who judges; EB-1A's (h)(3)(ii) does) - the rules keep who selects as a value of
+their own, never asked. Its own protocol (`agents --petition eb1b --criterion membership`) reads (i)(3)(i), (i)(2),
+(i)(3)(ii) and F.3(B)(2), banks criterion 2's clause, sentences, considerations, its two fellow examples and its list
+of factors, and asks its questions - the extraordinary-ability rules carried over, another level, edition or route, a
+title or the rules' own word taken as the test, factors that are not enough, the association's standing taken as the
+test, rules on an officer's letter, a step offered as membership, a group that is no association, an association
+outside the academic field, the admission day, a funding fellowship offered as a fellow grade, an office offered as
+membership - none cited by id. The intake kit's revision 39 asks the membership in the EB-1B questionnaire; an older
+questionnaire or request list names the block as one the kit added later.
+
 **The one-time award's own slots (K439c6).** `threshold.one_time` in the category data may carry `slots` (and a
 `protocol` block) like a criterion: the slot engine, `data_problems`, the questionnaire, the request list and the map
 walk the criteria and then the one-time route (`slots.holders`), by the id `one-time`. EB-1A and O-1A hold an anchor

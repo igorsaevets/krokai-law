@@ -303,7 +303,259 @@
   {
    "id": "membership",
    "label": "Membership",
-   "address": "8 C.F.R. § 204.5(i)(3)(i)(B)"
+   "address": "8 C.F.R. § 204.5(i)(3)(i)(B)",
+   "protocol": {
+    "read": [
+     {
+      "label": "Two of the six criteria",
+      "address": "8 C.F.R. § 204.5(i)(3)(i)"
+     },
+     {
+      "label": "Academic field defined",
+      "address": "8 C.F.R. § 204.5(i)(2)"
+     },
+     {
+      "label": "Comparable evidence",
+      "address": "8 C.F.R. § 204.5(i)(3)(ii)"
+     },
+     {
+      "label": "Step two: final merits",
+      "address": "6 USCIS-PM F.3(B)(2)"
+     }
+    ],
+    "bank": [
+     "the criterion's clause on associations in the academic field that require outstanding achievements of their members - an entry of its own",
+     "the guide's first sentence for criterion 2, on whether the association requires outstanding achievements in the academic field, with its two examples of such associations - one entry",
+     "the guide's considerations for criterion 2 on membership based on the beneficiary's achievements and on levels of membership - one entry",
+     "the guide's example of an engineering and technology organization's fellow level - an entry of its own",
+     "the guide's example of a fellow of a scientific society dedicated to artificial intelligence - an entry of its own",
+     "the guide's list of factors that may lead to a conclusion that the membership was not based on outstanding achievements - one entry for the whole list"
+    ],
+    "review": [
+     [
+      "The extraordinary-ability rules carried over",
+      "Does the section read (i)(3)(i)(B) in the extraordinary-ability criterion's words or rules - members judged by experts, sustained acclaim, the field of endeavor, a note on a past membership - or cite its AAO decisions (folder code B2) where outstanding professor and researcher ones (B3; `krokai aao find eb1b membership`) are this criterion's - what does 6 USCIS-PM F.3(B)(1) say in your copy?"
+     ],
+     [
+      "Another level, edition or route",
+      "Are the rules banked for each membership those of the person's own level, in the edition in force on the day of admission, for the route the person took - not the general membership's, another grade's, or today's page for an earlier admission - and if that edition cannot be had, does the request list record it as unavailable, with what stands in its place?"
+     ],
+     [
+      "A title or the rules' own word as the test",
+      "Is the title of a level offered as the proof - a senior grade one applies for after years of practice, a fellow title - or a word of the association's own rules, such as noteworthy or professional maturity, instead of what the rules of that level ask of a candidate, read against 6 USCIS-PM F.3(B)(1)?"
+     ],
+     [
+      "Factors that are not enough",
+      "Does admission at that level rest only on a level of education or years of experience in a particular field, or on a fee or a subscription to the association's publications - a student, associate or general grade among them - and what does the list of factors in 6 USCIS-PM F.3(B)(1) say in your copy?"
+     ],
+     [
+      "The association's standing as the test",
+      "Is the association's prestige, age, size or reputation offered in place of what its rules ask of a candidate at the person's level, with nothing written about the requirements of that level?"
+     ],
+     [
+      "Rules on an officer's letter",
+      "Do the requirements of that level rest on the association's own documents - its bylaws, admission rules, minutes or decision letter - or only on a letter from one of its officers or members?"
+     ],
+     [
+      "A step offered as membership",
+      "Is a nomination, an invitation, an application, a certification or a license offered as membership at a level, with no document that the person was admitted?"
+     ],
+     [
+      "A group that is no association",
+      "Is a team, a cohort, a program, a university committee or a journal's editorial board offered as an association in the academic field whose members are admitted at a level?"
+     ],
+     [
+      "An association outside the academic field",
+      "Does the association's own profile state the academic field the petition claims, as 8 C.F.R. § 204.5(i)(2) defines it in your copy - not a neighbouring field, an industry, or every field?"
+     ],
+     [
+      "The admission day",
+      "Was the person admitted at that level before the petition was filed, and for a membership that ended, does the section say when - and on which words of 6 USCIS-PM F.3(B)(1) does it rest a membership that has ended?"
+     ],
+     [
+      "A funding fellowship as a fellow grade",
+      "Is a fellowship that funds research - a stipend, a postdoctoral or a mentored fellowship - offered as membership at a fellow level, beside the fellowships with certain organizations or institutions that 6 USCIS-PM F.3(B)(1) gives as an example; does a record show the person admitted to a level, and offered as a prize, is it (i)(3)(i)(A)'s question instead?"
+     ],
+     [
+      "An office offered as membership",
+      "Is an office, a board seat, a committee seat or a term appointment offered as the membership - where the person judged the work of others, a role (i)(3)(i)(D) argues, on its own evidence?"
+     ]
+    ],
+    "stop": "stop when every membership the section offers holds the record naming the person at that level with the admission day, the rules of that level in the edition then in force, and the association's own profile in the academic field - a membership that lacks one goes to the attorney as a gap, never written around."
+   },
+   "slots": [
+    {
+     "id": "membership",
+     "kind": "anchor",
+     "label": "The membership",
+     "attrs": [
+      {
+       "id": "association",
+       "type": "text",
+       "need": true,
+       "noun": "association"
+      },
+      {
+       "id": "level",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "since",
+       "type": "date",
+       "need": true
+      },
+      {
+       "id": "until",
+       "type": "date"
+      },
+      {
+       "id": "holder",
+       "type": "vocab",
+       "vocab": "membership-holders",
+       "need": true
+      },
+      {
+       "id": "member",
+       "type": "text"
+      },
+      {
+       "id": "record",
+       "type": "vocab",
+       "vocab": "membership-records",
+       "need": true
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "before-filing",
+      "rests-on-letter",
+      "listed",
+      "body-words"
+     ],
+     "pm": "6 USCIS-PM F.3(B)(1)",
+     "gatherer": "the client lists them; the agent finds the document that names the person as a member at that level",
+     "fact": "the document that shows the person is or was a member at a level - a certificate, an election or admission letter or a members' list that names the person, the association, the level and the day of admission; for a membership that ended, what shows when it ended",
+     "proof": [
+      "membership-record",
+      "membership-application"
+     ],
+     "decides": [
+      [
+       "whether the association is in the academic field and the person a member at that level by the petition's filing",
+       "the attorney"
+      ],
+      [
+       "what the record shows the admission at that level rested on",
+       "the attorney"
+      ]
+     ],
+     "question": "Each association, society, academy or fellowship in your academic field you belong or belonged to, each level apart: its name, your level as the certificate prints it (Member, if it has one), when you were admitted and when it ended, yours or your employer's, how you got in (nominated, elected, invited, applied, moved up, dues), who decided, if you know, and the certificate or letter naming you.",
+     "since": 39
+    },
+    {
+     "id": "rules",
+     "kind": "companion",
+     "label": "The admission rules for that level, in force at admission",
+     "per": "anchor",
+     "attrs": [
+      {
+       "id": "level",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "edition",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "period",
+       "type": "period"
+      },
+      {
+       "id": "prerequisites",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "routes",
+       "type": "text"
+      },
+      {
+       "id": "judges",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "parts",
+      "in-force",
+      "same-level",
+      "rests-on-letter"
+     ],
+     "pm": "6 USCIS-PM F.3(B)(1)",
+     "gatherer": "the team or the agent, from the association's own pages and documents - an archived copy for an earlier edition",
+     "fact": "the association's rules for admitting a candidate at that level, in the edition in force when the person was admitted - its bylaws, admission rules or nomination procedure: what they require, every route to that level they print (nomination, election, application, elevation), and who selects the candidates where they print it",
+     "proof": [
+      "association-rules"
+     ],
+     "decides": [
+      [
+       "what the rules ask of a candidate at that level, read against the guide's factors (a level of education or years of experience in a particular field; a fee or a subscription to the association's publications)",
+       "the attorney"
+      ]
+     ],
+     "question": "For {association} ({level}): the rules or the nomination papers you were sent for that level, if they are not published."
+    },
+    {
+     "id": "association",
+     "kind": "companion",
+     "label": "The association: its field, scope and size",
+     "per": "association",
+     "attrs": [
+      {
+       "id": "field",
+       "type": "text",
+       "need": true
+      },
+      {
+       "id": "scope",
+       "type": "text"
+      },
+      {
+       "id": "members",
+       "type": "text"
+      },
+      {
+       "id": "language",
+       "type": "lang"
+      }
+     ],
+     "checks": [
+      "body-words"
+     ],
+     "pm": "6 USCIS-PM F.3(B)(1)",
+     "gatherer": "the team or the agent, from the association's own pages about itself",
+     "fact": "what the association states about itself - the academic field it serves, where it admits members from, and how many it has, as printed",
+     "proof": [
+      "association-profile"
+     ],
+     "decides": [
+      [
+       "whether the association is in the academic field the petition claims",
+       "the attorney"
+      ]
+     ],
+     "question": "For {association}: the address of its own web pages, if you know it."
+    }
+   ]
   },
   {
    "id": "published-material",
