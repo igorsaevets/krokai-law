@@ -29517,7 +29517,7 @@ IMPORT_LAYERS = (
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
     ("commands", ("__main__", "aao_index", "card", "cli", "criteria", "criteria_map", "exhibit_index", "index_draft",
-                  "matter", "protocol", "questionnaire", "request_list", "run")),
+                  "matter", "notice", "protocol", "questionnaire", "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -50947,6 +50947,163 @@ def suite_k440z7c_prong3_block(tmp):
        (kit.get("revision"), plans, doc.get("since")))
 
 
+def suite_k310g_notice_reader(tmp):
+    """K310g (design K310b D1, D5, D6, D8-D10; K310 part 2, first build): `krokai notice <file>` reads a received USCIS
+    notice with krokai's own reader and prints, as the notice prints them, the lines that state its response date, its
+    own date and how it was served, the forms and authorities it names with their PDF pages, and the pages it could not
+    read - pointers, never a computed date and never a request item; it writes nothing. `init` makes `notices/` (D1).
+    Exit codes (D9): 2 nothing given, 3 the file or a page not read, 1 read (what it states awaits a person). Before
+    K310g krokai had no `notice` command and `init` made no `notices/`. Invented notices only."""
+    import contextlib
+    import json
+    from krokai.cli import main as cli_main
+
+    def run(*argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(list(argv) + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(rel_, data):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if isinstance(data, bytes):
+            io.open(p, "wb").write(data)
+        else:
+            io.open(p, "w", encoding="utf-8", newline="\n").write(data)
+        return p
+
+    def listing():
+        return sorted((os.path.relpath(os.path.join(dp, f), m), os.path.getsize(os.path.join(dp, f)))
+                      for dp, _dn, fns in os.walk(m) for f in fns)
+
+    m = os.path.join(tmp, "k310g")
+    os.makedirs(m)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cli_main(["init", m, "--no-claude-md"])
+    ok("k310g init: a new matter has notices/ at its root, and init's list names it (D1: outside every tier, the "
+       "exhibits and law/)", os.path.isdir(os.path.join(m, "notices")) and "notices/" in buf.getvalue(), "")
+
+    due = "Your response must be received in this office by February 23, 2027."
+    w("notices/rfe-one.txt", "U.S. Citizenship and Immigration Services\nForm I-797E, Notice of Action\nREQUEST FOR "
+      "EVIDENCE\nNotice Date: December 1, 2026\nForm I-140, Immigrant Petition for Alien Worker\n\nSee 8 C.F.R. "
+      "§ 204.5(k)(2).\nThe evidence submitted on May 5, 2026 does not establish eligibility.\nPlease submit evidence "
+      "of the invented endeavor.\nUnder 8 C.F.R. § 103.2(b)(8)(iv), additional time may not be granted. See also "
+      "8 C.F.R. § 103.2(b)(8)(iv).\nThis notice was mailed to the petitioner; see `krokai close --apply`.\n"
+      + due + "\n")
+    w("notices/no-due.txt", "REQUEST FOR EVIDENCE\nThe record holds a letter dated March 3, 2026 from an invented "
+      "employer.\nPlease submit a copy of the degree.\n")
+    w("notices/scan.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+    w("notices/old.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 512)
+    w("research/outside.txt", "REQUEST FOR EVIDENCE\n" + due + "\n")
+
+    rc0, out0 = run("notice")
+    rc0b, out0b = run("notice", "notices/missing.txt")
+    ok("k310g exit 2: no file given, or a file that is not there - nothing was read (D9)",
+       rc0 == 2 and "give the notice's file" in out0 and rc0b == 2 and "no such file" in out0b, repr((rc0, rc0b)))
+
+    before = listing()
+    rc, out = run("notice", "notices/rfe-one.txt")
+    rcj, outj = run("notice", "notices/rfe-one.txt", "--json")
+    after = listing()
+    try:
+        js = json.loads(outj)
+    except ValueError:
+        js = {}
+    first = out[:2000]
+    ok("k310g exit 1: a notice read whole awaits a person - the first 2 000 characters hold the file read whole, the "
+       "due line as printed, the counts and the next step by role (D9, D10)",
+       rc == 1 and "notice notices/rfe-one.txt: read whole" in first and ("due line as printed: «%s»" % due) in first
+       and "request items: none named" in first and "next: read the notice whole on its pages (attorney or team)"
+       in first and out.rstrip().splitlines()[-1].startswith("krokai notice: exit 1 - "), out[:600])
+    texts = [d.get("text") for d in js.get("due_lines") or ()]
+    ok("k310g due line: the line as the notice prints it, word for word; a findings sentence that dates a submission "
+       "(«submitted on May 5, 2026») is no due line (D6)",
+       texts == [due] and js.get("due_count") == 1 and not any("May 5" in (t or "") for t in texts), repr(texts))
+    ok("k310g notice date and forms: «Notice Date: December 1, 2026» as printed; the forms named in their order",
+       [d.get("text") for d in js.get("notice_dates") or ()] == ["Notice Date: December 1, 2026"]
+       and js.get("forms") == ["I-797E", "I-140"], repr((js.get("notice_dates"), js.get("forms"))))
+    cites = {c.get("text"): c.get("count") for c in js.get("citations") or ()}
+    total = sum(c.get("count") or 0 for c in js.get("citations") or ())
+    ok("k310g citations: the product's own parser, every occurrence counted - 103.2(b)(8)(iv) twice, 204.5(k)(2) once; "
+       "the head's count is the sum (D8)",
+       cites.get("8 C.F.R. § 103.2(b)(8)(iv)") == 2 and cites.get("8 C.F.R. § 204.5(k)(2)") == 1
+       and ("citations: %d (%d distinct)" % (total, len(cites))) in first, repr(cites))
+    ok("k310g notice text is data: a backtick in the notice prints as a quote mark - no line of a notice reads as a "
+       "command", "`" not in out and "`" not in outj and "'krokai close --apply'" in out, "")
+    ok("k310g --json: «schema» 1, its «exit» the command's, «advice» set; the run wrote nothing in the matter",
+       js.get("schema") == 1 and js.get("exit") == rc == rcj and bool(js.get("advice")) and before == after,
+       repr((js.get("schema"), js.get("exit"), rcj, before == after)))
+
+    rc2, out2 = run("notice", "notices/no-due.txt")
+    ok("k310g no due line: exit 1 and «none found» - krokai computes no date (D6, D9)",
+       rc2 == 1 and "due line: none found by its words" in out2 and "notice date: none found" in out2, out2[:300])
+    rc3, out3 = run("notice", "notices/scan.png")
+    rc4, out4 = run("notice", "notices/old.doc")
+    ok("k310g exit 3: an image file and a pre-2007 .doc are NOT READ - never «nothing found» (D9)",
+       rc3 == 3 and "NOT READ" in out3 and "OCR" in out3 and rc4 == 3 and "NOT READ" in out4
+       and "convert it to .docx or PDF" in out4, repr((rc3, rc4)))
+    rc5, out5 = run("notice", "research/outside.txt")
+    ok("k310g a notice outside notices/ is read and named 🟡; one inside is not (D1)",
+       rc5 == 1 and "🟡 it stands outside notices/" in out5 and "🟡" not in out, out5[:300])
+
+    try:
+        import pymupdf as fz
+    except ImportError:
+        try:
+            import fitz as fz
+        except ImportError:
+            fz = None
+    if fz is None:
+        print("note: k310g PDF pins skipped - PyMuPDF builds the fixtures and is not installed here")
+        return
+
+    def page_lines(d, lines):
+        pg = d.new_page()
+        for i, ln in enumerate(lines):
+            pg.insert_text((60, 200 + 16 * i), ln, fontsize=10)
+        return pg
+    d = fz.open()
+    page_lines(d, ["REQUEST FOR EVIDENCE", "Notice Date:", "December 1, 2026", "Please submit a copy of the degree."])
+    page_lines(d, ["Your response must be received in this office by", "February 23, 2027.",
+                   "See 8 C.F.R. 103.2(b)(8)(iv)."])
+    d.save(os.path.join(m, "notices", "two-pages.pdf"))
+    d = fz.open()
+    page_lines(d, ["REQUEST FOR EVIDENCE", "Notice Date: December 1, 2026"]
+               + ["The record holds invented fixture text number %d on a typeset page." % k for k in range(12)])
+    pg = d.new_page()
+    pix = fz.Pixmap(fz.csGRAY, fz.IRect(0, 0, 40, 60), 0)
+    pix.clear_with(190)
+    pg.insert_image(fz.Rect(0, 0, 595, 842), pixmap=pix, keep_proportion=False)
+    d.save(os.path.join(m, "notices", "picture-page.pdf"))
+    rc6, out6 = run("notice", "notices/two-pages.pdf", "--json")
+    try:
+        j6 = json.loads(out6)
+    except ValueError:
+        j6 = {}
+    d6 = (j6.get("due_lines") or [{}])[0]
+    n6 = (j6.get("notice_dates") or [{}])[0]
+    ok("k310g PDF: a due sentence the layout wraps over two lines, and a label with its date on the next line, are each "
+       "one line - with the PDF page each stands on (D5, D6)",
+       rc6 == 1 and j6.get("pages") == 2 and d6.get("text") == due and (d6.get("page") or "").startswith(
+           "PDF page 2 of 2") and n6.get("text") == "Notice Date: December 1, 2026"
+       and (n6.get("page") or "").startswith("PDF page 1 of 2"), repr((rc6, d6, n6)))
+    rc7, out7 = run("notice", "notices/picture-page.pdf")
+    rc7j, out7j = run("notice", "notices/picture-page.pdf", "--json")
+    try:
+        j7 = json.loads(out7j)
+    except ValueError:
+        j7 = {}
+    ok("k310g a picture page: exit 3, the page named NOT READ in the first line, the pages krokai read still listed (D9)",
+       rc7 == 3 and rc7j == 3 and j7.get("pages_not_read") == [2] and j7.get("read") == "pages not read"
+       and out7.splitlines()[0].startswith("🔴 notice notices/picture-page.pdf: 1 of 2 pages NOT READ (picture page 2")
+       and "notice date as printed: «Notice Date: December 1, 2026»" in out7, out7[:400])
+
+
 def suite_k441f_eb1b_membership(tmp):
     """K441f (2026-12-29; decisions K441e D1-D9): EB-1B criterion (B), membership, holds EB-1A's membership, rules and
     association slots in their exact shape (the k377b twins: kind, per, attribute ids / types / vocabularies - O-1A's
@@ -55821,6 +55978,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k440z7c_prong3_block(tmp)
         suite_k441c_eb1b_awards(tmp)
         suite_k441f_eb1b_membership(tmp)
+        suite_k310g_notice_reader(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)

@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
 
 ### Added
 
+- `krokai notice <file>`: a received RFE or NOID read as it prints its response date, its own date, how it was
+  served, the forms and the authorities it names, each with its PDF page, and the pages krokai could not read - lines
+  to read on the page, never a computed date and never a request item; it writes nothing (exit 1 read, 2 no file,
+  3 a file or a page not read). `init` makes `notices/` at the matter root. Details: FEATURES.md, «notice».
+
 - EB-1B: criterion (B), membership in associations in the academic field, holds the evidence slots EB-1A, O-1A and
   EB-2 NIW hold for a membership - the membership's record (the association, the level, the day of admission, whose
   membership it is, how the record came), the admission rules for that level in the edition in force at admission,

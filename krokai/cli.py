@@ -188,7 +188,7 @@ def cmd_init(a):
         return 1
 
     made = []
-    for rel in ("law", "case", "guides", "research"):
+    for rel in ("law", "case", "guides", "research", "notices"):    # K310g (D1): received notices, outside every tier
         d = os.path.join(root, rel)
         if not os.path.isdir(d):
             os.makedirs(d, exist_ok=True)
@@ -826,6 +826,15 @@ def cmd_capture(a):
     on_kept = None if getattr(a, "no_filing_copy", False) else (lambda ev: filingcopy.on_capture(cfg, ev))
     return capture.capture(cfg, a.urls, to=a.to, timeout=a.timeout, keep_short=getattr(a, "keep_short", False),
                            on_kept=on_kept)
+
+
+def cmd_notice(a):
+    """K310g: `krokai notice <file>` - a received USCIS notice read as it prints its response date, its own date, how
+    it was served, the forms and the authorities it names, each with its page; writes nothing (D9 exit codes)."""
+    from .config import load
+    from . import notice
+    cfg = load(getattr(a, "dir", None))
+    return notice.run(cfg, a.file, as_json=getattr(a, "json", False))
 
 
 def cmd_letters(a):
@@ -3012,6 +3021,16 @@ def build_parser():
                    help="keep ONE page whose answer holds fewer than 200 characters of text - only after you compared "
                         "these bytes with the page in a browser; the record says it was kept on your word")
     p.set_defaults(fn=cmd_capture)
+
+    p = common(sub.add_parser(
+        "notice", help="a received USCIS notice (an RFE, a NOID) read as it prints: the lines that state its response "
+                       "date, its own date and how it was served, the forms and authorities it names, each with its "
+                       "page, and the pages krokai could not read - lines to read on the page, never a computed date; "
+                       "writes nothing"))
+    p.add_argument("file", nargs="?", help="the notice's file - keep each received notice in notices/ at the matter "
+                                           "root")
+    p.add_argument("--json", action="store_true", help="the reading as JSON («schema» 1, «exit», «advice»)")
+    p.set_defaults(fn=cmd_notice)
 
     p = common(sub.add_parser(
         "appendix",

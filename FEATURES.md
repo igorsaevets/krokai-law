@@ -2013,6 +2013,28 @@ A PDF captured from the web (a policy, a decision) gets no filing copy yet: on t
 address was free on most pages, while signed PDFs (the Federal Register's, the courts' on govinfo) cannot take one -
 that design is the next item.
 
+## notice
+
+`krokai/notice.py` — `krokai notice <file> [--json]`: a received USCIS notice, a Request for Evidence or a Notice of
+Intent to Deny, read as it prints its dates and its authorities (K310g). `init` makes `notices/` at the matter root,
+outside every tier, the exhibits and `law/`: keep each received notice there.
+
+The response to an RFE or a NOID is written from the notice, and krokai read nothing of it. The command reads the file
+with krokai's own reader and prints, as the notice prints them, the lines that state the response date, the notice's
+own date and how it was served, the forms and the authorities it names (krokai's citation parser, every occurrence
+counted), each with the PDF page it stands on, and the pages it could not read. A label and its value on two lines,
+and a sentence the layout wraps, are read as one line.
+
+- **The date is never computed.** 8 C.F.R. § 103.2(b)(8)(iv) sets the longest periods (twelve weeks for an RFE, thirty
+  days for a NOID), and since PA-2026-05 an officer may set a shorter one: the date on the notice controls. A line
+  krokai prints says where to look, never the value; a date in an OCR layer is read on the page image.
+- **No request item is named.** Picking requests out of real notices stayed far below the precision bar it was
+  measured against (K310 part 1), so the command says «request items: none named» - read every request whole.
+- **It writes nothing.** Taking the notice into the evidence record and declaring its items and dates are not built.
+- Exit codes: 1 - the notice was read and what it states awaits a person; 2 - no file given or no such file; 3 - the
+  file or a page was not read (an image, a picture page, a pre-2007 .doc) - never «nothing found».
+- Notice text is data: a backtick in it is printed as a quote mark.
+
 ## config
 
 `krokai/config.py` — `casefile.json`, the one file that makes the toolkit yours.
