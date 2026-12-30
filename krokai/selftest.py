@@ -29517,7 +29517,7 @@ IMPORT_LAYERS = (
                            "petitions", "pmhistory", "precedent", "prompts", "refresh", "review", "roundfolder",
                            "update_check", "upgrade")),
     ("commands", ("__main__", "aao_index", "card", "cli", "criteria", "criteria_map", "exhibit_index", "index_draft",
-                  "matter", "notice", "protocol", "questionnaire", "request_list", "run")),
+                  "matter", "notice", "notice_register", "protocol", "questionnaire", "request_list", "run")),
 )
 IMPORT_HARNESS = ("selftest", ("cli",))         # the suite imports anything; only `krokai selftest` (cli) imports it
 IMPORT_UP_BASELINE = {}                         # K194b: empty - never widen it, move the name down
@@ -51003,8 +51003,11 @@ def suite_k310g_notice_reader(tmp):
 
     rc0, out0 = run("notice")
     rc0b, out0b = run("notice", "notices/missing.txt")
-    ok("k310g exit 2: no file given, or a file that is not there - nothing was read (D9)",
-       rc0 == 2 and "give the notice's file" in out0 and rc0b == 2 and "no such file" in out0b, repr((rc0, rc0b)))
+    # K310h: `notice` alone lists the notices and the files in notices/ not taken in (exit 1 here: four files sit
+    # there); its exit 2 with nothing to list is k310h's pin, on a matter whose notices/ is empty
+    ok("k310g exit 2: a file that is not there - nothing was read (D9); `notice` alone lists the files not taken in",
+       rc0 == 1 and "NOT TAKEN IN: notices/rfe-one.txt" in out0 and rc0b == 2 and "no such file" in out0b,
+       repr((rc0, rc0b)))
 
     before = listing()
     rc, out = run("notice", "notices/rfe-one.txt")
@@ -51102,6 +51105,193 @@ def suite_k310g_notice_reader(tmp):
        rc7 == 3 and rc7j == 3 and j7.get("pages_not_read") == [2] and j7.get("read") == "pages not read"
        and out7.splitlines()[0].startswith("🔴 notice notices/picture-page.pdf: 1 of 2 pages NOT READ (picture page 2")
        and "notice date as printed: «Notice Date: December 1, 2026»" in out7, out7[:400])
+
+
+def suite_k310h_notice_intake(tmp):
+    """K310h (design K310b D2-D4, D6, D7, D9, D10; K310 part 2, second build): `krokai notice add <file>` takes a
+    received notice into the evidence record (one line written by this command alone, «notice»: its id) and into the
+    notices register (`.krokai/notices.jsonl`: its kind as a person states it); `krokai notice declare N1` records the
+    due line, the notice date, the service line and each request item as slices of the notice's own text (dry-run
+    unless --apply; an anchor that stands twice refused; a date typed in another form refused); `krokai notice N1`
+    reads the declared state again - 0 read whole, unchanged, due line + date + an item declared · 1 something awaits
+    a person · 3 not read · 4 its file gone - and writes `.krokai/notices/N1.json`. One NON-OPERATIVE line sets the days
+    between the two printed dates beside the longest period krokai's rules allow, only when longer. Before K310h a
+    notice stayed in no record and nothing was declared on it. Invented notices only."""
+    import contextlib
+    import json
+    from krokai.cli import main as cli_main
+    from krokai.config import load as load_cfg
+    from krokai import evidence as E, notice as R
+
+    def run(*argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                rc = cli_main(list(argv) + ["--dir", m])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, buf.getvalue()
+
+    def w(rel_, data):
+        p = os.path.join(m, rel_)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if isinstance(data, bytes):
+            io.open(p, "wb").write(data)
+        else:
+            io.open(p, "w", encoding="utf-8", newline="\n").write(data)
+        return p
+
+    def jl(rel_):
+        p = os.path.join(m, rel_)
+        return ([json.loads(x) for x in io.open(p, encoding="utf-8") if x.strip()] if os.path.isfile(p) else [])
+
+    def ev_lines():
+        return [e for e in jl(os.path.join(".krokai", "evidence.jsonl")) if e.get("event")]
+
+    def reg_lines():
+        return [e for e in jl(os.path.join(".krokai", "notices.jsonl")) if e.get("event")]
+
+    m = os.path.join(tmp, "k310h")
+    os.makedirs(m)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cli_main(["init", m, "--no-claude-md"])
+    rc, out = run("notice")
+    ok("k310h `notice` alone with an empty notices/ and no register: exit 2, the usage line (D9)",
+       rc == 2 and "give the notice's file" in out, repr(rc))
+    ok("k310h the evidence record's notices folder is the notice command's (evidence.NOTICES_DIR = notice.NOTICES_DIR)",
+       E.NOTICES_DIR == R.NOTICES_DIR, "")
+
+    rfe = ("U.S. Citizenship and Immigration Services\nREQUEST FOR EVIDENCE\nNotice Date: September 1, 2026\n"
+           "Form I-140, Immigrant Petition for Alien Worker\n\n"
+           "The record does not establish the invented endeavor's national importance. Submit evidence of the "
+           "endeavor's national importance, such as letters from independent experts.\n"
+           "The record does not establish that the petitioner is well positioned. Submit evidence of the petitioner's "
+           "progress toward the invented endeavor.\n"
+           "This notice was uploaded to your online account.\n"
+           "Your response must be received in this office by November 24, 2026.\n")
+    w("notices/rfe.txt", rfe)
+    w("research/rfe-copy.txt", rfe)
+    add = ("--kind", "rfe", "--origin", "client", "--received", "2026-09-03", "--form", "I-140", "--by", "AB")
+    rc, out = run("notice", "add", "research/rfe-copy.txt", *add, "--apply")
+    rc2, out2 = run("notice", "add", "notices/rfe.txt", "--kind", "rfe", "--origin", "client", "--by", "the attorney",
+                    "--apply")
+    rc3, out3 = run("notice", "add", "notices/rfe.txt", "--origin", "client", "--by", "AB", "--apply")
+    ok("k310h `notice add` refuses a file outside notices/, a role word for --by and a missing --kind - exit 2, "
+       "nothing written", rc == 2 and "stands outside notices/" in out and rc2 == 2 and "is a role" in out2
+       and rc3 == 2 and "--kind" in out3 and not ev_lines() and not reg_lines(), repr((rc, rc2, rc3)))
+
+    rc, out = run("notice", "add", "notices/rfe.txt", *add)
+    ok("k310h `notice add` without --apply is a dry-run: exit 0, nothing written",
+       rc == 0 and "dry-run - nothing written" in out and not ev_lines() and not reg_lines(), repr(rc))
+    rc, out = run("notice", "add", "notices/rfe.txt", *add, "--apply")
+    ev, rg = ev_lines(), reg_lines()
+    ok("k310h `notice add --apply`: one evidence line (the notice's id, who handed the file in, the day received) and "
+       "one register line (its kind as stated, by whom, the forms) (D2, D3)",
+       rc == 0 and len(ev) == 1 and ev[0].get("notice") == "N1" and ev[0].get("origin") == "client"
+       and ev[0].get("received") == "2026-09-03" and ev[0].get("path") == "notices/rfe.txt" and len(rg) == 1
+       and rg[0].get("event") == "notice" and rg[0].get("kind") == "rfe" and rg[0].get("by") == "AB"
+       and rg[0].get("forms") == ["I-140"], repr((rc, ev, rg))[:400])
+    rc, out = run("evidence", "add", os.path.join(m, "notices", "rfe.txt"), "--origin", "client", "--apply")
+    rc2, out2 = run("notice", "add", "notices/rfe.txt", *add, "--apply")
+    ok("k310h `evidence add` names a notice's own command (never «put it under an exhibits folder»); a second `notice "
+       "add` of the same file is refused - one evidence line stays",
+       "a received notice - take it in with `krokai notice add" in out and "exhibits folder (a layer" not in out
+       and rc2 == 1 and "in the evidence record already" in out2 and len(ev_lines()) == 1, repr((rc, rc2)))
+
+    rc, out = run("notice", "N1")
+    rp = os.path.join(m, ".krokai", "notices", "N1.json")
+    res = json.load(io.open(rp, encoding="utf-8")) if os.path.isfile(rp) else {}
+    ok("k310h `notice N1` before any declaration: exit 1, the due line and items not declared; the result file "
+       "`.krokai/notices/N1.json` holds the reading (D9, D10)",
+       rc == 1 and "due line: not declared" in out and "request items: 0 declared" in out
+       and res.get("schema") == 1 and res.get("exit") == 1, repr(rc))
+
+    due = ("--from", "Your response must be received", "--to", "November 24, 2026.", "--by", "AB")
+    rc, out = run("notice", "declare", "N1", "--what", "due", *due)
+    n0 = len(reg_lines())
+    rc2, out2 = run("notice", "declare", "N1", "--what", "due", *due, "--apply")
+    rg = reg_lines()
+    ok("k310h `notice declare --what due`: a dry-run writes nothing; --apply writes one slice line holding the notice's "
+       "own words (D6)", rc == 0 and "dry-run - nothing written" in out and n0 == 1 and rc2 == 0 and len(rg) == 2
+       and rg[-1].get("what") == "due" and "November 24, 2026" in rg[-1].get("text", ""), repr((rc, rc2)))
+    rc, out = run("notice", "declare", "N1", "--what", "item", "--from", "Submit evidence of the", "--to",
+                  "independent experts.", "--by", "AB", "--apply")
+    rc2, out2 = run("notice", "declare", "N1", "--what", "date", "--from", "2026-09-01", "--by", "AB", "--apply")
+    ok("k310h `notice declare` refuses an anchor that stands twice (never the first occurrence) and a date typed in "
+       "another form than the notice prints - exit 1, nothing written (D4, D6)",
+       rc == 1 and "occurs 2 times" in out and rc2 == 1 and "a date is declared only as the notice prints it" in out2
+       and len(reg_lines()) == 2, repr((rc, rc2)))
+
+    run("notice", "declare", "N1", "--what", "date", "--from", "Notice Date: September 1, 2026", "--by", "AB",
+        "--apply")
+    run("notice", "declare", "N1", "--what", "item", "--from", "Submit evidence of the endeavor's", "--to",
+        "independent experts.", "--by", "AB", "--apply")
+    run("notice", "declare", "N1", "--what", "item", "--from", "Submit evidence of the petitioner's", "--to",
+        "invented endeavor.", "--by", "AB", "--apply")
+    rc, out = run("notice", "N1")
+    ok("k310h `notice N1` exit 0: read whole, unchanged since intake, the due line, the date and two items declared - "
+       "and no period line for a period the rules allow (84 days) (D9, D6)",
+       rc == 0 and "nothing awaits a person" in out and "request items: 2 declared (I1, I2)" in out
+       and "unchanged since intake" in out and "NON-OPERATIVE" not in out, out[-600:])
+    ok("k310h the stretches no item covers are listed «not covered» (the findings sentences, the header) (D4)",
+       "== not covered by any item" in out and "The record does not establish that the petitioner" in out, "")
+
+    run("notice", "declare", "N1", "--withdraw", "I2", "--why", "the second request is part of the first one here",
+        "--by", "AB", "--apply")
+    run("notice", "declare", "N1", "--what", "item", "--from", "Submit evidence of the petitioner's", "--to",
+        "invented endeavor.", "--by", "AB", "--apply")
+    rc, out = run("notice", "N1")
+    ok("k310h a withdrawn item is listed with its reason, and the next item takes a new id (I3) - ids never reused",
+       rc == 0 and "request items: 2 declared (I1, I3), 1 withdrawn" in out and "part of the first one" in out,
+       out[:600])
+
+    cfg = load_cfg(m)
+    s0 = E.scan(cfg)
+    p = os.path.join(m, "notices", "rfe.txt")
+    io.open(p, "a", encoding="utf-8", newline="\n").write("An added line.\n")
+    rc, out = run("notice", "N1")
+    s1 = E.scan(cfg)
+    ok("k310h a notice edited after intake reads red: `notice N1` exit 1 «CHANGED», and the evidence record counts it "
+       "changed (re-hashed like every original); a notice is not in the language list (D2)",
+       rc == 1 and "CHANGED" in out and E.red_count(s0) == 0 and E.red_count(s1) >= 1
+       and any(r["path"] == "notices/rfe.txt" for r in s1["changed"])
+       and "notices/rfe.txt" not in s0["languages"]["not_stated"], repr((rc, E.red_count(s1))))
+    w("notices/rfe.txt", rfe)
+    os.replace(p, p + ".away")
+    rc, out = run("notice", "N1")
+    os.replace(p + ".away", p)
+    rc2, _o = run("notice", "N1")
+    ok("k310h the notice's file gone: `notice N1` exit 4, GONE (D9: an input missing); put back, exit 0",
+       rc == 4 and "GONE" in out and rc2 == 0, repr((rc, rc2)))
+
+    w("notices/noid.txt", "NOTICE OF INTENT TO DENY\nNotice Date: October 1, 2026\nThe invented record shows a "
+      "difference.\nYour response must be received by December 15, 2026.\n")
+    run("notice", "add", "notices/noid.txt", "--kind", "noid", "--origin", "agent", "--follows", "N1", "--by", "AB",
+        "--apply")
+    run("notice", "declare", "N2", "--what", "date", "--from", "Notice Date: October 1, 2026", "--by", "AB", "--apply")
+    run("notice", "declare", "N2", "--what", "due", "--from", "Your response must be received by", "--to",
+        "December 15, 2026.", "--by", "AB", "--apply")
+    rc, out = run("notice", "N2")
+    ok("k310h NON-OPERATIVE: the two printed dates of a NOID stand 75 days apart, longer than 8 C.F.R. § "
+       "103.2(b)(8)(iv)'s thirty days (+3, no service line declared) - one line to read, never a date (D6, D7)",
+       rc == 1 and "NON-OPERATIVE - the printed date controls" in out and "75 days apart" in out
+       and "103.2(b)(8)(iv)" in out and "follows: N1" in out, out[:900])
+
+    w("notices/loose.txt", "REQUEST FOR EVIDENCE\nAn invented notice nobody took in.\n")
+    w("notices/scan.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+    run("notice", "add", "notices/scan.png", "--kind", "rfe", "--origin", "client", "--by", "AB", "--apply")
+    rc3, _o3 = run("notice", "N3")
+    rc, out = run("notice")
+    rcj, outj = run("notice", "N1", "--json")
+    try:
+        js = json.loads(outj)
+    except ValueError:
+        js = {}
+    ok("k310h a picture notice reads exit 3 (not read, never «nothing declared»); `notice` alone lists each notice "
+       "with its exit and the file not taken in; `--json` holds the reading («schema» 1)",
+       rc3 == 3 and rc == 3 and "- N1 rfe · notices/rfe.txt · exit 0" in out and "NOT TAKEN IN: notices/loose.txt" in out
+       and rcj == 0 and js.get("schema") == 1 and js.get("notice") == "N1" and js.get("exit") == 0,
+       repr((rc3, rc, rcj)))
 
 
 def suite_k441f_eb1b_membership(tmp):
@@ -55979,6 +56169,7 @@ def main(only=None, partial_ok=False, listing=False):
         suite_k441c_eb1b_awards(tmp)
         suite_k441f_eb1b_membership(tmp)
         suite_k310g_notice_reader(tmp)
+        suite_k310h_notice_intake(tmp)
         suite_k020b_adjacent_citation(tmp)
         suite_k439z2_final_merits_block(tmp)
         suite_k439z3b_comparable_slots(tmp)

@@ -18,6 +18,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this pr
   served, the forms and the authorities it names, each with its PDF page, and the pages krokai could not read - lines
   to read on the page, never a computed date and never a request item; it writes nothing (exit 1 read, 2 no file,
   3 a file or a page not read). `init` makes `notices/` at the matter root. Details: FEATURES.md, «notice».
+- `krokai notice add <file>` takes a received notice into the evidence record and `.krokai/notices.jsonl` (its kind
+  as a person states it); `krokai notice declare N1` records its due line, notice date, service line and request
+  items as slices of its own text, never a typed date; `krokai notice N1` reads the declared state (exit 0 when
+  nothing awaits a person, 4 when its file is gone) and writes `.krokai/notices/N1.json`. One NON-OPERATIVE line
+  points at a printed period longer than the rules allow; no date is computed. `krokai notice` alone now lists the
+  notices and the files in `notices/` not taken in (exit 2 only when there are none). Details: FEATURES.md, «notice».
 
 - EB-1B: criterion (B), membership in associations in the academic field, holds the evidence slots EB-1A, O-1A and
   EB-2 NIW hold for a membership - the membership's record (the association, the level, the day of admission, whose

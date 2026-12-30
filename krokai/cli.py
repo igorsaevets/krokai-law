@@ -830,11 +830,32 @@ def cmd_capture(a):
 
 def cmd_notice(a):
     """K310g: `krokai notice <file>` - a received USCIS notice read as it prints its response date, its own date, how
-    it was served, the forms and the authorities it names, each with its page; writes nothing (D9 exit codes)."""
+    it was served, the forms and the authorities it names, each with its page; writes nothing (D9 exit codes).
+    K310h: `notice add <file>` takes it into the matter, `notice declare N1` records its slices, `notice N1` reads the
+    declared state, `notice` alone lists the notices (`notice_register.py`)."""
     from .config import load
-    from . import notice
+    from . import notice, notice_register as NR
     cfg = load(getattr(a, "dir", None))
-    return notice.run(cfg, a.file, as_json=getattr(a, "json", False))
+    words = list(getattr(a, "words", None) or [])
+    as_json = getattr(a, "json", False)
+    if words and words[0] in ("add", "declare"):
+        if len(words) != 2:
+            print("🔴 krokai notice %s takes one %s" % (words[0], "file" if words[0] == "add" else "notice id (N1)"))
+            return 2
+        if words[0] == "add":
+            return NR.add(cfg, words[1], kind=a.kind, origin=a.origin, received=a.received, by=a.by,
+                          forms=a.form or (), follows=a.follows, copy_of=a.copy_of, apply=a.apply)
+        return NR.declare(cfg, words[1], what=a.what, a_from=getattr(a, "from_"), a_to=a.to, by=a.by,
+                          file_arg=a.file, withdraw=a.withdraw, why=a.why, read_on_image=a.read_on_image,
+                          apply=a.apply)
+    if len(words) > 1:
+        print("🔴 krokai notice takes one file or one notice id (N1) - `krokai notice add <file>` takes a notice in")
+        return 2
+    if not words:
+        return NR.listing(cfg, as_json=as_json)
+    if NR.ID_RE.fullmatch(words[0]) and NR._resolve(cfg, words[0]) is None:
+        return NR.status(cfg, words[0], as_json=as_json)
+    return notice.run(cfg, words[0], as_json=as_json)
 
 
 def cmd_letters(a):
@@ -3026,10 +3047,36 @@ def build_parser():
         "notice", help="a received USCIS notice (an RFE, a NOID) read as it prints: the lines that state its response "
                        "date, its own date and how it was served, the forms and authorities it names, each with its "
                        "page, and the pages krokai could not read - lines to read on the page, never a computed date; "
-                       "writes nothing"))
-    p.add_argument("file", nargs="?", help="the notice's file - keep each received notice in notices/ at the matter "
-                                           "root")
-    p.add_argument("--json", action="store_true", help="the reading as JSON («schema» 1, «exit», «advice»)")
+                       "writes nothing. `notice add <file>` takes it into the evidence record and the notices register "
+                       "(its kind as a person states it); `notice declare N1` records its due line, notice date, "
+                       "service line and request items as slices of its own text (dry-run unless --apply); `notice N1` "
+                       "reads the declared state (exit 0: read whole, unchanged, due line, date and an item declared); "
+                       "`notice` alone lists the notices"))
+    p.add_argument("words", nargs="*", metavar="file | N1 | add <file> | declare N1",
+                   help="the notice's file (keep each received notice in notices/ at the matter root), a notice's id, "
+                        "or add / declare and its argument")
+    p.add_argument("--json", action="store_true", help="the reading as JSON («schema» 1, «exit»)")
+    p.add_argument("--kind", choices=("rfe", "noid", "noir", "noit", "denial", "other"),
+                   help="add: the notice's kind as a person reads it on its title - krokai never infers it")
+    p.add_argument("--origin", help="add: who handed the FILE in - client | third-party | agent | unknown")
+    p.add_argument("--received", metavar="YYYY-MM-DD", help="add: the day the file came in (never guessed)")
+    p.add_argument("--by", metavar="NAME", help="add / declare: the name or initials of the person who states it "
+                                                "(required) - never a role word")
+    p.add_argument("--form", action="append", metavar="I-140",
+                   help="add: a form the notice concerns, as a person reads it (repeat for each)")
+    p.add_argument("--follows", metavar="N1", help="add: the notice this one follows (a NOID after an RFE)")
+    p.add_argument("--copy-of", dest="copy_of", metavar="N1",
+                   help="add: this file is another copy of notice N1 (the account PDF and a scan of the paper one)")
+    p.add_argument("--what", choices=("due", "date", "service", "item"),
+                   help="declare: the due line, the notice date, the service line or one request item")
+    p.add_argument("--from", dest="from_", metavar="WORDS", help="declare: the opening words, as the notice prints them")
+    p.add_argument("--to", metavar="WORDS", help="declare: the closing words (leave out when --from's words stand once)")
+    p.add_argument("--file", help="declare: which of the notice's files to slice from (default: the first taken in)")
+    p.add_argument("--withdraw", metavar="I1", help="declare: an item that does not stand (with --why)")
+    p.add_argument("--why", help="declare --withdraw: why, in at least 20 characters")
+    p.add_argument("--read-on-image", dest="read_on_image", action="store_true",
+                   help="declare: the person read these words on the page image (a slice from an OCR layer)")
+    p.add_argument("--apply", action="store_true", help="add / declare: write (dry-run without it)")
     p.set_defaults(fn=cmd_notice)
 
     p = common(sub.add_parser(

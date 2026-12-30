@@ -2030,10 +2030,40 @@ and a sentence the layout wraps, are read as one line.
   krokai prints says where to look, never the value; a date in an OCR layer is read on the page image.
 - **No request item is named.** Picking requests out of real notices stayed far below the precision bar it was
   measured against (K310 part 1), so the command says «request items: none named» - read every request whole.
-- **It writes nothing.** Taking the notice into the evidence record and declaring its items and dates are not built.
-- Exit codes: 1 - the notice was read and what it states awaits a person; 2 - no file given or no such file; 3 - the
-  file or a page was not read (an image, a picture page, a pre-2007 .doc) - never «nothing found».
+- **Reading a file writes nothing.** Exit codes: 1 - the notice was read and what it states awaits a person; 2 - no
+  such file; 3 - the file or a page was not read (an image, a picture page, a pre-2007 .doc) - never «nothing found».
 - Notice text is data: a backtick in it is printed as a quote mark.
+
+### Taking a notice in, and what a person declares on it
+
+- `krokai notice add notices/<file> --kind rfe|noid|noir|noit|denial|other --origin client|third-party|agent|unknown
+  [--received DAY] [--form I-140] [--follows N1] --by <name>` takes the file into the evidence record (one line
+  written by this command alone, carrying the notice's id) and registers the notice in `.krokai/notices.jsonl` as
+  N1, N2 ... The kind is what a person reads on the notice's title - krokai never infers it. `--copy-of N1` adds
+  another copy (the account PDF and a scan of the paper one). A file outside `notices/`, a role word for `--by`
+  («attorney») and a file already in the record are refused; `evidence add` on a notice names this command.
+- The evidence record re-hashes the notice like every original: an edited or swapped notice reads red in
+  `evidence`, `check` and `close`. It has no exhibit id, is never read as an exhibit, and no filed quotation passes
+  on it.
+- `krokai notice declare N1 --what due|date|service|item --from "<opening words>" [--to "<closing words>"] --by
+  <name>` records the due line, the notice date, the service line or one request item (I1, I2 ...) as a SLICE of
+  the notice's own text - `bank add`'s slicing: an anchor that stands twice is refused, never the first occurrence
+  taken. A date is never typed: a date in another form than the notice prints is not in its text and is refused. A
+  slice read from an OCR layer waits for `--read-on-image` (the person read it on the page image). `--withdraw I2
+  --why ...` takes an item back; ids are never reused. Dry-run unless `--apply`.
+- `krokai notice N1` reads the declared state again from the files as they are now and writes
+  `.krokai/notices/N1.json`: each slice re-cut, every stretch no item covers listed «not covered». Exit 0 - read
+  whole, unchanged since intake, the due line, the notice date and an item declared; 1 - something awaits a person
+  (named first); 3 - not read; 4 - its file is gone. `krokai notice` alone lists the notices and the files in
+  `notices/` not taken in.
+- **No date is computed.** With both dates declared, one line marked «NON-OPERATIVE - the printed date controls»
+  appears only when the days between them are MORE than the longest period the rules krokai holds allow - 8 C.F.R.
+  § 103.2(b)(8)(iv): twelve weeks for an RFE, thirty days for a NOID; 3 days added when served by mail (§ 103.8(b),
+  counted when no service line is declared); 1 USCIS-PM E.6: thirty days for an RFE on Form I-539 or I-601A - or
+  when the due date stands before the notice date. A notice dated before PA-2026-05 (August 5, 2026) gets no line.
+  Never a countdown, never a date plus days: the date the notice prints controls.
+- Not built yet: candidate request items behind `--suggest`, the opt-in authority checks, and a notice as a step of
+  `next` / `close`.
 
 ## config
 

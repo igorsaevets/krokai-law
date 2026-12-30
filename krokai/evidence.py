@@ -117,6 +117,13 @@ HEADER = {"_doc": "krokai evidence manifest (K374): one line per event - add, de
                   "bytes recorded, never that a document is genuine.",
           "version": 1}
 CAP = 20                              # rows a console list prints before «and N more»
+# 🔴 K310h (design K310b D1, D2): a received notice (an RFE, a NOID) is the other side's document, kept in notices/ at the
+# matter root - `evidence add` once told a person to move it under an exhibits folder, where `check-exhibits` would read
+# it as an exhibit. `krokai notice add` alone writes its intake line (the line carries «notice»: its id). The name is
+# `notice.NOTICES_DIR`'s (a selftest holds the two equal; this module may not import the command module).
+NOTICES_DIR = "notices"
+NOTICE_WHY = ("a received notice - take it in with `krokai notice add <file> --kind <rfe|noid|...> --origin <who handed "
+              "it in> --by <name>`: a notice is never an exhibit")
 
 
 def _now():
@@ -700,7 +707,7 @@ def scan(cfg, full=False):
     # K378e: a file read as a translation is asked to be recorded as one, never its language
     lang, groups = out["languages"], {}
     for e in sorted(live.values(), key=lambda x: x["_first"]):
-        if e["event"] != "add" or _key(e["path"], root) in unl:
+        if e["event"] != "add" or e.get("notice") or _key(e["path"], root) in unl:   # K310h: a notice is no client document
             continue
         lang["originals"] += 1
         codes, _line, at = T.stated(e)
@@ -1032,10 +1039,14 @@ def _targets(paths, dirs, skip, root):
         if k not in seen:
             seen.add(k)
             out.append((os.path.abspath(p), why))
+    notices = [os.path.join(root, NOTICES_DIR)]
     for a in paths:
         p = os.path.abspath(a)
+        if _inside(p, notices):                  # K310h: a received notice is no exhibit - its own command takes it in
+            put(p, NOTICE_WHY)
+            continue
         if os.path.isdir(p):
-            inner = [f for f in list_files([p], skip) if _inside(f, dirs)]
+            inner = [f for f in list_files([p], skip) if _inside(f, dirs) and not _inside(f, notices)]
             if not inner and not _inside(p, dirs):
                 put(p, "a folder outside every exhibits folder (casefile.json «exhibits»: %s)"
                     % ", ".join(rel(d, root) for d in dirs))
